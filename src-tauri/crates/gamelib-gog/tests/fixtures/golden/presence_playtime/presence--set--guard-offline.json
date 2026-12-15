@@ -1,0 +1,35 @@
+{
+  "family": "presence_playtime",
+  "case": "presence--set--guard-offline",
+  "platform": "darwin",
+  "entry": "presence.setPresence",
+  "input": {
+    "guard": "offline",
+    "seed": {
+      "signedIn": true,
+      "online": false,
+      "credentials": "cached",
+      "settings": {}
+    }
+  },
+  "result": null,
+  "threw": null,
+  "reply": [],
+  "replyNote": "no GOG answer is scripted: the case makes no request",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [],
+  "log": [],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "keepalive pending=0"
+  ],
+  "execResults": [],
+  "keepAlivePending": 0,
+  "axiosCalls": []
+}

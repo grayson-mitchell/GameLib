@@ -2,7 +2,6 @@ import type { GameSettings, Runner, WrapperEnv } from 'common/types'
 import {
   RUST_LAUNCH_KNOWN_FIX_ENV,
   RUST_LAUNCH_SETUP_ENV_VARS,
-  RUST_LAUNCH_SETUP_WINE_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPERS,
   RUST_LAUNCH_VERIFY_WINE_PREFIX
@@ -11,7 +10,7 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 /**
  * The launch builders live in Rust (Phase 88.1, `gamelib-launch`): the wrapper, game and wine environments, the
- * wrapper list and the tier-1 known-fix env. The store managers keep their own `launch()` flow until 91 and 92 and
+ * wrapper list and the tier-1 known-fix env. The store managers keep their own `launch()` flow until 92.2 and
  * reach the builders through the shims in this file (D-01), so each builder has one owner. Each body is one returned
  * typed call (D-06); the schedule in `engineWineShimSchedule.test.ts` pins that and the phase that deletes each one.
  *
@@ -46,22 +45,6 @@ export async function setupEnvVars(
   return deps.requestRustInvoke(RUST_LAUNCH_SETUP_ENV_VARS, [
     gameSettings,
     installPath
-  ])
-}
-
-/**
- * The wine environment of a game from its settings (`WINEPREFIX`, `STEAM_COMPAT_DATA_PATH`, `CX_BOTTLE`, the wine's
- * library folders and the rest), as a string map. `gameId` is absent when the caller has none. The shell appends the
- * process environment and the Darwin release itself (T-88.1-14), so none crosses from here.
- */
-export async function setupWineEnvVars(
-  deps: RustInvokeDeps,
-  gameSettings: GameSettings,
-  gameId?: string
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LAUNCH_SETUP_WINE_ENV_VARS, [
-    gameSettings,
-    gameId
   ])
 }
 

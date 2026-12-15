@@ -1,5 +1,4 @@
 import {
-  RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUNNER_ABORT,
   RUST_LAUNCH_RUNNER_CALL,
   RUST_LAUNCH_GAMES_LIST,
@@ -8,8 +7,7 @@ import {
   RUST_LAUNCH_SPAWN_ASYNC,
   RUST_LAUNCH_TRACKED_KILL,
   RUST_LAUNCH_TRACKED_KILL_ALL,
-  RUST_LAUNCH_WINE_COMMAND,
-  RUST_LAUNCH_WINE_PATH
+  RUST_LAUNCH_WINE_COMMAND
 } from 'common/types/sidecarTransport'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
@@ -105,20 +103,6 @@ export async function wineCommandRun(
   return deps.requestRustInvoke(RUST_LAUNCH_WINE_COMMAND, [args])
 }
 
-/** One path translation, as the `launch_wine_path` zod schema takes it. */
-export type WinePathRequest = RustInvokeArgsOf<typeof RUST_LAUNCH_WINE_PATH>[0]
-
-/**
- * `getWinePath` (88.2-17, D-02): the path translated by `winepath` inside the game's prefix, as text (`""` when `winepath`
- * printed nothing), as `unknown`. It runs a wine command, so the channel is unbounded.
- */
-export async function winePathGet(
-  deps: RustInvokeDeps,
-  args: WinePathRequest
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LAUNCH_WINE_PATH, [args])
-}
-
 /** One spawnAsync call, as the `launch_spawn_async` zod schema takes it. */
 export type SpawnAsyncRequest = RustInvokeArgsOf<
   typeof RUST_LAUNCH_SPAWN_ASYNC
@@ -200,25 +184,6 @@ export function registerRunnerOutputListener(
     if (!parsed.success) return
     streams.spawned(parsed.data[0])
   })
-}
-
-/** One deleted-folder prompt, as the `launch_ask_force_uninstall` zod schema takes it. */
-export type AskForceUninstallRequest = RustInvokeArgsOf<
-  typeof RUST_LAUNCH_ASK_FORCE_UNINSTALL
->[0]
-
-/**
- * `askForceUninstall` (88.2-20, D-26): asks whether to remove a game whose folder is gone from the installed list, in Rust,
- * and on Yes removes it through the manager hook (`registerLaunchManagerHooks` below answers the title and the removal).
- * Resolves the index of the button the user clicked (`0` No, `1` Yes) or `null` for a dismissal, which is answered like No, as
- * `unknown`. It waits on the user, so the channel is unbounded (`UNBOUNDED_RUST_CHANNELS`). Rejects with Rust's category
- * word when the call could not be made.
- */
-export async function askForceUninstall(
-  deps: RustInvokeDeps,
-  args: AskForceUninstallRequest
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LAUNCH_ASK_FORCE_UNINSTALL, [args])
 }
 
 /**

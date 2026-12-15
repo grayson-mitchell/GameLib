@@ -13,6 +13,7 @@ import type {
   KnowFixesInfo,
   Runner,
   RuntimeName,
+  SyncDirection,
   UserInfo,
   UploadedLogData,
   WikiInfo,
@@ -39,6 +40,8 @@ import type {
   SteamUpdateInfo,
   SteamUserData
 } from '../steam'
+import type { CatalogLocaleSettings, CatalogProduct } from '../discounts'
+import type { GOGCloudSavesLocation, UserData as GOGUserData } from '../gog'
 import type { GameOverride, SelectiveDownload } from '../legendary'
 import type { StoreSearchDeal, StoreSearchResponse } from '../storeSearch'
 import type { GetLogFileArgs } from './logger'
@@ -358,6 +361,46 @@ export interface NativeAsync {
   // library (idle-bounded, D-51) and answers its game list; `user` answers the signed-in account's display name, or an empty text signed
   // out. Any other argument is rejected with the invalid-args marker.
   readConfig: (configClass: 'library' | 'user') => Promise<GameInfo[] | string>
+  // Phase 92.1 (92.1-04, D-21): the GOG-only channels that need no GOG library state, answered by the Rust `gog` slice over the installed
+  // `GogCtx`. `getGogdlVersion` is `gogdl --version`'s trimmed text, or `invalid` when the run failed or could not start. Takes no argument.
+  getGogdlVersion: () => Promise<string>
+  // `getGOGLinuxInstallersLangs` is the language of each Linux installer GOG lists for a title (`['en-US']` when GOG did not answer); an
+  // app name that is not plain (ASCII letters, digits, `-` and `_`) is rejected without a request. `getPrivateBranchPassword` is the
+  // password stored for a title (`''` for none) and `setPrivateBranchPassword` stores one (at most 1024 UTF-16 units; never logged).
+  getGOGLinuxInstallersLangs: (appName: string) => Promise<string[]>
+  getPrivateBranchPassword: (appName: string) => Promise<string>
+  setPrivateBranchPassword: (appName: string, password: string) => Promise<void>
+  // `getGogDiscounts` is the GOG catalog's discounted products for a locale. `hideOwned` and `wishlistOnly` ask for the account's
+  // filters: only then does Rust read the GOG access token, hands it to the catalog call in memory and never logs it. Signed out, both
+  // filters are ignored.
+  getGogDiscounts: (
+    locale: CatalogLocaleSettings,
+    hideOwned?: boolean | null,
+    wishlistOnly?: boolean | null
+  ) => Promise<CatalogProduct[]>
+  // Phase 92.1 (92.1-09, D-21): `syncGOGSaves` runs one `gogdl save-sync` per save location, in the direction asked, and answers the text
+  // gogdl printed (or the op's fixed text when there is no signed-in account or the game is not installed). The direction is one of the
+  // four words the sync select sends; any other word is rejected with the invalid-args marker before anything runs.
+  syncGOGSaves: (
+    locations: GOGCloudSavesLocation[],
+    appName: string,
+    arg: SyncDirection
+  ) => Promise<string>
+  // `getAvailableCyberpunkMods` is the folders of the installed Cyberpunk 2077's `mods` folder that hold an `info.json`, in name order (`[]`
+  // when the game is not installed). `setCyberpunkModConfig` records whether the REDmod mods are on and which to load in the installed
+  // game's record; the object is strict, so a member other than these two is rejected with the invalid-args marker.
+  getAvailableCyberpunkMods: () => Promise<string[]>
+  setCyberpunkModConfig: (config: {
+    enabled: boolean
+    modsToLoad: string[]
+  }) => Promise<void>
+  // Phase 92.1 (92.1-13, D-21): the GOG sign-in, run by the Rust `gog` slice over the crate's `gog_login`. `code` is the OAuth authorization
+  // code the login window returned (1 to 4096 UTF-16 units; any other argument is rejected with the invalid-args marker). `done` carries
+  // the account when it could be read; `error` is a failed sign-in (a code gogdl refused, an exchange without a token, a run that could not
+  // start). The code never reaches a log line or an answer.
+  authGOG: (
+    code: string
+  ) => Promise<{ status: 'done' | 'error'; data?: GOGUserData }>
   // Phase 90 (90-15, SC1, D-06): the Steam QR sign-in the login window drives, answered by the Rust `steamsvc`
   // slice over the installed `gamelib-steamsvc` services (`SignIn::start_qr` and `poll_qr`). Neither takes an
   // argument. A start is `done` with the challenge to draw, or `error`; a poll is `waiting` (with `challengeUrl`
@@ -534,6 +577,10 @@ export interface NativeSync {
   // Phase 90 (90-15, G-30-01): "Sign out of Steam", a send of the Rust `steamsvc` slice: no argument, queued behind
   // an earlier sign-out, started on the async runtime. It awaits nothing and never rejects.
   logoutSteam: () => void
+  // Phase 92.1 (92.1-13, D-21, G-30-01): "Sign out of GOG", a send of the Rust `gog` slice: no argument, queued on the slice's FIFO
+  // worker (a second sign-out waits for the first), run over the crate's `gog_logout`. It awaits nothing and never rejects; a sign-out
+  // that left cookies or credentials behind is one fixed log line.
+  logoutGOG: () => void
   // Phase 94 (94-29, G-30-01): Humble's sign-out and silent sign-in cancel, sends of the Rust `humble` slice: no
   // argument, queued on the slice's FIFO worker (a stop-login sent after a disconnect runs after the wipe). Neither
   // awaits anything or rejects. `humbleStopLogin` is fired when the sign-in route unmounts before a cookie is accepted.

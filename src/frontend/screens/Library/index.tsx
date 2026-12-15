@@ -79,6 +79,7 @@ import SteamSyncNotice from './components/SteamSyncNotice'
 import LibrarySignInNotice from './components/LibrarySignInNotice'
 import { resolveSteamSyncIndicator } from './librarySyncIndicator'
 import { resolveSteamVisibility } from './steamLibraryVisibility'
+import { resolveStoreVisibility } from './storeLibraryVisibility'
 // Namespace import: filterEngine's helpers are referenced as
 // `filterEngine.xxx` throughout this file rather than named imports, so a
 // call site is this identifier's only appearance in the file (see the
@@ -318,9 +319,39 @@ export default React.memo(function Library(): JSX.Element {
     })
   }, [steam?.library, steam?.username, steamSyncStatus])
 
+  // debug/signed-out-installed-games-hidden: Epic, GOG and Amazon now take the
+  // same decision Steam takes above, from one resolver call each. A store you
+  // are signed out of still shows its INSTALLED games (their install is on
+  // local disk and they launch without a session) and still gets a Store row
+  // while there is at least one of them; only its owned-but-not-installed
+  // games need the account. Before this each of the three read its account
+  // identity and nothing else, so a sign-out hid every game of the store and
+  // dropped the row. The identity keys are unchanged: `epic.username`,
+  // `gog.username`, and `amazon.user_id` for Amazon (review WR-03; operator
+  // chose user_id, 2026-08-25). See `storeLibraryVisibility.ts`.
+  const epicVisibility = useMemo(() => {
+    return resolveStoreVisibility({
+      library: epic.library,
+      signedIn: !!epic.username
+    })
+  }, [epic.library, epic.username])
+  const gogVisibility = useMemo(() => {
+    return resolveStoreVisibility({
+      library: gog.library,
+      signedIn: !!gog.username
+    })
+  }, [gog.library, gog.username])
+  const amazonVisibility = useMemo(() => {
+    return resolveStoreVisibility({
+      library: amazon.library,
+      signedIn: !!amazon.user_id
+    })
+  }, [amazon.library, amazon.user_id])
+
   // D-04: the store facet values whose account is connected, reusing the
-  // same gating expressions makeLibrary() already uses below -- the Store
-  // group renders a row only for a connected account, never a permanent 0.
+  // same gating values makeLibrary() already uses below -- the Store group
+  // renders a row only for a store that has games to show, never a
+  // permanent 0.
   //
   // That parity is the security control, not a tidiness preference: threat
   // T-34.11-12 (Spoofing) is closed BY the two sites agreeing. Amazon read
@@ -343,15 +374,15 @@ export default React.memo(function Library(): JSX.Element {
   // can evaluate it (this file has no jsdom-based test coverage).
   const connectedStores: StoreFacetValue[] = useMemo(() => {
     const stores: StoreFacetValue[] = ['sideload']
-    if (gog.username) stores.push('gog')
-    if (epic.username) stores.push('legendary')
-    if (amazon.user_id) stores.push('nile')
+    if (gogVisibility.storeConnected) stores.push('gog')
+    if (epicVisibility.storeConnected) stores.push('legendary')
+    if (amazonVisibility.storeConnected) stores.push('nile')
     if (steamVisibility.storeConnected) stores.push('steam')
     return stores
   }, [
-    gog.username,
-    epic.username,
-    amazon.user_id,
+    gogVisibility.storeConnected,
+    epicVisibility.storeConnected,
+    amazonVisibility.storeConnected,
     steamVisibility.storeConnected
   ])
 
@@ -721,16 +752,21 @@ export default React.memo(function Library(): JSX.Element {
   // checked the same as any other hook, so the six gate reads are now
   // itemised as real dependencies rather than free variables closed over.
   const makeLibrary = useCallback(() => {
-    const showEpic = !!epic.username
-    const showGog = !!gog.username
-    const showAmazon = !!amazon.user_id
+    // debug/signed-out-installed-games-hidden: the same shared-value shape as
+    // Steam below. `show<Name>` is the store's `<name>Visibility.storeConnected`
+    // -- the very value `connectedStores` pushes the Store row on -- and the
+    // slice shown is that resolver's `games` (a signed-out store's installed
+    // entries, or the whole library when signed in).
+    const showEpic = epicVisibility.storeConnected
+    const showGog = gogVisibility.storeConnected
+    const showAmazon = amazonVisibility.storeConnected
 
-    const epicLibrary = showEpic ? epic.library : []
-    const gogLibrary = showGog ? gog.library : []
+    const epicLibrary = showEpic ? epicVisibility.games : []
+    const gogLibrary = showGog ? gogVisibility.games : []
     const sideloadedApps = sideloadedLibrary
-    const amazonLibrary = showAmazon ? amazon.library : []
+    const amazonLibrary = showAmazon ? amazonVisibility.games : []
     // quick/260924-g7r: `showSteam` is retained in the same `show*` shape as
-    // the five stores above, because `connectedStoresParity.test.ts` reads
+    // the stores above, because `connectedStoresParity.test.ts` reads
     // this local to prove the Store facet panel and the grid gate every
     // store identically (threat T-34.11-12). Dropping it would blind that
     // gate to Steam entirely.
@@ -758,12 +794,9 @@ export default React.memo(function Library(): JSX.Element {
       ...steamLibrary
     ]
   }, [
-    epic.username,
-    epic.library,
-    gog.username,
-    gog.library,
-    amazon.user_id,
-    amazon.library,
+    epicVisibility,
+    gogVisibility,
+    amazonVisibility,
     steamVisibility,
     sideloadedLibrary
   ])

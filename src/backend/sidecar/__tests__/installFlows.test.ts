@@ -282,7 +282,9 @@ const boot = () =>
       steaminstall_library_targets: () => [],
       steaminstall_detect_updates: () => [],
       // 91.2-11: the Epic manager is the Rust router, so its update listing is one Rust call, answered with none.
-      legendary_list_updateable: () => []
+      legendary_list_updateable: () => [],
+      // 92.1-10: the GOG manager is the Rust router too, so its update listing is one Rust call, answered with none.
+      gog_list_updateable: () => []
     }
   })
 

@@ -1,0 +1,145 @@
+{
+  "family": "library",
+  "case": "mac-arch--darwin--not-in-library",
+  "platform": "darwin",
+  "entry": "applyGogMacArch",
+  "input": {
+    "args": {
+      "appName": "1000000001",
+      "verdict": "64"
+    },
+    "seed": {
+      "library": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000002",
+          "art_cover": "https://images.gog.invalid/1000000002_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000002_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000002_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000002_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle Beta summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Oracle Beta",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "installed": []
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": null,
+  "rust": [],
+  "threw": null,
+  "replyNote": "no gogdl call and no request is made: neither the memory nor the stored list has the game, so nothing is pushed",
+  "timeline": [],
+  "logs": [],
+  "http": [],
+  "sleeps": [],
+  "emits": [],
+  "runnerLog": [],
+  "store": {
+    "calls": [],
+    "before": {
+      "games": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000002",
+          "art_cover": "https://images.gog.invalid/1000000002_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000002_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000002_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000002_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle Beta summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Oracle Beta",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": [],
+      "privateBranches": {}
+    },
+    "after": {
+      "games": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000002",
+          "art_cover": "https://images.gog.invalid/1000000002_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000002_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000002_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000002_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle Beta summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Oracle Beta",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": [],
+      "privateBranches": {}
+    }
+  },
+  "memory": {
+    "library": [],
+    "installedGames": []
+  },
+  "disk": [],
+  "extra": {}
+}

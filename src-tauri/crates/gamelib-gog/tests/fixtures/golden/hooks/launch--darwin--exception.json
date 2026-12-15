@@ -1,0 +1,107 @@
+{
+  "family": "hooks",
+  "case": "launch--darwin--exception",
+  "platform": "darwin",
+  "entry": "launchManagerCall launch",
+  "input": {
+    "op": "launch",
+    "payload": {
+      "runner": "gog",
+      "appName": "1000000001",
+      "log": {
+        "target": {
+          "kind": "game",
+          "runner": "gog",
+          "appName": "1000000001",
+          "type": "launch"
+        },
+        "disabled": false,
+        "rotate": true
+      }
+    },
+    "game": {
+      "platform": "osx"
+    },
+    "gameSettings": {},
+    "settings": {},
+    "user": false
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "launched": false,
+      "rotated": true
+    },
+    "execResults": []
+  },
+  "rust": [
+    [
+      "engine_launch_settings_get",
+      [
+        {
+          "key": "gog:1000000001",
+          "stored": {}
+        }
+      ]
+    ]
+  ],
+  "http": [],
+  "threw": null,
+  "replyNote": "synthetic Rust answer: engine_launch_settings_get rejects (D-05); no gogdl call is made",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": null,
+    "lines": [],
+    "unregister": false,
+    "kill": false,
+    "writer": null
+  },
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 1,
+      "level": "error",
+      "prefix": "Backend",
+      "text": "Error: synthetic engine settings failure"
+    }
+  ],
+  "writerLines": [
+    {
+      "target": {
+        "kind": "game",
+        "appName": "1000000001",
+        "runner": "gog",
+        "type": "launch"
+      },
+      "rotate": true,
+      "level": "ERROR",
+      "prefix": "",
+      "text": "An exception occurred when launching the game:"
+    },
+    {
+      "target": {
+        "kind": "game",
+        "appName": "1000000001",
+        "runner": "gog",
+        "type": "launch"
+      },
+      "rotate": false,
+      "level": "ERROR",
+      "prefix": "",
+      "text": "Error: synthetic engine settings failure"
+    }
+  ],
+  "storeWrites": [],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "writer ERROR An exception occurred when launching the game:",
+    "writer ERROR Error: synthetic engine settings failure",
+    "flushLogForwarder"
+  ]
+}

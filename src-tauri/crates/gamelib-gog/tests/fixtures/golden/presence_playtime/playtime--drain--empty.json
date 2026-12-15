@@ -1,0 +1,35 @@
+{
+  "family": "presence_playtime",
+  "case": "playtime--drain--empty",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.syncQueuedPlaytime",
+  "input": {
+    "seed": {
+      "signedIn": true,
+      "online": true,
+      "credentials": "cached",
+      "settings": {}
+    }
+  },
+  "result": {
+    "queue": [],
+    "lock": false
+  },
+  "threw": null,
+  "reply": [],
+  "replyNote": "no GOG answer is scripted: the case makes no request",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [],
+  "log": [],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [],
+  "execResults": [],
+  "keepAlivePending": 0,
+  "axiosCalls": []
+}

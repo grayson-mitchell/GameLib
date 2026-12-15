@@ -1,0 +1,65 @@
+{
+  "family": "saves",
+  "case": "path--darwin--default-from-info",
+  "platform": "darwin",
+  "entry": "getDefaultSavePath",
+  "input": {
+    "args": {
+      "appName": "1313144493",
+      "runner": "gog",
+      "alreadyDefined": []
+    },
+    "seed": {
+      "game": {
+        "platform": "osx",
+        "info": "client-id",
+        "manifest": "none"
+      },
+      "clientIdFrom": "the info file"
+    }
+  },
+  "result": [
+    {
+      "name": "__default",
+      "location": "<HOME>/Library/Application Support/GOG.com/Galaxy/Applications/10000000000000001/Storage"
+    }
+  ],
+  "threw": null,
+  "reply": [],
+  "replyNote": "synthetic remote-config answer (no recorded/real/save-locations capture exists, D-05)",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "GET",
+        "url": "https://remote-config.gog.com/components/galaxy_client/clients/10000000000000001?component_version=2.0.45",
+        "headers": {
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"version\":\"2.0.45\",\"content\":{\"MacOS\":{\"cloudStorage\":{\"enabled\":true,\"locations\":[]},\"overlay\":{\"supported\":true}},\"Windows\":{\"cloudStorage\":{\"enabled\":false,\"locations\":[]},\"overlay\":{\"supported\":true}},\"cloudStorage\":{\"quota\":104857600},\"bases\":[]}}"
+      },
+      "synthetic": true
+    }
+  ],
+  "log": [],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "http GET remote-config.gog.com/components/galaxy_client/clients/10000000000000001"
+  ],
+  "execResults": [],
+  "winepath": [],
+  "regExe": []
+}

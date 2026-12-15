@@ -1,7 +1,7 @@
 /**
  * Phase 68 (D-05/D-07/D-15): ReadOnlyStoresNotice. No jsdom in this project, so
  * the component is invoked directly against hand-rolled hook mocks (see
- * HumbleExpiryToast/__tests__/humbleExpiryToastSuppression.test.tsx).
+ * SteamEngineLaunchNotice/__tests__/SteamEngineLaunchNotice.test.tsx).
  */
 import type { ReactElement, ReactNode } from 'react'
 

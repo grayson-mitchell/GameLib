@@ -7,7 +7,6 @@ import {
 } from 'backend/testUtils/ipcSchemaFixtures'
 
 const noArgs = { valid: [[]], invalid: [['x']] }
-const locale = { countryCode: 'US', locale: 'en-US', currencyCode: 'USD' }
 
 const table: FixtureTable<typeof enrichmentAsyncArgs> = {
   getRunsForMeMap: noArgs,
@@ -19,22 +18,14 @@ const table: FixtureTable<typeof enrichmentAsyncArgs> = {
       [{ appName: 'a', runner: 'gog', on: true, x: 1 }]
     ]
   },
-  getCrossoverIndex: noArgs,
-  getGogDiscounts: {
-    valid: [[locale], [locale, true, false]],
-    invalid: [
-      [],
-      [{ countryCode: 'US' }],
-      [{ ...locale, extra: 1 }],
-      [locale, 'y']
-    ]
-  }
+  getCrossoverIndex: noArgs
+  // Phase 92.1 (92.1-04, D-21): `getGogDiscounts` is a native `gog` channel; its vectors are `nativeChannels.json`'s.
 }
 
 describe('enrichment channel schemas', () => {
-  it('has a fixture for every key (4 total)', () => {
+  it('has a fixture for every key (3 total)', () => {
     expectFixtureCoverage(enrichmentAsyncArgs, table)
-    expect(Object.keys(enrichmentAsyncArgs).length).toBe(4)
+    expect(Object.keys(enrichmentAsyncArgs).length).toBe(3)
   })
   runFixtureTable(enrichmentAsyncArgs, table)
 

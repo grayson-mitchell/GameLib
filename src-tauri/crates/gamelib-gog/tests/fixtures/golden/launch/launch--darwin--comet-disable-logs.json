@@ -1,0 +1,320 @@
+{
+  "family": "launch",
+  "case": "launch--darwin--comet-disable-logs",
+  "platform": "darwin",
+  "entry": "answerFunnelHook launch",
+  "input": {
+    "launch": {},
+    "game": {
+      "platform": "osx"
+    },
+    "gameSettings": {},
+    "settings": {
+      "disableLogs": true
+    },
+    "user": true,
+    "launcher": {},
+    "cometChunks": [
+      {
+        "pipe": "stdout",
+        "text": "comet: connected\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "comet: heartbeat\n"
+      }
+    ]
+  },
+  "reply": [
+    {
+      "source": "synthetic",
+      "chunks": [
+        {
+          "pipe": "stdout",
+          "text": "{\"access_token\":\"<TOKEN>\",\"expires_in\":3600,\"token_type\":\"bearer\",\"scope\":\"\",\"session_id\":\"<TOKEN>\",\"refresh_token\":\"<TOKEN>\",\"user_id\":\"<USER_ID>\",\"loginType\":0}\n"
+        }
+      ],
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    },
+    {
+      "source": "synthetic",
+      "chunks": [],
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "auth"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "<STREAM>",
+      "observe": true,
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logSanitizer": "gogAuth",
+      "abortId": "gogdl-get-credentials",
+      "skipErrorHandler": true
+    },
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "launch",
+        "<HOME>/Games/Oracle Quest",
+        "1000000001",
+        "--platform",
+        "osx"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "game",
+            "appName": "1000000001",
+            "runner": "gog",
+            "type": "launch"
+          },
+          "disabled": false,
+          "rotate": true
+        },
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": false
+        }
+      ],
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "wrappers": [],
+      "logMessagePrefix": "Launching Oracle Quest",
+      "abortId": "1000000001",
+      "spawnClass": "game"
+    }
+  ],
+  "delivered": [
+    [
+      "{\"access_token\":\"<TOKEN>\",\"expires_in\":3600,\"token_type\":\"bearer\",\"scope\":\"\",\"session_id\":\"<TOKEN>\",\"refresh_token\":\"<TOKEN>\",\"user_id\":\"<USER_ID>\",\"loginType\":0}\n"
+    ],
+    []
+  ],
+  "result": {
+    "returned": {
+      "launched": true,
+      "rotated": true
+    },
+    "execResults": [
+      {
+        "stdout": "{\"access_token\":\"<TOKEN>\",\"expires_in\":3600,\"token_type\":\"bearer\",\"scope\":\"\",\"session_id\":\"<TOKEN>\",\"refresh_token\":\"<TOKEN>\",\"user_id\":\"<USER_ID>\",\"loginType\":0}",
+        "stderr": "",
+        "fullCommand": "<REDACTED_BY_RUST>"
+      },
+      {
+        "stdout": "",
+        "stderr": "",
+        "fullCommand": "<REDACTED_BY_RUST>"
+      }
+    ]
+  },
+  "rust": [
+    [
+      "engine_launch_settings_get",
+      [
+        {
+          "key": "gog:1000000001",
+          "stored": {}
+        }
+      ]
+    ],
+    [
+      "knownfix_launch_overrides",
+      [
+        {
+          "appName": "1000000001",
+          "runner": "gog",
+          "installPath": "<HOME>/Games/Oracle Quest"
+        }
+      ]
+    ]
+  ],
+  "http": [],
+  "threw": null,
+  "replyNote": "synthetic gogdl auth answer (credentials with sentinel tokens, D-05) and a synthetic launch answer",
+  "launcherCalls": [
+    {
+      "step": "prepareLaunch",
+      "args": {
+        "gameSettings": {},
+        "logWriter": {
+          "kind": "game",
+          "appName": "1000000001",
+          "runner": "gog",
+          "type": "launch"
+        },
+        "gameInfo": {
+          "runner": "gog",
+          "app_name": "1000000001",
+          "title": "Oracle Quest",
+          "art_cover": "",
+          "art_square": "",
+          "folder_name": "Oracle Quest",
+          "install": {
+            "platform": "osx",
+            "install_path": "<HOME>/Games/Oracle Quest",
+            "appName": "1000000001",
+            "executable": "",
+            "install_size": "1 GB",
+            "is_dlc": false,
+            "version": "1.0",
+            "language": "en-US",
+            "buildId": "1000",
+            "installedDLCs": [],
+            "installedWithDLCs": false
+          },
+          "is_installed": true,
+          "canRunOffline": false
+        }
+      }
+    },
+    {
+      "step": "setupWrapperEnvVars",
+      "args": {
+        "wrapperEnv": {
+          "appName": "1000000001",
+          "appRunner": "gog"
+        }
+      }
+    },
+    {
+      "step": "setupEnvVars",
+      "args": {
+        "gameSettings": {},
+        "installPath": "<HOME>/Games/Oracle Quest"
+      }
+    },
+    {
+      "step": "getKnownFixesEnvVariables",
+      "args": {
+        "appName": "1000000001",
+        "runner": "gog"
+      }
+    },
+    {
+      "step": "setupWrappers",
+      "args": {
+        "gameSettings": {}
+      }
+    }
+  ],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": {
+      "cmd": "<BIN>/<ARCH>/darwin/comet",
+      "argv": [
+        "--access-token",
+        "<TOKEN>",
+        "--refresh-token",
+        "<TOKEN>",
+        "--user-id",
+        "<USER_ID>",
+        "--username",
+        "<USERNAME>",
+        "--quit"
+      ],
+      "id": "gog-comet"
+    },
+    "lines": [
+      "comet: connected\n",
+      "comet: heartbeat\n"
+    ],
+    "unregister": true,
+    "kill": true,
+    "writer": {
+      "runner": "comet",
+      "disableLogs": true
+    }
+  },
+  "statusUpdates": [
+    {
+      "appName": "1000000001",
+      "runner": "gog",
+      "status": "playing"
+    }
+  ],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 12,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Launching Comet!"
+    },
+    {
+      "step": 13,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Killing Comet!"
+    }
+  ],
+  "writerLines": [],
+  "storeWrites": [],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "launcher.prepareLaunch",
+    "rust knownfix_launch_overrides",
+    "launcher.setupWrapperEnvVars",
+    "launcher.setupEnvVars",
+    "launcher.getKnownFixesEnvVariables",
+    "launcher.setupWrappers",
+    "frontend gameStatusUpdate playing",
+    "runner auth",
+    "comet spawn gog-comet",
+    "comet log",
+    "comet log",
+    "runner launch",
+    "comet unregister",
+    "comet kill",
+    "flushLogForwarder"
+  ]
+}

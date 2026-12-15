@@ -1,0 +1,84 @@
+{
+  "family": "elevation",
+  "case": "powershellCommandArgs",
+  "vectors": [
+    {
+      "id": "simple",
+      "from": "generated",
+      "input": {
+        "statement": "Start-Process -FilePath 'C:\\a.exe' -Wait"
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Start-Process -FilePath 'C:\\a.exe' -Wait"
+      ]
+    },
+    {
+      "id": "empty",
+      "from": "generated",
+      "input": {
+        "statement": ""
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        ""
+      ]
+    },
+    {
+      "id": "with-quotes",
+      "from": "generated",
+      "input": {
+        "statement": "Write-Host \"a 'b' c\""
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Write-Host \"a 'b' c\""
+      ]
+    },
+    {
+      "id": "multiline",
+      "from": "generated",
+      "input": {
+        "statement": "a\nb"
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "a\nb"
+      ]
+    },
+    {
+      "id": "smart-quote",
+      "from": "generated",
+      "input": {
+        "statement": "Write-Host ’x’"
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Write-Host ’x’"
+      ]
+    },
+    {
+      "id": "astral",
+      "from": "generated",
+      "input": {
+        "statement": "Write-Host 😀"
+      },
+      "output": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Write-Host 😀"
+      ]
+    }
+  ]
+}

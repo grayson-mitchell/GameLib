@@ -1,0 +1,48 @@
+{
+  "family": "hooks",
+  "case": "refusal--darwin--forged-payload",
+  "platform": "darwin",
+  "entry": "launchManagerCall launch_facts",
+  "input": {
+    "op": "launch_facts",
+    "payload": {
+      "runner": "gog",
+      "appName": "1000000001",
+      "unexpected": "x"
+    },
+    "game": {
+      "platform": "osx"
+    },
+    "gameSettings": {},
+    "settings": {},
+    "user": false
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null,
+    "execResults": []
+  },
+  "rust": [],
+  "http": [],
+  "threw": "Error: launchManagerCall: bad arguments for launch_facts",
+  "replyNote": "no gogdl or HTTP answer: the op answers from the library",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": null,
+    "lines": [],
+    "unregister": false,
+    "kill": false,
+    "writer": null
+  },
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "storeWrites": [],
+  "timeline": []
+}

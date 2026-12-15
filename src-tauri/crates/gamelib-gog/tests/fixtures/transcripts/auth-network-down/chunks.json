@@ -1,0 +1,17 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 282,
+    "text": "[AUTH] ERROR: Failed to refresh credentials\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 2,
+    "text": "[AUTH] ERROR: Failed to refresh credentials\n"
+  },
+  {
+    "pipe": "stdout",
+    "delayMs": 0,
+    "text": "null\n"
+  }
+]

@@ -1,0 +1,1036 @@
+{
+  "family": "parsers",
+  "case": "carry-over--cleared-between-runs",
+  "platform": "darwin",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "cleared-between-runs",
+  "runs": [
+    {
+      "transcript": "install-interrupted",
+      "source": "real",
+      "action": "installing",
+      "recipe": {
+        "fragment": "recorded",
+        "crlf": false
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[GENERIC DOWNLOAD_MANAGER] INFO: Depot version: 2\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[V2] INFO: Initialized V2 Download Manager\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[V2] INFO: Deleted: 0 New: 32 Changed: 0\n[API] INFO: Getting Dependencies repository\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "(231.41985607147217, 'MB') 242661307\n(441.80959129333496, 'MB') 463270934\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 0.00 0/463270934, Running for: 00:00:00, ETA: 00:00:00\n[PROGRESS] INFO: = Downloaded: 0.00 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.00 MiB/s (raw) / 0.00 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": {
+            "percent": 0,
+            "done": 0,
+            "total": 463270934
+          },
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "0.00MB",
+              "eta": "00:00:00",
+              "percent": 0,
+              "diskSpeed": 0,
+              "downSpeed": 0
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "0.00MB",
+                "eta": "00:00:00",
+                "percent": 0,
+                "diskSpeed": 0,
+                "downSpeed": 0
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 0%/0.00MB/00:00:00 Down: 0MB/s / Disk: 0MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 0.00 1010/463270934, Running for: 00:00:01, ETA: 186:04:31\n[PROGRESS] INFO: = Downloaded: 0.50 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.00 MiB/s (raw) / 0.00 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": {
+            "percent": 0,
+            "done": 1010,
+            "total": 463270934
+          },
+          "held": {
+            "bytes": "0.50MB",
+            "eta": "",
+            "percent": 0,
+            "diskSpeed": 0,
+            "downSpeed": 0
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 0.00 1010/463270934, Running for: 00:00:02, ETA: 313:38:50\n[PROGRESS] INFO: = Downloaded: 2.08 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.00 MiB/s (raw) / 0.01 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": {
+            "percent": 0,
+            "done": 1010,
+            "total": 463270934
+          },
+          "held": {
+            "bytes": "0.50MB",
+            "eta": "",
+            "percent": 0,
+            "diskSpeed": 0,
+            "downSpeed": 0
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 0.00 1010/463270934, Running for: 00:00:03, ETA: 441:13:08\n",
+          "parsed": {
+            "percent": 0,
+            "done": 1010,
+            "total": 463270934
+          },
+          "held": {
+            "bytes": "0.50MB",
+            "eta": "",
+            "percent": 0
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded: 2.08 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 1.78 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "0.50MB",
+            "eta": "",
+            "diskSpeed": 0,
+            "downSpeed": 0.5
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 0.00 1010/463270934, Running for: 00:00:04, ETA: 568:48:10\n[PROGRESS] INFO: = Downloaded: 2.08 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 0.50 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": {
+            "percent": 0,
+            "done": 1010,
+            "total": 463270934
+          },
+          "held": {
+            "bytes": "0.50MB",
+            "eta": "",
+            "percent": 0,
+            "diskSpeed": 0,
+            "downSpeed": 0.5
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 3.75 17353871/463270934, Running for: 00:00:05, ETA: 00:02:21\n[PROGRESS] INFO: = Downloaded: 9.98 MiB, Written: 16.55 MiB\n[PROGRESS] INFO:  + Download\t- 8.99 MiB/s (raw) / 30.09 MiB/s (decompressed)\n",
+          "parsed": {
+            "percent": 3.75,
+            "done": 17353871,
+            "total": 463270934
+          },
+          "held": {
+            "bytes": "0.50MB",
+            "eta": "00:02:21",
+            "percent": 3.75,
+            "downSpeed": 0.5
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Disk\t- 15.67 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "0.50MB",
+              "eta": "00:02:21",
+              "percent": 3.75,
+              "diskSpeed": 15.67,
+              "downSpeed": 0.5
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "0.50MB",
+                "eta": "00:02:21",
+                "percent": 3.75,
+                "diskSpeed": 15.67,
+                "downSpeed": 0.5
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 3.75%/0.50MB/00:02:21 Down: 0.5MB/s / Disk: 15.67MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 3.75 17353871/463270934, Running for: 00:00:06, ETA: 00:02:47\n[PROGRESS] INFO: = Downloaded: 19.77 MiB, Written: 16.55 MiB\n[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 0.53 MiB/s (decompressed)\n",
+          "parsed": {
+            "percent": 3.75,
+            "done": 17353871,
+            "total": 463270934
+          },
+          "held": {
+            "bytes": "19.77MB",
+            "eta": "00:02:47",
+            "percent": 3.75,
+            "downSpeed": 0.5
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "19.77MB",
+              "eta": "00:02:47",
+              "percent": 3.75,
+              "diskSpeed": 0,
+              "downSpeed": 0.5
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "19.77MB",
+                "eta": "00:02:47",
+                "percent": 3.75,
+                "diskSpeed": 0,
+                "downSpeed": 0.5
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 3.75%/19.77MB/00:02:47 Down: 0.5MB/s / Disk: 0MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 3.75 17353871/463270934, Running for: 00:00:07, ETA: 00:03:13\n[PROGRESS] INFO: = Downloaded: 19.77 MiB, Written: 16.55 MiB\n",
+          "parsed": {
+            "percent": 3.75,
+            "done": 17353871,
+            "total": 463270934
+          },
+          "held": {
+            "bytes": "19.77MB",
+            "eta": "00:03:13",
+            "percent": 3.75
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 0.59 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "19.77MB",
+              "eta": "00:03:13",
+              "percent": 3.75,
+              "diskSpeed": 0,
+              "downSpeed": 0.5
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "19.77MB",
+                "eta": "00:03:13",
+                "percent": 3.75,
+                "diskSpeed": 0,
+                "downSpeed": 0.5
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 3.75%/19.77MB/00:03:13 Down: 0.5MB/s / Disk: 0MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 3.75 17353871/463270934, Running for: 00:00:08, ETA: 00:03:39\n[PROGRESS] INFO: = Downloaded: 36.69 MiB, Written: 16.55 MiB\n",
+          "parsed": {
+            "percent": 3.75,
+            "done": 17353871,
+            "total": 463270934
+          },
+          "held": {
+            "bytes": "36.69MB",
+            "eta": "00:03:39",
+            "percent": 3.75
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 0.56 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "36.69MB",
+              "eta": "00:03:39",
+              "percent": 3.75,
+              "diskSpeed": 0,
+              "downSpeed": 0.5
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "36.69MB",
+                "eta": "00:03:39",
+                "percent": 3.75,
+                "diskSpeed": 0,
+                "downSpeed": 0.5
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 3.75%/36.69MB/00:03:39 Down: 0.5MB/s / Disk: 0MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 23.48 108787449/463270934, Running for: 00:00:09, ETA: 00:00:32\n[PROGRESS] INFO: = Downloaded: 79.35 MiB, Written: 103.75 MiB\n[PROGRESS] INFO:  + Download\t- 32.71 MiB/s (raw) / 61.71 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 63.99 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": {
+            "percent": 23.48,
+            "done": 108787449,
+            "total": 463270934
+          },
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "79.35MB",
+              "eta": "00:00:32",
+              "percent": 23.48,
+              "diskSpeed": 63.99,
+              "downSpeed": 32.71
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "79.35MB",
+                "eta": "00:00:32",
+                "percent": 23.48,
+                "diskSpeed": 63.99,
+                "downSpeed": 32.71
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 23.48%/79.35MB/00:00:32 Down: 32.71MB/s / Disk: 63.99MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 23.48 108787449/463270934, Running for: 00:00:10, ETA: 00:00:35\n[PROGRESS] INFO: = Downloaded: 79.35 MiB, Written: 103.75 MiB\n",
+          "parsed": {
+            "percent": 23.48,
+            "done": 108787449,
+            "total": 463270934
+          },
+          "held": {
+            "bytes": "79.35MB",
+            "eta": "00:00:35",
+            "percent": 23.48
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 0.52 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "79.35MB",
+              "eta": "00:00:35",
+              "percent": 23.48,
+              "diskSpeed": 0,
+              "downSpeed": 0.5
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "79.35MB",
+                "eta": "00:00:35",
+                "percent": 23.48,
+                "diskSpeed": 0,
+                "downSpeed": 0.5
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 23.48%/79.35MB/00:00:35 Down: 0.5MB/s / Disk: 0MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    },
+    {
+      "transcript": "install-resumed",
+      "source": "real",
+      "action": "installing",
+      "recipe": {
+        "fragment": "recorded",
+        "crlf": false
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[GENERIC DOWNLOAD_MANAGER] INFO: Depot version: 2\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[V2] INFO: Initialized V2 Download Manager\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[V2] INFO: Deleted: 0 New: 32 Changed: 0\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[API] INFO: Getting Dependencies repository\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[TASK_EXEC] INFO: Attempting to continue the download\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "(199.2960662841797, 'MB') 208977072\n(358.0617952346802, 'MB') 375455005\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 0.00 0/375455005, Running for: 00:00:00, ETA: 00:00:00\n[PROGRESS] INFO: = Downloaded: 0.00 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.00 MiB/s (raw) / 0.00 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": {
+            "percent": 0,
+            "done": 0,
+            "total": 375455005
+          },
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "0.00MB",
+              "eta": "00:00:00",
+              "percent": 0,
+              "diskSpeed": 0,
+              "downSpeed": 0
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "0.00MB",
+                "eta": "00:00:00",
+                "percent": 0,
+                "diskSpeed": 0,
+                "downSpeed": 0
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 0%/0.00MB/00:00:00 Down: 0MB/s / Disk: 0MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 0.00 0/375455005, Running for: 00:00:01, ETA: 00:00:00\n[PROGRESS] INFO: = Downloaded: 0.01 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.01 MiB/s (raw) / 0.03 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": {
+            "percent": 0,
+            "done": 0,
+            "total": 375455005
+          },
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "0.01MB",
+              "eta": "00:00:00",
+              "percent": 0,
+              "diskSpeed": 0,
+              "downSpeed": 0.01
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "0.01MB",
+                "eta": "00:00:00",
+                "percent": 0,
+                "diskSpeed": 0,
+                "downSpeed": 0.01
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 0%/0.01MB/00:00:00 Down: 0.01MB/s / Disk: 0MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 0.00 0/375455005, Running for: 00:00:02, ETA: 00:00:00\n[PROGRESS] INFO: = Downloaded: 0.01 MiB, Written: 0.00 MiB\n",
+          "parsed": {
+            "percent": 0,
+            "done": 0,
+            "total": 375455005
+          },
+          "held": {
+            "bytes": "0.01MB",
+            "eta": "00:00:00",
+            "percent": 0
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 0.56 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "0.01MB",
+            "eta": "00:00:00",
+            "diskSpeed": 0,
+            "downSpeed": 0.5
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 0.00 0/375455005, Running for: 00:00:03, ETA: 00:00:00\n",
+          "parsed": {
+            "percent": 0,
+            "done": 0,
+            "total": 375455005
+          },
+          "held": {
+            "bytes": "0.01MB",
+            "eta": "00:00:00",
+            "percent": 0,
+            "downSpeed": 0.5
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded: 0.01 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 1.43 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "0.01MB",
+            "eta": "00:00:00",
+            "diskSpeed": 0,
+            "downSpeed": 0.5
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 2.79 10485760/375455005, Running for: 00:00:04, ETA: 00:02:50\n",
+          "parsed": {
+            "percent": 2.79,
+            "done": 10485760,
+            "total": 375455005
+          },
+          "held": {
+            "bytes": "0.01MB",
+            "eta": "00:00:00",
+            "percent": 2.79,
+            "downSpeed": 0.5
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded: 11.22 MiB, Written: 10.00 MiB\n[PROGRESS] INFO:  + Download\t- 3.90 MiB/s (raw) / 7.87 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 7.09 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "0.01MB",
+              "eta": "00:00:00",
+              "percent": 2.79,
+              "diskSpeed": 7.09,
+              "downSpeed": 0.5
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "0.01MB",
+                "eta": "00:00:00",
+                "percent": 2.79,
+                "diskSpeed": 7.09,
+                "downSpeed": 0.5
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 2.79%/0.01MB/00:00:00 Down: 0.5MB/s / Disk: 7.09MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 2.79 10485760/375455005, Running for: 00:00:05, ETA: 00:03:25\n",
+          "parsed": {
+            "percent": 2.79,
+            "done": 10485760,
+            "total": 375455005
+          },
+          "held": {
+            "bytes": "",
+            "eta": "00:03:25",
+            "percent": 2.79
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded: 20.93 MiB, Written: 10.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 1.23 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "20.93MB",
+              "eta": "00:03:25",
+              "percent": 2.79,
+              "diskSpeed": 0,
+              "downSpeed": 0.5
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "20.93MB",
+                "eta": "00:03:25",
+                "percent": 2.79,
+                "diskSpeed": 0,
+                "downSpeed": 0.5
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 2.79%/20.93MB/00:03:25 Down: 0.5MB/s / Disk: 0MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 2.79 10485760/375455005, Running for: 00:00:06, ETA: 00:04:00\n[PROGRESS] INFO: = Downloaded: 34.72 MiB, Written: 10.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 2.03 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": {
+            "percent": 2.79,
+            "done": 10485760,
+            "total": 375455005
+          },
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "34.72MB",
+              "eta": "00:04:00",
+              "percent": 2.79,
+              "diskSpeed": 0,
+              "downSpeed": 0.5
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "34.72MB",
+                "eta": "00:04:00",
+                "percent": 2.79,
+                "diskSpeed": 0,
+                "downSpeed": 0.5
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 2.79%/34.72MB/00:04:00 Down: 0.5MB/s / Disk: 0MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 2.79 10485760/375455005, Running for: 00:00:07, ETA: 00:04:35\n[PROGRESS] INFO: = Downloaded: 46.75 MiB, Written: 10.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 2.34 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": {
+            "percent": 2.79,
+            "done": 10485760,
+            "total": 375455005
+          },
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "46.75MB",
+              "eta": "00:04:35",
+              "percent": 2.79,
+              "diskSpeed": 0,
+              "downSpeed": 0.5
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "46.75MB",
+                "eta": "00:04:35",
+                "percent": 2.79,
+                "diskSpeed": 0,
+                "downSpeed": 0.5
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 2.79%/46.75MB/00:04:35 Down: 0.5MB/s / Disk: 0MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 5.59 20971520/375455005, Running for: 00:00:09, ETA: 00:02:34\n[PROGRESS] INFO: = Downloaded: 91.56 MiB, Written: 20.00 MiB\n",
+          "parsed": {
+            "percent": 5.59,
+            "done": 20971520,
+            "total": 375455005
+          },
+          "held": {
+            "bytes": "91.56MB",
+            "eta": "00:02:34",
+            "percent": 5.59
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 4.45 MiB/s (raw) / 7.08 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 8.90 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "91.56MB",
+              "eta": "00:02:34",
+              "percent": 5.59,
+              "diskSpeed": 8.9,
+              "downSpeed": 4.45
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "91.56MB",
+                "eta": "00:02:34",
+                "percent": 5.59,
+                "diskSpeed": 8.9,
+                "downSpeed": 4.45
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 5.59%/91.56MB/00:02:34 Down: 4.45MB/s / Disk: 8.9MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 8.38 31457280/375455005, Running for: 00:00:10, ETA: 00:01:50\n[PROGRESS] INFO: = Downloaded: 101.13 MiB, Written: 30.00 MiB\n[PROGRESS] INFO:  + Download\t- 4.99 MiB/s (raw) / 10.00 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 8.98 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": {
+            "percent": 8.38,
+            "done": 31457280,
+            "total": 375455005
+          },
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "101.13MB",
+              "eta": "00:01:50",
+              "percent": 8.38,
+              "diskSpeed": 8.98,
+              "downSpeed": 4.99
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "101.13MB",
+                "eta": "00:01:50",
+                "percent": 8.38,
+                "diskSpeed": 8.98,
+                "downSpeed": 4.99
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 8.38%/101.13MB/00:01:50 Down: 4.99MB/s / Disk: 8.98MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 13.96 52428800/375455005, Running for: 00:00:11, ETA: 00:01:12\n[PROGRESS] INFO: = Downloaded: 153.86 MiB, Written: 50.00 MiB\n",
+          "parsed": {
+            "percent": 13.96,
+            "done": 52428800,
+            "total": 375455005
+          },
+          "held": {
+            "bytes": "153.86MB",
+            "eta": "00:01:12",
+            "percent": 13.96
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 6.38 MiB/s (raw) / 13.55 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 12.15 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "153.86MB",
+              "eta": "00:01:12",
+              "percent": 13.96,
+              "diskSpeed": 12.15,
+              "downSpeed": 6.38
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "153.86MB",
+                "eta": "00:01:12",
+                "percent": 13.96,
+                "diskSpeed": 12.15,
+                "downSpeed": 6.38
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 13.96%/153.86MB/00:01:12 Down: 6.38MB/s / Disk: 12.15MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 100.00 375455005/375455005, Running for: 00:00:13, ETA: 00:00:00\n[PROGRESS] INFO: = Downloaded: 199.30 MiB, Written: 358.06 MiB\n[PROGRESS] INFO:  + Download\t- 77.89 MiB/s (raw) / 139.82 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 155.17 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": {
+            "percent": 100,
+            "done": 375455005,
+            "total": 375455005
+          },
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "199.30MB",
+              "eta": "00:00:00",
+              "percent": 100,
+              "diskSpeed": 155.17,
+              "downSpeed": 77.89
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "199.30MB",
+                "eta": "00:00:00",
+                "percent": 100,
+                "diskSpeed": 155.17,
+                "downSpeed": 77.89
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 100%/199.30MB/00:00:00 Down: 77.89MB/s / Disk: 155.17MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}

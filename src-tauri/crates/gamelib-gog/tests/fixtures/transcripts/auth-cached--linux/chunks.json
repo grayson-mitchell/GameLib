@@ -1,0 +1,7 @@
+[
+  {
+    "pipe": "stdout",
+    "delayMs": 109,
+    "text": "{\"access_token\": \"<TOKEN>\", \"expires_in\": 3600, \"token_type\": \"bearer\", \"scope\": \"\", \"session_id\": \"<TOKEN>\", \"refresh_token\": \"<TOKEN>\", \"user_id\": \"<USER_ID>\", \"loginTime\": 1797012057.725317}\n"
+  }
+]

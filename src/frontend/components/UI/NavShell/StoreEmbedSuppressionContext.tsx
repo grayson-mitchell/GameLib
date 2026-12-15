@@ -143,7 +143,7 @@ const StoreEmbedSuppressionContext = createContext<StoreEmbedSuppressionValue>(
  * lives in the `NavShell` directory. `NavShell/index.tsx` renders a
  * FRAGMENT (`<header/><aside/><NavShellTour/>`), not a wrapper element, and
  * does not enclose `<Outlet/>`, the app-level dialogs, or
- * `HumbleExpiryToast` -- those are `Root()`'s direct children, siblings of
+ * `AppNoticeStack` -- those are `Root()`'s direct children, siblings of
  * `<NavShell/>`, not its descendants. Mounting the provider only inside
  * `NavShell/index.tsx` would leave those consumers outside it, permanently
  * falling back to `defaultValue` above (see `NavShell/index.tsx`'s pointer

@@ -1,0 +1,1377 @@
+{
+  "family": "elevation",
+  "case": "runElevatedSteps",
+  "vectors": [
+    {
+      "id": "no-steps",
+      "from": "windowsElevation.test.ts:233",
+      "input": {
+        "steps": [],
+        "codes": []
+      },
+      "output": {
+        "result": {
+          "spawns": 0,
+          "failed": 0
+        },
+        "spawns": [],
+        "codes": [],
+        "statementLength": null,
+        "batchLength": null,
+        "logs": []
+      }
+    },
+    {
+      "id": "one-step-no-cwd",
+      "from": "windowsElevation.test.ts:242",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              "/x"
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 0
+          }
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 1,
+          "failed": 0
+        },
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '/x' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          0
+        ],
+        "statementLength": 71,
+        "batchLength": null,
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a.exe /x"
+          }
+        ]
+      }
+    },
+    {
+      "id": "one-step-with-cwd",
+      "from": "windowsElevation.test.ts:244",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              "/x"
+            ],
+            "workingDirectory": "C:\\w"
+          }
+        ],
+        "codes": [
+          {
+            "code": 0
+          }
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 1,
+          "failed": 0
+        },
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '/x' -WorkingDirectory 'C:\\w' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true,
+              "cwd": "C:\\w"
+            }
+          }
+        ],
+        "codes": [
+          0
+        ],
+        "statementLength": 96,
+        "batchLength": null,
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a.exe /x"
+          }
+        ]
+      }
+    },
+    {
+      "id": "one-step-declined",
+      "from": "windowsElevation.test.ts:265",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": []
+          }
+        ],
+        "codes": [
+          {
+            "code": 1,
+            "stderr": " declined "
+          }
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 1,
+          "failed": 1
+        },
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\a.exe' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          1
+        ],
+        "statementLength": 52,
+        "batchLength": null,
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a.exe "
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated step exited with code 1 stderrLength=10"
+          }
+        ]
+      }
+    },
+    {
+      "id": "one-step-null-exit",
+      "from": "generated",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              "/x"
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": null
+          }
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 1,
+          "failed": 1
+        },
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '/x' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          null
+        ],
+        "statementLength": 71,
+        "batchLength": null,
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a.exe /x"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated step exited with code  stderrLength=0"
+          }
+        ]
+      }
+    },
+    {
+      "id": "one-step-rejects",
+      "from": "windowsElevation.test.ts:274",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": []
+          }
+        ],
+        "codes": [
+          {
+            "code": 0,
+            "reject": true
+          }
+        ]
+      },
+      "output": {
+        "result": {
+          "threw": "spawn failed"
+        },
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\a.exe' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          "reject"
+        ],
+        "statementLength": 52,
+        "batchLength": null,
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a.exe "
+          }
+        ]
+      }
+    },
+    {
+      "id": "three-steps-one-spawn",
+      "from": "windowsElevation.test.ts:316",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a b\\one.exe",
+            "args": [
+              "/x",
+              "y z"
+            ]
+          },
+          {
+            "filePath": "C:\\two.exe",
+            "args": [],
+            "workingDirectory": "C:\\w"
+          },
+          {
+            "filePath": "C:\\three.exe",
+            "args": [
+              "it's"
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 0
+          }
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 1,
+          "failed": 0
+        },
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABhACAAYgBcAG8AbgBlAC4AZQB4AGUAJwAgAC0AQQByAGcAdQBtAGUAbgB0AEwAaQBzAHQAIAAnAC8AeAAnACwAJwAiAHkAIAB6ACIAJwAgAC0AVwBhAGkAdAAKAFMAdABhAHIAdAAtAFAAcgBvAGMAZQBzAHMAIAAtAEYAaQBsAGUAUABhAHQAaAAgACcAQwA6AFwAdAB3AG8ALgBlAHgAZQAnACAALQBXAG8AcgBrAGkAbgBnAEQAaQByAGUAYwB0AG8AcgB5ACAAJwBDADoAXAB3ACcAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAHQAaAByAGUAZQAuAGUAeABlACcAIAAtAEEAcgBnAHUAbQBlAG4AdABMAGkAcwB0ACAAJwBpAHQAJwAnAHMAJwAgAC0AVwBhAGkAdAA=' -WindowStyle Hidden -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          0
+        ],
+        "statementLength": 700,
+        "batchLength": 700,
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a b\\one.exe /x y z"
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\two.exe "
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\three.exe it's"
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running 3 elevated steps under one prompt"
+          }
+        ]
+      }
+    },
+    {
+      "id": "three-steps-declined-batch",
+      "from": "generated",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a b\\one.exe",
+            "args": [
+              "/x",
+              "y z"
+            ]
+          },
+          {
+            "filePath": "C:\\two.exe",
+            "args": [],
+            "workingDirectory": "C:\\w"
+          },
+          {
+            "filePath": "C:\\three.exe",
+            "args": [
+              "it's"
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 1,
+            "stderr": "x"
+          }
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 1,
+          "failed": 1
+        },
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABhACAAYgBcAG8AbgBlAC4AZQB4AGUAJwAgAC0AQQByAGcAdQBtAGUAbgB0AEwAaQBzAHQAIAAnAC8AeAAnACwAJwAiAHkAIAB6ACIAJwAgAC0AVwBhAGkAdAAKAFMAdABhAHIAdAAtAFAAcgBvAGMAZQBzAHMAIAAtAEYAaQBsAGUAUABhAHQAaAAgACcAQwA6AFwAdAB3AG8ALgBlAHgAZQAnACAALQBXAG8AcgBrAGkAbgBnAEQAaQByAGUAYwB0AG8AcgB5ACAAJwBDADoAXAB3ACcAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAHQAaAByAGUAZQAuAGUAeABlACcAIAAtAEEAcgBnAHUAbQBlAG4AdABMAGkAcwB0ACAAJwBpAHQAJwAnAHMAJwAgAC0AVwBhAGkAdAA=' -WindowStyle Hidden -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          1
+        ],
+        "statementLength": 700,
+        "batchLength": 700,
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a b\\one.exe /x y z"
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\two.exe "
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\three.exe it's"
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running 3 elevated steps under one prompt"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated step exited with code 1 stderrLength=1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "three-steps-batch-rejects",
+      "from": "generated",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a b\\one.exe",
+            "args": [
+              "/x",
+              "y z"
+            ]
+          },
+          {
+            "filePath": "C:\\two.exe",
+            "args": [],
+            "workingDirectory": "C:\\w"
+          },
+          {
+            "filePath": "C:\\three.exe",
+            "args": [
+              "it's"
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 0,
+            "reject": true
+          }
+        ]
+      },
+      "output": {
+        "result": {
+          "threw": "spawn failed"
+        },
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABhACAAYgBcAG8AbgBlAC4AZQB4AGUAJwAgAC0AQQByAGcAdQBtAGUAbgB0AEwAaQBzAHQAIAAnAC8AeAAnACwAJwAiAHkAIAB6ACIAJwAgAC0AVwBhAGkAdAAKAFMAdABhAHIAdAAtAFAAcgBvAGMAZQBzAHMAIAAtAEYAaQBsAGUAUABhAHQAaAAgACcAQwA6AFwAdAB3AG8ALgBlAHgAZQAnACAALQBXAG8AcgBrAGkAbgBnAEQAaQByAGUAYwB0AG8AcgB5ACAAJwBDADoAXAB3ACcAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAHQAaAByAGUAZQAuAGUAeABlACcAIAAtAEEAcgBnAHUAbQBlAG4AdABMAGkAcwB0ACAAJwBpAHQAJwAnAHMAJwAgAC0AVwBhAGkAdAA=' -WindowStyle Hidden -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          "reject"
+        ],
+        "statementLength": 700,
+        "batchLength": 700,
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\a b\\one.exe /x y z"
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\two.exe "
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\three.exe it's"
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running 3 elevated steps under one prompt"
+          }
+        ]
+      }
+    },
+    {
+      "id": "two-long-steps-fall-back",
+      "from": "windowsElevation.test.ts:331",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              {
+                "repeat": "a",
+                "count": 20000
+              }
+            ]
+          },
+          {
+            "filePath": "C:\\b.exe",
+            "args": [
+              {
+                "repeat": "b",
+                "count": 20000
+              }
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 0
+          },
+          {
+            "code": 0
+          }
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 2,
+          "failed": 0
+        },
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              {
+                "length": 20069,
+                "utf8Bytes": 20069,
+                "sha256": "977ad58adb64cbe52e1d6a68364ef7e709a7504aefcf50bdc56a882caf8b2ea0"
+              }
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          },
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              {
+                "length": 20069,
+                "utf8Bytes": 20069,
+                "sha256": "87ea5be94bd62de39dc039c6071bb781cb1511c1489f58264d4fac207b72406c"
+              }
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          0,
+          0
+        ],
+        "statementLength": 20069,
+        "batchLength": 107120,
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": {
+              "length": 20026,
+              "utf8Bytes": 20026,
+              "sha256": "ca77d9a6a24fa1978e4f6720b5bc8bb1536563d39583f9b89bbc4da3901a8413"
+            }
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": {
+              "length": 20026,
+              "utf8Bytes": 20026,
+              "sha256": "bbe86669a98f3e98e338c45d477c17f9b6a944b0aeefc965514cb5d06dc87798"
+            }
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated batch is too long, elevating one step at a time"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fall-back-one-declined",
+      "from": "generated",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              {
+                "repeat": "a",
+                "count": 20000
+              }
+            ]
+          },
+          {
+            "filePath": "C:\\b.exe",
+            "args": [
+              {
+                "repeat": "b",
+                "count": 20000
+              }
+            ],
+            "workingDirectory": "C:\\w"
+          }
+        ],
+        "codes": [
+          {
+            "code": 1,
+            "stderr": "abc"
+          },
+          {
+            "code": 0
+          }
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 2,
+          "failed": 1
+        },
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              {
+                "length": 20069,
+                "utf8Bytes": 20069,
+                "sha256": "977ad58adb64cbe52e1d6a68364ef7e709a7504aefcf50bdc56a882caf8b2ea0"
+              }
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          },
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              {
+                "length": 20094,
+                "utf8Bytes": 20094,
+                "sha256": "eb3f5beda77d7f85de59f5f40040e7b7908c10badc9b5b1cee1a3a0605ac1d06"
+              }
+            ],
+            "options": {
+              "windowsHide": true,
+              "cwd": "C:\\w"
+            }
+          }
+        ],
+        "codes": [
+          1,
+          0
+        ],
+        "statementLength": 20069,
+        "batchLength": 107184,
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": {
+              "length": 20026,
+              "utf8Bytes": 20026,
+              "sha256": "ca77d9a6a24fa1978e4f6720b5bc8bb1536563d39583f9b89bbc4da3901a8413"
+            }
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": {
+              "length": 20026,
+              "utf8Bytes": 20026,
+              "sha256": "bbe86669a98f3e98e338c45d477c17f9b6a944b0aeefc965514cb5d06dc87798"
+            }
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated batch is too long, elevating one step at a time"
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated step exited with code 1 stderrLength=3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fall-back-second-rejects",
+      "from": "generated",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              {
+                "repeat": "a",
+                "count": 20000
+              }
+            ]
+          },
+          {
+            "filePath": "C:\\b.exe",
+            "args": [
+              {
+                "repeat": "b",
+                "count": 20000
+              }
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 0
+          },
+          {
+            "code": 0,
+            "reject": true
+          }
+        ]
+      },
+      "output": {
+        "result": {
+          "threw": "spawn failed"
+        },
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              {
+                "length": 20069,
+                "utf8Bytes": 20069,
+                "sha256": "977ad58adb64cbe52e1d6a68364ef7e709a7504aefcf50bdc56a882caf8b2ea0"
+              }
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          },
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              {
+                "length": 20069,
+                "utf8Bytes": 20069,
+                "sha256": "87ea5be94bd62de39dc039c6071bb781cb1511c1489f58264d4fac207b72406c"
+              }
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          0,
+          "reject"
+        ],
+        "statementLength": 20069,
+        "batchLength": 107120,
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": {
+              "length": 20026,
+              "utf8Bytes": 20026,
+              "sha256": "ca77d9a6a24fa1978e4f6720b5bc8bb1536563d39583f9b89bbc4da3901a8413"
+            }
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": {
+              "length": 20026,
+              "utf8Bytes": 20026,
+              "sha256": "bbe86669a98f3e98e338c45d477c17f9b6a944b0aeefc965514cb5d06dc87798"
+            }
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated batch is too long, elevating one step at a time"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cap-30000-ascii",
+      "from": "windowsElevation.test.ts:336",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              {
+                "repeat": "a",
+                "count": 11078
+              }
+            ]
+          },
+          {
+            "filePath": "C:\\b.exe",
+            "args": [
+              ""
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 0
+          },
+          {
+            "code": 0
+          }
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 1,
+          "failed": 0
+        },
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              {
+                "length": 30000,
+                "utf8Bytes": 30000,
+                "sha256": "4b72997c20395a559952dad4c8d8c672d9dd79c163a249216ab5eae9c3565412"
+              }
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          0
+        ],
+        "statementLength": 30000,
+        "batchLength": 30000,
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": {
+              "length": 11104,
+              "utf8Bytes": 11104,
+              "sha256": "d650ee23d574499f1972c1596d283fbea3d75e958cc59ded66218c8f37a1b3a0"
+            }
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\b.exe "
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running 2 elevated steps under one prompt"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cap-30004-ascii",
+      "from": "windowsElevation.test.ts:336",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              {
+                "repeat": "a",
+                "count": 11080
+              }
+            ]
+          },
+          {
+            "filePath": "C:\\b.exe",
+            "args": [
+              ""
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 0
+          },
+          {
+            "code": 0
+          }
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 2,
+          "failed": 0
+        },
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              {
+                "length": 11149,
+                "utf8Bytes": 11149,
+                "sha256": "fdfe4b1b6d6fee90670b5a900f2b92c87edc826f46d8d0c81ec0c80f27246cf3"
+              }
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          },
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\b.exe' -ArgumentList '\"\"' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          0,
+          0
+        ],
+        "statementLength": 11149,
+        "batchLength": 30004,
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": {
+              "length": 11106,
+              "utf8Bytes": 11106,
+              "sha256": "4ae8678f6d51b78fcac44ae0f86e987ee28945f6bc6f3ef75808ec6caa5ce6f9"
+            }
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\b.exe "
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated batch is too long, elevating one step at a time"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cap-30000-cjk",
+      "from": "windowsElevation.test.ts:336",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              {
+                "repeat": "あ",
+                "count": 11078
+              }
+            ]
+          },
+          {
+            "filePath": "C:\\b.exe",
+            "args": [
+              ""
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 0
+          },
+          {
+            "code": 0
+          }
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 1,
+          "failed": 0
+        },
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              {
+                "length": 30000,
+                "utf8Bytes": 30000,
+                "sha256": "eff35ec8259b73121a05899831258301d9079e2c8b62917ab065812b91222ed7"
+              }
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          0
+        ],
+        "statementLength": 30000,
+        "batchLength": 30000,
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": {
+              "length": 11104,
+              "utf8Bytes": 33260,
+              "sha256": "f83685af94aa2aee43122b654fccf09a375be542fcb8a5478ad45554d6ce7431"
+            }
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\b.exe "
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running 2 elevated steps under one prompt"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cap-30004-cjk",
+      "from": "windowsElevation.test.ts:336",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              {
+                "repeat": "あ",
+                "count": 11080
+              }
+            ]
+          },
+          {
+            "filePath": "C:\\b.exe",
+            "args": [
+              ""
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 0
+          },
+          {
+            "code": 0
+          }
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 2,
+          "failed": 0
+        },
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              {
+                "length": 11149,
+                "utf8Bytes": 33309,
+                "sha256": "493f751dc436f2e21600a2735fe734ccccfc7b0ce73df603545a5229f2c1122e"
+              }
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          },
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\b.exe' -ArgumentList '\"\"' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          0,
+          0
+        ],
+        "statementLength": 11149,
+        "batchLength": 30004,
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": {
+              "length": 11106,
+              "utf8Bytes": 33266,
+              "sha256": "16aae25eba581ee4490ef50d1f07e35ad18a92a34125e6e546e2623971e04b65"
+            }
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\b.exe "
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated batch is too long, elevating one step at a time"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cap-30000-astral",
+      "from": "windowsElevation.test.ts:336",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              {
+                "repeat": "😀",
+                "count": 5539
+              }
+            ]
+          },
+          {
+            "filePath": "C:\\b.exe",
+            "args": [
+              ""
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 0
+          },
+          {
+            "code": 0
+          }
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 1,
+          "failed": 0
+        },
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              {
+                "length": 30000,
+                "utf8Bytes": 30000,
+                "sha256": "784210bbcc3b405edacea46e30dbcc90474b2a0368d2ce5d76af765ee128bd7a"
+              }
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          0
+        ],
+        "statementLength": 30000,
+        "batchLength": 30000,
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": {
+              "length": 11104,
+              "utf8Bytes": 22182,
+              "sha256": "c093e8283e4d468db8d2b64cf20371b475750d3d7aaf6a0bf2c4974541c3285d"
+            }
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\b.exe "
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running 2 elevated steps under one prompt"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cap-30004-astral",
+      "from": "windowsElevation.test.ts:336",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              {
+                "repeat": "😀",
+                "count": 5540
+              }
+            ]
+          },
+          {
+            "filePath": "C:\\b.exe",
+            "args": [
+              ""
+            ]
+          }
+        ],
+        "codes": [
+          {
+            "code": 0
+          },
+          {
+            "code": 0
+          }
+        ]
+      },
+      "output": {
+        "result": {
+          "spawns": 2,
+          "failed": 0
+        },
+        "spawns": [
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              {
+                "length": 11149,
+                "utf8Bytes": 22229,
+                "sha256": "5a0f3fab7bb9f2af74a53d2b2ef69388d9b90e5ca32d4af75008044debdc20f1"
+              }
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          },
+          {
+            "command": "powershell",
+            "argv": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "Start-Process -FilePath 'C:\\b.exe' -ArgumentList '\"\"' -Verb RunAs -Wait"
+            ],
+            "options": {
+              "windowsHide": true
+            }
+          }
+        ],
+        "codes": [
+          0,
+          0
+        ],
+        "statementLength": 11149,
+        "batchLength": 30004,
+        "logs": [
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": {
+              "length": 11106,
+              "utf8Bytes": 22186,
+              "sha256": "bdbde8ecb0b873af4fb6be0fb4aab141de3bc0fc5a230147392043d5c7203283"
+            }
+          },
+          {
+            "level": "info",
+            "prefix": "Gog",
+            "text": "Running elevated C:\\b.exe "
+          },
+          {
+            "level": "warning",
+            "prefix": "Gog",
+            "text": "Elevated batch is too long, elevating one step at a time"
+          }
+        ]
+      }
+    }
+  ]
+}

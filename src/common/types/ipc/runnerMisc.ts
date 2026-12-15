@@ -49,7 +49,6 @@ export const runnerMiscAsyncArgs = {
     })
   ]),
   getLegendaryVersion: noArgs,
-  getGogdlVersion: noArgs,
   getCometVersion: noArgs,
   getNileVersion: noArgs,
   getAchievements: z.tuple([
@@ -57,12 +56,8 @@ export const runnerMiscAsyncArgs = {
     runnerArg(),
     optionalArg(nonEmptyString(64))
   ]),
-  getGOGLinuxInstallersLangs: z.tuple([nonEmptyString()]),
-  syncGOGSaves: z.tuple([
-    gogSaveLocations,
-    nonEmptyString(),
-    z.string().max(64)
-  ]),
+  // Phase 92.1 (92.1-09, D-21): `syncGOGSaves` is a native `gog` channel (`nativeChannels.json`); its four-word direction bound lives in
+  // the Rust decode, checked before anything runs.
   syncSaves: z.tuple([
     z.strictObject({
       arg: optionalArg(syncDirection),
@@ -84,12 +79,9 @@ export const runnerMiscAsyncArgs = {
 interface RunnerMiscAsyncReturns {
   callTool: Promise<void>
   getLegendaryVersion: Promise<string>
-  getGogdlVersion: Promise<string>
   getCometVersion: Promise<string>
   getNileVersion: Promise<string>
   getAchievements: Promise<GameAchievement[]>
-  getGOGLinuxInstallersLangs: Promise<string[]>
-  syncGOGSaves: Promise<string>
   syncSaves: Promise<string>
   getDefaultSavePath: Promise<string | GOGCloudSavesLocation[]>
   getPlaytimeFromRunner: Promise<number | undefined>

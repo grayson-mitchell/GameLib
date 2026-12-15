@@ -1,0 +1,585 @@
+{
+  "family": "library",
+  "case": "install-info--darwin--real-osx",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.getInstallInfo",
+  "input": {
+    "args": {
+      "appName": "1769415595",
+      "platform": "osx"
+    },
+    "seed": {
+      "library": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1769415595",
+          "art_cover": "https://images.gog.invalid/1769415595_logo.jpg",
+          "art_square": "https://images.gog.invalid/1769415595_square.jpg",
+          "art_background": "https://images.gog.invalid/1769415595_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1769415595_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Balrum summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Balrum",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ]
+    }
+  },
+  "reply": [
+    {
+      "source": "real",
+      "transcript": "info-1769415595-osx",
+      "fragment": "recorded",
+      "crlf": false,
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "info",
+        "1769415595",
+        "--os",
+        "osx"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Getting game metadata",
+      "abortId": "1769415595"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "game": {
+      "app_name": "1769415595",
+      "title": "Balrum",
+      "owned_dlc": [],
+      "version": "1.7",
+      "launch_options": [],
+      "branches": [
+        null
+      ],
+      "buildId": "56333733286993264"
+    },
+    "manifest": {
+      "download_size": 182521065,
+      "disk_size": 278898159,
+      "perLangSize": {
+        "*": {
+          "download_size": 0,
+          "disk_size": 0
+        },
+        "en-US": {
+          "download_size": 182521065,
+          "disk_size": 278898159
+        }
+      },
+      "app_name": "1769415595",
+      "languages": [
+        "en-US"
+      ],
+      "versionEtag": "\"eec23f0c086b9dac6463057d2f6a3e6c\"",
+      "builds": [
+        {
+          "build_id": "56333733286993264",
+          "product_id": "1769415595",
+          "os": "osx",
+          "branch": null,
+          "version_name": "1.7",
+          "tags": [
+            "csb_10_6_3_o_7"
+          ],
+          "public": true,
+          "date_published": "2023-03-15T10:29:38+0000",
+          "generation": 2,
+          "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/ee/c2/eec23f0c086b9dac6463057d2f6a3e6c"
+        },
+        {
+          "build_id": "51823140995698954",
+          "product_id": "1769415595",
+          "os": "osx",
+          "branch": null,
+          "version_name": "1.6 Hotfix 4",
+          "tags": [
+            "csb_10_5_2_o_90"
+          ],
+          "public": true,
+          "date_published": "2018-12-10T13:53:43+0000",
+          "generation": 2,
+          "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/d1/c8/d1c83f5417d9e08be470366211b1a840"
+        },
+        {
+          "build_id": "51764579928831926",
+          "product_id": "1769415595",
+          "os": "osx",
+          "branch": null,
+          "version_name": "1.6 Hotfix 3",
+          "tags": [
+            "csb_10_5_2_o_74"
+          ],
+          "public": true,
+          "date_published": "2018-11-20T09:06:02+0000",
+          "generation": 2,
+          "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/1d/40/1d4019338460838909c353e84c921645"
+        },
+        {
+          "build_id": "51733278435200331",
+          "product_id": "1769415595",
+          "os": "osx",
+          "branch": null,
+          "version_name": "1.6",
+          "tags": [
+            "csb_10_5_2_o_67"
+          ],
+          "public": true,
+          "date_published": "2018-11-09T13:57:35+0000",
+          "generation": 2,
+          "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/4a/d7/4ad709b69f0922755622a24065999d1b"
+        },
+        {
+          "build_id": "51336425661200510",
+          "product_id": "1769415595",
+          "os": "osx",
+          "branch": null,
+          "version_name": "1.55",
+          "tags": [
+            "csb_10_3_1_o_23"
+          ],
+          "public": true,
+          "date_published": "2018-06-25T16:38:51+0000",
+          "generation": 2,
+          "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/29/9e/299edcb30c69ffb01d538a917fe50931"
+        }
+      ],
+      "dependencies": []
+    }
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "the real 92-05 info-1769415595-osx transcript of gogdl 1.3.0",
+  "timeline": [
+    "runner info",
+    "store.libraryStore.set games",
+    "store.installInfoStore.set 1769415595_osx_null_undefined_"
+  ],
+  "logs": [],
+  "http": [],
+  "sleeps": [],
+  "emits": [],
+  "runnerLog": [],
+  "store": {
+    "calls": [
+      {
+        "store": "libraryStore",
+        "op": "set",
+        "key": "games",
+        "value": [
+          {
+            "runner": "gog",
+            "developer": "Oracle Studio",
+            "app_name": "1769415595",
+            "art_cover": "https://images.gog.invalid/1769415595_logo.jpg",
+            "art_square": "https://images.gog.invalid/1769415595_square.jpg",
+            "art_background": "https://images.gog.invalid/1769415595_bg.webp",
+            "cloud_save_enabled": false,
+            "art_icon": "https://images.gog.invalid/1769415595_icon.jpg",
+            "extra": {
+              "about": {
+                "description": "Balrum summary",
+                "shortDescription": ""
+              },
+              "reqs": [],
+              "genres": [
+                "Indie"
+              ]
+            },
+            "folder_name": "Balrum.app",
+            "install": {
+              "is_dlc": false
+            },
+            "is_installed": false,
+            "save_folder": "",
+            "title": "Balrum",
+            "canRunOffline": true,
+            "is_mac_native": false,
+            "is_linux_native": false
+          }
+        ]
+      },
+      {
+        "store": "installInfoStore",
+        "op": "set",
+        "key": "1769415595_osx_null_undefined_",
+        "value": {
+          "game": {
+            "app_name": "1769415595",
+            "title": "Balrum",
+            "owned_dlc": [],
+            "version": "1.7",
+            "launch_options": [],
+            "branches": [
+              null
+            ],
+            "buildId": "56333733286993264"
+          },
+          "manifest": {
+            "download_size": 182521065,
+            "disk_size": 278898159,
+            "perLangSize": {
+              "*": {
+                "download_size": 0,
+                "disk_size": 0
+              },
+              "en-US": {
+                "download_size": 182521065,
+                "disk_size": 278898159
+              }
+            },
+            "app_name": "1769415595",
+            "languages": [
+              "en-US"
+            ],
+            "versionEtag": "\"eec23f0c086b9dac6463057d2f6a3e6c\"",
+            "builds": [
+              {
+                "build_id": "56333733286993264",
+                "product_id": "1769415595",
+                "os": "osx",
+                "branch": null,
+                "version_name": "1.7",
+                "tags": [
+                  "csb_10_6_3_o_7"
+                ],
+                "public": true,
+                "date_published": "2023-03-15T10:29:38+0000",
+                "generation": 2,
+                "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/ee/c2/eec23f0c086b9dac6463057d2f6a3e6c"
+              },
+              {
+                "build_id": "51823140995698954",
+                "product_id": "1769415595",
+                "os": "osx",
+                "branch": null,
+                "version_name": "1.6 Hotfix 4",
+                "tags": [
+                  "csb_10_5_2_o_90"
+                ],
+                "public": true,
+                "date_published": "2018-12-10T13:53:43+0000",
+                "generation": 2,
+                "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/d1/c8/d1c83f5417d9e08be470366211b1a840"
+              },
+              {
+                "build_id": "51764579928831926",
+                "product_id": "1769415595",
+                "os": "osx",
+                "branch": null,
+                "version_name": "1.6 Hotfix 3",
+                "tags": [
+                  "csb_10_5_2_o_74"
+                ],
+                "public": true,
+                "date_published": "2018-11-20T09:06:02+0000",
+                "generation": 2,
+                "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/1d/40/1d4019338460838909c353e84c921645"
+              },
+              {
+                "build_id": "51733278435200331",
+                "product_id": "1769415595",
+                "os": "osx",
+                "branch": null,
+                "version_name": "1.6",
+                "tags": [
+                  "csb_10_5_2_o_67"
+                ],
+                "public": true,
+                "date_published": "2018-11-09T13:57:35+0000",
+                "generation": 2,
+                "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/4a/d7/4ad709b69f0922755622a24065999d1b"
+              },
+              {
+                "build_id": "51336425661200510",
+                "product_id": "1769415595",
+                "os": "osx",
+                "branch": null,
+                "version_name": "1.55",
+                "tags": [
+                  "csb_10_3_1_o_23"
+                ],
+                "public": true,
+                "date_published": "2018-06-25T16:38:51+0000",
+                "generation": 2,
+                "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/29/9e/299edcb30c69ffb01d538a917fe50931"
+              }
+            ],
+            "dependencies": []
+          }
+        }
+      }
+    ],
+    "before": {
+      "games": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1769415595",
+          "art_cover": "https://images.gog.invalid/1769415595_logo.jpg",
+          "art_square": "https://images.gog.invalid/1769415595_square.jpg",
+          "art_background": "https://images.gog.invalid/1769415595_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1769415595_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Balrum summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Balrum",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": null,
+      "privateBranches": {}
+    },
+    "after": {
+      "games": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1769415595",
+          "art_cover": "https://images.gog.invalid/1769415595_logo.jpg",
+          "art_square": "https://images.gog.invalid/1769415595_square.jpg",
+          "art_background": "https://images.gog.invalid/1769415595_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1769415595_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Balrum summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "Balrum.app",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Balrum",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "apiInfoCache": {},
+      "installInfo": {
+        "1769415595_osx_null_undefined_": {
+          "game": {
+            "app_name": "1769415595",
+            "title": "Balrum",
+            "owned_dlc": [],
+            "version": "1.7",
+            "launch_options": [],
+            "branches": [
+              null
+            ],
+            "buildId": "56333733286993264"
+          },
+          "manifest": {
+            "download_size": 182521065,
+            "disk_size": 278898159,
+            "perLangSize": {
+              "*": {
+                "download_size": 0,
+                "disk_size": 0
+              },
+              "en-US": {
+                "download_size": 182521065,
+                "disk_size": 278898159
+              }
+            },
+            "app_name": "1769415595",
+            "languages": [
+              "en-US"
+            ],
+            "versionEtag": "\"eec23f0c086b9dac6463057d2f6a3e6c\"",
+            "builds": [
+              {
+                "build_id": "56333733286993264",
+                "product_id": "1769415595",
+                "os": "osx",
+                "branch": null,
+                "version_name": "1.7",
+                "tags": [
+                  "csb_10_6_3_o_7"
+                ],
+                "public": true,
+                "date_published": "2023-03-15T10:29:38+0000",
+                "generation": 2,
+                "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/ee/c2/eec23f0c086b9dac6463057d2f6a3e6c"
+              },
+              {
+                "build_id": "51823140995698954",
+                "product_id": "1769415595",
+                "os": "osx",
+                "branch": null,
+                "version_name": "1.6 Hotfix 4",
+                "tags": [
+                  "csb_10_5_2_o_90"
+                ],
+                "public": true,
+                "date_published": "2018-12-10T13:53:43+0000",
+                "generation": 2,
+                "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/d1/c8/d1c83f5417d9e08be470366211b1a840"
+              },
+              {
+                "build_id": "51764579928831926",
+                "product_id": "1769415595",
+                "os": "osx",
+                "branch": null,
+                "version_name": "1.6 Hotfix 3",
+                "tags": [
+                  "csb_10_5_2_o_74"
+                ],
+                "public": true,
+                "date_published": "2018-11-20T09:06:02+0000",
+                "generation": 2,
+                "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/1d/40/1d4019338460838909c353e84c921645"
+              },
+              {
+                "build_id": "51733278435200331",
+                "product_id": "1769415595",
+                "os": "osx",
+                "branch": null,
+                "version_name": "1.6",
+                "tags": [
+                  "csb_10_5_2_o_67"
+                ],
+                "public": true,
+                "date_published": "2018-11-09T13:57:35+0000",
+                "generation": 2,
+                "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/4a/d7/4ad709b69f0922755622a24065999d1b"
+              },
+              {
+                "build_id": "51336425661200510",
+                "product_id": "1769415595",
+                "os": "osx",
+                "branch": null,
+                "version_name": "1.55",
+                "tags": [
+                  "csb_10_3_1_o_23"
+                ],
+                "public": true,
+                "date_published": "2018-06-25T16:38:51+0000",
+                "generation": 2,
+                "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/29/9e/299edcb30c69ffb01d538a917fe50931"
+              }
+            ],
+            "dependencies": []
+          }
+        }
+      },
+      "installed": null,
+      "privateBranches": {}
+    }
+  },
+  "memory": {
+    "library": [
+      {
+        "runner": "gog",
+        "developer": "Oracle Studio",
+        "app_name": "1769415595",
+        "art_cover": "https://images.gog.invalid/1769415595_logo.jpg",
+        "art_square": "https://images.gog.invalid/1769415595_square.jpg",
+        "art_background": "https://images.gog.invalid/1769415595_bg.webp",
+        "cloud_save_enabled": false,
+        "art_icon": "https://images.gog.invalid/1769415595_icon.jpg",
+        "extra": {
+          "about": {
+            "description": "Balrum summary",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "genres": [
+            "Indie"
+          ]
+        },
+        "folder_name": "Balrum.app",
+        "install": {
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "save_folder": "",
+        "title": "Balrum",
+        "canRunOffline": true,
+        "is_mac_native": false,
+        "is_linux_native": false
+      }
+    ],
+    "installedGames": []
+  },
+  "disk": [],
+  "extra": {}
+}

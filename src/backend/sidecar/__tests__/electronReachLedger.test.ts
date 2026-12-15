@@ -53,8 +53,8 @@
  *
  * **Phase 86 plan 18 (2026-11-23):** `discounts/fetchDiscounts.ts`, which the enrichment entry point
  * reached for the catalog request's `User-Agent`, is deleted: the fetch is Rust now. The resolver that
- * takes its place (`info/discounts.ts`) imports `GOGUser` and the typed Rust transport, neither of
- * which reaches `electron`. Measured by running this test after the deletion: the reach set is still
+ * took its place (`info/discounts.ts`, itself deleted in Phase 92.1 plan 04 when `getGogDiscounts` went native)
+ * imported `GOGUser` and the typed Rust transport, neither of which reached `electron`. Measured by running this test after the deletion: the reach set is still
  * empty, so no baseline entry moved and none was added; the anti-degradation test passes unchanged.
  */
 
@@ -607,7 +607,7 @@ describe('electronReachLedger (Phase 34.2 Plan 11 — REQ-34.2-03, gap #3 / WR-0
       // Phase 94 Plan 30: the three `src/backend/humble/` edges (user.ts, adapter.ts, expirationAlerts.ts) died with the
       // directory (the Humble services are Rust's); the visited-files floor below is untouched (about 522 visited files).
       // Phase 94 Plan 04 (D-03): userAgent.ts moved from src/backend/humble to src/backend/login (a
-      // scheduled survivor, deleted by 92); the same edge, so the same anti-vacuity protection.
+      // scheduled survivor, deleted by 92.2); the same edge, so the same anti-vacuity protection.
       'src/backend/login/userAgent.ts',
       // Phase 34.4.1 Plan 06 (D-08): no new edge was added here -- the
       // measurement confirmed humbleLoginFlowRegistration.ts and
@@ -630,8 +630,9 @@ describe('electronReachLedger (Phase 34.2 Plan 11 — REQ-34.2-03, gap #3 / WR-0
       // Phase 94 Plan 22: the two `src/backend/shortcuts/...` lines anchored to `shortcutsFlowRegistration.ts` died
       // with it. Nothing in the entry-point graph imports the TypeScript shortcut modules any more (the store
       // managers import `humbleshortcuts/shortcuts.ts`, which reaches no electron module); 94-24 deleted them.
-      'src/backend/storeManagers/legendary/user.ts', // direct: runnerAuthFlowRegistration.ts
-      'src/backend/storeManagers/gog/user.ts' // direct: runnerAuthFlowRegistration.ts
+      // 92.1-18: `storeManagers/gog/user.ts` left this list with the file (92.1-16): a deleted module is absent from the
+      // measured set trivially, so keeping it would be a tripwire that cannot fire.
+      'src/backend/storeManagers/legendary/user.ts' // direct: runnerAuthFlowRegistration.ts
     ]
     // INVERTED by plan 35-15. This assertion required each known load-bearing module to still
     // REACH electron -- an anti-degradation tripwire for the porting era, when a module dropping

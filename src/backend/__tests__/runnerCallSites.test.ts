@@ -5,15 +5,16 @@
  *   `killTracked` took. The deps are the test builders', whose `runner` throws on any unscripted member, so a `stop()` that
  *   still reached the TS registry would fail here rather than pass quietly. The Steam direct launch keeps the TS
  *   `killTracked` (Phase 90's), and a source check pins that.
- * - D-02: the three auth runner calls pass the name of a Rust sanitizer, never a function.
- * - the 82 amendment: gog's deleted-folder call sends `launch_ask_force_uninstall`; the launcher's folder-missing prompt is Rust's (golden/funnel).
+ * - D-02: the auth runner call that is left (nile's) passes the name of a Rust sanitizer, never a function; gog's two went to Rust with the
+ *   GOG TypeScript (92.1-16).
+ * - the 82 amendment: the launcher's folder-missing prompt is Rust's (golden/funnel); gog's own deleted-folder call went to Rust with the GOG
+ *   TypeScript (92.1-16, golden/launch).
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
 import * as logger from 'backend/logger'
 import { LogPrefix } from 'backend/logger'
-import GOGGame from 'backend/storeManagers/gog/games'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import { createTestManagerDeps } from 'backend/testUtils/testServices'
 import type { ManagerDeps } from 'backend/services/types'
@@ -219,51 +220,21 @@ describe('the auth runner calls pass the name of a Rust sanitizer (D-02, T-88.2-
     )
   })
 
-  it('gog passes gogAuth at both auth calls and nile passes nileAuth at its one', () => {
-    const gog = source('storeManagers/gog/user.ts')
+  it('nile passes nileAuth at its one auth call', () => {
     const nile = source('storeManagers/nile/user.ts')
-    expect(gog.match(/logSanitizer: 'gogAuth'/g)).toHaveLength(2)
     expect(nile.match(/logSanitizer: 'nileAuth'/g)).toHaveLength(1)
     // No call hands the runner a function any more.
-    expect(gog).not.toMatch(/logSanitizer:\s*authLogSanitizer/)
     expect(nile).not.toMatch(/logSanitizer:\s*authLogSanitizer/)
   })
 })
 
 describe('the folder-missing prompt is asked in Rust through askForceUninstall (the 82 amendment)', () => {
-  const asks = (invokes: Invoke[]) =>
-    invokes.filter((i) => i.channel === 'launch_ask_force_uninstall')
-
-  it("gog's launch of a game whose folder is gone sends { runner: gog, appName } and returns false", async () => {
-    const { deps, invokes } = rig()
-    const game = new GOGGame('gog-1', deps)
-    jest.spyOn(game, 'getSettings').mockResolvedValue({} as never)
-    jest.spyOn(game, 'getGameInfo').mockReturnValue({
-      runner: 'gog',
-      app_name: 'gog-1',
-      install: {
-        install_path: join(BACKEND, 'definitely-not-here'),
-        platform: 'windows'
-      }
-    } as never)
-
-    const launched = await game.launch({} as never)
-
-    expect(launched).toBe(false)
-    expect(asks(invokes).map((i) => i.args)).toEqual([
-      [{ runner: 'gog', appName: 'gog-1' }]
-    ])
-  })
-
   // 88.3-17: the launcher's folder-missing case (ask first, then report done and abort) was a TS-funnel test. The funnel is
   // deleted; the case lives on as `golden/funnel` `funnel--folder-missing-asks-and-aborts`, which `gamelib-launch/tests/funnel.rs`
   // replays in Rust.
 
   it('no non-test file still imports errorHandler or askForceUninstall from backend/utils', () => {
-    for (const file of [
-      'launchrust/launcher.ts',
-      'storeManagers/gog/games.ts'
-    ]) {
+    for (const file of ['launchrust/launcher.ts']) {
       const text = source(file)
       expect(text).not.toMatch(/\berrorHandler\b/)
       expect(text).not.toMatch(

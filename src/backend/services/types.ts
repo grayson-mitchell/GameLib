@@ -52,7 +52,7 @@ import type { SteamLibraryState } from 'backend/storeManagers/steam/state'
 import type { SteamGameSessionState } from 'backend/storeManagers/steam/gameSessionState'
 import type { RunnerAdapter } from 'backend/runnerAdapter'
 import type { RunnerStreams } from 'backend/runnerStream'
-import type GOGLibraryManager from 'backend/storeManagers/gog/library'
+import type { GogRouterLibrary } from 'backend/storeManagers/gog/router/gogRouterLibrary'
 import type { LegendaryRouterLibrary } from 'backend/storeManagers/legendary/router/legendaryRouterLibrary'
 import type NileLibraryManager from 'backend/storeManagers/nile/library'
 import type SideloadLibraryManager from 'backend/storeManagers/sideload/library'
@@ -77,7 +77,7 @@ export interface Stores {
     typeof import('backend/runsForMe/stores').createRunsForMeStores
   >
   gog: ReturnType<
-    typeof import('backend/storeManagers/gog/stores').createGogStores
+    typeof import('backend/stores/gogConfigStore').createGogConfigStores
   >
   legendary: ReturnType<
     typeof import('backend/storeManagers/legendary/stores').createLegendaryStores
@@ -94,12 +94,12 @@ export interface Stores {
 }
 
 export interface StoreManagers {
-  /** `gog` keeps its concrete type: boot drains the queued playtime through it. */
   library: Omit<
     Record<Runner, LibraryManager>,
     'gog' | 'legendary' | 'nile' | 'sideload' | 'steam'
   > & {
-    gog: GOGLibraryManager
+    /** The Rust-backed router (92.1): reads answer from the mirror, writes go to Rust (D-14, D-21). */
+    gog: GogRouterLibrary
     /** The Rust-backed router (91.2): reads answer from the mirror, writes go to Rust (D-23). */
     legendary: LegendaryRouterLibrary
     nile: NileLibraryManager
@@ -178,7 +178,7 @@ export interface ManagerDeps {
   bridgeRuntime: BridgeRuntime
   /** The boot-owned Steam install runtime: depot order tap, CDN schema, shared-redist locks, depot job registry, install and uninstall polls, restart hold (66.4-09). */
   steamInstallRuntime: SteamInstallRuntime
-  /** The boot-owned GOG runtime: library maps, presence keep-alive, resume baselines, credential cache, e2e stubs (66.4-10). */
+  /** The boot-owned GOG runtime: the read-only mirror of Rust's GOG library (92.1-16). */
   gogRuntime: GogRuntime
   /** The boot-owned Legendary runtime: the read-only mirror of Rust's Epic library (91.2-14). */
   legendaryRuntime: LegendaryRuntime
@@ -310,7 +310,7 @@ export interface BootServices {
   bridgeRuntime: BridgeRuntime
   /** Built by the 'steam-install-runtime' boot step, after 'steam-bridge-runtime' and before 'store-managers' (66.4-09). */
   steamInstallRuntime: SteamInstallRuntime
-  /** The boot-owned GOG runtime: library maps, presence keep-alive, resume baselines, credential cache, e2e stubs (66.4-10). */
+  /** The boot-owned GOG runtime: the read-only mirror of Rust's GOG library (92.1-16). */
   gogRuntime: GogRuntime
   /** The boot-owned Legendary runtime: the read-only mirror of Rust's Epic library (91.2-14). */
   legendaryRuntime: LegendaryRuntime

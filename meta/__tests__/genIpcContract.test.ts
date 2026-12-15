@@ -189,6 +189,30 @@ describe('renderArgsStruct', () => {
     expect(r.text).toContain('pub(crate) note: Option<String>,')
     expect(r.text).toContain('"keyring:bad-args"')
   })
+  it('two object positionals each declare their struct once (92.1-02: the shared decls array re-pushed the first)', () => {
+    const r = renderArgsStruct(
+      'two_objects',
+      js(
+        z.tuple([
+          z.string().meta({ title: 'app' }),
+          z
+            .object({ a: z.boolean().optional() })
+            .strict()
+            .meta({ title: 'first' }),
+          z
+            .object({ b: z.array(z.object({ k: z.string() }).strict()) })
+            .strict()
+            .meta({ title: 'second' })
+        ])
+      )
+    )
+    const count = (decl: string) => r.text.split(decl).length - 1
+    expect(count('pub(crate) struct TwoObjectsArgsFirst {')).toBe(1)
+    expect(count('pub(crate) struct TwoObjectsArgsSecond {')).toBe(1)
+    expect(count('pub(crate) struct TwoObjectsArgsSecondBItem {')).toBe(1)
+    expect(r.text).toContain('pub(crate) first: TwoObjectsArgsFirst,')
+    expect(r.text).toContain('pub(crate) second: TwoObjectsArgsSecond,')
+  })
   it('optional positionals read JSON null as None (67 review WR-05)', () => {
     const r = renderArgsStruct(
       'keyring_get',

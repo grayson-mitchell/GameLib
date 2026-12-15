@@ -1,7 +1,4 @@
-import {
-  runnerAuthAsyncArgs,
-  runnerAuthSyncArgs
-} from 'common/types/ipc/runnerAuth'
+import { runnerAuthAsyncArgs } from 'common/types/ipc/runnerAuth'
 import {
   expectFixtureCoverage,
   roundTrip,
@@ -19,10 +16,6 @@ const nileData = {
   client_id: 'client-1'
 }
 
-const syncTable: FixtureTable<typeof runnerAuthSyncArgs> = {
-  logoutGOG: { valid: [[]], invalid: [['extra']] }
-}
-
 const noArgs = { valid: [[]], invalid: [['extra']] }
 
 const asyncTable: FixtureTable<typeof runnerAuthAsyncArgs> = {
@@ -31,7 +24,6 @@ const asyncTable: FixtureTable<typeof runnerAuthAsyncArgs> = {
     valid: [['0123456789abcdef']],
     invalid: [[''], [42], [], ['a', 'b']]
   },
-  authGOG: { valid: [['gog-code']], invalid: [[''], [{ code: 'x' }], []] },
   authAmazon: {
     valid: [[nileData]],
     invalid: [
@@ -48,10 +40,8 @@ const asyncTable: FixtureTable<typeof runnerAuthAsyncArgs> = {
 
 describe('runnerAuth IPC schemas', () => {
   it('has a fixture for every channel', () => {
-    expectFixtureCoverage(runnerAuthSyncArgs, syncTable)
     expectFixtureCoverage(runnerAuthAsyncArgs, asyncTable)
   })
-  runFixtureTable(runnerAuthSyncArgs, syncTable)
   runFixtureTable(runnerAuthAsyncArgs, asyncTable)
 
   it('bounds an oversized token', () => {
@@ -63,7 +53,6 @@ describe('runnerAuth IPC schemas', () => {
   // D-10 / T-67-30: a rejection never carries the credential value.
   describe.each([
     ['login', [`${SENTINEL}${'x'.repeat(5000)}`]],
-    ['authGOG', [{ code: SENTINEL }]],
     ['authAmazon', [{ ...nileData, code: SENTINEL, smuggled: SENTINEL }]],
     ['authAmazon', [{ [SENTINEL]: SENTINEL }]]
   ])('%s rejection', (channel, badArgs) => {

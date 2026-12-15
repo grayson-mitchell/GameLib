@@ -1,0 +1,71 @@
+{
+  "family": "hooks",
+  "case": "update_gog_playtime--darwin--offline-queued",
+  "platform": "darwin",
+  "entry": "launchManagerCall update_gog_playtime",
+  "input": {
+    "op": "update_gog_playtime",
+    "payload": {
+      "appName": "1000000001",
+      "start": "2026-12-11T11:50:00.000Z",
+      "end": "2026-12-11T11:52:30.000Z"
+    },
+    "game": {
+      "platform": "osx"
+    },
+    "gameSettings": {},
+    "settings": {},
+    "user": true,
+    "online": false
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": true,
+    "execResults": []
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "no gogdl or HTTP answer: the op answers from the library",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": null,
+    "lines": [],
+    "unregister": false,
+    "kill": false,
+    "writer": null
+  },
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 0,
+      "level": "warning",
+      "prefix": "Gog",
+      "text": "App offline, unable to post new session at this time"
+    }
+  ],
+  "writerLines": [],
+  "storeWrites": [
+    {
+      "store": "playtimeSyncQueue",
+      "op": "set",
+      "key": "<GALAXY_USER_ID>",
+      "value": [
+        {
+          "session_date": 1796989800,
+          "time": 2,
+          "appName": "1000000001"
+        }
+      ]
+    }
+  ],
+  "timeline": [
+    "store.playtimeSyncQueue.set <GALAXY_USER_ID>"
+  ]
+}

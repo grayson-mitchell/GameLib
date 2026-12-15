@@ -1,0 +1,303 @@
+{
+  "family": "library",
+  "case": "updates--darwin--etag-200-new",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.listUpdateableGames",
+  "input": {
+    "args": {},
+    "seed": {
+      "library": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000001",
+          "art_cover": "https://images.gog.invalid/1000000001_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000001_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000001_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000001_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle Alpha summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Oracle Alpha",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "installed": [
+        {
+          "appName": "1000000001",
+          "install_path": "<HOME>/Games/GameLib/Oracle Alpha",
+          "executable": "<HOME>/Games/GameLib/Oracle Alpha",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "windows",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false,
+          "versionEtag": "\"e1\""
+        }
+      ]
+    }
+  },
+  "reply": [
+    {
+      "source": "real",
+      "transcript": "auth-cached",
+      "fragment": "recorded",
+      "crlf": false,
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "auth"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "<STREAM>",
+      "observe": true,
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logSanitizer": "gogAuth",
+      "abortId": "gogdl-get-credentials",
+      "skipErrorHandler": true
+    }
+  ],
+  "delivered": [
+    [
+      "{\"access_token\": \"<TOKEN>\", \"expires_in\": 3600, \"token_type\": \"bearer\", \"scope\": \"\", \"session_id\": \"<TOKEN>\", \"refresh_token\": \"<TOKEN>\", \"user_id\": \"<USER_ID>\", \"loginTime\": 1797012057.725317}\n"
+    ]
+  ],
+  "result": [
+    "1000000001"
+  ],
+  "rust": [],
+  "threw": null,
+  "replyNote": "synthetic answers (D-05)",
+  "timeline": [
+    "runner auth",
+    "http GET content-system.gog.com/products/1000000001/os/windows/builds",
+    "http GET cdn.gog.invalid/meta/current"
+  ],
+  "logs": [
+    {
+      "step": 3,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Found 1 game(s) to update"
+    }
+  ],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "GET",
+        "url": "https://content-system.gog.com/products/1000000001/os/windows/builds?generation=2&_version=2",
+        "headers": {
+          "authorization": "REDACTED",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"total_count\":1,\"count\":1,\"items\":[{\"build_id\":\"1\",\"product_id\":\"1000000001\",\"os\":\"windows\",\"branch\":null,\"generation\":2,\"urls\":[{\"url\":\"https://cdn.gog.invalid/meta/current\",\"endpoint_name\":\"cdn\"}]}]}"
+      },
+      "synthetic": true
+    },
+    {
+      "id": "ex-2",
+      "request": {
+        "method": "GET",
+        "url": "https://cdn.gog.invalid/meta/current",
+        "headers": {
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "etag": "\"e2\""
+        },
+        "body": "{}"
+      },
+      "synthetic": true
+    }
+  ],
+  "sleeps": [],
+  "emits": [],
+  "runnerLog": [],
+  "store": {
+    "calls": [],
+    "before": {
+      "games": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000001",
+          "art_cover": "https://images.gog.invalid/1000000001_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000001_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000001_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000001_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle Alpha summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Oracle Alpha",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": [
+        {
+          "appName": "1000000001",
+          "install_path": "<HOME>/Games/GameLib/Oracle Alpha",
+          "executable": "<HOME>/Games/GameLib/Oracle Alpha",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "windows",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false,
+          "versionEtag": "\"e1\""
+        }
+      ],
+      "privateBranches": {}
+    },
+    "after": {
+      "games": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000001",
+          "art_cover": "https://images.gog.invalid/1000000001_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000001_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000001_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000001_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle Alpha summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Oracle Alpha",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": [
+        {
+          "appName": "1000000001",
+          "install_path": "<HOME>/Games/GameLib/Oracle Alpha",
+          "executable": "<HOME>/Games/GameLib/Oracle Alpha",
+          "install_size": "1.00 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "platform": "windows",
+          "buildId": "1",
+          "language": "en-US",
+          "installedDLCs": [],
+          "installedWithDLCs": false,
+          "versionEtag": "\"e1\""
+        }
+      ],
+      "privateBranches": {}
+    }
+  },
+  "memory": {
+    "library": [],
+    "installedGames": [
+      {
+        "appName": "1000000001",
+        "install_path": "<HOME>/Games/GameLib/Oracle Alpha",
+        "executable": "<HOME>/Games/GameLib/Oracle Alpha",
+        "install_size": "1.00 GB",
+        "is_dlc": false,
+        "version": "1.0",
+        "platform": "windows",
+        "buildId": "1",
+        "language": "en-US",
+        "installedDLCs": [],
+        "installedWithDLCs": false,
+        "versionEtag": "\"e1\""
+      }
+    ]
+  },
+  "disk": [],
+  "extra": {}
+}

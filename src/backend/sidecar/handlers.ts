@@ -99,6 +99,14 @@ import {
 import { registerLegendaryLibraryMirror } from 'backend/storeManagers/legendary/mirror/LegendaryLibraryMirror'
 import { registerLegendaryMacArchVerdictListener } from 'backend/storeManagers/legendary/mirror/oneWayFrames'
 import { registerLegendaryProgressListener } from 'backend/legendaryrust/progressFrames'
+import {
+  registerGogInstallAwaitingUserListener,
+  registerGogLibraryChangedListener,
+  registerGogMacArchVerdictListener,
+  registerGogRedistQueuedListener,
+  registerGogSignInChangedListener
+} from 'backend/storeManagers/gog/mirror/oneWayFrames'
+import { registerGogProgressListener } from 'backend/gogrust/progressFrames'
 import { registerShortcutsResolvers } from './shortcutsResolvers'
 import { registerRunnerMiscFlows } from './runnerMiscFlowRegistration'
 import { registerStoreEmbedFlows } from './storeEmbedFlowRegistration'
@@ -154,7 +162,7 @@ export function registerHandlers(deps: {
 
   // Phase 94 Plan 04 (D-03, T-94-07): install the rustInvoke-backed login-window seam FIRST, before
   // any registration that reads the slot (the dev Epic sweep, the Humble login, the OAuth capture
-  // and the runner auth flows below). A scheduled survivor, deleted by Phase 92: the GOG, Epic and
+  // and the runner auth flows below). A scheduled survivor, deleted by Phase 92.2 (moved 92 -> 92.2): the GOG, Epic and
   // Amazon sign-in flows still drive it, so it does not live with the Humble registration.
   registerLoginWindowSeam(
     deps.services.loginWindowSeam,
@@ -280,7 +288,6 @@ export function registerHandlers(deps: {
     appInfo: deps.services.appInfo,
     onlineMonitor: deps.services.onlineMonitor,
     infoCaches: deps.services.infoCaches,
-    gogRuntime: deps.services.gogRuntime,
     paths: deps.services.paths,
     steamGridSecrets: deps.services.steamGridSecrets,
     itadSecrets: deps.services.itadSecrets,
@@ -358,7 +365,6 @@ export function registerHandlers(deps: {
     onlineMonitor: deps.services.onlineMonitor,
     signIn: deps.services.signInProbe,
     loginWindowSeam: deps.services.loginWindowSeam,
-    gogRuntime: deps.services.gogRuntime,
     nileRuntime: deps.services.nileRuntime,
     paths: deps.services.paths,
     sendFrontendMessage: deps.services.host.sendFrontendMessage,
@@ -412,7 +418,7 @@ export function registerHandlers(deps: {
     managerDepsFromServices(deps.services)
   )
   // A Humble sign-in completed or a disconnect finished in Rust (94-28, 94-29, D-24): the signed-in view and the TS sign-in
-  // probe state (the fence and the outcome map) follow through one ordered frame until Phase 92 ports the probe pass.
+  // probe state (the fence and the outcome map) follow through one ordered frame until Phase 92.2 ports the probe pass.
   registerHumbleSignInView(ipc, deps.services.signInProbe.outcomes)
   // A Rust Steam install's progress (90.1-20, Pitfall 1): re-emitted on the sidecar bus so the download manager's stall
   // watchdog re-arms during a Rust install, until Phase 93 ports the watchdog. Synchronous; no timer or handle.
@@ -424,7 +430,7 @@ export function registerHandlers(deps: {
   registerBridgeSessionEvents(ipc, () => deps.services.steamSession.gameSession)
   // The Rust launch crate's ManagerHooks (88.2-20, 88.3-08, D-26): it asks a manager for a game's title, to remove a game
   // whose folder is gone and, for the launch funnel, the eight funnel ops, over `launchManagerCall`. Leaves with the
-  // managers in 92.
+  // managers in 92.2 (D-16; moved 92 -> 92.2).
   registerLaunchManagerHooks(ipc, {
     libraryManagers: deps.services.managers.library,
     launchHooks: deps.services.managers.launchHooks,
@@ -448,6 +454,30 @@ export function registerHandlers(deps: {
     ipc,
     () => deps.services.legendaryRuntime.mirror
   )
+  // The Rust GOG library's frame feed (92.1-06, D-14): the read-only `GogLibraryMirror` takes it. Read per frame, because the
+  // runtime is built at boot after the handlers are registered. Nothing reads the mirror until 92.1-10. Registered once; it
+  // creates no timer or handle.
+  registerGogLibraryChangedListener(ipc, () => deps.services.gogRuntime.mirror)
+  // The Rust GOG install, update and repair's progress frame (92.1-06, D-12): the shell sends `gogProgress` to the sidecar as it
+  // sends `progressUpdate` to the renderer, and this emits `progressUpdate-<appName>` on the backend bus so the install stall
+  // watchdog keeps re-arming. The awaiting-user frame is the watchdog's pause (`installAwaitingUser-<appName>`). Registered
+  // once; neither creates a timer or handle. Both leave with the watchdog in 93.
+  registerGogProgressListener(ipc, deps.services.appRuntime.events)
+  registerGogInstallAwaitingUserListener(ipc, deps.services.appRuntime.events)
+  // A GOG sign-in changed in Rust (92.1-06, D-22): the TS sign-in probe state (the fence, the outcome map and the persisted
+  // `expired` flag) follows through one ordered frame until Phase 94 ports its owner. Built per frame, as the Steam one is.
+  registerGogSignInChangedListener(ipc, () =>
+    managerDepsFromServices(deps.services)
+  )
+  // The Rust GOG boot's two hand-offs (92.1-11, D-17): the redistributables update it found due goes to the download queue unless
+  // one is queued, and a 32-bit native Mac title to the Windows-reinstall offer, on the prompt chain the Epic one shares. Built per
+  // frame, as the Epic one is; registered once; neither creates a timer or handle.
+  registerGogRedistQueuedListener(ipc, () =>
+    managerDepsFromServices(deps.services)
+  )
+  registerGogMacArchVerdictListener(ipc, () =>
+    managerDepsFromServices(deps.services)
+  )
   // 91.2-08, D-48 bits32: Rust's sweep tells the TS prompt queue about a 32-bit Mac Epic title. Built per frame (ManagerDeps is
   // assembled from services at call time); registered once; it creates no timer or handle.
   registerLegendaryMacArchVerdictListener(ipc, () =>
@@ -470,8 +500,6 @@ export function registerHandlers(deps: {
   registerRunnerMiscFlows({
     ipc,
     managers: deps.services.managers,
-    commandRunner: deps.services.commandRunner,
-    launcher: deps.services.launcher,
     runner: deps.services.runner,
     ...toolSlices(deps.services),
     paths: deps.services.paths,

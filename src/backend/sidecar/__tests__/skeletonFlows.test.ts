@@ -263,6 +263,11 @@ describe('sidecar Steam skeleton flows (read + action, end to end)', () => {
     expect(epicRefresh?.args).toEqual([])
     answer(epicRefresh?.id, { stdout: '', stderr: '' })
     await flush()
+    // 92.1-10: the GOG manager is the Rust router too, so its refresh is one Rust call (empty args), answered with the empty run.
+    const gogRefresh = rustFrame('gog_refresh')
+    expect(gogRefresh?.args).toEqual([])
+    answer(gogRefresh?.id, { stdout: '', stderr: '' })
+    await flush()
 
     // Nothing the TypeScript Refresh did is left: no CM refresh, no owner apply, no game push from the sidecar.
     for (const gone of [

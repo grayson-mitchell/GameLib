@@ -1,0 +1,43 @@
+{
+  "family": "presence_playtime",
+  "case": "playtime--drain--no-user-data",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.syncQueuedPlaytime",
+  "input": {
+    "seed": {
+      "signedIn": false,
+      "online": true,
+      "credentials": "cached",
+      "settings": {}
+    }
+  },
+  "result": {
+    "queue": [],
+    "lock": false
+  },
+  "threw": null,
+  "reply": [],
+  "replyNote": "no GOG answer is scripted: the case makes no request",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [],
+  "log": [
+    [
+      "error",
+      "Gog",
+      "Unable to syncQueued playtime, userData not present"
+    ]
+  ],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "log error"
+  ],
+  "execResults": [],
+  "keepAlivePending": 0,
+  "axiosCalls": []
+}

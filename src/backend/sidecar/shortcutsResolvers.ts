@@ -18,7 +18,7 @@ import type { IpcRegistry } from './ipcRegistry'
  *
  * The resolvers themselves live in `humbleshortcuts/shortcuts.ts`: each gathers the inputs only TypeScript
  * holds as `const` declarations and makes exactly one typed `requestRustInvoke` call
- * (`humbleShortcutsShimSchedule.test.ts` pins that shape, its channel and the phase that deletes it, 92).
+ * (`humbleShortcutsShimSchedule.test.ts` pins that shape, its channel and the phase that deletes it, 92.2).
  * This module only installs the six channels the renderer calls, keeping their names, arguments and results:
  * `shortcutsExists`, `addShortcut`, `removeShortcut`, `addToSteam`, `removeFromSteam` and `isAddedToSteam`.
  * The path rules, the writers and the Steam `shortcuts.vdf` edit are Rust's (`gamelib-shortcuts`); `addShortcut`

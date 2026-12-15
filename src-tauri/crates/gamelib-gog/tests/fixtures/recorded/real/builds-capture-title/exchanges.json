@@ -1,0 +1,20 @@
+[
+  {
+    "id": "ex-1",
+    "request": {
+      "method": "GET",
+      "url": "https://content-system.gog.com/products/1313144493/os/osx/builds?generation=2&_version=2",
+      "headers": {
+        "Authorization": "REDACTED"
+      }
+    },
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json",
+        "etag": "W/\"55875e595e5f4cf6c2833ba7adb645bd\""
+      },
+      "bodyFile": "body-1.json"
+    }
+  }
+]

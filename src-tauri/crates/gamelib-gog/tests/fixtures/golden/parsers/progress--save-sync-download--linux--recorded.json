@@ -1,0 +1,39 @@
+{
+  "family": "parsers",
+  "case": "progress--save-sync-download--linux--recorded",
+  "platform": "linux",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "recorded",
+  "runs": [
+    {
+      "transcript": "save-sync-download--linux",
+      "source": "synthetic",
+      "action": "installing",
+      "recipe": {
+        "fragment": "recorded",
+        "crlf": false
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[SAVES] INFO: Downloading saves for 1313144493\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "1767225600.000000\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}

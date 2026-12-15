@@ -135,7 +135,16 @@ describe('renderer channel allow-list', () => {
       // 91-19 (T-91-44): Rust to sidecar only; the renderer cannot forge an Epic install's progress.
       'legendaryProgress',
       // 91.1-14 (T-91.1-31): Rust to sidecar only; the renderer cannot forge an Epic library change.
-      'legendaryLibraryChanged'
+      'legendaryLibraryChanged',
+      // 92.1-06 (T-92.1-14, T-92.1-15): Rust to sidecar only; the renderer cannot forge a GOG library change, progress,
+      // awaiting-user pause or sign-in change.
+      'gogLibraryChanged',
+      'gogProgress',
+      'gogInstallAwaitingUser',
+      'gogSignInChanged',
+      // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG redistributables update or a 32-bit verdict.
+      'gogRedistQueued',
+      'gogMacArchVerdict'
     ]) {
       expect(l.has(n)).toBe(false)
     }
@@ -173,6 +182,24 @@ describe('renderer channel allow-list', () => {
     expect(entry?.caller).toBe('shell')
     expect(allowed.has('legendaryLibraryChanged')).toBe(false)
     expect(preloadChannels().has('legendaryLibraryChanged')).toBe(false)
+  })
+
+  test('the GOG frames are shell-originated send channels the renderer cannot reach (T-92.1-14, T-92.1-15)', () => {
+    for (const name of [
+      'gogLibraryChanged',
+      'gogProgress',
+      'gogInstallAwaitingUser',
+      'gogSignInChanged',
+      // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG redistributables update or a 32-bit verdict.
+      'gogRedistQueued',
+      'gogMacArchVerdict'
+    ]) {
+      const entry = channelSchemas[name]
+      expect(entry?.kind).toBe('send')
+      expect(entry?.caller).toBe('shell')
+      expect(allowed.has(name)).toBe(false)
+      expect(preloadChannels().has(name)).toBe(false)
+    }
   })
 
   test('legendaryProgress is a shell-originated send channel the renderer cannot reach (T-91-44)', () => {

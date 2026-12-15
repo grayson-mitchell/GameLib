@@ -49,20 +49,7 @@ import {
   createSteamProcesses,
   type SteamProcesses
 } from '../storeManagers/steam/steamProcesses'
-import type {
-  BootServices,
-  ShellState,
-  StoreManagers,
-  Stores
-} from '../services/types'
-// Block D (finding A1, quick-260907-odi). Adds NO new module to the sidecar bundle:
-// `sidecar/createStores` already imports `playtimeSyncQueue` from this exact
-// module, so this is a second binding onto an already-resident singleton, not a new edge.
-// Block G (todo 2026-09-06, quick-260908-wk0). Adds NO new module to the sidecar bundle:
-// this is a second binding onto an already-resident singleton, strictly stronger than the
-// `./handlers`-transitive route (`runnerMiscFlowRegistration.ts:92`,
-// `installFlowRegistration.ts:125`, `appShellFlowRegistration.ts:164` all also import it), not a
-// new edge.
+import type { BootServices, ShellState, Stores } from '../services/types'
 // Phase 34.5 gap cycle 6 plan 44 (F-34.5-G6-09, REQ-34.5-01/05/12): `protocol.ts` reads
 // `dialog`/`app` from `backend/platform`, so this import is safe ONLY because `../platform`
 // (Step 1, above) has already been evaluated by the time this
@@ -102,34 +89,11 @@ import { createLegendaryRuntime } from '../storeManagers/legendary/legendaryRunt
 import { createNileRuntime } from '../storeManagers/nile/nileRuntime'
 import { createSteamInstallRuntime } from '../storeManagers/steam/steamInstallRuntime'
 import type { OnlineMonitor } from '../online_monitor'
-// Block E (todo 2026-09-06, quick-260908-fre). `grep -rn
-// "storeManagers/legendary/user\|storeManagers/gog/user" src/backend/sidecar/` confirms
-// `./handlers` (Step 2, above) already pulls both classes in transitively:
-// `handlers.ts` imports `registerRunnerAuthFlows` from `./runnerAuthFlowRegistration`, which
-// itself imports `LegendaryUser` from `../storeManagers/legendary/user` and `GOGUser` from
-// `../storeManagers/gog/user`. (91.1-12: the Epic half of Block E asks Rust through the
-// `legendaryIsLoggedIn` shim instead, so this file no longer imports `LegendaryUser`; the
-// shim module is a one-call file the same handlers already import.) So these imports add NO new module to the sidecar
-// bundle — each is a second binding onto an already-resident module, not a new edge.
+// Block E (todo 2026-09-06, quick-260908-fre). The Epic half asks Rust through the `legendaryIsLoggedIn` shim (91.1-12), a one-call
+// file the handlers already import, so this adds NO new module to the sidecar bundle. (92.1-10: the GOG half is Rust's.)
 import { legendaryIsLoggedIn } from '../legendaryrust/auth'
+import { gogPresenceSettingChanged } from '../gogrust/presenceShims'
 import type { RustInvokeDeps } from '../host/rustInvokeDeps'
-import { GOGUser, type GOGUserDeps } from '../storeManagers/gog/user'
-import type { GOGPresenceDeps } from '../storeManagers/gog/presence'
-// Block H (todo 2026-09-06, quick-260909-k5x). `grep -rn "gog/presence" src/backend
-// --include='*.ts'` (re-run at execution time) confirms `presence.ts` is ALREADY resident in
-// the sidecar bundle: `utils.ts:43` does `import gogPresence from './storeManagers/gog/
-// presence'`, and `bootstrap.ts` already imports `checkRosettaInstall` from `'../utils'` for
-// Block F above -- pulling `utils.ts`'s module graph in, which already contains this import.
-// `launcher.ts:77` is a second, independent route. So this is a second binding onto an
-// already-resident singleton, NOT a new module edge. Corollary: because ES modules are
-// singletons, this import does NOT cause a second registration of `presence.ts`'s module-scope
-// `backendEvents.on('settingChanged', ...)` listener -- that listener is installed exactly
-// once, the first time ANY route requires the module.
-//
-// Sanity note, not an action: this import is unaffected by `electronUntouched.test.ts`'s
-// by-construction gate, which bans only the Steam token surface bindings (`configStore`,
-// `TOKEN_STORE_KEY`, `TOKEN_PREFIX`) in this file.
-import gogPresence from '../storeManagers/gog/presence'
 // Phase 49 plan 08 (R3, A10): the bounded boot sign-in probe pass and its outcomes pull handler.
 // `outcomes.ts` is already resident in the sidecar bundle through the store users' verdict
 // writers; `pass.ts` is new but only composes modules already resident (the five store users and
@@ -144,6 +108,8 @@ import { createAuthTriggerShim } from '../storeManagers/steam/session/authTrigge
 import { createSteamLibraryState } from '../storeManagers/steam/state'
 import { hydrateSteamLibraryMirror } from '../storeManagers/steam/mirror/SteamLibraryMirror'
 import { hydrateLegendaryLibraryMirror } from '../storeManagers/legendary/mirror/LegendaryLibraryMirror'
+import { hydrateGogLibraryMirror } from '../storeManagers/gog/mirror/GogLibraryMirror'
+import { gogLibrarySnapshot } from '../gogrust/libraryShims'
 import { createSteamGameSessionState } from '../storeManagers/steam/gameSessionState'
 // Deviation (Rule 3 — blocking, Phase 27 Plan 04): `backend/logger`'s
 // `logInfo`/`logWarning`/`logError` (called throughout the REAL Steam
@@ -178,7 +144,7 @@ import {
   bindLogTransport,
   LogPrefix
 } from '../logger'
-import { createGlobalConfig, type GlobalConfigSlice } from '../config'
+import { createGlobalConfig } from '../config'
 import { createGameConfigs } from '../game_config'
 import { resyncSettingsMirror } from '../settingsMirrorResync'
 import { resolveAppInfo } from '../host/appInfo'
@@ -298,15 +264,14 @@ export const BOOT_STEP_NAMES = [
   'protocol-url-handler',
   'steam-library-mirror',
   'legendary-library-mirror',
+  'gog-library-mirror',
   'secret-stores',
   'online-monitor',
   'anticheat-listener',
   'releases-fetch',
-  'playtime-lock-clear',
   'legacy-zoom-cleanup',
   'store-user-reconcile',
   'rosetta',
-  'playtime-queue-drain',
   'gog-presence',
   'sign-in-probe-outcomes',
   'ready-sentinel',
@@ -353,6 +318,11 @@ interface BootState {
    * has been given up on at its 5 s bound with the mirror left empty. Nothing awaits it at boot, so a test can.
    */
   legendaryLibraryPulled: Promise<void>
+  /**
+   * Settles (never rejects) once the boot pull of Rust's GOG library (`gog_library_snapshot`, 92.1-06, D-14) has applied, or has
+   * been given up on at its 5 s bound with the mirror left empty. Nothing awaits it at boot, so a test can.
+   */
+  gogLibraryPulled: Promise<void>
   /** The per-boot services, filled by the 'stores', 'command-runner' and 'store-managers' steps. */
   services: Partial<BootServices>
   /**
@@ -377,40 +347,6 @@ interface BootState {
    * transport through host services.
    */
   rpc: SidecarRpc | null
-}
-
-/**
- * The GOG user slice for presence, resolved by getter at call time (R4): the 'gog-presence' step
- * and the quit handler read the boot's stores and managers only when they fire.
- */
-function gogPresenceDeps(state: BootState): GOGPresenceDeps {
-  return {
-    get config() {
-      return requireServices(state).config
-    },
-    get appInfo() {
-      return requireServices(state).appInfo
-    },
-    get onlineMonitor() {
-      return requireServices(state).onlineMonitor
-    },
-    get gogRuntime() {
-      return requireServices(state).gogRuntime
-    },
-    get paths() {
-      return requireServices(state).paths
-    },
-    stores: {
-      get gog() {
-        return requireServices(state).stores.gog
-      }
-    },
-    libraryManagers: {
-      get gog() {
-        return requireServices(state).managers.library.gog
-      }
-    }
-  }
 }
 
 function requireSteamProcesses(state: BootState): SteamProcesses {
@@ -743,57 +679,9 @@ function registerProtocolUrlHandler(
 }
 
 /**
- * Clears a stranded GOG playtime-sync `lock` sentinel at sidecar boot (finding A1 LEG 2,
- * quick-260907-odi).
- *
- * `syncQueuedPlaytime()` (`gog/library.ts:169`) guards its critical section with
- * `playtimeSyncQueue.has('lock')`. The deleted Electron `main.ts:469` cleared this key at every
- * boot (`playtimeSyncQueue.delete('lock')`); that line has no successor in the Tauri sidecar.
- * This is the process-death half of a two-leg fix: its companion is the `try/finally` added to
- * `syncQueuedPlaytime()` itself, which releases the lock on an in-process throw but cannot
- * survive SIGKILL, a crash, or a power loss -- `finally` never runs if the process dies mid-sync.
- * This function is the only thing that can recover from THAT case, and it only runs at boot.
- *
- * The lock never ages out on its own: `playtimeSyncQueue` is a file-backed `CacheStore`
- * (`gog/stores.ts:42`) that survives restarts, and `CacheStore` evaluates its
- * lifespan/expiry only inside `get()` (`cache.ts:64-88`) -- `has()` (`cache.ts:142`) is a raw
- * `current_store.has(key)` passthrough with no expiry check, and nothing else ever calls
- * `get('lock')` for this key.
- *
- * Checks `has('lock')` first and returns silently if absent -- a normal boot must log nothing
- * here. Only the clearing path logs, at `logWarning` (not `logInfo`): a stranded lock means a
- * previous sync died mid-flight, which is an anomaly worth surfacing, matching this file's
- * existing reservation of `logWarning` for its other abnormal boot paths. Wrapped in try/catch
- * per this file's standing rule that a boot-time block must never fail boot.
- *
- * @public Consumed by sidecar tests through require() in a fresh module registry (D-08),
- * which knip cannot see.
- */
-export function clearStrandedPlaytimeSyncLock(deps: {
-  playtimeSyncQueue: Stores['gog']['playtimeSyncQueue']
-}): void {
-  const { playtimeSyncQueue } = deps
-  try {
-    if (!playtimeSyncQueue.has('lock')) {
-      return
-    }
-    playtimeSyncQueue.delete('lock')
-    logWarning(
-      '[bootstrap] Cleared a stranded GOG playtime sync lock left by an interrupted sync',
-      LogPrefix.Backend
-    )
-  } catch (error) {
-    logWarning(
-      `[bootstrap] clearStrandedPlaytimeSyncLock() failed: ${String(error)}`,
-      LogPrefix.Backend
-    )
-  }
-}
-
-/**
- * Restores the boot-time Epic/GOG user reconciliation deleted with `src/backend/main.ts` in
- * commit `5643c7583` ("feat(35-14)!: delete the Electron entry points") (todo 2026-09-06,
- * quick-260908-fre). The deleted source, `main.ts:442-457`, ran inside `app.whenReady()`:
+ * Restores the boot-time Epic user reconciliation deleted with `src/backend/main.ts` in commit `5643c7583` ("feat(35-14)!: delete
+ * the Electron entry points") (todo 2026-09-06, quick-260908-fre). The deleted source, `main.ts:442-457`, ran inside
+ * `app.whenReady()`:
  *
  *     runOnceWhenOnline(async () => {
  *       if (!<LegendaryUser's isLoggedIn>(deps.gogUser)) {
@@ -803,6 +691,9 @@ export function clearStrandedPlaytimeSyncLock(deps: {
  *       if (GOGUser.isLoggedIn()) GOGUser.getUserDetails()
  *     })
  *
+ * 92.1-10 (D-17): the GOG half of that callback is Rust's now (`gamelib_gog::boot::when_online`'s user reconcile, run by the shell at
+ * the online transition), so only the Epic leg stays here.
+ *
  * Honesty note (established fact 4): `LegendaryUser.getUserInfo()` (`legendary/user.ts:679-681`)
  * already does `configStore.delete('userInfo')` lazily, whenever something calls it while
  * logged out. This function restores the EAGER boot-time leg only — it is a second, earlier
@@ -810,33 +701,21 @@ export function clearStrandedPlaytimeSyncLock(deps: {
  *
  * 91.1-12 (D-24, RESEARCH wave C): the Epic half asks Rust (`legendary_is_logged_in` through the `legendaryIsLoggedIn` shim: the
  * existence of legendary's `user.json`) instead of the TS `LegendaryUser` one, so nothing in the bootstrap reads that file or imports the
- * TS `LegendaryUser` for it. The callback is `async` for that one `await`, and each store's leg has its own try/catch (below), so the
- * discarded promise can never reject, and the floated `getUserDetails()` promise keeps its explicit `.catch` below. Only an answer of
- * exactly `false` deletes `userInfo`: a rejected call, a malformed answer or a not-ready shell is logged and leaves the stored account
- * alone (the TS read of the file could not fail that way, and deleting a signed-in user's account on a transport hiccup would be worse
- * than the stale value the lazy `getUserInfo` delete corrects later).
+ * TS `LegendaryUser` for it. The callback is `async` for that one `await`, and the leg has its own try/catch (below), so the
+ * discarded promise can never reject. Only an answer of exactly `false` deletes `userInfo`: a rejected call, a malformed answer or a
+ * not-ready shell is logged and leaves the stored account alone (the TS read of the file could not fail that way, and deleting a
+ * signed-in user's account on a transport hiccup would be worse than the stale value the lazy `getUserInfo` delete corrects later).
  *
  * The guards. `runOnceWhenOnline` either invokes the callback immediately (if already online) or defers it to
  * `connectivityEmitter.once('online', ...)` (if offline), so when offline the callback body runs on a LATER turn, outside the stack
  * frame of any `try` wrapping the `runOnceWhenOnline(...)` call itself. The outer `try { runOnceWhenOnline(cb) } catch {}` therefore
- * protects only the registration, never the deferred work. Inside the callback each store's leg has its own guard (G-91.1-3, WR-02 of
- * the 91.1 review). A rejected Epic question (not-ready at cold start, a lost reply, a malformed call) is logged and leaves the stored
- * account alone, and the GOG leg runs whatever the Epic leg did. Neither leg can let the discarded promise reject. This repo's standing
- * rule is that a boot-time block must never fail boot. Do not merge the legs' guards back into one: that is the G-91.1-3 regression,
- * where an Epic rejection skipped GOG for the whole boot.
- *
- * `GOGUser.getUserDetails()`'s promise gets an explicit `.catch`: `runOnceWhenOnline`'s callback
- * return value is discarded, so an unhandled rejection would otherwise surface only via
- * `processGuards`' process-wide net. Relying on that net for a known-floatable promise is exactly
- * what `deliverStartupProtocolUrl` already refuses to do in this
- * file. `getUserDetails()` does `await axios.get(...).catch(...)` internally but can still reject
- * earlier — `getCredentials()` (`gog/user.ts:303`) spawns a `gogdl auth` subprocess.
+ * protects only the registration, never the deferred work. This repo's standing rule is that a boot-time block must never fail boot.
  *
  * The ported `logInfo` line is deliberately VERBATIM, including `forceLog: true`, and does NOT
  * carry this file's local `[bootstrap] ` message-prefix convention: the literal
  * `'User Not Found, removing it from Store'` is the exact string the todo's bundle-level evidence
  * greps for, and it is the receipt that proves this port shipped. Prefixing it would silently
- * invalidate that evidence. The two catch-arm diagnostics below are new lines, so they DO follow
+ * invalidate that evidence. The catch-arm diagnostics below are new lines, so they DO follow
  * the local `[bootstrap] ` convention.
  *
  * @public Consumed by sidecar tests through require() in a fresh module registry (D-08),
@@ -845,7 +724,6 @@ export function clearStrandedPlaytimeSyncLock(deps: {
 export function reconcileStoreUsersWhenOnline(
   deps: {
     kvs: Pick<Stores['kvs'], 'configStore'>
-    gogUser: GOGUserDeps
     onlineMonitor: Pick<OnlineMonitor, 'runOnceWhenOnline'>
   } & RustInvokeDeps
 ): void {
@@ -853,7 +731,7 @@ export function reconcileStoreUsersWhenOnline(
   const { configStore } = deps.kvs
   try {
     runOnceWhenOnline(async () => {
-      // Epic leg. Its own guard: a rejected question must not skip the GOG leg (G-91.1-3).
+      // Epic leg. Its own guard: a rejected question must never reject the discarded promise.
       try {
         if ((await legendaryIsLoggedIn(deps)) === false) {
           // Verbatim, unprefixed — see the doc comment above (D5).
@@ -869,142 +747,10 @@ export function reconcileStoreUsersWhenOnline(
           LogPrefix.Backend
         )
       }
-      // GOG leg. Runs whatever the Epic leg did.
-      try {
-        if (GOGUser.isLoggedIn(deps.gogUser)) {
-          GOGUser.getUserDetails(deps.gogUser).catch((error: unknown) => {
-            logWarning(
-              `[bootstrap] reconcileStoreUsersWhenOnline: GOGUser.getUserDetails() failed: ${String(error)}`,
-              LogPrefix.Backend
-            )
-          })
-        }
-      } catch (error) {
-        logWarning(
-          `[bootstrap] reconcileStoreUsersWhenOnline: GOG check failed: ${String(error)}`,
-          LogPrefix.Backend
-        )
-      }
     })
   } catch (error) {
     logWarning(
       `[bootstrap] reconcileStoreUsersWhenOnline: could not be started: ${String(error)}`,
-      LogPrefix.Backend
-    )
-  }
-}
-
-/**
- * Restores the boot-time GOG queued-playtime drain deleted with `src/backend/main.ts` in commit
- * `5643c7583` ("feat(35-14)!: delete the Electron entry points") (todo 2026-09-06,
- * quick-260908-wk0). The deleted source, `main.ts:470-476`, ran inside `app.whenReady()`,
- * immediately after the `playtimeSyncQueue.delete('lock')` line Block D above already ported:
- *
- *     // Make sure lock is not present when starting up
- *     playtimeSyncQueue.delete('lock')
- *     if (!settings.disablePlaytimeSync) {
- *       runOnceWhenOnline(() => <manager table>['gog'].syncQueuedPlaytime())
- *     } else {
- *       logDebug('Skipping playtime sync queue upload - playtime sync disabled', {
- *         prefix: LogPrefix.Backend
- *       })
- *     }
- *
- * LOAD-BEARING ORDERING (D2): Block D already cleared a lock stranded by process death.
- * `syncQueuedPlaytime()`'s FIRST statement is `if (playtimeSyncQueue.has('lock')) return`
- * (`gog/library.ts`). Calling this helper before Block D's clear has run would let a stale lock
- * silently no-op the very drain this block adds -- restoring the call site while leaving the bug
- * unfixed for exactly the users whose previous sync died mid-flight, i.e. the ones with a
- * non-empty queue. THIS IS THE SINGLE MOST IMPORTANT SENTENCE IN THIS FILE'S BLOCK G. The call
- * site below is therefore placed after Block D (and Block E, appended as Block G), never before.
- *
- * THREE GUARDS, not one (D4). `runOnceWhenOnline` either invokes its callback immediately (if
- * already online) or defers it to `connectivityEmitter.once('online', ...)` (if offline) --
- * `online_monitor.ts:136-142`. In the deferred case the callback body runs on a LATER turn,
- * outside the stack frame of any `try` wrapping the `runOnceWhenOnline(...)` call itself, so an
- * outer `try { runOnceWhenOnline(cb) } catch {}` covers only the REGISTRATION, never the deferred
- * body -- hence the inner `try/catch` around the callback. And `syncQueuedPlaytime()` CAN reject:
- * its `try/finally` (finding A1 LEG 1, `gog/library.ts`) deliberately re-throws rather than
- * swallowing -- the `finally` only releases the lock -- and `postPlaytimeSession` does network
- * I/O. `runOnceWhenOnline`'s callback return value is discarded, so a floated
- * `syncQueuedPlaytime()` promise needs its OWN explicit `.catch`, or the rejection would surface
- * only via `processGuards`' process-wide net -- exactly what `deliverStartupProtocolUrl` already
- * refuses to rely on. Do not "simplify" this back down to fewer
- * guards.
- *
- * SETTINGS READ OUTSIDE THE CALLBACK (D5): `deps.config.getSettings()` runs synchronously
- * at helper-entry time, before `runOnceWhenOnline` is even called, and the `disablePlaytimeSync`
- * branch returns early. Two reasons: fidelity (the deleted `main.ts` read `settings` at
- * `whenReady()` time, not at online time), and determinism (a user toggling the setting between
- * boot and coming online should not change what a boot-time decision already made). The whole
- * synchronous body sits inside the outer try, so a throwing `getSettings()` cannot fail boot.
- *
- * THE `logDebug` LINE IS VERBATIM AND UNPREFIXED (D6), including its
- * `{ prefix: LogPrefix.Backend }` options-object form. Two reasons, and an honest limit:
- *   1. Block E established the house rule at this exact site: a PORTED log literal keeps its
- *      original form; NEW diagnostic lines added by the port take the local `[bootstrap] `
- *      prefix. This is the second application of that rule.
- *   2. Honesty about what it is NOT: unlike Block E's `'User Not Found, removing it from Store'`,
- *      this string is NOT the todo's own bundle-level evidence -- this todo's evidence is the
- *      *count of `syncQueuedPlaytime()` call sites in `build/main/sidecar.js`* (recorded exactly
- *      one, at `sidecar.js:23753`). So the verbatim decision here rests on the house rule and on
- *      port fidelity, not on protecting a named grep. It is nonetheless a clean, independent
- *      receipt for the DISABLED arm specifically -- that string appears zero times in `src/`
- *      today.
- * The two NEW catch-arm diagnostics below DO take the `[bootstrap] ` prefix and name this
- * function, in the shape of `reconcileStoreUsersWhenOnline`'s catch arms.
- *
- * OUT OF SCOPE AT THE TIME THIS WAS WRITTEN, explicitly (D13): `runOnceWhenOnline(gogPresence.
- * setPresence)` sat on the very next line of the deleted source (`main.ts:477`) and was, at the
- * time this function was ported, a SEPARATE todo that was not yet resolved
- * (`2026-09-06-gog-presence-never-set-at-startup-and-its-keepalive-never-arms.md`). That todo was
- * subsequently CLOSED by quick-260909-k5x and ported as **Block H**
- * (`setGogPresenceWhenOnline()`, below `checkRosettaWhenMac()`), with its own independent call
- * site in `init()`. The prohibition this note used to carry -- "do not import `gogPresence` from
- * this function" -- is now stale in its absolute form: the MODULE (this file) imports
- * `gogPresence` at file scope for Block H's use. The surviving, narrower statement is:
- * `syncQueuedPlaytimeWhenOnline()` itself still does not use `gogPresence` and is still not
- * Block H's caller -- the two blocks are independent boot-time side effects with independent
- * call sites in `init()`, and neither reads or writes state the other depends on. Leaving the old
- * absolute wording here would make this comment invert its own file.
- *
- * @public Consumed by sidecar tests through require() in a fresh module registry (D-08),
- * which knip cannot see.
- */
-export function syncQueuedPlaytimeWhenOnline(deps: {
-  managers: Pick<StoreManagers, 'library'>
-  config: Pick<GlobalConfigSlice, 'getSettings'>
-  onlineMonitor: Pick<OnlineMonitor, 'runOnceWhenOnline'>
-}): void {
-  const { runOnceWhenOnline } = deps.onlineMonitor
-  const library = deps.managers.library
-  try {
-    const settings = deps.config.getSettings()
-    if (settings.disablePlaytimeSync) {
-      // Verbatim, unprefixed -- see the doc comment above (D6).
-      logDebug('Skipping playtime sync queue upload - playtime sync disabled', {
-        prefix: LogPrefix.Backend
-      })
-      return
-    }
-    runOnceWhenOnline(() => {
-      try {
-        library['gog'].syncQueuedPlaytime().catch((error: unknown) => {
-          logWarning(
-            `[bootstrap] syncQueuedPlaytimeWhenOnline: syncQueuedPlaytime() failed: ${String(error)}`,
-            LogPrefix.Backend
-          )
-        })
-      } catch (error) {
-        logWarning(
-          `[bootstrap] syncQueuedPlaytimeWhenOnline: callback failed: ${String(error)}`,
-          LogPrefix.Backend
-        )
-      }
-    })
-  } catch (error) {
-    logWarning(
-      `[bootstrap] syncQueuedPlaytimeWhenOnline: could not be started: ${String(error)}`,
       LogPrefix.Backend
     )
   }
@@ -1067,130 +813,6 @@ export function checkRosettaWhenMac(
   }
 }
 
-/**
- * Restores the boot-time GOG presence call deleted with `src/backend/main.ts` in commit
- * `5643c7583` ("feat(35-14)!: delete the Electron entry points") (todo
- * 2026-09-06-gog-presence-never-set-at-startup-and-its-keepalive-never-arms.md, quick-260909-k5x).
- * The deleted source, `main.ts:477`, was the line immediately after Block G's ported call
- * (`main.ts:470-476`) and read, in full:
- *
- *     runOnceWhenOnline(gogPresence.setPresence)
- *
- * KEEP-ALIVE NOTE: `presence.ts`'s module-scope `interval` is `undefined` at process start, and
- * `setPresence()` arms its own 5-minute `setInterval` the first time it runs past its early
- * return (`if (!interval) { interval = setInterval(setPresence, 5 * 60 * 1000) }`). So this one
- * boot-time call is what arms the keep-alive too -- Block H closes BOTH halves of the todo's
- * title, not just "presence is set at boot".
- *
- * D-K5X-01 -- PLACEMENT/ORDERING: Block H has NO ordering constraint of its own beyond the
- * generic three every boot-time block in this file already satisfies:
- *   1. after `initLogger()` -- the helper logs, and `heroicLogWriter` is unset before that
- *      (standing `sidecar-console-and-logger-are-invisible` finding);
- *   2. after `initOnlineMonitor()` -- it calls `runOnceWhenOnline`, the same requirement
- *      Blocks B/E/G already record;
- *   3. before the `READY_SENTINEL` write -- so presence is at least queued before the frontend
- *      can drive any RPC, without delaying READY itself.
- * Each candidate load-bearing dependency was checked and REFUTED, individually:
- *   - *Not* dependent on Block D (`playtimeSyncQueue.delete('lock')`). `setPresence` never reads
- *     `playtimeSyncQueue`. Block G's load-bearing constraint is specific to
- *     `syncQueuedPlaytime()`'s `if (playtimeSyncQueue.has('lock')) return` first statement;
- *     Block H has no analogue.
- *   - *Not* dependent on Block E (`reconcileStoreUsersWhenOnline`). Block E's
- *     `configStore.delete('userInfo')` arm is Epic-scoped and gated on
- *     the Epic signed-in check; its GOG arm only calls `GOGUser.getUserDetails()` when
- *     ALREADY logged in, which cannot change what `GOGUser.isLoggedIn()` returns. `setPresence`
- *     calls `GOGUser.getCredentials()` itself and refreshes on its own.
- *   - *Not* dependent on Block F (`i18nReady`). Block H paints no dialog and reads no catalog.
- *   - *Not* dependent on Block G. Both blocks read `disablePlaytimeSync`, but neither writes it
- *     and neither shares state with the other.
- * So: the only constraints are the generic three. Appending after Block G satisfies all three
- * and leaves the existing A->B->C->D->E->F->G sequence byte-identical.
- *
- * One HONEST, non-load-bearing note: when the process boots offline, Blocks E, G and H each
- * register a `connectivityEmitter.once('online', ...)` listener, so their callbacks fire in
- * registration order (E, then G, then H). That ordering is deterministic and observable, but
- * nothing depends on it -- it is not dressed up as a constraint here.
- *
- * D-K5X-02 -- NO SETTINGS HOIST, deliberately DIFFERENT from Block G's D5. Block G hoisted
- * the global-config `getSettings()` read to helper entry because the deleted source ITSELF read
- * `settings` at `whenReady()` time (`main.ts:470-476`'s `if (!settings.disablePlaytimeSync)`
- * wrapper). Block H's deleted source had NO such wrapper -- `main.ts:477` was a bare
- * `runOnceWhenOnline(gogPresence.setPresence)` with zero settings access at the call site.
- * Reproducing that exactly means the gate stays exactly where the deleted source left it: inside
- * `setPresence`, evaluated at ONLINE time, not at helper-entry time. Two consequences, neither an
- * "improvement" to make:
- *   - There is NO skip-log arm here. Block G's verbatim `logDebug` receipt has no counterpart in
- *     the deleted presence source; inventing one would be a new log line masquerading as a port.
- *   - A user who toggles `disableGOGPresence` between boot and coming online SHOULD see the new
- *     value honoured. That is not a determinism regression relative to Block G -- it is the
- *     deleted source's own behaviour, and `presence.ts`'s module-scope `settingChanged` listener
- *     already makes live toggling the documented model for this specific flag.
- *
- * THREE GUARD LAYERS, same shape as Blocks E/G, and an honest limit on what they guard against:
- * `setPresence()` today wraps its ENTIRE body in its own `try/catch` and logs+swallows
- * (`presence.ts`), so it CANNOT reject as currently written -- the inner guards below are
- * UNREACHABLE against the current implementation. They are defence-in-depth for the call site,
- * the same shape Blocks E and G established, and insurance against a future `presence.ts`
- * refactor that lets a rejection out. Do NOT claim `setPresence` can reject today -- that would
- * be a false rationale, worse than a missing one. What IS structurally necessary regardless of
- * `setPresence`'s current implementation is the standing `runOnceWhenOnline` argument Block G's
- * header already records: when offline, the callback body runs on a LATER turn, outside the
- * stack frame of any `try` wrapping the `runOnceWhenOnline(...)` call, so the outer
- * `try { runOnceWhenOnline(cb) } catch {}` covers only REGISTRATION, never the deferred body --
- * hence the inner `try/catch` around the callback.
- *
- * There is no ported log literal in this block (unlike Block E/G's D6-shaped verbatim strings),
- * so the verbatim-log house rule does not apply here -- do not go looking for a verbatim string
- * that was never in the deleted source. The two new catch-arm diagnostics below take this file's
- * local `[bootstrap] ` prefix and name `setGogPresenceWhenOnline`, in the shape of
- * `reconcileStoreUsersWhenOnline`'s and `syncQueuedPlaytimeWhenOnline`'s own catch arms.
- *
- * LOAD-BEARING CALL SHAPE: `gogPresence.setPresence(deps)` is called as a property access on the
- * default-export object, resolved at CALL time -- not destructured
- * (`const { setPresence } = gogPresence`), and not passed as the bare reference
- * `runOnceWhenOnline(gogPresence.setPresence)` the deleted source used. Two reasons: (i) the
- * arrow-function wrapper is what makes the inner try/catch and the explicit `.catch` possible at
- * all -- Block E made the same sync-arrow deviation from its deleted `async` callback for the
- * same reason; (ii) a `jest.spyOn(gogPresence, 'setPresence')` can only intercept a call-time
- * property access, so a destructured binding would make the wiring proof (this suite:
- * `gogPresenceBootWire.test.ts`) silently measure nothing.
- *
- * OUT OF SCOPE, filed separately: `deletePresence()` calls `clearInterval(interval)` but never
- * resets `interval` to `undefined`, so after any `deletePresence()` the `if (!interval)` guard in
- * `setPresence()` stays falsy-blocked and the keep-alive cannot re-arm within the same process.
- * That is a REAL, SEPARATE defect, filed as
- * `2026-09-09-deletepresence-never-resets-interval-so-the-keepalive-cannot-re-arm.md` and
- * deliberately NOT fixed here to keep this task atomic. `presence.ts` is untouched by Block H.
- *
- * @public Consumed by sidecar tests through require() in a fresh module registry (D-08),
- * which knip cannot see.
- */
-export function setGogPresenceWhenOnline(deps: GOGPresenceDeps): void {
-  const { runOnceWhenOnline } = deps.onlineMonitor
-  try {
-    runOnceWhenOnline(() => {
-      try {
-        gogPresence.setPresence(deps).catch((error: unknown) => {
-          logWarning(
-            `[bootstrap] setGogPresenceWhenOnline: gogPresence.setPresence(deps) failed: ${String(error)}`,
-            LogPrefix.Backend
-          )
-        })
-      } catch (error) {
-        logWarning(
-          `[bootstrap] setGogPresenceWhenOnline: callback failed: ${String(error)}`,
-          LogPrefix.Backend
-        )
-      }
-    })
-  } catch (error) {
-    logWarning(
-      `[bootstrap] setGogPresenceWhenOnline: could not be started: ${String(error)}`,
-      LogPrefix.Backend
-    )
-  }
-}
-
 function runBootSteps(
   ctx: AppContext,
   io: BootIo,
@@ -1233,6 +855,7 @@ export function bootSidecar(
     i18nReady: Promise.resolve(),
     steamLibraryPulled: Promise.resolve(),
     legendaryLibraryPulled: Promise.resolve(),
+    gogLibraryPulled: Promise.resolve(),
     services: {},
     secretVault: null,
     outboundHttp: null,
@@ -1773,8 +1396,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
             releaseSteam: async () => {
               await state.services.steamUser?.releaseForShutdown()
             },
-            deletePresence: () =>
-              gogPresence.deletePresence(gogPresenceDeps(state)),
             exit: () => requireHost(state).appState.exit()
           })
       }
@@ -1877,15 +1498,11 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     },
     {
       name: 'gog-runtime',
-      // Builds the one GOG runtime of this boot (D-05, 66.4-10): the library and installed-game maps, the
-      // presence keep-alive slot, the resume-progress baselines, the credential cache with its single
-      // in-flight spawn. Construction allocates empty maps and counters only:
-      // no I/O, no timer, no handle, so the sidecar exit contract holds; the presence interval is armed
-      // later by 'gog-presence' on the boot clock (unref'd). After 'steam-install-runtime' and before
-      // 'store-managers' so ManagerDeps carries it.
-      run: (ctx, _io, state) => {
-        state.services.gogRuntime =
-          prebuilt.gogRuntime ?? createGogRuntime({ clock: ctx.clock })
+      // Builds the one GOG runtime of this boot (D-05, 66.4-10, 92.1-16): the read-only mirror of Rust's GOG library, and
+      // nothing else. Construction allocates an empty collection only: no I/O, no timer, no handle, so the sidecar exit
+      // contract holds. After 'steam-install-runtime' and before 'store-managers' so ManagerDeps carries it.
+      run: (_ctx, _io, state) => {
+        state.services.gogRuntime = prebuilt.gogRuntime ?? createGogRuntime()
       }
     },
     {
@@ -2410,6 +2027,22 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       }
     },
     {
+      name: 'gog-library-mirror',
+      // Phase 92.1 (92.1-06, D-14): the sidecar's GOG library is a read-only mirror of Rust's owner. Frames fill it as the owner
+      // changes; this one pull catches it up on what changed before the listener existed. After 'rpc-server' (the answer comes
+      // back over the stream that step starts) and 'gog-runtime', which builds the mirror. One rustInvoke raced against a 5 s
+      // bound (timer cleared and unref'd); on a timeout or an error the mirror starts empty and one line is logged. Started, not
+      // awaited, as the Steam and Epic pulls are: a boot step is synchronous and the shell sends a full frame when the sidecar
+      // says READY, so a late or lost pull costs nothing (sidecar exit contract half 2: no unbounded in-flight work at boot).
+      run: (_ctx, _io, state) => {
+        const services = requireServices(state)
+        state.gogLibraryPulled = hydrateGogLibraryMirror(
+          () => gogLibrarySnapshot(services.host),
+          services.gogRuntime.mirror
+        )
+      }
+    },
+    {
       name: 'secret-stores',
       run: (_ctx, _io, state) => {
         // Phase 87 (D-06, D-17, 87-31): DXMT's three listeners (`wineVersionInstalled`,
@@ -2559,22 +2192,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       }
     },
     // 91.2-28: the Rust watcher (legendary_watch) is the only installed.json watcher; the TS file goes in 91.2-14.
-    {
-      name: 'playtime-lock-clear',
-      run: (_ctx, _io, state) => {
-        // Block D — boot-time stranded GOG playtime-sync lock clear (finding A1 LEG 2,
-        // quick-260907-odi). Placed after `initLogger()` (the helper logs, and `heroicLogWriter` is
-        // unset before that — see the standing `sidecar-console-and-logger-are-invisible` finding)
-        // and before READY so the lock is already clear by the time any RPC-driven playtime sync can
-        // arrive. Mirrors `main.ts`'s ordering intent, where the clear ran during app startup rather
-        // than lazily. `clearStrandedPlaytimeSyncLock()` itself never fails boot (see its own header),
-        // so no additional try/catch is needed at this call site — matches Blocks A/B's shape, which
-        // wrap their own bodies rather than duplicating that at the call site too.
-        clearStrandedPlaytimeSyncLock({
-          playtimeSyncQueue: requireServices(state).stores.gog.playtimeSyncQueue
-        })
-      }
-    },
+    // 92.1-10: the stranded GOG playtime lock clear is Rust's (`playtime::clear_stranded_lock`, inside the boot init).
     {
       name: 'legacy-zoom-cleanup',
       run: (ctx) => {
@@ -2601,15 +2219,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         reconcileStoreUsersWhenOnline({
           kvs: requireServices(state).stores.kvs,
           onlineMonitor: requireServices(state).onlineMonitor,
-          requestRustInvoke: requireHost(state).requestRustInvoke,
-          gogUser: {
-            appInfo: requireServices(state).appInfo,
-            onlineMonitor: requireServices(state).onlineMonitor,
-            stores: requireServices(state).stores,
-            libraryManagers: requireServices(state).managers.library,
-            gogRuntime: requireServices(state).gogRuntime,
-            paths: requireServices(state).paths
-          }
+          requestRustInvoke: requireHost(state).requestRustInvoke
         })
       }
     },
@@ -2635,52 +2245,28 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         })
       }
     },
-    {
-      name: 'playtime-queue-drain',
-      run: (_ctx, _io, state) => {
-        // Block G — boot-time GOG queued-playtime drain (todo 2026-09-06, quick-260908-wk0).
-        // LOAD-BEARING PLACEMENT, stated first and in full: syncQueuedPlaytime()'s first statement is
-        // `if (playtimeSyncQueue.has('lock')) return`, so running this before Block D would let a lock
-        // stranded by process death silently no-op the very drain this block adds -- restoring the
-        // call site while leaving the bug unfixed for exactly the users whose previous sync died
-        // mid-flight. Appending here, after Block F, keeps this AFTER Block D's clear (the load-bearing
-        // constraint), AFTER `initLogger()` (the helper logs, and `heroicLogWriter` is unset before
-        // that -- the standing `sidecar-console-and-logger-are-invisible` finding), AFTER
-        // `initOnlineMonitor()` (it calls `runOnceWhenOnline`, the same requirement Blocks B/E already
-        // record), and BEFORE READY_SENTINEL below -- so the drain is at least queued before the
-        // frontend can drive any RPC, without delaying READY itself. `syncQueuedPlaytimeWhenOnline()`
-        // itself never fails boot (see its own header), so no additional try/catch is needed at this
-        // call site -- matches Blocks D/E/F's call site shape.
-        syncQueuedPlaytimeWhenOnline({
-          managers: requireServices(state).managers,
-          config: requireServices(state).config,
-          onlineMonitor: requireServices(state).onlineMonitor
-        })
-      }
-    },
+    // 92.1-10: the queued GOG playtime drain is Rust's (`playtime::drain_when_online`, from the boot task and the online transition).
     {
       name: 'gog-presence',
       run: (_ctx, _io, state) => {
-        // Block H — boot-time GOG presence call (todo 2026-09-06, quick-260909-k5x). Unlike Block G,
-        // this block has NO load-bearing ordering constraint of its own -- do not go hunting for one.
-        // Only the generic three apply (see `setGogPresenceWhenOnline()`'s own header for the full
-        // refutation of Blocks D/E/F/G as candidates): after `initLogger()`, after
-        // `initOnlineMonitor()`, and before READY_SENTINEL below. Appending here, after Block G,
-        // satisfies all three. `setGogPresenceWhenOnline()` itself never fails boot per its own
-        // header, so no additional try/catch is needed at this call site, matching Blocks D/E/F/G.
-        setGogPresenceWhenOnline(gogPresenceDeps(state))
-        // React immediately when the user toggles GOG presence on/off in settings. Registered here
-        // (not at presence.ts import) because the listener needs the boot's deps.
+        // 92.1-10 (D-17, 92-20): GOG presence is Rust's from boot on (`presence::set_when_online` from the shell's boot task, the
+        // keep-alive it arms, `presence::on_online` at the online transition, and the launch hooks). What stays here is the thin
+        // `disableGOGPresence` listener: it sends the new value to Rust (`gogPresenceSettingChanged`, `presence::setting_changed`:
+        // switched off deletes the status, switched on posts it) and keeps no timer. Registered here (not at import) because the
+        // listener needs the boot's host. The quit-time delete stays TS until 92.1-11 moves it to Rust's exit drain.
         requireAppRuntime(state).events.on(
           'settingChanged',
           ({ key, newValue }) => {
             if (key !== 'disableGOGPresence') return
-            const deps = gogPresenceDeps(state)
-            if (newValue) {
-              void gogPresence.deletePresence(deps, true)
-            } else {
-              void gogPresence.setPresence(deps)
-            }
+            gogPresenceSettingChanged(
+              { requestRustInvoke: requireHost(state).requestRustInvoke },
+              [Boolean(newValue)]
+            ).catch((error: unknown) => {
+              logWarning(
+                `[bootstrap] gogPresenceSettingChanged failed: ${String(error)}`,
+                LogPrefix.Backend
+              )
+            })
           }
         )
       }
@@ -2719,13 +2305,10 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           {
             libraryManagers: services.managers.library,
             stores: services.stores,
-            appInfo: services.appInfo,
             aborts: services.aborts,
             steamUser: services.steamUser,
             requestRustInvoke: services.host.requestRustInvoke,
             onlineMonitor: services.onlineMonitor,
-            gogRuntime: services.gogRuntime,
-            paths: services.paths,
             sendFrontendMessage: services.host.sendFrontendMessage
           },
           { whenReady: seeded }

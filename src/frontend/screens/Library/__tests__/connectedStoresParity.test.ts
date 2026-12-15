@@ -128,13 +128,42 @@ describe('connectedStores and makeLibrary gate every store identically (T-34.11-
     expect(parityMismatches(source)).toEqual([])
   })
 
-  it('reads Amazon as user_id at BOTH sites, not username', () => {
-    // The specific regression. Stated separately from the generic parity
-    // assertion because "they match" would also be satisfied if a future
-    // change moved BOTH sites back to `username`, which is the direction the
-    // operator decided against on 2026-08-25.
-    expect(readConnectedStoreGates(source)['nile']).toBe('amazon.user_id')
-    expect(readMakeLibraryGates(source)['nile']).toBe('amazon.user_id')
+  it.each([
+    ['legendary', 'epicVisibility.storeConnected'],
+    ['gog', 'gogVisibility.storeConnected'],
+    ['nile', 'amazonVisibility.storeConnected']
+  ])(
+    'reads %s as %s at BOTH sites, not a bare account identity',
+    (store, expected) => {
+      // debug/signed-out-installed-games-hidden. Stated separately from the
+      // generic parity assertion because "they match" would also be satisfied
+      // by a regression of BOTH sites back to a bare `epic.username` /
+      // `gog.username` / `amazon.user_id` read -- the two would still agree
+      // textually while a signed-out store hid its installed games and lost
+      // its Store row. Pinning the resolver-derived value by name forecloses
+      // that direction, as it does for Steam below.
+      expect(readConnectedStoreGates(source)[store]).toBe(expected)
+      expect(readMakeLibraryGates(source)[store]).toBe(expected)
+    }
+  )
+
+  it.each([
+    ['epicVisibility', 'epic.library', 'epic.username'],
+    ['gogVisibility', 'gog.library', 'gog.username'],
+    // Operator decision 2026-08-25 (review WR-03): Amazon's identity is
+    // `user_id`, never `username` -- the Amazon half of the old parity pin,
+    // kept now that the identity lives in the resolver call.
+    ['amazonVisibility', 'amazon.library', 'amazon.user_id']
+  ])('%s resolves over %s with signedIn = !!%s', (name, library, identity) => {
+    const call = new RegExp(
+      `const\\s+${name}\\s*=\\s*useMemo\\(([\\s\\S]*?)\\[[^\\]]*\\]\\s*\\)`
+    ).exec(source)
+    expect(call).not.toBeNull()
+    expect(normalise(defined(call?.[1], 'memo body'))).toContain(
+      normalise(
+        `resolveStoreVisibility({library:${library},signedIn:!!${identity}})`
+      )
+    )
   })
 
   it('reads Steam as steamVisibility.storeConnected at BOTH sites, not username alone', () => {
@@ -161,7 +190,7 @@ describe('connectedStores and makeLibrary gate every store identically (T-34.11-
    */
   describe('the checker convicts the pre-fix source (red-proof)', () => {
     const preFixSpecimen = source.replace(
-      "if (amazon.user_id) stores.push('nile')",
+      "if (amazonVisibility.storeConnected) stores.push('nile')",
       "if (amazon.username) stores.push('nile')"
     )
 
@@ -173,13 +202,36 @@ describe('connectedStores and makeLibrary gate every store identically (T-34.11-
 
     it('reports nile as a mismatch, naming both sides', () => {
       expect(parityMismatches(preFixSpecimen)).toEqual([
-        'nile: amazon.username !== amazon.user_id'
+        'nile: amazon.username !== amazonVisibility.storeConnected'
       ])
     })
 
-    it('still reports the other four stores as agreeing', () => {
+    it('still reports the other stores as agreeing', () => {
       // Proves the checker is discriminating, not just always-failing.
       expect(parityMismatches(preFixSpecimen)).toHaveLength(1)
+    })
+
+    it('a regression of BOTH sites to a bare identity read agrees textually but is no longer the pinned value', () => {
+      // The direction the parity comparison alone cannot see: both sites back
+      // on `epic.username`. They match each other, and only the by-name pin
+      // above convicts them.
+      const bothBare = source
+        .replace(
+          "if (epicVisibility.storeConnected) stores.push('legendary')",
+          "if (epic.username) stores.push('legendary')"
+        )
+        .replace(
+          'const showEpic = epicVisibility.storeConnected',
+          'const showEpic = !!epic.username'
+        )
+      expect(bothBare).not.toBe(source)
+      expect(parityMismatches(bothBare)).toEqual([])
+      expect(readConnectedStoreGates(bothBare)['legendary']).toBe(
+        'epic.username'
+      )
+      expect(readConnectedStoreGates(bothBare)['legendary']).not.toBe(
+        'epicVisibility.storeConnected'
+      )
     })
   })
 })

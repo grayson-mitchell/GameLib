@@ -1,0 +1,81 @@
+{
+  "family": "parsers",
+  "case": "carry-over--held-fields-across-runs",
+  "platform": "darwin",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "held-fields-across-runs",
+  "runs": [
+    {
+      "transcript": "held-1",
+      "source": "synthetic",
+      "action": "installing",
+      "recipe": {
+        "inline": true
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 12.50 125/1000, Running for: 00:00:01, ETA: 00:00:07\n[PROGRESS] INFO: = Downloaded: 1.25 MiB, Written: 1.00 MiB\n",
+          "parsed": {
+            "percent": 12.5,
+            "done": 125,
+            "total": 1000
+          },
+          "held": {
+            "bytes": "1.25MB",
+            "eta": "00:00:07",
+            "percent": 12.5
+          }
+        }
+      ]
+    },
+    {
+      "transcript": "held-2",
+      "source": "synthetic",
+      "action": "installing",
+      "recipe": {
+        "inline": true
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 2.50 MiB/s (raw) / 2.50 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 1.50 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "1.25MB",
+              "eta": "00:00:07",
+              "percent": 12.5,
+              "diskSpeed": 1.5,
+              "downSpeed": 2.5
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "1.25MB",
+                "eta": "00:00:07",
+                "percent": 12.5,
+                "diskSpeed": 1.5,
+                "downSpeed": 2.5
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 12.5%/1.25MB/00:00:07 Down: 2.5MB/s / Disk: 1.5MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}

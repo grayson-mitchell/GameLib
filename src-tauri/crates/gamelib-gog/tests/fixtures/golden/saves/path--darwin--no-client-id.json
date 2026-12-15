@@ -1,0 +1,52 @@
+{
+  "family": "saves",
+  "case": "path--darwin--no-client-id",
+  "platform": "darwin",
+  "entry": "getDefaultSavePath",
+  "input": {
+    "args": {
+      "appName": "1313144493",
+      "runner": "gog",
+      "alreadyDefined": []
+    },
+    "seed": {
+      "game": {
+        "platform": "osx",
+        "info": "none",
+        "manifest": "none"
+      }
+    }
+  },
+  "result": [],
+  "threw": null,
+  "reply": [],
+  "replyNote": "no remote-config call is made",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [],
+  "log": [
+    [
+      "warning",
+      null,
+      "No clientId in goggame-1313144493.info file. Cannot resolve save path"
+    ],
+    [
+      "error",
+      null,
+      "gog_save_location/install_path undefined. gog_save_location =  undefined install_path =  <HOME>/Games/Capture Title"
+    ]
+  ],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "log warning",
+    "log error"
+  ],
+  "execResults": [],
+  "winepath": [],
+  "regExe": []
+}

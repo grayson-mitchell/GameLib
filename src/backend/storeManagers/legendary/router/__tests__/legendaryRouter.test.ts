@@ -429,6 +429,13 @@ describe('LegendaryRouterGame members', () => {
     expect(await ok.game().update()).toEqual({ status: 'done' })
   })
 
+  test('update forwards abort, so a paused or cancelled update is not read as done (CR-30)', async () => {
+    const r = rig({ [RUST_LEGENDARY_UPDATE]: { status: 'abort' } })
+    expect(await r.game().update()).toEqual({ status: 'abort' })
+    expect(r.aborts.create).toHaveBeenCalledWith(APP)
+    expect(r.aborts.delete).toHaveBeenCalledWith(APP)
+  })
+
   test('launch logs one warning and answers false', async () => {
     const r = rig()
     expect(await r.game().launch(undefined as never)).toBe(false)

@@ -17,7 +17,7 @@ import { createDownloadManagerStores } from '../downloadmanager/stores'
 import { createHumbleStores } from '../stores/humbleConfigStore'
 import { createMacArchStores } from '../macArch/stores'
 import { createRunsForMeStores } from '../runsForMe/stores'
-import { createGogStores } from '../storeManagers/gog/stores'
+import { createGogConfigStores } from '../stores/gogConfigStore'
 import { createLegendaryStores } from '../storeManagers/legendary/stores'
 import { createNileStores } from '../storeManagers/nile/stores'
 import { createSideloadStores } from '../storeManagers/sideload/stores'
@@ -160,7 +160,7 @@ function familyBuilders(): FamilyBuilders {
     humble: (deps) => createHumbleStores(deps),
     macArch: (deps) => createMacArchStores(deps),
     runsForMe: (deps) => createRunsForMeStores(deps),
-    gog: (deps) => createGogStores(deps),
+    gog: (deps) => createGogConfigStores(deps),
     legendary: (deps) => createLegendaryStores(deps),
     nile: (deps) => createNileStores(deps),
     sideload: (deps) => createSideloadStores(deps),

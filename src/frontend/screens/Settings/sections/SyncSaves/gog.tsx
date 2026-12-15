@@ -1,6 +1,6 @@
 import useUiState from 'frontend/state/uiState'
 import { useContext, useEffect, useState } from 'react'
-import { SyncType } from 'common/types'
+import type { SyncDirection } from 'common/types'
 import { GOGCloudSavesLocation } from 'common/types/gog'
 import {
   InfoBox,
@@ -37,7 +37,7 @@ export default function GOGSyncSaves({
 }: Props) {
   const [isLoading, setIsLoading] = useState(true)
   const [isSyncing, setIsSyncing] = useState(false)
-  const [syncType, setSyncType] = useState('--skip-upload')
+  const [syncType, setSyncType] = useState<SyncDirection>('--skip-upload')
   const [manuallyOutput, setManuallyOutput] = useState<string[]>([])
   const [manuallyOutputShow, setManuallyOutputShow] = useState<boolean>(false)
   const [retry, setRetry] = useState<boolean>(false)
@@ -182,7 +182,9 @@ export default function GOGSyncSaves({
           <SelectField
             label={t('setting.manualsync.title')}
             htmlId="selectSyncType"
-            onChange={(event) => setSyncType(event.target.value as SyncType)}
+            onChange={(event) =>
+              setSyncType(event.target.value as SyncDirection)
+            }
             value={syncType}
             disabled={!gogSaves.every((value) => value.location.length)}
             extraClass="rightButtons"

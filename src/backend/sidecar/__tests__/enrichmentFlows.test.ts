@@ -177,14 +177,6 @@ jest.mock('../../dialog/dialog', () => ({
     .propsOnly(jest.fn())
 }))
 
-// ── info/discounts — getGogDiscounts's resolver. The catalog fetch is Rust now (86-18); this suite
-// tests the channel routing (the registration forwards its three positional arguments), not the
-// resolver's own token read, which `info/__tests__/discounts.test.ts` covers. ───
-const mockGetGogDiscounts = jest.fn()
-jest.mock('../../info/discounts', () => ({
-  getGogDiscounts: (...args: unknown[]) => mockGetGogDiscounts(...args)
-}))
-
 // ── Imports (after mocks) ────────────────────────────────────────────────────
 import { createTestStoreRoot } from '../../testUtils/testStoreRoot'
 
@@ -393,8 +385,6 @@ describe('sidecar enrichment flows (Phase 34.2 Plan 06)', () => {
     mockedRunOnceWhenOnline
       .mockReset()
       .mockImplementation((callback: () => unknown) => callback())
-
-    mockGetGogDiscounts.mockReset()
 
     envMock.isWindows = false
     envMock.isMac = false
@@ -606,41 +596,24 @@ describe('sidecar enrichment flows (Phase 34.2 Plan 06)', () => {
     }
   })
 
-  // ── REQ-34.6-08: getGogDiscounts (invoke). The five steamgriddb.* channels left this
+  // ── REQ-34.6-08: getGogDiscounts. The five steamgriddb.* channels left this
   // registration in Phase 86 Plan 15 (D-17): they are native `info` channels now, and their
   // behaviour is pinned by the Rust golden_steamgrid test and the native manifest vectors.
-  describe('REQ-34.6-08 getGogDiscounts (invoke)', () => {
-    it('REQ-34.6-08 getGogDiscounts delegates to info/discounts.ts’s getGogDiscounts(deps, locale, hideOwned, wishlistOnly)', async () => {
-      const locale = {
-        countryCode: 'US',
-        locale: 'en-US',
-        currencyCode: 'USD'
-      }
-      mockGetGogDiscounts.mockResolvedValueOnce([
-        { id: 'prod-1', title: 'Discounted Game' }
-      ])
-
+  // Phase 92.1 Plan 04 (D-21): `getGogDiscounts` is a native `gog` channel too, so this module registers it no more.
+  describe('REQ-34.6-08 getGogDiscounts is a native `gog` channel (92.1-04)', () => {
+    it('the sidecar registers no handler for it, and a call that reached it is rejected as unported', async () => {
       const { input, frames } = boot()
       writeInvoke(input, 'discounts-1', 'getGogDiscounts', [
-        locale,
+        { countryCode: 'US', locale: 'en-US', currencyCode: 'USD' },
         true,
         false
       ])
       await flush()
 
-      expect(mockGetGogDiscounts).toHaveBeenCalledWith(
-        expect.objectContaining({
-          stores: expect.anything(),
-          libraryManagers: expect.anything(),
-          requestRustInvoke: expect.any(Function)
-        }),
-        locale,
-        true,
-        false
-      )
-      expect(findResponse(frames, 'discounts-1')?.result).toEqual([
-        { id: 'prod-1', title: 'Discounted Game' }
-      ])
+      expect(handlerRegistry.has('getGogDiscounts')).toBe(false)
+      expect(
+        String(findResponse(frames, 'discounts-1')?.error ?? '')
+      ).toContain(UNPORTED_CHANNEL_MARKER)
     })
   })
 

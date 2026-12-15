@@ -280,8 +280,13 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
   // compares the first `relative()` segment; the diff is that function, its docstring and the `sep` import. No
   // channel, argument or `steamLibrary.has` gate moved. Prior digest:
   // 5b02bd5a10d2e1f28af0b619700870a4e3a6100746ff41e3f6126f2ba2dd016a
+  // Phase 92.1 / 92.1-04 (2026-12-13): re-pin -- `getPrivateBranchPassword` and `setPrivateBranchPassword` were deleted
+  // because the Rust native router serves both channels (the new `gog` slice); the diff is those two registrations plus
+  // docstring wording, no other channel, argument, guard or `steamLibrary.has` gate moved. Registered set 10 -> 8. Prior
+  // digest:
+  // b414452b06be9b2d42896028df30b2e85e65866d0075efff960608c168711515
   const SETTINGS_FLOW_REGISTRATION_SHA256 =
-    'b414452b06be9b2d42896028df30b2e85e65866d0075efff960608c168711515'
+    '83be8c4a3a18084ca53ed1496db01712eb95bae360d31ae4a402d800cc8c3948'
 
   it('REQ-34.2-10/D-09 Gate 7: settingsFlowRegistration.ts matches its committed sha256 digest', () => {
     const filePath = join(__dirname, '../settingsFlowRegistration.ts')
@@ -299,7 +304,7 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
     expect(digest).toBe(SETTINGS_FLOW_REGISTRATION_SHA256)
   })
 
-  // Semantic pin (Layer 2): the exact ten-channel set, parsed out of the
+  // Semantic pin (Layer 2): the exact eight-channel set, parsed out of the
   // comment-stripped source -- survives a legitimate reformat (which changes
   // the digest but not the channel set) while still catching a rewrite.
   // Mirrors `longRunningChannels.test.ts`'s own exact-set idiom so both
@@ -312,14 +317,13 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
     'showUpdateSetting',
     'hasExecutable',
     'isNative',
-    'requestGameSettings',
-    // Phase 34.4 Plan 03, REQ-34.4-06 — the GOG private-branch pair,
-    // corrected out of the inventory's mis-filed "Steam" classification.
-    'getPrivateBranchPassword',
-    'setPrivateBranchPassword'
+    'requestGameSettings'
+    // Phase 34.4 Plan 03, REQ-34.4-06 added the GOG private-branch pair
+    // (`getPrivateBranchPassword`, `setPrivateBranchPassword`); Phase 92.1
+    // Plan 04 (D-21) moved both to the native `gog` slice, so they left.
   ]
 
-  it('REQ-34.2-10/D-09 Gate 7 semantic pin: settingsFlowRegistration.ts registers exactly these ten channels', () => {
+  it('REQ-34.2-10/D-09 Gate 7 semantic pin: settingsFlowRegistration.ts registers exactly these eight channels', () => {
     const filePath = join(__dirname, '../settingsFlowRegistration.ts')
     const stripped = stripComments(readFileSync(filePath, 'utf-8'))
     const channelPattern = /deps\.ipc\.(?:handle|on)\(\s*['"]([^'"]+)['"]/g
@@ -333,7 +337,7 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
     // intentional (a REQ-34.2-10 / D-09 do-not-touch file), state the reason
     // in the commit, then update this list AND the sha256 digest above
     // together, never one without the other.
-    expect(found.size).toBe(10)
+    expect(found.size).toBe(8)
     expect([...found].sort()).toEqual(
       [...EXPECTED_SETTINGS_FLOW_CHANNELS].sort()
     )

@@ -1,0 +1,69 @@
+{
+  "family": "saves",
+  "case": "path--darwin--unknown-variable",
+  "platform": "darwin",
+  "entry": "getDefaultSavePath",
+  "input": {
+    "args": {
+      "appName": "1313144493",
+      "runner": "gog",
+      "alreadyDefined": []
+    },
+    "seed": {
+      "game": {
+        "platform": "osx"
+      }
+    }
+  },
+  "result": [
+    {
+      "name": "mystery",
+      "location": "MYSTERY/Oracle"
+    }
+  ],
+  "threw": null,
+  "reply": [],
+  "replyNote": "synthetic remote-config answer (no recorded/real/save-locations capture exists, D-05)",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "GET",
+        "url": "https://remote-config.gog.com/components/galaxy_client/clients/10000000000000001?component_version=2.0.45",
+        "headers": {
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"version\":\"2.0.45\",\"content\":{\"MacOS\":{\"cloudStorage\":{\"enabled\":true,\"locations\":[{\"name\":\"mystery\",\"location\":\"<?MYSTERY?>/Oracle\"}]},\"overlay\":{\"supported\":true}},\"Windows\":{\"cloudStorage\":{\"enabled\":false,\"locations\":[]},\"overlay\":{\"supported\":true}},\"cloudStorage\":{\"quota\":104857600},\"bases\":[]}}"
+      },
+      "synthetic": true
+    }
+  ],
+  "log": [
+    [
+      "warning",
+      "Gog",
+      "Unknown save path variable: MYSTERY, inserting variable itself into save path. User will have to manually correct the path"
+    ]
+  ],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "http GET remote-config.gog.com/components/galaxy_client/clients/10000000000000001",
+    "log warning"
+  ],
+  "execResults": [],
+  "winepath": [],
+  "regExe": []
+}

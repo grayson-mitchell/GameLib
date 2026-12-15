@@ -38,6 +38,10 @@ import {
 import type { StrippedFile } from 'backend/testUtils/infoPortGate'
 import type { SliceSpec } from 'backend/testUtils/portSliceGate'
 import {
+  roadmapText,
+  withDeclaredSubphases
+} from 'backend/testUtils/roadmapPhases'
+import {
   BACKEND_FILES_FLOOR,
   flagWalk,
   RUST_FILES_FLOOR,
@@ -189,10 +193,13 @@ const KNOWN_FIX_SURVIVOR_FILES = [
 
 /**
  * The phases that may delete a known-fix survivor (88-16, D-25): 88.1 (the launch step moves into Rust), 92 (the
- * managers' own phase), 93 (the download manager) and 97 (the Steam bridge and its TS known-fix application). None is
+ * managers' own phase, or its sub-phases 92.1 and 92.2), 93 (the download manager) and 97 (the Steam bridge and its TS known-fix application). None is
  * 88, so nothing the sub-phase 88 ports leaves a survivor due inside it.
  */
-const KNOWN_FIX_DELETED_BY: readonly number[] = [88.1, 92, 93, 97]
+const KNOWN_FIX_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
+  [88.1, 92, 93, 97],
+  roadmapText()
+)
 
 interface SurvivorRow {
   file: string
@@ -258,7 +265,7 @@ describe('knownFixSurvivors', () => {
   it('every known-fix row names a deletion phase of 88.1, 92, 93 or 97', () => {
     expect(
       rows
-        .filter((r) => !KNOWN_FIX_DELETED_BY.includes(r.deletedBy))
+        .filter((r) => !KNOWN_FIX_DELETED_BY.has(r.deletedBy))
         .map((r) => `${r.file}#${r.name}: ${String(r.deletedBy)}`)
     ).toEqual([])
   })
@@ -316,7 +323,7 @@ describe('knownFixSurvivors', () => {
       expect(rowsDueIn(due, 88).map((r) => r.name)).toEqual(['a'])
       expect(
         due
-          .filter((r) => !KNOWN_FIX_DELETED_BY.includes(r.deletedBy))
+          .filter((r) => !KNOWN_FIX_DELETED_BY.has(r.deletedBy))
           .map((r) => r.name)
       ).toEqual(['a', 'd'])
     })
@@ -455,7 +462,7 @@ const BUILDERS_SURVIVOR_FILES = [
  * The interim glue 88.1 leaves, a named table with the phase that deletes each name (88.1-19, ROADMAP 88.1 SC3, and
  * 88 verification warning W-5). These are not schedule rows: they are adapters and reply settlers around the shims, not
  * shims themselves. `launchAdapters.ts` gathers the TS-only facts, makes the one shim call and applies the writes the
- * reply carries (the launch log, the wine self-heal's settings); the three launchers' own `launch()` leave in 92, the
+ * reply carries (the launch log, the wine self-heal's settings); the three launchers' own `launch()` leave in 92.1 (gog) and 92.2 (nile and sideload), the
  * Steam bottle provisioning behind `checkWineBeforeLaunch` in 96. `knownFixLaunchReply.ts` turns a rejected known-fix
  * reply into the warning the TS used to log, for the Steam bridge, which leaves in 97.
  */
@@ -463,17 +470,17 @@ const INTERIM_GLUE: readonly SurvivorRow[] = [
   {
     file: 'src/backend/launchAdapters.ts',
     name: 'writeLaunchLog',
-    deletedBy: 92
+    deletedBy: 92.2
   },
   {
     file: 'src/backend/launchAdapters.ts',
     name: 'prepareLaunch',
-    deletedBy: 92
+    deletedBy: 92.2
   },
   {
     file: 'src/backend/launchAdapters.ts',
     name: 'prepareWineLaunch',
-    deletedBy: 92
+    deletedBy: 92.2
   },
   {
     file: 'src/backend/launchAdapters.ts',
@@ -512,10 +519,13 @@ const INTERIM_GLUE_FILES = [
 ] as const
 
 /**
- * The phases that may delete an interim glue name: the launchers (92) and the bridge (97). 96.4-04: 96.4 left the list
- * with its last glue row (`checkWineBeforeLaunch`, re-dated to 92), so a planted 96.4 is reported.
+ * The phases that may delete an interim glue name: the launchers (92, or its sub-phases 92.1 and 92.2) and the bridge (97).
+ * 96.4-04: 96.4 left the list with its last glue row (`checkWineBeforeLaunch`, re-dated to 92), so a planted 96.4 is reported.
  */
-const INTERIM_GLUE_DELETED_BY: readonly number[] = [92, 97]
+const INTERIM_GLUE_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
+  [92, 97],
+  roadmapText()
+)
 
 /**
  * 88.1-19, D-25 and ROADMAP 88.1 SC3: with 88.1-17 and 88.1-18 the slice's TS is gone, so what is left is a named
@@ -528,9 +538,10 @@ describe('buildersSurvivors', () => {
     (BUILDERS_SURVIVOR_FILES as readonly string[]).includes(r.file)
   )
 
-  it('anti-vacuity: the three shim files are read and 11 rows are scheduled, and the glue table names 7 survivors in 2 files', () => {
-    // 6 builder shims, 3 prepare shims and 2 launch-utility shims, measured on 2026-11-26.
-    assertAtOrAboveFloor('builders shim rows', shimRows.length, 11)
+  it('anti-vacuity: the three shim files are read and 10 rows are scheduled, and the glue table names 7 survivors in 2 files', () => {
+    // 6 builder shims, 3 prepare shims and 2 launch-utility shims, measured on 2026-11-26. 92.1-17: 10, `setupWineEnvVars` was deleted
+    // with its last caller (the GOG save sync), as an earlier row left with its shim.
+    assertAtOrAboveFloor('builders shim rows', shimRows.length, 10)
     for (const file of BUILDERS_SURVIVOR_FILES) {
       expect(tsWalk.files.some((f) => f.path === file)).toBe(true)
       expect(shimRows.some((r) => r.file === file)).toBe(true)
@@ -556,9 +567,9 @@ describe('buildersSurvivors', () => {
 
   it('every interim glue row names a deletion phase of 92 or 97, and none is also a schedule row', () => {
     expect(
-      INTERIM_GLUE.filter(
-        (r) => !INTERIM_GLUE_DELETED_BY.includes(r.deletedBy)
-      ).map((r) => `${r.file}#${r.name}: ${String(r.deletedBy)}`)
+      INTERIM_GLUE.filter((r) => !INTERIM_GLUE_DELETED_BY.has(r.deletedBy)).map(
+        (r) => `${r.file}#${r.name}: ${String(r.deletedBy)}`
+      )
     ).toEqual([])
     expect(
       SCHEDULE.filter((r) =>
@@ -578,7 +589,11 @@ describe('buildersSurvivors', () => {
       code
     })
     const [adapters, reply] = INTERIM_GLUE_FILES
-    const glue = (file: string, name: string, deletedBy = 92): SurvivorRow => ({
+    const glue = (
+      file: string,
+      name: string,
+      deletedBy = 92.1
+    ): SurvivorRow => ({
       file,
       name,
       deletedBy
@@ -617,13 +632,13 @@ describe('buildersSurvivors', () => {
       expect(rowsDueIn(due, 88.1).map((r) => r.name)).toEqual(['a'])
       expect(
         [glue(adapters, 'a', 93), glue(reply, 'b', 97)]
-          .filter((r) => !INTERIM_GLUE_DELETED_BY.includes(r.deletedBy))
+          .filter((r) => !INTERIM_GLUE_DELETED_BY.has(r.deletedBy))
           .map((r) => r.name)
       ).toEqual(['a'])
       // 96.4-04: 96.4 is no longer an allowed phase, so a planted 96.4 glue row is reported.
       expect(
         [glue(adapters, 'c', 96.4), glue(reply, 'b', 97)]
-          .filter((r) => !INTERIM_GLUE_DELETED_BY.includes(r.deletedBy))
+          .filter((r) => !INTERIM_GLUE_DELETED_BY.has(r.deletedBy))
           .map((r) => r.name)
       ).toEqual(['c'])
     })
@@ -1046,10 +1061,12 @@ describe('commandRunnerSurvivors', () => {
     (RUNNER_SURVIVOR_FILES as readonly string[]).includes(r.file)
   )
 
-  it('anti-vacuity: the runner shim file is read and 10 rows are scheduled, and the glue table names 5 survivors in 3 files', () => {
+  it('anti-vacuity: the runner shim file is read and 9 rows are scheduled, and the glue table names 5 survivors in 3 files', () => {
     // 10 rows (runnerCall, runnerKill, runnerAbort, wineCommandRun, winePathGet, spawnAsyncRun, trackedKill, trackedKillAll,
     // gamesRunning, askForceUninstall) and two wiring helpers; `scriptRun` left in 88.3-19 (was 11, measured 2026-11-27).
-    assertAtOrAboveFloor('runner shim rows', shimRows.length, 10)
+    // 92.1-17: 9, `winePathGet` and `askForceUninstall` were deleted with the GOG TypeScript, their last caller (measured 2026-12-13;
+    // the `registerLaunchManagerHooks` wiring moved to the `trackedKill` row).
+    assertAtOrAboveFloor('runner shim rows', shimRows.length, 9)
     for (const file of RUNNER_SURVIVOR_FILES) {
       expect(tsWalk.files.some((f) => f.path === file)).toBe(true)
       expect(shimRows.some((r) => r.file === file)).toBe(true)
@@ -1207,7 +1224,7 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
   {
     file: 'src/backend/launchrust/funnelHooks.ts',
     exports: ['answerFunnelHook'],
-    deletedBy: 92,
+    deletedBy: 92.2,
     reason:
       'Answers the eight ManagerHooks ops the Rust funnel sends back for the managers that are still TypeScript; it leaves when the three launchers move out of TypeScript.'
   },
@@ -1224,7 +1241,7 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
   {
     file: 'src/backend/launchAdapters.ts',
     exports: ['writeLaunchLog', 'prepareLaunch', 'prepareWineLaunch'],
-    deletedBy: 92,
+    deletedBy: 92.2,
     reason:
       'Gathers the TS-only facts, makes the one prepare shim call and applies the writes the reply carries (the launch log, the wine self-heal settings); the three launchers own it until their launch() moves.'
   },
@@ -1245,9 +1262,9 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
       'settleKnownFixEnv',
       'settleVerifyPrefixReply'
     ],
-    deletedBy: 92,
+    deletedBy: 92.2,
     reason:
-      'Narrows the builder shims answers (an env map, a word list, the prefix check) before a manager spreads them; the managers that spread them leave in 92.'
+      'Narrows the builder shims answers (an env map, a word list, the prefix check) before a manager spreads them; the managers that spread them leave in 92.2 (moved 92 -> 92.2).'
   },
   {
     file: 'src/backend/launchBuilderReply.ts',
@@ -1270,9 +1287,9 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
   {
     file: 'src/backend/launchEngineStep.ts',
     exports: ['runLaunchEngineStep', 'launchSettingsFor'],
-    deletedBy: 92,
+    deletedBy: 92.2,
     reason:
-      'Narrows the engine step answer and overlays the running launch engine on the stored settings; the GOG and Amazon setup and the managers launch() call it until 92.'
+      'Narrows the engine step answer and overlays the running launch engine on the stored settings; the GOG and Amazon setup and the managers launch() call it until 92.2 (moved 92 -> 92.2). Flag F-L: `legendaryRouterGame.ts` (98) also calls `launchSettingsFor`, so the 92.2 planner owes a decision.'
   }
 ]
 
@@ -1296,10 +1313,13 @@ const LAUNCH_GLUE_ONLY_FILES: readonly string[] = LAUNCH_GLUE_FILES.filter(
 )
 
 /**
- * The phases that may delete launch glue: the managers (92), the bridge (97), the deep link and `frontendReady` (98).
+ * The phases that may delete launch glue: the managers (92, or its sub-phases 92.1 and 92.2), the bridge (97), the deep link and `frontendReady` (98).
  * 96.4-04: 96.4 left the list with its last glue rows (`checkWineBeforeLaunch` to 92, `createRustWindowRaiser` to 98). 90.2-25: 90.2 left the set with its one glue row, the Steam dispatch's flights glue.
  */
-const LAUNCH_GLUE_DELETED_BY: readonly number[] = [92, 97, 98]
+const LAUNCH_GLUE_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
+  [92, 97, 98],
+  roadmapText()
+)
 
 /** The TS Phase 88 deleted, one path per deleted module family; each slice's own describe holds its whole list. */
 const PHASE_88_DELETED_TS: readonly string[] = [
@@ -1343,8 +1363,8 @@ const glueWithoutReason = (glue: readonly GlueRow[]): GlueRow[] =>
 /** The glue rows whose deletion phase is outside the allowed set. */
 const glueOutsideAllowedPhases = (
   glue: readonly GlueRow[],
-  phases: readonly number[]
-): GlueRow[] => glue.filter((g) => !phases.includes(g.deletedBy))
+  phases: ReadonlySet<number>
+): GlueRow[] => glue.filter((g) => !phases.has(g.deletedBy))
 
 /**
  * Both directions over everything Phase 88 leaves in TypeScript: every value export of the shim files is a schedule row (or the
@@ -1372,12 +1392,13 @@ describe('launchSurvivors', () => {
   const shimRows = SCHEDULE.filter((r) => shimFiles.includes(r.file))
   const glueExports = flattenGlue(LAUNCH_GLUE)
 
-  it('anti-vacuity: 12 shim files are read, 47 rows are scheduled in them, and the glue table names 17 exports in 7 files', () => {
+  it('anti-vacuity: 12 shim files are read, 44 rows are scheduled in them, and the glue table names 17 exports in 7 files', () => {
     // 11 files under launchrust/ plus enginewine/launch.ts; 51 schedule rows in them and 18 glue exports, measured on 2026-11-28.
     // 90.2-25: 48 rows and 17 glue exports (launchFlightBegin, launchFlightWait and createRustLaunchFlights are deleted).
     assertAtOrAboveFloor('launch shim files', shimFiles.length, 12)
+    // 92.1-17 (merge of main, 2026-12-15): 44 rows, `setupWineEnvVars`, `winePathGet` and `askForceUninstall` are deleted with the GOG TypeScript (47 - 3; verify by measuring).
     // 96.4-03: 47 rows (`raiseWineWindow` and `windowsExeNameFromCommand` are deleted; `createRustWindowRaiser` is re-dated to 98).
-    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 47)
+    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 44)
     assertAtOrAboveFloor('launch glue exports', glueExports.length, 17)
     assertAtOrAboveFloor(
       'launch glue files',
@@ -1486,7 +1507,7 @@ describe('launchSurvivors', () => {
     const glue = (file: string, exports: string[]): GlueRow => ({
       file,
       exports,
-      deletedBy: 92,
+      deletedBy: 92.1,
       reason: 'a planted reason that is long enough to count as one'
     })
 
@@ -1704,4 +1725,27 @@ describe('noRollbackFlag', () => {
       }
     })
   })
+})
+
+describe('launchPortComplete deletion phases', () => {
+  const PLANTED = '### Phase 92.1: a\n### Phase 92.2: b\n'
+  const lists: readonly [string, readonly number[], ReadonlySet<number>][] = [
+    ['KNOWN_FIX_DELETED_BY', [88.1, 92, 93, 97], KNOWN_FIX_DELETED_BY],
+    ['INTERIM_GLUE_DELETED_BY', [92, 96, 97], INTERIM_GLUE_DELETED_BY],
+    ['LAUNCH_GLUE_DELETED_BY', [92, 96, 97, 98], LAUNCH_GLUE_DELETED_BY]
+  ]
+
+  it.each(lists)(
+    'self-test: %s accepts a roadmap-declared 92.1 and 92.2 and rejects an undeclared 92.5 (92-02, D-20)',
+    (_name, base, real) => {
+      const planted = withDeclaredSubphases(base, PLANTED)
+      expect(planted.has(92.1)).toBe(true)
+      expect(planted.has(92.2)).toBe(true)
+      expect(planted.has(92.5)).toBe(false)
+      // The real read: the roadmap declares both sub-phases, and no more.
+      expect(real.has(92.1)).toBe(true)
+      expect(real.has(92.2)).toBe(true)
+      expect(real.has(92.5)).toBe(false)
+    }
+  )
 })

@@ -1,0 +1,139 @@
+{
+  "family": "elevation",
+  "case": "gogUninstallStep",
+  "vectors": [
+    {
+      "id": "short-path",
+      "from": "windowsElevation.test.ts:102",
+      "input": {
+        "uninstallerPath": "C:\\g\\unins000.exe",
+        "productId": "12",
+        "installDirectory": "C:\\g"
+      },
+      "output": {
+        "filePath": "C:\\g\\unins000.exe",
+        "args": [
+          "/VERYSILENT",
+          "/ProductId=12",
+          "/galaxyclient",
+          "/KEEPSAVES",
+          "/dir=C:\\g"
+        ]
+      }
+    },
+    {
+      "id": "spaced-path",
+      "from": "windowsElevation.test.ts:110",
+      "input": {
+        "uninstallerPath": "C:\\Some Game\\unins000.exe",
+        "productId": "12",
+        "installDirectory": "C:\\Some Game"
+      },
+      "output": {
+        "filePath": "C:\\Some Game\\unins000.exe",
+        "args": [
+          "/VERYSILENT",
+          "/ProductId=12",
+          "/galaxyclient",
+          "/KEEPSAVES",
+          "/dir=C:\\Some Game"
+        ]
+      }
+    },
+    {
+      "id": "real-product-id",
+      "from": "windowsElevation.test.ts:93",
+      "input": {
+        "uninstallerPath": "C:\\GOG Games\\Cyberpunk 2077\\unins000.exe",
+        "productId": "1207658930",
+        "installDirectory": "C:\\GOG Games\\Cyberpunk 2077"
+      },
+      "output": {
+        "filePath": "C:\\GOG Games\\Cyberpunk 2077\\unins000.exe",
+        "args": [
+          "/VERYSILENT",
+          "/ProductId=1207658930",
+          "/galaxyclient",
+          "/KEEPSAVES",
+          "/dir=C:\\GOG Games\\Cyberpunk 2077"
+        ]
+      }
+    },
+    {
+      "id": "brackets-and-apostrophe",
+      "from": "generated",
+      "input": {
+        "uninstallerPath": "C:\\Games\\Bal's Gate [GOG]\\unins000.exe",
+        "productId": "1",
+        "installDirectory": "C:\\Games\\Bal's Gate [GOG]"
+      },
+      "output": {
+        "filePath": "C:\\Games\\Bal's Gate [GOG]\\unins000.exe",
+        "args": [
+          "/VERYSILENT",
+          "/ProductId=1",
+          "/galaxyclient",
+          "/KEEPSAVES",
+          "/dir=C:\\Games\\Bal's Gate [GOG]"
+        ]
+      }
+    },
+    {
+      "id": "trailing-backslash-directory",
+      "from": "generated",
+      "input": {
+        "uninstallerPath": "C:\\g\\unins000.exe",
+        "productId": "12",
+        "installDirectory": "C:\\g dir\\"
+      },
+      "output": {
+        "filePath": "C:\\g\\unins000.exe",
+        "args": [
+          "/VERYSILENT",
+          "/ProductId=12",
+          "/galaxyclient",
+          "/KEEPSAVES",
+          "/dir=C:\\g dir\\"
+        ]
+      }
+    },
+    {
+      "id": "smart-quotes",
+      "from": "generated",
+      "input": {
+        "uninstallerPath": "C:\\o’brien\\unins000.exe",
+        "productId": "‘9’",
+        "installDirectory": "C:\\o’brien"
+      },
+      "output": {
+        "filePath": "C:\\o’brien\\unins000.exe",
+        "args": [
+          "/VERYSILENT",
+          "/ProductId=‘9’",
+          "/galaxyclient",
+          "/KEEPSAVES",
+          "/dir=C:\\o’brien"
+        ]
+      }
+    },
+    {
+      "id": "empty-product-id",
+      "from": "generated",
+      "input": {
+        "uninstallerPath": "C:\\g\\unins000.exe",
+        "productId": "",
+        "installDirectory": "C:\\g"
+      },
+      "output": {
+        "filePath": "C:\\g\\unins000.exe",
+        "args": [
+          "/VERYSILENT",
+          "/ProductId=",
+          "/galaxyclient",
+          "/KEEPSAVES",
+          "/dir=C:\\g"
+        ]
+      }
+    }
+  ]
+}

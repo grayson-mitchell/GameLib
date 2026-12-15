@@ -1,0 +1,74 @@
+{
+  "family": "install",
+  "case": "redist--darwin--push-adds",
+  "platform": "darwin",
+  "entry": "redist",
+  "input": {
+    "quirk": "c: the redist push is not awaited"
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null,
+    "execResults": []
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "no gogdl answer: the element is GameLib's",
+  "spawns": [],
+  "processRuns": [],
+  "wine": [],
+  "dialogs": [],
+  "notifications": [],
+  "queue": [
+    {
+      "call": "getQueueInformation"
+    },
+    {
+      "call": "addToQueue",
+      "element": {
+        "params": {
+          "appName": "gog-redist",
+          "runner": "gog",
+          "path": "<TOOLS>/redist/gog",
+          "platformToInstall": "windows",
+          "gameInfo": {
+            "app_name": "gog-redist",
+            "runner": "gog",
+            "title": "Galaxy Common Redistributables",
+            "canRunOffline": true,
+            "install": {
+              "is_dlc": true
+            },
+            "is_installed": true,
+            "art_cover": "",
+            "art_square": ""
+          },
+          "size": "?? MB"
+        },
+        "addToQueueTime": 1796990400000,
+        "startTime": 0,
+        "endTime": 0,
+        "type": "update"
+      }
+    }
+  ],
+  "statusUpdates": [],
+  "bus": [],
+  "logs": [],
+  "storeWrites": [],
+  "installed": {
+    "before": [],
+    "after": []
+  },
+  "disk": {
+    "install": [],
+    "gogdlConfig": []
+  },
+  "timeline": [
+    "queue getQueueInformation",
+    "queue addToQueue"
+  ]
+}

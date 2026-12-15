@@ -66,7 +66,7 @@ jest.mock('backend/storeManagers/legendary/stores', () => ({
     >('backend/signInProbe/__tests__/fakeFlagStore')
     .makeFakeFlagStore()
 }))
-jest.mock('backend/storeManagers/gog/stores', () => ({
+jest.mock('backend/stores/gogConfigStore', () => ({
   configStore: jest
     .requireActual<
       typeof import('backend/signInProbe/__tests__/fakeFlagStore')
@@ -135,7 +135,7 @@ function testDeps() {
       legendary: jest.requireMock<Stores['legendary']>(
         'backend/storeManagers/legendary/stores'
       ),
-      gog: jest.requireMock<Stores['gog']>('backend/storeManagers/gog/stores'),
+      gog: jest.requireMock<Stores['gog']>('backend/stores/gogConfigStore'),
       steam: jest.requireMock<Stores['steam']>(
         'backend/storeManagers/steam/stores'
       ),

@@ -1,0 +1,130 @@
+{
+  "family": "facade",
+  "case": "game-isNative--win32--mac-install",
+  "platform": "win32",
+  "call": {
+    "target": "game",
+    "member": "isNative",
+    "args": [
+      "1207666243"
+    ]
+  },
+  "seed": {
+    "library": [
+      {
+        "runner": "gog",
+        "app_name": "1207658930",
+        "title": "Facade Windows",
+        "art_cover": "https://images.gog-statics.com/1207658930_cover.jpg",
+        "art_square": "https://images.gog-statics.com/1207658930_square.jpg",
+        "art_logo": "https://images.gog-statics.com/1207658930_logo.png",
+        "folder_name": "Facade_Windows",
+        "developer": "Facade Studio",
+        "store_url": "https://www.gog.com/game/1207658930",
+        "cloud_save_enabled": false,
+        "canRunOffline": true,
+        "is_installed": false,
+        "is_mac_native": false,
+        "is_linux_native": false,
+        "install": {}
+      },
+      {
+        "runner": "gog",
+        "app_name": "1207666243",
+        "title": "Facade Mac",
+        "art_cover": "https://images.gog-statics.com/1207666243_cover.jpg",
+        "art_square": "https://images.gog-statics.com/1207666243_square.jpg",
+        "art_logo": "https://images.gog-statics.com/1207666243_logo.png",
+        "folder_name": "Facade_Mac",
+        "developer": "Facade Studio",
+        "store_url": "https://www.gog.com/game/1207666243",
+        "cloud_save_enabled": false,
+        "canRunOffline": true,
+        "is_installed": false,
+        "is_mac_native": true,
+        "is_linux_native": false,
+        "install": {}
+      },
+      {
+        "runner": "gog",
+        "app_name": "1207666253",
+        "title": "Facade Linux",
+        "art_cover": "https://images.gog-statics.com/1207666253_cover.jpg",
+        "art_square": "https://images.gog-statics.com/1207666253_square.jpg",
+        "art_logo": "https://images.gog-statics.com/1207666253_logo.png",
+        "folder_name": "Facade_Linux",
+        "developer": "Facade Studio",
+        "store_url": "https://www.gog.com/game/1207666253",
+        "cloud_save_enabled": false,
+        "canRunOffline": true,
+        "is_installed": false,
+        "is_mac_native": false,
+        "is_linux_native": true,
+        "install": {}
+      },
+      {
+        "runner": "gog",
+        "app_name": "1207659129",
+        "title": "Facade Plain",
+        "art_cover": "https://images.gog-statics.com/1207659129_cover.jpg",
+        "art_square": "https://images.gog-statics.com/1207659129_square.jpg",
+        "art_logo": "https://images.gog-statics.com/1207659129_logo.png",
+        "folder_name": "Facade_Plain",
+        "developer": "Facade Studio",
+        "store_url": "https://www.gog.com/game/1207659129",
+        "cloud_save_enabled": false,
+        "canRunOffline": true,
+        "is_installed": false,
+        "is_mac_native": false,
+        "is_linux_native": false,
+        "install": {}
+      }
+    ],
+    "installed": [
+      {
+        "appName": "1207658930",
+        "platform": "windows",
+        "executable": "",
+        "install_path": "/games/gog/Facade_Windows",
+        "install_size": "4.20 GiB",
+        "is_dlc": false,
+        "version": "1.0.2",
+        "language": "en-US",
+        "versionEtag": "etag-1207658930",
+        "buildId": "build-1207658930",
+        "installedDLCs": [],
+        "pinnedVersion": false
+      },
+      {
+        "appName": "1207666243",
+        "platform": "osx",
+        "executable": "",
+        "install_path": "/games/gog/Facade_Mac",
+        "install_size": "4.20 GiB",
+        "is_dlc": false,
+        "version": "1.0.2",
+        "language": "en-US",
+        "versionEtag": "etag-1207666243",
+        "buildId": "build-1207666243",
+        "installedDLCs": [],
+        "pinnedVersion": false
+      },
+      {
+        "appName": "1207666253",
+        "platform": "linux",
+        "executable": "",
+        "install_path": "/games/gog/Facade_Linux",
+        "install_size": "4.20 GiB",
+        "is_dlc": false,
+        "version": "1.0.2",
+        "language": "en-US",
+        "versionEtag": "etag-1207666253",
+        "buildId": "build-1207666253",
+        "installedDLCs": [],
+        "pinnedVersion": false
+      }
+    ]
+  },
+  "result": true,
+  "logs": []
+}

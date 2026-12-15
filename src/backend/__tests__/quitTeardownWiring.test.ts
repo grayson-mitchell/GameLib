@@ -39,12 +39,17 @@ const CARGO_TOML_PATH = join(
   'Cargo.toml'
 )
 
-const GOG_GAMES_TS_PATH = join(
+const COMET_RS_PATH = join(
   __dirname,
   '..',
-  'storeManagers',
-  'gog',
-  'games.ts'
+  '..',
+  '..',
+  'src-tauri',
+  'crates',
+  'gamelib-gog',
+  'src',
+  'launch',
+  'comet.rs'
 )
 
 const BACKEND_SRC_DIR = join(__dirname, '..')
@@ -105,13 +110,18 @@ function loadKillTreeRsCode(): string {
     .join('\n')
 }
 
-/** The TS-aware counterpart, for `games.ts` -- IN-08's `stripTrailingLineCommentTs`. */
-function loadGamesTsCode(): string {
-  const raw = readFileSync(GOG_GAMES_TS_PATH, 'utf-8')
-  return stripSourceComments(raw)
+/**
+ * gamelib-gog's `launch/comet.rs` (the comet spawn site since 92.1-16 deleted `gog/games.ts`), cut at its
+ * `#[cfg(test)]` module (the tests there plant token literals) and comment-stripped by the same two-stage convention.
+ */
+function loadCometRsCode(): string {
+  const raw = readFileSync(COMET_RS_PATH, 'utf-8').replace(/\r\n/g, '\n')
+  const cut = raw.indexOf('#[cfg(test)]')
+  expect(cut).toBeGreaterThan(-1)
+  return stripSourceComments(raw.slice(0, cut))
     .split('\n')
     .filter((line) => !line.trim().startsWith('//'))
-    .map(stripTrailingLineCommentTs)
+    .map(stripTrailingLineComment)
     .join('\n')
 }
 
@@ -244,19 +254,18 @@ describe('Layer B -- Rust process-group spawn + group reap (quick 260907-juv)', 
 })
 
 describe('Layer A -- comet registration on the process runner teardown registry (quick 260907-juv)', () => {
-  test('C7: the comet spawn site (games.ts) is a runner long-lived child, so quit teardown reaches it', () => {
-    // 66.1-26: comet moved from registerLongLivedChild onto the process runner's
-    // spawnLongLived, whose teardown registry is what quit drains.
-    const code = loadGamesTsCode()
-    // quick 261110-vdk: comet moved to token mode because `--from-heroic`
+  test("C7: the comet spawn site (gamelib-gog's launch/comet.rs) holds a gog-comet shutdown Registrant and spawns a Helper, so quit teardown reaches it", () => {
+    // 92.1-16 moved comet's spawn into Rust: the `gog-comet` id is the abort-table key and the shutdown registrant's name,
+    // and quit's one budget drains the registrant. quick 261110-vdk: comet is in token mode because `--from-heroic`
     // hard-codes Heroic's config dir.
-    const idx = code.indexOf("'--access-token'")
+    const code = loadCometRsCode()
+    expect(code).toMatch(/COMET_ABORT_ID:\s*&str\s*=\s*"gog-comet"/)
+    const idx = code.indexOf('"--access-token"')
     expect(idx).toBeGreaterThan(-1)
-    const window = code.slice(idx - 400, idx + 400)
-    expect(window).toContain('spawnLongLived(')
-    expect(window).toContain("id: 'gog-comet'")
+    expect(code).toMatch(/spawn_class:\s*SpawnClassArg::Helper/)
+    expect(code).toMatch(/shutdown\(\)\s*\.register\(COMET_ABORT_ID\)/)
     expect(code).not.toContain('registerLongLivedChild(')
-    expect(code).not.toContain("'--from-heroic'")
+    expect(code).not.toContain('"--from-heroic"')
   })
 })
 
@@ -331,6 +340,38 @@ describe('Quit handler reads and ends the Rust running-game registry (88.2-19, D
     expect(deps).toMatch(/isGameRunning:\s*\(\)\s*=>\s*gamesRunning\(/)
     expect(deps).toMatch(/killTrackedRust:\s*\(\)\s*=>\s*trackedKillAll\(/)
     expect(deps).toMatch(/t:\s*tOrFallback\b/)
+  })
+})
+
+describe("The GOG presence delete at quit is Rust's exit drain (92.1-11, D-17)", () => {
+  test('handle_exit drains gog-presence through presence_exit_drain with the bound it is handed, and holds the drain open on an overrun', () => {
+    const code = loadMainRsCode()
+    const body = extractBracedBlock(code, 'fn handle_exit(')
+    const name = body.indexOf('"gog-presence"')
+    expect(name).toBeGreaterThan(-1)
+    const call = body.indexOf('gog_dispatch::presence_exit_drain(bound)')
+    expect(call).toBeGreaterThan(name)
+    expect(body.slice(call, body.indexOf('}),', call))).toContain(
+      'hold_exit_drain_open()'
+    )
+    // A drain that ends after the children stage began would delete after the sidecar was signalled.
+    expect(call).toBeLessThan(body.indexOf('let children = |grace'))
+  })
+
+  test('the TS quit teardown has no deletePresence dep and bootstrap no longer imports the GOG presence module', () => {
+    const strip = (relative: string) =>
+      stripSourceComments(
+        readFileSync(join(__dirname, '..', relative), 'utf-8')
+      )
+        .split('\n')
+        .filter((line) => !line.trim().startsWith('//'))
+        .map(stripTrailingLineCommentTs)
+        .join('\n')
+    expect(strip('quitHandler.ts')).not.toMatch(/deletePresence/)
+    const bootstrap = strip('sidecar/bootstrap.ts')
+    expect(bootstrap).not.toMatch(/deletePresence/)
+    expect(bootstrap).not.toMatch(/storeManagers\/gog\/presence'/)
+    expect(bootstrap).not.toMatch(/gogPresenceDeps/)
   })
 })
 

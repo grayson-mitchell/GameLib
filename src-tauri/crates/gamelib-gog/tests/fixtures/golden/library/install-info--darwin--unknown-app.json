@@ -1,0 +1,201 @@
+{
+  "family": "library",
+  "case": "install-info--darwin--unknown-app",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.getInstallInfo",
+  "input": {
+    "args": {
+      "appName": "gamelibunknownapp",
+      "platform": "windows"
+    },
+    "seed": {
+      "library": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "gamelibunknownapp",
+          "art_cover": "https://images.gog.invalid/gamelibunknownapp_logo.jpg",
+          "art_square": "https://images.gog.invalid/gamelibunknownapp_square.jpg",
+          "art_background": "https://images.gog.invalid/gamelibunknownapp_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/gamelibunknownapp_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Unknown summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Unknown",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ]
+    }
+  },
+  "reply": [
+    {
+      "source": "real",
+      "transcript": "info-unknown-app",
+      "fragment": "recorded",
+      "crlf": false,
+      "exit": {
+        "code": 1,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "info",
+        "gamelibunknownapp",
+        "--os",
+        "windows"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Getting game metadata",
+      "abortId": "gamelibunknownapp"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": null,
+  "rust": [],
+  "threw": null,
+  "replyNote": "the real 92-05 info-unknown-app transcript of gogdl 1.3.0: it exits 1, so the call sees no stdout and no content-system message",
+  "timeline": [
+    "runner info"
+  ],
+  "logs": [
+    {
+      "step": 1,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "stdout = false and res.abort = false in getInstallInfo"
+    }
+  ],
+  "http": [],
+  "sleeps": [],
+  "emits": [],
+  "runnerLog": [],
+  "store": {
+    "calls": [],
+    "before": {
+      "games": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "gamelibunknownapp",
+          "art_cover": "https://images.gog.invalid/gamelibunknownapp_logo.jpg",
+          "art_square": "https://images.gog.invalid/gamelibunknownapp_square.jpg",
+          "art_background": "https://images.gog.invalid/gamelibunknownapp_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/gamelibunknownapp_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Unknown summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Unknown",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": null,
+      "privateBranches": {}
+    },
+    "after": {
+      "games": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "gamelibunknownapp",
+          "art_cover": "https://images.gog.invalid/gamelibunknownapp_logo.jpg",
+          "art_square": "https://images.gog.invalid/gamelibunknownapp_square.jpg",
+          "art_background": "https://images.gog.invalid/gamelibunknownapp_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/gamelibunknownapp_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Unknown summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Unknown",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": null,
+      "privateBranches": {}
+    }
+  },
+  "memory": {
+    "library": [],
+    "installedGames": []
+  },
+  "disk": [],
+  "extra": {}
+}

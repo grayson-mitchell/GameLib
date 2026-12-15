@@ -1,0 +1,567 @@
+{
+  "family": "library",
+  "case": "install-info--darwin--real-windows",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.getInstallInfo",
+  "input": {
+    "args": {
+      "appName": "1542190742",
+      "platform": "windows"
+    },
+    "seed": {
+      "library": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1542190742",
+          "art_cover": "https://images.gog.invalid/1542190742_logo.jpg",
+          "art_square": "https://images.gog.invalid/1542190742_square.jpg",
+          "art_background": "https://images.gog.invalid/1542190742_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1542190742_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Bloody Hell summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Bloody Hell",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ]
+    }
+  },
+  "reply": [
+    {
+      "source": "real",
+      "transcript": "info-1542190742-windows",
+      "fragment": "recorded",
+      "crlf": false,
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "info",
+        "1542190742",
+        "--os",
+        "windows"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Getting game metadata",
+      "abortId": "1542190742"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "game": {
+      "app_name": "1542190742",
+      "title": "Bloody Hell",
+      "owned_dlc": [],
+      "version": "1.7",
+      "launch_options": [],
+      "branches": [
+        null
+      ],
+      "buildId": "56589449008811827"
+    },
+    "manifest": {
+      "download_size": 67330217,
+      "disk_size": 467079842,
+      "perLangSize": {
+        "*": {
+          "download_size": 0,
+          "disk_size": 0
+        },
+        "en-US": {
+          "download_size": 67330217,
+          "disk_size": 467079842
+        }
+      },
+      "app_name": "1542190742",
+      "languages": [
+        "en-US"
+      ],
+      "versionEtag": "\"9d407bfb0e2aba60f9a3034aa88a1692\"",
+      "builds": [
+        {
+          "build_id": "56589449008811827",
+          "product_id": "1542190742",
+          "os": "windows",
+          "branch": null,
+          "version_name": "1.7",
+          "tags": [
+            "receiver_v1",
+            "editor_v_1_5_0",
+            "csb_10_6_3_w_7"
+          ],
+          "public": true,
+          "date_published": "2023-06-11T15:25:14+0000",
+          "generation": 2,
+          "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/9d/40/9d407bfb0e2aba60f9a3034aa88a1692"
+        },
+        {
+          "build_id": "56528238783319838",
+          "product_id": "1542190742",
+          "os": "windows",
+          "branch": null,
+          "version_name": "1.3",
+          "tags": [
+            "receiver_v1",
+            "editor_v_1_5_0",
+            "csb_10_6_3_w_7"
+          ],
+          "public": true,
+          "date_published": "2023-05-21T12:40:08+0000",
+          "generation": 2,
+          "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/32/56/3256302ea87ab197347146bc7fd26e52"
+        },
+        {
+          "build_id": "56528193224703457",
+          "product_id": "1542190742",
+          "os": "windows",
+          "branch": null,
+          "version_name": "1.1",
+          "tags": [
+            "receiver_v1",
+            "editor_v_1_5_0",
+            "csb_10_6_3_w_7"
+          ],
+          "public": true,
+          "date_published": "2023-05-21T12:17:33+0000",
+          "generation": 2,
+          "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/9a/67/9a67964b91d39b6aa994a2c69bbe8eb7"
+        },
+        {
+          "build_id": "56475865520641324",
+          "product_id": "1542190742",
+          "os": "windows",
+          "branch": null,
+          "version_name": "1.0",
+          "tags": [
+            "receiver_v1",
+            "editor_v_1_5_0",
+            "csb_10_6_3_w_7"
+          ],
+          "public": true,
+          "date_published": "2023-05-03T11:05:59+0000",
+          "generation": 2,
+          "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/00/9e/009e3ab7af3b4613f6290bd4af7b1ac3"
+        }
+      ],
+      "dependencies": []
+    }
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "the real 92-05 info-1542190742-windows transcript of gogdl 1.3.0",
+  "timeline": [
+    "runner info",
+    "store.libraryStore.set games",
+    "store.installInfoStore.set 1542190742_windows_null_undefined_"
+  ],
+  "logs": [],
+  "http": [],
+  "sleeps": [],
+  "emits": [],
+  "runnerLog": [],
+  "store": {
+    "calls": [
+      {
+        "store": "libraryStore",
+        "op": "set",
+        "key": "games",
+        "value": [
+          {
+            "runner": "gog",
+            "developer": "Oracle Studio",
+            "app_name": "1542190742",
+            "art_cover": "https://images.gog.invalid/1542190742_logo.jpg",
+            "art_square": "https://images.gog.invalid/1542190742_square.jpg",
+            "art_background": "https://images.gog.invalid/1542190742_bg.webp",
+            "cloud_save_enabled": false,
+            "art_icon": "https://images.gog.invalid/1542190742_icon.jpg",
+            "extra": {
+              "about": {
+                "description": "Bloody Hell summary",
+                "shortDescription": ""
+              },
+              "reqs": [],
+              "genres": [
+                "Indie"
+              ]
+            },
+            "folder_name": "Bloody Hell",
+            "install": {
+              "is_dlc": false
+            },
+            "is_installed": false,
+            "save_folder": "",
+            "title": "Bloody Hell",
+            "canRunOffline": true,
+            "is_mac_native": false,
+            "is_linux_native": false
+          }
+        ]
+      },
+      {
+        "store": "installInfoStore",
+        "op": "set",
+        "key": "1542190742_windows_null_undefined_",
+        "value": {
+          "game": {
+            "app_name": "1542190742",
+            "title": "Bloody Hell",
+            "owned_dlc": [],
+            "version": "1.7",
+            "launch_options": [],
+            "branches": [
+              null
+            ],
+            "buildId": "56589449008811827"
+          },
+          "manifest": {
+            "download_size": 67330217,
+            "disk_size": 467079842,
+            "perLangSize": {
+              "*": {
+                "download_size": 0,
+                "disk_size": 0
+              },
+              "en-US": {
+                "download_size": 67330217,
+                "disk_size": 467079842
+              }
+            },
+            "app_name": "1542190742",
+            "languages": [
+              "en-US"
+            ],
+            "versionEtag": "\"9d407bfb0e2aba60f9a3034aa88a1692\"",
+            "builds": [
+              {
+                "build_id": "56589449008811827",
+                "product_id": "1542190742",
+                "os": "windows",
+                "branch": null,
+                "version_name": "1.7",
+                "tags": [
+                  "receiver_v1",
+                  "editor_v_1_5_0",
+                  "csb_10_6_3_w_7"
+                ],
+                "public": true,
+                "date_published": "2023-06-11T15:25:14+0000",
+                "generation": 2,
+                "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/9d/40/9d407bfb0e2aba60f9a3034aa88a1692"
+              },
+              {
+                "build_id": "56528238783319838",
+                "product_id": "1542190742",
+                "os": "windows",
+                "branch": null,
+                "version_name": "1.3",
+                "tags": [
+                  "receiver_v1",
+                  "editor_v_1_5_0",
+                  "csb_10_6_3_w_7"
+                ],
+                "public": true,
+                "date_published": "2023-05-21T12:40:08+0000",
+                "generation": 2,
+                "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/32/56/3256302ea87ab197347146bc7fd26e52"
+              },
+              {
+                "build_id": "56528193224703457",
+                "product_id": "1542190742",
+                "os": "windows",
+                "branch": null,
+                "version_name": "1.1",
+                "tags": [
+                  "receiver_v1",
+                  "editor_v_1_5_0",
+                  "csb_10_6_3_w_7"
+                ],
+                "public": true,
+                "date_published": "2023-05-21T12:17:33+0000",
+                "generation": 2,
+                "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/9a/67/9a67964b91d39b6aa994a2c69bbe8eb7"
+              },
+              {
+                "build_id": "56475865520641324",
+                "product_id": "1542190742",
+                "os": "windows",
+                "branch": null,
+                "version_name": "1.0",
+                "tags": [
+                  "receiver_v1",
+                  "editor_v_1_5_0",
+                  "csb_10_6_3_w_7"
+                ],
+                "public": true,
+                "date_published": "2023-05-03T11:05:59+0000",
+                "generation": 2,
+                "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/00/9e/009e3ab7af3b4613f6290bd4af7b1ac3"
+              }
+            ],
+            "dependencies": []
+          }
+        }
+      }
+    ],
+    "before": {
+      "games": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1542190742",
+          "art_cover": "https://images.gog.invalid/1542190742_logo.jpg",
+          "art_square": "https://images.gog.invalid/1542190742_square.jpg",
+          "art_background": "https://images.gog.invalid/1542190742_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1542190742_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Bloody Hell summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Bloody Hell",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": null,
+      "privateBranches": {}
+    },
+    "after": {
+      "games": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1542190742",
+          "art_cover": "https://images.gog.invalid/1542190742_logo.jpg",
+          "art_square": "https://images.gog.invalid/1542190742_square.jpg",
+          "art_background": "https://images.gog.invalid/1542190742_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1542190742_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Bloody Hell summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "Bloody Hell",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Bloody Hell",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "apiInfoCache": {},
+      "installInfo": {
+        "1542190742_windows_null_undefined_": {
+          "game": {
+            "app_name": "1542190742",
+            "title": "Bloody Hell",
+            "owned_dlc": [],
+            "version": "1.7",
+            "launch_options": [],
+            "branches": [
+              null
+            ],
+            "buildId": "56589449008811827"
+          },
+          "manifest": {
+            "download_size": 67330217,
+            "disk_size": 467079842,
+            "perLangSize": {
+              "*": {
+                "download_size": 0,
+                "disk_size": 0
+              },
+              "en-US": {
+                "download_size": 67330217,
+                "disk_size": 467079842
+              }
+            },
+            "app_name": "1542190742",
+            "languages": [
+              "en-US"
+            ],
+            "versionEtag": "\"9d407bfb0e2aba60f9a3034aa88a1692\"",
+            "builds": [
+              {
+                "build_id": "56589449008811827",
+                "product_id": "1542190742",
+                "os": "windows",
+                "branch": null,
+                "version_name": "1.7",
+                "tags": [
+                  "receiver_v1",
+                  "editor_v_1_5_0",
+                  "csb_10_6_3_w_7"
+                ],
+                "public": true,
+                "date_published": "2023-06-11T15:25:14+0000",
+                "generation": 2,
+                "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/9d/40/9d407bfb0e2aba60f9a3034aa88a1692"
+              },
+              {
+                "build_id": "56528238783319838",
+                "product_id": "1542190742",
+                "os": "windows",
+                "branch": null,
+                "version_name": "1.3",
+                "tags": [
+                  "receiver_v1",
+                  "editor_v_1_5_0",
+                  "csb_10_6_3_w_7"
+                ],
+                "public": true,
+                "date_published": "2023-05-21T12:40:08+0000",
+                "generation": 2,
+                "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/32/56/3256302ea87ab197347146bc7fd26e52"
+              },
+              {
+                "build_id": "56528193224703457",
+                "product_id": "1542190742",
+                "os": "windows",
+                "branch": null,
+                "version_name": "1.1",
+                "tags": [
+                  "receiver_v1",
+                  "editor_v_1_5_0",
+                  "csb_10_6_3_w_7"
+                ],
+                "public": true,
+                "date_published": "2023-05-21T12:17:33+0000",
+                "generation": 2,
+                "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/9a/67/9a67964b91d39b6aa994a2c69bbe8eb7"
+              },
+              {
+                "build_id": "56475865520641324",
+                "product_id": "1542190742",
+                "os": "windows",
+                "branch": null,
+                "version_name": "1.0",
+                "tags": [
+                  "receiver_v1",
+                  "editor_v_1_5_0",
+                  "csb_10_6_3_w_7"
+                ],
+                "public": true,
+                "date_published": "2023-05-03T11:05:59+0000",
+                "generation": 2,
+                "link": "https://gog-cdn.gcdn.co/content-system/v2/meta/00/9e/009e3ab7af3b4613f6290bd4af7b1ac3"
+              }
+            ],
+            "dependencies": []
+          }
+        }
+      },
+      "installed": null,
+      "privateBranches": {}
+    }
+  },
+  "memory": {
+    "library": [
+      {
+        "runner": "gog",
+        "developer": "Oracle Studio",
+        "app_name": "1542190742",
+        "art_cover": "https://images.gog.invalid/1542190742_logo.jpg",
+        "art_square": "https://images.gog.invalid/1542190742_square.jpg",
+        "art_background": "https://images.gog.invalid/1542190742_bg.webp",
+        "cloud_save_enabled": false,
+        "art_icon": "https://images.gog.invalid/1542190742_icon.jpg",
+        "extra": {
+          "about": {
+            "description": "Bloody Hell summary",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "genres": [
+            "Indie"
+          ]
+        },
+        "folder_name": "Bloody Hell",
+        "install": {
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "save_folder": "",
+        "title": "Bloody Hell",
+        "canRunOffline": true,
+        "is_mac_native": false,
+        "is_linux_native": false
+      }
+    ],
+    "installedGames": []
+  },
+  "disk": [],
+  "extra": {}
+}

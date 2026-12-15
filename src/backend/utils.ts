@@ -56,6 +56,7 @@ import {
   legendaryCleanup,
   legendaryClearCache
 } from './legendaryrust/cacheShims'
+import { gogAchievementsClear, gogClearCache } from './gogrust/cacheShims'
 import { RUST_STEAMFILES_READ_LIBRARY_FOLDERS } from 'common/types/sidecarTransport'
 import { guardedRemoveTree } from './safety/rustSafety'
 import { collectKnownInstalls, titleForKnownKey } from './safety/knownInstalls'
@@ -184,7 +185,7 @@ function removeSpecialcharacters(text: string): string {
  * is a compile error.
  */
 export interface ClearCacheDeps extends DialogBoxDeps, RustInvokeDeps {
-  stores: Pick<Stores, 'gog' | 'nile'>
+  stores: Pick<Stores, 'nile'>
 }
 
 /**
@@ -198,42 +199,106 @@ export function startLegendaryCleanup(deps: RustInvokeDeps): void {
   })
 }
 
-function clearCache(
-  deps: ClearCacheDeps,
-  library?: 'gog' | 'legendary' | 'nile'
-) {
-  const { gog, nile } = deps.stores
-  // The wiki cache is Rust's now. clearCache stays synchronous (its callers do not await), so the
-  // clear is started here and a rejection is logged rather than thrown.
-  void clearWikiGameInfoCache(deps).catch((error: unknown) => {
-    logWarning(
-      ['Could not clear the wiki game info cache:', error],
-      LogPrefix.Backend
-    )
-  })
-  if (isStore(library, 'gog') || !library) {
-    gog.apiInfoCache.clear()
-    gog.libraryStore.clear()
-    gog.installInfoStore.clear()
-    gog.achievementStore.clear()
-  }
-  if (isStore(library, 'legendary') || !library) {
-    // The Epic caches are Rust's (91.2-10, gap 2). Like the wiki clear, it is started here and a rejection is logged.
-    void legendaryClearCache(deps, 'all').catch((error: unknown) => {
-      logWarning(['Could not clear the Epic caches:', error], LogPrefix.Backend)
-    })
-  }
-  if (isStore(library, 'nile') || !library) {
-    nile.installStore.clear()
-    nile.libraryStore.clear()
-  }
+/** What a `clearCache` call may be asked to spare. */
+interface ClearCacheOptions {
+  /**
+   * The sign-outs set this (debug/signed-out-installed-games-hidden): the GOG and Amazon library caches are emptied as
+   * always (so a refresh that began before the sign-out still sees the clear, and every game the account owned but did
+   * not install goes), then the INSTALLED games' entries are written back. An installed game needs no account to launch,
+   * and the library list is where its title and art live, so a sign-out that emptied it left nothing to show. Nothing
+   * else a sign-out clears is spared. Epic's list is Rust's and keeps the same entries in `auth/logout.rs`.
+   */
+  keepInstalled?: boolean
 }
 
+/** The Amazon library entries marked installed: nile keeps `is_installed` in step with `installed.json` in the list itself. */
+function installedNileLibrary(nile: ClearCacheDeps['stores']['nile']) {
+  return nile.libraryStore
+    .get('library', [])
+    .filter((game) => game.is_installed)
+}
+
+/**
+ * Empties the cache families the library names (all of them when it is left out). The wiki and Epic clears are Rust's, so they
+ * are started here and the answer is a promise that settles once every one of them has settled. It never rejects: each clear
+ * keeps its own catch and warning. A caller that goes on to refresh the library awaits it (WR-31), so a clear that lands late
+ * cannot erase what the refresh just stored; the sign-outs, which refresh nothing, ignore it.
+ */
+function clearCache(
+  deps: ClearCacheDeps,
+  library?: 'gog' | 'legendary' | 'nile',
+  options: ClearCacheOptions = {}
+): Promise<void> {
+  const { nile } = deps.stores
+  const rustClears: Promise<void>[] = []
+  rustClears.push(
+    clearWikiGameInfoCache(deps).then(
+      () => undefined,
+      (error: unknown) => {
+        logWarning(
+          ['Could not clear the wiki game info cache:', error],
+          LogPrefix.Backend
+        )
+      }
+    )
+  )
+  if (isStore(library, 'gog') || !library) {
+    // The GOG caches are Rust's (92.1-14, 92-20): the crate empties them, and with `keepInstalled` writes the installed games'
+    // library entries back after the clear. Like the wiki clear, a rejection is logged, and the refresh waits for it (WR-31).
+    rustClears.push(
+      gogClearCache(deps, [
+        { keepInstalled: options.keepInstalled === true }
+      ]).then(
+        () => undefined,
+        (error: unknown) => {
+          logWarning(
+            ['Could not clear the GOG caches:', error],
+            LogPrefix.Backend
+          )
+        }
+      )
+    )
+  }
+  if (isStore(library, 'legendary') || !library) {
+    // The Epic caches are Rust's (91.2-10, gap 2). Like the wiki clear, a rejection is logged.
+    rustClears.push(
+      legendaryClearCache(deps, 'all').then(
+        () => undefined,
+        (error: unknown) => {
+          logWarning(
+            ['Could not clear the Epic caches:', error],
+            LogPrefix.Backend
+          )
+        }
+      )
+    )
+  }
+  if (isStore(library, 'nile') || !library) {
+    const keptNile = options.keepInstalled ? installedNileLibrary(nile) : []
+    nile.installStore.clear()
+    nile.libraryStore.clear()
+    if (keptNile.length > 0) nile.libraryStore.set('library', keptNile)
+  }
+  return Promise.all(rustClears).then(() => undefined)
+}
+
+/**
+ * Forgets one game's cached GOG achievements: Rust's `gog_achievements_clear` (92.1-14, 92-20). The answer settles once the
+ * clear has, and never rejects: a failure is logged, as the send channel that calls this has no reply to carry it.
+ */
 function clearAchievementCache(
-  deps: { stores: Pick<Stores, 'gog'> },
+  deps: RustInvokeDeps,
   appName: string
-) {
-  deps.stores.gog.achievementStore.delete(appName)
+): Promise<void> {
+  return gogAchievementsClear(deps, [appName]).then(
+    () => undefined,
+    (error: unknown) => {
+      logWarning(
+        ['Could not clear the GOG achievement cache:', error],
+        LogPrefix.Backend
+      )
+    }
+  )
 }
 
 /**

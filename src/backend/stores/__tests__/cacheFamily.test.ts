@@ -32,7 +32,8 @@ const CACHE_ROWS = tableFile.rows.filter(
  * 88.1-18: the two pci.ids name caches, also `gamelib-info`'s, with the TS system-information tree;
  * 89-20: the Steam Refresh stamp, `gamelib-steamlib`'s, read by the sidecar through the library mirror;
  * 94-30: the Humble sync state and the public Steam app id cache, `gamelib-humble`'s;
- * 91.2-14: the four Epic caches, `gamelib-legendary`'s once the TypeScript manager is deleted).
+ * 91.2-14: the four Epic caches, `gamelib-legendary`'s once the TypeScript manager is deleted;
+ * 92.1-16: the three GOG caches (achievements, API info, install info), `gamelib-gog`'s once the TypeScript manager is deleted).
  */
 const NO_TS_STORE: readonly string[] = [
   'store_cache/itad_prices',
@@ -45,6 +46,9 @@ const NO_TS_STORE: readonly string[] = [
   'store_cache/pci_ids_vendor',
   'store_cache/steam_sync',
   'store_cache/humble_steam_appid',
+  'store_cache/gog_achievements',
+  'store_cache/gog_api_info',
+  'store_cache/gog_install_info',
   'store_cache/legendary_gameinfo',
   'store_cache/legendary_games_override',
   'store_cache/legendary_install_info',

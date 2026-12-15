@@ -246,13 +246,19 @@ fn log_error(ctx: &LaunchCtx, line: &str) {
     }
 }
 
-/// `isEpicServiceOffline`: `true` when the app is not online (no request is made), when the page says the
-/// service is `major_outage` (or the recorded `major`), or when the page cannot be reached at all. An offline
+/// `isEpicServiceOffline`: `true` when the app is known to be offline (no request is made), when the page says
+/// the service is `major_outage` (or the recorded `major`), or when the page cannot be reached at all. An offline
 /// answer from the page shows the notification (`EngineUi::notify`); an HTTP error or an unreadable body
 /// answers online with one fixed-text error line. A page that lists no component for `service` answers online
 /// with one fixed warning ([`absent_line`]) and no notification.
+///
+/// "Known to be offline" is [`EngineCtx::known_offline`](gamelib_engine::ctx::EngineCtx::known_offline): inside the
+/// online monitor's first probe round its `check-online` is not an answer yet, so the page is asked, and an
+/// unreachable page still answers offline. 91.2-32: the Epic library refresh the renderer asks for as it mounts
+/// ran in that round and logged `Epic is Offline right now, cannot update game list!` on every boot of an online
+/// machine, skipping `legendary list`.
 pub async fn epic_service_offline(ctx: &LaunchCtx, service: EpicService) -> bool {
-    if !ctx.engine.is_online() {
+    if ctx.engine.known_offline() {
         return true;
     }
     let fetched = fetch_components(ctx).await;

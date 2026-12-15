@@ -9,12 +9,6 @@ export interface GogInstallInfo {
   manifest: GameManifest
 }
 
-export interface GOGSessionSyncQueueItem {
-  appName: string
-  session_date: number
-  time: number
-}
-
 interface GameInstallInfo {
   app_name: string
   launch_options: Array<LaunchOption>
@@ -28,29 +22,6 @@ interface GameInstallInfo {
 type PerLanguageSize = {
   '*': { download_size: number; disk_size: number }
   [key: string]: { download_size: number; disk_size: number }
-}
-
-// Raw output of gogdl info command
-export interface GOGDLInstallInfo {
-  size: PerLanguageSize
-  download_size?: number // only linux native
-  disk_size?: number
-  languages: Array<string>
-  dlcs: Array<{ title: string; id: string; size: PerLanguageSize }>
-  buildId: string
-  os: GogInstallPlatform
-  branch: string | null
-  dependencies: Array<string>
-  versionName: string
-  versionEtag: string
-  folder_name: string
-  available_branches: Array<string>
-  builds: {
-    items: Array<BuildItem>
-    total_count: number
-    count: number
-    has_private_branches: boolean
-  }
 }
 
 export interface DLCInfo {
@@ -75,81 +46,6 @@ export interface GOGCloudSavesLocation {
   location: string
 }
 
-// Data inside the `goggame-appName.info` file in the game installation directory
-export interface GOGGameDotInfoFile {
-  version: number
-  gameId: string
-  rootGameId: string
-  buildId?: string
-  clientId?: string
-  standalone: boolean
-  dependencyGameId: string
-  language: string
-  languages?: string[]
-  name: string
-  playTasks: (FileTask | URLTask)[]
-  supportTasks?: (FileTask | URLTask)[]
-  osBitness?: ['64']
-  overlaySupported?: true
-}
-
-interface TaskBase {
-  name?: string
-  isPrimary?: true
-  isHidden?: true
-  languages?: string[]
-  category?: TaskCategory
-}
-
-interface FileTask extends TaskBase {
-  type: 'FileTask'
-  path: string
-  workingDir?: string
-  arguments?: string
-}
-interface URLTask extends TaskBase {
-  type: 'URLTask'
-  link: string
-}
-
-type TaskCategory = 'game' | 'tool' | 'document' | 'launcher' | 'other'
-
-export interface GOGGameDotIdFile {
-  buildId: string
-}
-
-// Data returned from https://remote-config.gog.com/components/galaxy_client/clients/clientId?component_version=2.0.45
-export interface GOGClientsResponse {
-  version: string
-  content: {
-    MacOS: FeatureSupport
-    Windows: FeatureSupport
-    cloudStorage: {
-      quota: number
-    }
-    bases: unknown[]
-  }
-}
-
-interface FeatureSupport {
-  overlay: {
-    supported: boolean
-  }
-  cloudStorage: {
-    enabled: boolean
-    locations: GOGCloudSavesLocation[]
-  }
-}
-
-export type SaveFolderVariable =
-  | 'INSTALL'
-  | 'SAVED_GAMES'
-  | 'APPLICATION_DATA_LOCAL'
-  | 'APPLICATION_DATA_LOCAL_LOW'
-  | 'APPLICATION_DATA_ROAMING'
-  | 'DOCUMENTS'
-  | 'APPLICATION_SUPPORT'
-
 // Assembled in gog/user.ts from https://users.gog.com/users/{user_id} (a small
 // fixed-size document) plus the credential's own user_id -- NOT a passthrough
 // of that endpoint's response body. Deliberately narrowed to the only three
@@ -164,90 +60,6 @@ export interface UserData {
   galaxyUserId: string
 }
 
-// Data returned by https://gamesdb.gog.com/platforms/$PLATFORM/external_releases/$APP_ID
-interface GamesDBDataBase {
-  id: string
-  game_id: string
-  dlcs_ids: string[]
-  // TODO; Was always `null` for all of my games, probably `string | null`
-  parent_id: null
-  first_release_date: string
-  title: LanguageMapper<string>
-  sorting_title: LanguageMapper<string>
-  type: 'game' | 'dlc' | 'spam' | 'mod'
-  summary: LanguageMapper<string>
-  videos: {
-    provider: 'youtube'
-    video_id: string
-    thumbnail_id: string
-    name: string | null
-  }[]
-  game_modes: SingleLanguageDataObject[]
-  logo: {
-    url_format: string
-  }
-  series: SingleLanguageDataObject
-}
-
-export interface GamesDBData extends GamesDBDataBase {
-  platform_id: string
-  external_id: string
-  dlcs: Release[]
-  avaliable_languages: {
-    code: string
-  }[]
-  supported_operating_systems: SingleLanguageDataObjectWithoutId[]
-  game: GamesDBDataInner
-  etag: string
-}
-
-interface GamesDBDataInner extends GamesDBDataBase {
-  releases: Release[]
-  developers_ids: string[]
-  developers: SingleLanguageDataObject[]
-  publishers_ids: string[]
-  publishers: SingleLanguageDataObject[]
-  genres_ids: string[]
-  genres: MultiLanguageDataObject[]
-  themes_ids: string[]
-  themes: MultiLanguageDataObject[]
-  screenshots: {
-    url_format: string
-  }[]
-  artworks: {
-    url_format: string
-  }[]
-  visible_in_library: true
-  aggregated_rating: number | null
-  horizontal_artwork: {
-    url_format: string
-  }
-  background?: {
-    url_format: string
-  }
-  vertical_cover?: {
-    url_format: string
-  }
-  cover: {
-    url_format: string
-  }
-  icon?: {
-    url_format: string
-  }
-  square_icon?: {
-    url_format: string
-  }
-  global_popularity_all_time: number
-  global_popularity_current: number
-}
-
-interface SingleLanguageDataObject {
-  id: string
-  name: string
-  slug: string
-}
-type SingleLanguageDataObjectWithoutId = Omit<SingleLanguageDataObject, 'id'>
-
 interface MultiLanguageDataObject {
   id: string
   name: LanguageMapper<string>
@@ -261,32 +73,6 @@ type LanguageMapper<T> = {
   '*': T
   'en-US': T
   [code: string]: T | undefined
-}
-
-interface Release {
-  id: string
-  platform_id: string
-  external_id: string
-  release_per_platform_id: string
-}
-
-// Data returned from https://galaxy-library.gog.com/users/${credentials.user_id}/releases
-export interface Library {
-  total_count: number
-  next_page_token?: string
-  page_token?: string
-  limit: number
-  items: Array<GalaxyLibraryEntry>
-}
-
-export interface GalaxyLibraryEntry {
-  platform_id: string
-  external_id: string
-  origin: string
-  owned: boolean
-  date_created: number
-  owned_since: number | null
-  certificate: string
 }
 
 // One item from https://content-system.gog.com/products/GAMEID/os/windows/builds?generation=2 endpoint
@@ -400,95 +186,6 @@ export interface ProductsEndpointData {
   changelog?: string
 }
 
-// MANIFESTS
-
-export interface GOGv1Manifest {
-  version: 1
-  product: {
-    timestamp: number
-    depots: Array<
-      | {
-          languages: string[]
-          size: string
-          gameIDs: string[]
-          systems: string[]
-          manifest: string
-        }
-      | { redist: string; executable: string; argument: string; size: string }
-    >
-
-    support_commands: {
-      languages: string[]
-      executable: string
-      gameID: string
-      argument: string
-      systems: string[]
-    }[]
-    installDirectory: string
-    rootGameID: string
-    gameIDs: {
-      gameID: string
-      name: { [lang: string]: string }
-      dependencies: string[]
-      standalone: boolean
-    }[]
-    projectName: string
-  }
-}
-
-export interface GOGv2Manifest {
-  version: 2
-  baseProductId: string
-  buildId: string
-  clientId?: string
-  clientSecret?: string
-  dependencies?: string[]
-  depots: Array<{
-    compressedSize: number
-    languages: string[]
-    manifest: string
-    productId: string
-    size: number
-    isGogDepot?: boolean
-  }>
-  platform: GogInstallPlatform
-  installDirectory: string
-  products: Array<{
-    name: string
-    productId: string
-    temp_arguments: string
-    temp_executable: string
-  }>
-  tags?: string[]
-  scriptInterpreter?: boolean
-}
-
-export interface GOGRedistManifest {
-  depots: Array<{
-    compressedSize: number
-    dependencyId: string
-    executable: { arguments: string; path: string }
-    internal: boolean
-    readableName: string
-    manifest: string
-    signature: string
-    size: number
-  }>
-  build_id?: string
-  HGLInstalled?: string[]
-}
-
-export interface GOGCredentials {
-  access_token: string
-  expires_in: number
-  token_type: string
-  scope: string
-  session_id: string
-  refresh_token: string
-  user_id: string
-  loginType: number
-}
-
 export interface GogInstalledInfo extends InstalledInfo {
   isDosbox?: boolean
   dosboxConf?: string[]
@@ -535,24 +232,4 @@ export interface GOGLoginData {
   user_id: string
   loginTime: number
   error?: boolean
-}
-
-export interface GOGImportData {
-  // "appName": "1441974651", "buildId": "55136646198962890", "title": "Prison Architect", "tasks": [{"category": "launcher", "isPrimary": true, "languages": ["en-US"], "name": "Prison Architect", "osBitness": ["64"], "path": "Launcher/dowser.exe", "type": "FileTask"}, {"category": "game", "isHidden": true, "languages": ["en-US"], "name": "Prison Architect - launcher process Prison Architect64_exe", "osBitness": ["64"], "path": "Prison Architect64.exe", "type": "FileTask"}, {"category": "document", "languages": ["en-US"], "link": "http://www.gog.com/support/prison_architect", "name": "Support", "type": "URLTask"}, {"category": "other", "languages": ["en-US"], "link": "http://www.gog.com/forum/prison_architect/prison_break_escape_map_megathread/post1", "name": "Escape Map Megathread", "type": "URLTask"}], "installedLanguage": "en-US"}
-  appName: string
-  buildId: string
-  title: string
-  tasks: Array<{
-    category: string
-    isPrimary?: boolean
-    languages?: Array<string>
-    arguments?: Array<string> | string
-    path: string
-    name: string
-    type: string
-  }>
-  installedLanguage: string
-  platform: GogInstallPlatform
-  versionName: string
-  dlcs: string[]
 }

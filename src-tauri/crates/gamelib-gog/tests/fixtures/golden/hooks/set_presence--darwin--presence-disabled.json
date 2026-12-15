@@ -1,0 +1,49 @@
+{
+  "family": "hooks",
+  "case": "set_presence--darwin--presence-disabled",
+  "platform": "darwin",
+  "entry": "launchManagerCall set_presence",
+  "input": {
+    "op": "set_presence",
+    "payload": {
+      "runner": "gog",
+      "appName": "1000000001"
+    },
+    "game": {
+      "platform": "osx"
+    },
+    "gameSettings": {},
+    "settings": {
+      "disableGOGPresence": true
+    },
+    "user": true
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": true,
+    "execResults": []
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "no gogdl or HTTP answer: the op answers from the library",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": null,
+    "lines": [],
+    "unregister": false,
+    "kill": false,
+    "writer": null
+  },
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "storeWrites": [],
+  "timeline": []
+}

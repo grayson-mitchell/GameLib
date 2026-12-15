@@ -1,0 +1,796 @@
+{
+  "family": "library",
+  "case": "refresh--darwin--all-fetches-fail",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.refresh",
+  "input": {
+    "args": {},
+    "seed": {
+      "library": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000001",
+          "art_cover": "https://images.gog.invalid/1000000001_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000001_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000001_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000001_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle Alpha summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Oracle Alpha",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        },
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000002",
+          "art_cover": "https://images.gog.invalid/1000000002_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000002_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000002_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000002_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle Beta summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Oracle Beta",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "installed": [],
+      "apiInfo": {
+        "gog_1000000001": {
+          "etag": "W/\"a\""
+        },
+        "gog_1000000002": {
+          "etag": "W/\"b\""
+        }
+      }
+    }
+  },
+  "reply": [
+    {
+      "source": "real",
+      "transcript": "auth-cached",
+      "fragment": "recorded",
+      "crlf": false,
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "auth"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "<STREAM>",
+      "observe": true,
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logSanitizer": "gogAuth",
+      "abortId": "gogdl-get-credentials",
+      "skipErrorHandler": true
+    }
+  ],
+  "delivered": [
+    [
+      "{\"access_token\": \"<TOKEN>\", \"expires_in\": 3600, \"token_type\": \"bearer\", \"scope\": \"\", \"session_id\": \"<TOKEN>\", \"refresh_token\": \"<TOKEN>\", \"user_id\": \"<USER_ID>\", \"loginTime\": 1797012057.725317}\n"
+    ]
+  ],
+  "result": {
+    "stderr": "",
+    "stdout": ""
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "synthetic answers (D-05). Every try of both games fails: ten waits, the batch is discarded and both cache files stay as they were",
+  "timeline": [
+    "store.installedGamesStore.set installed",
+    "runner auth",
+    "http GET galaxy-library.gog.com/users/<USER_ID>/releases",
+    "store.apiInfoCache.use_in_memory",
+    "http GET gamesdb.gog.com/platforms/gog/external_releases/1000000001",
+    "sleep 2000",
+    "http GET gamesdb.gog.com/platforms/gog/external_releases/1000000001",
+    "sleep 2000",
+    "http GET gamesdb.gog.com/platforms/gog/external_releases/1000000001",
+    "sleep 2000",
+    "http GET gamesdb.gog.com/platforms/gog/external_releases/1000000001",
+    "sleep 2000",
+    "http GET gamesdb.gog.com/platforms/gog/external_releases/1000000001",
+    "sleep 2000",
+    "http GET gamesdb.gog.com/platforms/gog/external_releases/1000000002",
+    "sleep 2000",
+    "http GET gamesdb.gog.com/platforms/gog/external_releases/1000000002",
+    "sleep 2000",
+    "http GET gamesdb.gog.com/platforms/gog/external_releases/1000000002",
+    "sleep 2000",
+    "http GET gamesdb.gog.com/platforms/gog/external_releases/1000000002",
+    "sleep 2000",
+    "http GET gamesdb.gog.com/platforms/gog/external_releases/1000000002",
+    "sleep 2000",
+    "store.apiInfoCache.discard"
+  ],
+  "logs": [
+    {
+      "step": 2,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Getting GOG library"
+    },
+    {
+      "step": 5,
+      "level": "error",
+      "prefix": "ExtraGameInfo",
+      "text": "Was not able to get GamesDB data for 1000000001 [object Object]"
+    },
+    {
+      "step": 5,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Error getting gamesdb data for 1000000001 retries: 4/5"
+    },
+    {
+      "step": 7,
+      "level": "error",
+      "prefix": "ExtraGameInfo",
+      "text": "Was not able to get GamesDB data for 1000000001 [object Object]"
+    },
+    {
+      "step": 7,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Error getting gamesdb data for 1000000001 retries: 3/5"
+    },
+    {
+      "step": 9,
+      "level": "error",
+      "prefix": "ExtraGameInfo",
+      "text": "Was not able to get GamesDB data for 1000000001 [object Object]"
+    },
+    {
+      "step": 9,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Error getting gamesdb data for 1000000001 retries: 2/5"
+    },
+    {
+      "step": 11,
+      "level": "error",
+      "prefix": "ExtraGameInfo",
+      "text": "Was not able to get GamesDB data for 1000000001 [object Object]"
+    },
+    {
+      "step": 11,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Error getting gamesdb data for 1000000001 retries: 1/5"
+    },
+    {
+      "step": 13,
+      "level": "error",
+      "prefix": "ExtraGameInfo",
+      "text": "Was not able to get GamesDB data for 1000000001 [object Object]"
+    },
+    {
+      "step": 13,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Error getting gamesdb data for 1000000001 retries: 0/5"
+    },
+    {
+      "step": 15,
+      "level": "error",
+      "prefix": "ExtraGameInfo",
+      "text": "Was not able to get GamesDB data for 1000000002 [object Object]"
+    },
+    {
+      "step": 15,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Error getting gamesdb data for 1000000002 retries: 4/5"
+    },
+    {
+      "step": 17,
+      "level": "error",
+      "prefix": "ExtraGameInfo",
+      "text": "Was not able to get GamesDB data for 1000000002 [object Object]"
+    },
+    {
+      "step": 17,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Error getting gamesdb data for 1000000002 retries: 3/5"
+    },
+    {
+      "step": 19,
+      "level": "error",
+      "prefix": "ExtraGameInfo",
+      "text": "Was not able to get GamesDB data for 1000000002 [object Object]"
+    },
+    {
+      "step": 19,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Error getting gamesdb data for 1000000002 retries: 2/5"
+    },
+    {
+      "step": 21,
+      "level": "error",
+      "prefix": "ExtraGameInfo",
+      "text": "Was not able to get GamesDB data for 1000000002 [object Object]"
+    },
+    {
+      "step": 21,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Error getting gamesdb data for 1000000002 retries: 1/5"
+    },
+    {
+      "step": 23,
+      "level": "error",
+      "prefix": "ExtraGameInfo",
+      "text": "Was not able to get GamesDB data for 1000000002 [object Object]"
+    },
+    {
+      "step": 23,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Error getting gamesdb data for 1000000002 retries: 0/5"
+    },
+    {
+      "step": 24,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Could not get data for any of the 2 GOG games, keeping the cached library"
+    }
+  ],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "GET",
+        "url": "https://galaxy-library.gog.com/users/<USER_ID>/releases",
+        "headers": {
+          "authorization": "REDACTED"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"total_count\":2,\"limit\":500,\"items\":[{\"platform_id\":\"gog\",\"external_id\":\"1000000001\",\"origin\":\"client\",\"certificate\":\"<TOKEN>\",\"owned\":true,\"hidden\":false},{\"platform_id\":\"gog\",\"external_id\":\"1000000002\",\"origin\":\"client\",\"certificate\":\"<TOKEN>\",\"owned\":true,\"hidden\":false}]}"
+      },
+      "synthetic": true
+    },
+    {
+      "id": "ex-2",
+      "request": {
+        "method": "GET",
+        "url": "https://gamesdb.gog.com/platforms/gog/external_releases/1000000001",
+        "headers": {
+          "authorization": "REDACTED",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)",
+          "x-gog-library-cert": "<TOKEN>"
+        }
+      },
+      "response": {
+        "status": 503,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"error\":\"oracle\"}"
+      },
+      "synthetic": true
+    },
+    {
+      "id": "ex-3",
+      "request": {
+        "method": "GET",
+        "url": "https://gamesdb.gog.com/platforms/gog/external_releases/1000000001",
+        "headers": {
+          "authorization": "REDACTED",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)",
+          "x-gog-library-cert": "<TOKEN>"
+        }
+      },
+      "response": {
+        "status": 503,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"error\":\"oracle\"}"
+      },
+      "synthetic": true
+    },
+    {
+      "id": "ex-4",
+      "request": {
+        "method": "GET",
+        "url": "https://gamesdb.gog.com/platforms/gog/external_releases/1000000001",
+        "headers": {
+          "authorization": "REDACTED",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)",
+          "x-gog-library-cert": "<TOKEN>"
+        }
+      },
+      "response": {
+        "status": 503,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"error\":\"oracle\"}"
+      },
+      "synthetic": true
+    },
+    {
+      "id": "ex-5",
+      "request": {
+        "method": "GET",
+        "url": "https://gamesdb.gog.com/platforms/gog/external_releases/1000000001",
+        "headers": {
+          "authorization": "REDACTED",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)",
+          "x-gog-library-cert": "<TOKEN>"
+        }
+      },
+      "response": {
+        "status": 503,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"error\":\"oracle\"}"
+      },
+      "synthetic": true
+    },
+    {
+      "id": "ex-6",
+      "request": {
+        "method": "GET",
+        "url": "https://gamesdb.gog.com/platforms/gog/external_releases/1000000001",
+        "headers": {
+          "authorization": "REDACTED",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)",
+          "x-gog-library-cert": "<TOKEN>"
+        }
+      },
+      "response": {
+        "status": 503,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"error\":\"oracle\"}"
+      },
+      "synthetic": true
+    },
+    {
+      "id": "ex-7",
+      "request": {
+        "method": "GET",
+        "url": "https://gamesdb.gog.com/platforms/gog/external_releases/1000000002",
+        "headers": {
+          "authorization": "REDACTED",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)",
+          "x-gog-library-cert": "<TOKEN>"
+        }
+      },
+      "response": {
+        "status": 503,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"error\":\"oracle\"}"
+      },
+      "synthetic": true
+    },
+    {
+      "id": "ex-8",
+      "request": {
+        "method": "GET",
+        "url": "https://gamesdb.gog.com/platforms/gog/external_releases/1000000002",
+        "headers": {
+          "authorization": "REDACTED",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)",
+          "x-gog-library-cert": "<TOKEN>"
+        }
+      },
+      "response": {
+        "status": 503,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"error\":\"oracle\"}"
+      },
+      "synthetic": true
+    },
+    {
+      "id": "ex-9",
+      "request": {
+        "method": "GET",
+        "url": "https://gamesdb.gog.com/platforms/gog/external_releases/1000000002",
+        "headers": {
+          "authorization": "REDACTED",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)",
+          "x-gog-library-cert": "<TOKEN>"
+        }
+      },
+      "response": {
+        "status": 503,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"error\":\"oracle\"}"
+      },
+      "synthetic": true
+    },
+    {
+      "id": "ex-10",
+      "request": {
+        "method": "GET",
+        "url": "https://gamesdb.gog.com/platforms/gog/external_releases/1000000002",
+        "headers": {
+          "authorization": "REDACTED",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)",
+          "x-gog-library-cert": "<TOKEN>"
+        }
+      },
+      "response": {
+        "status": 503,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"error\":\"oracle\"}"
+      },
+      "synthetic": true
+    },
+    {
+      "id": "ex-11",
+      "request": {
+        "method": "GET",
+        "url": "https://gamesdb.gog.com/platforms/gog/external_releases/1000000002",
+        "headers": {
+          "authorization": "REDACTED",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)",
+          "x-gog-library-cert": "<TOKEN>"
+        }
+      },
+      "response": {
+        "status": 503,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"error\":\"oracle\"}"
+      },
+      "synthetic": true
+    }
+  ],
+  "sleeps": [
+    2000,
+    2000,
+    2000,
+    2000,
+    2000,
+    2000,
+    2000,
+    2000,
+    2000,
+    2000
+  ],
+  "emits": [],
+  "runnerLog": [],
+  "store": {
+    "calls": [
+      {
+        "store": "installedGamesStore",
+        "op": "set",
+        "key": "installed",
+        "value": []
+      },
+      {
+        "store": "apiInfoCache",
+        "op": "use_in_memory"
+      },
+      {
+        "store": "apiInfoCache",
+        "op": "discard"
+      }
+    ],
+    "before": {
+      "games": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000001",
+          "art_cover": "https://images.gog.invalid/1000000001_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000001_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000001_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000001_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle Alpha summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Oracle Alpha",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        },
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000002",
+          "art_cover": "https://images.gog.invalid/1000000002_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000002_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000002_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000002_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle Beta summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Oracle Beta",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "apiInfoCache": {
+        "gog_1000000001": {
+          "id": null,
+          "etag": "W/\"a\"",
+          "external_id": null,
+          "type": null
+        },
+        "gog_1000000002": {
+          "id": null,
+          "etag": "W/\"b\"",
+          "external_id": null,
+          "type": null
+        }
+      },
+      "installInfo": {},
+      "installed": [],
+      "privateBranches": {}
+    },
+    "after": {
+      "games": [
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000001",
+          "art_cover": "https://images.gog.invalid/1000000001_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000001_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000001_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000001_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle Alpha summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Oracle Alpha",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        },
+        {
+          "runner": "gog",
+          "developer": "Oracle Studio",
+          "app_name": "1000000002",
+          "art_cover": "https://images.gog.invalid/1000000002_logo.jpg",
+          "art_square": "https://images.gog.invalid/1000000002_square.jpg",
+          "art_background": "https://images.gog.invalid/1000000002_bg.webp",
+          "cloud_save_enabled": false,
+          "art_icon": "https://images.gog.invalid/1000000002_icon.jpg",
+          "extra": {
+            "about": {
+              "description": "Oracle Beta summary",
+              "shortDescription": ""
+            },
+            "reqs": [],
+            "genres": [
+              "Indie"
+            ]
+          },
+          "folder_name": "",
+          "install": {
+            "is_dlc": false
+          },
+          "is_installed": false,
+          "save_folder": "",
+          "title": "Oracle Beta",
+          "canRunOffline": true,
+          "is_mac_native": false,
+          "is_linux_native": false
+        }
+      ],
+      "apiInfoCache": {
+        "gog_1000000001": {
+          "id": null,
+          "etag": "W/\"a\"",
+          "external_id": null,
+          "type": null
+        },
+        "gog_1000000002": {
+          "id": null,
+          "etag": "W/\"b\"",
+          "external_id": null,
+          "type": null
+        }
+      },
+      "installInfo": {},
+      "installed": [],
+      "privateBranches": {}
+    }
+  },
+  "memory": {
+    "library": [
+      {
+        "runner": "gog",
+        "developer": "Oracle Studio",
+        "app_name": "1000000001",
+        "art_cover": "https://images.gog.invalid/1000000001_logo.jpg",
+        "art_square": "https://images.gog.invalid/1000000001_square.jpg",
+        "art_background": "https://images.gog.invalid/1000000001_bg.webp",
+        "cloud_save_enabled": false,
+        "art_icon": "https://images.gog.invalid/1000000001_icon.jpg",
+        "extra": {
+          "about": {
+            "description": "Oracle Alpha summary",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "genres": [
+            "Indie"
+          ]
+        },
+        "folder_name": "",
+        "install": {
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "save_folder": "",
+        "title": "Oracle Alpha",
+        "canRunOffline": true,
+        "is_mac_native": false,
+        "is_linux_native": false
+      },
+      {
+        "runner": "gog",
+        "developer": "Oracle Studio",
+        "app_name": "1000000002",
+        "art_cover": "https://images.gog.invalid/1000000002_logo.jpg",
+        "art_square": "https://images.gog.invalid/1000000002_square.jpg",
+        "art_background": "https://images.gog.invalid/1000000002_bg.webp",
+        "cloud_save_enabled": false,
+        "art_icon": "https://images.gog.invalid/1000000002_icon.jpg",
+        "extra": {
+          "about": {
+            "description": "Oracle Beta summary",
+            "shortDescription": ""
+          },
+          "reqs": [],
+          "genres": [
+            "Indie"
+          ]
+        },
+        "folder_name": "",
+        "install": {
+          "is_dlc": false
+        },
+        "is_installed": false,
+        "save_folder": "",
+        "title": "Oracle Beta",
+        "canRunOffline": true,
+        "is_mac_native": false,
+        "is_linux_native": false
+      },
+      {
+        "app_name": "gog-redist",
+        "runner": "gog",
+        "title": "Galaxy Common Redistributables",
+        "canRunOffline": true,
+        "install": {
+          "is_dlc": true
+        },
+        "is_installed": true,
+        "art_cover": "https://images.gog-statics.com/516af877f6a03199526d1ce5a76358b8f85f6b828764cf46c820f77ae8832fc5.jpg",
+        "art_square": "https://cdn2.steamgriddb.com/file/sgdb-cdn/grid/5fa80a0fb5ff0b2aaca6730ba213219b.png"
+      }
+    ],
+    "installedGames": []
+  },
+  "disk": [],
+  "extra": {}
+}

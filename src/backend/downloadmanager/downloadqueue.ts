@@ -10,6 +10,8 @@ import {
   DownloadManagerState
 } from 'common/types'
 import {
+  createGogRedistElement,
+  gogPaths,
   installQueueElement,
   resolveGameTitle,
   updateQueueElement
@@ -18,7 +20,6 @@ import type { AbortRegistry } from 'backend/utils/aborthandler/aborthandler'
 import { notify, type DialogBoxDeps, type NotifyDeps } from '../dialog/dialog'
 import type { GlobalConfigSlice } from '../config'
 import i18next from 'i18next'
-import { createRedistDMQueueElement } from 'backend/storeManagers/gog/redist'
 import { getSteamInstallSize } from 'backend/storeManagers/steam/gameRequirements'
 import {
   steaminstallDeleteCancelled,
@@ -35,7 +36,6 @@ import {
 import { protectedRootsFor } from 'backend/safety/protectedRoots'
 import { existsSync } from 'fs'
 import type { AppPaths } from 'backend/process/context'
-import { deriveGogPaths } from 'backend/storeManagers/gog/constants'
 import type { OnlineMonitor } from 'backend/online_monitor'
 import type {
   SteamSessionServices,
@@ -459,13 +459,10 @@ export function createDownloadQueue(deps: DownloadQueueDeps) {
             const newDependencies = installInfo.manifest.dependencies || []
             if (
               newDependencies?.length ||
-              !existsSync(deriveGogPaths(deps.paths).gogRedistPath)
+              !existsSync(gogPaths(deps.paths).gogRedistPath)
             ) {
               // create redist element
-              const redistElement = createRedistDMQueueElement({
-                libraryManagers: deps.managers.library,
-                paths: deps.paths
-              })
+              const redistElement = await createGogRedistElement(deps)
               redistElement.params.dependencies = newDependencies
               elements.push(redistElement)
             }

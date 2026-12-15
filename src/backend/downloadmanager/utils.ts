@@ -3,7 +3,13 @@ import { logError, logInfo, LogPrefix, logWarning } from 'backend/logger'
 import { sendGameStatusUpdate } from '../utils'
 import { isEpicServiceOffline } from 'backend/launchrust/launchUtils'
 import type { AbortRegistry } from 'backend/utils/aborthandler/aborthandler'
-import { ButtonOptions, DMStatus, InstallParams, Runner } from 'common/types'
+import {
+  ButtonOptions,
+  DMQueueElement,
+  DMStatus,
+  InstallParams,
+  Runner
+} from 'common/types'
 import { InstallResult, InstallErrorAction } from 'common/types/game_manager'
 import { isStore, storeCapabilities } from 'common/storeCapabilities'
 import i18next from 'i18next'
@@ -19,7 +25,7 @@ import { existsSync, rmSync } from 'graceful-fs'
 import type { AppPaths } from 'backend/process/context'
 import { fetchRemoteKnownFixes } from 'backend/launchrust/knownFixes'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import { deriveGogPaths } from 'backend/storeManagers/gog/constants'
+import { gogRedistQueueElement } from 'backend/gogrust/libraryShims'
 import { isTimeoutError } from 'backend/storeManagers/steam/withTimeout'
 import {
   withStallTimeout,
@@ -39,6 +45,45 @@ import type { StoreManagers } from 'backend/services/types'
 // imports FROM backend/utils.ts, so backend/utils.ts could not import
 // resolveGameTitle back from here without closing a cycle).
 export { resolveGameTitle }
+
+/**
+ * The GOG locations the download manager reads, derived from the boot's paths: gogdl's config folder and the redist folder. The
+ * layout is the `gamelib-gog` crate's `GogPaths::derive` (`<appFolder>/gogdlConfig/heroic_gogdl`, `<toolsPath>/redist/gog`), and
+ * `utils.test.ts` pins both strings. A local copy, not the GOG TypeScript's `deriveGogPaths`, because the manager no longer reaches
+ * into that island (92.1-14, D-12).
+ */
+export function gogPaths(paths: Pick<AppPaths, 'appFolder' | 'toolsPath'>) {
+  return Object.freeze({
+    gogdlConfigPath: pathModule.join(
+      paths.appFolder,
+      'gogdlConfig',
+      'heroic_gogdl'
+    ),
+    gogRedistPath: pathModule.join(paths.toolsPath, 'redist', 'gog')
+  })
+}
+
+/**
+ * The queue element that updates the GOG redistributables: Rust builds it (`gog_redist_queue_element`, D-12) from the library's
+ * `gog-redist` entry. Passing no `queuedAppNames` asks for it unconditionally, so the answer is an element; a reply that is
+ * not one rejects, with no TypeScript fallback.
+ */
+export async function createGogRedistElement(
+  deps: RustInvokeDeps & { managers: Pick<StoreManagers, 'library'> }
+): Promise<DMQueueElement> {
+  const gameInfo = deps.managers.library.gog.getGame('gog-redist').getGameInfo()
+  const element = await gogRedistQueueElement(deps, [{ gameInfo }])
+  if (
+    typeof element !== 'object' ||
+    element === null ||
+    !('params' in element) ||
+    typeof element.params !== 'object' ||
+    element.params === null
+  ) {
+    throw new Error('gog_redist_queue_element:bad-reply')
+  }
+  return element as DMQueueElement
+}
 
 /** What the queue element runners read: the library manager map (66.1, R3). */
 type QueueElementDeps = {
@@ -187,7 +232,7 @@ async function installQueueElement(
     // Sometimes, a game manifest file already exists and that makes the installation
     // end as soon as it's started. We have to delete the file to prevent that issue.
     const manifestPath = pathModule.join(
-      deriveGogPaths(deps.paths).gogdlConfigPath,
+      gogPaths(deps.paths).gogdlConfigPath,
       'manifests',
       appName
     )

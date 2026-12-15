@@ -585,7 +585,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 96.4-06 (2026-12-12): 280 -> 275, steaminstall_install, steam_api_pin_resolve, steamfiles_read_loginusers_offline_mode, launch_flight_begin and launch_flight_wait retired (their ops stay: the install route, the bridge helper's pin resolver, the bridge launch's offline read and the funnel's flights run them in process).
     // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
     // 97.1-11 (2026-12-14): 275 -> 276, steambridge_drm_prefetch (D-15).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(276)
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(304)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1098,8 +1098,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 86 plan 18 -- GOG discounts, a pass-through arm into `gamelib-info`. PROVEN:
       // `golden_discounts.rs` replays every 86-06 TS golden (13 cases, the live ones by count, ids
       // and a SHA-256 of the products) against the crate's op, and `info_dispatch::tests` drives
-      // the arm's validation and the token's absence from logs. The one caller is the TS resolver
-      // `getGogDiscounts` (info/discounts.ts), whose request is proven by its own jest test.
+      // the arm's validation and the token's absence from logs. Phase 92.1 plan 04 deleted the TS resolver
+      // (info/discounts.ts), the arm's one caller: the native `getGogDiscounts` handler (`gog_native.rs`) calls the
+      // crate's op in-process, so the sidecar no longer reaches this arm. The arm stays until its contract entry goes.
       'info_gog_discounts',
 
       // Phase 86 plan 19 -- the CrossOver rating map, a pass-through arm into `gamelib-info`. PROVEN:
@@ -1357,6 +1358,38 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 91.2 plan 10: the Epic cache clear and `legendary cleanup` (`legendaryrust/cacheShims.ts`, called by `utils.ts` and `appshell/language.ts`). PROVEN: `legendary_dispatch::tests` drives the clear arm (the closed scope, the stores emptied, no host) and the cleanup arm (the host appended, the logout's abort id, the fixed bad-args), and the crate's `cache_ops.rs` drives both ops over the stand-in binary.
       'legendary_clear_cache',
       'legendary_cleanup',
+      // Phase 92.1 plan 01: the twelve GOG library channels the 92.1 router reaches over `rustInvoke` (`gog_dispatch::rpc_gog_op`). PROVEN: `gog_dispatch::tests` drives the not-ready and fixed bad-args answers of every one, the runner host append, `disableLogs` from the stored setting, the mirror wait before a library-changing reply and the READY resend; `gogChannelParity.test.ts` holds the constants, tuples, arms and the crate's `ops` equal both ways.
+      'gog_library_snapshot',
+      'gog_install_info',
+      'gog_list_updateable',
+      'gog_extra_info',
+      'gog_launch_options',
+      'gog_refresh',
+      'gog_refresh_installed',
+      'gog_apply_mac_arch',
+      'gog_change_pinned_status',
+      'gog_executable',
+      'gog_product_api',
+      'gog_check_offline_installer',
+      // Phase 92.1 plan 02 (2026-12-13): the GOG cache clear and the presence, achievements and playtime channels. PROVEN: gog_dispatch::tests drives the clear over an installed context, the optional arguments, the host append and the fixed bad-args of each.
+      'gog_clear_cache',
+      'gog_presence_setting_changed',
+      'gog_achievements',
+      'gog_achievements_clear',
+      'gog_playtime_get',
+      // Phase 92.1 plan 02 (2026-12-13): ten more GOG channels (install, update, move_install, repair, import, force_uninstall, default_save_paths, sync_saves, redist_queue_element, probe_session). PROVEN: gog_dispatch::tests drives the strict install and update objects, the save shapes, the host append and the fixed bad-args of each; the six long ones are unbounded (a download, a copy, a verify, a gogdl cloud run).
+      'gog_install',
+      'gog_update',
+      'gog_move_install',
+      'gog_repair',
+      'gog_import',
+      'gog_force_uninstall',
+      'gog_default_save_paths',
+      'gog_sync_saves',
+      'gog_redist_queue_element',
+      'gog_probe_session',
+      // Phase 92.1 plan 02 (2026-12-13): gog_uninstall, the first GOG write channel. PROVEN: gog_dispatch::tests drives the host append, the strict census and the reply after the installed-list frame.
+      'gog_uninstall',
       // Phase 94 plan 11: the shortcut exists check (`shortcutsResolvers.ts` resolver). PROVEN: `shortcuts_dispatch::tests`
       // drives the arm's decode, not-ready and a real exists answer on a FakeHome; `golden_paths.rs` replays the TS goldens.
       'shortcuts_exist',
@@ -5953,6 +5986,22 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     expect(run).toBeGreaterThan(helpers)
     // The one deadline is the shared default budget, never a hand-rolled one.
     expect(body).toContain('ExitBudget::DEFAULT')
+  })
+
+  test('handle_exit drains gog-presence within the bound it is handed and holds the drain open on an overrun (Phase 92.1, D-17, T-92.1-27)', () => {
+    const body = readTopLevelFnBody(loadMainRsCode(), 'handle_exit', 5)
+    const gog = body.indexOf('"gog-presence"')
+    expect(gog).toBeGreaterThan(-1)
+    const drain = body.indexOf('gog_dispatch::presence_exit_drain(bound)')
+    expect(drain).toBeGreaterThan(gog)
+    // The drain takes the bound handed to it (one budget) and holds itself open when it overran, so the one
+    // deadline line names `gog-presence`.
+    expect(body.slice(drain, body.indexOf('}),', drain))).toContain(
+      'hold_exit_drain_open()'
+    )
+    expect(drain).toBeLessThan(body.indexOf('let children = |grace'))
+    // A drain of its own, not a wait added to the exit path or to another drain.
+    expect(body.match(/"gog-presence"/g)).toHaveLength(1)
   })
 
   test('handle_exit marks the Steam services shutting down before the steamcm drain, adding no wait (Phase 90, D-19)', () => {

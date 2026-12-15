@@ -1,22 +1,20 @@
 ---
-status: partial
+status: complete
 phase: 91-epic-legendary-runner
 source: [91-VERIFICATION.md]
 started: 2026-12-03T04:10:00Z
-updated: 2026-12-08T04:27:26Z
+updated: 2026-12-11T18:00:21.659Z
 ---
 
 ## Current Test
 
-[testing paused — 1 items outstanding]
+[testing complete]
 
 ## Tests
 
 ### 1. Run the live macOS gate 91-HUMAN-UAT.md items 1-6 on the signed 91.1 build (upgrade survival, install/launch/uninstall through the queue, update/repair/move/import, sign-out/in + EOS overlay lifecycle, network-down capture, capture-title confirmation)
 expected: Every item reads pass; no Keychain prompt; installed state and per-game settings survive; EOS overlay installs, update-checks and removes live on macOS
-result: blocked
-blocked_by: prior-phase
-reason: 91-HUMAN-UAT.md is run by the last plan of Phase 91.1 on the signed 91.1 build (D-21 split); that build does not exist yet and nothing in the gate file has run
+result: pass — operator-confirmed 2026-12-12: 91-HUMAN-UAT.md status complete, items 1-6 pass on signed v0.15.5 (2026-12-11, run by 91.2); item 3's Update half blocked by D-36 (no update-pending title, does not hold STO-01)
 
 ### 2. Run `pnpm exec jest src/backend/__tests__/legendaryFixtureRedaction.test.ts` on the capture machine with the display-name / email / account-id literals supplied in the environment
 expected: The literal-scan arm runs (files > 0) and finds nothing
@@ -37,11 +35,11 @@ result: pass — operator-confirmed 2026-12-08 on a Windows 11 host against real
 ## Summary
 
 total: 5
-passed: 4
+passed: 5
 issues: 0
 pending: 0
 skipped: 0
-blocked: 1
+blocked: 0
 
 ## Gaps
 

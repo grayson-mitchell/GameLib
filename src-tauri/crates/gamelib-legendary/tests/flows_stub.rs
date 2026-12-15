@@ -22,7 +22,8 @@ use std::time::{Duration, Instant};
 use common::*;
 use gamelib_core::shutdown::{ExitBudget, Shutdown};
 use gamelib_engine::testing::UiEvent;
-use gamelib_launch::runner::call_runner::run_abort;
+use gamelib_launch::runner::call_runner::{run_abort, RunnerHost};
+use gamelib_legendary::library::ReadBounds;
 use gamelib_legendary::testing::fixtures_root;
 use gamelib_legendary::{dispatch, library, stores};
 use serde_json::{json, Value};
@@ -308,6 +309,177 @@ async fn installs_of_two_apps_both_run() {
     for pid in pids {
         wait_for("a stub to end", Duration::from_secs(20), || !pid_alive(pid)).await;
     }
+}
+
+/// (c3) WR-01: a `legendary info` read for an app whose install is in flight (the game page asking for launch options
+/// after the six-hour cache expired) registers under a derived id, not the app name, so it never takes the install's
+/// abort entry. After the read has answered and given back what it registered, a cancel by the app name still ends the
+/// install.
+#[tokio::test]
+async fn an_info_read_during_an_install_leaves_the_install_cancellable_by_its_app_name() {
+    let (rig, _emitter, _ui) = Rig::wired(Shutdown::new());
+    prepared(&rig);
+    let case = held_install_case(rig.tmp.path());
+    let args = [install_args(&rig), rig.host(&case)];
+    let install = tokio::spawn({
+        let (ctx, args) = (rig.ctx.clone(), args.clone());
+        async move { dispatch("legendary_install", &args, &ctx).await }
+    });
+    wait_for("the install's stub", Duration::from_secs(30), || {
+        rig.spawn_count() >= 1
+    })
+    .await;
+    let install_pid = rig.spawned_pids()[0];
+
+    // The install has read its info already; the cache is empty again (it expired), so the game page's read spawns.
+    assert!(stores::clear(&rig.ctx, stores::INSTALL_INFO).is_ok());
+    assert!(library::cached_install_info(&rig.ctx, APP).is_none());
+    let read_host: RunnerHost =
+        serde_json::from_value(rig.host(&transcript("info-json-a65a0afe57db4cd1ae1d3f38e5c536a2")))
+            .unwrap();
+    let answer = library::get_install_info(&rig.ctx, &read_host, APP, "Windows").await;
+    assert!(answer.is_ok(), "the read failed: {answer:?}");
+    assert_eq!(rig.spawn_count(), 2, "the read did not spawn");
+
+    // The read is over and gave back only what it registered: the install is running and answers the app name.
+    assert!(pid_alive(install_pid), "the read ended the install");
+    assert!(!install.is_finished(), "the read ended the install");
+    assert!(
+        run_abort(&rig.ctx.launch, APP),
+        "the install has no abort entry left"
+    );
+    assert_eq!(install.await.unwrap(), Ok(json!({ "status": "abort" })));
+    wait_for("the install's stub to end", Duration::from_secs(20), || {
+        !pid_alive(install_pid)
+    })
+    .await;
+}
+
+/// A case the stub replays with no output at all and then holds until it is killed: a wedged `legendary info`.
+fn silent_case(dir: &Path) -> PathBuf {
+    let case = dir.join("silent-hold");
+    std::fs::create_dir_all(&case).unwrap();
+    std::fs::write(case.join("chunks.json"), "[]").unwrap();
+    std::fs::write(
+        case.join("meta.json"),
+        json!({ "hold": true, "exit": { "code": 0, "signal": null } }).to_string(),
+    )
+    .unwrap();
+    case
+}
+
+/// Read bounds with a short idle window (the other two are never reached by these tests).
+fn idle_bounds(idle_ms: u64) -> ReadBounds {
+    ReadBounds {
+        idle: Duration::from_millis(idle_ms),
+        request: Duration::from_secs(5),
+        overall: Duration::from_secs(10),
+    }
+}
+
+/// Starts the held install of `APP`, waits for its child, and empties the install info cache so that the next read
+/// spawns. Returns the install's task and its child's pid.
+async fn install_held_and_cache_emptied(
+    rig: &Rig,
+) -> (tokio::task::JoinHandle<Result<Value, String>>, u32) {
+    let case = held_install_case(rig.tmp.path());
+    let args = [install_args(rig), rig.host(&case)];
+    let install = tokio::spawn({
+        let (ctx, args) = (rig.ctx.clone(), args.clone());
+        async move { dispatch("legendary_install", &args, &ctx).await }
+    });
+    wait_for("the install's stub", Duration::from_secs(30), || {
+        rig.spawn_count() >= 1
+    })
+    .await;
+    let pid = rig.spawned_pids()[0];
+    assert!(stores::clear(&rig.ctx, stores::INSTALL_INFO).is_ok());
+    assert!(library::cached_install_info(&rig.ctx, APP).is_none());
+    (install, pid)
+}
+
+/// (c4) WR-01 consequence 3: a read's D-51 idle watch ends the run the read registered, never the install that holds the
+/// app name. A silent `legendary info` during an install answers the idle-timeout text, its child is gone, and the
+/// install's child runs on until its own cancel.
+#[tokio::test]
+async fn a_silent_info_read_during_an_install_ends_by_its_idle_bound_and_the_install_runs_on() {
+    let (rig, _emitter, _ui) = Rig::wired(Shutdown::new());
+    prepared(&rig);
+    let (install, install_pid) = install_held_and_cache_emptied(&rig).await;
+    let silent: RunnerHost =
+        serde_json::from_value(rig.host(&silent_case(rig.tmp.path()))).unwrap();
+
+    let answer = tokio::time::timeout(
+        Duration::from_secs(30),
+        library::get_install_info_bounded(&rig.ctx, &silent, APP, "Windows", &idle_bounds(500)),
+    )
+    .await
+    .expect("the silent read did not answer");
+    assert_eq!(answer, Err("legendary_info:idle-timeout".to_string()));
+    assert_eq!(rig.spawn_count(), 2, "the silent read was asked again");
+    let read_pid = rig.spawned_pids()[1];
+    wait_for("the read's stub to end", Duration::from_secs(20), || {
+        !pid_alive(read_pid)
+    })
+    .await;
+
+    assert!(
+        pid_alive(install_pid),
+        "the read's timeout ended the install"
+    );
+    assert!(
+        !install.is_finished(),
+        "the read's timeout ended the install"
+    );
+    assert!(run_abort(&rig.ctx.launch, APP));
+    assert_eq!(install.await.unwrap(), Ok(json!({ "status": "abort" })));
+    wait_for("the install's stub to end", Duration::from_secs(20), || {
+        !pid_alive(install_pid)
+    })
+    .await;
+}
+
+/// (c5) WR-01 consequence 1: a cancel by the app name while an info read for it is in flight ends the install, not the
+/// read; the read then ends by its own idle bound.
+#[tokio::test]
+async fn a_cancel_by_the_app_name_during_an_info_read_ends_the_install_only() {
+    let (rig, _emitter, _ui) = Rig::wired(Shutdown::new());
+    prepared(&rig);
+    let (install, install_pid) = install_held_and_cache_emptied(&rig).await;
+    let silent: RunnerHost =
+        serde_json::from_value(rig.host(&silent_case(rig.tmp.path()))).unwrap();
+
+    let read = tokio::spawn({
+        let ctx = rig.ctx.clone();
+        async move {
+            library::get_install_info_bounded(&ctx, &silent, APP, "Windows", &idle_bounds(2_000))
+                .await
+        }
+    });
+    wait_for("the read's stub", Duration::from_secs(30), || {
+        rig.spawn_count() >= 2
+    })
+    .await;
+    let read_pid = rig.spawned_pids()[1];
+
+    assert!(run_abort(&rig.ctx.launch, APP));
+    assert_eq!(install.await.unwrap(), Ok(json!({ "status": "abort" })));
+    wait_for("the install's stub to end", Duration::from_secs(20), || {
+        !pid_alive(install_pid)
+    })
+    .await;
+    assert!(pid_alive(read_pid), "the cancel ended the read");
+    assert!(!read.is_finished(), "the cancel ended the read");
+
+    let answer = tokio::time::timeout(Duration::from_secs(30), read)
+        .await
+        .expect("the read did not end by its idle bound")
+        .unwrap();
+    assert_eq!(answer, Err("legendary_info:idle-timeout".to_string()));
+    wait_for("the read's stub to end", Duration::from_secs(20), || {
+        !pid_alive(read_pid)
+    })
+    .await;
 }
 
 /// (d) An install in flight when the shutdown begins holds its registrant, answers inside the drain bound of the one

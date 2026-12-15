@@ -1,0 +1,47 @@
+{
+  "family": "presence_playtime",
+  "case": "playtime--drain--throw",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.syncQueuedPlaytime",
+  "input": {
+    "queue": [
+      {
+        "appName": "1000000001",
+        "session_date": 1797000000,
+        "time": 3
+      },
+      {
+        "appName": "1000000002",
+        "session_date": 1797000600,
+        "time": 5
+      }
+    ],
+    "scripted": "the first postPlaytimeSession rejects",
+    "seed": {
+      "signedIn": true,
+      "online": true,
+      "credentials": "cached",
+      "settings": {}
+    }
+  },
+  "result": null,
+  "threw": "scripted post failure",
+  "reply": [],
+  "replyNote": "a scripted rejection of the post (D-05)",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [],
+  "log": [],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "state {\"queue\":[{\"appName\":\"1000000001\",\"session_date\":1797000000,\"time\":3},{\"appName\":\"1000000002\",\"session_date\":1797000600,\"time\":5}],\"lock\":false}"
+  ],
+  "execResults": [],
+  "keepAlivePending": 0,
+  "axiosCalls": []
+}

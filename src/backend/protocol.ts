@@ -414,7 +414,9 @@ export async function loadInstalledStateFromDisk(
   for (const target of targets) {
     try {
       if (target === 'gog') {
-        deps.managers.library.gog.refreshInstalled()
+        // The router's `refreshInstalled` is async (92.1-07); the slot is typed as the TS manager's sync one until 92.1-16, so the
+        // `Promise.resolve` wrap lets the await satisfy `await-thenable` for both.
+        await Promise.resolve(deps.managers.library.gog.refreshInstalled())
       } else if (target === 'legendary') {
         await deps.managers.library.legendary.refreshInstalled()
       }

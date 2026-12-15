@@ -148,26 +148,47 @@ fn itad_key_source_word(env: &Option<String>, baked: &Option<String>) -> &'stati
 
 /// The directory the bundled `public` assets sit in (A5, 86-19): the SAME app root the sidecar is handed
 /// as `GAMELIB_APP_ROOT` (a debug build: the repository root, honouring a pre-set `GAMELIB_APP_ROOT`; a
-/// release build: the resource directory) joined with `public`, as the sidecar's own `publicDir`
-/// is. The CrossOver index's cold-start snapshot is read from there. `resource_dir()` alone would miss it
-/// in a dev run, where the assets are in the repository and not beside the executable.
+/// release build: the resource directory) joined with the SAME asset folder the sidecar's own `publicDir`
+/// takes (`bootstrap.ts` `assetDir`): `public` in a dev run, `build` in a packaged one ([`asset_dir`]).
+/// The CrossOver index's cold-start snapshot, the bundled runner binaries (`gamelib-legendary`'s
+/// `resolve_legendary_bin`, `versions::resolve_runner_bins`), the wine tools and the known fixes are read
+/// from there. `resource_dir()` alone would miss it in a dev run, where the assets are in the repository and
+/// not beside the executable.
+///
+/// 91.2-32: this joined `public` in every build, so a signed app (whose `Contents/Resources` holds `build/`
+/// and no `public/`) had every Rust legendary op fail with `runner binary not found` while the sidecar's
+/// `[bootstrap]` line found the binary under `build/`. The D-41 dev check ran under `pnpm tauri:dev`, where
+/// both say `public`.
 pub(crate) fn bundled_public_dir(app: &AppHandle) -> Option<std::path::PathBuf> {
-    // The same build-profile gate as `sidecar::use_dev_sidecar`.
-    let root = if cfg!(debug_assertions) {
-        resolve_dev_app_root()
-    } else {
+    // The same build-profile gate as `sidecar::use_dev_sidecar`: a release build spawns the SEA sidecar,
+    // whose `isPackagedSidecar()` is true, so its `assetDir` is `build`.
+    let packaged = !cfg!(debug_assertions);
+    let root = if packaged {
         resolve_packaged_app_root(app)
+    } else {
+        resolve_dev_app_root()
     };
-    public_dir_under(&root)
+    public_dir_under(&root, packaged)
 }
 
-/// `<root>/public`, or `None` for an empty root (what `app_root_env_value` yields when the root cannot
-/// be resolved, which the sidecar treats as unset).
-fn public_dir_under(root: &str) -> Option<std::path::PathBuf> {
+/// The asset folder under the app root, as the sidecar picks it (`bootstrap.ts`: `isPackagedSidecar() ?
+/// 'build' : 'public'`): the source `public/` tree in a dev run, the flattened `build/` output root (which
+/// holds `bin/`, `fixes/`, `locales/`) in a packaged one.
+fn asset_dir(packaged: bool) -> &'static str {
+    if packaged {
+        "build"
+    } else {
+        "public"
+    }
+}
+
+/// `<root>/<asset_dir>`, or `None` for an empty root (what `app_root_env_value` yields when the root
+/// cannot be resolved, which the sidecar treats as unset).
+fn public_dir_under(root: &str, packaged: bool) -> Option<std::path::PathBuf> {
     if root.is_empty() {
         None
     } else {
-        Some(Path::new(root).join("public"))
+        Some(Path::new(root).join(asset_dir(packaged)))
     }
 }
 
@@ -2778,22 +2799,92 @@ mod tests {
     }
 
     #[test]
-    fn the_bundled_public_dir_is_the_app_root_the_sidecar_gets_plus_public() {
+    fn the_bundled_public_dir_is_the_app_root_the_sidecar_gets_plus_its_asset_dir() {
+        // A dev run: the repository's source `public/` tree.
         assert_eq!(
-            public_dir_under("/Users/someone/Projects/GameLib"),
+            public_dir_under("/Users/someone/Projects/GameLib", false),
             Some(Path::new("/Users/someone/Projects/GameLib").join("public"))
         );
+        // A packaged app: the resource directory's `build/`, as the sidecar's `[bootstrap] publicDir` line says.
         // A path with a space survives, as `app_root_env_value` leaves it unquoted.
         assert_eq!(
-            public_dir_under("/Applications/Game Lib.app/Contents/Resources"),
-            Some(Path::new("/Applications/Game Lib.app/Contents/Resources").join("public"))
+            public_dir_under("/Applications/Game Lib.app/Contents/Resources", true),
+            Some(Path::new("/Applications/Game Lib.app/Contents/Resources").join("build"))
         );
         // An unresolved root is the empty string, which means "no bundled directory", not `./public`.
+        for packaged in [false, true] {
+            assert_eq!(
+                public_dir_under(&app_root_env_value(Err("x".to_string())), packaged),
+                None
+            );
+            assert_eq!(public_dir_under("", packaged), None);
+        }
+    }
+
+    /// 91.2-32: the packaged layout of a signed Mac app (`Contents/Resources/build/bin/<arch>/darwin/legendary/legendary`,
+    /// a PyInstaller onedir tree, and no `Contents/Resources/public`). The runner binaries resolve under the public
+    /// dir a release build computes, where the sidecar's `[bootstrap] runner binary` line finds them.
+    #[test]
+    fn the_runner_binaries_resolve_under_the_packaged_layout() {
+        let home = FakeHome::new("info-packaged-layout-");
+        let resources = home
+            .root()
+            .join("GameLib.app")
+            .join("Contents")
+            .join("Resources");
+        let darwin = resources
+            .join("build")
+            .join("bin")
+            .join("arm64")
+            .join("darwin");
+        for name in ["legendary", "gogdl", "nile"] {
+            std::fs::create_dir_all(darwin.join(name)).unwrap();
+            std::fs::write(darwin.join(name).join(name), b"").unwrap();
+        }
+        std::fs::write(darwin.join("comet"), b"").unwrap();
+        let root = app_root_env_value(Ok(resources.clone()));
+
+        let public_dir = public_dir_under(&root, true).unwrap();
+        assert_eq!(public_dir, resources.join("build"));
+        for name in ["legendary", "gogdl", "nile"] {
+            assert_eq!(
+                gamelib_info::sysinfo::versions::resolve_runner_bin(
+                    name,
+                    None,
+                    &public_dir,
+                    gamelib_info::ctx::Platform::Mac,
+                    "arm64",
+                    &|p: &Path| p.exists(),
+                ),
+                Ok(darwin.join(name).join(name)),
+                "{name}"
+            );
+        }
         assert_eq!(
-            public_dir_under(&app_root_env_value(Err("x".to_string()))),
-            None
+            gamelib_info::sysinfo::versions::resolve_runner_bin(
+                "comet",
+                None,
+                &public_dir,
+                gamelib_info::ctx::Platform::Mac,
+                "arm64",
+                &|p: &Path| p.exists(),
+            ),
+            Ok(darwin.join("comet"))
         );
-        assert_eq!(public_dir_under(""), None);
+
+        // The old `public` join is what the signed v0.15.4 computed: nothing is there.
+        let dev_join = public_dir_under(&root, false).unwrap();
+        assert_eq!(
+            gamelib_info::sysinfo::versions::resolve_runner_bin(
+                "legendary",
+                None,
+                &dev_join,
+                gamelib_info::ctx::Platform::Mac,
+                "arm64",
+                &|p: &Path| p.exists(),
+            ),
+            Err("runner binary not found".to_string())
+        );
     }
 
     #[test]

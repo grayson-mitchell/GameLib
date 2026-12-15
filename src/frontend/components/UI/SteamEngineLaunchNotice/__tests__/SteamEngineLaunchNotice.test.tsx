@@ -1,7 +1,6 @@
 /**
  * No jsdom in this project: the component is called as a function against a
- * minimal hand-rolled hook runtime (state / ref / effect with cleanups), as
- * HumbleExpiryToast's suppression test does.
+ * minimal hand-rolled hook runtime (state / ref / effect with cleanups).
  */
 import type { ReactElement, ReactNode } from 'react'
 

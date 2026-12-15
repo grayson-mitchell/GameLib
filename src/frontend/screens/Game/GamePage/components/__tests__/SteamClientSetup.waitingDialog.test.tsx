@@ -18,7 +18,7 @@
  *
  * No jsdom is installed in this project (`src/frontend/jest.config.js`), so the
  * component is invoked as a plain function against a hand-rolled, deps-aware
- * hook harness (copied from `humbleExpiryToastSuppression.test.tsx`). The shared
+ * hook harness (originally copied from the Humble session-expired toast's suppression test, removed by quick 261212-9us). The shared
  * Dialog barrel is mocked with sentinel components, as `AboutDialog.test.tsx`
  * does, so the assertions are about type identity of the root.
  */

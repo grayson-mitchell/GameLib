@@ -1,9 +1,9 @@
 {
   "fn": "classifyLegendaryStatus",
   "transcript": "list-network-down",
-  "source": "synthetic",
+  "source": "real",
   "capCharacters": 64000,
-  "capturedCharacters": 138,
+  "capturedCharacters": 590,
   "input": {
     "observed": true,
     "errored": true,

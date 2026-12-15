@@ -7,7 +7,7 @@ import path from 'path'
 // moduleNameMapper and testEnvironment is 'node', so we deliberately do NOT
 // import the component or the scss (would require a scss/jsdom transform).
 // Instead we assert against the raw file text, same approach as would be
-// used for HumbleExpiryToast/index.scss.
+// used for the Humble session-expired toast's stylesheet (removed by quick 261212-9us).
 const componentDir = path.resolve(__dirname, '..')
 const scssPath = path.join(componentDir, 'SteamBottleSetup.scss')
 const tsxPath = path.join(componentDir, 'SteamBottleSetup.tsx')

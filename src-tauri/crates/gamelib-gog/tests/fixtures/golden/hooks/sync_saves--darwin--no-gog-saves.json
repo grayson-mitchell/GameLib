@@ -1,0 +1,111 @@
+{
+  "family": "hooks",
+  "case": "sync_saves--darwin--no-gog-saves",
+  "platform": "darwin",
+  "entry": "launchManagerCall sync_saves",
+  "input": {
+    "op": "sync_saves",
+    "payload": {
+      "runner": "gog",
+      "appName": "1000000001",
+      "direction": "--skip-upload",
+      "savesPath": null,
+      "gogSaves": []
+    },
+    "game": {
+      "platform": "osx"
+    },
+    "gameSettings": {},
+    "settings": {},
+    "user": true
+  },
+  "reply": [
+    {
+      "source": "synthetic",
+      "chunks": [
+        {
+          "pipe": "stdout",
+          "text": "{\"access_token\":\"<TOKEN>\",\"expires_in\":3600,\"token_type\":\"bearer\",\"scope\":\"\",\"session_id\":\"<TOKEN>\",\"refresh_token\":\"<TOKEN>\",\"user_id\":\"<USER_ID>\",\"loginType\":0}\n"
+        }
+      ],
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "auth"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "<STREAM>",
+      "observe": true,
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logSanitizer": "gogAuth",
+      "abortId": "gogdl-get-credentials",
+      "skipErrorHandler": true
+    }
+  ],
+  "delivered": [
+    [
+      "{\"access_token\":\"<TOKEN>\",\"expires_in\":3600,\"token_type\":\"bearer\",\"scope\":\"\",\"session_id\":\"<TOKEN>\",\"refresh_token\":\"<TOKEN>\",\"user_id\":\"<USER_ID>\",\"loginType\":0}\n"
+    ]
+  ],
+  "result": {
+    "returned": true,
+    "execResults": [
+      {
+        "stdout": "{\"access_token\":\"<TOKEN>\",\"expires_in\":3600,\"token_type\":\"bearer\",\"scope\":\"\",\"session_id\":\"<TOKEN>\",\"refresh_token\":\"<TOKEN>\",\"user_id\":\"<USER_ID>\",\"loginType\":0}",
+        "stderr": "",
+        "fullCommand": "<REDACTED_BY_RUST>"
+      }
+    ]
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "synthetic gogdl auth answer (credentials with sentinel tokens, D-05)",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": null,
+    "lines": [],
+    "unregister": false,
+    "kill": false,
+    "writer": null
+  },
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "storeWrites": [],
+  "timeline": [
+    "runner auth"
+  ]
+}

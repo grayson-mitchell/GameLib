@@ -20,7 +20,8 @@
 //! An installed entry that is not a JSON object (an `installed.json` that is an array of strings, the quirk
 //! `disk/installed.rs` copies) is left out of frames and the snapshot: the strict schema cannot admit it, and one
 //! such entry must not get the whole frame refused. An object entry is projected to the keys legendary writes
-//! ([`INSTALLED_INFO_KEYS`]), so a key a later legendary adds cannot get a frame refused either.
+//! ([`INSTALLED_INFO_KEYS`]), so a key a later legendary adds cannot get a frame refused either, and a key whose value is
+//! `null` (legendary's "unset") is left out, so a null cannot either (91.2-32).
 //!
 //! # The writer queue (Pitfall 7, D-02 of Phase 89, the Steam analog)
 //!
@@ -188,14 +189,18 @@ impl LegendarySnapshot {
     }
 }
 
-/// An installed entry as a frame carries it: an object cut to [`INSTALLED_INFO_KEYS`], else none.
+/// An installed entry as a frame carries it: an object cut to [`INSTALLED_INFO_KEYS`], else none. A key whose value is
+/// `null` is left out: legendary writes `null` for "unset" (`manifest_path` for an install made without an override
+/// manifest, `save_path`, `prereq_info`), the same as an absent key. 91.2-32: a null `manifest_path` the strict TS
+/// schema did not take got the whole snapshot and every frame refused on v0.15.4, and the Library showed no Epic titles.
+/// The state keeps the file as it is; only the wire leaves the nulls out.
 fn project_installed(info: &Json) -> Option<Json> {
     let Json::Obj(fields) = info else {
         return None;
     };
     let mut out = Obj::new();
     for (key, value) in fields.iter() {
-        if INSTALLED_INFO_KEYS.contains(&key.as_str()) {
+        if INSTALLED_INFO_KEYS.contains(&key.as_str()) && !matches!(value, Json::Null) {
             out.insert_js(key.clone(), value.clone());
         }
     }

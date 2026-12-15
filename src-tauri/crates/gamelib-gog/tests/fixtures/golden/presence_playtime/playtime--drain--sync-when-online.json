@@ -1,0 +1,102 @@
+{
+  "family": "presence_playtime",
+  "case": "playtime--drain--sync-when-online",
+  "platform": "darwin",
+  "entry": "syncQueuedPlaytimeWhenOnline",
+  "input": {
+    "queue": [
+      {
+        "appName": "1000000001",
+        "session_date": 1797000000,
+        "time": 3
+      }
+    ],
+    "seed": {
+      "signedIn": true,
+      "online": true,
+      "credentials": "cached",
+      "settings": {}
+    },
+    "via": "syncQueuedPlaytimeWhenOnline(deps), as the boot calls it"
+  },
+  "result": {
+    "queue": [],
+    "lock": false
+  },
+  "threw": null,
+  "reply": [],
+  "replyNote": "synthetic GOG answers (D-05)",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "POST",
+        "url": "https://gameplay.gog.com/games/1000000001/users/%3CGALAXY_USER_ID%3E/sessions",
+        "headers": {
+          "authorization": "REDACTED",
+          "content-type": "application/json"
+        },
+        "body": "{\"session_date\":1797000000,\"time\":3}"
+      },
+      "response": {
+        "status": 201,
+        "headers": {},
+        "body": ""
+      },
+      "synthetic": true
+    }
+  ],
+  "log": [
+    [
+      "info",
+      "Gog",
+      "Finished posting sessions to gameplay.gog.com failed: 0"
+    ]
+  ],
+  "stores": {
+    "before": {
+      "store_cache/gog_playtime_sync_queue.json": {
+        "<GALAXY_USER_ID>": [
+          {
+            "appName": "1000000001",
+            "session_date": 1797000000,
+            "time": 3
+          }
+        ],
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "__timestamp": {
+          "<GALAXY_USER_ID>": "Fri Dec 11 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+        }
+      }
+    },
+    "after": {
+      "store_cache/gog_playtime_sync_queue.json": {
+        "<GALAXY_USER_ID>": [],
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "__timestamp": {
+          "<GALAXY_USER_ID>": "Fri Dec 11 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+        }
+      }
+    }
+  },
+  "onlineRegistrations": 1,
+  "timeline": [
+    "online-callback registered",
+    "http POST gameplay.gog.com/games/1000000001/users/%3CGALAXY_USER_ID%3E/sessions",
+    "log info"
+  ],
+  "execResults": [],
+  "keepAlivePending": 0,
+  "axiosCalls": []
+}

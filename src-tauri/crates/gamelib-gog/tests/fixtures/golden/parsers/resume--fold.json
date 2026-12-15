@@ -1,0 +1,39 @@
+{
+  "family": "parsers",
+  "case": "resume--fold",
+  "platform": "darwin",
+  "fn": "createGogResumeBaselines",
+  "variant": "fold",
+  "calls": [
+    {
+      "call": "resumeAdjustedPercent",
+      "app": "g",
+      "progress": {
+        "percent": 1.58,
+        "done": 6741368,
+        "total": 425791945
+      },
+      "result": 1.58
+    },
+    {
+      "call": "resumeAdjustedPercent",
+      "app": "g",
+      "progress": {
+        "percent": 0,
+        "done": 0,
+        "total": 419050577
+      },
+      "result": 1.58
+    },
+    {
+      "call": "resumeAdjustedPercent",
+      "app": "g",
+      "progress": {
+        "percent": 50,
+        "done": 209525288,
+        "total": 419050577
+      },
+      "result": 50.79
+    }
+  ]
+}

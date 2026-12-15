@@ -10,6 +10,11 @@
  * (T-49-10). Same shape as `cacheEpoch` in keyringTokenStore.ts
  * (T-34.5-G6-14).
  *
+ * 92.1-12: GOG's session counter is Rust's (`gamelib-gog` `auth::credentials::epoch`, moved by a login and a sign-out). The TS
+ * counter above still moves with every sign-in and sign-out frame Rust sends (the same events), which fences a probe that
+ * is in flight; `observeExternal` adds the epoch the probe itself answered, so a verdict from an older Rust session is
+ * refused too and the two counters cannot disagree about which session a verdict belongs to.
+ *
  * Holds counters only -- never a value, never a secret. A leaf module on
  * purpose: its one import is a type, so anything may import it without a cycle.
  *
@@ -21,6 +26,12 @@ export interface SignInEpochs {
   capture(store: SignInStore): number
   isCurrent(store: SignInStore, epoch: number): boolean
   bump(store: SignInStore): void
+  /**
+   * A store whose session counter lives in Rust (GOG, 92.1-12): records the epoch a probe answered and says whether it is
+   * current, that is not older than the newest one already seen for the store. A `false` verdict began under a session
+   * a later answer has already replaced and must write nothing. Nothing is recorded for an older epoch.
+   */
+  observeExternal(store: SignInStore, epoch: number): boolean
 }
 
 /**
@@ -36,11 +47,19 @@ export function createSignInEpochs(): SignInEpochs {
     humble: 0,
     steam: 0
   }
+  // The newest Rust-owned epoch each store's probe has answered (GOG only, 92.1-12); absent until one has.
+  const external: Partial<Record<SignInStore, number>> = {}
   return {
     capture: (store) => epochs[store],
     isCurrent: (store, epoch) => epochs[store] === epoch,
     bump: (store) => {
       epochs[store] += 1
+    },
+    observeExternal: (store, epoch) => {
+      const newest = external[store]
+      if (newest !== undefined && epoch < newest) return false
+      external[store] = epoch
+      return true
     }
   }
 }

@@ -1,0 +1,81 @@
+{
+  "family": "install",
+  "case": "setup--win32--not-a-windows-build",
+  "platform": "win32",
+  "entry": "setup",
+  "input": {
+    "hostPath": "posix"
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "failedElevatedSteps": 0
+    },
+    "execResults": []
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "no scripted answers",
+  "spawns": [],
+  "processRuns": [],
+  "wine": [],
+  "dialogs": [],
+  "notifications": [],
+  "queue": [],
+  "statusUpdates": [],
+  "bus": [],
+  "logs": [],
+  "storeWrites": [],
+  "installed": {
+    "before": [
+      {
+        "platform": "osx",
+        "executable": "",
+        "install_path": "<HOME>/Games/Some Game",
+        "install_size": "1 GB",
+        "is_dlc": false,
+        "version": "1.0.12",
+        "appName": "1313144493",
+        "installedDLCs": [],
+        "language": "en-US",
+        "buildId": "59717408887793011",
+        "versionEtag": "\"db527b50f7c94def6a59731f9d671e2e\"",
+        "pinnedVersion": false
+      }
+    ],
+    "after": [
+      {
+        "platform": "osx",
+        "executable": "",
+        "install_path": "<HOME>/Games/Some Game",
+        "install_size": "1 GB",
+        "is_dlc": false,
+        "version": "1.0.12",
+        "appName": "1313144493",
+        "installedDLCs": [],
+        "language": "en-US",
+        "buildId": "59717408887793011",
+        "versionEtag": "\"db527b50f7c94def6a59731f9d671e2e\"",
+        "pinnedVersion": false
+      }
+    ]
+  },
+  "disk": {
+    "install": [
+      {
+        "path": "Some Game/game.exe",
+        "bytes": 1
+      }
+    ],
+    "gogdlConfig": [
+      {
+        "path": "manifests/1313144493",
+        "bytes": 121
+      }
+    ]
+  },
+  "timeline": []
+}

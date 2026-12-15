@@ -1,0 +1,78 @@
+{
+  "family": "runner",
+  "case": "import--win32",
+  "platform": "win32",
+  "entry": "GOGGame.importGame",
+  "input": {
+    "args": {
+      "appName": "1000000001",
+      "folderPath": "<HOME>/Games/Oracle Quest"
+    },
+    "seed": {
+      "library": "known"
+    }
+  },
+  "reply": [
+    {
+      "source": "synthetic",
+      "chunks": [],
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "import",
+        "<HOME>/Games/Oracle Quest"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl.exe",
+        "dir": "<BIN>/<ARCH>/win32",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Importing 1000000001",
+      "abortId": "1000000001"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "stdout": "",
+      "stderr": "",
+      "fullCommand": "<REDACTED_BY_RUST>",
+      "error": "Failed to import 1000000001: could not parse gogdl import output: Unexpected end of JSON input"
+    },
+    "execResults": [
+      {
+        "stdout": "",
+        "stderr": "",
+        "fullCommand": "<REDACTED_BY_RUST>"
+      }
+    ]
+  },
+  "rust": []
+}

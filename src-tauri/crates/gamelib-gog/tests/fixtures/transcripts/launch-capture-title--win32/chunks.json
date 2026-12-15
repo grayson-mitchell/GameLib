@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 1307,
+    "text": "sandbox_extension_issue_file_to_process failed for <SCRATCH>\\installs\\Hero_of_the_Kingdom_TLT3.app: 1 (Operation not permitted)\n"
+  },
+  {
+    "pipe": "stdout",
+    "delayMs": 13761,
+    "text": "Launch command: ['<SCRATCH>\\installs\\Hero_of_the_Kingdom_TLT3.app\\Contents\\MacOS\\Hero_of_the_Kingdom_TLT3']\n"
+  }
+]

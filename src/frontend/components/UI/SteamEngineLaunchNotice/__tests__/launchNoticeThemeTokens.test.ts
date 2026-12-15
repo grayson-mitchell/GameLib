@@ -15,7 +15,6 @@ const ROOT = path.resolve(__dirname, '../../../../../..')
 const UI = 'src/frontend/components/UI'
 const REGION = `${UI}/NoticeStack/index.scss`
 const STEAM = `${UI}/SteamEngineLaunchNotice/index.scss`
-const HUMBLE = `${UI}/HumbleExpiryToast/index.scss`
 const READ_ONLY = `${UI}/ReadOnlyStoresNotice/index.scss`
 
 const read = (rel: string) =>
@@ -88,7 +87,7 @@ describe('launch notice theme tokens', () => {
   })
 
   it('uses no literal colours except the shadow rgba', () => {
-    for (const text of [region, steam, read(HUMBLE), read(READ_ONLY)]) {
+    for (const text of [region, steam, read(READ_ONLY)]) {
       expect(text).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
       expect(text).not.toMatch(/\brgb\(/)
       const noShadow = text.replace(/box-shadow:[^;]*;/g, '')

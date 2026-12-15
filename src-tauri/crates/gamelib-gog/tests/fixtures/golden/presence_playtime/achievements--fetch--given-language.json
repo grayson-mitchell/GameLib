@@ -1,0 +1,132 @@
+{
+  "family": "presence_playtime",
+  "case": "achievements--fetch--given-language",
+  "platform": "darwin",
+  "entry": "GOGGame.getAchievements",
+  "input": {
+    "appName": "1000000001",
+    "lang": "de-DE",
+    "seed": {
+      "signedIn": true,
+      "online": true,
+      "credentials": "cached",
+      "settings": {}
+    }
+  },
+  "result": [
+    {
+      "achievement_id": "1",
+      "achievement_key": "FIRST_STEP",
+      "visible": true,
+      "name": "First step",
+      "description": "Start the game",
+      "image_url_unlocked": "https://images.gog.invalid/a1.png",
+      "image_url_locked": "https://images.gog.invalid/a1_locked.png",
+      "rarity": 98.5,
+      "date_unlocked": "2026-12-01T10:00:00+0000",
+      "rarity_level_description": "Common",
+      "rarity_level_slug": "common"
+    },
+    {
+      "achievement_id": "2",
+      "achievement_key": "SECOND_STEP",
+      "visible": true,
+      "name": "Second step",
+      "description": "Keep playing",
+      "image_url_unlocked": "https://images.gog.invalid/a2.png",
+      "image_url_locked": "https://images.gog.invalid/a2_locked.png",
+      "rarity": 12.25,
+      "date_unlocked": null,
+      "rarity_level_description": "Rare",
+      "rarity_level_slug": "rare"
+    }
+  ],
+  "threw": null,
+  "reply": [],
+  "replyNote": "synthetic GOG answers (D-05)",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "GET",
+        "url": "https://gameplay.gog.com/clients/1000000001/users/%3CUSER_ID%3E/achievements",
+        "headers": {
+          "authorization": "REDACTED",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"items\":[{\"achievement_id\":\"1\",\"achievement_key\":\"FIRST_STEP\",\"visible\":true,\"name\":\"First step\",\"description\":\"Start the game\",\"image_url_unlocked\":\"https://images.gog.invalid/a1.png\",\"image_url_locked\":\"https://images.gog.invalid/a1_locked.png\",\"rarity\":98.5,\"date_unlocked\":\"2026-12-01T10:00:00+0000\",\"rarity_level_description\":\"Common\",\"rarity_level_slug\":\"common\"},{\"achievement_id\":\"2\",\"achievement_key\":\"SECOND_STEP\",\"visible\":true,\"name\":\"Second step\",\"description\":\"Keep playing\",\"image_url_unlocked\":\"https://images.gog.invalid/a2.png\",\"image_url_locked\":\"https://images.gog.invalid/a2_locked.png\",\"rarity\":12.25,\"date_unlocked\":null,\"rarity_level_description\":\"Rare\",\"rarity_level_slug\":\"rare\"}]}"
+      },
+      "synthetic": true
+    }
+  ],
+  "log": [],
+  "stores": {
+    "before": {
+      "store_cache/gog_achievements.json": null
+    },
+    "after": {
+      "store_cache/gog_achievements.json": {
+        "1000000001": [
+          {
+            "achievement_id": "1",
+            "achievement_key": "FIRST_STEP",
+            "visible": true,
+            "name": "First step",
+            "description": "Start the game",
+            "image_url_unlocked": "https://images.gog.invalid/a1.png",
+            "image_url_locked": "https://images.gog.invalid/a1_locked.png",
+            "rarity": 98.5,
+            "date_unlocked": "2026-12-01T10:00:00+0000",
+            "rarity_level_description": "Common",
+            "rarity_level_slug": "common"
+          },
+          {
+            "achievement_id": "2",
+            "achievement_key": "SECOND_STEP",
+            "visible": true,
+            "name": "Second step",
+            "description": "Keep playing",
+            "image_url_unlocked": "https://images.gog.invalid/a2.png",
+            "image_url_locked": "https://images.gog.invalid/a2_locked.png",
+            "rarity": 12.25,
+            "date_unlocked": null,
+            "rarity_level_description": "Rare",
+            "rarity_level_slug": "rare"
+          }
+        ],
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "__timestamp": {
+          "1000000001": "Fri Dec 11 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+        }
+      }
+    }
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "http GET gameplay.gog.com/clients/1000000001/users/%3CUSER_ID%3E/achievements"
+  ],
+  "execResults": [],
+  "keepAlivePending": 0,
+  "axiosCalls": [
+    {
+      "url": "https://gameplay.gog.com/clients/1000000001/users/<USER_ID>/achievements",
+      "headers": {
+        "Authorization": "REDACTED",
+        "X-Gog-Lc": "de-DE"
+      }
+    }
+  ]
+}

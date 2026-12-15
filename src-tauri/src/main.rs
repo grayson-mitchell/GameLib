@@ -123,6 +123,8 @@ mod depot_dispatch;
 mod dialogs;
 mod engine_dispatch;
 mod engine_log;
+mod gog_dispatch;
+mod gog_native;
 mod humble_action_transport;
 mod humble_dispatch;
 mod humble_login;
@@ -957,7 +959,7 @@ fn hold_exit_drain_open() -> ! {
 ///
 /// 1. Drains, concurrently, each with the drain budget (3.5 s): the depot cancel-and-finalize
 ///    (D-08: the 1026 record lands before any kill), the steamcm owed-record restore and logoff
-///    (Pitfall 1, D-03) and the steampoll stop plus nettop kill (D-07). All finish, or reach the
+///    (Pitfall 1, D-03), the steampoll stop plus nettop kill (D-07) and the GOG presence delete (92.1-11, D-17). All finish, or reach the
 ///    deadline, before the sidecar is signalled, which keeps the old order's intent.
 /// 2. Children, with the time left (at most 1.5 s): the sidecar's process group
 ///    (`shutdown_child`), then every helper in the `ChildSet`.
@@ -1042,6 +1044,17 @@ fn handle_exit(
             "steamlib",
             Box::new(|bound| {
                 if steamlib_exit_flush(bound) {
+                    hold_exit_drain_open();
+                }
+            }),
+        ),
+        // Phase 92.1 (92.1-11, D-17, T-92.1-27): the GOG presence DELETE the TS quit teardown used to run. One budget: the drain
+        // takes the bound it is handed and adds no wait of its own; a delete still running at it holds the drain open so the
+        // deadline line names `gog-presence`.
+        (
+            "gog-presence",
+            Box::new(|bound| {
+                if gog_dispatch::presence_exit_drain(bound) {
                     hold_exit_drain_open();
                 }
             }),
@@ -2016,6 +2029,10 @@ fn run_setup(
         // nothing and spawns nothing; 91.1-15 then starts one bounded boot task (library init, Mac arch sweep, the
         // `installed.json` watcher) and returns at once. A legendary channel before this answers not ready.
         legendary_dispatch::install(app.handle());
+        // Phase 92.1 (92.1-01, D-17): the GOG context, over the same launch context. Building it reads nothing and spawns
+        // nothing; 92.1-08 then starts one bounded boot task (library init, then the Mac arch sweep after 20 s) and returns
+        // at once. A GOG channel before this answers not ready.
+        gog_dispatch::install(app.handle());
         // Phase 90 (90-14, SC2, D-10): the Steam services, over the store host and the known-fix context just built.
         // Two store opens and nothing else; a `steamsvc_*` channel before this answers not ready.
         if steamsvc_dispatch::install_steamsvc(
@@ -2549,6 +2566,8 @@ mod tests {
         "dialogs.rs",
         "engine_dispatch.rs",
         "engine_log.rs",
+        "gog_dispatch.rs",
+        "gog_native.rs",
         "humble_action_transport.rs",
         "humble_dispatch.rs",
         "humble_login.rs",
@@ -2631,6 +2650,8 @@ mod tests {
         include_str!("dialogs.rs"),
         include_str!("engine_dispatch.rs"),
         include_str!("engine_log.rs"),
+        include_str!("gog_dispatch.rs"),
+        include_str!("gog_native.rs"),
         include_str!("humble_action_transport.rs"),
         include_str!("humble_dispatch.rs"),
         include_str!("humble_login.rs"),

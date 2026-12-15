@@ -105,9 +105,9 @@ function Root() {
           branches below, not inside `NavShell/index.tsx` -- `NavShell`
           renders a fragment (`<header/><aside/><NavShellTour/>`) that does
           not enclose `<Outlet/>`, the dialogs below, or
-          `<HumbleExpiryToast/>`, all of which are `Root()`'s own children,
+          `<AppNoticeStack/>`, all of which are `Root()`'s own children,
           siblings of `<NavShell/>`. Every overlay this plan wires
-          (`Dialog`, the tier-2 dropdown, the Humble toast, the tour) must
+          (`Dialog`, the tier-2 dropdown, the tour) must
           be a React descendant of this provider or it silently falls back
           to the no-op-but-warning default value -- see
           `StoreEmbedSuppressionContext.tsx`'s doc comment.

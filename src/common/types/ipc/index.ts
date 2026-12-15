@@ -21,7 +21,7 @@ import type { LoggerFrontendMessages } from './logger'
 import type { MainProcessSync, MainProcessAsync } from './mainProcess'
 import type { NativeAsync, NativeSync } from './native'
 import type { OauthLoginAsync } from './oauthLogin'
-import type { RunnerAuthSync, RunnerAuthAsync } from './runnerAuth'
+import type { RunnerAuthAsync } from './runnerAuth'
 import type { RunnerMiscAsync } from './runnerMisc'
 import type { SettingsSync, SettingsAsync } from './settings'
 import type { ShellFilesSync, ShellFilesAsync } from './shellFiles'
@@ -41,7 +41,6 @@ export type SyncIPCFunctions = AppShellSync &
   GameDetailsSync &
   MainProcessSync &
   NativeSync &
-  RunnerAuthSync &
   SettingsSync &
   ShellFilesSync &
   StoreEmbedSync &

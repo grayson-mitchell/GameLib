@@ -1,0 +1,30 @@
+{
+  "family": "parsers",
+  "case": "progress--version--win32--recorded",
+  "platform": "win32",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "recorded",
+  "runs": [
+    {
+      "transcript": "version--win32",
+      "source": "synthetic",
+      "action": "installing",
+      "recipe": {
+        "fragment": "recorded",
+        "crlf": false
+      },
+      "steps": [
+        {
+          "pipe": "stdout",
+          "text": "1.3.0\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,169 @@
+{
+  "family": "presence_playtime",
+  "case": "playtime--drain--offline-throughout",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.syncQueuedPlaytime",
+  "input": {
+    "queue": [
+      {
+        "appName": "1000000001",
+        "session_date": 1797000000,
+        "time": 3
+      },
+      {
+        "appName": "1000000002",
+        "session_date": 1797000600,
+        "time": 5
+      }
+    ],
+    "quirk": "e: offline throughout, each session is pushed to failed twice",
+    "seed": {
+      "signedIn": true,
+      "online": false,
+      "credentials": "cached",
+      "settings": {}
+    }
+  },
+  "result": {
+    "queue": [
+      {
+        "appName": "1000000001",
+        "session_date": 1797000000,
+        "time": 3
+      },
+      {
+        "appName": "1000000001",
+        "session_date": 1797000000,
+        "time": 3
+      },
+      {
+        "appName": "1000000002",
+        "session_date": 1797000600,
+        "time": 5
+      },
+      {
+        "appName": "1000000002",
+        "session_date": 1797000600,
+        "time": 5
+      }
+    ],
+    "lock": false
+  },
+  "threw": null,
+  "reply": [],
+  "replyNote": "no GOG answer is scripted: the case makes no request",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [],
+  "log": [
+    [
+      "warning",
+      "Gog",
+      "Unable to get credentials - app is offline"
+    ],
+    [
+      "error",
+      "Gog",
+      "Couldn't fetch credentials, unable to post new session"
+    ],
+    [
+      "error",
+      "Gog",
+      "Failed to post session"
+    ],
+    [
+      "warning",
+      "Gog",
+      "Unable to get credentials - app is offline"
+    ],
+    [
+      "error",
+      "Gog",
+      "Couldn't fetch credentials, unable to post new session"
+    ],
+    [
+      "error",
+      "Gog",
+      "Failed to post session"
+    ],
+    [
+      "info",
+      "Gog",
+      "Finished posting sessions to gameplay.gog.com failed: 4"
+    ]
+  ],
+  "stores": {
+    "before": {
+      "store_cache/gog_playtime_sync_queue.json": {
+        "<GALAXY_USER_ID>": [
+          {
+            "appName": "1000000001",
+            "session_date": 1797000000,
+            "time": 3
+          },
+          {
+            "appName": "1000000002",
+            "session_date": 1797000600,
+            "time": 5
+          }
+        ],
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "__timestamp": {
+          "<GALAXY_USER_ID>": "Fri Dec 11 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+        }
+      }
+    },
+    "after": {
+      "store_cache/gog_playtime_sync_queue.json": {
+        "<GALAXY_USER_ID>": [
+          {
+            "appName": "1000000001",
+            "session_date": 1797000000,
+            "time": 3
+          },
+          {
+            "appName": "1000000001",
+            "session_date": 1797000000,
+            "time": 3
+          },
+          {
+            "appName": "1000000002",
+            "session_date": 1797000600,
+            "time": 5
+          },
+          {
+            "appName": "1000000002",
+            "session_date": 1797000600,
+            "time": 5
+          }
+        ],
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "__timestamp": {
+          "<GALAXY_USER_ID>": "Fri Dec 11 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+        }
+      }
+    }
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "log warning",
+    "log error",
+    "log error",
+    "log warning",
+    "log error",
+    "log error",
+    "log info"
+  ],
+  "execResults": [],
+  "keepAlivePending": 0,
+  "axiosCalls": []
+}

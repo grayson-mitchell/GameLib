@@ -1,0 +1,59 @@
+{
+  "family": "presence_playtime",
+  "case": "playtime--get--failure-500",
+  "platform": "darwin",
+  "entry": "GOGGame.getGOGPlaytime",
+  "input": {
+    "appName": "1000000001",
+    "seed": {
+      "signedIn": true,
+      "online": true,
+      "credentials": "cached",
+      "settings": {}
+    }
+  },
+  "result": null,
+  "threw": null,
+  "reply": [],
+  "replyNote": "synthetic GOG answers (D-05)",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "GET",
+        "url": "https://gameplay.gog.com/games/1000000001/users/%3CGALAXY_USER_ID%3E/sessions",
+        "headers": {
+          "authorization": "REDACTED"
+        }
+      },
+      "response": {
+        "status": 500,
+        "headers": {},
+        "body": ""
+      },
+      "synthetic": true
+    }
+  ],
+  "log": [
+    [
+      "warning",
+      "Gog",
+      "Failed attempt to get playtime of 1000000001 500"
+    ]
+  ],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "http GET gameplay.gog.com/games/1000000001/users/%3CGALAXY_USER_ID%3E/sessions",
+    "log warning"
+  ],
+  "execResults": [],
+  "keepAlivePending": 0,
+  "axiosCalls": []
+}

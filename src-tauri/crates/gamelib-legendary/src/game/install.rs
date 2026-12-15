@@ -165,8 +165,19 @@ pub async fn install(
 
     // One run per app: the claim is taken before the first run and held to the end of the op, the retry run included
     // (`legendary-install-refuses-an-app-in-flight`). A second install or an update of the app answers the fixed text.
-    let _claim =
-        claim_abort_id(&ctx.launch, app_name).ok_or_else(|| ALREADY_RUNNING.to_string())?;
+    let claim = claim_abort_id(&ctx.launch, app_name).ok_or_else(|| ALREADY_RUNNING.to_string())?;
+    // The op's own runs (the install info pass, the install run, the retry) register under the app name; a read of
+    // the same app made from anywhere else while this op is in flight does not (WR-01).
+    claim.scope(install_claimed(ctx, host, args)).await
+}
+
+/// The body of `install` that runs holding the app's abort claim.
+async fn install_claimed(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    args: &InstallArgs,
+) -> Result<Status, String> {
+    let app_name = args.app_name.as_str();
     let settings = run_settings(ctx).map_err(|_| FAILED.to_string())?;
     let info = library::get_install_info(ctx, host, app_name, &args.platform_to_install).await?;
     let progress = Arc::new(ProgressSink::new(

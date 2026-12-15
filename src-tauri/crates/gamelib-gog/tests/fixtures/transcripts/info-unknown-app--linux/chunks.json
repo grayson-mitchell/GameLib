@@ -1,0 +1,7 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 515,
+    "text": "[GENERIC DOWNLOAD_MANAGER] ERROR: Game doesn't support content system api, unable to proceed using platform windows\n"
+  }
+]

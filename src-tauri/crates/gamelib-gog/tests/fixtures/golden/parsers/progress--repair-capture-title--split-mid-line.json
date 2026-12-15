@@ -1,0 +1,340 @@
+{
+  "family": "parsers",
+  "case": "progress--repair-capture-title--split-mid-line",
+  "platform": "darwin",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "split-mid-line",
+  "runs": [
+    {
+      "transcript": "repair-capture-title",
+      "source": "real",
+      "action": "installing",
+      "recipe": {
+        "fragment": "split-mid-line",
+        "crlf": false
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[GENERIC DOWNLOAD_MANAGE",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "R] INFO: Depot version: 2\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[V2] INFO: Initialize",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "d V2 Download Manager\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[V2] INFO: Creating Manifest i",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "nstance from existing manifest\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[V2] WARNING: Verifying - ignoring obt",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "ained manifest in favor of existing one\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[V2] INFO: Deleted: ",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "0 New: 32 Changed: 0\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[API] INFO: Getting D",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "ependencies repository\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[V2] INFO: Found 1 bro",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "ken files, repairing...\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "(20, '",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "B') 20\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "(8, '",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "B') 8\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 0.00 0/8",
+          "parsed": {
+            "percent": 0,
+            "done": 0,
+            "total": 8
+          },
+          "held": {
+            "bytes": "",
+            "eta": "",
+            "percent": 0
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": ", Running for: 00:00:00, ETA: 00:00:00\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": ": 0.00 MiB, Written: 0.00 MiB\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 0.00 M",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 0.00 MiB/s (decompressed)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Disk\t- 0.00 ",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 100.00 8/",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 100
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "8, Running for: 00:00:02, ETA: 00:00:00\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 100
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 100
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": ": 0.00 MiB, Written: 0.00 MiB\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 100
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 0.00 M",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 100
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 0.00 MiB/s (decompressed)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 100
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Disk\t- 0.00 ",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 100
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 100
+          }
+        }
+      ]
+    }
+  ]
+}

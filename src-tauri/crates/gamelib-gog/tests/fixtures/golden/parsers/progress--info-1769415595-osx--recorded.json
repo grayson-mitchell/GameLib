@@ -1,0 +1,57 @@
+{
+  "family": "parsers",
+  "case": "progress--info-1769415595-osx--recorded",
+  "platform": "darwin",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "recorded",
+  "runs": [
+    {
+      "transcript": "info-1769415595-osx",
+      "source": "real",
+      "action": "installing",
+      "recipe": {
+        "fragment": "recorded",
+        "crlf": false
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[GENERIC DOWNLOAD_MANAGER] INFO: Depot version: 2\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[V2] INFO: Initialized V2 Download Manager\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[API] INFO: Getting Dependencies repository\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "{\"size\": {\"*\": {\"download_size\": 0, \"disk_size\": 0}, \"en-US\": {\"download_size\": 182521065, \"disk_size\": 278898159}}, \"dlcs\": [], \"buildId\": \"56333733286993264\", \"languages\": [\"en-US\"], \"folder_name\": \"Balrum.app\", \"dependencies\": [], \"versionEtag\": \"\\\"eec23f0c086b9dac6463057d2f6a3e6c\\\"\", \"versionName\": \"1.7\", \"available_branches\": [null], \"builds\": {\"total_count\": 26, \"count\": 5, \"items\": [{\"build_id\": \"56333733286993264\", \"product_id\": \"1769415595\", \"os\": \"osx\", \"branch\": null, \"version_name\": \"1.7\", \"tags\": [\"csb_10_6_3_o_7\"], \"public\": true, \"date_published\": \"2023-03-15T10:29:38+0000\", \"generation\": 2, \"link\": \"https://gog-cdn.gcdn.co/content-system/v2/meta/ee/c2/eec23f0c086b9dac6463057d2f6a3e6c\"}, {\"build_id\": \"51823140995698954\", \"product_id\": \"1769415595\", \"os\": \"osx\", \"branch\": null, \"version_name\": \"1.6 Hotfix 4\", \"tags\": [\"csb_10_5_2_o_90\"], \"public\": true, \"date_published\": \"2018-12-10T13:53:43+0000\", \"generation\": 2, \"link\": \"https://gog-cdn.gcdn.co/content-system/v2/meta/d1/c8/d1c83f5417d9e08be470366211b1a840\"}, {\"build_id\": \"51764579928831926\", \"product_id\": \"1769415595\", \"os\": \"osx\", \"branch\": null, \"version_name\": \"1.6 Hotfix 3\", \"tags\": [\"csb_10_5_2_o_74\"], \"public\": true, \"date_published\": \"2018-11-20T09:06:02+0000\", \"generation\": 2, \"link\": \"https://gog-cdn.gcdn.co/content-system/v2/meta/1d/40/1d4019338460838909c353e84c921645\"}, {\"build_id\": \"51733278435200331\", \"product_id\": \"1769415595\", \"os\": \"osx\", \"branch\": null, \"version_name\": \"1.6\", \"tags\": [\"csb_10_5_2_o_67\"], \"public\": true, \"date_published\": \"2018-11-09T13:57:35+0000\", \"generation\": 2, \"link\": \"https://gog-cdn.gcdn.co/content-system/v2/meta/4a/d7/4ad709b69f0922755622a24065999d1b\"}, {\"build_id\": \"51336425661200510\", \"product_id\": \"1769415595\", \"os\": \"osx\", \"branch\": null, \"version_name\": \"1.55\", \"tags\": [\"csb_10_3_1_o_23\"], \"public\": true, \"date_published\": \"2018-06-25T16:38:51+0000\", \"generation\": 2, \"link\": \"https://gog-cdn.gcdn.co/content-system/v2/meta/29/9e/299edcb30c69ffb01d538a917fe50931\"}], \"has_private_branches\": true}}\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}

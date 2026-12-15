@@ -1,0 +1,606 @@
+{
+  "family": "elevation",
+  "case": "toPowerShellLiteral",
+  "vectors": [
+    {
+      "id": "apostrophe",
+      "from": "windowsElevation.test.ts:70",
+      "input": {
+        "value": "Baldur's Gate"
+      },
+      "output": "'Baldur''s Gate'"
+    },
+    {
+      "id": "dollar-backtick-subexpr",
+      "from": "windowsElevation.test.ts:71",
+      "input": {
+        "value": "a $x `b $(calc)"
+      },
+      "output": "'a $x `b $(calc)'"
+    },
+    {
+      "id": "brackets-and-backtick",
+      "from": "windowsElevation.test.ts:75",
+      "input": {
+        "value": "C:\\a[1]`b"
+      },
+      "output": "'C:\\a[1]`b'"
+    },
+    {
+      "id": "spaced-path-apostrophe",
+      "from": "windowsElevation.test.ts:76",
+      "input": {
+        "value": "C:\\Some Game\\it's"
+      },
+      "output": "'C:\\Some Game\\it''s'"
+    },
+    {
+      "id": "switch-keepsaves",
+      "from": "windowsElevation.test.ts:82",
+      "input": {
+        "value": "/KEEPSAVES"
+      },
+      "output": "'/KEEPSAVES'"
+    },
+    {
+      "id": "switch-dir-spaced",
+      "from": "windowsElevation.test.ts:83",
+      "input": {
+        "value": "/dir=C:\\a b"
+      },
+      "output": "'/dir=C:\\a b'"
+    },
+    {
+      "id": "embedded-quotes",
+      "from": "windowsElevation.test.ts:84",
+      "input": {
+        "value": "say \"hi\""
+      },
+      "output": "'say \"hi\"'"
+    },
+    {
+      "id": "backslash-before-quote",
+      "from": "windowsElevation.test.ts:85",
+      "input": {
+        "value": "a\\\"b"
+      },
+      "output": "'a\\\"b'"
+    },
+    {
+      "id": "trailing-backslash-spaced",
+      "from": "windowsElevation.test.ts:86",
+      "input": {
+        "value": "C:\\a b\\"
+      },
+      "output": "'C:\\a b\\'"
+    },
+    {
+      "id": "empty",
+      "from": "windowsElevation.test.ts:87",
+      "input": {
+        "value": ""
+      },
+      "output": "''"
+    },
+    {
+      "id": "uninstaller-path",
+      "from": "windowsElevation.test.ts:110",
+      "input": {
+        "value": "C:\\Some Game\\unins000.exe"
+      },
+      "output": "'C:\\Some Game\\unins000.exe'"
+    },
+    {
+      "id": "install-dir",
+      "from": "windowsElevation.test.ts:112",
+      "input": {
+        "value": "C:\\Some Game"
+      },
+      "output": "'C:\\Some Game'"
+    },
+    {
+      "id": "short-exe",
+      "from": "windowsElevation.test.ts:138",
+      "input": {
+        "value": "C:\\x.exe"
+      },
+      "output": "'C:\\x.exe'"
+    },
+    {
+      "id": "two-words",
+      "from": "windowsElevation.test.ts:284",
+      "input": {
+        "value": "y z"
+      },
+      "output": "'y z'"
+    },
+    {
+      "id": "apostrophe-only",
+      "from": "windowsElevation.test.ts:286",
+      "input": {
+        "value": "it's"
+      },
+      "output": "'it''s'"
+    },
+    {
+      "id": "real-dir-argument",
+      "from": "windowsElevation.test.ts:380",
+      "input": {
+        "value": "/dir=C:\\Games\\Bal's Gate [GOG] $env:USERNAME `tick"
+      },
+      "output": "'/dir=C:\\Games\\Bal''s Gate [GOG] $env:USERNAME `tick'"
+    },
+    {
+      "id": "trailing-dir",
+      "from": "windowsElevation.test.ts:382",
+      "input": {
+        "value": "C:\\trailing dir\\"
+      },
+      "output": "'C:\\trailing dir\\'"
+    },
+    {
+      "id": "injection-attempt",
+      "from": "windowsElevation.test.ts:383",
+      "input": {
+        "value": "'; New-Item -ItemType File -Path 'C:\\marker.txt'; '"
+      },
+      "output": "'''; New-Item -ItemType File -Path ''C:\\marker.txt''; '''"
+    },
+    {
+      "id": "injection-attempt-smart-quote",
+      "from": "windowsElevation.test.ts:414",
+      "input": {
+        "value": "’; New-Item -ItemType File -Path ’C:\\marker.txt’; #"
+      },
+      "output": "'’’; New-Item -ItemType File -Path ’’C:\\marker.txt’’; #'"
+    },
+    {
+      "id": "smart-apostrophe",
+      "from": "windowsElevation.test.ts:415",
+      "input": {
+        "value": "it’s"
+      },
+      "output": "'it’’s'"
+    },
+    {
+      "id": "smart-single-left",
+      "from": "windowsElevation.test.ts:448",
+      "input": {
+        "value": "a‘b"
+      },
+      "output": "'a‘‘b'"
+    },
+    {
+      "id": "smart-single-right",
+      "from": "windowsElevation.test.ts:449",
+      "input": {
+        "value": "a’b"
+      },
+      "output": "'a’’b'"
+    },
+    {
+      "id": "smart-low-single",
+      "from": "windowsElevation.test.ts:450",
+      "input": {
+        "value": "a‚b"
+      },
+      "output": "'a‚‚b'"
+    },
+    {
+      "id": "smart-reversed-single",
+      "from": "windowsElevation.test.ts:451",
+      "input": {
+        "value": "a‛b"
+      },
+      "output": "'a‛‛b'"
+    },
+    {
+      "id": "smart-double",
+      "from": "windowsElevation.test.ts:452",
+      "input": {
+        "value": "say “hi”"
+      },
+      "output": "'say “hi”'"
+    },
+    {
+      "id": "smart-mixed",
+      "from": "windowsElevation.test.ts:453",
+      "input": {
+        "value": "it’s ‘all’ ‚of‛ them"
+      },
+      "output": "'it’’s ‘‘all’’ ‚‚of‛‛ them'"
+    },
+    {
+      "id": "dollar-env",
+      "from": "windowsElevation.test.ts:501",
+      "input": {
+        "value": "one $env:USERNAME"
+      },
+      "output": "'one $env:USERNAME'"
+    },
+    {
+      "id": "apostrophe-two",
+      "from": "windowsElevation.test.ts:510",
+      "input": {
+        "value": "two it's"
+      },
+      "output": "'two it''s'"
+    },
+    {
+      "id": "setup-redist-first",
+      "from": "setupElevation.win32.test.ts:225",
+      "input": {
+        "value": "MSVC2017\\setup.exe"
+      },
+      "output": "'MSVC2017\\setup.exe'"
+    },
+    {
+      "id": "setup-redist-second",
+      "from": "setupElevation.win32.test.ts:226",
+      "input": {
+        "value": "MSVC2017_x64\\setup.exe"
+      },
+      "output": "'MSVC2017_x64\\setup.exe'"
+    },
+    {
+      "id": "setup-quiet-switch",
+      "from": "setupElevation.win32.test.ts:115",
+      "input": {
+        "value": "/q"
+      },
+      "output": "'/q'"
+    },
+    {
+      "id": "backslash-run-2",
+      "from": "generated",
+      "input": {
+        "value": "a\\\\"
+      },
+      "output": "'a\\\\'"
+    },
+    {
+      "id": "backslash-run-3",
+      "from": "generated",
+      "input": {
+        "value": "a\\\\\\"
+      },
+      "output": "'a\\\\\\'"
+    },
+    {
+      "id": "backslash-run-4-spaced",
+      "from": "generated",
+      "input": {
+        "value": "a b\\\\\\\\"
+      },
+      "output": "'a b\\\\\\\\'"
+    },
+    {
+      "id": "backslash-run-before-quote",
+      "from": "generated",
+      "input": {
+        "value": "a b\\\\\\\"c"
+      },
+      "output": "'a b\\\\\\\"c'"
+    },
+    {
+      "id": "backslash-run-2-before-quote",
+      "from": "generated",
+      "input": {
+        "value": "a\\\\\"b"
+      },
+      "output": "'a\\\\\"b'"
+    },
+    {
+      "id": "single-backslash",
+      "from": "generated",
+      "input": {
+        "value": "\\"
+      },
+      "output": "'\\'"
+    },
+    {
+      "id": "single-quote-char",
+      "from": "generated",
+      "input": {
+        "value": "\""
+      },
+      "output": "'\"'"
+    },
+    {
+      "id": "quote-pair",
+      "from": "generated",
+      "input": {
+        "value": "\"\""
+      },
+      "output": "'\"\"'"
+    },
+    {
+      "id": "tab",
+      "from": "generated",
+      "input": {
+        "value": "a\tb"
+      },
+      "output": "'a\tb'"
+    },
+    {
+      "id": "newline",
+      "from": "generated",
+      "input": {
+        "value": "a\nb"
+      },
+      "output": "'a\nb'"
+    },
+    {
+      "id": "carriage-return-newline",
+      "from": "generated",
+      "input": {
+        "value": "a\r\nb"
+      },
+      "output": "'a\r\nb'"
+    },
+    {
+      "id": "vertical-tab",
+      "from": "generated",
+      "input": {
+        "value": "a\u000bb"
+      },
+      "output": "'a\u000bb'"
+    },
+    {
+      "id": "form-feed",
+      "from": "generated",
+      "input": {
+        "value": "a\fb"
+      },
+      "output": "'a\fb'"
+    },
+    {
+      "id": "nbsp",
+      "from": "generated",
+      "input": {
+        "value": "a b"
+      },
+      "output": "'a b'"
+    },
+    {
+      "id": "ogham-space",
+      "from": "generated",
+      "input": {
+        "value": "a b"
+      },
+      "output": "'a b'"
+    },
+    {
+      "id": "em-space",
+      "from": "generated",
+      "input": {
+        "value": "a b"
+      },
+      "output": "'a b'"
+    },
+    {
+      "id": "narrow-nbsp",
+      "from": "generated",
+      "input": {
+        "value": "a b"
+      },
+      "output": "'a b'"
+    },
+    {
+      "id": "medium-math-space",
+      "from": "generated",
+      "input": {
+        "value": "a b"
+      },
+      "output": "'a b'"
+    },
+    {
+      "id": "line-separator",
+      "from": "generated",
+      "input": {
+        "value": "a b"
+      },
+      "output": "'a b'"
+    },
+    {
+      "id": "paragraph-separator",
+      "from": "generated",
+      "input": {
+        "value": "a b"
+      },
+      "output": "'a b'"
+    },
+    {
+      "id": "ideographic-space",
+      "from": "generated",
+      "input": {
+        "value": "a　b"
+      },
+      "output": "'a　b'"
+    },
+    {
+      "id": "byte-order-mark",
+      "from": "generated",
+      "input": {
+        "value": "a﻿b"
+      },
+      "output": "'a﻿b'"
+    },
+    {
+      "id": "next-line-not-space",
+      "from": "generated",
+      "input": {
+        "value": "ab"
+      },
+      "output": "'ab'"
+    },
+    {
+      "id": "zero-width-space-not-space",
+      "from": "generated",
+      "input": {
+        "value": "a​b"
+      },
+      "output": "'a​b'"
+    },
+    {
+      "id": "mongolian-vowel-separator",
+      "from": "generated",
+      "input": {
+        "value": "a᠎b"
+      },
+      "output": "'a᠎b'"
+    },
+    {
+      "id": "subexpression",
+      "from": "generated",
+      "input": {
+        "value": "$()"
+      },
+      "output": "'$()'"
+    },
+    {
+      "id": "subexpression-calc",
+      "from": "generated",
+      "input": {
+        "value": "$(calc)"
+      },
+      "output": "'$(calc)'"
+    },
+    {
+      "id": "variable",
+      "from": "generated",
+      "input": {
+        "value": "$env:TEMP"
+      },
+      "output": "'$env:TEMP'"
+    },
+    {
+      "id": "backtick",
+      "from": "generated",
+      "input": {
+        "value": "`"
+      },
+      "output": "'`'"
+    },
+    {
+      "id": "backtick-run",
+      "from": "generated",
+      "input": {
+        "value": "``"
+      },
+      "output": "'``'"
+    },
+    {
+      "id": "brackets",
+      "from": "generated",
+      "input": {
+        "value": "[x]"
+      },
+      "output": "'[x]'"
+    },
+    {
+      "id": "left-bracket-only",
+      "from": "generated",
+      "input": {
+        "value": "["
+      },
+      "output": "'['"
+    },
+    {
+      "id": "right-bracket-only",
+      "from": "generated",
+      "input": {
+        "value": "]"
+      },
+      "output": "']'"
+    },
+    {
+      "id": "wildcard-star-question",
+      "from": "generated",
+      "input": {
+        "value": "C:\\a*\\b?.exe"
+      },
+      "output": "'C:\\a*\\b?.exe'"
+    },
+    {
+      "id": "astral",
+      "from": "generated",
+      "input": {
+        "value": "😀"
+      },
+      "output": "'😀'"
+    },
+    {
+      "id": "astral-spaced",
+      "from": "generated",
+      "input": {
+        "value": "a😀 b"
+      },
+      "output": "'a😀 b'"
+    },
+    {
+      "id": "cjk",
+      "from": "generated",
+      "input": {
+        "value": "あいう"
+      },
+      "output": "'あいう'"
+    },
+    {
+      "id": "relative-file-path",
+      "from": "generated",
+      "input": {
+        "value": "redist[x]\\tool.exe"
+      },
+      "output": "'redist[x]\\tool.exe'"
+    },
+    {
+      "id": "relative-file-path-backtick",
+      "from": "generated",
+      "input": {
+        "value": "redist`x\\tool.exe"
+      },
+      "output": "'redist`x\\tool.exe'"
+    },
+    {
+      "id": "semicolon-and-pipe",
+      "from": "generated",
+      "input": {
+        "value": "a;b|c&d"
+      },
+      "output": "'a;b|c&d'"
+    },
+    {
+      "id": "percent-and-caret",
+      "from": "generated",
+      "input": {
+        "value": "%PATH%^x"
+      },
+      "output": "'%PATH%^x'"
+    },
+    {
+      "id": "unc-path",
+      "from": "generated",
+      "input": {
+        "value": "\\\\server\\share\\my game\\setup.exe"
+      },
+      "output": "'\\\\server\\share\\my game\\setup.exe'"
+    },
+    {
+      "id": "drive-only",
+      "from": "generated",
+      "input": {
+        "value": "C:"
+      },
+      "output": "'C:'"
+    },
+    {
+      "id": "long-spaced-path",
+      "from": "generated",
+      "input": {
+        "value": "C:\\Program Files (x86)\\GOG Galaxy\\Games\\My Game [1.0]\\unins000.exe"
+      },
+      "output": "'C:\\Program Files (x86)\\GOG Galaxy\\Games\\My Game [1.0]\\unins000.exe'"
+    }
+  ]
+}

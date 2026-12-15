@@ -1,0 +1,63 @@
+{
+  "family": "presence_playtime",
+  "case": "playtime--update--201",
+  "platform": "darwin",
+  "entry": "GOGGame.updateGOGPlaytime",
+  "input": {
+    "appName": "1000000001",
+    "start": "2026-12-11T11:50:00.000Z",
+    "end": "2026-12-11T11:52:30.000Z",
+    "seed": {
+      "signedIn": true,
+      "online": true,
+      "credentials": "cached",
+      "settings": {}
+    }
+  },
+  "result": null,
+  "threw": null,
+  "reply": [],
+  "replyNote": "synthetic GOG answers (D-05)",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "POST",
+        "url": "https://gameplay.gog.com/games/1000000001/users/%3CGALAXY_USER_ID%3E/sessions",
+        "headers": {
+          "authorization": "REDACTED",
+          "content-type": "application/json"
+        },
+        "body": "{\"session_date\":1796989800,\"time\":2}"
+      },
+      "response": {
+        "status": 201,
+        "headers": {},
+        "body": ""
+      },
+      "synthetic": true
+    }
+  ],
+  "log": [
+    [
+      "info",
+      "Gog",
+      "Posted session to gameplay.gog.com"
+    ]
+  ],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "http POST gameplay.gog.com/games/1000000001/users/%3CGALAXY_USER_ID%3E/sessions",
+    "log info"
+  ],
+  "execResults": [],
+  "keepAlivePending": 0,
+  "axiosCalls": []
+}

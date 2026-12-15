@@ -212,13 +212,18 @@ export class LegendaryRouterGame implements Game {
     return { status: 'done' }
   }
 
-  /** The update in Rust (`legendary_update`, D-12); a rejected call rejects the update (D-13). */
+  /**
+   * The update in Rust (`legendary_update`, D-12); a rejected call rejects the update (D-13). Rust answers `abort` for a paused or
+   * cancelled update (91.2-22), and the router forwards it, so the download queue can tell a pause or a cancel from a finished
+   * update (CR-30).
+   */
   async update(): Promise<InstallResult> {
     const answer = statusAnswer.parse(
       await this.withAbortRegistered(() =>
         legendaryUpdate(this.deps, { appName: this.appName })
       )
     )
+    if (answer.status === 'abort') return { status: 'abort' }
     return { status: answer.status === 'error' ? 'error' : 'done' }
   }
 

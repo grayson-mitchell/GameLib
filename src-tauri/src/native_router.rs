@@ -18,6 +18,7 @@
 //! `bootErrorSurface` never paints a native rejection as a fatal boot error.
 
 use crate::engine_dispatch;
+use crate::gog_native;
 use crate::humble_dispatch;
 use crate::info_dispatch;
 use crate::ipc_contract::{IPC_INVALID_ARGS, IPC_INVALID_ARGS_MARKER};
@@ -219,6 +220,8 @@ pub(crate) enum SendPayload {
     CopySystemInfo,
     /// `logoutSteam` (90-15): no argument; the `steamsvc` slice worker starts the services' sign-out.
     SteamLogout,
+    /// `logoutGOG` (92.1-13): no argument; the `gog` slice worker runs the crate's `gog_logout` to the end.
+    GogLogout,
     /// `humbleDisconnect` (94-29): no argument; the `humble` slice worker wipes the session and the login
     /// webview's storage.
     HumbleDisconnect,
@@ -477,6 +480,13 @@ pub(crate) const HUMBLE_SLICE: &str = "humble";
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) const LEGENDARY_SLICE: &str = "legendary";
 
+/// The slice that owns the GOG-only channels that need no GOG library state in `nativeChannels.json` (Phase 92.1, 92.1-04,
+/// D-21): `getGogdlVersion`, `getGOGLinuxInstallersLangs`, `getPrivateBranchPassword`, `setPrivateBranchPassword` and
+/// `getGogDiscounts`, answered from Rust over the installed `GogCtx`; and (92.1-09) the three that read the Rust GOG library: `syncGOGSaves`,
+/// `getAvailableCyberpunkMods` and `setCyberpunkModConfig`; and (92.1-13) the sign-in, `authGOG`. It has one send, `logoutGOG`, so it has a
+/// FIFO worker too (a sign-out waits for the earlier one).
+pub(crate) const GOG_SLICE: &str = "gog";
+
 /// The slice that owns the Steam sign-in, redeem, identity, client-setup and synced-at channels in
 /// `nativeChannels.json` (Phase 90, 90-15): the invoke handlers drive the installed `gamelib-steamsvc` services on
 /// the async runtime (never `block_on`, P-06). It has one send, `logoutSteam`, so it has a FIFO worker too (a sign-out
@@ -535,6 +545,7 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
             Ok(())
         }
         ("logoutSteam", SendPayload::SteamLogout) => steamsvc_dispatch::steam_logout(),
+        ("logoutGOG", SendPayload::GogLogout) => gog_native::logout_gog(),
         ("humbleDisconnect", SendPayload::HumbleDisconnect) => {
             humble_dispatch::disconnect(ctx, Vec::new())
         }
@@ -777,6 +788,42 @@ impl NativeRouter {
         // `legendary_refresh` (D-51 bounded) and answers `legendary_games_list`; `readConfig('user')` answers the signed-in account's
         // display name or an empty text. The sidecar no longer registers it (one owner, D-12), so nothing there reaches `legendary/user`.
         invoke.insert("readConfig", legendary_native::read_config);
+        // Phase 92.1 (92.1-04, D-21): `gogdl --version`, run by the `gog` slice over the installed `GogCtx` (the crate's `gog_version`, the runner
+        // host appended by the shell). The sidecar no longer registers it (one owner, D-12).
+        invoke.insert("getGogdlVersion", gog_native::get_gogdl_version);
+        // Phase 92.1 (92.1-04, D-21): the Linux installers' languages and the private-branch password pair, the same slice, over the crate's
+        // `gog_linux_installer_languages`, `gog_branch_password_get` and `gog_branch_password_set`. The sidecar registers none of them.
+        invoke.insert(
+            "getGOGLinuxInstallersLangs",
+            gog_native::get_gog_linux_installers_langs,
+        );
+        invoke.insert(
+            "getPrivateBranchPassword",
+            gog_native::get_private_branch_password,
+        );
+        invoke.insert(
+            "setPrivateBranchPassword",
+            gog_native::set_private_branch_password,
+        );
+        // Phase 92.1 (92.1-04, D-21): the GOG discounts, the same slice. The Rust GOG credentials give the access token (read only when a
+        // filter flag asks for the account), which goes in memory to the info crate's `info_gog_discounts`. The sidecar no longer registers it.
+        invoke.insert("getGogDiscounts", gog_native::get_gog_discounts);
+        // Phase 92.1 (92.1-09, D-21): the cloud-save sync, the same slice, over the crate's `gog_sync_saves` (the runner host appended by the
+        // shell). The direction word is checked against the crate's closed set before anything runs. The sidecar no longer registers it.
+        invoke.insert("syncGOGSaves", gog_native::sync_gog_saves);
+        // Phase 92.1 (92.1-09, D-21): the two Cyberpunk REDmod channels, the same slice, over the crate's `gog_cyberpunk_mods` and
+        // `gog_set_cyberpunk_mod_config` (no runner host) and the Rust GOG library the boot task loads. The sidecar registers neither.
+        invoke.insert(
+            "getAvailableCyberpunkMods",
+            gog_native::get_available_cyberpunk_mods,
+        );
+        invoke.insert(
+            "setCyberpunkModConfig",
+            gog_native::set_cyberpunk_mod_config,
+        );
+        // Phase 92.1 (92.1-13, D-21): the GOG sign-in, the same slice, over the crate's `gog_login` (the authorization code handed over as it
+        // is, the runner host appended by the shell). The code never reaches a log line or an answer. The sidecar no longer registers it.
+        invoke.insert("authGOG", gog_native::auth_gog);
         // Phase 90 (90-15, SC1, D-06): the QR sign-in the renderer's login window drives, run by the `steamsvc`
         // slice over the installed services. The sidecar no longer registers either (one owner, D-06).
         invoke.insert("steamStartQR", steamsvc_dispatch::steam_start_qr);
@@ -946,6 +993,22 @@ impl NativeRouter {
                 },
             },
         );
+        // Phase 92.1 (92.1-13, D-21, G-30-01): GOG's "Sign out" is a send of the `gog` slice (the renderer fires it and awaits nothing), never
+        // an invoke: it takes no argument and is queued on the slice's one FIFO worker, which runs the crate's `gog_logout` to the end, so a
+        // second sign-out waits for the first. The sidecar no longer registers it (one owner).
+        send.insert(
+            "logoutGOG",
+            SendRoute {
+                slice: GOG_SLICE,
+                validate: |args| {
+                    if args.is_empty() {
+                        Ok(SendPayload::GogLogout)
+                    } else {
+                        Err("too_big")
+                    }
+                },
+            },
+        );
         // Phase 94 (94-29, D-16): the Humble sign-out and the silent sign-in cancel are sends of the `humble` slice
         // (G-30-01: the renderer fires them and awaits nothing, so an invoke would fail silently). They take no
         // argument and queue on the slice's one FIFO worker. A disconnect runs the crate's synchronous entry point
@@ -985,6 +1048,7 @@ impl NativeRouter {
             INFO_SLICE,
             STEAMSVC_SLICE,
             HUMBLE_SLICE,
+            GOG_SLICE,
         ] {
             let worker_ctx = Arc::clone(&ctx);
             queues.insert(
@@ -1538,6 +1602,74 @@ mod tests {
             }
         }
         assert!(!router.queues.contains_key(LEGENDARY_SLICE));
+    }
+
+    #[test]
+    fn native_manifest_gog_channels_are_registered_in_the_gog_slice() {
+        let m = manifest();
+        let channels = m["channels"].as_object().expect("channels object");
+        let router = router();
+        let gog: Vec<&str> = channels
+            .iter()
+            .filter(|(_, spec)| spec["slice"] == GOG_SLICE)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        // 92.1-04's five GOG-only channels that need no GOG library state, 92.1-09's three that read the Rust library (`syncGOGSaves` and the
+        // two Cyberpunk REDmod channels) and 92.1-13's sign-in pair: `authGOG` and the `logoutGOG` send.
+        assert_eq!(gog.len(), 10, "{gog:?}");
+        for name in [
+            "getGogdlVersion",
+            "getGOGLinuxInstallersLangs",
+            "getPrivateBranchPassword",
+            "setPrivateBranchPassword",
+            "getGogDiscounts",
+            "syncGOGSaves",
+            "getAvailableCyberpunkMods",
+            "setCyberpunkModConfig",
+            "authGOG",
+            "logoutGOG",
+        ] {
+            assert!(gog.contains(&name), "{gog:?}");
+        }
+        let ctx = router.ctx();
+        for name in gog {
+            // The gog slice is invoke-only but for one send, the sign-out (G-30-01), which is why it has a send queue.
+            if name == "logoutGOG" {
+                assert_eq!(m["channels"][name]["kind"], "send", "{name}");
+                assert!(router.send_validator(name).is_some(), "{name}");
+                // A send registered as an invoke fails silently (G-30-01): it must be absent from the invoke map.
+                assert!(router.invoke_handler(name).is_none(), "{name}");
+                continue;
+            }
+            assert_eq!(m["channels"][name]["kind"], "invoke", "{name}");
+            let handler = router
+                .invoke_handler(name)
+                .unwrap_or_else(|| panic!("{name} has no handler"));
+            assert!(router.send_validator(name).is_none(), "{name}");
+            // Every `invalid` vector is rejected with the fixed invalid-args marker, whether or not the context is installed.
+            for args in vectors(&m["channels"][name], "invalid") {
+                let err = run(handler, &ctx, &args).expect_err(name);
+                let payload = tail(&err);
+                assert_eq!(payload["channel"], name, "{err}");
+            }
+            // Every `valid` vector passes validation: the unit-test shell has no installed GOG or info context, so the answer is the
+            // op's fixed not-ready word and never the marker.
+            for args in vectors(&m["channels"][name], "valid") {
+                let err = run(handler, &ctx, &args).expect_err(name);
+                assert!(!err.starts_with(IPC_INVALID_ARGS_MARKER), "{name}: {err}");
+                assert!(err.ends_with(":not-ready"), "{name}: {err}");
+            }
+        }
+        // The slice's one FIFO worker runs the sign-out send.
+        assert!(router.queues.contains_key(GOG_SLICE));
+        // `logoutGOG`'s own vectors: no argument is valid, anything sent is rejected (answered `Ok`, dropped and logged by name).
+        let validate = router.send_validator("logoutGOG").unwrap();
+        for args in vectors(&m["channels"]["logoutGOG"], "valid") {
+            assert_eq!(validate(&args), Ok(SendPayload::GogLogout));
+        }
+        for args in vectors(&m["channels"]["logoutGOG"], "invalid") {
+            assert!(validate(&args).is_err(), "{args:?}");
+        }
     }
 
     #[test]

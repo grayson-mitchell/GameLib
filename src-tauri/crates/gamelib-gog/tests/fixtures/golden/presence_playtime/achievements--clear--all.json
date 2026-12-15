@@ -1,0 +1,131 @@
+{
+  "family": "presence_playtime",
+  "case": "achievements--clear--all",
+  "platform": "darwin",
+  "entry": "clearCache",
+  "input": {
+    "library": "gog",
+    "cached": [
+      "1000000001",
+      "1000000002"
+    ],
+    "seed": {
+      "signedIn": true,
+      "online": true,
+      "credentials": "cached",
+      "settings": {}
+    }
+  },
+  "result": null,
+  "threw": null,
+  "reply": [],
+  "replyNote": "the wiki cache clear is a scripted Rust channel answering null (D-05)",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [
+    [
+      "info_wiki_cache_clear",
+      [
+        {}
+      ]
+    ]
+  ],
+  "http": [],
+  "log": [],
+  "stores": {
+    "before": {
+      "store_cache/gog_achievements.json": {
+        "1000000001": [
+          {
+            "achievement_id": "1",
+            "achievement_key": "FIRST_STEP",
+            "visible": true,
+            "name": "First step",
+            "description": "Start the game",
+            "image_url_unlocked": "https://images.gog.invalid/a1.png",
+            "image_url_locked": "https://images.gog.invalid/a1_locked.png",
+            "rarity": 98.5,
+            "date_unlocked": "2026-12-01T10:00:00+0000",
+            "rarity_level_description": "Common",
+            "rarity_level_slug": "common"
+          },
+          {
+            "achievement_id": "2",
+            "achievement_key": "SECOND_STEP",
+            "visible": true,
+            "name": "Second step",
+            "description": "Keep playing",
+            "image_url_unlocked": "https://images.gog.invalid/a2.png",
+            "image_url_locked": "https://images.gog.invalid/a2_locked.png",
+            "rarity": 12.25,
+            "date_unlocked": null,
+            "rarity_level_description": "Rare",
+            "rarity_level_slug": "rare"
+          }
+        ],
+        "1000000002": [
+          {
+            "achievement_id": "1",
+            "achievement_key": "FIRST_STEP",
+            "visible": true,
+            "name": "First step",
+            "description": "Start the game",
+            "image_url_unlocked": "https://images.gog.invalid/a1.png",
+            "image_url_locked": "https://images.gog.invalid/a1_locked.png",
+            "rarity": 98.5,
+            "date_unlocked": "2026-12-01T10:00:00+0000",
+            "rarity_level_description": "Common",
+            "rarity_level_slug": "common"
+          }
+        ],
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "__timestamp": {
+          "1000000001": "Fri Dec 11 2026 12:00:00 GMT+0000 (Coordinated Universal Time)",
+          "1000000002": "Fri Dec 11 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+        }
+      },
+      "store_cache/gog_api_info.json": null,
+      "store_cache/gog_install_info.json": null,
+      "store_cache/gog_library.json": null
+    },
+    "after": {
+      "store_cache/gog_achievements.json": {
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        }
+      },
+      "store_cache/gog_api_info.json": {
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        }
+      },
+      "store_cache/gog_install_info.json": {
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        }
+      },
+      "store_cache/gog_library.json": {
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 3
+          }
+        }
+      }
+    }
+  },
+  "onlineRegistrations": 0,
+  "timeline": [],
+  "execResults": [],
+  "keepAlivePending": 0,
+  "axiosCalls": []
+}

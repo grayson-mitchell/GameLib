@@ -3,7 +3,8 @@
 //! The order, as the TS has it and the `golden/logout` replay pins: `auth --delete` (abort id `legendary-logout`, message
 //! prefix `Logging out`), the storage step, the cookie step, then the credential cleanup: the stored `userInfo` deleted,
 //! the wiki cache and the three legendary caches cleared, `legendary cleanup` started (abort id `legandary-cleanup`, the
-//! historical spelling) and the `expired` flag deleted.
+//! historical spelling) and the `expired` flag deleted. The library list is the one cache not left empty: the entries of the
+//! installed titles are written back, since they need no account (debug/signed-out-installed-games-hidden).
 //!
 //! The cookie step is the only fatal step: a storage failure, a census failure, a verification failure and a close failure
 //! are logged and the run goes on, and a cookie failure is returned after the cleanup, unless `auth --delete` was aborted
@@ -29,7 +30,7 @@ use super::wipe::{clear_cookies_step, clear_storage_step, StepError};
 use crate::command::LegendaryCommand;
 use crate::ctx::LegendaryCtx;
 use crate::runner::{run_legendary, RunOptions};
-use crate::stores::{GAME_INFO, INSTALL_INFO, LIBRARY};
+use crate::stores::{self, GAME_INFO, INSTALL_INFO};
 
 /// The abort id of the `auth --delete` run (the app's quit path aborts it).
 pub const LOGOUT_ABORT_ID: &str = "legendary-logout";
@@ -125,8 +126,19 @@ fn credential_cleanup(ctx: &LegendaryCtx, host: &RunnerHost) -> (bool, JoinHandl
             &format!("Could not clear the wiki game info cache: {error}"),
         );
     }
-    for params in [INSTALL_INFO, LIBRARY, GAME_INFO] {
+    for params in [INSTALL_INFO, GAME_INFO] {
         stored &= clear_cache(ctx, params);
+    }
+    // The library list is cleared whole and the INSTALLED titles' entries written back: they need no account, and the list
+    // is where their title and art live (debug/signed-out-installed-games-hidden). A failed write-back is only a library
+    // without them, not an account or cache that remains, so it is logged and does not fail the sign-out.
+    match stores::clear_library_keeping_installed(ctx) {
+        Ok(stores::LibraryKept::Written) => {}
+        Ok(stores::LibraryKept::WriteBackFailed) => ctx.log(
+            Level::Warning,
+            "Legendary logout: the installed games' library entries could not be kept",
+        ),
+        Err(_) => stored = false,
     }
     let cleanup = start_cleanup(ctx, host);
     stored &= delete_stored(ctx, "legendary_store/config", "legendary_store", "expired");

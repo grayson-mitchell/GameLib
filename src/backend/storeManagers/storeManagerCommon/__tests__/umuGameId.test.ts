@@ -74,11 +74,8 @@ describe('resolveLaunchUmuId (WR-41)', () => {
 })
 
 // WR-41 source gate: the TS launch() bodies reach the umu id only through the best-effort helper.
-// 91.2-14 deleted `legendary/games.ts` (Epic's launch is Rust's), so two bodies remain.
-const MANAGERS = [
-  'src/backend/storeManagers/gog/games.ts',
-  'src/backend/storeManagers/nile/games.ts'
-] as const
+// 91.2-14 deleted `legendary/games.ts` (Epic's launch is Rust's) and 92.1-16 deleted `gog/games.ts` (GOG's is too), so one body remains.
+const MANAGERS = ['src/backend/storeManagers/nile/games.ts'] as const
 
 const DIRECT_SHIM_CALL = /\bgetUmuId\s*\(/
 const WIKI_IMPORT =
@@ -112,8 +109,8 @@ describe('launch() umu id source gate (WR-41)', () => {
     expect(violations(`// getUmuId(d)\nresolveLaunchUmuId(d)`)).toEqual([])
   })
 
-  it('WR-41: the gate reads both remaining store managers', () => {
-    expect(MANAGERS).toHaveLength(2)
+  it('WR-41: the gate reads the one remaining store manager', () => {
+    expect(MANAGERS).toHaveLength(1)
   })
 
   it.each(MANAGERS)(

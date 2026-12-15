@@ -1,0 +1,69 @@
+{
+  "family": "auth",
+  "case": "user-details--darwin--no-user-id",
+  "platform": "darwin",
+  "entry": "GOGUser.getUserDetails",
+  "input": {
+    "args": {
+      "credentials": {
+        "access_token": "<TOKEN>",
+        "user_id": ""
+      }
+    },
+    "seed": {
+      "loggedIn": true
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": null,
+  "rust": [],
+  "threw": null,
+  "replyNote": "no gogdl call is made: the credentials are passed in",
+  "timeline": [],
+  "logs": [
+    {
+      "step": 0,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Checking if login is valid"
+    },
+    {
+      "step": 0,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "No user_id in credentials, can't get login information"
+    }
+  ],
+  "http": [],
+  "loginWindow": [],
+  "signIn": {
+    "notes": [],
+    "pushed": [],
+    "epoch": {
+      "before": 0,
+      "after": 0,
+      "isCurrentAtEnd": true
+    }
+  },
+  "store": {
+    "calls": [],
+    "after": {
+      "config": {
+        "isLoggedIn": true
+      },
+      "caches": {
+        "apiInfoCache": 0,
+        "libraryStore": 0,
+        "installInfoStore": 0,
+        "achievementStore": 0
+      },
+      "credentialCache": "empty"
+    }
+  },
+  "authJson": {
+    "before": false,
+    "after": false
+  }
+}

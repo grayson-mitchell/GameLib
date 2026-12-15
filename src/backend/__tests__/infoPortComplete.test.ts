@@ -425,16 +425,19 @@ describe('storeSearchPortComplete', () => {
 /**
  * 86-18 (SC4, D-13, D-24): GOG discounts are Rust. The catalog fetch, paging, dedupe, fallback and the
  * request shape are `gamelib-info` `discounts`; the TS fetcher and its oracle are deleted, and the
- * goldens and recordings stay for `golden_discounts`. `getGogDiscounts` keeps its sidecar registration
- * as a resolver (D-24: the GOG access token needs the `gogdl` child process, which stays TS until phase
- * 92), so there is no native-channel check here: the registration is allowed, but it may hold nothing
- * beyond the one call to the resolver. The humble badge tests under `src/backend/discounts/__tests__`
- * test code in `common/` and stay.
+ * goldens and recordings stay for `golden_discounts`. `getGogDiscounts` kept a sidecar registration as a
+ * resolver until 92.1-04 (D-24: the GOG access token needed the `gogdl` child process, which was TS); it
+ * is now a native `gog` channel that reads the Rust GOG credentials and calls `info_gog_discounts`
+ * in-process, so the resolver `info/discounts.ts` and its test are deleted and the sidecar registers nothing
+ * for the channel. The humble badge tests under `src/backend/discounts/__tests__` test code in `common/` and
+ * stay.
  */
 const DISCOUNTS: SliceSpec = {
   deleted: [
     'src/backend/discounts/fetchDiscounts.ts',
-    'src/backend/info/__tests__/oracle/discounts.oracle.test.ts'
+    'src/backend/info/__tests__/oracle/discounts.oracle.test.ts',
+    'src/backend/info/discounts.ts',
+    'src/backend/info/__tests__/discounts.test.ts'
   ],
   kept: [
     'src-tauri/crates/gamelib-info/tests/fixtures/golden/discounts',
@@ -451,7 +454,7 @@ const DISCOUNTS: SliceSpec = {
  * Why the `channel` registration in `source` is not exactly a forward to `resolver`, or an empty list
  * when it is: `deps.ipc.handle('<channel>', <arrow>)` whose body is one expression, a call of
  * `<resolver>` (no block, no statements, no other call around it). Used for the two D-24 resolvers
- * that keep a sidecar registration: `getGogDiscounts` and `getCrossoverIndex`.
+ * that keep a sidecar registration: `getCrossoverIndex` (`getGogDiscounts` was the other until 92.1-04 made it native).
  */
 function forwardRegistrationProblems(
   source: string,
@@ -518,44 +521,16 @@ describe('discountsPortComplete', () => {
     expect(findIdentifiers(tsWalk.files, ['catalog.gog.com'])).toEqual([])
   })
 
-  it('the getGogDiscounts registration holds only the forward to the resolver', () => {
+  it('the sidecar registers no getGogDiscounts: the channel is native (92.1-04, one owner)', () => {
     const registration = tsWalk.files.find(
       (f) => f.path === 'src/backend/sidecar/enrichmentFlowRegistration.ts'
     )
     expect(registration).toBeDefined()
-    expect(discountsRegistrationProblems(registration?.raw ?? '')).toEqual([])
-  })
-
-  it('the resolver is the one place that names the discounts channel, and it imports no HTTP client', () => {
-    const resolver = tsWalk.files.find(
-      (f) => f.path === 'src/backend/info/discounts.ts'
-    )
-    expect(resolver).toBeDefined()
-    expect(resolver?.code).toContain('RUST_INFO_GOG_DISCOUNTS')
-    expect(resolver?.code).not.toMatch(/axios|fetch\(|URLSearchParams/)
+    expect(registration?.code).not.toContain("'getGogDiscounts'")
     expect(
       findRustInfoCalls(tsWalk.files).filter(
         (c) => c.constant === 'RUST_INFO_GOG_DISCOUNTS'
       )
-    ).toEqual([
-      {
-        path: 'src/backend/info/discounts.ts',
-        constant: 'RUST_INFO_GOG_DISCOUNTS',
-        fn: 'getGogDiscounts'
-      }
-    ])
-  })
-
-  it('the resolver keeps the D-24 shape: const token, then one typed call', () => {
-    const raw = readFileSync(
-      join(REPO_ROOT, 'src/backend/info/discounts.ts'),
-      'utf8'
-    )
-    expect(
-      checkShimShape(raw, 'getGogDiscounts', {
-        shape: 'resolver',
-        inputs: ['token']
-      })
     ).toEqual([])
   })
 

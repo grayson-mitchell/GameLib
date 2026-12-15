@@ -46,7 +46,6 @@ function setup(
     t: interpolatingT,
     abortAll: () => void calls.push('abort'),
     releaseSteam: async () => void calls.push('releaseSteam'),
-    deletePresence: async () => void calls.push('presence'),
     exit: () => void calls.push('exit'),
     logError: (message) => void logged.push(message),
     ...over
@@ -58,12 +57,7 @@ describe('createQuitHandler', () => {
   test('nothing pending: no dialog, teardown order, no kill', async () => {
     const { calls, deps } = setup()
     await createQuitHandler(deps).handleExit()
-    expect(calls).toEqual([
-      'releaseSteam',
-      'presence',
-      'runner.teardown',
-      'exit'
-    ])
+    expect(calls).toEqual(['releaseSteam', 'runner.teardown', 'exit'])
   })
 
   test('pending and the user answers No: returns before any teardown', async () => {
@@ -85,7 +79,6 @@ describe('createQuitHandler', () => {
       'rust.kill',
       'abort',
       'releaseSteam',
-      'presence',
       'runner.teardown',
       'exit'
     ])
@@ -206,7 +199,6 @@ describe('createQuitHandler', () => {
       'rust.kill',
       'abort',
       'releaseSteam',
-      'presence',
       'runner.teardown',
       'exit'
     ])
@@ -273,12 +265,7 @@ describe('createQuitHandler', () => {
     const { calls, dialogs, deps } = setup({ isGameRunning: async () => false })
     await createQuitHandler(deps).handleExit()
     expect(dialogs).toHaveLength(0)
-    expect(calls).toEqual([
-      'releaseSteam',
-      'presence',
-      'runner.teardown',
-      'exit'
-    ])
+    expect(calls).toEqual(['releaseSteam', 'runner.teardown', 'exit'])
   })
 
   test('a failed Rust kill on Yes does not strand the quit: abortAll and exit still run, and the failure is logged once', async () => {
@@ -369,7 +356,6 @@ describe('createQuitHandler', () => {
         'rust.kill',
         'abort',
         'releaseSteam',
-        'presence',
         'runner.teardown',
         'exit'
       ])
@@ -556,12 +542,7 @@ describe('createQuitHandler', () => {
       await createQuitHandler(deps).handleExit()
       expect(dialogs).toHaveLength(0)
       expect(listCalls()).toBe(0)
-      expect(calls).toEqual([
-        'releaseSteam',
-        'presence',
-        'runner.teardown',
-        'exit'
-      ])
+      expect(calls).toEqual(['releaseSteam', 'runner.teardown', 'exit'])
     })
 
     test('a title reaches deps.t and the message as typed: no percent-escape, no &amp;, $& literal', async () => {

@@ -1,0 +1,226 @@
+{
+  "family": "install",
+  "case": "uninstall--darwin--remove-failed",
+  "platform": "darwin",
+  "entry": "GOGGame.uninstall",
+  "input": {
+    "shouldRemovePrefix": false,
+    "safety": "remove answers failed"
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "stdout": "",
+      "stderr": "bad-reply",
+      "failed": true
+    },
+    "execResults": []
+  },
+  "rust": [
+    [
+      "safety_check_removal",
+      [
+        {
+          "targets": [
+            {
+              "id": "install",
+              "path": "<HOME>/Games/Hero_of_the_Kingdom_TLT3.app",
+              "kind": "game-install"
+            },
+            {
+              "id": "support",
+              "path": "<CONFIG>/heroic_gogdl/gog-support/1313144493",
+              "kind": "game-support",
+              "trustRoot": "<CONFIG>/heroic_gogdl/gog-support"
+            }
+          ],
+          "knownInstalls": [],
+          "selfKey": "gog:1313144493",
+          "protectedRoots": [
+            "<HOME>",
+            "<HOME>/.config/GameLib",
+            "<HOME>/Games/GameLib",
+            "<HOME>/Games/GameLib/Prefixes",
+            "<HOME>/Games/GameLib/Prefixes/default",
+            "<HOME>/Games/GameLib/Prefixes/shared",
+            "<HOME>/Desktop",
+            "<HOME>/Documents",
+            "<HOME>/Downloads",
+            "<HOME>/Applications"
+          ]
+        }
+      ]
+    ],
+    [
+      "safety_check_removal",
+      [
+        {
+          "targets": [
+            {
+              "id": "install",
+              "path": "<HOME>/Games/Hero_of_the_Kingdom_TLT3.app",
+              "kind": "game-install"
+            },
+            {
+              "id": "support",
+              "path": "<CONFIG>/heroic_gogdl/gog-support/1313144493",
+              "kind": "game-support",
+              "trustRoot": "<CONFIG>/heroic_gogdl/gog-support"
+            }
+          ],
+          "knownInstalls": [],
+          "selfKey": "gog:1313144493",
+          "protectedRoots": [
+            "<HOME>",
+            "<HOME>/.config/GameLib",
+            "<HOME>/Games/GameLib",
+            "<HOME>/Games/GameLib/Prefixes",
+            "<HOME>/Games/GameLib/Prefixes/default",
+            "<HOME>/Games/GameLib/Prefixes/shared",
+            "<HOME>/Desktop",
+            "<HOME>/Documents",
+            "<HOME>/Downloads",
+            "<HOME>/Applications"
+          ]
+        }
+      ]
+    ],
+    [
+      "safety_remove_tree",
+      [
+        {
+          "targets": [
+            {
+              "id": "install",
+              "path": "<HOME>/Games/Hero_of_the_Kingdom_TLT3.app",
+              "kind": "game-install"
+            },
+            {
+              "id": "support",
+              "path": "<CONFIG>/heroic_gogdl/gog-support/1313144493",
+              "kind": "game-support",
+              "trustRoot": "<CONFIG>/heroic_gogdl/gog-support"
+            }
+          ],
+          "knownInstalls": [],
+          "selfKey": "gog:1313144493",
+          "protectedRoots": [
+            "<HOME>",
+            "<HOME>/.config/GameLib",
+            "<HOME>/Games/GameLib",
+            "<HOME>/Games/GameLib/Prefixes",
+            "<HOME>/Games/GameLib/Prefixes/default",
+            "<HOME>/Games/GameLib/Prefixes/shared",
+            "<HOME>/Desktop",
+            "<HOME>/Documents",
+            "<HOME>/Downloads",
+            "<HOME>/Applications"
+          ]
+        }
+      ]
+    ]
+  ],
+  "http": [],
+  "threw": null,
+  "replyNote": "synthetic safety answer (D-05)",
+  "spawns": [],
+  "processRuns": [],
+  "wine": [],
+  "dialogs": [],
+  "notifications": [],
+  "queue": [],
+  "statusUpdates": [],
+  "bus": [
+    {
+      "channel": "removalRefusedNotice",
+      "args": [
+        {
+          "kind": "uninstall",
+          "outcome": "failed",
+          "reason": "bad-reply",
+          "title": "Capture Title",
+          "appName": "1313144493",
+          "runner": "gog"
+        }
+      ]
+    }
+  ],
+  "logs": [
+    {
+      "step": 1,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Removing <HOME>/Games/Hero_of_the_Kingdom_TLT3.app"
+    },
+    {
+      "step": 3,
+      "level": "warning",
+      "prefix": "Backend",
+      "text": "[safety] uninstall failed: bad-reply"
+    }
+  ],
+  "storeWrites": [],
+  "installed": {
+    "before": [
+      {
+        "platform": "osx",
+        "executable": "",
+        "install_path": "<HOME>/Games/Hero_of_the_Kingdom_TLT3.app",
+        "install_size": "1 GB",
+        "is_dlc": false,
+        "version": "1.0.12",
+        "appName": "1313144493",
+        "installedDLCs": [],
+        "language": "en-US",
+        "buildId": "59717408887793011",
+        "versionEtag": "\"db527b50f7c94def6a59731f9d671e2e\"",
+        "pinnedVersion": false
+      }
+    ],
+    "after": [
+      {
+        "platform": "osx",
+        "executable": "",
+        "install_path": "<HOME>/Games/Hero_of_the_Kingdom_TLT3.app",
+        "install_size": "1 GB",
+        "is_dlc": false,
+        "version": "1.0.12",
+        "appName": "1313144493",
+        "installedDLCs": [],
+        "language": "en-US",
+        "buildId": "59717408887793011",
+        "versionEtag": "\"db527b50f7c94def6a59731f9d671e2e\"",
+        "pinnedVersion": false
+      }
+    ]
+  },
+  "disk": {
+    "install": [
+      {
+        "path": "Hero_of_the_Kingdom_TLT3.app/Contents/Info.plist",
+        "bytes": 5
+      },
+      {
+        "path": "Hero_of_the_Kingdom_TLT3.app/Contents/MacOS/game",
+        "bytes": 1
+      },
+      {
+        "path": "Hero_of_the_Kingdom_TLT3.app/data/a.bin",
+        "bytes": 1
+      },
+      {
+        "path": "Hero_of_the_Kingdom_TLT3.app/saves/slot1.sav",
+        "bytes": 4
+      }
+    ],
+    "gogdlConfig": []
+  },
+  "timeline": [
+    "rust safety_check_removal",
+    "rust safety_check_removal",
+    "rust safety_remove_tree",
+    "frontend removalRefusedNotice"
+  ]
+}

@@ -6,8 +6,7 @@
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
   RUST_LAUNCH_RUNNER_CALL,
-  RUST_LAUNCH_WINE_COMMAND,
-  RUST_LAUNCH_WINE_PATH
+  RUST_LAUNCH_WINE_COMMAND
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { createIpcRegistry } from 'backend/sidecar/ipcRegistry'
@@ -536,7 +535,6 @@ describe('createRunnerAdapter.runWineCommand', () => {
     const asRunner: CommandRunner = r.adapter
     expect(Object.keys(asRunner).sort()).toEqual([
       'callRunner',
-      'getWinePath',
       'runWineCommand'
     ])
   })
@@ -561,38 +559,5 @@ describe('settleWineCommandResult', () => {
     { stdout: 'a', stderr: 'b', code: 'zero' }
   ])('refuses %j', (reply) => {
     expect(() => settleWineCommandResult(reply)).toThrow('not a command result')
-  })
-})
-
-describe('createRunnerAdapter.getWinePath', () => {
-  it('sends the path, the settings and the variant, and answers the string', async () => {
-    const r = rig(() => '/unix/path')
-    expect(
-      await r.adapter.getWinePath({
-        path: 'C:\\Windows',
-        gameSettings: WINE_SETTINGS,
-        variant: 'unix'
-      })
-    ).toBe('/unix/path')
-    const { channel, args } = invokeAt(r, 0)
-    expect(channel).toBe(RUST_LAUNCH_WINE_PATH)
-    expect(() =>
-      rustInvokeArgs[RUST_LAUNCH_WINE_PATH].parse(args)
-    ).not.toThrow()
-    expect(args[0]).toMatchObject({ path: 'C:\\Windows', variant: 'unix' })
-    // No flush and no log: it asks winepath and nothing else.
-    expect(r.events).toEqual(['invoke'])
-  })
-
-  it('leaves the variant out when it is not given, answers an empty path as empty and refuses a reply that is not text', async () => {
-    const r = rig(() => '')
-    expect(
-      await r.adapter.getWinePath({ path: '/x', gameSettings: WINE_SETTINGS })
-    ).toBe('')
-    expect(invokeAt(r, 0).args[0]).not.toHaveProperty('variant')
-    const bad = rig(() => ({ nope: true }))
-    await expect(
-      bad.adapter.getWinePath({ path: '/x', gameSettings: WINE_SETTINGS })
-    ).rejects.toThrow('not a path')
   })
 })

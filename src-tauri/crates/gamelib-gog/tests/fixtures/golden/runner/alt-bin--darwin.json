@@ -1,0 +1,75 @@
+{
+  "family": "runner",
+  "case": "alt-bin--darwin",
+  "platform": "darwin",
+  "entry": "getGogdlVersion",
+  "input": {
+    "args": {},
+    "seed": {
+      "settings": {
+        "altGogdlBin": "/opt/gogdl-alt/gogdl"
+      }
+    }
+  },
+  "reply": [
+    {
+      "source": "synthetic",
+      "chunks": [
+        {
+          "pipe": "stdout",
+          "text": "0.0.0-synthetic\n"
+        }
+      ],
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "--version"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "/opt/gogdl-alt",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "gogdl-version"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": "0.0.0-synthetic",
+    "execResults": [
+      {
+        "stdout": "0.0.0-synthetic",
+        "stderr": "",
+        "fullCommand": "<REDACTED_BY_RUST>"
+      }
+    ]
+  },
+  "rust": []
+}

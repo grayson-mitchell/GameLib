@@ -460,10 +460,13 @@ export function renderArgsStruct(
     const names: string[] = []
     items.forEach((item, i) => {
       const title = item.title
+      // Its own `decls`: the spread would share the parent's array, so a second struct-producing item re-pushed the first
+      // one's declaration (`decls.push(...sub.decls)` below), a duplicate type (92.1-02, `gog_uninstall`'s two objects).
       const sub: RenderCtx = {
         ...ctx,
         nameHint: `${name}${pascal(String(title ?? i))}`,
-        pointer: `#/prefixItems/${i}`
+        pointer: `#/prefixItems/${i}`,
+        decls: []
       }
       if (typeof title !== 'string' || !title) {
         fail(sub, `positional item ${i} has no title (use .meta({ title }))`)

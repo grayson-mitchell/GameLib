@@ -27,7 +27,7 @@ import './index.scss'
  * mounted here despite living in this directory
  * (`./StoreEmbedSuppressionContext.tsx`) -- this component's fragment
  * return doesn't enclose `<Outlet/>`, the app-level dialogs, or
- * `HumbleExpiryToast`, all of which need to be inside the provider too. It
+ * `AppNoticeStack`, all of which need to be inside the provider too. It
  * is mounted in `App.tsx`'s `Root()` instead, wrapping this component as a
  * sibling of those other consumers. See that file and
  * `StoreEmbedSuppressionContext.tsx`'s doc comment.

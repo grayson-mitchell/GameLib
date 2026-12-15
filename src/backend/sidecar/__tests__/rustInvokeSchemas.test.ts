@@ -228,7 +228,7 @@ describe('rustInvokeArgs', () => {
     // 96.4-06 (2026-12-12): 280 -> 275, steaminstall_install, steam_api_pin_resolve, steamfiles_read_loginusers_offline_mode, launch_flight_begin and launch_flight_wait retired (their ops stay: the install route, the bridge helper's pin resolver, the bridge launch's offline read and the funnel's flights run them in process).
     // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
     // 97.1-11 (2026-12-14): 275 -> 276, steambridge_drm_prefetch (D-15: the DRM downloads' install-time warm-up, separate from install and update).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(276)
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(304)
   })
 
   it('parses the store-embed wire fixtures', () => {

@@ -12,7 +12,7 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 /**
  * The known-fix services live in Rust (Phase 88, `gamelib-knownfix`): the profile layers, the launch
  * overrides and the remote fixes. The store managers and the download manager keep their own flow until
- * 91 and 92 and reach Rust through the shims in this file (D-01, D-03), so the known-fix data has one
+ * 91, 92.1 and 92.2 and reach Rust through the shims in this file (D-01, D-03), so the known-fix data has one
  * owner. Each body is one returned typed call (D-06); the shim schedule in `engineWineShimSchedule.test.ts`
  * pins that and the phase that deletes each one.
  */

@@ -40,11 +40,13 @@ import { legendaryClearCache } from '../legendaryrust/cacheShims'
  * persisted (reverted on next launch), the Legendary game-info cache was never
  * invalidated for the new locale, and `languageChanged` listeners never fired.
  *
- * The three statements after the await are the ones the USER's language change actually
+ * The statements after the await are the ones the USER's language change actually
  * depends on -- the renderer runs its OWN i18next instance (`src/frontend/index.tsx`)
  * for every string it displays, so a missing BACKEND translator degrades backend-side
  * strings (tray/dialog/notification labels) but must never block persisting the choice.
- * Ordering is unchanged, and `events.emit('languageChanged')` MUST stay last.
+ * The order is: persist the setting at once, then wait for the Epic game info clear to
+ * settle (WR-31: the renderer's refetch follows `languageChanged` and must read the
+ * cleared cache), and `events.emit('languageChanged')` MUST stay last.
  *
  * Under Electron nothing changes: i18next IS initialized there, the call resolves, and
  * the catch is never entered.
@@ -76,14 +78,18 @@ export async function changeLanguage(
       LogPrefix.Backend
     )
   }
-  // The Epic game info cache is Rust's (91.2-10, gap 2). The call is not awaited (a failed clear must not block persisting the
-  // choice), so a rejection is logged rather than thrown.
-  void legendaryClearCache(deps, 'gameinfo').catch((error: unknown) => {
+  // The setting is persisted first: a slow or failed clear must never block saving the choice.
+  deps.config.setSetting('language', language, deps.stores.kvs)
+  // The Epic game info cache is Rust's (91.2-10, gap 2). It is awaited, resolved or rejected, before `languageChanged` goes out,
+  // because the renderer's refetch follows that event and would read the old-language cache if the clear were still running
+  // (WR-31). A rejection is logged, not thrown.
+  try {
+    await legendaryClearCache(deps, 'gameinfo')
+  } catch (error) {
     logWarning(
       ['Could not clear the Epic game info cache:', error],
       LogPrefix.Backend
     )
-  })
-  deps.config.setSetting('language', language, deps.stores.kvs)
+  }
   deps.appRuntime.events.emit('languageChanged')
 }

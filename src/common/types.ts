@@ -459,11 +459,9 @@ export interface Reqs {
   title: string
 }
 
-export type SyncType = 'Download' | 'Upload' | 'Force download' | 'Force upload'
-
 /**
- * The four directions `syncSaves` accepts: the closed list the `syncSaves` IPC schema decodes (`syncDirection` in
- * `common/types/ipc/runnerMisc.ts`). `SyncType` above is a display label set the renderer never sends.
+ * The four directions `syncSaves` and `syncGOGSaves` accept: the closed list the `syncSaves` IPC schema decodes (`syncDirection` in
+ * `common/types/ipc/runnerMisc.ts`) and the native `syncGOGSaves` handler checks (the crate's `SYNC_FLAGS`).
  */
 export type SyncDirection =
   | '--skip-upload'

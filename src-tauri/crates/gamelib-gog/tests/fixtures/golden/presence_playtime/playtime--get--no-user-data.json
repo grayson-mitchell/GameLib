@@ -1,0 +1,33 @@
+{
+  "family": "presence_playtime",
+  "case": "playtime--get--no-user-data",
+  "platform": "darwin",
+  "entry": "GOGGame.getGOGPlaytime",
+  "input": {
+    "appName": "1000000001",
+    "seed": {
+      "signedIn": false,
+      "online": true,
+      "credentials": "cached",
+      "settings": {}
+    }
+  },
+  "result": null,
+  "threw": null,
+  "reply": [],
+  "replyNote": "no GOG answer is scripted: the case makes no request",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [],
+  "log": [],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [],
+  "execResults": [],
+  "keepAlivePending": 0,
+  "axiosCalls": []
+}

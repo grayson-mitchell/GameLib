@@ -1,0 +1,115 @@
+{
+  "family": "launch",
+  "case": "redmod-config--darwin--installed",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.setCyberpunkModConfig",
+  "input": {
+    "launch": {},
+    "game": {
+      "appName": "1423049311",
+      "title": "Cyberpunk 2077",
+      "platform": "windows",
+      "cyberpunk": {
+        "modsEnabled": false,
+        "modsToLoad": []
+      }
+    },
+    "gameSettings": {},
+    "settings": {},
+    "user": false,
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null,
+    "execResults": []
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "no gogdl call: the config is written to the installed store",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": null,
+    "lines": [],
+    "unregister": false,
+    "kill": false,
+    "writer": null
+  },
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [
+    {
+      "channel": "pushGameToLibrary",
+      "args": [
+        {
+          "runner": "gog",
+          "app_name": "1423049311",
+          "title": "Cyberpunk 2077",
+          "art_cover": "",
+          "art_square": "",
+          "folder_name": "Cyberpunk 2077",
+          "install": {
+            "platform": "windows",
+            "install_path": "<HOME>/Games/Cyberpunk 2077",
+            "appName": "1423049311",
+            "executable": "",
+            "install_size": "1 GB",
+            "is_dlc": false,
+            "version": "1.0",
+            "language": "en-US",
+            "buildId": "1000",
+            "installedDLCs": [],
+            "installedWithDLCs": false,
+            "cyberpunk": {
+              "modsEnabled": true,
+              "modsToLoad": [
+                "modB"
+              ]
+            }
+          },
+          "is_installed": true,
+          "canRunOffline": false
+        }
+      ]
+    }
+  ],
+  "logs": [],
+  "writerLines": [],
+  "storeWrites": [
+    {
+      "store": "installedGamesStore",
+      "op": "set",
+      "key": "installed",
+      "value": [
+        {
+          "platform": "windows",
+          "install_path": "<HOME>/Games/Cyberpunk 2077",
+          "appName": "1423049311",
+          "executable": "",
+          "install_size": "1 GB",
+          "is_dlc": false,
+          "version": "1.0",
+          "language": "en-US",
+          "buildId": "1000",
+          "installedDLCs": [],
+          "installedWithDLCs": false,
+          "cyberpunk": {
+            "modsEnabled": true,
+            "modsToLoad": [
+              "modB"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "timeline": [
+    "store.installedGamesStore.set installed",
+    "frontend pushGameToLibrary"
+  ]
+}

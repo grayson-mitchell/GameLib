@@ -18,7 +18,7 @@
  *
  * Mock strategy mirrors downloadqueue.test.ts's established convention —
  * every dependency that would otherwise require a real Electron app context
- * (gog/constants) is replaced with a plain mock.
+ * is replaced with a plain mock.
  */
 
 jest.mock('backend/logger', () => ({
@@ -62,7 +62,11 @@ const queueDeps = {
   get appRuntime() {
     return appRuntime
   },
-  paths: { fixesPath: '/test-fixes' },
+  paths: {
+    fixesPath: '/test-fixes',
+    appFolder: '/test-app',
+    toolsPath: '/test-tools'
+  },
   // 88-12: the install-time known-fix fetch reaches Rust through the deps' rustInvoke transport.
   requestRustInvoke: jest.fn(),
   managers: { library: libraryManagerMap },
@@ -118,15 +122,13 @@ jest.mock('graceful-fs', () => ({
   rmSync: jest.fn()
 }))
 
-jest.mock('backend/storeManagers/gog/constants', () => ({
-  deriveGogPaths: () => ({ gogdlConfigPath: '/mock/gogdl-config' })
-}))
-
 jest.mock('backend/launchrust/knownFixes', () => ({
   fetchRemoteKnownFixes: jest.fn().mockResolvedValue(undefined)
 }))
 
 import {
+  createGogRedistElement,
+  gogPaths,
   installQueueElement,
   resolveGameTitle,
   updateQueueElement
@@ -1389,4 +1391,48 @@ describe('installQueueElement — 261205-cdu: a setup question pauses the stall 
     expect(result.status).toBe('error')
     expect(stallLogged()).toBe(true)
   })
+})
+
+describe('92.1-14: the GOG paths and redist element without the GOG TypeScript', () => {
+  it("gogPaths answers the gamelib-gog crate's GogPaths::derive layout", () => {
+    expect(gogPaths({ appFolder: '/app', toolsPath: '/app/tools' })).toEqual({
+      gogdlConfigPath: '/app/gogdlConfig/heroic_gogdl',
+      gogRedistPath: '/app/tools/redist/gog'
+    })
+  })
+
+  it('createGogRedistElement sends the gog-redist entry to the Rust shim and answers the element', async () => {
+    const element = {
+      type: 'update',
+      params: { appName: 'gog-redist', runner: 'gog' }
+    }
+    const requestRustInvoke = jest.fn().mockResolvedValue(element)
+    const gameInfo = { app_name: 'gog-redist', runner: 'gog' }
+    const getGame = jest.fn().mockReturnValue({ getGameInfo: () => gameInfo })
+
+    const result = await createGogRedistElement({
+      requestRustInvoke,
+      managers: { library: { gog: { getGame } } }
+    } as never)
+
+    expect(getGame).toHaveBeenCalledWith('gog-redist')
+    expect(requestRustInvoke).toHaveBeenCalledWith('gog_redist_queue_element', [
+      { gameInfo }
+    ])
+    expect(result).toBe(element)
+  })
+
+  it.each([null, 'queued', 7])(
+    'createGogRedistElement rejects a reply that is not an element (%p)',
+    async (reply) => {
+      await expect(
+        createGogRedistElement({
+          requestRustInvoke: jest.fn().mockResolvedValue(reply),
+          managers: {
+            library: { gog: { getGame: () => ({ getGameInfo: () => ({}) }) } }
+          }
+        } as never)
+      ).rejects.toThrow('gog_redist_queue_element:bad-reply')
+    }
+  )
 })

@@ -1,0 +1,23 @@
+{
+  "source": "real",
+  "owedLive": false,
+  "capturedOn": "macos-arm64",
+  "capturedDate": "2026-12-11",
+  "derived": {
+    "kept": 2,
+    "total": 12
+  },
+  "redaction": {
+    "version": 1,
+    "replaced": {
+      "userId": 1,
+      "galaxyUserId": 0,
+      "username": 0,
+      "email": 0,
+      "token": 4,
+      "home": 0,
+      "scratch": 0,
+      "repo": 0
+    }
+  }
+}

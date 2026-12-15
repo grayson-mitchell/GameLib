@@ -32,14 +32,14 @@
  *
  *   invoke (deps.ipc.handle, 12):
  *     - `getLegendaryVersion`         -> utils/ipc_handler.ts:18 (DONE — plan 34.5-07)
- *     - `getGogdlVersion`             -> utils/ipc_handler.ts:19 (DONE — plan 34.5-07)
+ *     - `getGogdlVersion`             -> native `gog` slice since Phase 92.1 (92.1-04, D-21); no handle here
  *     - `getCometVersion`             -> utils/ipc_handler.ts:20 (DONE — plan 34.5-07; D-04's channel)
  *     - `getNileVersion`              -> utils/ipc_handler.ts:21 (DONE — plan 34.5-07)
  *     - `callTool`                    -> tools/ipc_handler.ts:25 (DONE — plan 34.5-12 Task 1)
  *     - `egsSync`                     -> native `legendary` slice since Phase 91.1 (91.1-21, D-22); no handle here
- *     - `getGOGLinuxInstallersLangs`  -> main.ts:840 (DONE — plan 34.5-12 Task 1)
+ *     - `getGOGLinuxInstallersLangs`  -> native `gog` slice since Phase 92.1 (92.1-04, D-21); no handle here
  *     - `syncSaves`                   -> main.ts:1263 (DONE — plan 34.5-12 Task 2)
- *     - `syncGOGSaves`                -> main.ts:1255 (DONE — plan 34.5-12 Task 2)
+ *     - `syncGOGSaves`                -> native `gog` slice since Phase 92.1 (92.1-09, D-21); no handle here
  *     - `downloadRuntime`             -> native `wine` slice since Phase 87 (87-18, D-14); no handle here
  *     - `isRuntimeInstalled`          -> native `wine` slice since Phase 87 (87-17, D-14); no handle here
  *     - `getAchievements`             -> main.ts:822-827 (DONE — Phase 34.6 Plan 10)
@@ -83,7 +83,6 @@ import { isStore } from 'common/storeCapabilities'
 import type { IpcRegistry } from './ipcRegistry'
 import {
   getCometVersion,
-  getGogdlVersion,
   getLegendaryVersion,
   getNileVersion
 } from '../utils/helperBinaries'
@@ -91,27 +90,84 @@ import type { Runner } from 'common/types'
 import type { GOGCloudSavesLocation } from 'common/types/gog'
 import type { Game } from 'common/types/game_manager'
 import type { AppPaths } from '../process/context'
-import type { ManagerDeps } from '../services/types'
+import type { ManagerDeps, StoreManagers } from '../services/types'
 import { isEpicServiceOffline } from '../launchrust/launchUtils'
 import type { RustInvokeDeps } from '../host/rustInvokeDeps'
 import { logInfo, logWarning, LogPrefix } from '../logger'
-import { getDefaultSavePath } from '../save_sync'
-import type { SaveSyncDeps } from '../save_sync'
+import type { ProcessRunner } from '../process/types'
+import { readWindowsShellFolder } from './knownFolders'
+import { legendaryDefaultSavePath } from '../legendaryrust/saveShims'
+import { gogDefaultSavePaths } from '../gogrust/saveShims'
+
+/** What the runner-misc handlers read: the library managers, the process runner (reg.exe fallback) and the known folders. */
+interface RunnerMiscDeps {
+  runner: Pick<ProcessRunner, 'run'>
+  managers: Pick<StoreManagers, 'library'>
+  paths: Pick<AppPaths, 'knownFolder' | 'appFolder' | 'toolsPath'>
+}
 
 /**
- * Registers this cluster's 10 invoke-kind channels. Called once from `handlers.ts` — this module
+ * The Documents folder the GOG default-save-path arm hands to Rust (92-22): the registry's redirected folder on win32
+ * (`readWindowsShellFolder`, no guess when it cannot be read), the known Documents folder elsewhere, `null` when it
+ * could not be read at all. The crate leaves out the locations that need it (T-92.1-35).
+ */
+async function readDocumentsFolder(
+  deps: RunnerMiscDeps & RustInvokeDeps
+): Promise<string | null> {
+  try {
+    if (process.platform === 'win32') {
+      return (await readWindowsShellFolder(deps, 'Personal')) ?? null
+    }
+    return deps.paths.knownFolder('documents')
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The cross-runner `getDefaultSavePath` dispatch (92.1-14, 92-22): legendary over `legendaryDefaultSavePath`, gog over
+ * `gogDefaultSavePaths` with the Documents folder read here, every other runner `''`. Both Rust replies are answered as
+ * they came; the channel itself goes native in 92.2, once the `''` arms are gone.
+ */
+async function getDefaultSavePath(
+  deps: RunnerMiscDeps & RustInvokeDeps,
+  appName: string,
+  runner: Runner,
+  alreadyDefinedGogSaves: GOGCloudSavesLocation[]
+): Promise<unknown> {
+  if (isStore(runner, 'legendary')) {
+    const path = await legendaryDefaultSavePath(deps, appName)
+    if (typeof path !== 'string') {
+      throw new Error('legendary_default_save_path:bad-reply')
+    }
+    return path
+  }
+  if (isStore(runner, 'gog')) {
+    return gogDefaultSavePaths(deps, [
+      {
+        appName,
+        alreadyDefined: alreadyDefinedGogSaves,
+        documents: await readDocumentsFolder(deps)
+      }
+    ])
+  }
+  return ''
+}
+
+/**
+ * Registers this cluster's 7 invoke-kind channels. Called once from `handlers.ts` — this module
  * owns no side effects at import time; the caller decides when registration onto the handler
  * registry happens.
  *
- * The module is complete at 10 (11 before Phase 91.1 Plan 21 moved `egsSync` to the native `legendary` slice, 14 before Phase 87 Plans 17 and 18 moved `isRuntimeInstalled` and
+ * The module is complete at 8 (10 before Phase 92.1 Plan 04 moved `getGogdlVersion` and `getGOGLinuxInstallersLangs` to the native `gog` slice, 11 before Phase 91.1 Plan 21 moved `egsSync` to the native `legendary` slice, 14 before Phase 87 Plans 17 and 18 moved `isRuntimeInstalled` and
  * `downloadRuntime` to the native `wine` slice, 12 before Plan 36 made `callTool` a scheduled resolver):
- * the four runner-CLI-version probes (plan 34.5-07), the two remaining "other" channels and two saves-sync channels
+ * the three remaining runner-CLI-version probes (plan 34.5-07) and two saves-sync channels
  * (plan 34.5-12), plus the three late-discovered channels `getAchievements`,
  * `getDefaultSavePath` and `getPlaytimeFromRunner` (Phase 34.6 Plan 10, D-14).
  */
 export function registerRunnerMiscFlows(
   deps: Pick<ManagerDeps, 'config' | 'onlineMonitor' | 'notifications'> &
-    SaveSyncDeps &
+    RunnerMiscDeps &
     RustInvokeDeps & {
       paths: Pick<AppPaths, 'publicDir'>
       ipc: Pick<IpcRegistry, 'handle'>
@@ -128,7 +184,8 @@ export function registerRunnerMiscFlows(
       paths: deps.paths
     })
   )
-  deps.ipc.handle('getGogdlVersion', () => getGogdlVersion(versionDeps))
+  // Phase 92.1 (92.1-04, D-21): `getGogdlVersion` is a native `gog` channel (the Rust `gog_version`, `gogdl --version` run through the
+  // crate's runner); this module registers no handle for it (one owner, D-12).
   // D-04: `comet` is GOG's Galaxy Communication replacement, gated on
   // `gameInfo.runner === 'gog'` at `launcher.ts:973`.
   deps.ipc.handle('getCometVersion', () =>
@@ -160,39 +217,13 @@ export function registerRunnerMiscFlows(
   // Phase 91.1 (91.1-21, D-22): `egsSync` is a native `legendary` channel (the Rust `legendary_egl_sync`, `legendary egl-sync` run
   // through the crate's runner); this module registers no handle for it (one owner, D-12).
 
-  deps.ipc.handle(
-    'getGOGLinuxInstallersLangs',
-    async (_event: unknown, ...args: unknown[]) =>
-      deps.managers.library['gog'].getLinuxInstallersLanguages(
-        args[0] as string
-      )
-  )
+  // Phase 92.1 (92.1-04, D-21): `getGOGLinuxInstallersLangs` is a native `gog` channel (the Rust `gog_linux_installer_languages`); this
+  // module registers no handle for it (one owner, D-12).
 
   // ── Saves-sync channels (main.ts:1255,1263) ────────────────────────────────
   // Plan 34.5-12 Task 2.
-  deps.ipc.handle(
-    'syncGOGSaves',
-    async (_event: unknown, ...args: unknown[]) => {
-      const gogSaves = args[0] as GOGCloudSavesLocation[]
-      const appName = args[1] as string
-      const arg = args[2] as string
-
-      // Research Pitfall 1 / D-09 (see this module's header docstring for the full correction):
-      // `appPaths`'s `documents` case exists for GOG saves-sync's sake — `save_sync.ts:146`
-      // (`getDefaultGogSavePaths`) is the sole `getPath('documents')` call site, gated on
-      // `game.isNative()`. Direct verification shows THIS handler's own call chain
-      // (`getGame(appName).syncSaves(arg, '', gogSaves)` -> `storeManagers/gog/games.ts`'s
-      // `syncSaves()`) does not itself reach that line — it consumes the already-resolved
-      // `gogSaves` array. The actual caller is the separate `getDefaultSavePath` channel, which
-      // the frontend invokes before this one and which remains unported after this plan. This
-      // channel is still the correct domain owner for the `documents` case (CONTEXT.md D-09
-      // wrongly filed it under shortcuts) — the correction is narrowly about which channel's
-      // runtime call path reaches the line, not about which domain owns the dependency.
-      return deps.managers.library['gog']
-        .getGame(appName)
-        .syncSaves(arg, '', gogSaves)
-    }
-  )
+  // Phase 92.1 (92.1-09, D-21): `syncGOGSaves` is a native `gog` channel (the Rust `gog_sync_saves`, one `gogdl save-sync` per location);
+  // this module registers no handle for it (one owner, D-12).
 
   deps.ipc.handle('syncSaves', async (_event: unknown, ...args: unknown[]) => {
     const {
@@ -249,14 +280,8 @@ export function registerRunnerMiscFlows(
     }
   )
 
-  // D-14: this port MUST land before the inherited legendary save-sync live-verification leg
-  // runs (live-gate step 7), or that leg's path resolution fails. `save_sync.ts`'s pure
-  // `getDefaultSavePath` function is imported directly (never `main.ts`) per this module's own
-  // curated-import rule. `save_sync.ts:146`'s `getDefaultGogSavePaths`'s `app.getPath('documents')`
-  // call (reached only inside the GOG branch, when `game.isNative()`) is already covered by
-  // `process/appPaths.ts`'s `documents` case on darwin and linux (plan 34.5-01, REQ-34.5-01) — no new
-  // shim work required. On win32 `save_sync.ts` reads Documents from the registry and appPaths's
-  // win32 arm throws (quick 261111-aq4).
+  // 92.1-14 (92-22): the per-runner dispatch is `getDefaultSavePath` above (legendary and gog over their Rust shims, the Documents
+  // folder read TS-side); `save_sync.ts` has no caller. The channel goes native in 92.2 once the nile and sideload `''` arms are gone.
   deps.ipc.handle(
     'getDefaultSavePath',
     async (_event: unknown, ...args: unknown[]) => {

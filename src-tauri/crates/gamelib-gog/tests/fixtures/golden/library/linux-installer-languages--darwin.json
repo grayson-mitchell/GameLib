@@ -1,0 +1,126 @@
+{
+  "family": "library",
+  "case": "linux-installer-languages--darwin",
+  "platform": "darwin",
+  "entry": "GOGLibraryManager.getLinuxInstallersLanguages",
+  "input": {
+    "args": {
+      "steps": [
+        {
+          "note": "two linux installers and a windows one"
+        },
+        {
+          "note": "no linux installer"
+        },
+        {
+          "note": "the product api answers 500"
+        }
+      ]
+    },
+    "seed": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": [
+    [
+      "en-US",
+      "de-DE"
+    ],
+    [],
+    [
+      "en-US"
+    ]
+  ],
+  "rust": [],
+  "threw": null,
+  "replyNote": "synthetic answers (D-05)",
+  "timeline": [
+    "http GET api.gog.com/products/1000000001",
+    "http GET api.gog.com/products/1000000001",
+    "http GET api.gog.com/products/1000000001"
+  ],
+  "logs": [],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "GET",
+        "url": "https://api.gog.com/products/1000000001?locale=en&expand=downloads",
+        "headers": {
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"downloads\":{\"installers\":[{\"os\":\"linux\",\"version\":\"1.0\",\"language\":\"en-US\"},{\"os\":\"windows\",\"version\":\"1.0\",\"language\":\"en-US\"},{\"os\":\"linux\",\"version\":\"1.0\",\"language\":\"de-DE\"}]}}"
+      },
+      "synthetic": true
+    },
+    {
+      "id": "ex-2",
+      "request": {
+        "method": "GET",
+        "url": "https://api.gog.com/products/1000000001?locale=en&expand=downloads",
+        "headers": {
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"downloads\":{\"installers\":[{\"os\":\"windows\",\"version\":\"1.0\",\"language\":\"en-US\"}]}}"
+      },
+      "synthetic": true
+    },
+    {
+      "id": "ex-3",
+      "request": {
+        "method": "GET",
+        "url": "https://api.gog.com/products/1000000001?locale=en&expand=downloads",
+        "headers": {
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 500,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"error\":\"oracle\"}"
+      },
+      "synthetic": true
+    }
+  ],
+  "sleeps": [],
+  "emits": [],
+  "runnerLog": [],
+  "store": {
+    "calls": [],
+    "before": {
+      "games": null,
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": null,
+      "privateBranches": {}
+    },
+    "after": {
+      "games": null,
+      "apiInfoCache": {},
+      "installInfo": {},
+      "installed": null,
+      "privateBranches": {}
+    }
+  },
+  "memory": {
+    "library": [],
+    "installedGames": []
+  },
+  "disk": [],
+  "extra": {}
+}

@@ -88,6 +88,17 @@ import {
   RUST_LEGENDARY_SYNC_SAVES,
   RUST_LEGENDARY_UNINSTALL,
   RUST_LEGENDARY_UPDATE,
+  RUST_GOG_INSTALL_INFO,
+  RUST_GOG_LIST_UPDATEABLE,
+  RUST_GOG_REFRESH,
+  RUST_GOG_CHECK_OFFLINE_INSTALLER,
+  RUST_GOG_UNINSTALL,
+  RUST_GOG_INSTALL,
+  RUST_GOG_UPDATE,
+  RUST_GOG_MOVE_INSTALL,
+  RUST_GOG_REPAIR,
+  RUST_GOG_IMPORT,
+  RUST_GOG_SYNC_SAVES,
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_LAUNCH_VERIFY_WINE_PREFIX,
   RUST_DIALOG_MESSAGE,
@@ -404,6 +415,10 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * the TS side while Rust carried on. Rust bounds each step; the op holds a `steambridge-drm` shutdown registrant for exactly its
  * run and a quit ends it with no half-built runner, component or Valve client. It never rejects on work failure (a failed step is
  * an `error` reply and Play retries). Not a dialog channel.
+ *
+ * Forty-fifth (Phase 92.1, 92.1-01): four long GOG library ops. `gog_refresh` lists the whole account and loads every game's metadata (a fresh sign-in is the slow case); `gog_install_info` runs `gogdl info` and the GOG network; `gog_list_updateable` asks GOG for the builds of every installed game; `gog_check_offline_installer` runs gogdl and the network. The TS they replace had no timeout, and a 60 s cut-off would reject a call while Rust carried on. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar; the entries hold no timer, so the exit contract is unaffected. The other eight GOG library channels read memory, a file or one short call and stay on the generic bound.
+ *
+ * Forty-sixth (Phase 92.1, 92.1-02): the long GOG write channels. `gog_uninstall` runs the game's uninstaller (a Windows run waits behind a permission prompt) and then deletes the install folder, `gog_install` and `gog_update` run gogdl downloads that last as long as the game is big, `gog_move_install` copies the install, `gog_repair` verifies and re-downloads it, `gog_import` reads the game folder and runs gogdl, `gog_sync_saves` runs gogdl against GOG's cloud. The TS they replace had no timeout, and a 60 s cut-off would reject a call while Rust carried on. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar; the entries hold no timer, so the exit contract is unaffected. The other GOG write and probe channels read a store or one short call and stay on the generic bound.
  */
 const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_OPEN,
@@ -476,7 +491,18 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_EXTRA_INFO,
   RUST_LEGENDARY_DEFAULT_SAVE_PATH,
-  RUST_LEGENDARY_CLEANUP
+  RUST_LEGENDARY_CLEANUP,
+  RUST_GOG_REFRESH,
+  RUST_GOG_INSTALL_INFO,
+  RUST_GOG_LIST_UPDATEABLE,
+  RUST_GOG_CHECK_OFFLINE_INSTALLER,
+  RUST_GOG_UNINSTALL,
+  RUST_GOG_INSTALL,
+  RUST_GOG_UPDATE,
+  RUST_GOG_MOVE_INSTALL,
+  RUST_GOG_REPAIR,
+  RUST_GOG_IMPORT,
+  RUST_GOG_SYNC_SAVES
 ]
 
 /**

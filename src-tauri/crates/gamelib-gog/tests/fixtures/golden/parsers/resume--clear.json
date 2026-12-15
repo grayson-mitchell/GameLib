@@ -1,0 +1,33 @@
+{
+  "family": "parsers",
+  "case": "resume--clear",
+  "platform": "darwin",
+  "fn": "createGogResumeBaselines",
+  "variant": "clear",
+  "calls": [
+    {
+      "call": "resumeAdjustedPercent",
+      "app": "g",
+      "progress": {
+        "percent": 1.58,
+        "done": 6741368,
+        "total": 425791945
+      },
+      "result": 1.58
+    },
+    {
+      "call": "clearResumeBaseline",
+      "app": "g"
+    },
+    {
+      "call": "resumeAdjustedPercent",
+      "app": "g",
+      "progress": {
+        "percent": 0,
+        "done": 0,
+        "total": 419050577
+      },
+      "result": 0
+    }
+  ]
+}

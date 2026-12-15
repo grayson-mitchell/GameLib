@@ -1,0 +1,39 @@
+{
+  "family": "parsers",
+  "case": "progress--import-empty-folder--win32--recorded",
+  "platform": "win32",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "recorded",
+  "runs": [
+    {
+      "transcript": "import-empty-folder--win32",
+      "source": "synthetic",
+      "action": "installing",
+      "recipe": {
+        "fragment": "recorded",
+        "crlf": false
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "Traceback (most recent call last):\n  File \"cli.py\", line 75, in <module>\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "  File \"cli.py\", line 70, in main\n  File \"gogdl/imports.py\", line 83, in get_info\nUnboundLocalError: cannot access local variable 'game_id' where it is not associated with a value\n[PYI-94758:ERROR] Failed to execute script 'cli' due to unhandled exception!\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}

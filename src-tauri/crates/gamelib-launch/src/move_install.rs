@@ -21,11 +21,15 @@
 //! names the reason category. The move still answers done with the new path, as the TS ignored `rm`'s result.
 //! Nothing in this file deletes a path itself.
 //!
-//! Windows: `robocopy /MOVE /E /NJH /NJS /NDL`. Robocopy moves the folder itself, so no delete step follows. Its exit
-//! code is read by its bits (D-48 D, `golden/move/deltas.json` `move-windows-robocopy-exit-code-is-read-by-its-bits`):
-//! below 8 is a move that worked, 8 and up answers an error and the new path is not recorded. The TS read it inverted
-//! and answered done whatever robocopy did. The TS also passed `/MIR`, which purges the destination's files the install
-//! does not have; `/E` copies the subfolders and purges nothing (`move-windows-robocopy-copies-without-purging`).
+//! Windows: `robocopy /E /NJH /NJS /NDL`, a copy with no move flag and no purge flag. The old folder is deleted only
+//! after an exit below 8, through `gamelib-safety` exactly as the unix move does (WR-02,
+//! `move-windows-robocopy-copies-then-deletes-through-safety`): robocopy's move flag deletes each source file as it is
+//! copied and never passes the D-30 guard, so a failed move left the install split across both folders. A failure
+//! here leaves the original whole and the record still pointing at it. Robocopy's exit code is read by its bits (D-48 D,
+//! `golden/move/deltas.json` `move-windows-robocopy-exit-code-is-read-by-its-bits`): below 8 is a copy that worked,
+//! 8 and up (or no code) answers an error and the new path is not recorded. The TS read it inverted and answered done
+//! whatever robocopy did. The TS also passed `/MIR`, which purges the destination's files the install does not have;
+//! `/E` copies the subfolders and purges nothing (`move-windows-robocopy-copies-without-purging`).
 //!
 //! No log line names a path (Prohibition 1): the folders in a line are `<path>`.
 
@@ -629,8 +633,9 @@ fn no_install_path() -> MoveOutcome {
     }
 }
 
-/// `moveOnWindows`: robocopy moves the folder and its progress is read from its output. The exit code is read by its
-/// bits (below 8 is done, 8 and up answers an error and the caller records nothing, D-48 D).
+/// `moveOnWindows`: robocopy copies the folder and its progress is read from its output; only after a good exit is the
+/// old folder removed, through `gamelib-safety` (WR-02, D-30). The exit code is read by its bits (below 8 is done, 8 and
+/// up answers an error, deletes nothing, and the caller records nothing, D-48 D).
 pub async fn move_on_windows(
     spawner: &dyn MoveSpawner,
     sink: &Arc<dyn MoveSink>,
@@ -646,7 +651,6 @@ pub async fn move_on_windows(
     let args: Vec<String> = [
         install_path,
         destination.as_str(),
-        "/MOVE",
         "/E",
         "/NJH",
         "/NJS",
@@ -695,6 +699,15 @@ pub async fn move_on_windows(
         Prefix::Backend,
         &format!("Finished Moving {}", input.title),
     );
+    // WR-02, D-30: robocopy only copied, so the old folder goes through gamelib-safety, never robocopy's move flag.
+    let request = removal_request(
+        input.guard,
+        input.app_name,
+        install_path,
+        &destination,
+        input.new_install_path,
+    );
+    remove_old_install(spawner, sink.as_ref(), &request).await;
     Ok(MoveOutcome::Done {
         install_path: destination,
     })
@@ -1539,9 +1552,10 @@ mod tests {
         // Nothing moved yet: the bytes read zero and there is no ETA to give.
         assert_eq!(progress[0]["progress"]["bytes"], json!("0 B"));
         assert_eq!(progress[0]["progress"]["eta"], json!(""));
+        // The spawn, then the safety check and the removal (WR-02); the size walk is not a recorded call.
         assert_eq!(
             mover.calls().len(),
-            1,
+            3,
             "the size walk is not a recorded call"
         );
         drop(progress);
@@ -1622,8 +1636,9 @@ mod tests {
         assert_eq!(walk_size(root, TREE_SIZE_ENTRY_CAP, &stop), None);
     }
 
-    /// D-48 D: the argv copies the subfolders and has no purge flag, so a file already in the destination that the install
-    /// does not have survives (the TS passed `/MIR`).
+    /// D-48 D and WR-02: the argv copies the subfolders and has neither a purge flag nor the move flag, so a file already
+    /// in the destination that the install does not have survives (the TS passed `/MIR`) and robocopy deletes nothing
+    /// itself (the old folder goes through gamelib-safety after a good exit).
     #[test]
     fn the_robocopy_argv_copies_with_e_and_never_purges() {
         let guard = guard();
@@ -1636,23 +1651,15 @@ mod tests {
         ))
         .unwrap();
         let calls = mover.calls();
-        let [MoveCall::Spawn { command, args }] = calls.as_slice() else {
-            panic!("one robocopy run expected: {calls:?}")
+        let MoveCall::Spawn { command, args } = &calls[0] else {
+            panic!("a robocopy run expected first: {calls:?}")
         };
         assert_eq!(command, "robocopy");
         assert_eq!(
             args,
-            &[
-                "/old/app",
-                "\\new\\app",
-                "/MOVE",
-                "/E",
-                "/NJH",
-                "/NJS",
-                "/NDL"
-            ]
+            &["/old/app", "\\new\\app", "/E", "/NJH", "/NJS", "/NDL"]
         );
-        for purge in [concat!("/M", "IR"), "/PURGE"] {
+        for purge in [concat!("/M", "IR"), "/PURGE", concat!("/MO", "VE")] {
             assert!(
                 !args.iter().any(|a| a.eq_ignore_ascii_case(purge)),
                 "{purge}"
@@ -1685,11 +1692,19 @@ mod tests {
                 "{code:?}"
             );
             let calls = mover.calls();
-            assert_eq!(calls.len(), 1, "{code:?}: robocopy moves the folder itself");
+            // WR-02: robocopy copied; the old folder goes through the safety check and the removal, in that order.
+            assert_eq!(calls.len(), 3, "{code:?}: {calls:?}");
             assert!(
                 matches!(&calls[0], MoveCall::Spawn { args, .. } if args[1] == "\\new\\app"),
                 "robocopy's destination is the answered path"
             );
+            let MoveCall::Check(check) = &calls[1] else {
+                panic!("{code:?}: the safety check follows the copy: {calls:?}")
+            };
+            assert!(matches!(&calls[2], MoveCall::Remove(remove) if remove == check));
+            assert_eq!(check["targets"][0]["path"], "/old/app");
+            assert_eq!(check["targets"][0]["kind"], "game-install");
+            assert_eq!(check["protectedRoots"], json!(["\\new\\app", "/new"]));
             let logs = recorded.logs.lock().unwrap();
             assert_eq!(
                 *logs,
@@ -1734,7 +1749,56 @@ mod tests {
                 [(Level::Error, Prefix::Backend, format!("Error: {text}"))],
                 "{code:?}: no Finished Moving line"
             );
-            assert_eq!(mover.calls().len(), 1, "{code:?}: nothing deletes");
+            assert_eq!(
+                mover.calls().len(),
+                1,
+                "{code:?}: no safety call, nothing deletes"
+            );
         }
+    }
+
+    /// WR-02: a copy that worked but a delete the safety check refuses leaves the old folder with the one fixed warning,
+    /// and the move is still done (as the unix move is).
+    #[test]
+    fn a_refused_windows_delete_leaves_the_old_folder_with_one_warning_and_the_move_is_done() {
+        let guard = guard();
+        let recorded = Arc::new(Recorded::default());
+        let sink: Arc<dyn MoveSink> = recorded.clone();
+        let mover = ScriptedMover::new()
+            .spawning(ScriptedRun::exiting(Some(1)))
+            .removing(ScriptedRemoval {
+                check: Tri::No,
+                check_reason: Reason::NestedKnownInstall,
+                ..ScriptedRemoval::default()
+            });
+        let got = block_on(move_on_windows(
+            &mover,
+            &sink,
+            &input(&guard, Some("/old/app")),
+        ))
+        .unwrap();
+        assert_eq!(
+            got,
+            MoveOutcome::Done {
+                install_path: "\\new\\app".into()
+            }
+        );
+        let calls = mover.calls();
+        assert_eq!(
+            calls.len(),
+            2,
+            "the check ran, the delete did not: {calls:?}"
+        );
+        assert!(matches!(&calls[1], MoveCall::Check(_)));
+        let logs = recorded.logs.lock().unwrap();
+        let warnings: Vec<&String> = logs
+            .iter()
+            .filter(|(level, _, _)| *level == Level::Warning)
+            .map(|(_, _, text)| text)
+            .collect();
+        assert_eq!(
+            warnings,
+            ["Left the old install folder in place: nested-known-install"]
+        );
     }
 }

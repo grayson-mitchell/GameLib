@@ -18,8 +18,6 @@ import {
   type SendFns
 } from './schemaTypes'
 
-const noArgs = z.tuple([])
-
 // Every key a caller sends. An empty string means "clear this override" (EditGameDialog).
 const metadataOverrideFields = {
   title: z.string().max(4096).optional(),
@@ -63,14 +61,9 @@ export const gameDetailsAsyncArgs = {
   isGameAvailable: z.tuple([
     z.strictObject({ appName: nonEmptyString(), runner: runnerArg() })
   ]),
-  getLaunchOptions: z.tuple([nonEmptyString(), runnerArg()]),
-  getAvailableCyberpunkMods: noArgs,
-  setCyberpunkModConfig: z.tuple([
-    z.strictObject({
-      enabled: z.boolean(),
-      modsToLoad: z.array(z.string().max(4096)).max(4096)
-    })
-  ])
+  getLaunchOptions: z.tuple([nonEmptyString(), runnerArg()])
+  // Phase 92.1 (92.1-09, D-21): `getAvailableCyberpunkMods` and `setCyberpunkModConfig` are native `gog` channels
+  // (`nativeChannels.json`); their strict decode lives in the Rust handler.
 }
 
 export type MetadataOverride = {
@@ -89,8 +82,6 @@ interface GameDetailsAsyncReturns {
   changeInstallPath: Promise<void>
   isGameAvailable: Promise<boolean>
   getLaunchOptions: Promise<LaunchOption[]>
-  getAvailableCyberpunkMods: Promise<string[]>
-  setCyberpunkModConfig: Promise<void>
 }
 
 export type GameDetailsSync = SendFns<typeof gameDetailsSyncArgs>

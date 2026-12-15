@@ -66,12 +66,14 @@ function collectLines(stream: PassThrough): string[] {
 }
 
 /**
- * The boot's own `steamlib_snapshot` pull (89-15, D-13) and `legendary_library_snapshot` pull (91.1-17, D-23): rustInvoke
+ * The boot's own `steamlib_snapshot` pull (89-15, D-13), `legendary_library_snapshot` pull (91.1-17, D-23) and
+ * `gog_library_snapshot` pull (92.1-06, D-14): rustInvoke
  * frames the boot writes by itself, not ones the test sent, so the frames counted below leave them out.
  */
 const isBootPull = (line: string): boolean =>
   line.includes('"channel":"steamlib_snapshot"') ||
-  line.includes('"channel":"legendary_library_snapshot"')
+  line.includes('"channel":"legendary_library_snapshot"') ||
+  line.includes('"channel":"gog_library_snapshot"')
 
 /** Waits a couple of microtask/macrotask turns for async invoke handlers to resolve. */
 async function flush(): Promise<void> {

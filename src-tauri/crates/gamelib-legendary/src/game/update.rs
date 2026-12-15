@@ -50,8 +50,18 @@ pub async fn update(
     app_name: &str,
 ) -> Result<Status, String> {
     // One run per app (`legendary-install-refuses-an-app-in-flight`): refused before the renderer is told `updating`.
-    let _claim =
-        claim_abort_id(&ctx.launch, app_name).ok_or_else(|| ALREADY_RUNNING.to_string())?;
+    let claim = claim_abort_id(&ctx.launch, app_name).ok_or_else(|| ALREADY_RUNNING.to_string())?;
+    // The op's own runs register under the app name; a read of the same app from anywhere else does not (WR-01).
+    // `ClearsUpdating` lives inside the scoped future, so it drops before the claim does.
+    claim.scope(update_claimed(ctx, host, app_name)).await
+}
+
+/// The body of `update` that runs holding the app's abort claim.
+async fn update_claimed(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    app_name: &str,
+) -> Result<Status, String> {
     send_game_status(ctx, app_name, "updating");
     let _clears = ClearsUpdating { ctx, app_name };
     let settings = run_settings(ctx).map_err(|_| FAILED.to_string())?;

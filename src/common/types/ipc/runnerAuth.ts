@@ -1,10 +1,9 @@
 import { z } from 'zod'
 
 import type { UserInfo } from '../../types'
-import type { UserData } from '../gog'
 import type { NileLoginData, NileUserData } from '../nile'
 
-import { nonEmptyString, type InvokeFns, type SendFns } from './schemaTypes'
+import { nonEmptyString, type InvokeFns } from './schemaTypes'
 
 const noArgs = z.tuple([])
 
@@ -18,14 +17,11 @@ const nileRegisterData = z.strictObject({
   client_id: nonEmptyString(4096)
 })
 
-export const runnerAuthSyncArgs = {
-  logoutGOG: noArgs
-}
-
+// Phase 92.1 (92.1-13, D-21): `logoutGOG`, a send, is a native `gog` channel (`nativeChannels.json`), so this module has no sync args.
 export const runnerAuthAsyncArgs = {
   getAmazonUserInfo: noArgs,
   login: z.tuple([nonEmptyString(4096)]),
-  authGOG: z.tuple([nonEmptyString(4096)]),
+  // Phase 92.1 (92.1-13, D-21): `authGOG` is a native `gog` channel (`nativeChannels.json`); the Rust decode is its schema.
   authAmazon: z.tuple([nileRegisterData]),
   logoutLegendary: noArgs,
   logoutAmazon: noArgs,
@@ -38,10 +34,6 @@ interface RunnerAuthAsyncReturns {
     status: 'done' | 'failed'
     data: UserInfo | undefined
   }>
-  authGOG: Promise<{
-    status: 'done' | 'error'
-    data?: UserData
-  }>
   authAmazon: Promise<{
     status: 'done' | 'failed'
     user: NileUserData | undefined
@@ -51,7 +43,6 @@ interface RunnerAuthAsyncReturns {
   getAmazonLoginData: Promise<NileLoginData>
 }
 
-export type RunnerAuthSync = SendFns<typeof runnerAuthSyncArgs>
 export type RunnerAuthAsync = InvokeFns<
   typeof runnerAuthAsyncArgs,
   RunnerAuthAsyncReturns

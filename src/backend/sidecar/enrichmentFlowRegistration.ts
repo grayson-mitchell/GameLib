@@ -88,11 +88,10 @@
  * Phase 86 (86-15, D-17): the five `steamgriddb.*` channels are no longer registered here. They
  * are native `info` channels served by Rust (`nativeChannels.json`), so each has exactly one owner.
  *
- * `getGogDiscounts` (1) — Phase 34.6 Plan 09, REQ-34.6-08. Phase 86 (86-18) moved the catalog fetch to
- * Rust (`info_gog_discounts`, `gamelib-info` `discounts`). The channel stays registered here (D-24)
- * because its one TS-only input, the GOG access token, needs the `gogdl` child process: the handler
- * forwards to the resolver `info/discounts.ts` `getGogDiscounts(deps, locale, hideOwned, wishlistOnly)`,
- * which reads the token and makes the one Rust call. Scheduled for deletion with phase 92's GOG auth.
+ * `getGogDiscounts` — Phase 34.6 Plan 09, REQ-34.6-08. Phase 86 (86-18) moved the catalog fetch to Rust
+ * (`info_gog_discounts`, `gamelib-info` `discounts`) and left the channel here for its one TS-only input, the GOG access token.
+ * Phase 92.1 (92.1-04, D-21) made it a native `gog` channel: the Rust GOG credentials give the token, so it is no longer
+ * registered here and the resolver `info/discounts.ts` is deleted.
  *
  * A `send` channel registered with `ipcMain.handle` (or the reverse) fails
  * 100% SILENTLY at runtime (Phase 31 Pitfall 2) — all six registrations
@@ -108,7 +107,6 @@ import type { AppInfo } from '../process/context'
 import type { IpcRegistry } from './ipcRegistry'
 import { getCrossoverIndex } from '../info/crossover'
 import { getRunsForMeMap, setRunsForMeByUser } from '../runsForMe'
-import { getGogDiscounts } from '../info/discounts'
 import { logWarning, LogPrefix } from '../logger'
 import type { Runner } from 'common/types'
 import type { ManagerDeps, StoreManagers, Stores } from 'backend/services/types'
@@ -127,8 +125,6 @@ export interface EnrichmentFlowDeps
    * below once `handlers.ts` is clean (`INFO_CACHES_EXEMPT` in infoPortComplete.test.ts).
    */
   infoCaches?: unknown
-  /** The GOG credential cache and path roots the discounts handler reads (66.4-10). */
-  gogRuntime: Pick<ManagerDeps['gogRuntime'], 'credentials'>
   /**
    * `fixesPath`, `bundledFixesPath` and `localFixesPath` are read by nothing here since Phase 88 Plan 08
    * (D-19): the known-fix readers behind `getKnownFixes` and `getGamelibFixStatus` are Rust's. Inert; the
@@ -158,7 +154,6 @@ export interface EnrichmentFlowDeps
   /** Always `undefined`: see `BootServices['steamGridSecrets']` (Phase 86 Plan 15). */
   steamGridSecrets?: undefined
 }
-import type { CatalogLocaleSettings } from 'common/types/discounts'
 import type { OnlineMonitor } from '../online_monitor'
 
 const RUNS_FOR_ME_RUNNERS: readonly string[] = Object.freeze([
@@ -170,7 +165,7 @@ const RUNS_FOR_ME_RUNNERS: readonly string[] = Object.freeze([
 ] as const)
 
 /**
- * Registers the 4 enrichment channels. Called once from `handlers.ts`
+ * Registers the 3 enrichment channels. Called once from `handlers.ts`
  * — this module owns no side effects at import time beyond the imports
  * above; the caller decides when registration onto the handler registry
  * happens.
@@ -242,24 +237,9 @@ export function registerEnrichmentFlows(deps: EnrichmentFlowDeps): void {
   // `getItadSteamGids`) are native `info` channels served by Rust (`info_itad_search`,
   // `info_itad_deals`, `info_itad_gids`, `nativeChannels.json`), so they are no longer registered here.
 
-  deps.ipc.handle(
-    'getGogDiscounts',
-    async (_event: unknown, ...args: unknown[]) =>
-      getGogDiscounts(
-        {
-          stores: deps.stores,
-          libraryManagers: deps.managers.library,
-          appInfo: deps.appInfo,
-          onlineMonitor: deps.onlineMonitor,
-          gogRuntime: deps.gogRuntime,
-          paths: deps.paths,
-          requestRustInvoke: deps.miscRuntime.requestRustInvoke
-        },
-        args[0] as CatalogLocaleSettings,
-        (args[1] as boolean | null | undefined) ?? undefined,
-        (args[2] as boolean | null | undefined) ?? undefined
-      )
-  )
+  // Phase 92.1 (92.1-04, D-21): `getGogDiscounts` is a native `gog` channel served by Rust (the Rust GOG credentials, read only when a
+  // filter flag asks for the account, then `info_gog_discounts` in-process), so it is no longer registered here and has one owner. The
+  // TS resolver `info/discounts.ts` is deleted.
 
   // Phase 86 (86-16, D-17): `itad.getKeyStatus` and `itad.setApiKey` are native `info` channels served
   // by Rust over the Keychain owner (`info_itad_key_status`, `info_itad_set_key`), so they are no

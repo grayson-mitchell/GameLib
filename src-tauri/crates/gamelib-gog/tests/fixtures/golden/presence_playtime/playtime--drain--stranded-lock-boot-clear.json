@@ -1,0 +1,96 @@
+{
+  "family": "presence_playtime",
+  "case": "playtime--drain--stranded-lock-boot-clear",
+  "platform": "darwin",
+  "entry": "clearStrandedPlaytimeSyncLock",
+  "input": {
+    "queue": [
+      {
+        "appName": "1000000001",
+        "session_date": 1797000000,
+        "time": 3
+      }
+    ],
+    "lock": true,
+    "seed": {
+      "signedIn": true,
+      "online": true,
+      "credentials": "cached",
+      "settings": {}
+    },
+    "via": "clearStrandedPlaytimeSyncLock({ playtimeSyncQueue }), as the boot calls it"
+  },
+  "result": {
+    "queue": [
+      {
+        "appName": "1000000001",
+        "session_date": 1797000000,
+        "time": 3
+      }
+    ],
+    "lock": false
+  },
+  "threw": null,
+  "reply": [],
+  "replyNote": "no GOG answer is scripted: the case makes no request",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [],
+  "log": [
+    [
+      "warning",
+      "Backend",
+      "[bootstrap] Cleared a stranded GOG playtime sync lock left by an interrupted sync"
+    ]
+  ],
+  "stores": {
+    "before": {
+      "store_cache/gog_playtime_sync_queue.json": {
+        "<GALAXY_USER_ID>": [
+          {
+            "appName": "1000000001",
+            "session_date": 1797000000,
+            "time": 3
+          }
+        ],
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "__timestamp": {
+          "<GALAXY_USER_ID>": "Fri Dec 11 2026 12:00:00 GMT+0000 (Coordinated Universal Time)",
+          "lock": "Fri Dec 11 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+        },
+        "lock": []
+      }
+    },
+    "after": {
+      "store_cache/gog_playtime_sync_queue.json": {
+        "<GALAXY_USER_ID>": [
+          {
+            "appName": "1000000001",
+            "session_date": 1797000000,
+            "time": 3
+          }
+        ],
+        "__internal__": {
+          "gamelib": {
+            "schemaVersion": 1
+          }
+        },
+        "__timestamp": {
+          "<GALAXY_USER_ID>": "Fri Dec 11 2026 12:00:00 GMT+0000 (Coordinated Universal Time)"
+        }
+      }
+    }
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "log warning"
+  ],
+  "execResults": [],
+  "keepAlivePending": 0,
+  "axiosCalls": []
+}

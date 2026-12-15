@@ -1,0 +1,84 @@
+{
+  "family": "install",
+  "case": "setup--win32--nothing-elevated",
+  "platform": "win32",
+  "entry": "setup",
+  "input": {
+    "hostPath": "posix",
+    "note": "no manifest file: nothing is queued"
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "failedElevatedSteps": 0
+    },
+    "execResults": []
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "no scripted answers",
+  "spawns": [],
+  "processRuns": [],
+  "wine": [],
+  "dialogs": [],
+  "notifications": [],
+  "queue": [],
+  "statusUpdates": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 0,
+      "level": "warning",
+      "prefix": "Gog",
+      "text": "SETUP: no manifest for Capture Title unable to continue setup, this shouldn't cause much issues with modern games, but some older titles may need special registry keys"
+    }
+  ],
+  "storeWrites": [],
+  "installed": {
+    "before": [
+      {
+        "platform": "windows",
+        "executable": "",
+        "install_path": "<HOME>/Games/Some Game",
+        "install_size": "1 GB",
+        "is_dlc": false,
+        "version": "1.0",
+        "appName": "1313144493",
+        "installedDLCs": [],
+        "language": "en-US",
+        "buildId": "42",
+        "versionEtag": "",
+        "pinnedVersion": false
+      }
+    ],
+    "after": [
+      {
+        "platform": "windows",
+        "executable": "",
+        "install_path": "<HOME>/Games/Some Game",
+        "install_size": "1 GB",
+        "is_dlc": false,
+        "version": "1.0",
+        "appName": "1313144493",
+        "installedDLCs": [],
+        "language": "en-US",
+        "buildId": "42",
+        "versionEtag": "",
+        "pinnedVersion": false
+      }
+    ]
+  },
+  "disk": {
+    "install": [
+      {
+        "path": "Some Game/game.exe",
+        "bytes": 1
+      }
+    ],
+    "gogdlConfig": []
+  },
+  "timeline": []
+}

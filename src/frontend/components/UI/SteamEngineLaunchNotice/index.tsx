@@ -169,7 +169,7 @@ const isReason = (r: unknown): r is Reason =>
 // D-06 and 59-UAT G6: a launch that drops to the built-in engine is announced
 // inside the app, so it does not depend on a system notification (which
 // `tauri dev` never delivers and a packaged build may have turned off).
-// Non-blocking and dismissible, like HumbleExpiryToast. It reads only the
+// Non-blocking and dismissible, like every notice in the stack. It reads only the
 // engine state store, fed by the backend's engineStateChanged push;
 // `launchNotice` is non-null only in the push from recordLaunchDecision, so a
 // page re-fetch (launchNotice null) never re-shows it. T-59-72: only the
@@ -654,7 +654,7 @@ export default function SteamEngineLaunchNotice() {
     finishRequest
   )
 
-  // The native store embed would cover the notice, as for HumbleExpiryToast.
+  // The native store embed would cover the notice, as for every notice in the stack.
   useSuppressStoreEmbedWhile(
     shown !== null ||
       shownOverlay !== null ||

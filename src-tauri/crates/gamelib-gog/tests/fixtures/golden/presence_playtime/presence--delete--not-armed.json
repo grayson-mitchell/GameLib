@@ -1,0 +1,60 @@
+{
+  "family": "presence_playtime",
+  "case": "presence--delete--not-armed",
+  "platform": "darwin",
+  "entry": "presence.deletePresence",
+  "input": {
+    "seed": {
+      "signedIn": true,
+      "online": true,
+      "credentials": "cached",
+      "settings": {}
+    }
+  },
+  "result": null,
+  "threw": null,
+  "reply": [],
+  "replyNote": "synthetic GOG answers (D-05)",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "DELETE",
+        "url": "https://presence.gog.com/users/%3CUSER_ID%3E/status",
+        "headers": {
+          "authorization": "REDACTED",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 204,
+        "headers": {},
+        "body": ""
+      },
+      "synthetic": true
+    }
+  ],
+  "log": [
+    [
+      "info",
+      "Gog",
+      "GOG presence deleted"
+    ]
+  ],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "http DELETE presence.gog.com/users/%3CUSER_ID%3E/status",
+    "log info",
+    "keepalive pending=0"
+  ],
+  "execResults": [],
+  "keepAlivePending": 0,
+  "axiosCalls": []
+}

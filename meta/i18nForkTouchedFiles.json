@@ -29,7 +29,6 @@
     "src/frontend/components/UI/ExternalLinkDialog/index.tsx",
     "src/frontend/components/UI/FieldLabel/index.tsx",
     "src/frontend/components/UI/Header/index.tsx",
-    "src/frontend/components/UI/HumbleExpiryToast/index.tsx",
     "src/frontend/components/UI/InfoBox/index.tsx",
     "src/frontend/components/UI/InfoIcon/index.tsx",
     "src/frontend/components/UI/LanguageSelector/index.tsx",

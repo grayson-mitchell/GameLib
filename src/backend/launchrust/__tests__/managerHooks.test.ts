@@ -60,7 +60,6 @@ interface FakeGame {
   isNative: jest.Mock
   launch: jest.Mock
   syncSaves: jest.Mock
-  updateGOGPlaytime: jest.Mock
 }
 
 function fakeGame(title: string | undefined): FakeGame {
@@ -70,8 +69,7 @@ function fakeGame(title: string | undefined): FakeGame {
     getSettings: jest.fn(async () => ({ autoSyncSaves: true })),
     isNative: jest.fn(() => true),
     launch: jest.fn(async () => true),
-    syncSaves: jest.fn(async () => 'ok'),
-    updateGOGPlaytime: jest.fn(async () => undefined)
+    syncSaves: jest.fn(async () => 'ok')
   }
 }
 
@@ -583,26 +581,13 @@ describe('the funnel ops answer exactly what the TS funnel called (88.3-08, D-26
     }
   })
 
-  it('update_gog_playtime posts the two instants through the GOG manager and answers true', async () => {
+  it('update_gog_playtime is Rust-routed (92.1-16): the sidecar has no hook, answers false and never reaches a manager', async () => {
     const game = fakeGame('T')
     const { call, getGame } = registered(game)
     await expect(
       call('update_gog_playtime', GOOD.update_gog_playtime)
-    ).resolves.toBe(true)
-    expect(getGame).toHaveBeenCalledWith('some-app')
-    expect(game.updateGOGPlaytime).toHaveBeenCalledWith(
-      new Date('2026-11-28T10:00:00.000Z'),
-      new Date('2026-11-28T10:30:00.000Z')
-    )
-  })
-
-  it('a rejected GOG playtime post rejects the call, as the TS let it reject the launch', async () => {
-    const game = fakeGame('T')
-    game.updateGOGPlaytime.mockRejectedValue(new Error('gog down'))
-    const { call } = registered(game)
-    await expect(
-      call('update_gog_playtime', GOOD.update_gog_playtime)
-    ).rejects.toThrow('gog down')
+    ).resolves.toBe(false)
+    expect(getGame).not.toHaveBeenCalled()
   })
 
   it('wine_settings_write writes the global wineVersion first, then the game one, and only that key', async () => {

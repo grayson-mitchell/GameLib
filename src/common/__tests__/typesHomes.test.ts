@@ -18,6 +18,7 @@ const declares = (src: string, name: string): boolean =>
     `(^|\\n)\\s*(export\\s+)?(declare\\s+)?(interface|type)\\s+${name}\\b`
   ).test(src)
 
+// 92.1-17 deleted `GOGImportData` (no caller was left once the GOG TypeScript went in 92.1-16), so it is no longer listed.
 const HOMES: Record<string, string[]> = {
   'types/steam.ts': ['SteamGameInfo', 'SteamExtraInfo', 'SteamInstalledInfo'],
   'types/gog.ts': [
@@ -26,7 +27,6 @@ const HOMES: Record<string, string[]> = {
     'GOGAchievement',
     'GameAchievement',
     'GOGLoginData',
-    'GOGImportData',
     'GOGCloudSavesLocation'
   ],
   'types/legendary.ts': ['LegendaryGameInfo'],

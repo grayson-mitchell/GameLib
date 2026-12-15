@@ -113,19 +113,27 @@ struct Rig {
 /// A Mac context with a recording UI and a probe answering `answers` (a title with no answer is inconclusive), over an
 /// `installed.json` of one Mac title per `answers` entry plus one the probe knows nothing about, `Unknown`.
 fn rig(answers: &[(&str, MacArchVerdict)], with_ui: bool) -> Rig {
+    rig_with(answers, with_ui, false)
+}
+
+/// [`rig`], built held (`held`: the shell's boot-to-READY window, WR-30) or not.
+fn rig_with(answers: &[(&str, MacArchVerdict)], with_ui: bool, held: bool) -> Rig {
     let home = FakeHome::new("legendary-bits32-");
     let ui = Arc::new(FrameUi::default());
     let mut probe = ScriptedMacArchProbe::new();
     for (app, verdict) in answers {
         probe = probe.with(app, *verdict);
     }
-    let ctx = LegendaryCtx::new(
+    let mut ctx = LegendaryCtx::new(
         launch_ctx(home.root(), with_ui.then(|| ui.clone())),
         LegendaryPaths::derive(home.root(), &home.root().join("tools"), None),
         Platform::Mac,
         false,
     )
     .with_mac_arch_probe(Arc::new(probe));
+    if held {
+        ctx = ctx.with_sidecar_frames_held();
+    }
     std::fs::create_dir_all(&ctx.paths.config_dir).unwrap();
     let mut parts = Vec::new();
     for app in answers.iter().map(|(app, _)| *app).chain(["Unknown"]) {
@@ -244,5 +252,115 @@ fn a_context_with_no_ui_applies_and_sends_nothing() {
     let rig = rig(&[("Old32", MacArchVerdict::Bits32)], false);
     let applied = sweep(&rig.ctx);
     assert_eq!(applied.len(), 1);
+    assert!(rig.ui.verdict_frames().is_empty());
+}
+
+/// Releases the held frames and waits for the sending thread (no sleeping): the frames it sent are then in the UI.
+fn release_and_join(ctx: &LegendaryCtx) -> bool {
+    match library::release_held_sidecar_frames(ctx) {
+        Some(handle) => {
+            handle.join().unwrap();
+            true
+        }
+        None => false,
+    }
+}
+
+/// WR-30: a held context's sweep records and applies both 32-bit titles and sends nothing; the release sends A then B, once
+/// each, and a second release sends nothing and answers `None`.
+#[test]
+fn held_sweep_sends_nothing_until_the_release_which_sends_each_title_once_in_order() {
+    let rig = rig_with(
+        &[
+            ("OldA", MacArchVerdict::Bits32),
+            ("OldB", MacArchVerdict::Bits32),
+        ],
+        true,
+        true,
+    );
+    let applied = sweep(&rig.ctx);
+    assert_eq!(applied.len(), 2, "{applied:?}");
+    assert!(rig.ui.verdict_frames().is_empty(), "held, not sent");
+    for app in ["OldA", "OldB"] {
+        assert_eq!(
+            library::recorded_mac_arch(&rig.ctx, app)
+                .as_ref()
+                .and_then(|j| j.as_str().map(str::to_string)),
+            Some("32".to_string()),
+            "{app}: the verdict is recorded while the frame is held"
+        );
+    }
+    assert!(release_and_join(&rig.ctx));
+    let a = json!({ "appName": "OldA", "verdict": "32" });
+    let b = json!({ "appName": "OldB", "verdict": "32" });
+    assert_eq!(rig.ui.verdict_frames(), vec![a, b]);
+    assert!(!release_and_join(&rig.ctx), "a second release has nothing");
+    assert_eq!(rig.ui.verdict_frames().len(), 2);
+}
+
+/// WR-30: a title applied as 32-bit twice while held (through a change to 64 and back) is sent once.
+#[test]
+fn held_title_applied_as_32_twice_is_sent_once() {
+    let rig = rig_with(&[], true, true);
+    let stored = json::parse(br#"[{"app_name":"Alpha","title":"Alpha"}]"#).unwrap();
+    let Json::Arr(stored) = stored else {
+        panic!("not a list")
+    };
+    stores::set_library(&rig.ctx, stored).unwrap();
+    for verdict in ["32", "64", "32"] {
+        dispatch_sync(
+            "legendary_apply_mac_arch",
+            &[json!({ "appName": "Alpha", "verdict": verdict })],
+            &rig.ctx,
+        )
+        .unwrap();
+    }
+    assert!(rig.ui.verdict_frames().is_empty());
+    assert!(release_and_join(&rig.ctx));
+    assert_eq!(
+        rig.ui.verdict_frames(),
+        vec![json!({ "appName": "Alpha", "verdict": "32" })]
+    );
+}
+
+/// WR-30: after the release a new 32-bit verdict is sent at once (no hold).
+#[test]
+fn held_context_sends_at_once_after_the_release() {
+    let rig = rig_with(&[("Old32", MacArchVerdict::Bits32)], true, true);
+    sweep(&rig.ctx);
+    assert!(release_and_join(&rig.ctx));
+    assert_eq!(rig.ui.verdict_frames().len(), 1);
+    library::apply_mac_arch(&rig.ctx, "Later32", MacArchVerdict::Bits32);
+    assert_eq!(
+        rig.ui.verdict_frames().last(),
+        Some(&json!({ "appName": "Later32", "verdict": "32" })),
+        "sent on the caller's thread, with no release left to wait for"
+    );
+    assert_eq!(rig.ui.verdict_frames().len(), 2);
+}
+
+/// WR-30: a 64-bit verdict while held adds nothing, so the release answers `None`.
+#[test]
+fn held_64_bit_verdict_adds_nothing_and_the_release_answers_none() {
+    let rig = rig_with(&[("New64", MacArchVerdict::Bits64)], true, true);
+    let applied = sweep(&rig.ctx);
+    assert_eq!(applied.len(), 1, "{applied:?}");
+    assert!(!release_and_join(&rig.ctx));
+    assert!(rig.ui.verdict_frames().is_empty());
+}
+
+/// WR-30: a held context with no UI still records and applies, and the release answers `None`.
+#[test]
+fn held_context_with_no_ui_records_and_applies_and_the_release_answers_none() {
+    let rig = rig_with(&[("Old32", MacArchVerdict::Bits32)], false, true);
+    let applied = sweep(&rig.ctx);
+    assert_eq!(applied.len(), 1);
+    assert_eq!(
+        library::recorded_mac_arch(&rig.ctx, "Old32")
+            .as_ref()
+            .and_then(|j| j.as_str().map(str::to_string)),
+        Some("32".to_string())
+    );
+    assert!(!release_and_join(&rig.ctx));
     assert!(rig.ui.verdict_frames().is_empty());
 }

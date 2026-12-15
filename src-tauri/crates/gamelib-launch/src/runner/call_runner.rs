@@ -22,8 +22,9 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::future::Future;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use gamelib_core::process::{ChunkSink, Pipe, ProcSpec};
 use gamelib_engine::ctx::Platform;
@@ -326,8 +327,10 @@ fn powershell_on_path(path: &str) -> bool {
 const POWERSHELL_SINGLE_QUOTES: [char; 5] = ['\'', '\u{2018}', '\u{2019}', '\u{201a}', '\u{201b}'];
 
 /// `value` as a PowerShell single-quoted (verbatim) string: `$name`, `${..}`, `$(..)` and backtick escapes are
-/// not evaluated, and every character PowerShell reads as a single quote is doubled so no value can close it.
-fn powershell_literal(value: &str) -> String {
+/// not evaluated, and every character PowerShell reads as a single quote is doubled so no value can close it. This
+/// is the one PowerShell single-quote escaper: the runner's PowerShell form uses it, and so does `gamelib-gog`'s
+/// Windows elevation.
+pub fn powershell_literal(value: &str) -> String {
     let mut literal = String::with_capacity(value.len() + 2);
     literal.push('\'');
     for c in value.chars() {
@@ -1191,6 +1194,7 @@ pub async fn call_runner(
 
     // Join a run in flight, or become the run: decided under one lock, with no await inside it.
     let mut helper_entry = None;
+    let mut registered_id = abort_id.clone();
     let joined = {
         let mut flights = lock(&ctx.runner.flights);
         let existing = joinable
@@ -1206,13 +1210,21 @@ pub async fn call_runner(
                     },
                 );
             }
-            lock(&ctx.runner.aborts).insert(
-                abort_id.clone(),
-                Registered {
-                    serial,
-                    token: abort.clone(),
-                },
-            );
+            {
+                let mut aborts = lock(&ctx.runner.aborts);
+                // WR-01: under the aborts lock (claims after it), so the claim cannot change between the choice and
+                // the insert. A run that does not hold the id's claim never takes the holder's entry.
+                registered_id = registered_id_for(&ctx.runner, &abort_id, serial);
+                aborts.insert(
+                    registered_id.clone(),
+                    Registered {
+                        serial,
+                        token: abort.clone(),
+                    },
+                );
+            }
+            // Tell the caller's idle watch which id its run was registered under (it ends the run by this id).
+            let _ = REGISTERED_AS.try_with(|slot| slot.set(registered_id.clone()));
             lock(&ctx.runner.tracked).insert(
                 (runner.as_str().to_string(), track_key.clone()),
                 Registered {
@@ -1224,7 +1236,7 @@ pub async fn call_runner(
                 RunIds {
                     runner: runner.as_str().to_string(),
                     key: track_key.clone(),
-                    abort_id: abort_id.clone(),
+                    abort_id: registered_id.clone(),
                     stream_id: args.stream_id.clone(),
                 },
                 abort.clone(),
@@ -1241,7 +1253,8 @@ pub async fn call_runner(
             Err(_) => failed_to_run(&safe_command, lost),
         };
     }
-    ctx.runner.note(RunnerEvent::AbortCreate(abort_id.clone()));
+    ctx.runner
+        .note(RunnerEvent::AbortCreate(registered_id.clone()));
     ctx.runner.note(RunnerEvent::Track {
         runner: runner.as_str().to_string(),
         key: track_key.clone(),
@@ -1251,7 +1264,7 @@ pub async fn call_runner(
         ctx: ctx.clone(),
         key: joinable.then(|| key.clone()),
         serial,
-        abort_id,
+        abort_id: registered_id,
         track: (runner.as_str().to_string(), track_key),
         token: abort,
         _helper: GameGuard::helper(
@@ -1290,14 +1303,82 @@ pub fn run_abort(ctx: &LaunchCtx, abort_id: &str) -> bool {
 /// An abort id an op holds for the whole of its work (an Epic install or update), so one cancel by that id ends the one
 /// run the op has, and a second op under the same id is refused rather than registered over the first. Given back when
 /// dropped, however the op ended.
+///
+/// A run under a claimed id registers under that id only when it is the holder's (run inside [`AbortClaim::scope`], as
+/// the op's own body is); any other run under the id (a game page's `legendary info` read while the install is in
+/// flight) registers under a derived id, so it can never take the holder's abort entry, a cancel by the app name ends
+/// the op and not the read, and the read's guard gives back nothing of the op's (WR-01).
 pub struct AbortClaim {
     tables: Arc<RunnerTables>,
     id: String,
+    ticket: u64,
+}
+
+impl AbortClaim {
+    /// Runs `future` as the claim holder's work: a runner call made inside it (in the same task, before any spawn)
+    /// under this claim's id registers under the id itself.
+    pub async fn scope<F: Future>(&self, future: F) -> F::Output {
+        HOLDER
+            .scope(
+                Holder {
+                    tables: Arc::as_ptr(&self.tables) as usize,
+                    id: self.id.clone(),
+                    ticket: self.ticket,
+                },
+                future,
+            )
+            .await
+    }
 }
 
 impl Drop for AbortClaim {
     fn drop(&mut self) {
-        lock(&self.tables.claims).remove(&self.id);
+        let mut claims = lock(&self.tables.claims);
+        if claims.get(&self.id) == Some(&self.ticket) {
+            claims.remove(&self.id);
+        }
+    }
+}
+
+/// Who the current task's work is held for: the tables, the claimed id and the claim's ticket.
+struct Holder {
+    tables: usize,
+    id: String,
+    ticket: u64,
+}
+
+tokio::task_local! {
+    static HOLDER: Holder;
+}
+
+tokio::task_local! {
+    static REGISTERED_AS: Arc<OnceLock<String>>;
+}
+
+/// Runs `future` (a runner call) with `slot` as the place the call reports the abort id it registered its run under: a
+/// call that becomes the run sets it (once; a call that joins another's run registers nothing and sets nothing). A
+/// caller that ends its run by id (the D-51 idle watch) reads it, because a run that did not hold its app's claim is
+/// registered under a derived id, not the id it asked for (WR-01). A runner that registers nothing leaves it unset.
+pub async fn with_registered_id<F: Future>(slot: Arc<OnceLock<String>>, future: F) -> F::Output {
+    REGISTERED_AS.scope(slot, future).await
+}
+
+/// The id a run that became the run registers under: `abort_id` itself when nobody claims it or the current task holds
+/// the claim, else `<abort id>/unclaimed-<serial>`. Called with the `aborts` lock held.
+fn registered_id_for(tables: &Arc<RunnerTables>, abort_id: &str, serial: u64) -> String {
+    let claimed = lock(&tables.claims).get(abort_id).copied();
+    let held = match claimed {
+        None => true,
+        Some(ticket) => HOLDER
+            .try_with(|h| {
+                h.tables == Arc::as_ptr(tables) as usize && h.id == abort_id && h.ticket == ticket
+            })
+            .unwrap_or(false),
+    };
+    if held {
+        abort_id.to_string()
+    } else {
+        format!("{abort_id}/unclaimed-{serial}")
     }
 }
 
@@ -1313,13 +1394,19 @@ fn claim_in(tables: &Arc<RunnerTables>, abort_id: &str) -> Option<AbortClaim> {
     if aborts.contains_key(abort_id) {
         return None;
     }
-    if !lock(&tables.claims).insert(abort_id.to_string()) {
-        return None;
+    let ticket = tables.next_serial();
+    {
+        let mut claims = lock(&tables.claims);
+        if claims.contains_key(abort_id) {
+            return None;
+        }
+        claims.insert(abort_id.to_string(), ticket);
     }
     drop(aborts);
     Some(AbortClaim {
         tables: Arc::clone(tables),
         id: abort_id.to_string(),
+        ticket,
     })
 }
 
@@ -1385,6 +1472,38 @@ mod tests {
             claim_in(&tables, "c").is_none(),
             "an id in the table was claimed"
         );
+    }
+
+    #[tokio::test]
+    async fn a_run_registers_under_a_claimed_id_only_inside_the_claims_scope() {
+        let tables = Arc::new(RunnerTables::new());
+        let a = claim_in(&tables, "a").expect("a free id is claimed");
+        // Outside the scope (a read for the app while its op is in flight): a derived id, never the holder's.
+        assert_eq!(registered_id_for(&tables, "a", 7), "a/unclaimed-7");
+        // Inside the scope (the op's own runs): the id itself.
+        a.scope(async {
+            assert_eq!(registered_id_for(&tables, "a", 8), "a");
+            // An id nobody claimed registers under itself, scope or not.
+            assert_eq!(registered_id_for(&tables, "b", 9), "b");
+        })
+        .await;
+        assert_eq!(registered_id_for(&tables, "b", 10), "b");
+        // Another claim's scope does not hold this id.
+        let b = claim_in(&tables, "b").expect("another id is claimed");
+        b.scope(async {
+            assert_eq!(registered_id_for(&tables, "a", 11), "a/unclaimed-11");
+        })
+        .await;
+        // The same id on other tables is not this claim's.
+        let other = Arc::new(RunnerTables::new());
+        let c = claim_in(&other, "a").expect("the other tables' id is free");
+        a.scope(async {
+            assert_eq!(registered_id_for(&other, "a", 12), "a/unclaimed-12");
+        })
+        .await;
+        drop((b, c));
+        drop(a);
+        assert_eq!(registered_id_for(&tables, "a", 13), "a");
     }
 
     #[test]

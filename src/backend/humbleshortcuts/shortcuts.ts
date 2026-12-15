@@ -20,14 +20,14 @@ import type { RustInvokeDeps } from '../host/rustInvokeDeps'
  * The scheduled resolvers of the desktop and Steam shortcut services (Phase 94, SVC-05, 86 D-24).
  *
  * A resolver is the one shape a caller of a Rust-owned service keeps in TypeScript while the game's data is
- * still TypeScript's (Phases 89 to 92 port the library managers): it gathers the inputs only TypeScript holds
+ * still TypeScript's (Phases 89 to 92.2 port the library managers): it gathers the inputs only TypeScript holds
  * (the game's title, app name, runner, art, install path and store executable, the GOG product-API icon, the
  * shortcut settings, and whether the store can add a Steam shortcut) as `const` declarations, then makes exactly
  * one typed `requestRustInvoke` call and returns it. `humbleShortcutsShimSchedule.test.ts` pins that shape, its
  * channel and the phase that deletes it, so none can grow a second call or a branch.
  *
  * Two families live here, both over `gamelib-shortcuts` and each deleted with the last store whose game data is
- * TypeScript (92):
+ * TypeScript (92.2):
  * - the renderer's channels, `resolveShortcutsExists`, `resolveAddShortcut`, `resolveRemoveShortcut`,
  *   `resolveAddToSteam`, `resolveRemoveFromSteam` and `resolveIsAddedToSteam`, registered by
  *   `sidecar/shortcutsResolvers.ts`. Add and remove ask Rust to raise the result notification (`notify: true`)
@@ -114,12 +114,16 @@ async function gogProductIcon(
  * metadata (or a URL play task) has none: the TS threw and wrote nothing, here the icon chain simply starts at
  * the install scan.
  */
-function gogExecutable(
+async function gogExecutable(
   deps: Pick<ShortcutResolverDeps, 'libraryManagers'>,
   appName: string
-): string | undefined {
+): Promise<string | undefined> {
   try {
-    return deps.libraryManagers.gog.getExecutable(appName)
+    // The router's `getExecutable` is async (92.1-07, Rust answers over a channel); the slot is typed as the TS manager's sync one
+    // until 92.1-16, so the `Promise.resolve` wrap lets the await satisfy `await-thenable` for both.
+    return await Promise.resolve(
+      deps.libraryManagers.gog.getExecutable(appName)
+    )
   } catch (error) {
     logWarning(
       [`Could not read the GOG executable for ${appName}:`, error],
@@ -176,7 +180,7 @@ async function shortcutInputs(
     canAddSteamShortcut
   }
   if (isGog && op === 'add' && process.platform === 'win32') {
-    gameInput.gogExecutable = gogExecutable(deps, info.app_name)
+    gameInput.gogExecutable = await gogExecutable(deps, info.app_name)
   }
   if (isGog && drawsIcon) {
     gameInput.gogProductIcon = await gogProductIcon(

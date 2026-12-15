@@ -1,0 +1,40 @@
+{
+  "family": "parsers",
+  "case": "boundary--fullwidth-digits",
+  "platform": "darwin",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "fullwidth-digits",
+  "runs": [
+    {
+      "transcript": "fullwidth-digits",
+      "source": "synthetic",
+      "action": "installing",
+      "recipe": {
+        "inline": true
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: １２.５０ １２５/１０００, Running for: 00:00:01, ETA: ００:００:０７\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded: 1.25 MiB, Written: 1.00 MiB\n[PROGRESS] INFO:  + Download\t- 1.50 MiB/s (raw) / 2.00 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 1.50 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "1.25MB",
+            "eta": "",
+            "diskSpeed": 1.5,
+            "downSpeed": 1.5
+          }
+        }
+      ]
+    }
+  ]
+}

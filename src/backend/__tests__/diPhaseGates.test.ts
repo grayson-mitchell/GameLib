@@ -127,7 +127,7 @@ describe('66.1 end state: removed collaborators', () => {
     // bridgeBottleReap); the floor follows the deletion.
     // 380 -> 378 by 96.3-16, which deleted two non-test sources (bottledSteam, bottleProcessMonitor); 378 -> 377 by 96.3-17,
     // which deleted uninstallBottle.ts.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 377)
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 376)
   })
 
   const FORBIDDEN = [
@@ -178,8 +178,10 @@ describe('66.1 end state: stores modules', () => {
   // store are Rust's).
   // 10 -> 9 at Phase 94 plan 94-30 (2026-12-07): humble/stores.ts was deleted with src/backend/humble/; the surviving
   // `humbleConfigStore` factory now lives in stores/humbleConfigStore.ts, which the `stores/` prefix filter excludes.
-  it('finds the 9 stores modules', () => {
-    expect(STORES_MODULES).toHaveLength(9)
+  // 9 -> 8 at Phase 92.1 plan 92.1-16 (2026-12-14): gog/stores.ts was deleted with the GOG TypeScript; the surviving
+  // `gogConfigStore` factory now lives in stores/gogConfigStore.ts, which the `stores/` prefix filter excludes.
+  it('finds the 8 stores modules', () => {
+    expect(STORES_MODULES).toHaveLength(8)
     for (const m of STORES_MODULES) {
       expect(existsSync(join(BACKEND, m))).toBe(true)
     }
@@ -259,7 +261,9 @@ describe('66.1 end state: stores modules', () => {
     // wine/manager/stores.ts was deleted with the wine manager slice.
     // 11 -> 10 at Phase 94 plan 94-30 (2026-12-07): index.ts plus 9 stores modules now, after humble/stores.ts was
     // deleted with the Humble services (the relocated stores/humbleConfigStore.ts is excluded by the `stores/` prefix).
-    assertAtOrAboveFloor('66.1 stores modules', files.length, 10)
+    // 10 -> 9 at Phase 92.1 plan 92.1-16 (2026-12-14): index.ts plus 8 stores modules now, after gog/stores.ts was deleted with the GOG
+    // TypeScript (the relocated stores/gogConfigStore.ts is excluded by the `stores/` prefix).
+    assertAtOrAboveFloor('66.1 stores modules', files.length, 9)
     const offenders: string[] = []
     for (const f of files) {
       const text = source(join(BACKEND, f))
@@ -383,7 +387,7 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // bridgeBottleReap); the floor follows the deletion.
     // 380 -> 378 by 96.3-16, which deleted two non-test sources (bottledSteam, bottleProcessMonitor); 378 -> 377 by 96.3-17,
     // which deleted uninstallBottle.ts.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 377)
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 376)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {
@@ -429,7 +433,7 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // Phase 90 Plan 18: 20 -> 19. storeManagers/steam/authTrigger.ts was deleted (the gate and the grant are Rust's;
     // the slot is session/authTriggerShim.ts, which holds no state).
     // Phase 94 Plan 30: 19 -> 14. humble/classify.ts, library.ts, secretStore.ts, syncFence.ts and user.ts were deleted
-    // with src/backend/humble/ (the Humble library, session and secret are Rust's); loginWindowSeam.ts stays (92).
+    // with src/backend/humble/ (the Humble library, session and secret are Rust's); loginWindowSeam.ts stays (92.2).
     // Phase 95 Plan 14: 14 -> 13. bridge/shimCoverage.ts was deleted (the coverage tables are gamelib-steambridge's).
     // Phase 96 Plan 21: 13 -> 12. bridge/helperRegistry.ts was deleted (the helper registry is gamelib-steambridge's).
     expect(OWNED_66_3).toHaveLength(12)
@@ -675,10 +679,6 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     'src/backend/sidecar/sidecarRpc.ts',
     'src/backend/sidecar/storeWriteHandlers.ts',
     'src/backend/store/storeEmbedSeam.ts',
-    'src/backend/storeManagers/gog/library.ts',
-    'src/backend/storeManagers/gog/presence.ts',
-    'src/backend/storeManagers/gog/resumeProgress.ts',
-    'src/backend/storeManagers/gog/user.ts',
     'src/backend/storeManagers/nile/user.ts',
     'src/backend/storeManagers/steam/bridge/allowlist.ts',
     'src/backend/storeManagers/steam/bridge/bridgeRoute.ts',
@@ -770,7 +770,8 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     // Both after the merge of main into phase/95 (2026-12-11): 42 - 2 - 2 = 38.
     // Phase 96.3 Plan 16 deleted storeManagers/steam/bottleProcessMonitor.ts and bottledSteam.ts with the bottled launch
     // and monitor TypeScript (SC4), and took their entries out of the list: 38 -> 36.
-    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 36)
+    // Phase 92.1 Plan 16 deleted storeManagers/gog/{library,presence,resumeProgress,user}.ts with the GOG TypeScript (D-19): 40 -> 36.
+    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 32)
   })
 
   it.each(OWNED_66_4)('%s is absent from the census', (file) => {

@@ -1,0 +1,466 @@
+//! `gog_install` on a real process (92-21, D-14, D-17): the crate's install op runs `gamelib-gog-stub` through the production
+//! seam (`CallRunnerSeam` over `call_runner`, a `SpawnClass::Helper` child) and these tests prove, from outside, what the golden
+//! replay cannot: progress that streams to both sinks, an abort that ends the run and leaves no process and no entry, a resume
+//! baseline that survives an abort and is cleared by a finished run, and a branch password that appears in the stub's argv
+//! after `--password` and nowhere else.
+//!
+//! The stub is the user's alternative binary, as in `runner_stub.rs`; the case it replays reaches it through the runner host's
+//! environment. A test `GogRunner` answers `auth` from 92-05's real `auth-cached` transcript and hands every other run to the
+//! real seam, so the only spawn is the download itself: the library holds the title and its install info is cached, so no `info`
+//! run is made. A pipe may coalesce chunks, so these tests assert on the final answer and on there being at least one update,
+//! never on per-chunk timing.
+#![cfg(feature = "harness")]
+
+#[allow(dead_code)]
+mod common;
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use common::*;
+use gamelib_core::clock::SystemClock;
+use gamelib_core::shutdown::Shutdown;
+use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
+use gamelib_engine::testing::{RecordingEmitter, RecordingUi, UiEvent};
+use gamelib_gog::command::Secret;
+use gamelib_gog::ctx::{GogCtx, GogPaths, Platform};
+use gamelib_gog::dispatch;
+use gamelib_gog::library::branches::set_branch_password;
+use gamelib_gog::library::install_info::install_info_key;
+use gamelib_gog::progress_sink::progress_for;
+use gamelib_gog::runner::{CallRunnerSeam, GogRunner, SeamFuture};
+use gamelib_gog::stores::{cache, store, GogCache, GogStore};
+use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
+use gamelib_info::http::ReqwestHttp;
+use gamelib_knownfix::ctx::KnownFixCtx;
+use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::runner::call_runner::{
+    join_path, run_abort, ExecResult, RunnerCallArgs, RunnerHost,
+};
+use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
+use gamelib_store::host::StoreHost;
+use gamelib_store::json::Json;
+use gamelib_testutil::FakeHome;
+use gamelib_wine::ctx::WineCtx;
+use serde_json::{json, Value};
+
+const APP: &str = "1313144493";
+const FOLDER: &str = "Hero_of_the_Kingdom_TLT3.app";
+const PASSWORD: &str = "pw-PLANTED-21";
+
+/// Answers `auth` from the real transcript (the credentials every install asks first) and runs everything else for real.
+struct AuthThenStub {
+    real: CallRunnerSeam,
+}
+
+impl GogRunner for AuthThenStub {
+    fn run<'a>(
+        &'a self,
+        args: RunnerCallArgs,
+        host: &'a RunnerHost,
+        sink: Arc<dyn OutputSink>,
+    ) -> SeamFuture<'a, ExecResult> {
+        if args.command_parts.get(2).map(String::as_str) == Some("auth") {
+            return Box::pin(async {
+                let chunks: Value = serde_json::from_str(
+                    &std::fs::read_to_string(transcript("auth-cached").join("chunks.json"))
+                        .unwrap(),
+                )
+                .unwrap();
+                let stdout: String = chunks
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|c| c["pipe"] == "stdout")
+                    .map(|c| c["text"].as_str().unwrap())
+                    .collect();
+                ExecResult {
+                    stdout: stdout.trim().to_string(),
+                    stderr: String::new(),
+                    full_command: String::new(),
+                    error: None,
+                    abort: None,
+                }
+            });
+        }
+        self.real.run(args, host, sink)
+    }
+}
+
+struct World {
+    rig: Rig,
+    emitter: Arc<RecordingEmitter>,
+    ui: Arc<RecordingUi>,
+    log: Arc<RecordingLog>,
+}
+
+fn launch(
+    root: &Path,
+    shutdown: Shutdown,
+    log: Arc<dyn LaunchLogSink>,
+    emitter: Arc<RecordingEmitter>,
+    ui: Arc<RecordingUi>,
+) -> Arc<LaunchCtx> {
+    let engine = Arc::new(
+        EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            EnginePlatform::Linux,
+            EnginePaths {
+                app_folder: root.to_path_buf(),
+                user_data: root.to_path_buf(),
+                tools_path: root.join("tools"),
+                user_home: root.join("home"),
+                temp: root.join("temp"),
+            },
+            shutdown.clone(),
+        )
+        .with_fetch(Arc::new(StatusPageUp))
+        .with_online(true)
+        .with_emitter(emitter)
+        .with_ui(ui),
+    );
+    let knownfix = Arc::new(KnownFixCtx::new(
+        engine.clone(),
+        None,
+        "https://relay.test",
+        "1.2.3",
+    ));
+    let wine = Arc::new(WineCtx::new(engine.clone(), root.join("runtimes")));
+    let info = Arc::new(InfoCtx::new(
+        Arc::new(StoreHost::new()),
+        Arc::new(SystemClock),
+        InfoPlatform::Linux,
+        InfoPaths {
+            app_folder: root.to_path_buf(),
+            user_data: root.to_path_buf(),
+            temp: root.join("temp"),
+            public_dir: None,
+        },
+        "0.11.0".to_string(),
+        Shutdown::new(),
+        Arc::new(ReqwestHttp::new()),
+    ));
+    Arc::new(LaunchCtx::new(engine, knownfix, wine, info).with_log_sink(log))
+}
+
+fn world(shutdown: Shutdown) -> World {
+    let home = FakeHome::new("gog-install-stub-");
+    let root = home.root().to_path_buf();
+    std::fs::write(
+        root.join("config.json"),
+        json!({ "version": "v0", "defaultSettings": { "altGogdlBin": STUB } }).to_string(),
+    )
+    .unwrap();
+    let emitter = Arc::new(RecordingEmitter::new());
+    let ui = Arc::new(RecordingUi::new());
+    let log = Arc::new(RecordingLog::default());
+    let launch = launch(&root, shutdown, log.clone(), emitter.clone(), ui.clone());
+    let ctx = GogCtx::new(
+        launch.clone(),
+        GogPaths::derive(&root, &root, &root.join("tools")),
+        Platform::Mac,
+    )
+    .with_runner(Arc::new(AuthThenStub {
+        real: CallRunnerSeam::new(launch),
+    }));
+    World {
+        rig: Rig {
+            home,
+            tmp: tempfile::tempdir().unwrap(),
+            ctx,
+        },
+        emitter,
+        ui,
+        log,
+    }
+}
+
+/// The capture title in the library, its install info cached under the key the op asks for, and its folder on disk.
+fn seed(world: &World) {
+    let ctx = &world.rig.ctx;
+    let entry = Json::from(json!({
+        "runner": "gog",
+        "app_name": APP,
+        "title": "Capture Title",
+        "art_cover": "",
+        "art_square": "",
+        "folder_name": FOLDER,
+        "install": {},
+        "is_installed": false,
+        "canRunOffline": false
+    }));
+    cache(ctx, GogCache::Library)
+        .unwrap()
+        .set("games", Json::Arr(vec![entry]))
+        .unwrap();
+    let info = Json::from(json!({
+        "game": { "app_name": APP, "version": "1.0.12", "buildId": "59717408887793011" },
+        "manifest": { "versionEtag": "\"db527b50f7c94def6a59731f9d671e2e\"", "download_size": 462782209 }
+    }));
+    cache(ctx, GogCache::InstallInfo)
+        .unwrap()
+        .set(&install_info_key(APP, "osx", "null", None), info)
+        .unwrap();
+    let plist = games(world).join(FOLDER).join("Contents/Info.plist");
+    std::fs::create_dir_all(plist.parent().unwrap()).unwrap();
+    std::fs::write(plist, "x").unwrap();
+}
+
+fn games(world: &World) -> PathBuf {
+    world.rig.home.root().join("Games")
+}
+
+fn install_args(world: &World) -> Value {
+    json!({
+        "appName": APP,
+        "path": games(world).to_string_lossy(),
+        "platformToInstall": "Mac",
+        "installLanguage": "en-US"
+    })
+}
+
+/// A case directory the stub replays and then holds until it is killed: the real install transcript's chunks, so the run has
+/// printed its progress before anything ends it.
+fn held_install_case(dir: &Path) -> PathBuf {
+    let case = dir.join("held-install");
+    std::fs::create_dir_all(&case).unwrap();
+    std::fs::copy(
+        transcript("install-capture-title").join("chunks.json"),
+        case.join("chunks.json"),
+    )
+    .unwrap();
+    std::fs::write(
+        case.join("meta.json"),
+        json!({ "hold": true, "exit": { "code": 0, "signal": null } }).to_string(),
+    )
+    .unwrap();
+    case
+}
+
+async fn wait_for(what: &str, bound: Duration, condition: impl Fn() -> bool) {
+    let started = Instant::now();
+    while !condition() {
+        assert!(started.elapsed() < bound, "timed out waiting for {what}");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+fn installed(world: &World) -> Vec<Json> {
+    match store(&world.rig.ctx, GogStore::Installed)
+        .unwrap()
+        .get("installed")
+    {
+        Some(Json::Arr(list)) => list,
+        _ => Vec::new(),
+    }
+}
+
+fn updates(world: &World) -> Vec<Value> {
+    world
+        .emitter
+        .pushed()
+        .into_iter()
+        .filter(|(channel, _)| channel == "progressUpdate")
+        .map(|(_, args)| args[0].clone())
+        .collect()
+}
+
+fn frames(world: &World) -> Vec<Value> {
+    world
+        .ui
+        .events()
+        .into_iter()
+        .filter_map(|event| match event {
+            UiEvent::SendToSidecar { channel, mut args } if channel == "gogProgress" => {
+                Some(args.remove(0))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The tracer (D-14): the real download transcript streams `progressUpdate` to the renderer and one `gogProgress` frame to the
+/// sidecar for each, and the finished install writes one `installed.json` entry.
+#[tokio::test]
+async fn tracer_install_streams_progress_and_records_the_install() {
+    let w = world(Shutdown::new());
+    seed(&w);
+    let case = transcript("install-capture-title");
+    let args = [install_args(&w), w.rig.host(&case)];
+
+    let answer = dispatch("gog_install", &args, &w.rig.ctx).await;
+
+    assert_eq!(answer, Ok(json!({ "status": "done" })));
+    assert_eq!(w.rig.spawn_count(), 1, "the cached install info ran gogdl");
+    let record = w.rig.recorded();
+    let argv: Vec<&str> = record["argv"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(argv[2..6], ["download", APP, "--platform", "osx"]);
+    assert_eq!(
+        record["gogdlConfigPath"],
+        json!(w.rig.ctx.paths.gogdl_config_root.to_string_lossy())
+    );
+
+    let sent = updates(&w);
+    assert!(!sent.is_empty(), "no progressUpdate reached the renderer");
+    for update in &sent {
+        assert_eq!(update["appName"], APP);
+        assert_eq!(update["runner"], "gog");
+        assert_eq!(update["status"], "installing");
+    }
+    assert_eq!(
+        frames(&w),
+        sent,
+        "each update is one frame, with the same payload"
+    );
+    let log = w.log.all().join("\n");
+    assert!(
+        log.contains("Progress for Capture Title: "),
+        "the progress line was logged: {log}"
+    );
+
+    let entries = installed(&w);
+    assert_eq!(entries.len(), 1);
+    let entry = entries[0].to_value();
+    assert_eq!(entry["appName"], APP);
+    assert_eq!(entry["platform"], "osx");
+    assert_eq!(entry["version"], "1.0.12");
+    assert_eq!(entry["buildId"], "59717408887793011");
+    assert_eq!(entry["install_size"], "1 B");
+    assert_eq!(entry["pinnedVersion"], false);
+    // The production completes the path with `join_path(windows_paths, ..)`, `windows_paths` being whether the context is Windows
+    // (this one is a Mac: `/` on every host, as the TS's darwin `path.join` did), not the host's own `Path::join`.
+    assert_eq!(
+        entry["install_path"],
+        json!(join_path(false, &games(&w).to_string_lossy(), FOLDER))
+    );
+    assert_eq!(
+        progress_for(&w.rig.ctx).baseline(APP),
+        None,
+        "a finished run clears the resume baseline"
+    );
+    println!(
+        "tracer install frames={} installed={}",
+        frames(&w).len(),
+        entries.len()
+    );
+}
+
+/// A cancel (the abort registry's forward reaches the shared abort table by the app name) ends a held install: the op answers
+/// `abort`, writes no entry, the stub process is gone, and the resume baseline the run had folded is kept for the resume.
+#[tokio::test]
+async fn an_aborted_install_answers_abort_keeps_the_baseline_and_leaves_no_process() {
+    let w = world(Shutdown::new());
+    seed(&w);
+    let case = held_install_case(w.rig.tmp.path());
+    let args = [install_args(&w), w.rig.host(&case)];
+
+    let install = dispatch("gog_install", &args, &w.rig.ctx);
+    let canceller = async {
+        wait_for("the stub to start", Duration::from_secs(30), || {
+            w.rig.spawn_count() >= 1
+        })
+        .await;
+        let pid = w.rig.spawned_pids()[0];
+        assert!(pid_alive(pid), "the stub is not running before the cancel");
+        // The baseline is folded as the transcript's progress lines are read: wait until it is held.
+        wait_for("the progress to be read", Duration::from_secs(30), || {
+            progress_for(&w.rig.ctx).baseline(APP).is_some()
+        })
+        .await;
+        let started = Instant::now();
+        while !run_abort(&w.rig.ctx.launch, APP) {
+            assert!(
+                started.elapsed() < Duration::from_secs(30),
+                "no run to cancel"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        pid
+    };
+    let (answer, pid) = tokio::join!(install, canceller);
+
+    assert_eq!(answer, Ok(json!({ "status": "abort" })));
+    assert!(
+        installed(&w).is_empty(),
+        "an aborted install records nothing"
+    );
+    assert_eq!(
+        progress_for(&w.rig.ctx).baseline(APP),
+        Some(462_782_209.0),
+        "an abort keeps the baseline"
+    );
+    wait_for("the stub to end", Duration::from_secs(20), || {
+        !pid_alive(pid)
+    })
+    .await;
+}
+
+/// A failed download answers `error` with the runner's text, records nothing and clears the baseline.
+#[tokio::test]
+async fn a_failed_download_answers_error_records_nothing_and_clears_the_baseline() {
+    let w = world(Shutdown::new());
+    seed(&w);
+    let case = scripted_case(w.rig.tmp.path(), "download-error", "", "disk full\n", 1);
+    let args = [install_args(&w), w.rig.host(&case)];
+
+    let answer = dispatch("gog_install", &args, &w.rig.ctx).await;
+
+    assert_eq!(
+        answer,
+        Ok(json!({ "status": "error", "error": "Process exited with code 1" }))
+    );
+    assert!(installed(&w).is_empty());
+    assert_eq!(progress_for(&w.rig.ctx).baseline(APP), None);
+}
+
+/// T-92-110: the branch password reaches gogdl as the word after `--password` and is in no log line, no frame, no answer and no
+/// error.
+#[tokio::test]
+async fn the_branch_password_reaches_gogdl_only_after_password() {
+    let w = world(Shutdown::new());
+    // Setting it drops the install info cached for the app, so the seed comes after.
+    set_branch_password(&w.rig.ctx, APP, &Secret::new(PASSWORD));
+    seed(&w);
+    let failing = scripted_case(w.rig.tmp.path(), "failing", "", "boom\n", 1);
+    let finished = transcript("install-capture-title");
+
+    for (case, finishes) in [(&failing, false), (&finished, true)] {
+        let args = [install_args(&w), w.rig.host(case)];
+        let answer = dispatch("gog_install", &args, &w.rig.ctx).await;
+        assert!(!format!("{answer:?}").contains(PASSWORD), "{answer:?}");
+        assert_eq!(answer.is_ok_and(|a| a["status"] == "done"), finishes);
+
+        let argv: Vec<String> = w.rig.recorded()["argv"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap().to_string())
+            .collect();
+        let at = argv
+            .iter()
+            .position(|word| word == PASSWORD)
+            .expect("gogdl was handed the password");
+        assert_eq!(argv[at - 1], "--password", "{argv:?}");
+        assert_eq!(
+            argv.iter().filter(|word| word.contains(PASSWORD)).count(),
+            1,
+            "{argv:?}"
+        );
+    }
+
+    let sent = serde_json::to_string(&(updates(&w), frames(&w))).unwrap();
+    assert!(!sent.contains(PASSWORD), "{sent}");
+    let log = w.log.all().join("\n");
+    assert!(!log.contains(PASSWORD), "the password reached a log: {log}");
+    let entries =
+        serde_json::to_string(&installed(&w).iter().map(Json::to_value).collect::<Vec<_>>())
+            .unwrap();
+    assert!(!entries.contains(PASSWORD), "{entries}");
+}

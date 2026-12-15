@@ -1,0 +1,345 @@
+{
+  "family": "install",
+  "case": "install--darwin--interrupted",
+  "platform": "darwin",
+  "entry": "GOGGame.install",
+  "input": {
+    "platformToInstall": "Mac",
+    "installLanguage": "en-US"
+  },
+  "reply": [
+    {
+      "source": "synthetic",
+      "chunks": [
+        {
+          "pipe": "stdout",
+          "text": "{\"access_token\":\"<TOKEN>\",\"expires_in\":3600,\"token_type\":\"bearer\",\"scope\":\"\",\"session_id\":\"<TOKEN>\",\"refresh_token\":\"<TOKEN>\",\"user_id\":\"<USER_ID>\",\"loginType\":0}\n"
+        }
+      ],
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    },
+    {
+      "source": "real",
+      "transcript": "install-interrupted",
+      "fragment": "recorded",
+      "crlf": false,
+      "exit": {
+        "code": 241,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "auth"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "<STREAM>",
+      "observe": true,
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logSanitizer": "gogAuth",
+      "abortId": "gogdl-get-credentials",
+      "skipErrorHandler": true
+    },
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "download",
+        "1313144493",
+        "--platform",
+        "osx",
+        "--path",
+        "<HOME>/Games",
+        "--support",
+        "<CONFIG>/heroic_gogdl/gog-support/1313144493",
+        "--skip-dlcs",
+        "--lang",
+        "en-US"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "game",
+            "appName": "1313144493",
+            "runner": "gog",
+            "type": "install"
+          },
+          "disabled": false,
+          "rotate": true
+        },
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": false
+        }
+      ],
+      "streamId": "<STREAM>",
+      "observe": true,
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Installing 1313144493",
+      "abortId": "1313144493"
+    }
+  ],
+  "delivered": [
+    [
+      "{\"access_token\":\"<TOKEN>\",\"expires_in\":3600,\"token_type\":\"bearer\",\"scope\":\"\",\"session_id\":\"<TOKEN>\",\"refresh_token\":\"<TOKEN>\",\"user_id\":\"<USER_ID>\",\"loginType\":0}\n"
+    ],
+    [
+      "[GENERIC DOWNLOAD_MANAGER] INFO: Depot version: 2\n",
+      "[V2] INFO: Initialized V2 Download Manager\n",
+      "[V2] INFO: Deleted: 0 New: 32 Changed: 0\n[API] INFO: Getting Dependencies repository\n",
+      "(231.41985607147217, 'MB') 242661307\n(441.80959129333496, 'MB') 463270934\n",
+      "[PROGRESS] INFO: = Progress: 0.00 0/463270934, Running for: 00:00:00, ETA: 00:00:00\n[PROGRESS] INFO: = Downloaded: 0.00 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.00 MiB/s (raw) / 0.00 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+      "[PROGRESS] INFO: = Progress: 0.00 1010/463270934, Running for: 00:00:01, ETA: 186:04:31\n[PROGRESS] INFO: = Downloaded: 0.50 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.00 MiB/s (raw) / 0.00 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+      "[PROGRESS] INFO: = Progress: 0.00 1010/463270934, Running for: 00:00:02, ETA: 313:38:50\n[PROGRESS] INFO: = Downloaded: 2.08 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.00 MiB/s (raw) / 0.01 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+      "[PROGRESS] INFO: = Progress: 0.00 1010/463270934, Running for: 00:00:03, ETA: 441:13:08\n",
+      "[PROGRESS] INFO: = Downloaded: 2.08 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 1.78 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+      "[PROGRESS] INFO: = Progress: 0.00 1010/463270934, Running for: 00:00:04, ETA: 568:48:10\n[PROGRESS] INFO: = Downloaded: 2.08 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 0.50 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+      "[PROGRESS] INFO: = Progress: 3.75 17353871/463270934, Running for: 00:00:05, ETA: 00:02:21\n[PROGRESS] INFO: = Downloaded: 9.98 MiB, Written: 16.55 MiB\n[PROGRESS] INFO:  + Download\t- 8.99 MiB/s (raw) / 30.09 MiB/s (decompressed)\n",
+      "[PROGRESS] INFO:  + Disk\t- 15.67 MiB/s (write) / 0.00 MiB/s (read)\n",
+      "[PROGRESS] INFO: = Progress: 3.75 17353871/463270934, Running for: 00:00:06, ETA: 00:02:47\n[PROGRESS] INFO: = Downloaded: 19.77 MiB, Written: 16.55 MiB\n[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 0.53 MiB/s (decompressed)\n",
+      "[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+      "[PROGRESS] INFO: = Progress: 3.75 17353871/463270934, Running for: 00:00:07, ETA: 00:03:13\n[PROGRESS] INFO: = Downloaded: 19.77 MiB, Written: 16.55 MiB\n",
+      "[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 0.59 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+      "[PROGRESS] INFO: = Progress: 3.75 17353871/463270934, Running for: 00:00:08, ETA: 00:03:39\n[PROGRESS] INFO: = Downloaded: 36.69 MiB, Written: 16.55 MiB\n",
+      "[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 0.56 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+      "[PROGRESS] INFO: = Progress: 23.48 108787449/463270934, Running for: 00:00:09, ETA: 00:00:32\n[PROGRESS] INFO: = Downloaded: 79.35 MiB, Written: 103.75 MiB\n[PROGRESS] INFO:  + Download\t- 32.71 MiB/s (raw) / 61.71 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 63.99 MiB/s (write) / 0.00 MiB/s (read)\n",
+      "[PROGRESS] INFO: = Progress: 23.48 108787449/463270934, Running for: 00:00:10, ETA: 00:00:35\n[PROGRESS] INFO: = Downloaded: 79.35 MiB, Written: 103.75 MiB\n",
+      "[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 0.52 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n"
+    ]
+  ],
+  "result": {
+    "returned": {
+      "status": "error",
+      "error": "Process exited with code 241"
+    },
+    "execResults": [
+      {
+        "stdout": "{\"access_token\":\"<TOKEN>\",\"expires_in\":3600,\"token_type\":\"bearer\",\"scope\":\"\",\"session_id\":\"<TOKEN>\",\"refresh_token\":\"<TOKEN>\",\"user_id\":\"<USER_ID>\",\"loginType\":0}",
+        "stderr": "",
+        "fullCommand": "<REDACTED_BY_RUST>"
+      },
+      {
+        "stdout": "",
+        "stderr": "Process exited with code 241",
+        "fullCommand": "<REDACTED_BY_RUST>",
+        "error": "Process exited with code 241"
+      }
+    ]
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "real transcript of 92-05 / 92-07",
+  "spawns": [],
+  "processRuns": [],
+  "wine": [],
+  "dialogs": [],
+  "notifications": [],
+  "queue": [],
+  "statusUpdates": [
+    {
+      "channel": "progressUpdate",
+      "appName": "1313144493",
+      "runner": "gog",
+      "status": "installing",
+      "progress": {
+        "bytes": "0.00MB",
+        "eta": "00:00:00",
+        "percent": 0,
+        "diskSpeed": 0,
+        "downSpeed": 0
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "appName": "1313144493",
+      "runner": "gog",
+      "status": "installing",
+      "progress": {
+        "bytes": "0.50MB",
+        "eta": "00:02:21",
+        "percent": 3.75,
+        "diskSpeed": 15.67,
+        "downSpeed": 0.5
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "appName": "1313144493",
+      "runner": "gog",
+      "status": "installing",
+      "progress": {
+        "bytes": "19.77MB",
+        "eta": "00:02:47",
+        "percent": 3.75,
+        "diskSpeed": 0,
+        "downSpeed": 0.5
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "appName": "1313144493",
+      "runner": "gog",
+      "status": "installing",
+      "progress": {
+        "bytes": "19.77MB",
+        "eta": "00:03:13",
+        "percent": 3.75,
+        "diskSpeed": 0,
+        "downSpeed": 0.5
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "appName": "1313144493",
+      "runner": "gog",
+      "status": "installing",
+      "progress": {
+        "bytes": "36.69MB",
+        "eta": "00:03:39",
+        "percent": 3.75,
+        "diskSpeed": 0,
+        "downSpeed": 0.5
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "appName": "1313144493",
+      "runner": "gog",
+      "status": "installing",
+      "progress": {
+        "bytes": "79.35MB",
+        "eta": "00:00:32",
+        "percent": 23.48,
+        "diskSpeed": 63.99,
+        "downSpeed": 32.71
+      }
+    },
+    {
+      "channel": "progressUpdate",
+      "appName": "1313144493",
+      "runner": "gog",
+      "status": "installing",
+      "progress": {
+        "bytes": "79.35MB",
+        "eta": "00:00:35",
+        "percent": 23.48,
+        "diskSpeed": 0,
+        "downSpeed": 0.5
+      }
+    }
+  ],
+  "bus": [],
+  "logs": [
+    {
+      "step": 2,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Progress for Capture Title: 0%/0.00MB/00:00:00 Down: 0MB/s / Disk: 0MB/s"
+    },
+    {
+      "step": 3,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Progress for Capture Title: 3.75%/0.50MB/00:02:21 Down: 0.5MB/s / Disk: 15.67MB/s"
+    },
+    {
+      "step": 4,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Progress for Capture Title: 3.75%/19.77MB/00:02:47 Down: 0.5MB/s / Disk: 0MB/s"
+    },
+    {
+      "step": 5,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Progress for Capture Title: 3.75%/19.77MB/00:03:13 Down: 0.5MB/s / Disk: 0MB/s"
+    },
+    {
+      "step": 6,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Progress for Capture Title: 3.75%/36.69MB/00:03:39 Down: 0.5MB/s / Disk: 0MB/s"
+    },
+    {
+      "step": 7,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Progress for Capture Title: 23.48%/79.35MB/00:00:32 Down: 32.71MB/s / Disk: 63.99MB/s"
+    },
+    {
+      "step": 8,
+      "level": "info",
+      "prefix": "Gog",
+      "text": "Progress for Capture Title: 23.48%/79.35MB/00:00:35 Down: 0.5MB/s / Disk: 0MB/s"
+    },
+    {
+      "step": 9,
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Failed to install GOG game  1313144493: Process exited with code 241"
+    }
+  ],
+  "storeWrites": [],
+  "installed": {
+    "before": [],
+    "after": []
+  },
+  "disk": {
+    "install": [],
+    "gogdlConfig": []
+  },
+  "timeline": [
+    "runner auth",
+    "runner download",
+    "frontend progressUpdate installing",
+    "frontend progressUpdate installing",
+    "frontend progressUpdate installing",
+    "frontend progressUpdate installing",
+    "frontend progressUpdate installing",
+    "frontend progressUpdate installing",
+    "frontend progressUpdate installing"
+  ]
+}

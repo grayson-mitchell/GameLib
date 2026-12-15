@@ -1,0 +1,70 @@
+{
+  "family": "saves",
+  "case": "path--darwin--remote-config-failure",
+  "platform": "darwin",
+  "entry": "getDefaultSavePath",
+  "input": {
+    "args": {
+      "appName": "1313144493",
+      "runner": "gog",
+      "alreadyDefined": []
+    },
+    "seed": {
+      "game": {
+        "platform": "osx"
+      }
+    }
+  },
+  "result": [],
+  "threw": null,
+  "reply": [],
+  "replyNote": "synthetic remote-config failure (a 500, D-05)",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "GET",
+        "url": "https://remote-config.gog.com/components/galaxy_client/clients/10000000000000001?component_version=2.0.45",
+        "headers": {
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        }
+      },
+      "response": {
+        "status": 500,
+        "headers": {
+          "content-type": "text/plain"
+        },
+        "body": "upstream error"
+      },
+      "synthetic": true
+    }
+  ],
+  "log": [
+    [
+      "error",
+      "Gog",
+      "Failed to get remote config information for 1313144493 : Request failed with status code 500"
+    ],
+    [
+      "error",
+      null,
+      "gog_save_location/install_path undefined. gog_save_location =  undefined install_path =  <HOME>/Games/Capture Title"
+    ]
+  ],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "http GET remote-config.gog.com/components/galaxy_client/clients/10000000000000001",
+    "log error",
+    "log error"
+  ],
+  "execResults": [],
+  "winepath": [],
+  "regExe": []
+}

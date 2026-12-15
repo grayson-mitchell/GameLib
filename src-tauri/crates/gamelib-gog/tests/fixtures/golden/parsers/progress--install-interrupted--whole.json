@@ -1,0 +1,71 @@
+{
+  "family": "parsers",
+  "case": "progress--install-interrupted--whole",
+  "platform": "darwin",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "whole",
+  "runs": [
+    {
+      "transcript": "install-interrupted",
+      "source": "real",
+      "action": "installing",
+      "recipe": {
+        "fragment": "whole",
+        "crlf": false
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[GENERIC DOWNLOAD_MANAGER] INFO: Depot version: 2\n[V2] INFO: Initialized V2 Download Manager\n[V2] INFO: Deleted: 0 New: 32 Changed: 0\n[API] INFO: Getting Dependencies repository\n[PROGRESS] INFO: = Progress: 0.00 0/463270934, Running for: 00:00:00, ETA: 00:00:00\n[PROGRESS] INFO: = Downloaded: 0.00 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.00 MiB/s (raw) / 0.00 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n[PROGRESS] INFO: = Progress: 0.00 1010/463270934, Running for: 00:00:01, ETA: 186:04:31\n[PROGRESS] INFO: = Downloaded: 0.50 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.00 MiB/s (raw) / 0.00 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n[PROGRESS] INFO: = Progress: 0.00 1010/463270934, Running for: 00:00:02, ETA: 313:38:50\n[PROGRESS] INFO: = Downloaded: 2.08 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.00 MiB/s (raw) / 0.01 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n[PROGRESS] INFO: = Progress: 0.00 1010/463270934, Running for: 00:00:03, ETA: 441:13:08\n[PROGRESS] INFO: = Downloaded: 2.08 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 1.78 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n[PROGRESS] INFO: = Progress: 0.00 1010/463270934, Running for: 00:00:04, ETA: 568:48:10\n[PROGRESS] INFO: = Downloaded: 2.08 MiB, Written: 0.00 MiB\n[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 0.50 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n[PROGRESS] INFO: = Progress: 3.75 17353871/463270934, Running for: 00:00:05, ETA: 00:02:21\n[PROGRESS] INFO: = Downloaded: 9.98 MiB, Written: 16.55 MiB\n[PROGRESS] INFO:  + Download\t- 8.99 MiB/s (raw) / 30.09 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 15.67 MiB/s (write) / 0.00 MiB/s (read)\n[PROGRESS] INFO: = Progress: 3.75 17353871/463270934, Running for: 00:00:06, ETA: 00:02:47\n[PROGRESS] INFO: = Downloaded: 19.77 MiB, Written: 16.55 MiB\n[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 0.53 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n[PROGRESS] INFO: = Progress: 3.75 17353871/463270934, Running for: 00:00:07, ETA: 00:03:13\n[PROGRESS] INFO: = Downloaded: 19.77 MiB, Written: 16.55 MiB\n[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 0.59 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n[PROGRESS] INFO: = Progress: 3.75 17353871/463270934, Running for: 00:00:08, ETA: 00:03:39\n[PROGRESS] INFO: = Downloaded: 36.69 MiB, Written: 16.55 MiB\n[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 0.56 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n[PROGRESS] INFO: = Progress: 23.48 108787449/463270934, Running for: 00:00:09, ETA: 00:00:32\n[PROGRESS] INFO: = Downloaded: 79.35 MiB, Written: 103.75 MiB\n[PROGRESS] INFO:  + Download\t- 32.71 MiB/s (raw) / 61.71 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 63.99 MiB/s (write) / 0.00 MiB/s (read)\n[PROGRESS] INFO: = Progress: 23.48 108787449/463270934, Running for: 00:00:10, ETA: 00:00:35\n[PROGRESS] INFO: = Downloaded: 79.35 MiB, Written: 103.75 MiB\n[PROGRESS] INFO:  + Download\t- 0.50 MiB/s (raw) / 0.52 MiB/s (decompressed)\n[PROGRESS] INFO:  + Disk\t- 0.00 MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": {
+            "percent": 0,
+            "done": 0,
+            "total": 463270934
+          },
+          "progressUpdate": {
+            "appName": "1313144493",
+            "runner": "gog",
+            "status": "installing",
+            "progress": {
+              "bytes": "0.00MB",
+              "eta": "00:00:00",
+              "percent": 0,
+              "diskSpeed": 0,
+              "downSpeed": 0
+            }
+          },
+          "bus": {
+            "event": "progressUpdate-1313144493",
+            "payload": {
+              "appName": "1313144493",
+              "runner": "gog",
+              "status": "installing",
+              "progress": {
+                "bytes": "0.00MB",
+                "eta": "00:00:00",
+                "percent": 0,
+                "diskSpeed": 0,
+                "downSpeed": 0
+              }
+            }
+          },
+          "log": "Progress for Capture Title: 0%/0.00MB/00:00:00 Down: 0MB/s / Disk: 0MB/s",
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "(231.41985607147217, 'MB') 242661307\n(441.80959129333496, 'MB') 463270934\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        }
+      ]
+    }
+  ]
+}

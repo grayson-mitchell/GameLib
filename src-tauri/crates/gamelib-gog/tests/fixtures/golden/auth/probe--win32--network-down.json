@@ -1,0 +1,103 @@
+{
+  "family": "auth",
+  "case": "probe--win32--network-down",
+  "platform": "win32",
+  "entry": "probeGogSession",
+  "input": {
+    "args": {},
+    "seed": {
+      "authJson": true
+    }
+  },
+  "reply": [
+    {
+      "source": "synthetic",
+      "transcript": "auth-network-down--win32",
+      "fragment": "recorded",
+      "crlf": false,
+      "exit": {
+        "code": 0,
+        "signal": null
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "auth"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl.exe",
+        "dir": "<BIN>/<ARCH>/win32",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "<STREAM>",
+      "observe": true,
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logSanitizer": "gogAuth",
+      "abortId": "gogdl-get-credentials",
+      "skipErrorHandler": true
+    }
+  ],
+  "delivered": [
+    [
+      "[AUTH] ERROR: Failed to refresh credentials\n",
+      "[AUTH] ERROR: Failed to refresh credentials\n",
+      "null\n"
+    ]
+  ],
+  "result": "unknown",
+  "rust": [],
+  "threw": null,
+  "replyNote": "the real 92-05 auth-network-down transcript of gogdl 1.3.0 (and its --linux and --win32 twins off macOS)",
+  "timeline": [
+    "runner auth | auth.json=present | cache=empty"
+  ],
+  "logs": [],
+  "http": [],
+  "loginWindow": [],
+  "signIn": {
+    "notes": [],
+    "pushed": [],
+    "epoch": {
+      "before": 0,
+      "after": 0,
+      "isCurrentAtEnd": true
+    }
+  },
+  "store": {
+    "calls": [],
+    "after": {
+      "config": {},
+      "caches": {
+        "apiInfoCache": 0,
+        "libraryStore": 0,
+        "installInfoStore": 0,
+        "achievementStore": 0
+      },
+      "credentialCache": "empty"
+    }
+  },
+  "authJson": {
+    "before": true,
+    "after": true
+  }
+}

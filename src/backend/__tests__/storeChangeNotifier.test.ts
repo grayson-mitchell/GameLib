@@ -24,15 +24,19 @@ import { isAllowedStoreField } from 'common/types/storePolicy'
 import type { StoreChangedPayload } from 'common/types/sidecarTransport'
 import { defined } from './helpers/defined'
 import { createStoreRegistry } from 'backend/stores/storeRegistry'
-import { createGogStores } from '../storeManagers/gog/stores'
 
 // One root for the whole file: the stores below notify through it, the tests bind it.
 const root = createTestStoreRoot()
 
-const { installedGamesStore } = createGogStores({
-  registry: createStoreRegistry(),
-  root
-})
+// 92.1-16: the TS `gogInstalledGamesStore` registration is deleted with the GOG TypeScript (Rust owns the file, the renderer
+// still reads the mirror under this name), so the notifier chain is proven against a store built here the way the deleted
+// `createGogStores` built it.
+const installedGamesStore = new TypeCheckedStoreBackend(
+  'gogInstalledGamesStore',
+  { cwd: 'gog_store', name: 'installed' },
+  { kind: 'user-state' },
+  { registry: createStoreRegistry(), root }
+)
 
 jest.mock('backend/store_backend')
 
@@ -309,12 +313,10 @@ describe('backend/stores/storeRoot.ts (changes channel)', () => {
   //       reason this task exists rather than a paper assertion. Covered by both the
   //       positive and negative cases below.
   //
-  // Imports the PRODUCTION `installedGamesStore` singleton (not a locally-constructed
-  // `TypeCheckedStoreBackend('gogInstalledGamesStore', …)` — see the note on the
-  // `fontsStore` test above for why a second instance under the same
-  // ValidStoreName would trip WR-08's duplicate-registration guard) so link (2) is
-  // verified against the exact instance GOGGame.uninstall itself calls.
-  describe('gogInstalledGamesStore — production store, three-link uninstall→renderer chain', () => {
+  // The store is built once at the top of this file (the production registration is deleted, 92.1-16), so link (2) is
+  // verified against a store built the way the production one was; a second instance under the same ValidStoreName
+  // would trip WR-08's duplicate-registration guard, so none is built here.
+  describe('gogInstalledGamesStore — three-link uninstall→renderer chain', () => {
     test('link 2: writing through the production installedGamesStore announces store===gogInstalledGamesStore, key===installed', () => {
       pushed = []
 

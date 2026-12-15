@@ -1,0 +1,68 @@
+{
+  "family": "presence_playtime",
+  "case": "presence--setting--disable-off",
+  "platform": "darwin",
+  "entry": "presence.setPresence",
+  "input": {
+    "setting": {
+      "disableGOGPresence": false
+    },
+    "seed": {
+      "signedIn": true,
+      "online": true,
+      "credentials": "cached",
+      "settings": {
+        "disableGOGPresence": true
+      }
+    },
+    "via": "the settingChanged listener of the boot: setPresence(deps)"
+  },
+  "result": null,
+  "threw": null,
+  "reply": [],
+  "replyNote": "synthetic GOG answers (D-05)",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "POST",
+        "url": "https://presence.gog.com/users/%3CUSER_ID%3E/status",
+        "headers": {
+          "authorization": "REDACTED",
+          "content-type": "application/json",
+          "user-agent": "GameLib/0.11.0 (+https://github.com/grayson-mitchell/GameLib)"
+        },
+        "body": "{\"application_type\":\"GameLib\",\"force_update\":false,\"presence\":\"online\",\"version\":\"0.0.0-oracle\"}"
+      },
+      "response": {
+        "status": 204,
+        "headers": {},
+        "body": ""
+      },
+      "synthetic": true
+    }
+  ],
+  "log": [
+    [
+      "info",
+      "Gog",
+      "GOG presence set"
+    ]
+  ],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "http POST presence.gog.com/users/%3CUSER_ID%3E/status",
+    "log info",
+    "keepalive pending=1"
+  ],
+  "execResults": [],
+  "keepAlivePending": 1,
+  "axiosCalls": []
+}

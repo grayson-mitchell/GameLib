@@ -753,6 +753,67 @@ fn an_installed_entry_that_is_not_an_object_is_left_out_of_frames_and_the_snapsh
     assert_eq!(mirror::snapshot(&rig.ctx).installed.len(), 1);
 }
 
+/// Every `null` anywhere in a wire value, by path.
+fn null_paths(value: &Value, at: &str, out: &mut Vec<String>) {
+    match value {
+        Value::Null => out.push(at.to_string()),
+        Value::Array(items) => {
+            for (i, item) in items.iter().enumerate() {
+                null_paths(item, &format!("{at}.{i}"), out);
+            }
+        }
+        Value::Object(fields) => {
+            for (key, item) in fields {
+                null_paths(item, &format!("{at}.{key}"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn a_null_legendary_writes_in_installed_json_is_left_out_of_frames_and_the_snapshot() {
+    // 91.2-32 (the live gate's item 1 on v0.15.4): legendary writes `"manifest_path": null` for an install made without
+    // an override manifest, and `null` for `save_path`, `prereq_info` and `uninstaller` when it has none. The strict TS
+    // schema took `manifest_path` as a string only, so the whole snapshot and every frame carrying such an entry was
+    // refused and the Library showed no Epic titles. A `null` there means "unset", the same as an absent key: the wire
+    // carries neither.
+    let rig = rig();
+    // The key set and value types of a real `installed.json` entry (legendary 0.20.x, two installs), written by hand.
+    let body = r#"{"Emu": {"app_name": "Emu", "base_urls": [], "can_run_offline": true, "egl_guid": "", "executable": "Emu.app", "install_path": "/G/Emu", "install_size": 1234, "install_tags": [], "is_dlc": false, "is_preloaded": false, "launch_parameters": "", "manifest_path": null, "needs_verification": false, "platform": "Mac", "prereq_info": null, "requires_ot": false, "save_path": null, "title": "Emu", "uninstaller": null, "version": "1.0"}}"#;
+    std::fs::write(&rig.ctx.paths.installed_json, body).unwrap();
+    library::refresh_installed(&rig.ctx);
+    settle(&rig);
+
+    let frames = rig.ui.frames();
+    assert_eq!(frames.len(), 1);
+    let mut nulls = Vec::new();
+    null_paths(&frames[0], "frame", &mut nulls);
+    assert!(nulls.is_empty(), "a frame carries no null: {nulls:?}");
+    let info = frames[0]["installed"][0]["info"].as_object().unwrap();
+    for key in ["manifest_path", "save_path", "prereq_info"] {
+        assert!(!info.contains_key(key), "{key} is absent, not null");
+    }
+    // The set keys ride as they are.
+    assert_eq!(info["install_path"], "/G/Emu");
+    assert_eq!(info["egl_guid"], "");
+
+    let value = dispatch_sync("legendary_library_snapshot", &[], &rig.ctx).unwrap();
+    let mut nulls = Vec::new();
+    null_paths(&value, "snapshot", &mut nulls);
+    assert!(nulls.is_empty(), "the snapshot carries no null: {nulls:?}");
+    assert_eq!(value["installed"][0]["appName"], "Emu");
+    // The state keeps the file as it is: only the wire leaves the nulls out.
+    let state = rig.ctx.library();
+    let Some(gamelib_store::json::Json::Obj(kept)) = state.installed_games.get("Emu") else {
+        panic!("the entry is kept");
+    };
+    assert!(matches!(
+        kept.get("manifest_path"),
+        Some(gamelib_store::json::Json::Null)
+    ));
+}
+
 #[test]
 fn applying_a_mac_arch_verdict_to_a_loaded_title_is_one_frame_and_to_nothing_is_none() {
     use gamelib_legendary::ctx::MacArchVerdict;

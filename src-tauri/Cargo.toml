@@ -36,6 +36,10 @@ gamelib-launch = { path = "crates/gamelib-launch" }
 # (install and update in 91; the rest are 91.1). `gamelib-legendary` may depend on `gamelib-launch`; never the
 # reverse. The `testing` feature (a scripted runner and installer) is a dev-dependency only, so no shipped build has it.
 gamelib-legendary = { path = "crates/gamelib-legendary" }
+# Phase 92.1 (STO-02): Tauri-free GOG services over gogdl and comet, behind the gog_* arms. `gamelib-gog` may depend on
+# `gamelib-launch`; never the reverse. The `testing` and `harness` features are the crate's own dev-dependencies, so no
+# shipped build has them.
+gamelib-gog = { path = "crates/gamelib-gog" }
 # Phase 94 (SVC-04, SVC-05): Tauri-free Humble Bundle and shortcut services, behind the humble_* and
 # shortcuts_* arms from the plans that follow. Neither depends on the other, on `tauri` or on `keyring`.
 # `gamelib-shortcuts` has its own `rust-version` (1.87, for `icns`), like `gamelib-depot`.
@@ -44,6 +48,9 @@ gamelib-shortcuts = { path = "crates/gamelib-shortcuts" }
 # Phase 83 (FND-04, D-11): spawn classes, the Windows kill-on-close Job, group kill and the
 # SIGKILL reaper (`--gamelib-reaper`, dispatched first in `fn main`). Already pinned in Cargo.lock.
 gamelib-proc = { path = "crates/gamelib-proc" }
+# Phase 92.1 (92.1-08): the GOG boot task's token-aware wait and bounded sweep (`select!`, `sleep`, `timeout`). Declares what the
+# shell's own code now calls; `tokio` is already in the tree (every domain crate pins it), so no new crate name enters Cargo.lock.
+tokio = { version = "1", features = ["time", "macros"] }
 # Phase 63 (D-03): Tauri-free scanner library behind the scan_* rustInvoke arms.
 gamelib-scan = { path = "crates/gamelib-scan" }
 # Phase 82 (D-07): Tauri-free destructive-path safety library behind the safety_* arms.
@@ -560,5 +567,7 @@ members = [
   "crates/gamelib-shortcuts",
   "crates/gamelib-legendary",
   "crates/gamelib-legendary-cli",
+  "crates/gamelib-gog",
+  "crates/gamelib-gog-cli",
 ]
 resolver = "2"

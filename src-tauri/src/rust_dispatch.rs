@@ -442,6 +442,54 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LegendaryExtraInfo => {
             legendary_dispatch::rpc_legendary_op("legendary_extra_info", args)
         }
+        RustInvokeChannel::GogLibrarySnapshot => {
+            gog_dispatch::rpc_gog_op("gog_library_snapshot", args)
+        }
+        RustInvokeChannel::GogApplyMacArch => gog_dispatch::rpc_gog_op("gog_apply_mac_arch", args),
+        RustInvokeChannel::GogChangePinnedStatus => {
+            gog_dispatch::rpc_gog_op("gog_change_pinned_status", args)
+        }
+        RustInvokeChannel::GogCheckOfflineInstaller => {
+            gog_dispatch::rpc_gog_op("gog_check_offline_installer", args)
+        }
+        RustInvokeChannel::GogExecutable => gog_dispatch::rpc_gog_op("gog_executable", args),
+        RustInvokeChannel::GogExtraInfo => gog_dispatch::rpc_gog_op("gog_extra_info", args),
+        RustInvokeChannel::GogInstallInfo => gog_dispatch::rpc_gog_op("gog_install_info", args),
+        RustInvokeChannel::GogLaunchOptions => gog_dispatch::rpc_gog_op("gog_launch_options", args),
+        RustInvokeChannel::GogListUpdateable => {
+            gog_dispatch::rpc_gog_op("gog_list_updateable", args)
+        }
+        RustInvokeChannel::GogProductApi => gog_dispatch::rpc_gog_op("gog_product_api", args),
+        RustInvokeChannel::GogRefresh => gog_dispatch::rpc_gog_op("gog_refresh", args),
+        RustInvokeChannel::GogRefreshInstalled => {
+            gog_dispatch::rpc_gog_op("gog_refresh_installed", args)
+        }
+        RustInvokeChannel::GogUninstall => gog_dispatch::rpc_gog_op("gog_uninstall", args),
+        RustInvokeChannel::GogInstall => gog_dispatch::rpc_gog_op("gog_install", args),
+        RustInvokeChannel::GogUpdate => gog_dispatch::rpc_gog_op("gog_update", args),
+        RustInvokeChannel::GogMoveInstall => gog_dispatch::rpc_gog_op("gog_move_install", args),
+        RustInvokeChannel::GogRepair => gog_dispatch::rpc_gog_op("gog_repair", args),
+        RustInvokeChannel::GogImport => gog_dispatch::rpc_gog_op("gog_import", args),
+        RustInvokeChannel::GogForceUninstall => {
+            gog_dispatch::rpc_gog_op("gog_force_uninstall", args)
+        }
+        RustInvokeChannel::GogDefaultSavePaths => {
+            gog_dispatch::rpc_gog_op("gog_default_save_paths", args)
+        }
+        RustInvokeChannel::GogSyncSaves => gog_dispatch::rpc_gog_op("gog_sync_saves", args),
+        RustInvokeChannel::GogRedistQueueElement => {
+            gog_dispatch::rpc_gog_op("gog_redist_queue_element", args)
+        }
+        RustInvokeChannel::GogProbeSession => gog_dispatch::rpc_gog_op("gog_probe_session", args),
+        RustInvokeChannel::GogClearCache => gog_dispatch::rpc_gog_op("gog_clear_cache", args),
+        RustInvokeChannel::GogPresenceSettingChanged => {
+            gog_dispatch::rpc_gog_op("gog_presence_setting_changed", args)
+        }
+        RustInvokeChannel::GogAchievements => gog_dispatch::rpc_gog_op("gog_achievements", args),
+        RustInvokeChannel::GogAchievementsClear => {
+            gog_dispatch::rpc_gog_op("gog_achievements_clear", args)
+        }
+        RustInvokeChannel::GogPlaytimeGet => gog_dispatch::rpc_gog_op("gog_playtime_get", args),
         RustInvokeChannel::LaunchRunnerKill => launch_dispatch::rpc_launch_runner_kill(args),
         RustInvokeChannel::LaunchRunnerAbort => launch_dispatch::rpc_launch_runner_abort(args),
         RustInvokeChannel::LaunchWineCommand => launch_dispatch::rpc_launch_wine_command(args),

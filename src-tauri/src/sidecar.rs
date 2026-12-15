@@ -448,6 +448,8 @@ pub(crate) fn start_reader(
                 on_sidecar_ready_steamlib();
                 // Phase 91.1 (91.1-17): the same for the Epic library mirror.
                 crate::legendary_dispatch::on_sidecar_ready_legendary();
+                // Phase 92.1 (92.1-01): and for the GOG library mirror.
+                crate::gog_dispatch::on_sidecar_ready_gog();
                 continue;
             }
             let value: Value = match serde_json::from_str(trimmed) {

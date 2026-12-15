@@ -235,6 +235,34 @@ import {
   RUST_LEGENDARY_LOGOUT,
   RUST_LEGENDARY_PROBE,
   RUST_LEGENDARY_UPDATE,
+  RUST_GOG_LIBRARY_SNAPSHOT,
+  RUST_GOG_INSTALL_INFO,
+  RUST_GOG_LIST_UPDATEABLE,
+  RUST_GOG_EXTRA_INFO,
+  RUST_GOG_LAUNCH_OPTIONS,
+  RUST_GOG_REFRESH,
+  RUST_GOG_REFRESH_INSTALLED,
+  RUST_GOG_APPLY_MAC_ARCH,
+  RUST_GOG_CHANGE_PINNED_STATUS,
+  RUST_GOG_EXECUTABLE,
+  RUST_GOG_PRODUCT_API,
+  RUST_GOG_CHECK_OFFLINE_INSTALLER,
+  RUST_GOG_UNINSTALL,
+  RUST_GOG_INSTALL,
+  RUST_GOG_UPDATE,
+  RUST_GOG_MOVE_INSTALL,
+  RUST_GOG_REPAIR,
+  RUST_GOG_IMPORT,
+  RUST_GOG_FORCE_UNINSTALL,
+  RUST_GOG_DEFAULT_SAVE_PATHS,
+  RUST_GOG_SYNC_SAVES,
+  RUST_GOG_REDIST_QUEUE_ELEMENT,
+  RUST_GOG_PROBE_SESSION,
+  RUST_GOG_CLEAR_CACHE,
+  RUST_GOG_PRESENCE_SETTING_CHANGED,
+  RUST_GOG_ACHIEVEMENTS,
+  RUST_GOG_ACHIEVEMENTS_CLEAR,
+  RUST_GOG_PLAYTIME_GET,
   RUST_LAUNCH_SETUP_ENV_VARS,
   RUST_LAUNCH_SETUP_WINE_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS,
@@ -675,6 +703,35 @@ const shortcutSettings = z
 const shortcutSteamArgs = z
   .object({ game: shortcutGame, settings: shortcutSettings })
   .strict()
+
+/** One save location of the GOG save ops (the crate's `SaveLocation`): its name and the folder. */
+const gogSaveLocation = z
+  .object({ name: z.string(), location: z.string() })
+  .strict()
+
+/** `gog_uninstall`'s second argument (the crate's `RemoveArgs`): whether the game's Wine prefix goes too. */
+const removeArgs = z
+  .object({ shouldRemovePrefix: z.boolean().optional() })
+  .strict()
+  .meta({ title: 'remove' })
+
+/**
+ * The removal census of the GOG ops that delete or move an install (the crate's `RemovalInputs`, 92-23): every other store's installs
+ * (`null` when a store could not be listed, which refuses), the extra protected roots and each census key's title.
+ */
+const gogRemoval = z
+  .object({
+    knownInstalls: z
+      .array(z.object({ key: z.string(), path: z.string() }).strict())
+      .nullable(),
+    protectedRoots: z.array(z.string()).optional(),
+    knownTitles: z
+      .record(z.string(), z.string())
+      .meta({ title: 'knownTitles', 'x-rust-value': true })
+      .optional()
+  })
+  .strict()
+  .meta({ title: 'removal' })
 
 export const rustInvokeArgs = {
   // ---- Keychain
@@ -2466,7 +2523,154 @@ export const rustInvokeArgs = {
     z.enum(['all', 'gameinfo']).meta({ title: 'scope' })
   ]),
   // Phase 91.2 (STO-01, 91.2-10): no arguments; the shell appends the runner host.
-  [RUST_LEGENDARY_CLEANUP]: z.tuple([])
+  [RUST_LEGENDARY_CLEANUP]: z.tuple([]),
+  // Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG library ops. The crate decodes every value strictly again (deny_unknown_fields,
+  // the plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one, and a
+  // left-out middle argument of `gog_install_info` is `null` on the wire.
+  [RUST_GOG_LIBRARY_SNAPSHOT]: empty,
+  [RUST_GOG_INSTALL_INFO]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.string().nullish().meta({ title: 'platform' }),
+    z
+      .object({
+        branch: z.string().nullish(),
+        build: z.string().nullish()
+      })
+      .strict()
+      .nullish()
+      .meta({ title: 'options' })
+  ]),
+  [RUST_GOG_LIST_UPDATEABLE]: empty,
+  [RUST_GOG_EXTRA_INFO]: z.tuple([z.string().meta({ title: 'appName' })]),
+  [RUST_GOG_LAUNCH_OPTIONS]: z.tuple([z.string().meta({ title: 'appName' })]),
+  // `disableLogs` is the global setting: the shell replaces whatever the sidecar sends with the stored value.
+  [RUST_GOG_REFRESH]: z.tuple([
+    z.object({ disableLogs: z.boolean().optional() }).strict().optional()
+  ]),
+  [RUST_GOG_REFRESH_INSTALLED]: empty,
+  [RUST_GOG_APPLY_MAC_ARCH]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.enum(['32', '64']).meta({ title: 'verdict' })
+  ]),
+  [RUST_GOG_CHANGE_PINNED_STATUS]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.boolean().meta({ title: 'status' })
+  ]),
+  [RUST_GOG_EXECUTABLE]: z.tuple([z.string().meta({ title: 'appName' })]),
+  [RUST_GOG_PRODUCT_API]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.array(z.string()).meta({ title: 'expand' })
+  ]),
+  [RUST_GOG_CHECK_OFFLINE_INSTALLER]: z.tuple([
+    z.string().meta({ title: 'appName' })
+  ]),
+  // Phase 92.1 (STO-02, 92.1-02, D-12, D-20): the Rust GOG write ops. The crate decodes every value strictly again (deny_unknown_fields, the
+  // plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host. `removal` is the census the TS facade passes
+  // until 92.2's Rust one: `knownInstalls: null` is a census that could not be read, which the crate's `gamelib-safety` guard refuses on
+  // (never a delete). `knownTitles` is a key-to-title map, opaque to the generated decode (`x-rust-value`); the crate decodes it as one.
+  [RUST_GOG_UNINSTALL]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    removeArgs,
+    gogRemoval
+  ]),
+  // Phase 92.1 (STO-02, 92.1-02, D-12): the Rust GOG install and update, the typed download-manager shims' channels (`deletedBy: 93`). The
+  // crate decodes both strictly again and answers the fixed `<op>:bad-args`. Neither object has Epic's SDL tag list or an `unattended` flag, and the install's
+  // has no `dependencies` either (only the update's does, for the `gog-redist` entry): a caller that passed one must leave it out, and the
+  // strict objects refuse it. The branch password is not an argument either: it is the stored one (`branches::set_branch_password`), so no
+  // tuple here has a password field. The shell appends the runner host.
+  [RUST_GOG_INSTALL]: z.tuple([
+    z
+      .object({
+        appName: z.string(),
+        path: z.string(),
+        platformToInstall: z.string(),
+        installDlcs: z.array(z.string()).optional(),
+        installLanguage: z.string().optional(),
+        build: z.string().optional(),
+        branch: z.string().optional()
+      })
+      .strict()
+  ]),
+  // `overwrites` may be `null` or left out (a plain update).
+  [RUST_GOG_UPDATE]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z
+      .object({
+        build: z.string().optional(),
+        branch: z.string().optional(),
+        language: z.string().optional(),
+        dlcs: z.array(z.string()).optional(),
+        // The `gog-redist` entry's update reads the requested redistributables here; no other update sends it.
+        dependencies: z.array(z.string()).optional()
+      })
+      .strict()
+      .nullish()
+      .meta({ title: 'overwrites' })
+  ]),
+  [RUST_GOG_MOVE_INSTALL]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.string().meta({ title: 'newInstallPath' }),
+    gogRemoval
+  ]),
+  [RUST_GOG_REPAIR]: z.tuple([z.string().meta({ title: 'appName' })]),
+  [RUST_GOG_IMPORT]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.string().meta({ title: 'folderPath' })
+  ]),
+  [RUST_GOG_FORCE_UNINSTALL]: z.tuple([z.string().meta({ title: 'appName' })]),
+  // The save ops (92-22): `documents` is the Documents folder the TS read (`null` when it could not); `locations: null` is the TS `undefined`.
+  // The crate bounds every text (4096 UTF-16 units, no NUL) and the lists (1024), and checks the direction word again.
+  [RUST_GOG_DEFAULT_SAVE_PATHS]: z.tuple([
+    z
+      .object({
+        appName: z.string(),
+        alreadyDefined: z.array(gogSaveLocation).optional(),
+        documents: z.string().nullish()
+      })
+      .strict()
+  ]),
+  [RUST_GOG_SYNC_SAVES]: z.tuple([
+    z
+      .object({
+        appName: z.string(),
+        arg: z.enum([
+          '--skip-upload',
+          '--skip-download',
+          '--force-download',
+          '--force-upload'
+        ]),
+        locations: z.array(gogSaveLocation).nullish()
+      })
+      .strict()
+  ]),
+  // `gameInfo` is the library's `gog-redist` entry, opaque to the generated decode (`x-rust-value`); the crate reads it.
+  [RUST_GOG_REDIST_QUEUE_ELEMENT]: z.tuple([
+    z
+      .object({
+        gameInfo: z.unknown().meta({ title: 'gameInfo', 'x-rust-value': true }),
+        queuedAppNames: z.array(z.string()).optional()
+      })
+      .strict()
+  ]),
+  // No argument; the shell appends the runner host.
+  [RUST_GOG_PROBE_SESSION]: empty,
+  // Phase 92.1 (STO-02, 92.1-02, D-12): the cache clear and the presence, achievements and playtime ops. The crate decodes every value
+  // strictly again and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one. `keepInstalled`
+  // is the sign-outs' flag; a left-out `lang` or `appName` is `null` on the wire.
+  [RUST_GOG_CLEAR_CACHE]: z.tuple([
+    z.object({ keepInstalled: z.boolean().optional() }).strict()
+  ]),
+  [RUST_GOG_PRESENCE_SETTING_CHANGED]: z.tuple([
+    z.boolean().meta({ title: 'disabled' })
+  ]),
+  [RUST_GOG_ACHIEVEMENTS]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.string().nullish().meta({ title: 'lang' })
+  ]),
+  [RUST_GOG_ACHIEVEMENTS_CLEAR]: z.tuple([
+    z.string().nullish().meta({ title: 'appName' })
+  ]),
+  [RUST_GOG_PLAYTIME_GET]: z.tuple([z.string().meta({ title: 'appName' })])
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */

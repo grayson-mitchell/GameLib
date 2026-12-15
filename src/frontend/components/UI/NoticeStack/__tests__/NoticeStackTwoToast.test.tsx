@@ -4,6 +4,8 @@
 /**
  * jsdom integration half of the live gate on todo
  * 2026-11-05-humble-expiry-toast-overlaps-steam-notice-stack.
+ * Quick 261212-9us removed the Humble toast, so the pair is now the Steam
+ * notice plus the read-only stores notice.
  *
  * jsdom has no layout engine and runs no CSS animations, so this cannot prove
  * visual non-overlap, the glide of the survivor, or fade-only under Reduce
@@ -23,12 +25,15 @@ import { MemoryRouter } from 'react-router-dom'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { AppNoticeStack } from '../index'
 import { StoreEmbedSuppressionProvider } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
-import useAuthState from 'frontend/state/authState'
 import { resetAllStores } from 'frontend/state/storeKit'
 import {
   handleSteamRequestNoticeSignal,
   useSteamRequestNotice
 } from 'frontend/state/SteamRequestNotice'
+import {
+  handleReadOnlyStoresNoticeSignal,
+  useReadOnlyStoresNotice
+} from 'frontend/state/ReadOnlyStoresNotice'
 import { PHASE_FALLBACK_MS } from '../noticeSlot'
 import type { IpcRendererEvent } from 'common/types/hostTypes'
 
@@ -46,6 +51,12 @@ afterEach(() => {
   cleanup()
   resetAllStores()
   useSteamRequestNotice.setState({ latest: null })
+  // resetAllStores does not reach the read-only store.
+  useReadOnlyStoresNotice.setState({
+    entries: [],
+    visible: false,
+    dismissed: false
+  })
   jest.useRealTimers()
 })
 
@@ -60,9 +71,11 @@ const pushSteam = (seq: number): void => {
   })
 }
 
-const setHumbleExpired = (expired: boolean): void => {
+const pushReadOnly = (): void => {
   act(() => {
-    useAuthState.setState((s) => ({ humble: { ...s.humble, expired } }))
+    handleReadOnlyStoresNoticeSignal({} as IpcRendererEvent, {
+      entries: [{ area: 'settings', reason: 'newer' }]
+    })
   })
 }
 
@@ -78,39 +91,42 @@ const mountBoth = () => {
     </MemoryRouter>
   )
   pushSteam(1)
-  setHumbleExpired(true)
-  const [steamSlot, humbleSlot] = slots(container) as [HTMLElement, HTMLElement]
+  pushReadOnly()
+  const [steamSlot, readOnlySlot] = slots(container) as [
+    HTMLElement,
+    HTMLElement
+  ]
   const steamToast = steamSlot.querySelector('.steamEngineLaunchNotice')
-  const humbleToast = humbleSlot.querySelector('.humbleExpiryToast')
+  const readOnlyToast = readOnlySlot.querySelector('.readOnlyStoresNotice')
   return {
     container,
     steamSlot,
-    humbleSlot,
+    readOnlySlot,
     steamToast: steamToast as HTMLElement,
-    humbleToast: humbleToast as HTMLElement
+    readOnlyToast: readOnlyToast as HTMLElement
   }
 }
 
-describe('AppNoticeStack with the Steam notice and the Humble toast together', () => {
-  it('renders one region with Steam before Humble, both in phase in', () => {
-    const { container, steamSlot, humbleSlot, steamToast, humbleToast } =
+describe('AppNoticeStack with the Steam notice and the read-only stores notice together', () => {
+  it('renders one region with Steam before read-only stores, both in phase in', () => {
+    const { container, steamSlot, readOnlySlot, steamToast, readOnlyToast } =
       mountBoth()
     expect(container.querySelectorAll('.noticeStack')).toHaveLength(1)
     expect(slots(container)).toHaveLength(2)
     expect(steamToast).not.toBeNull()
-    expect(humbleToast).not.toBeNull()
+    expect(readOnlyToast).not.toBeNull()
     expect(steamSlot.contains(steamToast)).toBe(true)
-    expect(humbleSlot.contains(humbleToast)).toBe(true)
+    expect(readOnlySlot.contains(readOnlyToast)).toBe(true)
     expect(steamToast.classList.contains('noticeStackToast--leaving')).toBe(
       false
     )
-    expect(humbleToast.classList.contains('noticeStackToast--leaving')).toBe(
+    expect(readOnlyToast.classList.contains('noticeStackToast--leaving')).toBe(
       false
     )
   })
 
-  it('Steam dismissed first via real animationend events leaves Humble untouched', () => {
-    const { container, steamSlot, humbleSlot, steamToast, humbleToast } =
+  it('Steam dismissed first via real animationend events leaves the read-only notice untouched', () => {
+    const { container, steamSlot, readOnlySlot, steamToast, readOnlyToast } =
       mountBoth()
     const dismiss = container.querySelector(
       '.steamEngineLaunchNoticeDismiss'
@@ -123,29 +139,29 @@ describe('AppNoticeStack with the Steam notice and the Humble toast together', (
     expect(steamSlot.classList.contains('noticeStackSlot--collapsing')).toBe(
       true
     )
-    expect(slots(container)[1]).toBe(humbleSlot)
+    expect(slots(container)[1]).toBe(readOnlySlot)
     fireEvent.animationEnd(steamSlot, { animationName: 'noticeStackSlotClose' })
     const remaining = slots(container)
     expect(remaining).toHaveLength(1)
-    expect(remaining[0]).toBe(humbleSlot)
-    expect(humbleToast.classList.contains('noticeStackToast--leaving')).toBe(
+    expect(remaining[0]).toBe(readOnlySlot)
+    expect(readOnlyToast.classList.contains('noticeStackToast--leaving')).toBe(
       false
     )
   })
 
-  it('Humble dismissed first via the fallback timers leaves Steam untouched', () => {
-    const { container, steamSlot, humbleSlot, steamToast, humbleToast } =
+  it('Read-only dismissed first via the fallback timers leaves Steam untouched', () => {
+    const { container, steamSlot, readOnlySlot, steamToast, readOnlyToast } =
       mountBoth()
     fireEvent.click(
-      container.querySelector('.humbleExpiryToastDismiss') as HTMLElement
+      container.querySelector('.readOnlyStoresNoticeDismiss') as HTMLElement
     )
-    expect(humbleToast.classList.contains('noticeStackToast--leaving')).toBe(
+    expect(readOnlyToast.classList.contains('noticeStackToast--leaving')).toBe(
       true
     )
     act(() => {
       jest.advanceTimersByTime(PHASE_FALLBACK_MS)
     })
-    expect(humbleSlot.classList.contains('noticeStackSlot--collapsing')).toBe(
+    expect(readOnlySlot.classList.contains('noticeStackSlot--collapsing')).toBe(
       true
     )
     expect(slots(container)[0]).toBe(steamSlot)
@@ -155,18 +171,6 @@ describe('AppNoticeStack with the Steam notice and the Humble toast together', (
     const remaining = slots(container)
     expect(remaining).toHaveLength(1)
     expect(remaining[0]).toBe(steamSlot)
-    expect(steamToast.classList.contains('noticeStackToast--leaving')).toBe(
-      false
-    )
-  })
-
-  it('Humble leaves when its store resets, the path __gamelibNotices.clear() takes', () => {
-    const { container, steamSlot, steamToast, humbleToast } = mountBoth()
-    setHumbleExpired(false)
-    expect(humbleToast.classList.contains('noticeStackToast--leaving')).toBe(
-      true
-    )
-    expect(slots(container)[0]).toBe(steamSlot)
     expect(steamToast.classList.contains('noticeStackToast--leaving')).toBe(
       false
     )

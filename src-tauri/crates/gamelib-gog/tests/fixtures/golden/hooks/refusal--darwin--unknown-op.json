@@ -1,0 +1,47 @@
+{
+  "family": "hooks",
+  "case": "refusal--darwin--unknown-op",
+  "platform": "darwin",
+  "entry": "launchManagerCall format_disk",
+  "input": {
+    "op": "format_disk",
+    "payload": {
+      "runner": "gog",
+      "appName": "1000000001"
+    },
+    "game": {
+      "platform": "osx"
+    },
+    "gameSettings": {},
+    "settings": {},
+    "user": false
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null,
+    "execResults": []
+  },
+  "rust": [],
+  "http": [],
+  "threw": "Error: launchManagerCall: unknown op 'format_disk'",
+  "replyNote": "no gogdl or HTTP answer: the op answers from the library",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "comet": {
+    "spawn": null,
+    "lines": [],
+    "unregister": false,
+    "kill": false,
+    "writer": null
+  },
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "storeWrites": [],
+  "timeline": []
+}

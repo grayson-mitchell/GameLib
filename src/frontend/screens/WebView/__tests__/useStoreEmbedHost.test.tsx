@@ -106,7 +106,7 @@ jest.mock('react', () => {
 // Mutable so individual tests can flip it and `reinvoke()` to exercise the suppression effect's
 // two transitions (test 5) -- there is only one context consumed anywhere in this hook
 // (`useStoreEmbedSuppressed`'s own `useContext` call), so no identity-based branching is needed
-// in the mock above, unlike `humbleExpiryToastSuppression.test.tsx`.
+// in the mock above.
 let suppressionContextValue = {
   suppressed: false,
   acquire: jest.fn(),

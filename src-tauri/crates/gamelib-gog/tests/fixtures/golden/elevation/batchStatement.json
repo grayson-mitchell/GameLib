@@ -1,0 +1,714 @@
+{
+  "family": "elevation",
+  "case": "batchStatement",
+  "vectors": [
+    {
+      "id": "three-steps--elevated",
+      "from": "windowsElevation.test.ts:298",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a b\\one.exe",
+            "args": [
+              "/x",
+              "y z"
+            ]
+          },
+          {
+            "filePath": "C:\\two.exe",
+            "args": [],
+            "workingDirectory": "C:\\w"
+          },
+          {
+            "filePath": "C:\\three.exe",
+            "args": [
+              "it's"
+            ]
+          }
+        ],
+        "opts": {
+          "elevate": true
+        }
+      },
+      "output": {
+        "statement": "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABhACAAYgBcAG8AbgBlAC4AZQB4AGUAJwAgAC0AQQByAGcAdQBtAGUAbgB0AEwAaQBzAHQAIAAnAC8AeAAnACwAJwAiAHkAIAB6ACIAJwAgAC0AVwBhAGkAdAAKAFMAdABhAHIAdAAtAFAAcgBvAGMAZQBzAHMAIAAtAEYAaQBsAGUAUABhAHQAaAAgACcAQwA6AFwAdAB3AG8ALgBlAHgAZQAnACAALQBXAG8AcgBrAGkAbgBnAEQAaQByAGUAYwB0AG8AcgB5ACAAJwBDADoAXAB3ACcAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAHQAaAByAGUAZQAuAGUAeABlACcAIAAtAEEAcgBnAHUAbQBlAG4AdABMAGkAcwB0ACAAJwBpAHQAJwAnAHMAJwAgAC0AVwBhAGkAdAA=' -WindowStyle Hidden -Verb RunAs -Wait",
+        "length": 700,
+        "utf8Bytes": 700,
+        "encoded": "UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABhACAAYgBcAG8AbgBlAC4AZQB4AGUAJwAgAC0AQQByAGcAdQBtAGUAbgB0AEwAaQBzAHQAIAAnAC8AeAAnACwAJwAiAHkAIAB6ACIAJwAgAC0AVwBhAGkAdAAKAFMAdABhAHIAdAAtAFAAcgBvAGMAZQBzAHMAIAAtAEYAaQBsAGUAUABhAHQAaAAgACcAQwA6AFwAdAB3AG8ALgBlAHgAZQAnACAALQBXAG8AcgBrAGkAbgBnAEQAaQByAGUAYwB0AG8AcgB5ACAAJwBDADoAXAB3ACcAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAHQAaAByAGUAZQAuAGUAeABlACcAIAAtAEEAcgBnAHUAbQBlAG4AdABMAGkAcwB0ACAAJwBpAHQAJwAnAHMAJwAgAC0AVwBhAGkAdAA=",
+        "lines": [
+          "Start-Process -FilePath 'C:\\a b\\one.exe' -ArgumentList '/x','\"y z\"' -Wait",
+          "Start-Process -FilePath 'C:\\two.exe' -WorkingDirectory 'C:\\w' -Wait",
+          "Start-Process -FilePath 'C:\\three.exe' -ArgumentList 'it''s' -Wait"
+        ]
+      }
+    },
+    {
+      "id": "three-steps--plain",
+      "from": "windowsElevation.test.ts:298",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a b\\one.exe",
+            "args": [
+              "/x",
+              "y z"
+            ]
+          },
+          {
+            "filePath": "C:\\two.exe",
+            "args": [],
+            "workingDirectory": "C:\\w"
+          },
+          {
+            "filePath": "C:\\three.exe",
+            "args": [
+              "it's"
+            ]
+          }
+        ],
+        "opts": {
+          "elevate": false
+        }
+      },
+      "output": {
+        "statement": "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABhACAAYgBcAG8AbgBlAC4AZQB4AGUAJwAgAC0AQQByAGcAdQBtAGUAbgB0AEwAaQBzAHQAIAAnAC8AeAAnACwAJwAiAHkAIAB6ACIAJwAgAC0AVwBhAGkAdAAKAFMAdABhAHIAdAAtAFAAcgBvAGMAZQBzAHMAIAAtAEYAaQBsAGUAUABhAHQAaAAgACcAQwA6AFwAdAB3AG8ALgBlAHgAZQAnACAALQBXAG8AcgBrAGkAbgBnAEQAaQByAGUAYwB0AG8AcgB5ACAAJwBDADoAXAB3ACcAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAHQAaAByAGUAZQAuAGUAeABlACcAIAAtAEEAcgBnAHUAbQBlAG4AdABMAGkAcwB0ACAAJwBpAHQAJwAnAHMAJwAgAC0AVwBhAGkAdAA=' -WindowStyle Hidden -Wait",
+        "length": 688,
+        "utf8Bytes": 688,
+        "encoded": "UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABhACAAYgBcAG8AbgBlAC4AZQB4AGUAJwAgAC0AQQByAGcAdQBtAGUAbgB0AEwAaQBzAHQAIAAnAC8AeAAnACwAJwAiAHkAIAB6ACIAJwAgAC0AVwBhAGkAdAAKAFMAdABhAHIAdAAtAFAAcgBvAGMAZQBzAHMAIAAtAEYAaQBsAGUAUABhAHQAaAAgACcAQwA6AFwAdAB3AG8ALgBlAHgAZQAnACAALQBXAG8AcgBrAGkAbgBnAEQAaQByAGUAYwB0AG8AcgB5ACAAJwBDADoAXAB3ACcAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAHQAaAByAGUAZQAuAGUAeABlACcAIAAtAEEAcgBnAHUAbQBlAG4AdABMAGkAcwB0ACAAJwBpAHQAJwAnAHMAJwAgAC0AVwBhAGkAdAA=",
+        "lines": [
+          "Start-Process -FilePath 'C:\\a b\\one.exe' -ArgumentList '/x','\"y z\"' -Wait",
+          "Start-Process -FilePath 'C:\\two.exe' -WorkingDirectory 'C:\\w' -Wait",
+          "Start-Process -FilePath 'C:\\three.exe' -ArgumentList 'it''s' -Wait"
+        ]
+      }
+    },
+    {
+      "id": "two-steps-with-an-order-probe--elevated",
+      "from": "windowsElevation.test.ts:501",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\node.exe",
+            "args": [
+              "probe.js",
+              "out1.json",
+              "one $env:USERNAME"
+            ]
+          },
+          {
+            "filePath": "C:\\missing.exe",
+            "args": [
+              "/x"
+            ]
+          },
+          {
+            "filePath": "C:\\node.exe",
+            "args": [
+              "probe.js",
+              "out2.json",
+              "two it's"
+            ]
+          }
+        ],
+        "opts": {
+          "elevate": true
+        }
+      },
+      "output": {
+        "statement": "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABuAG8AZABlAC4AZQB4AGUAJwAgAC0AQQByAGcAdQBtAGUAbgB0AEwAaQBzAHQAIAAnAHAAcgBvAGIAZQAuAGoAcwAnACwAJwBvAHUAdAAxAC4AagBzAG8AbgAnACwAJwAiAG8AbgBlACAAJABlAG4AdgA6AFUAUwBFAFIATgBBAE0ARQAiACcAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAG0AaQBzAHMAaQBuAGcALgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcALwB4ACcAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAG4AbwBkAGUALgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcAcAByAG8AYgBlAC4AagBzACcALAAnAG8AdQB0ADIALgBqAHMAbwBuACcALAAnACIAdAB3AG8AIABpAHQAJwAnAHMAIgAnACAALQBXAGEAaQB0AA==' -WindowStyle Hidden -Verb RunAs -Wait",
+        "length": 848,
+        "utf8Bytes": 848,
+        "encoded": "UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABuAG8AZABlAC4AZQB4AGUAJwAgAC0AQQByAGcAdQBtAGUAbgB0AEwAaQBzAHQAIAAnAHAAcgBvAGIAZQAuAGoAcwAnACwAJwBvAHUAdAAxAC4AagBzAG8AbgAnACwAJwAiAG8AbgBlACAAJABlAG4AdgA6AFUAUwBFAFIATgBBAE0ARQAiACcAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAG0AaQBzAHMAaQBuAGcALgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcALwB4ACcAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAG4AbwBkAGUALgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcAcAByAG8AYgBlAC4AagBzACcALAAnAG8AdQB0ADIALgBqAHMAbwBuACcALAAnACIAdAB3AG8AIABpAHQAJwAnAHMAIgAnACAALQBXAGEAaQB0AA==",
+        "lines": [
+          "Start-Process -FilePath 'C:\\node.exe' -ArgumentList 'probe.js','out1.json','\"one $env:USERNAME\"' -Wait",
+          "Start-Process -FilePath 'C:\\missing.exe' -ArgumentList '/x' -Wait",
+          "Start-Process -FilePath 'C:\\node.exe' -ArgumentList 'probe.js','out2.json','\"two it''s\"' -Wait"
+        ]
+      }
+    },
+    {
+      "id": "two-steps-with-an-order-probe--plain",
+      "from": "windowsElevation.test.ts:501",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\node.exe",
+            "args": [
+              "probe.js",
+              "out1.json",
+              "one $env:USERNAME"
+            ]
+          },
+          {
+            "filePath": "C:\\missing.exe",
+            "args": [
+              "/x"
+            ]
+          },
+          {
+            "filePath": "C:\\node.exe",
+            "args": [
+              "probe.js",
+              "out2.json",
+              "two it's"
+            ]
+          }
+        ],
+        "opts": {
+          "elevate": false
+        }
+      },
+      "output": {
+        "statement": "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABuAG8AZABlAC4AZQB4AGUAJwAgAC0AQQByAGcAdQBtAGUAbgB0AEwAaQBzAHQAIAAnAHAAcgBvAGIAZQAuAGoAcwAnACwAJwBvAHUAdAAxAC4AagBzAG8AbgAnACwAJwAiAG8AbgBlACAAJABlAG4AdgA6AFUAUwBFAFIATgBBAE0ARQAiACcAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAG0AaQBzAHMAaQBuAGcALgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcALwB4ACcAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAG4AbwBkAGUALgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcAcAByAG8AYgBlAC4AagBzACcALAAnAG8AdQB0ADIALgBqAHMAbwBuACcALAAnACIAdAB3AG8AIABpAHQAJwAnAHMAIgAnACAALQBXAGEAaQB0AA==' -WindowStyle Hidden -Wait",
+        "length": 836,
+        "utf8Bytes": 836,
+        "encoded": "UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABuAG8AZABlAC4AZQB4AGUAJwAgAC0AQQByAGcAdQBtAGUAbgB0AEwAaQBzAHQAIAAnAHAAcgBvAGIAZQAuAGoAcwAnACwAJwBvAHUAdAAxAC4AagBzAG8AbgAnACwAJwAiAG8AbgBlACAAJABlAG4AdgA6AFUAUwBFAFIATgBBAE0ARQAiACcAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAG0AaQBzAHMAaQBuAGcALgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcALwB4ACcAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAG4AbwBkAGUALgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcAcAByAG8AYgBlAC4AagBzACcALAAnAG8AdQB0ADIALgBqAHMAbwBuACcALAAnACIAdAB3AG8AIABpAHQAJwAnAHMAIgAnACAALQBXAGEAaQB0AA==",
+        "lines": [
+          "Start-Process -FilePath 'C:\\node.exe' -ArgumentList 'probe.js','out1.json','\"one $env:USERNAME\"' -Wait",
+          "Start-Process -FilePath 'C:\\missing.exe' -ArgumentList '/x' -Wait",
+          "Start-Process -FilePath 'C:\\node.exe' -ArgumentList 'probe.js','out2.json','\"two it''s\"' -Wait"
+        ]
+      }
+    },
+    {
+      "id": "one-step--elevated",
+      "from": "generated",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              "/x"
+            ]
+          }
+        ],
+        "opts": {
+          "elevate": true
+        }
+      },
+      "output": {
+        "statement": "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABhAC4AZQB4AGUAJwAgAC0AQQByAGcAdQBtAGUAbgB0AEwAaQBzAHQAIAAnAC8AeAAnACAALQBXAGEAaQB0AA==' -WindowStyle Hidden -Verb RunAs -Wait",
+        "length": 304,
+        "utf8Bytes": 304,
+        "encoded": "UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABhAC4AZQB4AGUAJwAgAC0AQQByAGcAdQBtAGUAbgB0AEwAaQBzAHQAIAAnAC8AeAAnACAALQBXAGEAaQB0AA==",
+        "lines": [
+          "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '/x' -Wait"
+        ]
+      }
+    },
+    {
+      "id": "one-step--plain",
+      "from": "generated",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              "/x"
+            ]
+          }
+        ],
+        "opts": {
+          "elevate": false
+        }
+      },
+      "output": {
+        "statement": "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABhAC4AZQB4AGUAJwAgAC0AQQByAGcAdQBtAGUAbgB0AEwAaQBzAHQAIAAnAC8AeAAnACAALQBXAGEAaQB0AA==' -WindowStyle Hidden -Wait",
+        "length": 292,
+        "utf8Bytes": 292,
+        "encoded": "UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABhAC4AZQB4AGUAJwAgAC0AQQByAGcAdQBtAGUAbgB0AEwAaQBzAHQAIAAnAC8AeAAnACAALQBXAGEAaQB0AA==",
+        "lines": [
+          "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '/x' -Wait"
+        ]
+      }
+    },
+    {
+      "id": "no-steps--elevated",
+      "from": "generated",
+      "input": {
+        "steps": [],
+        "opts": {
+          "elevate": true
+        }
+      },
+      "output": {
+        "threw": "no -EncodedCommand in statement"
+      }
+    },
+    {
+      "id": "no-steps--plain",
+      "from": "generated",
+      "input": {
+        "steps": [],
+        "opts": {
+          "elevate": false
+        }
+      },
+      "output": {
+        "threw": "no -EncodedCommand in statement"
+      }
+    },
+    {
+      "id": "setup-redists--elevated",
+      "from": "setupElevation.win32.test.ts:106",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\Games\\Setup Game\\redist\\__redist\\ISI\\scriptinterpreter.exe",
+            "args": [
+              "/VERYSILENT",
+              "/ProductId=1000000001"
+            ],
+            "workingDirectory": "C:\\Games\\Setup Game"
+          },
+          {
+            "filePath": "C:\\Games\\redist\\MSVC2017\\setup.exe",
+            "args": [
+              "/q"
+            ],
+            "workingDirectory": "C:\\Games\\redist"
+          }
+        ],
+        "opts": {
+          "elevate": true
+        }
+      },
+      "output": {
+        "statement": "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABHAGEAbQBlAHMAXABTAGUAdAB1AHAAIABHAGEAbQBlAFwAcgBlAGQAaQBzAHQAXABfAF8AcgBlAGQAaQBzAHQAXABJAFMASQBcAHMAYwByAGkAcAB0AGkAbgB0AGUAcgBwAHIAZQB0AGUAcgAuAGUAeABlACcAIAAtAEEAcgBnAHUAbQBlAG4AdABMAGkAcwB0ACAAJwAvAFYARQBSAFkAUwBJAEwARQBOAFQAJwAsACcALwBQAHIAbwBkAHUAYwB0AEkAZAA9ADEAMAAwADAAMAAwADAAMAAwADEAJwAgAC0AVwBvAHIAawBpAG4AZwBEAGkAcgBlAGMAdABvAHIAeQAgACcAQwA6AFwARwBhAG0AZQBzAFwAUwBlAHQAdQBwACAARwBhAG0AZQAnACAALQBXAGEAaQB0AAoAUwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABHAGEAbQBlAHMAXAByAGUAZABpAHMAdABcAE0AUwBWAEMAMgAwADEANwBcAHMAZQB0AHUAcAAuAGUAeABlACcAIAAtAEEAcgBnAHUAbQBlAG4AdABMAGkAcwB0ACAAJwAvAHEAJwAgAC0AVwBvAHIAawBpAG4AZwBEAGkAcgBlAGMAdABvAHIAeQAgACcAQwA6AFwARwBhAG0AZQBzAFwAcgBlAGQAaQBzAHQAJwAgAC0AVwBhAGkAdAA=' -WindowStyle Hidden -Verb RunAs -Wait",
+        "length": 964,
+        "utf8Bytes": 964,
+        "encoded": "UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABHAGEAbQBlAHMAXABTAGUAdAB1AHAAIABHAGEAbQBlAFwAcgBlAGQAaQBzAHQAXABfAF8AcgBlAGQAaQBzAHQAXABJAFMASQBcAHMAYwByAGkAcAB0AGkAbgB0AGUAcgBwAHIAZQB0AGUAcgAuAGUAeABlACcAIAAtAEEAcgBnAHUAbQBlAG4AdABMAGkAcwB0ACAAJwAvAFYARQBSAFkAUwBJAEwARQBOAFQAJwAsACcALwBQAHIAbwBkAHUAYwB0AEkAZAA9ADEAMAAwADAAMAAwADAAMAAwADEAJwAgAC0AVwBvAHIAawBpAG4AZwBEAGkAcgBlAGMAdABvAHIAeQAgACcAQwA6AFwARwBhAG0AZQBzAFwAUwBlAHQAdQBwACAARwBhAG0AZQAnACAALQBXAGEAaQB0AAoAUwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABHAGEAbQBlAHMAXAByAGUAZABpAHMAdABcAE0AUwBWAEMAMgAwADEANwBcAHMAZQB0AHUAcAAuAGUAeABlACcAIAAtAEEAcgBnAHUAbQBlAG4AdABMAGkAcwB0ACAAJwAvAHEAJwAgAC0AVwBvAHIAawBpAG4AZwBEAGkAcgBlAGMAdABvAHIAeQAgACcAQwA6AFwARwBhAG0AZQBzAFwAcgBlAGQAaQBzAHQAJwAgAC0AVwBhAGkAdAA=",
+        "lines": [
+          "Start-Process -FilePath 'C:\\Games\\Setup Game\\redist\\__redist\\ISI\\scriptinterpreter.exe' -ArgumentList '/VERYSILENT','/ProductId=1000000001' -WorkingDirectory 'C:\\Games\\Setup Game' -Wait",
+          "Start-Process -FilePath 'C:\\Games\\redist\\MSVC2017\\setup.exe' -ArgumentList '/q' -WorkingDirectory 'C:\\Games\\redist' -Wait"
+        ]
+      }
+    },
+    {
+      "id": "setup-redists--plain",
+      "from": "setupElevation.win32.test.ts:106",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\Games\\Setup Game\\redist\\__redist\\ISI\\scriptinterpreter.exe",
+            "args": [
+              "/VERYSILENT",
+              "/ProductId=1000000001"
+            ],
+            "workingDirectory": "C:\\Games\\Setup Game"
+          },
+          {
+            "filePath": "C:\\Games\\redist\\MSVC2017\\setup.exe",
+            "args": [
+              "/q"
+            ],
+            "workingDirectory": "C:\\Games\\redist"
+          }
+        ],
+        "opts": {
+          "elevate": false
+        }
+      },
+      "output": {
+        "statement": "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABHAGEAbQBlAHMAXABTAGUAdAB1AHAAIABHAGEAbQBlAFwAcgBlAGQAaQBzAHQAXABfAF8AcgBlAGQAaQBzAHQAXABJAFMASQBcAHMAYwByAGkAcAB0AGkAbgB0AGUAcgBwAHIAZQB0AGUAcgAuAGUAeABlACcAIAAtAEEAcgBnAHUAbQBlAG4AdABMAGkAcwB0ACAAJwAvAFYARQBSAFkAUwBJAEwARQBOAFQAJwAsACcALwBQAHIAbwBkAHUAYwB0AEkAZAA9ADEAMAAwADAAMAAwADAAMAAwADEAJwAgAC0AVwBvAHIAawBpAG4AZwBEAGkAcgBlAGMAdABvAHIAeQAgACcAQwA6AFwARwBhAG0AZQBzAFwAUwBlAHQAdQBwACAARwBhAG0AZQAnACAALQBXAGEAaQB0AAoAUwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABHAGEAbQBlAHMAXAByAGUAZABpAHMAdABcAE0AUwBWAEMAMgAwADEANwBcAHMAZQB0AHUAcAAuAGUAeABlACcAIAAtAEEAcgBnAHUAbQBlAG4AdABMAGkAcwB0ACAAJwAvAHEAJwAgAC0AVwBvAHIAawBpAG4AZwBEAGkAcgBlAGMAdABvAHIAeQAgACcAQwA6AFwARwBhAG0AZQBzAFwAcgBlAGQAaQBzAHQAJwAgAC0AVwBhAGkAdAA=' -WindowStyle Hidden -Wait",
+        "length": 952,
+        "utf8Bytes": 952,
+        "encoded": "UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABHAGEAbQBlAHMAXABTAGUAdAB1AHAAIABHAGEAbQBlAFwAcgBlAGQAaQBzAHQAXABfAF8AcgBlAGQAaQBzAHQAXABJAFMASQBcAHMAYwByAGkAcAB0AGkAbgB0AGUAcgBwAHIAZQB0AGUAcgAuAGUAeABlACcAIAAtAEEAcgBnAHUAbQBlAG4AdABMAGkAcwB0ACAAJwAvAFYARQBSAFkAUwBJAEwARQBOAFQAJwAsACcALwBQAHIAbwBkAHUAYwB0AEkAZAA9ADEAMAAwADAAMAAwADAAMAAwADEAJwAgAC0AVwBvAHIAawBpAG4AZwBEAGkAcgBlAGMAdABvAHIAeQAgACcAQwA6AFwARwBhAG0AZQBzAFwAUwBlAHQAdQBwACAARwBhAG0AZQAnACAALQBXAGEAaQB0AAoAUwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABHAGEAbQBlAHMAXAByAGUAZABpAHMAdABcAE0AUwBWAEMAMgAwADEANwBcAHMAZQB0AHUAcAAuAGUAeABlACcAIAAtAEEAcgBnAHUAbQBlAG4AdABMAGkAcwB0ACAAJwAvAHEAJwAgAC0AVwBvAHIAawBpAG4AZwBEAGkAcgBlAGMAdABvAHIAeQAgACcAQwA6AFwARwBhAG0AZQBzAFwAcgBlAGQAaQBzAHQAJwAgAC0AVwBhAGkAdAA=",
+        "lines": [
+          "Start-Process -FilePath 'C:\\Games\\Setup Game\\redist\\__redist\\ISI\\scriptinterpreter.exe' -ArgumentList '/VERYSILENT','/ProductId=1000000001' -WorkingDirectory 'C:\\Games\\Setup Game' -Wait",
+          "Start-Process -FilePath 'C:\\Games\\redist\\MSVC2017\\setup.exe' -ArgumentList '/q' -WorkingDirectory 'C:\\Games\\redist' -Wait"
+        ]
+      }
+    },
+    {
+      "id": "multibyte-steps--elevated",
+      "from": "generated",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\o’brien ‘x’ ‚y‛\\probe.exe",
+            "args": [
+              "a‘b",
+              "a’b",
+              "a‚b",
+              "a‛b",
+              "say “hi”"
+            ],
+            "workingDirectory": "C:\\o’brien"
+          },
+          {
+            "filePath": "C:\\あい\\😀.exe",
+            "args": [
+              "😀 x",
+              "あいう"
+            ],
+            "workingDirectory": "C:\\😀"
+          },
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              "a\nb",
+              "a\tb",
+              "a b",
+              "a　b"
+            ]
+          }
+        ],
+        "opts": {
+          "elevate": true
+        }
+      },
+      "output": {
+        "statement": "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABvABkgGSBiAHIAaQBlAG4AIAAYIBggeAAZIBkgIAAaIBogeQAbIBsgXABwAHIAbwBiAGUALgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcAYQAYIBggYgAnACwAJwBhABkgGSBiACcALAAnAGEAGiAaIGIAJwAsACcAYQAbIBsgYgAnACwAJwAiAHMAYQB5ACAAHCBoAGkAHSAiACcAIAAtAFcAbwByAGsAaQBuAGcARABpAHIAZQBjAHQAbwByAHkAIAAnAEMAOgBcAG8AGSAZIGIAcgBpAGUAbgAnACAALQBXAGEAaQB0AAoAUwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABCMEQwXAA92ADeLgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcAIgA92ADeIAB4ACIAJwAsACcAQjBEMEYwJwAgAC0AVwBvAHIAawBpAG4AZwBEAGkAcgBlAGMAdABvAHIAeQAgACcAQwA6AFwAPdgA3icAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAGEALgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcAIgBhAAoAYgAiACcALAAnACIAYQAJAGIAIgAnACwAJwAiAGEAoABiACIAJwAsACcAIgBhAAAwYgAiACcAIAAtAFcAYQBpAHQA' -WindowStyle Hidden -Verb RunAs -Wait",
+        "length": 1048,
+        "utf8Bytes": 1048,
+        "encoded": "UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABvABkgGSBiAHIAaQBlAG4AIAAYIBggeAAZIBkgIAAaIBogeQAbIBsgXABwAHIAbwBiAGUALgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcAYQAYIBggYgAnACwAJwBhABkgGSBiACcALAAnAGEAGiAaIGIAJwAsACcAYQAbIBsgYgAnACwAJwAiAHMAYQB5ACAAHCBoAGkAHSAiACcAIAAtAFcAbwByAGsAaQBuAGcARABpAHIAZQBjAHQAbwByAHkAIAAnAEMAOgBcAG8AGSAZIGIAcgBpAGUAbgAnACAALQBXAGEAaQB0AAoAUwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABCMEQwXAA92ADeLgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcAIgA92ADeIAB4ACIAJwAsACcAQjBEMEYwJwAgAC0AVwBvAHIAawBpAG4AZwBEAGkAcgBlAGMAdABvAHIAeQAgACcAQwA6AFwAPdgA3icAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAGEALgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcAIgBhAAoAYgAiACcALAAnACIAYQAJAGIAIgAnACwAJwAiAGEAoABiACIAJwAsACcAIgBhAAAwYgAiACcAIAAtAFcAYQBpAHQA",
+        "lines": [
+          "Start-Process -FilePath 'C:\\o’’brien ‘‘x’’ ‚‚y‛‛\\probe.exe' -ArgumentList 'a‘‘b','a’’b','a‚‚b','a‛‛b','\"say “hi”\"' -WorkingDirectory 'C:\\o’’brien' -Wait",
+          "Start-Process -FilePath 'C:\\あい\\😀.exe' -ArgumentList '\"😀 x\"','あいう' -WorkingDirectory 'C:\\😀' -Wait",
+          "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '\"a",
+          "b\"','\"a\tb\"','\"a b\"','\"a　b\"' -Wait"
+        ]
+      }
+    },
+    {
+      "id": "multibyte-steps--plain",
+      "from": "generated",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\o’brien ‘x’ ‚y‛\\probe.exe",
+            "args": [
+              "a‘b",
+              "a’b",
+              "a‚b",
+              "a‛b",
+              "say “hi”"
+            ],
+            "workingDirectory": "C:\\o’brien"
+          },
+          {
+            "filePath": "C:\\あい\\😀.exe",
+            "args": [
+              "😀 x",
+              "あいう"
+            ],
+            "workingDirectory": "C:\\😀"
+          },
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              "a\nb",
+              "a\tb",
+              "a b",
+              "a　b"
+            ]
+          }
+        ],
+        "opts": {
+          "elevate": false
+        }
+      },
+      "output": {
+        "statement": "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABvABkgGSBiAHIAaQBlAG4AIAAYIBggeAAZIBkgIAAaIBogeQAbIBsgXABwAHIAbwBiAGUALgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcAYQAYIBggYgAnACwAJwBhABkgGSBiACcALAAnAGEAGiAaIGIAJwAsACcAYQAbIBsgYgAnACwAJwAiAHMAYQB5ACAAHCBoAGkAHSAiACcAIAAtAFcAbwByAGsAaQBuAGcARABpAHIAZQBjAHQAbwByAHkAIAAnAEMAOgBcAG8AGSAZIGIAcgBpAGUAbgAnACAALQBXAGEAaQB0AAoAUwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABCMEQwXAA92ADeLgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcAIgA92ADeIAB4ACIAJwAsACcAQjBEMEYwJwAgAC0AVwBvAHIAawBpAG4AZwBEAGkAcgBlAGMAdABvAHIAeQAgACcAQwA6AFwAPdgA3icAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAGEALgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcAIgBhAAoAYgAiACcALAAnACIAYQAJAGIAIgAnACwAJwAiAGEAoABiACIAJwAsACcAIgBhAAAwYgAiACcAIAAtAFcAYQBpAHQA' -WindowStyle Hidden -Wait",
+        "length": 1036,
+        "utf8Bytes": 1036,
+        "encoded": "UwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABvABkgGSBiAHIAaQBlAG4AIAAYIBggeAAZIBkgIAAaIBogeQAbIBsgXABwAHIAbwBiAGUALgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcAYQAYIBggYgAnACwAJwBhABkgGSBiACcALAAnAGEAGiAaIGIAJwAsACcAYQAbIBsgYgAnACwAJwAiAHMAYQB5ACAAHCBoAGkAHSAiACcAIAAtAFcAbwByAGsAaQBuAGcARABpAHIAZQBjAHQAbwByAHkAIAAnAEMAOgBcAG8AGSAZIGIAcgBpAGUAbgAnACAALQBXAGEAaQB0AAoAUwB0AGEAcgB0AC0AUAByAG8AYwBlAHMAcwAgAC0ARgBpAGwAZQBQAGEAdABoACAAJwBDADoAXABCMEQwXAA92ADeLgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcAIgA92ADeIAB4ACIAJwAsACcAQjBEMEYwJwAgAC0AVwBvAHIAawBpAG4AZwBEAGkAcgBlAGMAdABvAHIAeQAgACcAQwA6AFwAPdgA3icAIAAtAFcAYQBpAHQACgBTAHQAYQByAHQALQBQAHIAbwBjAGUAcwBzACAALQBGAGkAbABlAFAAYQB0AGgAIAAnAEMAOgBcAGEALgBlAHgAZQAnACAALQBBAHIAZwB1AG0AZQBuAHQATABpAHMAdAAgACcAIgBhAAoAYgAiACcALAAnACIAYQAJAGIAIgAnACwAJwAiAGEAoABiACIAJwAsACcAIgBhAAAwYgAiACcAIAAtAFcAYQBpAHQA",
+        "lines": [
+          "Start-Process -FilePath 'C:\\o’’brien ‘‘x’’ ‚‚y‛‛\\probe.exe' -ArgumentList 'a‘‘b','a’’b','a‚‚b','a‛‛b','\"say “hi”\"' -WorkingDirectory 'C:\\o’’brien' -Wait",
+          "Start-Process -FilePath 'C:\\あい\\😀.exe' -ArgumentList '\"😀 x\"','あいう' -WorkingDirectory 'C:\\😀' -Wait",
+          "Start-Process -FilePath 'C:\\a.exe' -ArgumentList '\"a",
+          "b\"','\"a\tb\"','\"a b\"','\"a　b\"' -Wait"
+        ]
+      }
+    },
+    {
+      "id": "batch-30000-ascii",
+      "from": "windowsElevation.test.ts:336",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              {
+                "repeat": "a",
+                "count": 11078
+              }
+            ]
+          },
+          {
+            "filePath": "C:\\b.exe",
+            "args": [
+              ""
+            ]
+          }
+        ],
+        "opts": {
+          "elevate": true
+        }
+      },
+      "output": {
+        "statement": {
+          "length": 30000,
+          "utf8Bytes": 30000,
+          "sha256": "4b72997c20395a559952dad4c8d8c672d9dd79c163a249216ab5eae9c3565412"
+        },
+        "length": 30000,
+        "utf8Bytes": 30000,
+        "encoded": {
+          "length": 29856,
+          "utf8Bytes": 29856,
+          "sha256": "42505a3e4624da93d0daa5b095914a24c379099d8052489df85117d6880ffc73"
+        },
+        "lines": [
+          {
+            "length": 11135,
+            "utf8Bytes": 11135,
+            "sha256": "ec571d879d8a0ec7fdd054c03ca92e60af9d6cff8d0ede60cc0626db3be92575"
+          },
+          "Start-Process -FilePath 'C:\\b.exe' -ArgumentList '\"\"' -Wait"
+        ]
+      }
+    },
+    {
+      "id": "batch-30004-ascii",
+      "from": "windowsElevation.test.ts:336",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              {
+                "repeat": "a",
+                "count": 11080
+              }
+            ]
+          },
+          {
+            "filePath": "C:\\b.exe",
+            "args": [
+              ""
+            ]
+          }
+        ],
+        "opts": {
+          "elevate": true
+        }
+      },
+      "output": {
+        "statement": {
+          "length": 30004,
+          "utf8Bytes": 30004,
+          "sha256": "49534abf918dc60ba713aedb65f9d7f3855a2073aadc3ec9d56964750d41c41d"
+        },
+        "length": 30004,
+        "utf8Bytes": 30004,
+        "encoded": {
+          "length": 29860,
+          "utf8Bytes": 29860,
+          "sha256": "3239fbec908165a6c5d015cd1869c2151b18faa850d5e270fec0793e439f54a6"
+        },
+        "lines": [
+          {
+            "length": 11137,
+            "utf8Bytes": 11137,
+            "sha256": "5951962821e7c05c708aed31a6f5fd5e59bf454ad33c905819742cd6ce6af29b"
+          },
+          "Start-Process -FilePath 'C:\\b.exe' -ArgumentList '\"\"' -Wait"
+        ]
+      }
+    },
+    {
+      "id": "batch-30000-cjk",
+      "from": "windowsElevation.test.ts:336",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              {
+                "repeat": "あ",
+                "count": 11078
+              }
+            ]
+          },
+          {
+            "filePath": "C:\\b.exe",
+            "args": [
+              ""
+            ]
+          }
+        ],
+        "opts": {
+          "elevate": true
+        }
+      },
+      "output": {
+        "statement": {
+          "length": 30000,
+          "utf8Bytes": 30000,
+          "sha256": "eff35ec8259b73121a05899831258301d9079e2c8b62917ab065812b91222ed7"
+        },
+        "length": 30000,
+        "utf8Bytes": 30000,
+        "encoded": {
+          "length": 29856,
+          "utf8Bytes": 29856,
+          "sha256": "0ce3b7eec768f037e512c0de288abd4ff8170d521a78deb3dca49195eb6df396"
+        },
+        "lines": [
+          {
+            "length": 11135,
+            "utf8Bytes": 33291,
+            "sha256": "5e77280a345ccf0a50ac078e58e8afa302eed06cb9c56f2dbc859819ac735f74"
+          },
+          "Start-Process -FilePath 'C:\\b.exe' -ArgumentList '\"\"' -Wait"
+        ]
+      }
+    },
+    {
+      "id": "batch-30004-cjk",
+      "from": "windowsElevation.test.ts:336",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              {
+                "repeat": "あ",
+                "count": 11080
+              }
+            ]
+          },
+          {
+            "filePath": "C:\\b.exe",
+            "args": [
+              ""
+            ]
+          }
+        ],
+        "opts": {
+          "elevate": true
+        }
+      },
+      "output": {
+        "statement": {
+          "length": 30004,
+          "utf8Bytes": 30004,
+          "sha256": "28217fcd8ddc500f56a99c95bc18bfe80fb3466b2dfe8b53b69be6c9397564ab"
+        },
+        "length": 30004,
+        "utf8Bytes": 30004,
+        "encoded": {
+          "length": 29860,
+          "utf8Bytes": 29860,
+          "sha256": "9d25a368530fd7abb4543d112f94fd8c36875e00c1796e5c91dbdffd0bc04231"
+        },
+        "lines": [
+          {
+            "length": 11137,
+            "utf8Bytes": 33297,
+            "sha256": "80e4c908cf326aa3dd0265ea718452bc92ffe507a54aca085db3faed72a568bb"
+          },
+          "Start-Process -FilePath 'C:\\b.exe' -ArgumentList '\"\"' -Wait"
+        ]
+      }
+    },
+    {
+      "id": "batch-30000-astral",
+      "from": "windowsElevation.test.ts:336",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              {
+                "repeat": "😀",
+                "count": 5539
+              }
+            ]
+          },
+          {
+            "filePath": "C:\\b.exe",
+            "args": [
+              ""
+            ]
+          }
+        ],
+        "opts": {
+          "elevate": true
+        }
+      },
+      "output": {
+        "statement": {
+          "length": 30000,
+          "utf8Bytes": 30000,
+          "sha256": "784210bbcc3b405edacea46e30dbcc90474b2a0368d2ce5d76af765ee128bd7a"
+        },
+        "length": 30000,
+        "utf8Bytes": 30000,
+        "encoded": {
+          "length": 29856,
+          "utf8Bytes": 29856,
+          "sha256": "cc0bf953fe6acb5899967470f49ec47b400c62e534464525f1b4b08367cd23d1"
+        },
+        "lines": [
+          {
+            "length": 11135,
+            "utf8Bytes": 22213,
+            "sha256": "fe655c286ea6c70d3f966be4801888fa1e35168f2a3d016b0bcd4f5c8958973b"
+          },
+          "Start-Process -FilePath 'C:\\b.exe' -ArgumentList '\"\"' -Wait"
+        ]
+      }
+    },
+    {
+      "id": "batch-30004-astral",
+      "from": "windowsElevation.test.ts:336",
+      "input": {
+        "steps": [
+          {
+            "filePath": "C:\\a.exe",
+            "args": [
+              {
+                "repeat": "😀",
+                "count": 5540
+              }
+            ]
+          },
+          {
+            "filePath": "C:\\b.exe",
+            "args": [
+              ""
+            ]
+          }
+        ],
+        "opts": {
+          "elevate": true
+        }
+      },
+      "output": {
+        "statement": {
+          "length": 30004,
+          "utf8Bytes": 30004,
+          "sha256": "9d8f1a3fca6b5731fa3c4f17171b123d80b17e3bcdf3bee469060d664b13aa52"
+        },
+        "length": 30004,
+        "utf8Bytes": 30004,
+        "encoded": {
+          "length": 29860,
+          "utf8Bytes": 29860,
+          "sha256": "2f1ddef2db470d8b31393402fdc2a7ff8b243254000c8fca4089105dbe1abde2"
+        },
+        "lines": [
+          {
+            "length": 11137,
+            "utf8Bytes": 22217,
+            "sha256": "1350ec31a920f79a3d271ad0a3804f6eb9b5c6e4404e203050915022716df158"
+          },
+          "Start-Process -FilePath 'C:\\b.exe' -ArgumentList '\"\"' -Wait"
+        ]
+      }
+    }
+  ]
+}

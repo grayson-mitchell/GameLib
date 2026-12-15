@@ -1,0 +1,54 @@
+{
+  "family": "presence_playtime",
+  "case": "playtime--get--none",
+  "platform": "darwin",
+  "entry": "GOGGame.getGOGPlaytime",
+  "input": {
+    "appName": "1000000001",
+    "seed": {
+      "signedIn": true,
+      "online": true,
+      "credentials": "cached",
+      "settings": {}
+    }
+  },
+  "result": null,
+  "threw": null,
+  "reply": [],
+  "replyNote": "synthetic GOG answers (D-05)",
+  "runnerCalls": [],
+  "delivered": [],
+  "rust": [],
+  "http": [
+    {
+      "id": "ex-1",
+      "request": {
+        "method": "GET",
+        "url": "https://gameplay.gog.com/games/1000000001/users/%3CGALAXY_USER_ID%3E/sessions",
+        "headers": {
+          "authorization": "REDACTED"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{}"
+      },
+      "synthetic": true
+    }
+  ],
+  "log": [],
+  "stores": {
+    "before": {},
+    "after": {}
+  },
+  "onlineRegistrations": 0,
+  "timeline": [
+    "http GET gameplay.gog.com/games/1000000001/users/%3CGALAXY_USER_ID%3E/sessions"
+  ],
+  "execResults": [],
+  "keepAlivePending": 0,
+  "axiosCalls": []
+}

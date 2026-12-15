@@ -1,5 +1,6 @@
 import { defined } from 'backend/testUtils/indexed'
 import {
+  gogGameInfoFixture,
   legendaryGameInfoFixture,
   steamGameInfoFixture
 } from 'backend/testUtils/gameInfoFixtures'
@@ -49,6 +50,79 @@ function legendaryFrame(over: Record<string, unknown> = {}) {
       runner: 'legendary',
       status: 'installing',
       progress: legendaryProgress()
+    },
+    over
+  )
+}
+/** A good `gogProgress` frame payload, with `over` laid on top (an `undefined` value removes the key). */
+function gogProgressFrame(over: Record<string, unknown> = {}) {
+  return withOver(
+    {
+      appName: '1207658930',
+      runner: 'gog',
+      status: 'installing',
+      progress: {
+        bytes: '12.5MB',
+        eta: '00:01:02',
+        percent: 12.34,
+        diskSpeed: 5.5,
+        downSpeed: 10
+      }
+    },
+    over
+  )
+}
+/** A good `gogRedistQueued` frame payload (`redist::queue_element`), with `over` on the element and `params` on its params (an `undefined` removes a key). */
+function redistElement(
+  over: Record<string, unknown> = {},
+  params: Record<string, unknown> = {}
+) {
+  return withOver(
+    {
+      type: 'update',
+      params: withOver(
+        {
+          appName: 'gog-redist',
+          runner: 'gog',
+          path: '/Users/x/Library/Application Support/gamelib/tools/redist/gog',
+          platformToInstall: 'windows',
+          gameInfo: {
+            app_name: 'gog-redist',
+            title: 'Galaxy Common Redistributables'
+          },
+          size: '?? MB'
+        },
+        params
+      ),
+      addToQueueTime: 1765620000000,
+      startTime: 0,
+      endTime: 0
+    },
+    over
+  )
+}
+/** A good `gogLibraryChanged` frame, with `over` laid on top (an `undefined` value removes the key). */
+function gogLibraryFrame(over: Record<string, unknown> = {}) {
+  return withOver(
+    {
+      rev: 4,
+      full: false,
+      games: [gogGameInfoFixture()],
+      installed: [
+        {
+          appName: '1207658930',
+          info: {
+            appName: '1207658930',
+            install_path: '/Games/Witcher',
+            install_size: '123',
+            platform: 'windows',
+            version: '1'
+          }
+        }
+      ],
+      removedGames: ['Gone'],
+      removedInstalled: ['Gone'],
+      missingInstallFolders: ['1207658930']
     },
     over
   )
@@ -823,6 +897,182 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [libraryChangedFrame(), 1]
     ]
   },
+  // 92.1-06 (D-14): one rev of Rust's GOG library state, for the sidecar's read-only mirror (the crate's `mirror.rs`)
+  gogLibraryChanged: {
+    valid: [
+      [gogLibraryFrame()],
+      // an incremental frame leaves `missingInstallFolders` out when the set did not move
+      [gogLibraryFrame({ missingInstallFolders: undefined })],
+      // a full frame with nothing in it (an empty library) still carries the set
+      [
+        gogLibraryFrame({
+          rev: 0,
+          full: true,
+          games: [],
+          installed: [],
+          removedGames: [],
+          removedInstalled: [],
+          missingInstallFolders: []
+        })
+      ]
+    ],
+    invalid: [
+      [],
+      [{}],
+      // a full frame without the missing set
+      [gogLibraryFrame({ full: true, missingInstallFolders: undefined })],
+      // a wrong type or a missing key on the frame
+      [gogLibraryFrame({ rev: 'x' })],
+      [gogLibraryFrame({ rev: -1 })],
+      [gogLibraryFrame({ rev: 1.5 })],
+      [gogLibraryFrame({ full: undefined })],
+      [gogLibraryFrame({ games: undefined })],
+      [gogLibraryFrame({ installed: undefined })],
+      [gogLibraryFrame({ removedGames: [1] })],
+      [gogLibraryFrame({ missingInstallFolders: [1] })],
+      [gogLibraryFrame({ missingInstallFolders: 'x' })],
+      // an extra key, on the frame, an entry or an installed pair
+      [gogLibraryFrame({ extra: 1 })],
+      [
+        gogLibraryFrame({
+          games: [{ ...gogGameInfoFixture(), extra: 1 }]
+        })
+      ],
+      [gogLibraryFrame({ games: [legendaryGameInfoFixture()] })],
+      [gogLibraryFrame({ installed: [{ appName: 'a', info: {}, x: 1 }] })],
+      [gogLibraryFrame({ installed: [{ appName: 'a', info: { x: 1 } }] })],
+      // a bare entry where a pair is expected
+      [gogLibraryFrame({ installed: [{ app_name: 'a' }] })],
+      // a second argument
+      [gogLibraryFrame(), 1]
+    ]
+  },
+  // 92.1-06 (D-12): the Rust GOG install, update or repair's progress, the crate's exact shape (`progress.rs`,
+  // `ChunkOutcome::payload`); a number the parser could not read is `null`
+  gogProgress: {
+    valid: [
+      [gogProgressFrame()],
+      [
+        gogProgressFrame({
+          status: 'updating',
+          progress: {
+            bytes: '',
+            eta: '',
+            percent: null,
+            diskSpeed: null,
+            downSpeed: null
+          }
+        })
+      ]
+    ],
+    invalid: [
+      [],
+      [gogProgressFrame({ runner: 'legendary' })],
+      [gogProgressFrame({ runner: undefined })],
+      [gogProgressFrame({ status: 'playing' })],
+      [gogProgressFrame({ appName: '' })],
+      [gogProgressFrame({ progress: undefined })],
+      [gogProgressFrame({ progress: { bytes: 5, eta: '', percent: 1 } })],
+      [
+        gogProgressFrame({
+          progress: {
+            bytes: '',
+            eta: '',
+            percent: 'x',
+            diskSpeed: 1,
+            downSpeed: 1
+          }
+        })
+      ],
+      [gogProgressFrame({ extra: 1 })],
+      [
+        gogProgressFrame({
+          progress: {
+            bytes: '',
+            eta: '',
+            percent: 1,
+            diskSpeed: 1,
+            downSpeed: 1,
+            file: 'f'
+          }
+        })
+      ],
+      [gogProgressFrame(), 1]
+    ]
+  },
+  // 92.1-06 (D-12): the install stall watchdog's pause while a GOG install waits on the user (`setup.rs` `AwaitingUser`)
+  gogInstallAwaitingUser: {
+    valid: [
+      [{ appName: '1207658930', awaiting: true }],
+      [{ appName: '1207658930', awaiting: false }]
+    ],
+    invalid: [
+      [],
+      [{}],
+      [{ appName: '1207658930' }],
+      [{ awaiting: true }],
+      [{ appName: '', awaiting: true }],
+      [{ appName: '1207658930', awaiting: 'yes' }],
+      [{ appName: '1207658930', awaiting: true, extra: 1 }],
+      [{ appName: '1207658930', awaiting: true }, 1]
+    ]
+  },
+  // 92.1-06 (D-22): a GOG sign-in change from Rust (`auth/frame.rs`), ack-less, labels only; a verdict carries its outcome
+  gogSignInChanged: {
+    valid: [
+      [{ kind: 'signedIn' }],
+      [{ kind: 'signedOut' }],
+      [{ kind: 'verdict', outcome: 'healthy' }],
+      [{ kind: 'verdict', outcome: 'expired' }],
+      [{ kind: 'verdict', outcome: 'unknown' }]
+    ],
+    invalid: [
+      [],
+      [{}],
+      [{ kind: 'verdict' }],
+      [{ kind: 'signedIn', outcome: 'healthy' }],
+      [{ kind: 'verdict', outcome: 'maybe' }],
+      [{ kind: 'logout' }],
+      [{ kind: 'signedIn', extra: 1 }],
+      [{ kind: 'signedIn', token: 'x' }]
+    ]
+  },
+  // 92.1-11 (D-17): the GOG boot's redistributables update, the download-queue element Rust builds (`redist::queue_element`)
+  gogRedistQueued: {
+    valid: [
+      [redistElement()],
+      [redistElement({}, { size: '12 MB' })],
+      [redistElement({ addToQueueTime: 0 })]
+    ],
+    invalid: [
+      [],
+      [{}],
+      [redistElement({ type: 'install' })],
+      [redistElement({ extra: 1 })],
+      [redistElement({}, { extra: 1 })],
+      [redistElement({}, { appName: '1207658930' })],
+      [redistElement({}, { runner: 'legendary' })],
+      [redistElement({}, { path: '' })],
+      [redistElement({}, { platformToInstall: 'osx' })],
+      [redistElement({}, { gameInfo: null })],
+      [redistElement({ addToQueueTime: 'now' })],
+      [redistElement({ startTime: undefined })],
+      [redistElement(), 1]
+    ]
+  },
+  // 92.1-11 (D-17): a native Mac GOG title settled on a 32-bit verdict; only the name is sent
+  gogMacArchVerdict: {
+    valid: [[{ appName: '1207658930' }]],
+    invalid: [
+      [],
+      [{}],
+      [{ appName: '' }],
+      [{ appName: 'a'.repeat(257) }],
+      [{ appName: '1207658930', verdict: '32' }],
+      [{ appName: 1207658930 }],
+      [{ appName: '1207658930' }, 1]
+    ]
+  },
   // 85-10 store_dispatch.rs send_mirror_event: one answer per sidecar store frame
   storeMirrorEvent: {
     valid: [
@@ -890,7 +1140,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the nineteen channels with the right kind and caller', () => {
+  it('registers the twenty-five channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -909,7 +1159,13 @@ describe('sidecarInternal schemas', () => {
       'runnerOutput',
       'runnerSpawned',
       'legendaryProgress',
-      'legendaryLibraryChanged'
+      'legendaryLibraryChanged',
+      'gogLibraryChanged',
+      'gogProgress',
+      'gogInstallAwaitingUser',
+      'gogSignInChanged',
+      'gogRedistQueued',
+      'gogMacArchVerdict'
     ]
     for (const k of Object.keys(sidecarInternalInvokeArgs)) {
       expect(defined(channelSchemas[k], k).kind).toBe('invoke')
@@ -931,10 +1187,13 @@ describe('sidecarInternal schemas', () => {
     // 2026-12-11 (96.2-14): 17 -> 18, steamBridgeSessionEvent, the Rust bridge session's event for the arms 97 serves.
     // 2026-12-11 (96.2-21): 18 -> 17, engineDeadlineFired, the fired bridge deadline's frame, is deleted (SC2).
     // 2026-12-08 (91.1-14): 17 -> 18, legendaryLibraryChanged, the Rust Epic library's frame feed.
+    // 2026-12-13 (92.1-06): 19 -> 23, gogLibraryChanged, gogProgress, gogInstallAwaitingUser and gogSignInChanged, the
+    // Rust GOG frames the sidecar listens for.
+    // 2026-12-13 (92.1-11): 23 -> 25, gogRedistQueued and gogMacArchVerdict, the GOG boot's two hand-offs.
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(19)
+    ).toBe(25)
   })
 
   it('pins the legendaryLibraryChanged frame keys against the Rust crate', () => {

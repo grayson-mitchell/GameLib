@@ -40,7 +40,7 @@ const SANCTIONED: Readonly<Record<string, number>> = Object.freeze({
   // 94-29 (D-24): the Humble signed-in view, a write-through mirror of Rust's sign-in flag so the synchronous
   // `isLoggedIn` read of the sign-in probe pass stays synchronous (the `selectionView.ts` precedent above). It is one
   // process-lifetime boolean (a sidecar boot is a process) holding only what Rust sent (the boot seed, then the
-  // `humbleSignInChanged` frames); no timer, no handle. Deleted in Phase 92 with the sign-in probe pass.
+  // `humbleSignInChanged` frames); no timer, no handle. Deleted in Phase 92.2 with the sign-in probe pass.
   'src/backend/humbleshortcuts/humbleSignIn.ts': 1
 })
 
@@ -82,7 +82,8 @@ function violations(
  * bottledSteam, bridgeBottleReap, provisionBottle, setupDownloads, setupPayloadMemory, uninstallBottle); measured, the
  * census walk reads 378.
  */
-const BACKEND_FILES_FLOOR = 378
+// 378 -> 377 at the merge of main into phase/95 (2026-12-15): main's Phase 92.1 GOG deletion applies too; measured.
+const BACKEND_FILES_FLOOR = 377
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()
@@ -93,7 +94,7 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
       current.backendFiles,
       BACKEND_FILES_FLOOR
     )
-    expect(current.backendFiles).toBeGreaterThanOrEqual(378)
+    expect(current.backendFiles).toBeGreaterThanOrEqual(377)
   })
 
   describe('cannot pass vacuously (D-05)', () => {

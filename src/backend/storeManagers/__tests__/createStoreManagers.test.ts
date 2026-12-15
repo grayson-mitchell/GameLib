@@ -18,8 +18,11 @@ import {
 } from 'backend/testUtils/testServices'
 import type { GameInfo, Runner } from 'common/types'
 import type { Game } from 'common/types/game_manager'
+import { registerLaunchManagerHooks } from 'backend/launchrust/runner'
+import { createIpcRegistry } from 'backend/sidecar/ipcRegistry'
 import { createStoreManagers } from '..'
-import GOGLibraryManager from '../gog/library'
+import { GogRouterGame } from '../gog/router/gogRouterGame'
+import { GogRouterLibrary } from '../gog/router/gogRouterLibrary'
 import { LegendaryRouterLibrary } from '../legendary/router/legendaryRouterLibrary'
 import NileLibraryManager from '../nile/library'
 import SideloadLibraryManager from '../sideload/library'
@@ -95,6 +98,22 @@ describe('createStoreManagers: late-bound map (RESEARCH Pattern B)', () => {
     expect(built.library.legendary).toBeInstanceOf(LegendaryRouterLibrary)
   })
 
+  it('library.gog is the Rust-backed router (92.1-10); the TS manager is deleted (92.1-16)', () => {
+    const built: Built = build()
+    expect(built.library.gog).toBeInstanceOf(GogRouterLibrary)
+    expect(Object.getPrototypeOf(built.library.gog)).toBe(
+      GogRouterLibrary.prototype
+    )
+  })
+
+  it('the GOG slot hands out router games: getGame answers a GogRouterGame bound to the same deps', () => {
+    const built: Built = build()
+    const game = built.library.gog.getGame('1207658930') as unknown
+    expect(game).toBeInstanceOf(GogRouterGame)
+    expect((game as GogRouterGame).appName).toBe('1207658930')
+    expect((game as GogRouterGame).deps).toBe(depsOf(built.library.gog))
+  })
+
   it('managers reach the launcher that was built beside them', () => {
     const built = build()
     expect(depsOf(built.library.gog).launcher).toBe(built.launcher)
@@ -111,7 +130,7 @@ describe('createStoreManagers: late-bound map (RESEARCH Pattern B)', () => {
     ) as ManagerDeps['libraryManagers']
     const deps = createTestManagerDeps({ libraryManagers: throwing })
     expect(() => new SideloadLibraryManager(deps)).not.toThrow()
-    expect(() => new GOGLibraryManager(deps)).not.toThrow()
+    expect(() => new GogRouterLibrary(deps)).not.toThrow()
     expect(() => new LegendaryRouterLibrary(deps)).not.toThrow()
     expect(() => new NileLibraryManager(deps)).not.toThrow()
     expect(() => new SteamLibraryManager(deps)).not.toThrow()
@@ -148,6 +167,50 @@ describe('createStoreManagers: launch hooks read the injected stores', () => {
   })
 })
 
+describe('createStoreManagers: the GOG launch hooks are Rust (92.1-12)', () => {
+  beforeAll(() => {
+    initHeadless()
+  })
+
+  it('the launch hooks have no gog member: setup and presence are Rust funnel work, routed to GogHooks (92.1-08, 92.1-10)', () => {
+    const built: Built = build()
+    expect(Object.keys(built.launchHooks.gog)).toEqual([])
+    // Every other runner still has its entry, so the table is whole.
+    expect(Object.keys(built.launchHooks).sort()).toEqual([...RUNNERS].sort())
+  })
+
+  it('a launchManagerCall for runner gog that reaches the sidecar anyway answers the fixed false and runs no TypeScript hook', async () => {
+    const built: Built = build()
+    const fakes = createTestServices()
+    const ipc = createIpcRegistry()
+    registerLaunchManagerHooks(ipc, {
+      libraryManagers: built.library,
+      launchHooks: built.launchHooks,
+      config: fakes.config,
+      gameConfigs: fakes.gameConfigs,
+      stores: fakes.stores,
+      isCLINoGui: false
+    })
+    const call = (...args: unknown[]) =>
+      (ipc.getHandler('launchManagerCall') as (...a: unknown[]) => unknown)(
+        undefined,
+        ...args
+      )
+    // The same answer a runner with no such hook gets (the table has no gog member to ask).
+    await expect(
+      call('set_presence', { runner: 'gog', appName: 'some-app' })
+    ).resolves.toBe(false)
+    await expect(call('clear_presence', { runner: 'gog' })).resolves.toBe(false)
+    await expect(
+      call('persist_bottle_wine_version', {
+        runner: 'gog',
+        appName: 'some-app',
+        wine: { bin: '/w/bin/wine', name: 'Wine-Test', type: 'wine' }
+      })
+    ).resolves.toBe(false)
+  })
+})
+
 describe('createStoreManagers: nothing is constructed at import (source gate)', () => {
   const read = (rel: string) =>
     stripSourceComments(readFileSync(join(__dirname, rel), 'utf-8'))
@@ -158,6 +221,25 @@ describe('createStoreManagers: nothing is constructed at import (source gate)', 
     // Every `new` sits inside a function body (indented), never at column 0.
     expect(src).not.toMatch(/^(const|let|export const)[^\n]*\bnew\s/m)
     expect(src).toMatch(/export function createStoreManagers/)
+  })
+
+  it('storeManagers/index.ts reaches the GOG TypeScript only through the router and the mirror (92.1-12)', () => {
+    const src = read('../index.ts')
+    const gogImports = [
+      ...src.matchAll(/from 'backend\/storeManagers\/gog\/([^']+)'/g)
+    ].map((match) => match[1] ?? '')
+    // The router is the manager. The launch hooks' `gog/setup` and `gog/presence` bodies were shown dead and removed in 92.1-12.
+    const allowed = ['router/', 'mirror/']
+    const stray = gogImports.filter(
+      (path) => !allowed.some((ok) => path === ok || path.startsWith(ok))
+    )
+    expect(stray).toEqual([])
+    // The manager class itself, the user module and the games module are never constructed or imported here.
+    expect(gogImports).not.toContain('library')
+    expect(gogImports).not.toContain('user')
+    expect(gogImports).not.toContain('games')
+    expect(gogImports).toContain('router/gogRouterLibrary')
+    expect(src).not.toMatch(/new GOGLibraryManager/)
   })
 
   it("the boot's one monitor goes to the managers only: the launcher holds none, and no second monitor is built (87-63, F1, 88.3-16)", () => {

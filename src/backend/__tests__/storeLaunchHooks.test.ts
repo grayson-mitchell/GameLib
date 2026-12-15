@@ -2,27 +2,13 @@
  * 62-14: the per-runner hook table is behaviour-identical to the runner
  * branches launcher.ts used to carry.
  */
-const gogSetupMock = jest.fn()
 const nileSetupMock = jest.fn()
 const getNodefaultMock = jest.fn()
-const setCurrentGameMock = jest.fn()
-const setPresenceMock = jest.fn()
 const sendFrontendMessageMock = jest.fn()
 
-jest.mock('backend/storeManagers/gog/setup', () => ({
-  __esModule: true,
-  default: (...a: unknown[]) => gogSetupMock(...a)
-}))
 jest.mock('backend/storeManagers/nile/setup', () => ({
   __esModule: true,
   default: (...a: unknown[]) => nileSetupMock(...a)
-}))
-jest.mock('backend/storeManagers/gog/presence', () => ({
-  __esModule: true,
-  default: {
-    setCurrentGame: (...a: unknown[]) => setCurrentGameMock(...a),
-    setPresence: (...a: unknown[]) => setPresenceMock(...a)
-  }
 }))
 
 import type LogWriter from 'backend/logger/targetWriter'
@@ -61,41 +47,26 @@ describe('storeLaunchHooks', () => {
     ])
   })
 
-  test('gog prepareLaunch runs gogSetup(appName) then announces launching', async () => {
-    await storeLaunchHooks.gog.prepareLaunch!('a1', logWriter)
-    expect(gogSetupMock).toHaveBeenCalledWith(expect.anything(), 'a1')
-    expect(sendFrontendMessageMock).toHaveBeenCalledWith('gameStatusUpdate', {
-      appName: 'a1',
-      runner: 'gog',
-      status: 'launching'
-    })
-  })
-
   test('nile prepareLaunch runs nileSetup(appName)', async () => {
     await storeLaunchHooks.nile.prepareLaunch!('n1', logWriter)
     expect(nileSetupMock).toHaveBeenCalledWith(expect.anything(), 'n1')
   })
 
-  test('legendary, steam and sideload have no prepareLaunch (Epic setup is Rust, 91.2-28)', () => {
+  test('gog, legendary, steam and sideload have no prepareLaunch (Epic setup is Rust, 91.2-28; GOG setup is Rust, 92.1-12)', () => {
+    expect(storeLaunchHooks.gog.prepareLaunch).toBeUndefined()
     expect(storeLaunchHooks.legendary.prepareLaunch).toBeUndefined()
     expect(storeLaunchHooks.steam.prepareLaunch).toBeUndefined()
     expect(storeLaunchHooks.sideload.prepareLaunch).toBeUndefined()
   })
 
-  test('gog setPresence sets the current game then awaits setPresence', async () => {
-    await storeLaunchHooks.gog.setPresence!('a1')
-    expect(setCurrentGameMock).toHaveBeenCalledWith(expect.anything(), 'a1')
-    expect(setPresenceMock).toHaveBeenCalledTimes(1)
-  })
-
-  test('gog clearPresence sets the empty game then awaits setPresence', async () => {
-    await storeLaunchHooks.gog.clearPresence!()
-    expect(setCurrentGameMock).toHaveBeenCalledWith(expect.anything(), '')
-    expect(setPresenceMock).toHaveBeenCalledTimes(1)
-  })
-
-  test('other runners have neither presence hook', () => {
-    for (const r of ['legendary', 'nile', 'steam', 'sideload'] as const) {
+  test('no runner has a presence hook (GOG presence is Rust, 92.1-10, 92.1-12)', () => {
+    for (const r of [
+      'gog',
+      'legendary',
+      'nile',
+      'steam',
+      'sideload'
+    ] as const) {
       expect(storeLaunchHooks[r].setPresence).toBeUndefined()
       expect(storeLaunchHooks[r].clearPresence).toBeUndefined()
     }

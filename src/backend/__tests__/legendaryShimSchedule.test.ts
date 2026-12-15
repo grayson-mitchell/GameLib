@@ -176,13 +176,15 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 99
   },
   // 91.2-09, research gap 1: the save-sync dialog's Epic default save path (the Rust `game::save_path::default_save_path`), the one call
-  // `save_sync.ts`'s legendary arm makes. Phase 98 deletes it with the TS save sync.
+  // legendary arm of the `getDefaultSavePath` dispatch makes (`sidecar/runnerMiscFlowRegistration.ts` since 92.1-14, when `save_sync.ts`
+  // lost its last caller). Phase 98 deletes it with the TS save sync.
   {
     name: 'legendaryDefaultSavePath',
     file: SAVE_FILE,
     shape: 'shim',
     channel: 'RUST_LEGENDARY_DEFAULT_SAVE_PATH',
-    callers: ['src/backend/save_sync.ts'],
+    // `save_sync.ts` still imports the file until 92.1-16 deletes it; that plan drops it from this list.
+    callers: ['src/backend/sidecar/runnerMiscFlowRegistration.ts'],
     deletedBy: 98
   },
   // 91.2-10, gap 2: the Epic half of `clearCache` (the version change and the Settings "clear cache" button, `utils.ts`) and the

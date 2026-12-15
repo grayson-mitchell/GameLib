@@ -271,7 +271,8 @@ export class NileUser {
     // this, and can never make `logout()` itself reject. This reword widens
     // an already-accurate claim -- it does not correct a false one.
     deps.stores.nile.configStore.delete('userData')
-    clearCache(deps, 'nile')
+    // The installed games' library entries stay (debug/signed-out-installed-games-hidden).
+    void clearCache(deps, 'nile', { keepInstalled: true })
     // Phase 49 (R2): sign-out clears the expiry flag and fences any probe that
     // began before it, so a late verdict cannot re-latch a signed-out store.
     deps.stores.nile.configStore.delete('expired')

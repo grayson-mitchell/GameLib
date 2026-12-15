@@ -19,15 +19,15 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
 use gamelib_core::process::Pipe;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::prepare::epic::{epic_service_offline, EpicService};
 use gamelib_launch::runner::call_runner::{
-    app_name_from_command_parts, call_runner, join_path, run_abort, EnvList, ExecResult,
-    RunnerCallArgs, RunnerHost, RunnerProps, SpawnClassArg,
+    app_name_from_command_parts, call_runner, join_path, run_abort, with_registered_id, EnvList,
+    ExecResult, RunnerCallArgs, RunnerHost, RunnerProps, SpawnClassArg,
 };
 use gamelib_launch::runner::redact::reduce_in_text;
 use gamelib_launch::runner::stream::{LogHandOff, OutputSink};
@@ -267,6 +267,9 @@ struct RunActivity {
     /// The id the run is ended by: the id the call that spawned it registered. A call that joined it never
     /// registered its own.
     abort_id: Option<String>,
+    /// The id the run was registered under, reported by the runner call that spawned it (it differs from `abort_id`
+    /// for a run that does not hold its app's claim, WR-01). Unset for a scripted runner, which registers nothing.
+    registered_as: Arc<OnceLock<String>>,
     /// The silence bound ended the run.
     fired: AtomicBool,
     /// The spawning call returned; a later identical call is a new run and starts a new record.
@@ -278,6 +281,7 @@ impl RunActivity {
         Arc::new(RunActivity {
             last: Mutex::new(Instant::now()),
             abort_id,
+            registered_as: Arc::new(OnceLock::new()),
             fired: AtomicBool::new(false),
             finished: AtomicBool::new(false),
         })
@@ -419,7 +423,10 @@ pub async fn run_legendary(
         activity: Arc::clone(&activity),
     });
 
-    let run = ctx.runner().run(args, host, sink);
+    let run = with_registered_id(
+        Arc::clone(&activity.registered_as),
+        ctx.runner().run(args, host, sink),
+    );
     let mut result = match idle {
         None => run.await,
         Some(bound) => {
@@ -438,10 +445,13 @@ pub async fn run_legendary(
                             continue;
                         }
                         activity.fired.store(true, Ordering::Release);
-                        let ended = activity
-                            .abort_id
-                            .as_deref()
-                            .is_some_and(|id| ctx.runner().abort_run(&ctx.launch, id));
+                        // By the id the run was registered under; a scripted runner reports none, so the id asked for.
+                        let id = activity
+                            .registered_as
+                            .get()
+                            .map(String::as_str)
+                            .or(activity.abort_id.as_deref());
+                        let ended = id.is_some_and(|id| ctx.runner().abort_run(&ctx.launch, id));
                         if ended {
                             break (&mut run).await;
                         }

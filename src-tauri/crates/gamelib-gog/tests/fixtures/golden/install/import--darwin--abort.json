@@ -1,0 +1,92 @@
+{
+  "family": "install",
+  "case": "import--darwin--abort",
+  "platform": "darwin",
+  "entry": "GOGGame.importGame",
+  "input": {
+    "folderPath": "<HOME>/imports/Capture Title"
+  },
+  "reply": [
+    {
+      "source": "abort"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--auth-config-path",
+        "<HOME>/Library/Application Support/GameLib/gog_store/auth.json",
+        "import",
+        "<HOME>/imports/Capture Title"
+      ],
+      "runner": {
+        "name": "gog",
+        "bin": "gogdl",
+        "dir": "<BIN>/<ARCH>/darwin/gogdl",
+        "logPrefix": "Gog"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "gog"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "GOGDL_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Importing 1313144493",
+      "abortId": "1313144493"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "stdout": "",
+      "stderr": "",
+      "fullCommand": "<REDACTED_BY_RUST>",
+      "abort": true
+    },
+    "execResults": [
+      {
+        "stdout": "",
+        "stderr": "",
+        "fullCommand": "<REDACTED_BY_RUST>",
+        "abort": true
+      }
+    ]
+  },
+  "rust": [],
+  "http": [],
+  "threw": null,
+  "replyNote": "the run ended by its abort id",
+  "spawns": [],
+  "processRuns": [],
+  "wine": [],
+  "dialogs": [],
+  "notifications": [],
+  "queue": [],
+  "statusUpdates": [],
+  "bus": [],
+  "logs": [],
+  "storeWrites": [],
+  "installed": {
+    "before": [],
+    "after": []
+  },
+  "disk": {
+    "install": [],
+    "gogdlConfig": []
+  },
+  "timeline": [
+    "runner import"
+  ]
+}

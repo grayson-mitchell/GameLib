@@ -145,19 +145,11 @@ import {
   changeInstallPath,
   getLaunchOptions,
   changeGameVersionPinnedStatus,
-  addNewApp,
-  getAvailableCyberpunkMods,
-  setCyberpunkModConfig
+  addNewApp
 } from '../dispatch'
 import { createAbortRegistry } from '../../utils/aborthandler/aborthandler'
 import { setGameMetadataOverride, createMetadataOverrides } from '../overrides'
 
-const OTHER_RUNNERS_FOR_GOG = [
-  'steam',
-  'legendary',
-  'nile',
-  'sideload'
-] as const
 const OTHER_RUNNERS_FOR_SIDELOAD = [
   'steam',
   'legendary',
@@ -709,30 +701,9 @@ describe('backend/gamedetails/dispatch.ts (REQ-34.2-01/REQ-34.2-09)', () => {
   // `readConfig` is a native `legendary` channel since 91.2-06 (gap 3): no dispatch body, no LegendaryUser import here.
 
   // ── pinned-manager dispatch (`getGameOverride` and `getGameSdl` are native `legendary` channels since 91.1-21),
-  // getAvailableCyberpunkMods/setCyberpunkModConfig -> gog, addNewApp ->
-  // sideload -- and to no other runner. ───────────────────────────────
-  it('REQ-34.2-09 getAvailableCyberpunkMods dispatches to gog and to no other runner', async () => {
-    managerMocks.gog.getCyberpunkMods.mockResolvedValue([])
-
-    await getAvailableCyberpunkMods(dispatchDeps)
-
-    expect(managerMocks.gog.getCyberpunkMods).toHaveBeenCalledTimes(1)
-    for (const runner of OTHER_RUNNERS_FOR_GOG) {
-      expect(managerMocks[runner].getCyberpunkMods).not.toHaveBeenCalled()
-    }
-  })
-
-  it('REQ-34.2-09 setCyberpunkModConfig dispatches to gog and to no other runner', async () => {
-    managerMocks.gog.setCyberpunkModConfig.mockResolvedValue(undefined)
-    const props = { enabled: true, modsToLoad: ['mod-a'] }
-
-    await setCyberpunkModConfig(dispatchDeps, props)
-
-    expect(managerMocks.gog.setCyberpunkModConfig).toHaveBeenCalledWith(props)
-    for (const runner of OTHER_RUNNERS_FOR_GOG) {
-      expect(managerMocks[runner].setCyberpunkModConfig).not.toHaveBeenCalled()
-    }
-  })
+  // addNewApp -> sideload -- and to no other runner. ───────────────────────────────
+  // Phase 92.1 (92.1-09, D-21): `getAvailableCyberpunkMods` and `setCyberpunkModConfig` are native `gog` channels, so this module has no
+  // dispatch body for either.
 
   it('REQ-34.2-09 addNewApp dispatches to sideload and to no other runner', () => {
     const args = { app_name: 'my-sideload-app' }

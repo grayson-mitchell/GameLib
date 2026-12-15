@@ -547,7 +547,8 @@ describe('useTauriOAuthLogin — completion callback drives the real GlobalState
       expect(refreshLibrary).toHaveBeenCalledWith({
         runInBackground: false,
         library: 'gog',
-        origin: 'login-success'
+        origin: 'login-success',
+        rerunIfBusy: true
       })
       expect(resetRunnerLibrary).toHaveBeenCalledWith('gog')
       expect(useAuthState.getState().gogUsername).toBe('grayson')

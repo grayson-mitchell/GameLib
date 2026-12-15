@@ -1,0 +1,1046 @@
+{
+  "family": "parsers",
+  "case": "progress--install-interrupted--split-mid-line",
+  "platform": "darwin",
+  "fn": "onInstallOrUpdateOutput",
+  "app": "1313144493",
+  "variant": "split-mid-line",
+  "runs": [
+    {
+      "transcript": "install-interrupted",
+      "source": "real",
+      "action": "installing",
+      "recipe": {
+        "fragment": "split-mid-line",
+        "crlf": false
+      },
+      "steps": [
+        {
+          "pipe": "stderr",
+          "text": "[GENERIC DOWNLOAD_MANAGE",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "R] INFO: Depot version: 2\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[V2] INFO: Initialize",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "d V2 Download Manager\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[V2] INFO: Deleted: ",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "0 New: 32 Changed: 0\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[API] INFO: Getting D",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "ependencies repository\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "(231.4198560714721",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "7, 'MB') 242661307\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "(441.8095912933349",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stdout",
+          "text": "6, 'MB') 463270934\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": ""
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 0.00 0/46327",
+          "parsed": {
+            "percent": 0,
+            "done": 0,
+            "total": 46327
+          },
+          "held": {
+            "bytes": "",
+            "eta": "",
+            "percent": 0
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "0934, Running for: 00:00:00, ETA: 00:00:00\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": ": 0.00 MiB, Written: 0.00 MiB\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 0.00 M",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 0.00 MiB/s (decompressed)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Disk\t- 0.00 ",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00"
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 0.00 1010/4632",
+          "parsed": {
+            "percent": 0,
+            "done": 1010,
+            "total": 4632
+          },
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "70934, Running for: 00:00:01, ETA: 186:04:31\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": ": 0.50 MiB, Written: 0.00 MiB\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 0.00 M",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 0.00 MiB/s (decompressed)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Disk\t- 0.00 ",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 0.00 1010/4632",
+          "parsed": {
+            "percent": 0,
+            "done": 1010,
+            "total": 4632
+          },
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "70934, Running for: 00:00:02, ETA: 313:38:50\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": ": 2.08 MiB, Written: 0.00 MiB\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 0.00 M",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 0.01 MiB/s (decompressed)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Disk\t- 0.00 ",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 0.00 1010/4632",
+          "parsed": {
+            "percent": 0,
+            "done": 1010,
+            "total": 4632
+          },
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "70934, Running for: 00:00:03, ETA: 441:13:08\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": ": 2.08 MiB, Written: 0.00 MiB\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 0.50 M",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 1.78 MiB/s (decompressed)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Disk\t- 0.00 ",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 0.00 1010/4632",
+          "parsed": {
+            "percent": 0,
+            "done": 1010,
+            "total": 4632
+          },
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "70934, Running for: 00:00:04, ETA: 568:48:10\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": ": 2.08 MiB, Written: 0.00 MiB\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 0.50 M",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 0.50 MiB/s (decompressed)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Disk\t- 0.00 ",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 3.75 17353871/46",
+          "parsed": {
+            "percent": 3.75,
+            "done": 17353871,
+            "total": 46
+          },
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "3270934, Running for: 00:00:05, ETA: 00:02:21\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": ": 9.98 MiB, Written: 16.55 MiB\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 8.99 Mi",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "B/s (raw) / 30.09 MiB/s (decompressed)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Disk\t- 15.67 ",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 3.75 17353871/46",
+          "parsed": {
+            "percent": 3.75,
+            "done": 17353871,
+            "total": 46
+          },
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "3270934, Running for: 00:00:06, ETA: 00:02:47\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded:",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": " 19.77 MiB, Written: 16.55 MiB\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 0.50 M",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 0.53 MiB/s (decompressed)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Disk\t- 0.00 ",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 3.75 17353871/46",
+          "parsed": {
+            "percent": 3.75,
+            "done": 17353871,
+            "total": 46
+          },
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "3270934, Running for: 00:00:07, ETA: 00:03:13\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded:",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": " 19.77 MiB, Written: 16.55 MiB\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 0.50 M",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 0.59 MiB/s (decompressed)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Disk\t- 0.00 ",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 3.75 17353871/46",
+          "parsed": {
+            "percent": 3.75,
+            "done": 17353871,
+            "total": 46
+          },
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "3270934, Running for: 00:00:08, ETA: 00:03:39\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded:",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": " 36.69 MiB, Written: 16.55 MiB\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 0.50 M",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 0.56 MiB/s (decompressed)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Disk\t- 0.00 ",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 23.48 108787449/4",
+          "parsed": {
+            "percent": 23.48,
+            "done": 108787449,
+            "total": 4
+          },
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "63270934, Running for: 00:00:09, ETA: 00:00:32\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded:",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": " 79.35 MiB, Written: 103.75 MiB\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 32.71 M",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 61.71 MiB/s (decompressed)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Disk\t- 63.99 ",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Progress: 23.48 108787449/4",
+          "parsed": {
+            "percent": 23.48,
+            "done": 108787449,
+            "total": 4
+          },
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "63270934, Running for: 00:00:10, ETA: 00:00:35\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO: = Downloaded:",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": " 79.35 MiB, Written: 103.75 MiB\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Download\t- 0.50 M",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "iB/s (raw) / 0.52 MiB/s (decompressed)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "[PROGRESS] INFO:  + Disk\t- 0.00 ",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        },
+        {
+          "pipe": "stderr",
+          "text": "MiB/s (write) / 0.00 MiB/s (read)\n",
+          "parsed": null,
+          "held": {
+            "bytes": "",
+            "eta": "00:00:00",
+            "percent": 92.18
+          }
+        }
+      ]
+    }
+  ]
+}

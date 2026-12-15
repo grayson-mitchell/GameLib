@@ -27,7 +27,6 @@ const runnerMiscTable: FixtureTable<typeof runnerMiscAsyncArgs> = {
     ]
   },
   getLegendaryVersion: { valid: [[]], invalid: [['x']] },
-  getGogdlVersion: { valid: [[]], invalid: [['x']] },
   getCometVersion: { valid: [[]], invalid: [['x']] },
   getNileVersion: { valid: [[]], invalid: [['x']] },
   getAchievements: {
@@ -37,22 +36,6 @@ const runnerMiscTable: FixtureTable<typeof runnerMiscAsyncArgs> = {
       ['abc', 'gog', null]
     ],
     invalid: [['abc'], ['', 'gog'], ['abc', 'epic'], ['abc', 'gog', 5]]
-  },
-  getGOGLinuxInstallersLangs: {
-    valid: [['abc']],
-    invalid: [[''], [], [1]]
-  },
-  syncGOGSaves: {
-    valid: [
-      [[loc], 'abc', '--skip-upload'],
-      [[], 'abc', '']
-    ],
-    invalid: [
-      [[{ name: 'x' }], 'abc', ''],
-      [[loc], '', ''],
-      [[loc], 'abc'],
-      ['nope', 'abc', '']
-    ]
   },
   syncSaves: {
     valid: [

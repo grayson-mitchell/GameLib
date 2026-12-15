@@ -67,6 +67,10 @@ const mockUsers: {
   legendaryIsLoggedInError: Error | undefined
   /** What Rust answers the Humble probe (94-29). */
   humbleAnswer: { outcome: SignInProbeOutcome; applied: boolean }
+  /** What Rust answers `gog_probe_session` (92.1-12): a value, or a function for a call that never answers. */
+  gogAnswer: unknown
+  /** The arguments each `gog_probe_session` call carried. */
+  gogCalls: unknown[][]
 } = {
   loggedIn: {
     legendary: false,
@@ -78,7 +82,9 @@ const mockUsers: {
   calls: [],
   ensureConnectedCalls: 0,
   legendaryIsLoggedInError: undefined,
-  humbleAnswer: { outcome: 'healthy', applied: true }
+  humbleAnswer: { outcome: 'healthy', applied: true },
+  gogAnswer: { credentialsPresent: true, verdict: 'healthy', epoch: 0 },
+  gogCalls: []
 }
 // 91.2-12: Epic's signed-in answer is Rust's (the shim), not the old user module's file read.
 jest.mock('backend/legendaryrust/auth', () => ({
@@ -89,9 +95,6 @@ jest.mock('backend/legendaryrust/auth', () => ({
     }
     return Promise.resolve(mockUsers.loggedIn.legendary)
   }
-}))
-jest.mock('backend/storeManagers/gog/user', () => ({
-  GOGUser: { isLoggedIn: () => mockUsers.loggedIn.gog }
 }))
 jest.mock('backend/storeManagers/nile/user', () => ({
   NileUser: { isLoggedIn: () => mockUsers.loggedIn.nile }
@@ -104,10 +107,6 @@ jest.mock('../runnerProbes', () => ({
   },
   probeNileSession: () => {
     mockUsers.calls.push('nile:probe')
-    return Promise.resolve('healthy')
-  },
-  probeGogSession: () => {
-    mockUsers.calls.push('gog:probe')
     return Promise.resolve('healthy')
   }
 }))
@@ -126,6 +125,14 @@ const probeSlice = {
   // 94-29 (D-24): Humble's probe is one `humble_sign_in_probe` rustInvoke; Rust applies the verdict and answers
   // `{ outcome, applied }`. The signed-in flag is the view's, not a user module's.
   requestRustInvoke: (channel: string, args: unknown[]) => {
+    // 92.1-12 (D-22): the GOG arm asks Rust, `gog_probe_session` with no arguments, and reads `{ verdict, epoch }`.
+    if (channel === 'gog_probe_session') {
+      mockUsers.calls.push('gog:probe')
+      mockUsers.gogCalls.push(args)
+      return typeof mockUsers.gogAnswer === 'function'
+        ? (mockUsers.gogAnswer as () => Promise<unknown>)()
+        : Promise.resolve(mockUsers.gogAnswer)
+    }
     if (channel !== 'humble_sign_in_probe') {
       return Promise.reject(new Error(`unexpected channel ${channel}`))
     }
@@ -153,6 +160,9 @@ const probeSlice = {
     }
   }
 } as unknown as SignInProbeDeps
+
+/** GOG's signed-in flag is its config store's `isLoggedIn` (92.1-12: read in the pass, not through the TypeScript user module). */
+const signGogIn = () => fakeStores.gog.data.set('isLoggedIn', true)
 
 const allWrites = () =>
   Object.values(fakeStores).flatMap((fake) => [...fake.sets, ...fake.deletes])
@@ -274,6 +284,12 @@ beforeEach(() => {
   mockUsers.ensureConnectedCalls = 0
   mockUsers.legendaryIsLoggedInError = undefined
   mockUsers.humbleAnswer = { outcome: 'healthy', applied: true }
+  mockUsers.gogAnswer = {
+    credentialsPresent: true,
+    verdict: 'healthy',
+    epoch: 0
+  }
+  mockUsers.gogCalls = []
   humbleSignInView.reset()
   for (const store of SIGN_IN_STORES) {
     mockUsers.loggedIn[store] = false
@@ -921,6 +937,7 @@ describe('default registrations (D-14, D-15, D-21)', () => {
     for (const store of SIGN_IN_STORES) {
       mockUsers.loggedIn[store] = true
     }
+    signGogIn()
     humbleSignInView.apply(true)
     await runSignInProbePass(createSignInProbePassDeps(probeSlice, probe))
 
@@ -937,14 +954,14 @@ describe('default registrations (D-14, D-15, D-21)', () => {
   })
 
   it('does not probe a store whose logged-in flag is false', async () => {
-    mockUsers.loggedIn.gog = true
+    signGogIn()
     await runSignInProbePass(createSignInProbePassDeps(probeSlice, probe))
     expect(mockUsers.calls).toEqual(['gog:probe'])
   })
 
   it('probes Epic when the Rust shim answers signed in, and skips it when the shim rejects (not ready)', async () => {
     mockUsers.loggedIn.legendary = true
-    mockUsers.loggedIn.gog = true
+    signGogIn()
     await runSignInProbePass(createSignInProbePassDeps(probeSlice, probe))
     expect([...mockUsers.calls].sort()).toEqual([
       'gog:probe',
@@ -955,6 +972,190 @@ describe('default registrations (D-14, D-15, D-21)', () => {
     mockUsers.legendaryIsLoggedInError = new Error('rust context not ready')
     await runSignInProbePass(createSignInProbePassDeps(probeSlice, probe))
     expect(mockUsers.calls).toEqual(['gog:probe'])
+  })
+})
+
+describe('the GOG arm asks Rust (92.1-12, D-22)', () => {
+  /** One pass over the DEFAULT registrations with only GOG signed in. */
+  const gogPass = () =>
+    runSignInProbePass(createSignInProbePassDeps(probeSlice, probe))
+
+  it('sends gog_probe_session once with no arguments and records the verdict Rust answered', async () => {
+    for (const verdict of ['healthy', 'expired', 'unknown'] as const) {
+      probe = createTestSignInProbe()
+      mockUsers.calls = []
+      mockUsers.gogCalls = []
+      fakeStores.gog.reset()
+      signGogIn()
+      mockUsers.gogAnswer = { credentialsPresent: true, verdict, epoch: 0 }
+      await gogPass()
+      expect(mockUsers.gogCalls).toEqual([[]])
+      expect(probe.outcomes.get()).toEqual({ gog: verdict })
+    }
+  })
+
+  it('an expired verdict latches the flag and a healthy one clears it, through the one verdict writer', async () => {
+    signGogIn()
+    mockUsers.gogAnswer = {
+      credentialsPresent: true,
+      verdict: 'expired',
+      epoch: 0
+    }
+    await gogPass()
+    expect(fakeStores.gog.sets).toContainEqual(['expired', true])
+    mockUsers.gogAnswer = {
+      credentialsPresent: true,
+      verdict: 'healthy',
+      epoch: 0
+    }
+    await gogPass()
+    expect(fakeStores.gog.deletes).toContain('expired')
+  })
+
+  it('the signed-in read is true exactly when the gog config store says isLoggedIn', () => {
+    const registration = createSignInProbePassDeps(probeSlice, probe)
+      .registrations.gog
+    expect(registration.isLoggedIn()).toBe(false)
+    fakeStores.gog.data.set('isLoggedIn', true)
+    expect(registration.isLoggedIn()).toBe(true)
+    fakeStores.gog.data.set('isLoggedIn', false)
+    expect(registration.isLoggedIn()).toBe(false)
+    fakeStores.gog.data.delete('isLoggedIn')
+    expect(registration.isLoggedIn()).toBe(false)
+  })
+
+  it('a verdict whose Rust epoch is older than the newest the pass has seen is dropped: no write, nothing recorded', async () => {
+    signGogIn()
+    mockUsers.gogAnswer = {
+      credentialsPresent: true,
+      verdict: 'healthy',
+      epoch: 5
+    }
+    await gogPass()
+    expect(probe.outcomes.get()).toEqual({ gog: 'healthy' })
+
+    // A later answer under epoch 3 (a probe that began before the sign-out that moved the epoch to 5) must not latch.
+    fakeStores.gog.sets.length = 0
+    fakeStores.gog.deletes.length = 0
+    mockUsers.gogAnswer = {
+      credentialsPresent: true,
+      verdict: 'expired',
+      epoch: 3
+    }
+    await gogPass()
+    expect(fakeStores.gog.sets).toEqual([])
+    expect(probe.outcomes.get()).toEqual({ gog: 'healthy' })
+
+    // The same epoch, and a newer one, are current.
+    mockUsers.gogAnswer = {
+      credentialsPresent: true,
+      verdict: 'expired',
+      epoch: 5
+    }
+    await gogPass()
+    expect(fakeStores.gog.sets).toContainEqual(['expired', true])
+    mockUsers.gogAnswer = {
+      credentialsPresent: true,
+      verdict: 'healthy',
+      epoch: 6
+    }
+    await gogPass()
+    expect(probe.outcomes.get()).toEqual({ gog: 'healthy' })
+  })
+
+  it('a sign-in frame that lands while the probe is in flight still makes its verdict stale', async () => {
+    const gate = deferred<unknown>()
+    signGogIn()
+    mockUsers.gogAnswer = () => gate.promise
+    const pass = gogPass()
+    await flushMicrotasks()
+    probe.epochs.bump('gog')
+    gate.resolve({ credentialsPresent: true, verdict: 'expired', epoch: 0 })
+    await pass
+    expect(fakeStores.gog.sets).toEqual([])
+    expect(probe.outcomes.get().gog).toBeUndefined()
+  })
+
+  it.each([
+    ['a rejected call', () => Promise.reject(new Error('not ready'))],
+    ['a non-object answer', () => Promise.resolve('healthy')],
+    [
+      'a verdict that is not one of the three',
+      () => Promise.resolve({ verdict: 'bogus', epoch: 0 })
+    ],
+    [
+      'an answer with no verdict',
+      () => Promise.resolve({ credentialsPresent: true, epoch: 0 })
+    ]
+  ])(
+    '%s is unknown, never an error and never a write',
+    async (_name, answer) => {
+      signGogIn()
+      mockUsers.gogAnswer = answer
+      await gogPass()
+      expect(probe.outcomes.get()).toEqual({ gog: 'unknown' })
+      expect(fakeStores.gog.sets).toEqual([])
+    }
+  )
+
+  it('an epoch that is not a whole non-negative number leaves the Rust fence out and keeps the verdict', async () => {
+    signGogIn()
+    mockUsers.gogAnswer = {
+      credentialsPresent: true,
+      verdict: 'healthy',
+      epoch: 'x'
+    }
+    await gogPass()
+    expect(probe.outcomes.get()).toEqual({ gog: 'healthy' })
+  })
+
+  it('PROBE EDGE: an op that never answers ends at the pass bound with unknown and aborts gogdl-get-credentials', async () => {
+    jest.useFakeTimers()
+    signGogIn()
+    mockUsers.gogAnswer = () => new Promise(() => undefined)
+    const pass = gogPass()
+    await jest.advanceTimersByTimeAsync(SIGN_IN_PROBE_BOUND_MS)
+    await pass
+    expect(probe.outcomes.get()).toEqual({ gog: 'unknown' })
+    expect(fakeStores.gog.sets).toEqual([])
+    expect(abortMock).toHaveBeenCalledWith('gogdl-get-credentials')
+  })
+
+  it('no file under signInProbe/ imports the GOG TypeScript', () => {
+    const offenders: string[] = []
+    for (const name of readdirSync(join(__dirname, '..'))) {
+      if (!name.endsWith('.ts')) continue
+      const code = stripSourceComments(
+        readFileSync(join(__dirname, '..', name), 'utf8')
+      )
+      if (/(from|import\()\s*'[^']*storeManagers\/gog\//.test(code)) {
+        offenders.push(name)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+})
+
+describe('SignInEpochs.observeExternal (92.1-12: the Rust-owned epoch input)', () => {
+  it('accepts the first epoch, an equal one and a newer one, and refuses an older one without recording it', () => {
+    const { epochs } = createTestSignInProbe()
+    expect(epochs.observeExternal('gog', 4)).toBe(true)
+    expect(epochs.observeExternal('gog', 4)).toBe(true)
+    expect(epochs.observeExternal('gog', 3)).toBe(false)
+    // The refused epoch was not recorded: 4 is still the newest.
+    expect(epochs.observeExternal('gog', 4)).toBe(true)
+    expect(epochs.observeExternal('gog', 9)).toBe(true)
+    expect(epochs.observeExternal('gog', 8)).toBe(false)
+  })
+
+  it('keeps one newest epoch per store and leaves the TypeScript counter alone', () => {
+    const { epochs } = createTestSignInProbe()
+    expect(epochs.observeExternal('gog', 7)).toBe(true)
+    expect(epochs.observeExternal('nile', 1)).toBe(true)
+    const before = epochs.capture('gog')
+    epochs.observeExternal('gog', 12)
+    expect(epochs.capture('gog')).toBe(before)
+    expect(epochs.isCurrent('gog', before)).toBe(true)
   })
 })
 

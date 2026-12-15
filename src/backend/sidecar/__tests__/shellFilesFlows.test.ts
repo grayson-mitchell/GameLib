@@ -193,6 +193,8 @@ import {
   RUST_SHELL_SHOW_ITEM_IN_FOLDER,
   RUST_APP_RELAUNCH,
   RUST_LEGENDARY_CLEANUP,
+  RUST_GOG_ACHIEVEMENTS_CLEAR,
+  RUST_GOG_CLEAR_CACHE,
   RUST_LEGENDARY_CLEAR_CACHE,
   RUST_INVOKE_CHANNELS
 } from 'common/types/sidecarTransport'
@@ -203,7 +205,6 @@ import {
   wineprefixFAQ,
   sidInfoUrl
 } from '../../constants/urls'
-import { createStoreRegistry } from 'backend/stores/storeRegistry'
 import { fakeSafetyRustInvoke } from 'backend/testUtils/fakeSafetyRust'
 import { createTestOnlineMonitor } from 'backend/testUtils/testOnlineMonitor'
 
@@ -215,9 +216,6 @@ const { appFolder, configPath, gamesConfigPath } = createContainedHomeAppPaths()
 // freshRegistry() (run before each case, ahead of any mock configuration), and
 // boot() then boots without a second reset.
 let showDialogBoxModalAuto: typeof import('../../dialog/dialog').showDialogBoxModalAuto
-let achievementStore: ReturnType<
-  typeof import('../../storeManagers/gog/stores').createGogStores
->['achievementStore']
 let mockedGlobalConfigGet: jest.Mock
 let mockRequestRustInvoke: jest.Mock
 
@@ -229,11 +227,6 @@ function freshRegistry(): void {
   const { createGlobalConfig } = require('backend/config')
   const { requestRustInvoke } = require('../sidecarRpc')
   ;({ showDialogBoxModalAuto } = require('../../dialog/dialog'))
-  ;({ achievementStore } =
-    require('../../storeManagers/gog/stores').createGogStores({
-      registry: createStoreRegistry(),
-      root: testRoot
-    }))
   /* eslint-enable @typescript-eslint/no-require-imports */
   mockedGlobalConfigGet = createGlobalConfig as jest.Mock
   mockRequestRustInvoke = requestRustInvoke as jest.Mock
@@ -716,13 +709,84 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
       expect(warned).toBe(true)
     })
 
+    it('WR-31 clearCache pushes refreshLibrary only after the Rust Epic clear has settled', async () => {
+      let release: () => void = () => undefined
+      mockRequestRustInvoke.mockImplementation((channel: string) =>
+        channel === RUST_LEGENDARY_CLEAR_CACHE
+          ? new Promise<void>((resolve) => {
+              release = resolve
+            })
+          : Promise.resolve(undefined)
+      )
+      const { input, frames } = boot()
+      const refreshFrames = () =>
+        frames.filter(
+          (f) => f.kind === 'frontendMessage' && f.channel === 'refreshLibrary'
+        )
+
+      writeSend(input, 'clear-cache-held-1', 'clearCache', [false])
+      await flush()
+      expect(mockRequestRustInvoke).toHaveBeenCalledWith(
+        RUST_LEGENDARY_CLEAR_CACHE,
+        ['all']
+      )
+      expect(refreshFrames()).toHaveLength(0)
+
+      release()
+      await flush()
+      expect(refreshFrames()).toHaveLength(1)
+    })
+
+    it('WR-31 clearCache pushes refreshLibrary only after the Rust GOG clear has settled (92.1-14)', async () => {
+      let release: () => void = () => undefined
+      mockRequestRustInvoke.mockImplementation((channel: string) =>
+        channel === RUST_GOG_CLEAR_CACHE
+          ? new Promise<void>((resolve) => {
+              release = resolve
+            })
+          : Promise.resolve(undefined)
+      )
+      const { input, frames } = boot()
+      const refreshFrames = () =>
+        frames.filter(
+          (f) => f.kind === 'frontendMessage' && f.channel === 'refreshLibrary'
+        )
+
+      writeSend(input, 'clear-cache-gog-held-1', 'clearCache', [false])
+      await flush()
+      expect(mockRequestRustInvoke).toHaveBeenCalledWith(RUST_GOG_CLEAR_CACHE, [
+        { keepInstalled: false }
+      ])
+      expect(refreshFrames()).toHaveLength(0)
+
+      release()
+      await flush()
+      expect(refreshFrames()).toHaveLength(1)
+    })
+
+    it('WR-31 a rejected Epic clear still pushes refreshLibrary once (the warning is asserted in clearCacheWiki.test.ts)', async () => {
+      mockRequestRustInvoke.mockImplementation((channel: string) =>
+        channel === RUST_LEGENDARY_CLEAR_CACHE
+          ? Promise.reject(new Error('synthetic epic clear failure'))
+          : Promise.resolve(undefined)
+      )
+      const { input, frames } = boot()
+
+      writeSend(input, 'clear-cache-rejected-1', 'clearCache', [false])
+      await flush()
+
+      expect(
+        frames.filter(
+          (f) => f.kind === 'frontendMessage' && f.channel === 'refreshLibrary'
+        )
+      ).toHaveLength(1)
+    })
+
     // debug/gog-offline-empties-cache.md: the renderer sends `clearCache(false, true)` on every
     // version change. Offline, the refresh that follows cannot repopulate, so clearing then left
     // the GOG library empty (gog_library.json 10 games -> 66 B). The version-change clear now
     // waits for a connection; the clear a user asks for does not.
     describe('version-change clear waits for a connection (debug/gog-offline-empties-cache.md)', () => {
-      const cachedGame = [{ app_name: '1207659037', title: 'Cached' }]
-
       const bootWithMonitor = (
         monitor: ReturnType<typeof createTestOnlineMonitor>
       ) =>
@@ -732,78 +796,82 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
           context: { paths: { appFolder, configPath, gamesConfigPath } }
         })
 
-      const seedLibrary = (
-        services: ReturnType<typeof bootFresh>['services']
-      ) => services.stores.gog.libraryStore.set('games', cachedGame as never)
+      // The GOG caches are Rust's (92.1-14): a clear is the `gog_clear_cache` call the shell receives.
+      const gogClears = () =>
+        mockRequestRustInvoke.mock.calls.filter(
+          ([channel]) => channel === RUST_GOG_CLEAR_CACHE
+        )
 
       const refreshFrames = (frames: Frame[]) =>
         frames.filter(
           (f) => f.kind === 'frontendMessage' && f.channel === 'refreshLibrary'
         )
 
-      it('offline: leaves the GOG library cache untouched and pushes no refresh', async () => {
+      it('offline: sends no GOG clear and pushes no refresh', async () => {
         const monitor = createTestOnlineMonitor({ online: false })
-        const { input, frames, services } = bootWithMonitor(monitor)
-        seedLibrary(services)
+        const { input, frames } = bootWithMonitor(monitor)
 
         writeSend(input, 'clear-version-offline-1', 'clearCache', [false, true])
         await flush()
 
-        expect(services.stores.gog.libraryStore.get('games', [])).toEqual(
-          cachedGame
-        )
+        expect(gogClears()).toHaveLength(0)
         expect(refreshFrames(frames)).toHaveLength(0)
       })
 
       it('offline: clears and refreshes once the connection returns', async () => {
         const monitor = createTestOnlineMonitor({ online: false })
-        const { input, frames, services } = bootWithMonitor(monitor)
-        seedLibrary(services)
+        const { input, frames } = bootWithMonitor(monitor)
 
         writeSend(input, 'clear-version-offline-2', 'clearCache', [false, true])
         await flush()
         monitor.setOnline(true)
         await flush()
 
-        expect(services.stores.gog.libraryStore.get('games', [])).toEqual([])
+        expect(gogClears()).toEqual([
+          [RUST_GOG_CLEAR_CACHE, [{ keepInstalled: false }]]
+        ])
         expect(refreshFrames(frames)).toHaveLength(1)
       })
 
       it('online: clears and refreshes at once, as before', async () => {
         const monitor = createTestOnlineMonitor({ online: true })
-        const { input, frames, services } = bootWithMonitor(monitor)
-        seedLibrary(services)
+        const { input, frames } = bootWithMonitor(monitor)
 
         writeSend(input, 'clear-version-online-1', 'clearCache', [false, true])
         await flush()
 
-        expect(services.stores.gog.libraryStore.get('games', [])).toEqual([])
+        expect(gogClears()).toEqual([
+          [RUST_GOG_CLEAR_CACHE, [{ keepInstalled: false }]]
+        ])
         expect(refreshFrames(frames)).toHaveLength(1)
       })
 
       it('a clear the user asks for still happens offline', async () => {
         const monitor = createTestOnlineMonitor({ online: false })
-        const { input, frames, services } = bootWithMonitor(monitor)
-        seedLibrary(services)
+        const { input, frames } = bootWithMonitor(monitor)
 
         writeSend(input, 'clear-user-offline-1', 'clearCache', [false])
         await flush()
 
-        expect(services.stores.gog.libraryStore.get('games', [])).toEqual([])
+        expect(gogClears()).toEqual([
+          [RUST_GOG_CLEAR_CACHE, [{ keepInstalled: false }]]
+        ])
         expect(refreshFrames(frames)).toHaveLength(1)
       })
     })
 
-    it('REQ-34.3-06 clearAchievementCache (send) removes the appName entry from gogAchievementStore', async () => {
+    it('REQ-34.3-06 clearAchievementCache (send) sends the Rust GOG achievements clear for the appName (92.1-14)', async () => {
       const appName = `gamelib-shellfilesflows-achv-test-${process.pid}`
-      achievementStore.set(appName, [])
-      expect(achievementStore.has(appName)).toBe(true)
+      mockRequestRustInvoke.mockResolvedValue(null)
 
       const { input } = boot()
       writeSend(input, 'clear-achv-1', 'clearAchievementCache', [appName])
       await flush()
 
-      expect(achievementStore.has(appName)).toBe(false)
+      expect(mockRequestRustInvoke).toHaveBeenCalledWith(
+        RUST_GOG_ACHIEVEMENTS_CLEAR,
+        [appName]
+      )
     })
 
     describe('resetHeroic (send) — real deletion behind a 1s setTimeout', () => {

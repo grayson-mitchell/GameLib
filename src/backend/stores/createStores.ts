@@ -9,7 +9,7 @@ import { createDownloadManagerStores } from 'backend/downloadmanager/stores'
 import { createHumbleStores } from 'backend/stores/humbleConfigStore'
 import { createMacArchStores } from 'backend/macArch/stores'
 import { createRunsForMeStores } from 'backend/runsForMe/stores'
-import { createGogStores } from 'backend/storeManagers/gog/stores'
+import { createGogConfigStores } from 'backend/stores/gogConfigStore'
 import { createLegendaryStores } from 'backend/storeManagers/legendary/stores'
 import { createNileStores } from 'backend/storeManagers/nile/stores'
 import { createSideloadStores } from 'backend/storeManagers/sideload/stores'
@@ -24,7 +24,7 @@ export function createStores(deps: StoreFamilyDeps): Stores {
     humble: createHumbleStores(deps),
     macArch: createMacArchStores(deps),
     runsForMe: createRunsForMeStores(deps),
-    gog: createGogStores(deps),
+    gog: createGogConfigStores(deps),
     legendary: createLegendaryStores(deps),
     nile: createNileStores(deps),
     sideload: createSideloadStores(deps),
