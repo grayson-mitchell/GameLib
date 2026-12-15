@@ -48,7 +48,6 @@ import {
   type BottleRemovalDeps
 } from '../bridgeBottleLifecycle'
 import { getBridgeBottleSettings } from '../bridgeBottle'
-import type { DrmBridgeRunner } from '../bridgeBottle'
 import { createTestSteamLaunchRuntime } from 'backend/testUtils/testSteamLaunchRuntime'
 const setEngineSelection = setSteamEngineSelection
 const clearEngineSelection = (key: string) => engineSelectionView.clear(key)
@@ -122,8 +121,6 @@ beforeEach(() => {
 })
 // One per-boot Steam launch runtime for this suite (66.4-06).
 const steamLaunchRuntime = createTestSteamLaunchRuntime()
-const { setDrmBridgeRunner, clearDrmBridgeRunner } =
-  steamLaunchRuntime.drmRunners
 const { userHome } = createContainedHomeAppPaths()
 const paths = { userHome }
 
@@ -551,11 +548,9 @@ describe('Phase 59 engine registry', () => {
         }) as unknown as GameSettings
     })
     clearEngineSelection('620')
-    clearDrmBridgeRunner('620')
   })
   afterEach(() => {
     clearEngineSelection('620')
-    clearDrmBridgeRunner('620')
   })
 
   test('unregistered: stock CrossOver settings', () => {
@@ -630,23 +625,6 @@ describe('Phase 59 engine registry', () => {
     expect(getBridgeBottleSettings(bridgeDeps, '620').wineVersion.bin).not.toBe(
       pinned.wineBin
     )
-  })
-
-  test('DRM runner wins over an engine registration', () => {
-    setEngineSelection('620', pinned)
-    const drmRunner = {
-      cxRoot: '/drm/cx',
-      wineBin: '/drm/cx/bin/wine',
-      wineserverBin: '/drm/cx/bin/wineserver',
-      wineloaderBin: '/drm/cx/bin/wineloader',
-      crossoverBuild: '24'
-    } as unknown as DrmBridgeRunner
-    mockedExistsSync.mockReturnValue(true)
-    if (setDrmBridgeRunner('620', drmRunner)) {
-      expect(
-        getBridgeBottleSettings(bridgeDeps, '620').wineVersion.bin
-      ).not.toBe(pinned.wineBin)
-    }
   })
 
   test('registration is rejected for bad appId or missing binaries', () => {

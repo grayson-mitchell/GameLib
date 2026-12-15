@@ -29,7 +29,6 @@ import { createTestOnlineMonitor } from './testOnlineMonitor'
 import { createTestAppRuntime } from './testAppRuntime'
 import { createTestMiscRuntime } from './testMiscRuntime'
 import { createTestSteamLaunchRuntime } from './testSteamLaunchRuntime'
-import { createTestBridgeRuntime } from './testBridgeRuntime'
 import { createTestGogRuntime } from './testGogRuntime'
 import {
   createTestLegendaryRuntime,
@@ -230,7 +229,6 @@ export function createTestServices(
       overrides.runner ??
       unscriptedMembers<BootServices['runner']>('process runner', {}),
     clock: overrides.clock ?? createFakeClock(),
-    steamProcesses: overrides.steamProcesses ?? createTestSteamProcesses(),
     spawnAsync: overrides.spawnAsync ?? spawnAsync,
     quit: overrides.quit ?? quit,
     downloadQueue:
@@ -244,7 +242,6 @@ export function createTestServices(
     onlineMonitor: overrides.onlineMonitor ?? createTestOnlineMonitor(),
     steamLaunchRuntime:
       overrides.steamLaunchRuntime ?? createTestSteamLaunchRuntime(),
-    bridgeRuntime: overrides.bridgeRuntime ?? createTestBridgeRuntime(),
     steamInstallRuntime:
       overrides.steamInstallRuntime ?? createTestSteamInstallRuntime(),
     gogRuntime: overrides.gogRuntime ?? createTestGogRuntime(),
@@ -279,33 +276,6 @@ function createTestPaths(): AppPaths {
   })
 }
 
-/** Steam process instances whose members throw until a test scripts them. */
-function createTestSteamProcesses(
-  overrides: Partial<ManagerDeps['steamProcesses']> = {}
-): ManagerDeps['steamProcesses'] {
-  return {
-    drm: unscriptedMembers<ManagerDeps['steamProcesses']['drm']>(
-      'steam drm',
-      overrides.drm ?? {}
-    )
-  }
-}
-
-/**
- * Steam process instances that do nothing: the poller never ticks, no monitor ever spawns or
- * reports a live reading. For suites that run Steam library code but do not assert on either
- * (a test that does passes its own members, e.g. jest.fn()s).
- */
-export function createInertSteamProcesses(
-  overrides: Partial<ManagerDeps['steamProcesses']> = {}
-): ManagerDeps['steamProcesses'] {
-  return {
-    drm:
-      overrides.drm ??
-      unscriptedMembers<ManagerDeps['steamProcesses']['drm']>('steam drm', {})
-  }
-}
-
 /** Deps for a library manager under test; any member not given throws when called. */
 export function createTestManagerDeps(
   overrides: Partial<ManagerDeps> = {}
@@ -329,7 +299,6 @@ export function createTestManagerDeps(
       overrides.runner ??
       unscriptedMembers<ManagerDeps['runner']>('process runner', {}),
     clock: overrides.clock ?? createFakeClock(),
-    steamProcesses: overrides.steamProcesses ?? createTestSteamProcesses(),
     getDownloadQueue:
       overrides.getDownloadQueue ??
       (() => {
@@ -350,7 +319,6 @@ export function createTestManagerDeps(
     onlineMonitor: overrides.onlineMonitor ?? createTestOnlineMonitor(),
     steamLaunchRuntime:
       overrides.steamLaunchRuntime ?? createTestSteamLaunchRuntime(),
-    bridgeRuntime: overrides.bridgeRuntime ?? createTestBridgeRuntime(),
     steamInstallRuntime:
       overrides.steamInstallRuntime ?? createTestSteamInstallRuntime(),
     gogRuntime: overrides.gogRuntime ?? createTestGogRuntime(),

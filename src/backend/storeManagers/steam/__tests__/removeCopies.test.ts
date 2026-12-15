@@ -1,7 +1,6 @@
 import { steamLibraryTestHandle } from 'backend/testUtils/steamLibrarySeed'
 import {
   createTestManagerDeps,
-  createInertSteamProcesses,
   createTestStores
 } from 'backend/testUtils/testServices'
 /**
@@ -80,7 +79,6 @@ const steamTestDeps = createTestManagerDeps({
   config: createTestGlobalConfig({ defaultSteamPath: '/steam' }),
   steamUser,
   steamBottle: steamBottle as never,
-  steamProcesses: createInertSteamProcesses(),
   stores: createTestStores({ steam: steamStoresModule })
 })
 

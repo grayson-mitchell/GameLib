@@ -1,12 +1,11 @@
 /**
  * Bridge bottle cluster (Phase 65 plan 08): per-game bridge bottle names and
- * readiness, the DRM / overlay runner registry, and the settings a bridge
- * launch runs under. Split out of bottle.ts; the base bottle helpers stay there.
+ * readiness and the stock settings a bridge
+ * launch runs under (the DRM / overlay runner registry left with the TS DRM and overlay in 97.3-14). Split out of bottle.ts; the base bottle helpers stay there.
  */
-import { dirname, isAbsolute, join } from 'path'
+import { dirname, join } from 'path'
 import { existsSync, readdirSync } from 'graceful-fs'
-import type { GameSettings, WineInstallation } from 'common/types'
-import { logInfo, LogPrefix } from 'backend/logger'
+import type { GameSettings } from 'common/types'
 import type { AppPaths } from 'backend/process/context'
 import { getBottleDir, isBottleProvisioned } from 'backend/enginewine/twin'
 import {
@@ -122,7 +121,7 @@ export function findBridgeInstallBottle(
 export type BridgeBottleDeps = {
   config: { getSettings(): GameSettings }
   steamBottle: Pick<SteamBottle, 'resolveCrossoverWine'>
-  /** The path roots the DRM variant's prefix reads (66.4-05). */
+  /** The path roots the bottle names resolve under (66.4-05). */
   paths: Pick<AppPaths, 'userHome'>
 }
 
@@ -144,223 +143,6 @@ function stockBridgeBottleSettings(
       deps.steamBottle.resolveCrossoverWine(
         'CrossOver (bridge bottle runtime)'
       ) ?? globalSettings.wineVersion
-  }
-}
-
-/**
- * Phase 56 (56-11): DRM-mode runner for a bridge bottle (D-11).
- *
- * A SteamStub title keeps its own `GameLibSteamBridge-<appid>` bottle, and
- * only the runner changes, to GameLib's patched CrossOver clone. Every wine
- * spawn for that appId must use the same runner, or the bottle's wineserver is
- * started by one runner and joined by another (RESEARCH "Runner clone").
- *
- * The registry below is in-memory and session-scoped. It is filled only by
- * `drmLaunchSetup` and does nothing at module load (sidecar exit contract).
- */
-export type DrmLaunchForm = 'bin/wine+CX_BOTTLE' | 'raw WINELOADER+WINEPREFIX'
-
-// 56-01-SUMMARY.md (.planning/phases/56-bridge-steamclient-layer-drm-mode-for-steamstub-titles/56-01-SUMMARY.md) records: "launch_form: bin/wine+CX_BOTTLE"
-export const DRM_LAUNCH_FORM: DrmLaunchForm = 'bin/wine+CX_BOTTLE'
-
-/**
- * The runner paths bottle.ts needs. 56-08's `RunnerReady` is passed as is: it
- * is a structural superset. bottle.ts does not import the drm modules, which
- * keeps the static import graph acyclic.
- */
-export type DrmBridgeRunner = {
-  crossoverBuild: string
-  runnerDir: string
-  cxRoot: string
-  wrapperBin: string
-  wineloaderBin: string
-  wineserverBin: string
-  windowsDllDir: string
-  unixDllDir: string
-}
-
-/** Which feature owns a registered runner (D-04: overlay clones live apart). */
-export type BridgeRunnerKind = 'drm' | 'overlay'
-
-const BRIDGE_RUNNER_CXROOT_RE =
-  /\/steam-bridge\/(drm|overlay)\/runners\/crossover-([0-9]{1,4}(?:\.[0-9]{1,6}){2,4})\/CrossOver$/
-
-const DRM_RUNNER_FIELDS = [
-  'crossoverBuild',
-  'runnerDir',
-  'cxRoot',
-  'wrapperBin',
-  'wineloaderBin',
-  'wineserverBin',
-  'windowsDllDir',
-  'unixDllDir'
-] as const
-
-function isValidDrmRunner(
-  runner: DrmBridgeRunner,
-  kind: BridgeRunnerKind = 'drm'
-): boolean {
-  if (!runner || typeof runner !== 'object') return false
-  for (const field of DRM_RUNNER_FIELDS) {
-    const value = runner[field]
-    // eslint-disable-next-line no-control-regex
-    if (typeof value !== 'string' || !value || /[\x00-\x1f\x7f]/.test(value)) {
-      return false
-    }
-  }
-  const { cxRoot } = runner
-  if (!isAbsolute(cxRoot)) return false
-  const match = BRIDGE_RUNNER_CXROOT_RE.exec(cxRoot)
-  if (!match || match[1] !== kind || match[2] !== runner.crossoverBuild) {
-    return false
-  }
-  return (
-    runner.runnerDir === dirname(cxRoot) &&
-    runner.wrapperBin === join(cxRoot, 'bin', 'wine') &&
-    runner.wineloaderBin === join(cxRoot, 'bin', 'wineloader') &&
-    runner.wineserverBin === join(cxRoot, 'bin', 'wineserver') &&
-    runner.windowsDllDir === join(cxRoot, 'lib', 'wine', 'x86_64-windows') &&
-    runner.unixDllDir === join(cxRoot, 'lib', 'wine', 'x86_64-unix')
-  )
-}
-
-// 56-01-SUMMARY.md, consequences for 56-11: "swap the wine version to `bin: <clone>/bin/wine`
-// with `wineserver: <clone>/bin/wineserver`, keep `type: 'crossover'`".
-export function drmRunnerWineInstallation(
-  runner: DrmBridgeRunner,
-  form: DrmLaunchForm,
-  kind: BridgeRunnerKind = 'drm'
-): WineInstallation | null {
-  try {
-    if (form !== 'bin/wine+CX_BOTTLE' && form !== 'raw WINELOADER+WINEPREFIX') {
-      return null
-    }
-    if (!isValidDrmRunner(runner, kind)) return null
-    const label = kind === 'overlay' ? 'overlay' : 'DRM'
-    const name = `CrossOver ${runner.crossoverBuild} (GameLib ${label} runner)`
-    if (form === 'bin/wine+CX_BOTTLE') {
-      return {
-        bin: runner.wrapperBin,
-        wineserver: runner.wineserverBin,
-        type: 'crossover',
-        name
-      }
-    }
-    return {
-      bin: runner.wineloaderBin,
-      wineserver: runner.wineserverBin,
-      type: 'wine',
-      name
-    }
-  } catch {
-    return null
-  }
-}
-
-/**
- * The DRM-mode settings for a title's OWN bridge bottle: same bottle name as
- * the stock settings (D-11, no new bottle), runner swapped to the clone in the
- * 56-01 launch form. Launch-time env (WINEDLLOVERRIDES, WINEDLLPATH, trace
- * file) is 56-12's. Throws for a bad appId or an invalid runner.
- */
-export function getDrmBridgeBottleSettings(
-  deps: BridgeBottleDeps,
-  appId: string,
-  runner: DrmBridgeRunner,
-  form: DrmLaunchForm = DRM_LAUNCH_FORM,
-  kind: BridgeRunnerKind = 'drm'
-): GameSettings {
-  const stock = stockBridgeBottleSettings(deps, appId)
-  const wineVersion = drmRunnerWineInstallation(runner, form, kind)
-  if (!wineVersion) {
-    throw new Error(
-      `getDrmBridgeBottleSettings: invalid DRM runner for appId "${appId}"`
-    )
-  }
-  if (form === 'bin/wine+CX_BOTTLE') {
-    return { ...stock, wineVersion }
-  }
-  const kept = (stock.enviromentOptions ?? []).filter((e) => {
-    const key = String(e.key).toUpperCase()
-    return key !== 'WINELOADER' && key !== 'WINESERVER'
-  })
-  return {
-    ...stock,
-    wineVersion,
-    winePrefix: getBottleDir(deps.paths, stock.wineCrossoverBottle),
-    enviromentOptions: [
-      ...kept,
-      { key: 'WINELOADER', value: runner.wineloaderBin },
-      { key: 'WINESERVER', value: runner.wineserverBin }
-    ]
-  }
-}
-
-type DrmRunnerEntry = {
-  runner: DrmBridgeRunner
-  form: DrmLaunchForm
-  kind: BridgeRunnerKind
-}
-
-export interface DrmBridgeRunners {
-  setDrmBridgeRunner: (
-    appId: string,
-    runner: DrmBridgeRunner,
-    form?: DrmLaunchForm
-  ) => boolean
-  /**
-   * Phase 60 D-04: registers the overlay-only clone for this appId's launch, so every per-appId
-   * wine spawn shares one runner and one wineserver. Always the bin/wine+CX_BOTTLE form. Returns
-   * false for an invalid appId or runner.
-   */
-  setOverlayBridgeRunner: (appId: string, runner: DrmBridgeRunner) => boolean
-  getBridgeRunnerKind: (appId: string) => BridgeRunnerKind | undefined
-  clearDrmBridgeRunner: (appId: string) => void
-  getDrmBridgeRunner: (appId: string) => DrmRunnerEntry | undefined
-  drmRunnerBinDir: (appId: string) => string | undefined
-}
-
-/**
- * The per-boot DRM / overlay runner registry (D-05, 66.4-06): one runner per appId per boot
- * instance. Construction allocates an empty map, nothing else.
- */
-export function createDrmBridgeRunners(): DrmBridgeRunners {
-  const runners = new Map<string, DrmRunnerEntry>()
-  return {
-    setDrmBridgeRunner: (appId, runner, form = DRM_LAUNCH_FORM) => {
-      if (!/^[0-9]{1,10}$/.test(String(appId))) return false
-      if (!drmRunnerWineInstallation(runner, form)) return false
-      const copy = {} as DrmBridgeRunner
-      for (const field of DRM_RUNNER_FIELDS) copy[field] = runner[field]
-      runners.set(appId, { runner: copy, form, kind: 'drm' })
-      logInfo(
-        `bottle: appId ${appId} uses DRM runner crossover-${copy.crossoverBuild}`,
-        LogPrefix.Steam
-      )
-      return true
-    },
-    setOverlayBridgeRunner: (appId, runner) => {
-      if (!/^[0-9]{1,10}$/.test(String(appId))) return false
-      const form: DrmLaunchForm = 'bin/wine+CX_BOTTLE'
-      if (!drmRunnerWineInstallation(runner, form, 'overlay')) return false
-      const copy = {} as DrmBridgeRunner
-      for (const field of DRM_RUNNER_FIELDS) copy[field] = runner[field]
-      runners.set(appId, { runner: copy, form, kind: 'overlay' })
-      logInfo(
-        `bottle: appId ${appId} uses overlay runner crossover-${copy.crossoverBuild}`,
-        LogPrefix.Steam
-      )
-      return true
-    },
-    getBridgeRunnerKind: (appId) => runners.get(appId)?.kind,
-    clearDrmBridgeRunner: (appId) => {
-      runners.delete(appId)
-    },
-    getDrmBridgeRunner: (appId) => runners.get(appId),
-    drmRunnerBinDir: (appId) => {
-      const entry = runners.get(appId)
-      return entry ? join(entry.runner.cxRoot, 'bin') : undefined
-    }
   }
 }
 

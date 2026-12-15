@@ -24,8 +24,8 @@ const exportedNames = (file: string): string[] => {
 const MOVED_OWNERS = [
   'gameConstants.ts',
   'gameSessionState.ts',
-  'gameRequirements.ts',
-  'gameDrmLaunch.ts'
+  'gameRequirements.ts'
+  // 97.3-14: gameDrmLaunch.ts (the TS DRM mode) is deleted.
 ]
 
 // Lifted method clusters (62-06..62-08): free functions taking the Steam game handle. 90.2-25 deleted gameEligibility.ts,

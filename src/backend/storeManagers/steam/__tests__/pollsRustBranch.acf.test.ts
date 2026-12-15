@@ -47,9 +47,6 @@ function makeDeps(
         steamMetadataStore: { get: () => undefined, set: jest.fn() }
       }
     },
-    steamLaunchRuntime: {
-      drmRunners: { getDrmBridgeRunner: () => undefined }
-    },
     sendFrontendMessage: jest.fn()
   } as unknown as ManagerDeps
   return { deps, calls }

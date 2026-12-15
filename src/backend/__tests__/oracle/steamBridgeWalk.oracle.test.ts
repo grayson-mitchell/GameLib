@@ -34,7 +34,6 @@ import {
   isContainedWithin,
   resolveWalkRoot
 } from 'backend/storeManagers/steam/bridge/bridgeScan'
-import { isGameLibShimBytes } from 'backend/storeManagers/steam/bridge/shimOriginals'
 import {
   seedBridgeBottle,
   treeManifest
@@ -57,6 +56,12 @@ import {
   buildTree,
   type TreeEntry
 } from 'backend/testUtils/steamBridgeOracle/treeSpec'
+
+// The marker check the deleted TS `shimOriginals.ts` made (97.3-14): GameLib's bridge shim bytes carry either marker.
+function isGameLibShimBytes(buf: Buffer): boolean {
+  const text = buf.toString('latin1')
+  return text.includes('GameLibSteamBridgeShim') || text.includes('127.0.0.1')
+}
 
 const FAMILY = 'walk'
 const MODE = steamBridgeGoldenMode()

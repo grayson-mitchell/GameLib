@@ -82,7 +82,6 @@ export interface CreateStoreManagersDeps {
   /** The runner commandRunner is built on: stop paths kill through the registry spawns use. */
   runner: ManagerDeps['runner']
   clock: ManagerDeps['clock']
-  steamProcesses: ManagerDeps['steamProcesses']
   /** Called only when an update is enqueued (the queue is built after the managers). */
   getDownloadQueue: () => DownloadQueue
   /** Config, paths and host slices (D-66.3-01/03), passed through to every manager's deps. */
@@ -104,7 +103,6 @@ export interface CreateStoreManagersDeps {
   steamSession: ManagerDeps['steamSession']
   steamBottle: ManagerDeps['steamBottle']
   steamLaunchRuntime: ManagerDeps['steamLaunchRuntime']
-  bridgeRuntime: ManagerDeps['bridgeRuntime']
   steamInstallRuntime: ManagerDeps['steamInstallRuntime']
   gogRuntime: ManagerDeps['gogRuntime']
   legendaryRuntime: ManagerDeps['legendaryRuntime']
@@ -139,7 +137,6 @@ export function createStoreManagers(
     spawnAsync: deps.spawnAsync,
     runner: deps.runner,
     clock: deps.clock,
-    steamProcesses: deps.steamProcesses,
     getDownloadQueue: deps.getDownloadQueue,
     config: deps.config,
     gameConfigs: deps.gameConfigs,
@@ -157,7 +154,6 @@ export function createStoreManagers(
     steamSession: deps.steamSession,
     steamBottle: deps.steamBottle,
     steamLaunchRuntime: deps.steamLaunchRuntime,
-    bridgeRuntime: deps.bridgeRuntime,
     steamInstallRuntime: deps.steamInstallRuntime,
     gogRuntime: deps.gogRuntime,
     legendaryRuntime: deps.legendaryRuntime,

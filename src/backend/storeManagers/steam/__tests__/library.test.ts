@@ -1,6 +1,5 @@
 import {
   createTestManagerDeps,
-  createInertSteamProcesses,
   createTestStores
 } from 'backend/testUtils/testServices'
 /**
@@ -73,7 +72,6 @@ const steamTestDeps = createTestManagerDeps({
     ...createTestHostServices().openExternal,
     openExternal: (...a: unknown[]) => shell.openExternal(...a)
   },
-  steamProcesses: createInertSteamProcesses(),
   stores: createTestStores({ steam: steamStoresModule })
 })
 

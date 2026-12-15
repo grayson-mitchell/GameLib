@@ -11,7 +11,6 @@ import {
 } from 'common/types/sidecarTransport'
 import {
   createTestManagerDeps,
-  createInertSteamProcesses,
   createTestStores
 } from 'backend/testUtils/testServices'
 /**
@@ -112,7 +111,6 @@ const steamTestDeps = createTestManagerDeps({
     ...createTestHostServices().dialogs,
     showMessageBox: (...a: unknown[]) => dialog.showMessageBox(...a)
   },
-  steamProcesses: createInertSteamProcesses(),
   stores: createTestStores({ steam: steamStoresModule }),
   runner: archRunner
 })

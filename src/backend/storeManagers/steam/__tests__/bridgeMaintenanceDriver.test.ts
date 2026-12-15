@@ -46,8 +46,6 @@ interface HarnessOptions {
   otherGames?: GameInfo[]
   /** Replaces the prefetch op's answer (`steambridge_drm_prefetch`, 97.1-12); the default answers `{ status: 'ok' }`. */
   prefetch?: (args: unknown) => Promise<unknown>
-  /** A registered DRM runner's bin dir. */
-  drmRunnerBinDir?: string
   /** The phase the Rust bridged session answers (`steambridge_session_phase`); the default is no session. */
   sessionPhase?: 'starting' | 'running'
   /** The phase question rejects (Rust not ready, shutting down, a timeout): an unreadable phase reads as running (WR-02). */
@@ -132,13 +130,6 @@ function makeHarness(
       sent.push([name, payload])
     }) as ManagerDeps['sendFrontendMessage']
   })
-  if (options.drmRunnerBinDir !== undefined) {
-    const binDir = options.drmRunnerBinDir
-    Object.assign(deps.steamLaunchRuntime.drmRunners, {
-      getDrmBridgeRunner: () => ({}),
-      drmRunnerBinDir: () => binDir
-    })
-  }
   steamLibraryTestHandle(deps.steamSession.libraryState).set(APP_ID, {
     runner: 'steam',
     app_name: APP_ID,
@@ -550,19 +541,6 @@ describe('bridgeMaintenanceDriver.driveBridgeUpdate', () => {
       (of(h, 'steambridge_update')[0]?.args[0] as { optInDlc: unknown })
         .optInDlc
     ).toEqual([])
-  })
-
-  it("a registered DRM runner's bin dir is never sent: Rust reads its own registry (97.3-11)", async () => {
-    h = makeHarness(updateOk(), { drmRunnerBinDir: '/drm/bin' })
-
-    await driveBridgeUpdate(h.game, USER, engineOf().collab)
-
-    const args = of(h, 'steambridge_update')[0]?.args[0] as Record<
-      string,
-      unknown
-    >
-    expect(args).toMatchObject({ bottleSettings: SETTINGS })
-    expect(args).not.toHaveProperty('wineserverBinDir')
   })
 
   it.each([

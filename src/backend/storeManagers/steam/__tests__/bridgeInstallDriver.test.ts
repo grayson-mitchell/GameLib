@@ -81,7 +81,6 @@ interface FakeOptions {
   userHome?: string
   lease?: { ok: true } | { ok: false; reason: string }
   withRemovalReaders?: boolean
-  drmRunnerBinDir?: string
   noSession?: boolean
 }
 
@@ -121,12 +120,6 @@ function gameOver(
     },
     paths: { userHome: options.userHome ?? '/home/nobody' },
     config: { getSettings: () => ({ wineVersion: undefined }) },
-    steamLaunchRuntime: {
-      drmRunners: {
-        getDrmBridgeRunner: () => options.drmRunnerBinDir !== undefined,
-        drmRunnerBinDir: () => options.drmRunnerBinDir
-      }
-    },
     libraryManagers: {},
     ...(options.withRemovalReaders === false
       ? {}
@@ -393,7 +386,7 @@ describe('bridgeInstallDriver.runBridgeInstallFlight', () => {
 
 describe('bridgeInstallDriver op arguments', () => {
   it('sends the settings with the bottle inside them only, the removal facts and the install args', async () => {
-    const { game, rust } = gameOver(ok(), { drmRunnerBinDir: '/runner/bin' })
+    const { game, rust } = gameOver(ok())
 
     await runBridgeInstallFlight(game, ARGS, BOTTLE, ENGINE)
 
@@ -407,7 +400,6 @@ describe('bridgeInstallDriver op arguments', () => {
       'removal'
     ])
     expect(sent.installArgs).toEqual({ ...ARGS })
-    // A runner the TS registry still holds is never sent: Rust reads its own registry (97.3-11).
     expect(sent.removal).toEqual({
       knownInstalls: [],
       selfKey: 'steam:100',

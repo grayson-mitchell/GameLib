@@ -14,7 +14,6 @@ export type ManagerDepsSource = Pick<
   | 'commandRunner'
   | 'runner'
   | 'clock'
-  | 'steamProcesses'
   | 'spawnAsync'
   | 'downloadQueue'
   | 'host'
@@ -24,7 +23,6 @@ export type ManagerDepsSource = Pick<
   | 'appInfo'
   | 'onlineMonitor'
   | 'steamLaunchRuntime'
-  | 'bridgeRuntime'
   | 'steamInstallRuntime'
   | 'gogRuntime'
   | 'legendaryRuntime'
@@ -53,7 +51,6 @@ export function managerDepsFromServices(
     spawnAsync: source.spawnAsync,
     runner: source.runner,
     clock: source.clock,
-    steamProcesses: source.steamProcesses,
     getDownloadQueue: () => source.downloadQueue,
     config: source.config,
     gameConfigs: source.gameConfigs,
@@ -68,7 +65,6 @@ export function managerDepsFromServices(
     requestRustInvoke: source.host.requestRustInvoke,
     onlineMonitor: source.onlineMonitor,
     steamLaunchRuntime: source.steamLaunchRuntime,
-    bridgeRuntime: source.bridgeRuntime,
     steamInstallRuntime: source.steamInstallRuntime,
     gogRuntime: source.gogRuntime,
     legendaryRuntime: source.legendaryRuntime,
