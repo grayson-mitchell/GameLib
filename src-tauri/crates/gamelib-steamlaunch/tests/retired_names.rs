@@ -6,7 +6,7 @@
 //! needle matches on whole-word boundaries, so `Handoff::Bridge` is flagged while the unrelated `watch::Handoff` and
 //! `InstallRoute::Handoff` are not.
 //!
-//! Later plans extend [`RETIRED`] (97.3-12, 97.3-16). Each scan asserts it read at least [`MIN_FILES`] files, so a
+//! 97.3-12 added the TypeScript live-runner boolean and engine-view arm. Later plans extend [`RETIRED`] (97.3-16). Each scan asserts it read at least [`MIN_FILES`] files, so a
 //! gate that scanned nothing cannot pass, and a planted fixture proves a retired name in code is caught.
 
 use std::fs;
@@ -24,6 +24,9 @@ const RETIRED: &[&str] = &[
     "PlayAnswer",
     "Handoff::Bridge",
     "Handoff::WithoutSteam",
+    // 97.3-12: the TypeScript live-runner boolean and engine-view arm of the bridge bottle settings (Rust answers both).
+    "hasLiveRunner",
+    "fallbackBridgeBottleSettings",
 ];
 
 /// The fewest `.rs` files a scan of the tree may read.

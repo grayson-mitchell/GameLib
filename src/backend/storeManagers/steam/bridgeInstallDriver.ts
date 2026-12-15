@@ -37,11 +37,13 @@ import { buildFallbackGameSettings } from 'backend/enginewine/twin'
 import type { NonCrossoverEngine } from 'common/types/engine'
 import { ensureBuiltInEngineForInstall } from './engine/pinnedEngine'
 import {
+  steambridgeBridgeBottleSettings,
   steambridgeDrmPrefetch,
   steambridgeInstall,
   steambridgeInstallFinish
 } from './session/bridgeShims'
 import {
+  parseBridgeBottleSettingsReply,
   parseBridgeInstallReply,
   parseDrmPrefetchReply,
   parseInstallFinishReply,
@@ -315,6 +317,22 @@ async function provisionBridgeBottleForInstall(
 }
 
 /**
+ * The composed bridge bottle settings for a CrossOver install step (97.3-12): Rust's answer (runner, then engine, then
+ * stock CrossOver), the one place that composes them. An answer Rust cannot give skips the wine steps with a fixed reason,
+ * as any other missing engine does; an install never fails over it.
+ */
+async function crossoverInstallSettings(
+  steamGame: SteamGameHandle
+): Promise<{ settings: GameSettings } | { skipped: string }> {
+  const answer = await steambridgeBridgeBottleSettings(
+    steamGame.deps,
+    steamGame.appId
+  ).then(parseBridgeBottleSettingsReply, parseBridgeBottleSettingsReply)
+  if (answer === null) return { skipped: 'bridge bottle settings unavailable' }
+  return { settings: answer.settings }
+}
+
+/**
  * 59-REVIEW CR-02 (D-01/D-04): the settings every install-time wine step
  * uses, from the engine that owns the bottle. null means no usable engine,
  * so the wine steps are skipped (they never fail an install).
@@ -324,14 +342,7 @@ export async function resolveInstallEngineSettings(
   bridgeBottleName: string,
   installEngine: NonCrossoverEngine | 'crossover' | null
 ): Promise<{ settings: GameSettings } | { skipped: string }> {
-  if (installEngine === 'crossover') {
-    return {
-      settings: bridgeBottle.getBridgeBottleSettings(
-        steamGame.deps,
-        steamGame.appId
-      )
-    }
-  }
+  if (installEngine === 'crossover') return crossoverInstallSettings(steamGame)
   if (installEngine !== null) {
     return {
       settings: buildFallbackGameSettings(
@@ -395,12 +406,7 @@ export async function resolveInstallEngineSettings(
       )
     }
   }
-  return {
-    settings: bridgeBottle.getBridgeBottleSettings(
-      steamGame.deps,
-      steamGame.appId
-    )
-  }
+  return crossoverInstallSettings(steamGame)
 }
 
 /** The category word of a rejection, or `unknown`; never a path (the same reading as `bridgeBottleLifecycle`). */

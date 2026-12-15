@@ -1683,7 +1683,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
             requestRustInvoke: host.requestRustInvoke,
             steamSession,
             steamBottle,
-            steamLaunchRuntime,
             aborts,
             appRuntime,
             paths

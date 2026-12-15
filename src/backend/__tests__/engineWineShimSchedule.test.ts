@@ -131,7 +131,6 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/bottle.ts',
   'src/backend/storeManagers/steam/bridge/drm/stageDrmBottle.ts',
   'src/backend/storeManagers/steam/bridgeBottle.ts',
-  'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
   'src/backend/storeManagers/steam/bridgeWineTools.ts',
   'src/backend/storeManagers/steam/engine/engineSync.ts',
   'src/backend/storeManagers/steam/engine/pinnedEngine.ts',
@@ -601,9 +600,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     wiring: ['registerEngineSelectionView'],
     callers: [
       'src/backend/sidecar/handlers.ts',
-      'src/backend/storeManagers/steam/bridgeBottle.ts',
-      'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
-      'src/backend/storeManagers/steam/bridgeWineTools.ts',
       'src/backend/storeManagers/steam/engine/engineSync.ts',
       'src/backend/storeManagers/steam/engine/prepareBottle.ts',
       // 90.2-16: moved out of gameLaunch.ts and gameLaunchOverlay.ts. 96.2-20: `bridgeLaunchNotices.ts` read the view only in

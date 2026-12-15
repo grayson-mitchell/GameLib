@@ -1015,13 +1015,16 @@ describe('steam launch port complete: the 96.4 row census (96.4-07, D-964-02)', 
 /**
  * 97.3-10 (SC4): the hand-off wire, the flight id and `launch_flight_end` are retired end to end. No non-test `src` file
  * may name one of these again; comment lines are skipped (a comment may say what was removed). Rust's twin is
- * `gamelib-steamlaunch/tests/retired_names.rs`. Later plans extend the list (97.3-12, 97.3-16).
+ * `gamelib-steamlaunch/tests/retired_names.rs`. 97.3-12 added the live-runner boolean and the engine-view arm. Later plans extend the list (97.3-16).
  */
 const RETIRED_TS_NAMES: readonly string[] = [
   'launchBridgeRouteInFlight',
   'bridgeDirectLaunchVerdict',
   'launchFlightEnd',
-  'RUST_LAUNCH_FLIGHT_END'
+  'RUST_LAUNCH_FLIGHT_END',
+  // 97.3-12: the live-runner boolean of the wine tools and the engine-view arm of the bridge bottle settings; Rust answers both.
+  'hasLiveRunner',
+  'fallbackBridgeBottleSettings'
 ]
 
 /** Floor on the non-test `src` files the retired-names census reads (measured on the day it landed, rounded well down). */

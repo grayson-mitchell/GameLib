@@ -8,14 +8,7 @@ import { existsSync, readdirSync } from 'graceful-fs'
 import type { GameSettings, WineInstallation } from 'common/types'
 import { logInfo, LogPrefix } from 'backend/logger'
 import type { AppPaths } from 'backend/process/context'
-import { engineSelectionView } from 'backend/enginewine/selectionView'
-import type { NonCrossoverSelection } from 'common/types/engine'
-import {
-  buildFallbackGameSettings,
-  getBottleDir,
-  isBottleProvisioned,
-  isNonCrossover
-} from 'backend/enginewine/twin'
+import { getBottleDir, isBottleProvisioned } from 'backend/enginewine/twin'
 import {
   DEFAULT_BRIDGE_BOTTLE_NAME,
   getBottleSteamappsDir,
@@ -129,10 +122,8 @@ export function findBridgeInstallBottle(
 export type BridgeBottleDeps = {
   config: { getSettings(): GameSettings }
   steamBottle: Pick<SteamBottle, 'resolveCrossoverWine'>
-  /** The path roots and the boot's selection registry the fallback settings read (66.4-05). */
+  /** The path roots the DRM variant's prefix reads (66.4-05). */
   paths: Pick<AppPaths, 'userHome'>
-  /** The boot's DRM / overlay runner registry (66.4-06). */
-  steamLaunchRuntime: { drmRunners: DrmBridgeRunners }
 }
 
 function stockBridgeBottleSettings(
@@ -373,52 +364,17 @@ export function createDrmBridgeRunners(): DrmBridgeRunners {
   }
 }
 
-function fallbackBridgeBottleSettings(
-  deps: BridgeBottleDeps,
-  appId: string,
-  sel: NonCrossoverSelection
-): GameSettings {
-  const resolved = bridgeBottleNameFor(appId)
-  if (!resolved) {
-    throw new Error(
-      `getBridgeBottleSettings: invalid appId "${appId}" (must be numeric)`
-    )
-  }
-  return buildFallbackGameSettings(
-    deps.paths,
-    resolved,
-    sel,
-    deps.config.getSettings()
-  )
-}
-
 /**
- * While a DRM runner is registered for this appId (56-11), every caller gets
- * the clone runner, so the redist, known-fix, registry and launch spawns for
- * the title share one wineserver. The bottle name never changes. A DRM runner
- * or overlay runner wins; otherwise a registered non-CrossOver engine (phase 59 fallback or
- * override) is used; otherwise stock CrossOver.
- * See stockBridgeBottleSettings for the stock resolution.
+ * The stock settings of an app's own bridge bottle: the global settings under `GameLibSteamBridge-<appId>` with
+ * CrossOver's wine. Since 97.3-12 this is the only composition TypeScript keeps: which wine a bridged title's bottle
+ * runs under now (a registered DRM or overlay runner, then a registered non-CrossOver engine, then stock) is Rust's
+ * answer (`steambridge_bridge_bottle_settings`), because the registries behind it live in the Rust head. The callers
+ * that only need the bottle name (the steamapps dir) read it from here; nothing that runs wine does.
  */
 export function getBridgeBottleSettings(
   deps: BridgeBottleDeps,
   appId: string
 ): GameSettings {
-  const entry = deps.steamLaunchRuntime.drmRunners.getDrmBridgeRunner(appId)
-  if (entry) {
-    return getDrmBridgeBottleSettings(
-      deps,
-      appId,
-      entry.runner,
-      entry.form,
-      entry.kind
-    )
-  }
-  // 87-42 (D-24): the sync read the engine selection view answers; no sync function became async for it.
-  const engine = engineSelectionView.get(appId)
-  if (engine && isNonCrossover(engine)) {
-    return fallbackBridgeBottleSettings(deps, appId, engine)
-  }
   return stockBridgeBottleSettings(deps, appId)
 }
 

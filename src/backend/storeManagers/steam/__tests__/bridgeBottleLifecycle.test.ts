@@ -31,7 +31,10 @@ import { readFileSync as readRealFile } from 'node:fs'
 import { join as joinPath } from 'node:path'
 import { createContainedHomeAppPaths } from 'backend/testUtils/testAppPaths'
 import { downloadFile } from 'backend/utils'
-import { getBottleDir } from 'backend/enginewine/twin'
+import {
+  buildFallbackGameSettings,
+  getBottleDir
+} from 'backend/enginewine/twin'
 import {
   createTestManagers,
   createTestStores
@@ -561,9 +564,20 @@ describe('Phase 59 engine registry', () => {
     expect(s.wineVersion.bin).not.toBe(pinned.wineBin)
   })
 
-  test('pinned selection yields wine settings with USER=crossover', () => {
+  test('a registered selection no longer changes the TS settings: Rust composes the engine arm (97.3-12)', () => {
     expect(setEngineSelection('620', pinned)).toBe(true)
     const s = getBridgeBottleSettings(bridgeDeps, '620')
+    expect(s.wineVersion.bin).not.toBe(pinned.wineBin)
+    expect(s.wineCrossoverBottle).toBe(bottle)
+  })
+
+  test('pinned selection yields wine settings with USER=crossover', () => {
+    const s = buildFallbackGameSettings(
+      bridgeDeps.paths,
+      bottle,
+      pinned,
+      bridgeDeps.config.getSettings()
+    )
     expect(s.wineVersion).toEqual({
       type: 'wine',
       bin: pinned.wineBin,
@@ -596,10 +610,14 @@ describe('Phase 59 engine registry', () => {
       managerVersion: 'Wine-9',
       reason: 'override'
     } as NonCrossoverSelection
-    expect(setEngineSelection('620', wm)).toBe(true)
-    expect(getBridgeBottleSettings(bridgeDeps, '620').wineVersion.bin).toBe(
-      pinned.wineBin
-    )
+    expect(
+      buildFallbackGameSettings(
+        bridgeDeps.paths,
+        bottle,
+        wm,
+        bridgeDeps.config.getSettings()
+      ).wineVersion.bin
+    ).toBe(pinned.wineBin)
   })
 
   test('crossover selection stays on the stock path', () => {

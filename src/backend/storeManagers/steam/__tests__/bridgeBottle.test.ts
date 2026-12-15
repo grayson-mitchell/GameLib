@@ -640,7 +640,7 @@ describe('bottle.ts', () => {
         ).toThrow('invalid DRM runner')
       })
 
-      test('registry routes only the registered appId, and clears', () => {
+      test('registry holds only the registered appId, and clears; TS settings stay stock (Rust composes the runner arm, 97.3-12)', () => {
         const stock206 = getBridgeBottleSettings(
           bridgeDeps,
           '206040'
@@ -648,8 +648,13 @@ describe('bottle.ts', () => {
         expect(setDrmBridgeRunner('219990', R)).toBe(true)
         expect(
           getBridgeBottleSettings(bridgeDeps, '219990').wineVersion
+        ).toEqual(defaultWine)
+        expect(
+          getDrmBridgeBottleSettings(bridgeDeps, '219990', R, DRM_LAUNCH_FORM)
+            .wineVersion
         ).toEqual(drmRunnerWineInstallation(R, DRM_LAUNCH_FORM))
         expect(getDrmBridgeRunner('219990')?.runner.runnerDir).toBe(R.runnerDir)
+        expect(getDrmBridgeRunner('206040')).toBeUndefined()
         expect(
           getBridgeBottleSettings(bridgeDeps, '206040').wineVersion
         ).toEqual(stock206)
@@ -681,10 +686,16 @@ describe('bottle.ts', () => {
           unixDllDir: OV_ROOT + '/lib/wine/x86_64-unix'
         }
 
-        test('registers and routes the overlay clone', () => {
+        test('registers the overlay clone, and its settings are the DRM variant', () => {
           expect(setOverlayBridgeRunner('620', OV)).toBe(true)
           expect(
-            getBridgeBottleSettings(bridgeDeps, '620').wineVersion
+            getDrmBridgeBottleSettings(
+              bridgeDeps,
+              '620',
+              OV,
+              DRM_LAUNCH_FORM,
+              'overlay'
+            ).wineVersion
           ).toEqual({
             bin: OV_ROOT + '/bin/wine',
             wineserver: OV_ROOT + '/bin/wineserver',

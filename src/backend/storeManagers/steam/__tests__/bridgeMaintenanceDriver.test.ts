@@ -288,12 +288,11 @@ describe('bridgeMaintenanceDriver.driveBridgeUninstall', () => {
 
   it('an unresolvable bridge root falls back to the roots without it', async () => {
     h = makeHarness({ steambridge_uninstall: { outcome: 'removed' } })
+    // 97.3-12: the root resolves from the stock settings now (the runner arm is Rust's), so the failing read is CrossOver's wine.
     ;(
-      h.deps.steamLaunchRuntime.drmRunners as unknown as {
-        getDrmBridgeRunner: () => never
-      }
-    ).getDrmBridgeRunner = () => {
-      throw new Error('no runner table')
+      h.deps.steamBottle as unknown as { resolveCrossoverWine: () => never }
+    ).resolveCrossoverWine = () => {
+      throw new Error('no crossover table')
     }
 
     await expect(driveBridgeUninstall(h.game)).resolves.toEqual({
