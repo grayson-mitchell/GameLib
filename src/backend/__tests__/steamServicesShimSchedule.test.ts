@@ -82,7 +82,8 @@ import { join } from 'path'
 
 // 97.3-14: 400 -> 390; the DRM / overlay / bridge-runtime closure left the walk reading 393 files (anti-vacuity only).
 // 97.3-16: 390 -> 389 (engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests are deleted; measured 389).
-const BACKEND_FILES_FLOOR = 389
+// 389 -> 380 at 97.3-18 (2026-12-15): the plan deleted 9 files under src/backend (the steam-bridge oracle); measured, the walk reads 386.
+const BACKEND_FILES_FLOOR = 380
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */

@@ -105,8 +105,10 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // walk 2066. The floors track the tree the plan shrank; they are not lowered to turn a run green.
 // 314 -> 313 at 97.3-15 (2026-12-15): drmPaths.ts deleted (its one export moved to meta/); measured, the census walk reads 313.
 // 313 -> 310 at 97.3-16 (2026-12-15): engineSync.ts, selectionView.ts and offlineRefusal.ts are deleted; measured, the census walk reads 310.
+// 1637 -> 1628 at 97.3-18 (2026-12-15): the plan deleted 9 ts files under src/ (the steam-bridge oracle harness, tree helpers and their tests, and the last
+// three bridge recorders) and no non-test backend file; measured, the src walk reads 2050 and the census walk still 310 (the backend floor is unchanged).
 const DEFAULT_MIN_BACKEND_FILES = 310
-const DEFAULT_MIN_SRC_FILES = 1637
+const DEFAULT_MIN_SRC_FILES = 1628
 
 const SECTIONS = ['childProcess', 'jestMock']
 const SHARD_KEYS = new Set([...SECTIONS, 'sanctioned'])
