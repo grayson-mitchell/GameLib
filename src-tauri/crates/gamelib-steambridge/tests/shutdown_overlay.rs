@@ -246,9 +246,10 @@ fn the_end_session_wineserver_stop_is_registered_and_quit_aware() {
             "https://relay.test",
             "0.0.0",
         )),
-        settings: Arc::new(ProdSettingsSource::new(move || {
-            Some(Arc::clone(&settings_engine))
-        })),
+        settings: Arc::new(ProdSettingsSource::new(
+            move || Some(Arc::clone(&settings_engine)),
+            gamelib_engine::config::SettingsFacts::default,
+        )),
         runners: Arc::new(RunnerRegistry::new()),
         bottle: BottleCtx::new(
             slow.clone(),

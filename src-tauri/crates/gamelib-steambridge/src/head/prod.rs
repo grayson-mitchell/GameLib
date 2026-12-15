@@ -28,6 +28,7 @@ use std::time::Duration;
 
 use gamelib_core::process::BoxFuture;
 use gamelib_engine::bottles::registry::EngineSelection;
+use gamelib_engine::config::SettingsFacts;
 use gamelib_engine::ctx::EngineCtx;
 use gamelib_engine::engines::NonCrossoverEngine;
 use gamelib_knownfix::ctx::KnownFixCtx;
@@ -761,19 +762,28 @@ impl EnginePorts for ProdEnginePorts {
     }
 }
 
-/// [`SettingsSource`] over the engine context: the global config the Rust launch path already reads
-/// (`gamelib_engine::config::global_settings`, `config.json`'s `defaultSettings` over the default wine), the engine's
+/// [`SettingsSource`] over the engine context: the merged global config `GlobalConfig.getSettings()` answered
+/// (`gamelib_engine::config::global_settings_merged`: factory defaults, `defaultSettings`, the legacy prefix backfill), the engine's
 /// CrossOver locator and selection registry, and `buildFallbackGameSettings` (`tool_settings`).
 pub struct ProdSettingsSource {
     engine: EngineProvider,
+    facts: SettingsFactsProvider,
 }
+
+/// The process facts the merged global settings read (`getFactoryDefaults()`): the shell fills them.
+type SettingsFactsProvider = Box<dyn Fn() -> SettingsFacts + Send + Sync>;
+
+/// The protected bottle names, read per launch (see [`protected_bottle_names`]).
+pub type ProtectedNamesProvider = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
 
 impl ProdSettingsSource {
     pub fn new(
         engine: impl Fn() -> Option<Arc<EngineCtx>> + Send + Sync + 'static,
+        facts: impl Fn() -> SettingsFacts + Send + Sync + 'static,
     ) -> ProdSettingsSource {
         ProdSettingsSource {
             engine: Box::new(engine),
+            facts: Box::new(facts),
         }
     }
 }
@@ -781,7 +791,10 @@ impl ProdSettingsSource {
 impl SettingsSource for ProdSettingsSource {
     fn global_settings(&self) -> Value {
         match (self.engine)() {
-            Some(ctx) => Value::Object(gamelib_engine::config::global_settings(&ctx)),
+            Some(ctx) => Value::Object(gamelib_engine::config::global_settings_merged(
+                &ctx,
+                &(self.facts)(),
+            )),
             None => json!({}),
         }
     }
@@ -830,12 +843,13 @@ impl SettingsSource for ProdSettingsSource {
 /// non-CrossOver engine's wineserver) and the head's runner registry (the registered runner's wineserver directory, whatever
 /// its kind: the TypeScript read `getDrmBridgeRunner`, which holds the DRM and the overlay clone alike, 97.2-05). The protected
 /// names are a fact only the shell holds (the stored Phase 17 bottle name and the shared CrossOver bottle) and the 96.1 guard
-/// refuses `GameLibSteam` itself, so they are empty here; 97.3 wires them. The wine binaries that hint where CrossOver lives
+/// refuses `GameLibSteam` itself; the caller hands them in (see [`protected_bottle_names`]). The wine binaries that hint where CrossOver lives
 /// are the persisted ones the engine reads too.
 pub fn bottle_facts_of(
     engine: Option<&EngineCtx>,
     runners: &RunnerRegistry,
     app_id: &str,
+    protected_names: Vec<String>,
 ) -> BottleFacts {
     let registered_wineserver_bin = engine
         .and_then(|ctx| ctx.registry.get_engine_selection(app_id))
@@ -849,11 +863,26 @@ pub fn bottle_facts_of(
                 .map(|dir| dir.to_string_lossy().into_owned())
         });
     BottleFacts {
-        protected_names: Vec::new(),
+        protected_names,
         drm_runner_bin_dir,
         registered_wineserver_bin,
         hint_wine_bins: wine_bin_hints(),
     }
+}
+
+/// The two protected bottle names as the TypeScript held them (`protectedBottleNames`): the stored Phase 17 `bottleName`,
+/// then the merged `wineCrossoverBottle`, each trimmed, empty ones dropped, in that order.
+pub fn protected_bottle_names(
+    stored_bottle_name: Option<&str>,
+    crossover_bottle: Option<&str>,
+) -> Vec<String> {
+    [stored_bottle_name, crossover_bottle]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 /// [`HeadOps`] over the bridge context, the session context and the engine context: the exe resolve and the placement
@@ -872,6 +901,7 @@ pub struct ProdHeadOps {
     engine: EngineProvider,
     runners: Arc<RunnerRegistry>,
     fixes: Arc<dyn FixReporter>,
+    protected_names: ProtectedNamesProvider,
 }
 
 /// The registrant the head's blocking reads hold while they run.
@@ -884,6 +914,7 @@ impl ProdHeadOps {
         engine: impl Fn() -> Option<Arc<EngineCtx>> + Send + Sync + 'static,
         runners: Arc<RunnerRegistry>,
         fixes: Arc<dyn FixReporter>,
+        protected_names: ProtectedNamesProvider,
     ) -> ProdHeadOps {
         ProdHeadOps {
             bridge,
@@ -891,6 +922,7 @@ impl ProdHeadOps {
             engine: Box::new(engine),
             runners,
             fixes,
+            protected_names,
         }
     }
 
@@ -975,7 +1007,12 @@ impl HeadOps for ProdHeadOps {
 
     fn bottle_facts(&self, app_id: &str) -> Result<BottleFacts, String> {
         let engine = (self.engine)();
-        Ok(bottle_facts_of(engine.as_deref(), &self.runners, app_id))
+        Ok(bottle_facts_of(
+            engine.as_deref(),
+            &self.runners,
+            app_id,
+            (self.protected_names)(),
+        ))
     }
 
     fn user_game_env(&self, app_id: &str) -> Result<Vec<EnvEntry>, String> {
@@ -1173,6 +1210,7 @@ mod head_tests {
             || None,
             Arc::new(RunnerRegistry::new()),
             Arc::new(NoFixes),
+            Arc::new(Vec::new),
         )
     }
 
@@ -1452,6 +1490,42 @@ mod tests {
         ProdEnginePorts::new(move || Some(Arc::clone(&ctx)), Arc::new(NoStore))
     }
 
+    #[test]
+    fn merged_settings_backfill_the_legacy_prefix() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("app")).unwrap();
+        std::fs::write(
+            dir.path().join("app/config.json"),
+            r#"{"defaultSettings":{"defaultWinePrefix":"/legacy/prefixes","winePrefix":"~/Games/prefix"}}"#,
+        )
+        .unwrap();
+        let ctx = engine_in(dir.path());
+        let source =
+            ProdSettingsSource::new(move || Some(Arc::clone(&ctx)), SettingsFacts::default);
+        let settings = source.global_settings();
+        assert_eq!(settings["defaultWinePrefixDir"], json!("/legacy/prefixes"));
+        let home = dir.path().join("home");
+        assert_eq!(
+            settings["winePrefix"],
+            json!(format!("{}/Games/prefix", home.to_string_lossy()))
+        );
+    }
+
+    #[test]
+    fn protected_names_are_trimmed_ordered_and_non_empty() {
+        assert_eq!(
+            protected_bottle_names(Some("  Steam "), Some("GameLibSteam")),
+            vec!["Steam".to_string(), "GameLibSteam".to_string()]
+        );
+        assert!(protected_bottle_names(Some(""), None).is_empty());
+        assert_eq!(
+            protected_bottle_names(None, Some(" x ")),
+            vec!["x".to_string()]
+        );
+        let facts = bottle_facts_of(None, &RunnerRegistry::new(), "1", vec!["a".into()]);
+        assert_eq!(facts.protected_names, vec!["a".to_string()]);
+    }
+
     #[tokio::test]
     async fn an_engine_context_that_is_not_installed_answers_the_fixed_word() {
         let ports = ProdEnginePorts::new(|| None, Arc::new(NoStore));
@@ -1486,7 +1560,7 @@ mod tests {
         let pins = ports.pin_facts("GameLibSteamBridge-206060");
         assert!(pins.marker_kind.is_none() && !pins.current_pin_installed);
         assert!(!ports.path_exists("/nonexistent-gamelib-head-prod-test"));
-        let settings = ProdSettingsSource::new(|| None);
+        let settings = ProdSettingsSource::new(|| None, SettingsFacts::default);
         assert_eq!(settings.global_settings(), json!({}));
         assert!(settings.crossover_wine("x").is_none());
         assert!(settings.engine_selection("206060").is_none());
@@ -1541,7 +1615,7 @@ mod tests {
         let ports = ports_over(&ctx);
         let source = {
             let ctx = Arc::clone(&ctx);
-            ProdSettingsSource::new(move || Some(Arc::clone(&ctx)))
+            ProdSettingsSource::new(move || Some(Arc::clone(&ctx)), SettingsFacts::default)
         };
         let selection: EngineSelection = serde_json::from_value(json!({
             "kind": "pinned", "pinId": "p", "reason": "cx-missing",

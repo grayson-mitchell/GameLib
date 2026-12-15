@@ -1232,6 +1232,32 @@ fn bottled_settings_facts() -> gamelib_engine::config::SettingsFacts {
     }
 }
 
+/// The protected bottle names the head's per-game bottle guard sees, as the TypeScript passed them
+/// (`protectedBottleNames`): the stored Phase 17 `bottleName` (the `steam_store/config` row), then the merged global
+/// `wineCrossoverBottle`. 97.3-07 hands it to `ProdHeadOps`.
+#[allow(dead_code)]
+fn bridge_protected_names(user_data: &Path) -> Vec<String> {
+    use gamelib_steambridge::bottled::BottleConfig;
+    let config = ShellBottleConfig {
+        store: {
+            let user_data = user_data.to_path_buf();
+            Box::new(move || open_steam_store(&user_data, BOTTLE_CONFIG_ROW))
+        },
+    };
+    let stored = config.get("bottleName");
+    let merged = engine_dispatch::engine_ctx().map(|engine| {
+        gamelib_engine::config::global_settings_merged(engine, &bottled_settings_facts())
+    });
+    let crossover = merged
+        .as_ref()
+        .and_then(|settings| settings.get("wineCrossoverBottle"))
+        .and_then(Value::as_str);
+    gamelib_steambridge::head::prod::protected_bottle_names(
+        stored.as_ref().and_then(Value::as_str),
+        crossover,
+    )
+}
+
 /// [`gamelib_steambridge::bottled::GlobalSettings`] over the engine context's merged global settings
 /// (`GlobalConfig.getSettings()`). `Null` before the engine context exists.
 struct ShellGlobalSettings {
@@ -1827,9 +1853,10 @@ fn build_drm_steps(
         steaminstall_dispatch::op_ctx,
         shutdown.clone(),
     ));
-    let settings = Arc::new(ProdSettingsSource::new(|| {
-        engine_dispatch::engine_ctx().cloned()
-    }));
+    let settings = Arc::new(ProdSettingsSource::new(
+        || engine_dispatch::engine_ctx().cloned(),
+        bottled_settings_facts,
+    ));
     Arc::new(ProdDrmSteps::new(ProdDrmParts::over_engine(
         engine,
         wine,
