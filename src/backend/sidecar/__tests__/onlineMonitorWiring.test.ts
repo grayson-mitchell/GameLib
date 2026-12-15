@@ -188,12 +188,13 @@ describe('boot-owned monitor (66.3-11, D-05)', () => {
         .filter(
           (f) => f.kind === 'rustInvoke' && f.channel === 'engine_set_online'
         )
-        .map((f) => (f.args as Array<{ online: boolean }>)[0]?.online)
+        .map((f) => (f.args as Array<{ status: string }>)[0]?.status)
 
     monitor.setOnline(true)
     monitor.setOnline(false)
     monitor.setStatus('check-online')
 
-    expect(sent()).toEqual([true, false, false])
+    // The monitor's 'offline' is a definite word; 'check-online' (not yet probed) is unknown, never offline.
+    expect(sent()).toEqual(['online', 'offline', 'unknown'])
   })
 })

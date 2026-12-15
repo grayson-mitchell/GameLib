@@ -11,6 +11,7 @@ import { defined } from 'backend/testUtils/indexed'
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
+  RUST_ENGINE_SET_ONLINE,
   RUST_HUMBLE_ACTION_CLOSE,
   RUST_HUMBLE_ACTION_OPEN,
   RUST_HUMBLE_ACTION_POST,
@@ -2677,6 +2678,20 @@ describe('rustInvokeArgs', () => {
     ).toBe(true)
     expect(schema.safeParse([]).success).toBe(false)
     expect(schema.safeParse([{ appId: '620' }, {}]).success).toBe(false)
+  })
+
+  // 97.3-04: the monitor's three-state word replaces the boolean outright (no back-compat).
+  it('engine_set_online takes one strict status word and refuses the old boolean', () => {
+    const schema = rustInvokeArgs[RUST_ENGINE_SET_ONLINE]
+    for (const status of ['online', 'offline', 'unknown']) {
+      expect(schema.safeParse([{ status }]).success).toBe(true)
+    }
+    expect(schema.safeParse([{ online: true }]).success).toBe(false)
+    expect(schema.safeParse([{ status: 'maybe' }]).success).toBe(false)
+    expect(schema.safeParse([{ status: 'online', extra: 1 }]).success).toBe(
+      false
+    )
+    expect(schema.safeParse([]).success).toBe(false)
   })
 
   it.each([...RUST_INVOKE_CHANNELS])(
