@@ -787,8 +787,10 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/enginewine/__tests__/twinVectors.test.ts',
     callers: ENGINE_TWIN_IMPORTERS,
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/drm/stageDrmBottle.ts, the DRM launch setup (97), as its only caller.
-    deletedBy: 97
+    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass found bridge/drm/stageDrmBottle.ts, the DRM launch setup, as its only caller.
+    // 97.3-15 (D-03): 97 -> 98. stageDrmBottle.ts is deleted (97.3-14). Its callers are now twin.ts's own `getBottleDir`, `isBottleProvisioned`
+    // and the other path helpers (98 rows, `steam/bottle.ts` wired at sidecar/bootstrap.ts), so the row goes with them.
+    deletedBy: 98
   },
   {
     name: 'isBottleProvisioned',
@@ -905,47 +907,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: KNOWN_FIX_SHIM_IMPORTERS,
     deletedBy: 93
   },
-  // 88-13 (D-03): the launcher's per-launch tier-2 registry fixes and overlay env. `prepareWineLaunch` awaits both; 88.1
-  // moves `prepare_wine_launch` into Rust, which calls the two ops in-process, so both rows go with it
-  // (`settleKnownFixRegistry` and `settleKnownFixOverlayEnv` keep a rejected call from failing the launch).
-  // 88-14 (D-03): the Steam bridge's registry fixes and overlay env. `applySteamBridgeKnownFixes` awaits both inside its
-  // existing async body (`settleKnownFixRegistry` and `settleKnownFixOverlayEnv` keep a rejected call from failing a
-  // launch). The bridge's known-fix application is TS until 97 deletes the bridge's TS known-fix modules, so both rows go
-  // with it.
-  {
-    name: 'applyRegistryFixes',
-    file: 'src/backend/launchrust/knownFixes.ts',
-    shape: 'shim',
-    channel: 'RUST_KNOWNFIX_APPLY_REGISTRY',
-    callers: KNOWN_FIX_SHIM_IMPORTERS,
-    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds bridgeKnownFixes.ts (the file's other importers call other rows); 97-07 ported its caller to `head::known_fixes::apply`, which runs `gamelib_knownfix::registry::apply_registry_fixes` in process.
-    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
-    deletedBy: 97
-  },
-  {
-    name: 'resolveKnownFixOverlayEnv',
-    file: 'src/backend/launchrust/knownFixes.ts',
-    shape: 'shim',
-    channel: 'RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV',
-    callers: KNOWN_FIX_SHIM_IMPORTERS,
-    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds bridgeKnownFixes.ts (the file's other importers call other rows); 97-07 ported its caller to `KnownFixPorts::resolve_overlay_env`.
-    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
-    deletedBy: 97
-  },
-  // 88-15 (D-03): the opt-in detected-fix report. The Steam library's detector hook (the CEG probe in
-  // `bridgeInstallState.persistBridgeDrmSignal`) calls it fire-and-forget with a logged rejection (the Mach-O check's
-  // hook left in 89-19: the Rust owner reports its own verdicts); `enabled` is their `shareDetectedFixes === true` setting fact (config is
-  // TS until 98). The bridge's launch files import bridgeInstallState, so the row goes with them in 97.
-  {
-    name: 'reportDetectedFix',
-    file: 'src/backend/launchrust/knownFixes.ts',
-    shape: 'shim',
-    channel: 'RUST_KNOWNFIX_REPORT_DETECTED',
-    callers: KNOWN_FIX_SHIM_IMPORTERS,
-    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds bridgeInstallState.ts, which only gameBridgeLaunch.ts, gameBridgeWineLaunch.ts and bridge/directLaunchBridge.ts import; 97-10 ported it to `HeadOps::report_ceg` over `gamelib_knownfix::report::report_detected_fix`.
-    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
-    deletedBy: 97
-  },
+  // 88-13, 88-14, 88-15 (D-03): the registry-fix, overlay-env and detected-fix report shims (`applyRegistryFixes`,
+  // `resolveKnownFixOverlayEnv`, `reportDetectedFix`) were deleted by 97.3-15: their last callers were the TS Steam bridge's
+  // known-fix application and detector hooks, gone since 97.3-09/14; `head::known_fixes` in Rust calls the ops in process.
   // 88.1-07 (D-01, D-19): the launch builders the managers call. The managers' `launch()` awaits each member of the
   // launcher, which `createLauncher` binds to these shims and narrows through `launchBuilderReply.ts`. They go when
   // 91 (legendary), 92.1 (gog) and 92.3 (nile) move the launch flow into Rust, which calls the builders in process.
@@ -1233,26 +1197,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
     callers: KNOWN_FIX_TWIN_IMPORTERS,
-    deletedBy: 97
-  },
-  {
-    name: 'formatKnownFixEnvLine',
-    file: 'src/backend/launchrust/knownFixTwins.ts',
-    shape: 'twin',
-    vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
-    callers: KNOWN_FIX_TWIN_IMPORTERS,
-    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds only knownFixTwins.ts itself, where logKnownFixEnv is its one caller; 97-07 ported it with its caller to the env line of `head::known_fixes::apply`.
-    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
-    deletedBy: 97
-  },
-  {
-    name: 'logKnownFixEnv',
-    file: 'src/backend/launchrust/knownFixTwins.ts',
-    shape: 'twin',
-    vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
-    callers: KNOWN_FIX_TWIN_IMPORTERS,
-    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds knownFixTwins.ts (its own file) and bridgeKnownFixes.ts; 97-07 ported it to the env line of `head::known_fixes::apply`.
-    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
+    // 97.3-15 (D-03): stays 97, the one row this plan could not date by its last caller. Its live importers are `steam/macArchKnownFix.ts`
+    // (imported by `router/memberReads.ts`, which 98 cuts over) and the sideload launch oracle; knownFixSurvivors admits 88.1, 92, 93 or 97
+    // (and their declared sub-phases), not 98, and the gate is not widened. 97.3-16 decides it with the router's own row.
     deletedBy: 97
   },
   {
@@ -1263,42 +1210,18 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: KNOWN_FIX_TWIN_IMPORTERS,
     deletedBy: 92.3
   },
-  // 88-14 (87 D-24): the Steam bridge's synchronous known-fix reads, which `applySteamBridgeKnownFixes` and
-  // `steamBridgeLaunchCommandParts` make inline (the tier-2 profile for the shim-feature lines and the registry and
-  // overlay gates, the launch overrides for the wine command, the merged-env lookup for the overlay base values), the
-  // overlay archive reader the steamclient layer install verifies a download with and the writer its test builds
-  // fixture archives with. Each is pinned to the Rust `golden/reader`, `golden/launch_overrides`,
-  // `golden/overlay_install` and `golden/overlay_archive` answers by `knownFixTwins.vectors.test.ts`; 97 deletes the
-  // bridge's TS known-fix modules and these go with it.
-  {
-    name: 'readKnownFixProfile',
-    file: 'src/backend/launchrust/knownFixTwins.ts',
-    shape: 'twin',
-    vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
-    callers: KNOWN_FIX_TWIN_IMPORTERS,
-    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds knownFixTwins.ts (its own file) and bridgeKnownFixes.ts; 97-07 ported it to `gamelib_knownfix::reader::read_known_fix_profile`, called in process by `head::known_fixes`.
-    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
-    deletedBy: 97
-  },
+  // 88-14 (87 D-24): the Steam bridge's synchronous launch-override read, pinned to the Rust `golden/launch_overrides` answers by
+  // `knownFixTwins.vectors.test.ts`. The profile, env-line and merged-env reads and the overlay archive reader and writer left in 97.3-15.
   {
     name: 'readKnownFixLaunchOverridesSync',
     file: 'src/backend/launchrust/knownFixTwins.ts',
     shape: 'twin',
     vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
     callers: KNOWN_FIX_TWIN_IMPORTERS,
-    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds knownFixTwins.ts (its own file) and bridgeKnownFixes.ts; 97-07 ported it to the launch-override read of `head::known_fixes`.
-    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
-    deletedBy: 97
-  },
-  {
-    name: 'lastEnvOption',
-    file: 'src/backend/launchrust/knownFixTwins.ts',
-    shape: 'twin',
-    vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
-    callers: KNOWN_FIX_TWIN_IMPORTERS,
-    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds knownFixTwins.ts (its own file) and bridgeKnownFixes.ts; 97-07 ported it to `head::known_fixes::last_env`.
-    // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
-    deletedBy: 97
+    // 97.3-15 (D-03): 97 -> 92.3. bridgeKnownFixes.ts is deleted, but the sideload launch oracle (`sideload/__tests__/oracle/launch.oracle.test.ts`)
+    // still calls it and records its answer in the `gamelib-sideload` `golden/launch/known-fix-reader--*` goldens, which the Rust replay
+    // reads; that oracle retires with the TS sideload launch in 92.3. Deleting it now would mean re-recording those goldens (D-20).
+    deletedBy: 92.3
   }
 ]
 

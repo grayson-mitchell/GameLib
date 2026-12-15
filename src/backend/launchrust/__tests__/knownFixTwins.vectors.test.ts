@@ -9,12 +9,11 @@
  * goldens recorded.
  *
  * Slices (all under `gamelib-knownfix/tests/fixtures/golden/`):
- *   reader/          every `read` step that asks for `readKnownFixes` or `readKnownFixProfile` is run on the same
- *                    seeded layers
+ *   reader/          every `read` step that asks for `readKnownFixes` is run on the same seeded layers
+ *                    (`readKnownFixProfile` was deleted with its Steam bridge caller, 97.3-15)
  *   launch_overrides/ every `overrides` step runs `readKnownFixLaunchOverridesSync` on its seeded tree; every
  *                    `resolve` step runs through it too, as a tier-1 fix carrying that `exeOverride`
- *   overlay_install/ the pure env helpers (`formatKnownFixEnvLine`, `logKnownFixEnv`, `withKnownFixEnv`,
- *                    `lastEnvOption`)
+ *   overlay_install/ `withKnownFixEnv` (`formatKnownFixEnvLine`, `logKnownFixEnv` and `lastEnvOption` were deleted, 97.3-15)
  *   overlay_archive/ moved to `meta/__tests__/steamBridgeArchives.test.ts` with its helpers (97.3-15)
  *
  * A twin that differs from a golden is a todo, never an edit to the twin or the golden (D-20). There are two
@@ -47,7 +46,6 @@ import {
   withInjected
 } from 'backend/testUtils/launchOracle/probes'
 import * as logger from 'backend/logger'
-import { LogPrefix } from 'backend/logger'
 import type { GameSettings, Runner } from 'common/types'
 import { fix } from 'backend/__tests__/oracle/knownFixReader.cases'
 import type {
@@ -56,12 +54,8 @@ import type {
 } from 'backend/__tests__/oracle/knownFixReader.cases'
 
 import {
-  formatKnownFixEnvLine,
-  lastEnvOption,
-  logKnownFixEnv,
   readKnownFixes,
   readKnownFixLaunchOverridesSync,
-  readKnownFixProfile,
   withKnownFixEnv
 } from '../knownFixTwins'
 
@@ -132,6 +126,7 @@ function sideloadHasNoFixFile(
   }
 }
 
+/** The golden still records the tier-2 reader's answers (the Rust crate replays them); only the tier-1 twin is left here (97.3-15). */
 type ReaderCall = 'readKnownFixes' | 'readKnownFixProfile'
 
 const asks =
@@ -139,7 +134,6 @@ const asks =
   (step: Step): boolean =>
     step.op === 'read' && step.calls.includes(call)
 const asksForTier1 = asks('readKnownFixes')
-const asksForProfile = asks('readKnownFixProfile')
 
 /** True on a host where a backslash is an ordinary filename character. */
 const POSIX_HOST = process.platform !== 'win32'
@@ -201,10 +195,9 @@ const view = (c: ReaderCase, g: ReaderGolden, call: ReaderCall) => ({
  */
 async function runReaderCase(
   c: ReaderCase,
-  call: ReaderCall = 'readKnownFixes'
+  call: 'readKnownFixes' = 'readKnownFixes'
 ): Promise<{ answers: unknown[]; events: ReaderEvent[] }> {
-  const readTwin =
-    call === 'readKnownFixes' ? readKnownFixes : readKnownFixProfile
+  const readTwin = readKnownFixes
   return withEngineOracleProfile(async (profile) => {
     const deps = {
       paths: {
@@ -355,7 +348,6 @@ describe('the sideload delta (quick 261129-cn3), which reads only recorded JSON 
       put('remote', 'app1-undefined.json', tier1)
       const deps = { paths: dirs() }
       expect(readKnownFixes(deps, 'app1', 'sideload')).toBeNull()
-      expect(readKnownFixProfile(deps, 'app1', 'sideload')).toBeNull()
       expect(
         readKnownFixLaunchOverridesSync(deps, 'app1', 'sideload', undefined)
           .launchArgs
@@ -451,7 +443,6 @@ describe('the two-dot delta (quick 261204-5kv), which reads only recorded JSON a
       )
       const deps = { paths: dirs() }
       expect(readKnownFixes(deps, '..x', 'gog')).toEqual({ title: 'dots' })
-      expect(readKnownFixProfile(deps, '..x', 'gog')).not.toBeNull()
       expect(warn).not.toHaveBeenCalled()
     })
 
@@ -521,57 +512,6 @@ describeSkipOnWindows(
         expect(got.answers[0]).toEqual(planted)
         planted.title = `${planted.title} (planted)`
         expect(got.answers[0]).not.toEqual(planted)
-      })
-    })
-
-    describe('readKnownFixProfile against golden/reader (88-14)', () => {
-      const cases = loadCases<ReaderCase>(CRATE, 'reader')
-      const comparable = cases.filter((c) => c.steps.some(asksForProfile))
-
-      it('compares every recorded case that asks for the tier-2 reader', () => {
-        // anti-vacuity: the pairwise rows ask for it, so a comparison that skipped them would be hollow
-        expect(comparable.length).toBeGreaterThanOrEqual(100)
-      })
-
-      it.each(comparable)('$id', async (c) => {
-        const expected = wantReader(c)
-        const got = await runReaderCase(c, 'readKnownFixProfile')
-        c.steps.forEach((s, index) => {
-          if (!asksForProfile(s)) return
-          expect(got.answers[index]).toEqual(
-            expected.result.steps[index]?.answers?.readKnownFixProfile
-          )
-        })
-        expect(got.events).toEqual(
-          expected.events.filter((e) => e.call === 'readKnownFixProfile')
-        )
-      })
-
-      it('self-test: a planted mismatch (one expected profile altered in memory) fails the comparison', async () => {
-        const derived = (x: ReaderCase): ReaderGolden => wantReader(x)
-        const c = comparable.find((x) =>
-          x.steps.some(
-            (s, i) =>
-              asksForProfile(s) &&
-              derived(x).result.steps[i]?.answers?.readKnownFixProfile != null
-          )
-        )
-        if (!c) throw new Error('no golden/reader case answers a profile')
-        const expected = derived(c)
-        const index = c.steps.findIndex(
-          (s, i) =>
-            asksForProfile(s) &&
-            expected.result.steps[i]?.answers?.readKnownFixProfile != null
-        )
-        const got = await runReaderCase(c, 'readKnownFixProfile')
-        const planted = JSON.parse(
-          JSON.stringify(
-            expected.result.steps[index]?.answers?.readKnownFixProfile
-          )
-        ) as Record<string, unknown>
-        expect(got.answers[index]).toEqual(planted)
-        planted['plantedKey'] = true
-        expect(got.answers[index]).not.toEqual(planted)
       })
     })
 
@@ -750,49 +690,6 @@ describeSkipOnWindows(
       })
     })
 
-    describe('lastEnvOption against golden/overlay_install (88-14)', () => {
-      const ID = 'knownFixOverlays--env-helpers-lastenvoption-last-match-wins'
-      interface EnvStep {
-        op: string
-        options: Array<{ key: string; value: string }> | null
-        key: string
-        result: string | null
-      }
-      const steps = (): EnvStep[] =>
-        (
-          JSON.parse(
-            readFileSync(
-              join(
-                goldenDir(CRATE, 'overlay_install'),
-                'expected',
-                ID,
-                'result.json'
-              ),
-              'utf8'
-            )
-          ) as { steps: EnvStep[] }
-        ).steps
-
-      it('answers what the golden recorded, an absent options list included', () => {
-        const recorded = steps()
-        expect(recorded.length).toBeGreaterThanOrEqual(2)
-        for (const s of recorded) {
-          expect(s.op).toBe('lastEnvOption')
-          expect(lastEnvOption(s.options ?? undefined, s.key) ?? null).toEqual(
-            s.result
-          )
-        }
-      })
-
-      it('self-test: a planted mismatch (one expected value altered in memory) fails the comparison', () => {
-        const first = steps()[0]
-        if (!first) throw new Error('the golden has no first step')
-        const got = lastEnvOption(first.options ?? undefined, first.key)
-        expect(got).toEqual(first.result)
-        expect(got).not.toEqual(`${first.result}-planted`)
-      })
-    })
-
     describe('the pure env helpers against golden/overlay_install', () => {
       const OVERLAY_FORMAT =
         'knownFixOverlays--env-helpers-formatknownfixenvline-logknownfixenv'
@@ -831,50 +728,6 @@ describeSkipOnWindows(
         const ids = loadCases(CRATE, 'overlay_install').map((c) => c.id)
         expect(ids).toContain(OVERLAY_FORMAT)
         expect(ids).toContain(OVERLAY_WITH_ENV)
-      })
-
-      it('formatKnownFixEnvLine and logKnownFixEnv answer and log what the golden recorded', () => {
-        const expected = golden(OVERLAY_FORMAT)
-        const info = jest.spyOn(logger, 'logInfo').mockImplementation(() => {
-          return undefined
-        })
-        try {
-          const logged: Array<{ step: number; text: string; prefix: string }> =
-            []
-          let index = 0
-          info.mockImplementation((message: unknown, prefix?: unknown) => {
-            logged.push({
-              step: index,
-              text: String(message),
-              prefix: String(prefix)
-            })
-          })
-          expected.result.steps.forEach((s, i) => {
-            index = i
-            const entries = s.entries ?? []
-            if (s.op === 'formatLine') {
-              expect(formatKnownFixEnvLine(entries)).toEqual(s.result)
-            } else if (s.op === 'logLine') {
-              expect(
-                logKnownFixEnv(s.label ?? '', entries, LogPrefix.Backend)
-              ).toEqual(s.result)
-            } else {
-              throw new Error(`unexpected op ${s.op} in ${OVERLAY_FORMAT}`)
-            }
-          })
-          expect(logged).toEqual(
-            expected.events.map((e) => ({
-              step: e.step,
-              text: e.text,
-              prefix: e.prefix
-            }))
-          )
-          // anti-vacuity: the golden holds a truncated value and a logged line
-          expect(String(expected.result.steps[1]?.result)).toContain('... (')
-          expect(logged.length).toBeGreaterThanOrEqual(1)
-        } finally {
-          info.mockRestore()
-        }
       })
 
       it('withKnownFixEnv answers what the golden recorded and never mutates its input', () => {

@@ -527,7 +527,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/directLaunch/directLaunchVerdict.ts`,
     why: "the renderer's view of a bridge verdict (the launch plan dropped), for the sidecar's getSteamDirectLaunchVerdict answer",
     usedBy: [`src/backend/sidecar/steamFlowRegistration.ts`],
-    deletedBy: 97
+    // 97.3-15 (D-03): 97 -> 98. Its one importer, `sidecar/steamFlowRegistration.ts` (the getSteamDirectLaunchVerdict registration), moves in 98.
+    deletedBy: 98
   },
   // 90.2-25 (D-08): the install form's two bridge-and-bottle writes, moved unchanged out of installFormIpc.ts (its read,
   // isSteamBottleEligible, is Rust's since 90.2-22). 96.3-09 moved the first (the bottle engine write) to Rust, so its

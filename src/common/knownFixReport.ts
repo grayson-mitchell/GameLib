@@ -13,10 +13,8 @@ import { z } from 'zod'
 
 /** The only (key, value) pairs a report may carry (D-14). */
 export const KNOWN_FIX_REPORT_PAIRS = { macArch: '32', drm: 'ceg' } as const
-export type KnownFixReportKey = keyof typeof KNOWN_FIX_REPORT_PAIRS
 
 const KNOWN_FIX_REPORT_OPS = ['add', 'remove'] as const
-export type KnownFixReportOp = (typeof KNOWN_FIX_REPORT_OPS)[number]
 
 const KNOWN_FIX_REPORT_VERSION = 1
 

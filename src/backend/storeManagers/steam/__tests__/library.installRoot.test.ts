@@ -38,10 +38,6 @@ jest.mock('../../../humbleshortcuts/shortcuts', () => ({
   shortcutFiles: jest.fn()
 }))
 
-jest.mock('backend/launchrust/knownFixes', () => ({
-  reportDetectedFix: jest.fn()
-}))
-
 jest.mock('backend/logger', () => ({
   logDebug: jest.fn(),
   logInfo: jest.fn(),

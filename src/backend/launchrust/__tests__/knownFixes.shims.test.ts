@@ -6,13 +6,9 @@
  */
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
-  RUST_KNOWNFIX_APPLY_REGISTRY,
   RUST_KNOWNFIX_FETCH_REMOTE,
-  RUST_KNOWNFIX_LAUNCH_OVERRIDES,
-  RUST_KNOWNFIX_REPORT_DETECTED,
-  RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV
+  RUST_KNOWNFIX_LAUNCH_OVERRIDES
 } from 'common/types/sidecarTransport'
-import type { GameSettings } from 'common/types'
 import {
   KNOWN_FIX_OVERLAY_BASE_ENV_KEYS,
   overlayBaseEnv
@@ -20,13 +16,9 @@ import {
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 import {
-  applyRegistryFixes,
   fetchRemoteKnownFixes,
-  readKnownFixLaunchOverrides,
-  reportDetectedFix,
-  resolveKnownFixOverlayEnv
+  readKnownFixLaunchOverrides
 } from '../knownFixes'
-import type { DetectedFix } from '../knownFixes'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
   calls: Array<[string, unknown[]]>
@@ -118,232 +110,6 @@ describe('fetchRemoteKnownFixes', () => {
     expect(schema.safeParse([ok]).success).toBe(true)
     expect(schema.safeParse([{ ...ok, runner: 'epic' }]).success).toBe(false)
     expect(schema.safeParse([{ ...ok, installPath: null }]).success).toBe(false)
-    expect(schema.safeParse([ok, ok]).success).toBe(false)
-    expect(schema.safeParse([]).success).toBe(false)
-  })
-})
-
-const SETTINGS = {
-  wineVersion: { type: 'crossover' }
-} as unknown as GameSettings
-
-describe('applyRegistryFixes (the Steam bridge, 88-14)', () => {
-  it('sends one knownfix_apply_registry call carrying the app, the label, the bridge settings and the bottle folder', async () => {
-    const deps = fakeTransport(null)
-    expect(
-      await applyRegistryFixes(
-        deps,
-        '480',
-        'Steam 480',
-        SETTINGS,
-        '/Bottles/GameLibSteamBridge-480'
-      )
-    ).toBeNull()
-    expect(deps.calls).toEqual([
-      [
-        RUST_KNOWNFIX_APPLY_REGISTRY,
-        [
-          {
-            appId: '480',
-            label: 'Steam 480',
-            gameSettings: SETTINGS,
-            bottleDir: '/Bottles/GameLibSteamBridge-480'
-          }
-        ]
-      ]
-    ])
-    expect(RUST_KNOWNFIX_APPLY_REGISTRY).toBe('knownfix_apply_registry')
-  })
-
-  it('the arguments pass the channel schema, a null bottle folder included, and a settings value that is not an object does not', async () => {
-    const deps = fakeTransport(null)
-    await applyRegistryFixes(deps, '480', 'Steam 480', SETTINGS, null)
-    const schema = rustInvokeArgs[RUST_KNOWNFIX_APPLY_REGISTRY]
-    expect(() => schema.parse(deps.calls[0]?.[1])).not.toThrow()
-    expect(deps.calls[0]?.[1]).toEqual([
-      {
-        appId: '480',
-        label: 'Steam 480',
-        gameSettings: SETTINGS,
-        bottleDir: null
-      }
-    ])
-    const ok = {
-      appId: '480',
-      label: 'Steam 480',
-      gameSettings: {},
-      bottleDir: null
-    }
-    for (const bad of [null, [], 'x', 1]) {
-      expect(() => schema.parse([{ ...ok, gameSettings: bad }])).toThrow()
-    }
-    expect(() => schema.parse([{ ...ok, extra: 1 }])).toThrow()
-    expect(() => schema.parse([{ ...ok, bottleDir: 1 }])).toThrow()
-    expect(() => schema.parse([ok, ok])).toThrow()
-    // The Steam profile is read in Rust, so a caller-supplied profile is refused.
-    expect(() => schema.parse([{ ...ok, profile: {} }])).toThrow()
-  })
-
-  it('rejects with what the transport rejected with', async () => {
-    const deps = fakeTransport(new Error('knownfix_apply_registry:not-ready'))
-    await expect(
-      applyRegistryFixes(deps, '1', 'Steam 1', SETTINGS, null)
-    ).rejects.toThrow('not-ready')
-  })
-})
-
-describe('resolveKnownFixOverlayEnv (the Steam bridge, 88-14)', () => {
-  it('sends one knownfix_resolve_overlay_env call carrying the app, the label, the wine type and the base values', async () => {
-    const reply = { GST_PLUGIN_PATH: '/t1:/ov' }
-    const deps = fakeTransport(reply)
-    const base = { GST_PLUGIN_PATH: '/t1' }
-    expect(
-      await resolveKnownFixOverlayEnv(
-        deps,
-        '480',
-        'Steam 480',
-        'crossover',
-        base
-      )
-    ).toBe(reply)
-    expect(deps.calls).toEqual([
-      [
-        RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV,
-        [
-          {
-            appId: '480',
-            label: 'Steam 480',
-            wineType: 'crossover',
-            baseValues: base
-          }
-        ]
-      ]
-    ])
-    expect(RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV).toBe(
-      'knownfix_resolve_overlay_env'
-    )
-  })
-
-  it('the arguments pass the channel schema, a null wine type included, and a non-string base value does not', async () => {
-    const deps = fakeTransport({})
-    await resolveKnownFixOverlayEnv(deps, '480', 'Steam 480', null, {})
-    const schema = rustInvokeArgs[RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV]
-    expect(() => schema.parse(deps.calls[0]?.[1])).not.toThrow()
-    const ok = {
-      appId: '480',
-      label: 'Steam 480',
-      wineType: null,
-      baseValues: {}
-    }
-    expect(() => schema.parse([{ ...ok, baseValues: { A: 1 } }])).toThrow()
-    expect(() => schema.parse([{ ...ok, extra: 1 }])).toThrow()
-    expect(() => schema.parse([{ ...ok, wineType: 1 }])).toThrow()
-    // The Steam profile's overlays are read in Rust, so a caller-supplied list is refused.
-    expect(() => schema.parse([{ ...ok, overlays: [] }])).toThrow()
-  })
-
-  it('rejects with what the transport rejected with', async () => {
-    const deps = fakeTransport(
-      new Error('knownfix_resolve_overlay_env:not-ready')
-    )
-    await expect(
-      resolveKnownFixOverlayEnv(deps, '1', 'Steam 1', null, {})
-    ).rejects.toThrow('not-ready')
-  })
-})
-
-describe('reportDetectedFix (the Steam library, 88-15)', () => {
-  const FIX: DetectedFix = {
-    appId: '220',
-    key: 'macArch',
-    op: 'add',
-    detector: 'macho'
-  }
-
-  it('sends one knownfix_report_detected call carrying the detection and the caller-held setting, and resolves the outcome word', async () => {
-    const deps = fakeTransport('sent')
-    expect(await reportDetectedFix(deps, FIX, true)).toBe('sent')
-    expect(deps.calls).toEqual([
-      [
-        RUST_KNOWNFIX_REPORT_DETECTED,
-        [
-          {
-            appId: '220',
-            key: 'macArch',
-            op: 'add',
-            detector: 'macho',
-            enabled: true
-          }
-        ]
-      ]
-    ])
-    expect(RUST_KNOWNFIX_REPORT_DETECTED).toBe('knownfix_report_detected')
-  })
-
-  it('sends the setting as it is held: a disabled report is still a call, with enabled false', async () => {
-    const deps = fakeTransport('disabled')
-    await reportDetectedFix(
-      deps,
-      { appId: '730', key: 'drm', op: 'remove', detector: 'ceg' },
-      false
-    )
-    expect(deps.calls[0]?.[1]).toEqual([
-      {
-        appId: '730',
-        key: 'drm',
-        op: 'remove',
-        detector: 'ceg',
-        enabled: false
-      }
-    ])
-    for (const [channel, args] of deps.calls) {
-      expect(channel).toBe(RUST_KNOWNFIX_REPORT_DETECTED)
-      expect(() =>
-        rustInvokeArgs[RUST_KNOWNFIX_REPORT_DETECTED].parse(args)
-      ).not.toThrow()
-    }
-  })
-
-  it('carries nothing beyond the five fields of the detection and the setting (no title, path or account)', async () => {
-    const deps = fakeTransport('sent')
-    const widened = {
-      ...FIX,
-      title: 'A Game',
-      path: '/Users/x/Library'
-    } as DetectedFix
-    await reportDetectedFix(deps, widened, true)
-    const sent = (deps.calls[0]?.[1] as Array<Record<string, unknown>>)[0]
-    expect(Object.keys(sent ?? {}).sort()).toEqual([
-      'appId',
-      'detector',
-      'enabled',
-      'key',
-      'op'
-    ])
-  })
-
-  it('rejects with the transport failure and does not catch it (the callers log it)', async () => {
-    const deps = fakeTransport(new Error('knownfix_report_detected:not-ready'))
-    await expect(reportDetectedFix(deps, FIX, true)).rejects.toThrow(
-      'not-ready'
-    )
-  })
-
-  it('has a channel schema that refuses an unknown key, op or detector, a non-boolean setting, an extra field and a wrong arity', () => {
-    const schema = rustInvokeArgs[RUST_KNOWNFIX_REPORT_DETECTED]
-    const ok = {
-      appId: '220',
-      key: 'macArch',
-      op: 'add',
-      detector: 'macho',
-      enabled: true
-    }
-    expect(schema.safeParse([ok]).success).toBe(true)
-    expect(schema.safeParse([{ ...ok, key: 'other' }]).success).toBe(false)
-    expect(schema.safeParse([{ ...ok, op: 'toggle' }]).success).toBe(false)
-    expect(schema.safeParse([{ ...ok, detector: 'other' }]).success).toBe(false)
-    expect(schema.safeParse([{ ...ok, enabled: 'yes' }]).success).toBe(false)
-    expect(schema.safeParse([{ ...ok, title: 'x' }]).success).toBe(false)
     expect(schema.safeParse([ok, ok]).success).toBe(false)
     expect(schema.safeParse([]).success).toBe(false)
   })

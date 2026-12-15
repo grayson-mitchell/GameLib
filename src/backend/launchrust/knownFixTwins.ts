@@ -31,27 +31,22 @@
  * Steam bridge stop importing those modules.
  *
  * The overlay archive writer and strict reader (`buildOverlayTarGz`, `readOverlayTarGz`) moved to
- * `meta/steamBridgeArchives.ts` in 97.3-15, with their vectors in `meta/__tests__/steamBridgeArchives.test.ts`.
+ * `meta/steamBridgeArchives.ts` in 97.3-15, with their vectors in `meta/__tests__/steamBridgeArchives.test.ts`. The same plan
+ * deleted `readKnownFixProfile`, `lastEnvOption`, `formatKnownFixEnvLine` and `logKnownFixEnv` (no caller left once the TS
+ * Steam bridge was gone; `head::known_fixes` in Rust owns them) and kept `readKnownFixes`, `readKnownFixLaunchOverridesSync`
+ * and `withKnownFixEnv` for their live importers.
  */
 
 import { isAbsolute, posix, relative, resolve, sep, win32 } from 'path'
 import { existsSync } from 'graceful-fs'
 import { readFileSync, realpathSync, statSync } from 'fs'
 
-import type {
-  EnviromentVariable,
-  GameSettings,
-  KnowFixesInfo,
-  KnownFixProfile,
-  Runner
-} from 'common/types'
+import type { GameSettings, KnowFixesInfo, Runner } from 'common/types'
 import { storeMap } from 'common/utils'
 import type { AppPaths } from 'backend/process/context'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 
 const TIER1_FILE_SUFFIX = '.json'
-const TIER2_FILE_SUFFIX = '.profile.json'
-const MAX_LOGGED_VALUE = 512
 
 /**
  * Keys a tier-1 file may carry, at any layer. An allow-list, so a newly added
@@ -259,36 +254,6 @@ function filterTier1KnownFixes(
   return out as unknown as KnowFixesInfo
 }
 
-function filterTier2Profile(
-  appName: string,
-  layerLabel: string,
-  parsed: unknown
-): KnownFixProfile | null {
-  if (!isPlainObject(parsed)) {
-    logWarning(
-      `Known fix profile for '${appName}' (${layerLabel} layer) is not an object, ignoring.`
-    )
-    return null
-  }
-  const allowed: readonly string[] = TIER2_PROFILE_KEYS
-  const tier1: readonly string[] = TIER1_KNOWN_FIX_KEYS
-  const out: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(parsed)) {
-    if (allowed.includes(key)) {
-      out[key] = value
-    } else if (tier1.includes(key)) {
-      logWarning(
-        `Known fix profile for '${appName}' (${layerLabel} layer): '${key}' is a tier-1 key that belongs in '${appName}-<store>.json', ignoring it here.`
-      )
-    } else {
-      logWarning(
-        `Known fix profile for '${appName}' (${layerLabel} layer): '${key}' is not a tier-2 key, ignoring it.`
-      )
-    }
-  }
-  return out as unknown as KnownFixProfile
-}
-
 /** The layer directories the known-fix readers walk, from the boot's paths (66.4-17). */
 export interface KnownFixPathsDeps {
   paths: Pick<AppPaths, 'fixesPath' | 'bundledFixesPath' | 'localFixesPath'>
@@ -315,39 +280,6 @@ export function readKnownFixes(
     )
     if (parsed === null) continue
     const filtered = filterTier1KnownFixes(appName, label, parsed)
-    if (filtered !== null) return filtered
-  }
-  return null
-}
-
-/** The local and bundled layers only: tier 2 and the status probe never read the remote directory. */
-export interface KnownFixLocalPathsDeps {
-  paths: Pick<AppPaths, 'bundledFixesPath' | 'localFixesPath'>
-}
-
-/**
- * Tier 2: `<appName>-<store>.profile.json`, local > bundled ONLY. The remote
- * `fixesPath` directory is deliberately absent from the layer list.
- */
-export function readKnownFixProfile(
-  deps: KnownFixLocalPathsDeps,
-  appName: string,
-  runner: Runner
-): KnownFixProfile | null {
-  const layers: [string, string][] = [
-    [deps.paths.localFixesPath, 'local'],
-    [deps.paths.bundledFixesPath, 'bundled']
-  ]
-  for (const [dir, label] of layers) {
-    const parsed = readFixesFileWithin(
-      dir,
-      appName,
-      runner,
-      TIER2_FILE_SUFFIX,
-      label
-    )
-    if (parsed === null) continue
-    const filtered = filterTier2Profile(appName, label, parsed)
     if (filtered !== null) return filtered
   }
   return null
@@ -437,40 +369,6 @@ export function readKnownFixLaunchOverridesSync(
     )
     return { launchArgs: [] }
   }
-}
-
-/** The last matching option wins, as setupEnvVars applies them. */
-export function lastEnvOption(
-  options: EnviromentVariable[] | undefined,
-  key: string
-): string | undefined {
-  let value: string | undefined
-  for (const o of options ?? []) if (o.key === key) value = o.value
-  return value
-}
-
-export function formatKnownFixEnvLine(
-  entries: Array<{ key: string; value: string; source: string }>
-): string | null {
-  if (entries.length === 0) return null
-  const items = entries.map((e) => {
-    const v =
-      e.value.length > MAX_LOGGED_VALUE
-        ? `${e.value.slice(0, MAX_LOGGED_VALUE)}...`
-        : e.value
-    return `${e.key}=${v} (${e.source})`
-  })
-  return `known-fix env applied: ${items.join('; ')}`
-}
-
-export function logKnownFixEnv(
-  label: string,
-  entries: Array<{ key: string; value: string; source: string }>,
-  logPrefix: LogPrefix
-): string | null {
-  const line = formatKnownFixEnvLine(entries)
-  if (line) logInfo(`${label}: ${line}`, logPrefix)
-  return line
 }
 
 export function withKnownFixEnv(
