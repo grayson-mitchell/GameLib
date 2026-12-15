@@ -72,7 +72,8 @@ import * as ts from 'typescript'
 
 // 97.3-14: 400 -> 390; the DRM / overlay / bridge-runtime closure left the walk reading 393 files (anti-vacuity only).
 // 97.3-16: 390 -> 389 (engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests are deleted; measured 389).
-const BACKEND_FILES_FLOOR = 389
+// 97.3-19: 389 -> 386 (three files deleted after 97.3-16; measured 386, anti-vacuity only).
+const BACKEND_FILES_FLOOR = 386
 const HUMBLESHORTCUTS_DIR = 'src/backend/humbleshortcuts'
 const RESOLVERS_FILE = 'src/backend/sidecar/shortcutsResolvers.ts'
 const CHANNEL_PREFIXES = ['RUST_HUMBLE_', 'RUST_SHORTCUTS_'] as const

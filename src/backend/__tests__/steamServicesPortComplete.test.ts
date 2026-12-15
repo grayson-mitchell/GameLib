@@ -170,7 +170,8 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // deleted; the margin under the measurement is unchanged. Not lowered to turn a run green.
 // 97.3-14: 1171 -> 1143, measured after the DRM / overlay / bridge-runtime closure left.
 // 97.3-16: 1143 -> 1140, engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests deleted; measured 1140.
-const SCANNED_FILES_FLOOR = 1140
+// 97.3-19: 1140 -> 1137 (three files deleted after 97.3-16; measured 1137, anti-vacuity only).
+const SCANNED_FILES_FLOOR = 1137
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

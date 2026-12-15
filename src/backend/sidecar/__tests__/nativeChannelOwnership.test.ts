@@ -79,7 +79,8 @@ const RENDERER_CHANNELS_FLOOR = 231
 // 423 -> 393 at Phase 97.3 plan 97.3-14: exactly the 30 non-test backend files the plan deleted; measured 393.
 // 393 -> 392 at Phase 97.3 plan 97.3-15: `bridge/drm/drmPaths.ts` is deleted (its one export moved to meta/); measured 392.
 // 392 -> 389 at 97.3-16: engineSync.ts, selectionView.ts, offlineRefusal.ts deleted (their tests too); measured 389.
-const BACKEND_FILES_FLOOR = 389
+// 97.3-19: 389 -> 386 (three files deleted after 97.3-16; measured 386, anti-vacuity only).
+const BACKEND_FILES_FLOOR = 386
 
 /**
  * RENDERER_CHANNELS names that no static registration matches, each with the route that serves it.
