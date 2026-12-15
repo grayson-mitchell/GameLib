@@ -1,0 +1,47 @@
+{
+  "family": "launch",
+  "case": "known-fix-reader--darwin",
+  "platform": "darwin",
+  "entry": "readKnownFixes, readKnownFixLaunchOverridesSync",
+  "input": {
+    "launch": {},
+    "spec": {
+      "platform": "Windows",
+      "executable": "Games/Oracle/game.exe"
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "tier1": null,
+      "overrides": {
+        "launchArgs": []
+      }
+    }
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "no runner call: the reader answers from disk only",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": [],
+  "windowRaises": [],
+  "chmodCalls": [],
+  "executableMode": {
+    "before": "0o644",
+    "after": "0o644"
+  }
+}

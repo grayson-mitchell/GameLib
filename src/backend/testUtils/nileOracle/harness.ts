@@ -61,7 +61,7 @@ export const PINNED_NOW_MS = Date.UTC(2026, 10, 29, 12, 0, 0)
 export type NileGoldenMode = 'write' | 'compare'
 
 /** The crates whose `tests/fixtures` an oracle records into. */
-export type NileOracleCrate = 'gamelib-nile' | 'gamelib-sideload'
+type NileOracleCrate = 'gamelib-nile' | 'gamelib-sideload'
 
 /** Where a golden lives and which mode it runs in; the default root is the crate's fixtures. */
 export interface NileGoldenOptions {

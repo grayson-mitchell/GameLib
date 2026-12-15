@@ -1,0 +1,61 @@
+{
+  "family": "hooks",
+  "case": "launch_facts--win32--native",
+  "platform": "win32",
+  "entry": "launchManagerCall launch_facts",
+  "input": {
+    "op": "launch_facts",
+    "payload": {
+      "runner": "sideload",
+      "appName": "sideload-oracle-0001"
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "gameInfo": {
+        "runner": "sideload",
+        "app_name": "sideload-oracle-0001",
+        "title": "Oracle Sideload",
+        "install": {
+          "executable": "<HOME>/Games/Oracle/game.exe",
+          "platform": "Windows",
+          "is_dlc": false
+        },
+        "folder_name": "<HOME>/Games/Oracle",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "is_installed": true,
+        "canRunOffline": true
+      },
+      "settings": {},
+      "isNative": true,
+      "global": {
+        "minimizeOnLaunch": false,
+        "noTrayIcon": false,
+        "disableLogs": false,
+        "disablePlaytimeSync": false
+      },
+      "cliNoGui": false
+    }
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "no runner call: the op answers from the library and the settings (nothing scripted)",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": []
+}

@@ -1,0 +1,150 @@
+{
+  "family": "hooks",
+  "case": "launch--linux--threw",
+  "platform": "linux",
+  "entry": "launchManagerCall launch",
+  "input": {
+    "op": "launch",
+    "payload": {
+      "runner": "sideload",
+      "appName": "sideload-oracle-0001",
+      "log": {
+        "target": {
+          "kind": "game",
+          "runner": "sideload",
+          "appName": "sideload-oracle-0001",
+          "type": "launch"
+        },
+        "disabled": false,
+        "rotate": true
+      }
+    },
+    "game": {},
+    "gameSettings": {
+      "wineVersion": {
+        "bin": "/opt/oracle-wine/crossover/bin/wine",
+        "name": "CrossOver 24",
+        "type": "crossover"
+      },
+      "winePrefix": "/opt/oracle-prefix"
+    },
+    "settings": {},
+    "launcher": {
+      "throws": {
+        "prepareLaunch": "synthetic launcher failure"
+      }
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "launched": false,
+      "rotated": true
+    }
+  },
+  "rust": [
+    {
+      "channel": "engine_launch_settings_get",
+      "args": [
+        {
+          "key": "sideload:sideload-oracle-0001",
+          "stored": {
+            "wineVersion": {
+              "bin": "/opt/oracle-wine/crossover/bin/wine",
+              "name": "CrossOver 24",
+              "type": "crossover"
+            },
+            "winePrefix": "/opt/oracle-prefix"
+          }
+        }
+      ]
+    }
+  ],
+  "threw": null,
+  "replyNote": "no runner call: a launcher step throws, the funnel writes the exception and answers false",
+  "launcherCalls": [
+    {
+      "step": "prepareLaunch",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "bin": "/opt/oracle-wine/crossover/bin/wine",
+            "name": "CrossOver 24",
+            "type": "crossover"
+          },
+          "winePrefix": "/opt/oracle-prefix"
+        },
+        "logWriter": {
+          "kind": "game",
+          "appName": "sideload-oracle-0001",
+          "runner": "sideload",
+          "type": "launch"
+        },
+        "gameInfo": {
+          "runner": "sideload",
+          "app_name": "sideload-oracle-0001",
+          "title": "Oracle Sideload",
+          "install": {
+            "executable": "<HOME>/Games/Oracle/game.exe",
+            "platform": "Windows",
+            "is_dlc": false
+          },
+          "folder_name": "<HOME>/Games/Oracle",
+          "art_cover": "https://example.invalid/cover.png",
+          "art_square": "https://example.invalid/square.png",
+          "is_installed": true,
+          "canRunOffline": true
+        }
+      }
+    }
+  ],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 2,
+      "level": "error",
+      "prefix": "Backend",
+      "text": "Error: synthetic launcher failure"
+    }
+  ],
+  "writerLines": [
+    {
+      "target": {
+        "kind": "game",
+        "appName": "sideload-oracle-0001",
+        "runner": "sideload",
+        "type": "launch"
+      },
+      "rotate": true,
+      "level": "ERROR",
+      "prefix": "",
+      "text": "An exception occurred when launching the game:"
+    },
+    {
+      "target": {
+        "kind": "game",
+        "appName": "sideload-oracle-0001",
+        "runner": "sideload",
+        "type": "launch"
+      },
+      "rotate": false,
+      "level": "ERROR",
+      "prefix": "",
+      "text": "Error: synthetic launcher failure"
+    }
+  ],
+  "settingWrites": [],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "launcher.prepareLaunch",
+    "writer ERROR An exception occurred when launching the game:",
+    "writer ERROR Error: synthetic launcher failure",
+    "flushLogForwarder"
+  ]
+}

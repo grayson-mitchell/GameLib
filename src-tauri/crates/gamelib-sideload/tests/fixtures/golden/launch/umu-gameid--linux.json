@@ -1,0 +1,57 @@
+{
+  "family": "launch",
+  "case": "umu-gameid--linux",
+  "platform": "linux",
+  "entry": "resolveLaunchUmuId",
+  "input": {
+    "launch": {},
+    "spec": {
+      "platform": "Windows",
+      "executable": "Games/Oracle/game.exe"
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {},
+    "umuId": {
+      "id": "umu-1234567"
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": "umu-1234567"
+  },
+  "rust": [
+    {
+      "channel": "info_umu_get",
+      "args": [
+        {
+          "appName": "sideload-oracle-0001",
+          "runner": "sideload"
+        }
+      ]
+    }
+  ],
+  "threw": null,
+  "replyNote": "no runner call: the lookup is one Rust channel (`info_umu_get`, synthetic)",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": [
+    "rust info_umu_get"
+  ],
+  "windowRaises": [],
+  "chmodCalls": [],
+  "executableMode": {
+    "before": "0o644",
+    "after": "0o644"
+  }
+}

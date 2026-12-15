@@ -1,0 +1,57 @@
+{
+  "family": "launch",
+  "case": "no-executable--linux",
+  "platform": "linux",
+  "entry": "answerFunnelHook launch",
+  "input": {
+    "launch": {},
+    "spec": {
+      "platform": "Browser"
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "launched": false,
+      "rotated": false
+    }
+  },
+  "rust": [
+    {
+      "channel": "engine_launch_settings_get",
+      "args": [
+        {
+          "key": "sideload:sideload-oracle-0001",
+          "stored": {}
+        }
+      ]
+    }
+  ],
+  "threw": null,
+  "replyNote": "no runner call: the entry has no executable",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "flushLogForwarder"
+  ],
+  "windowRaises": [],
+  "chmodCalls": [],
+  "executableMode": {
+    "before": null,
+    "after": null
+  }
+}

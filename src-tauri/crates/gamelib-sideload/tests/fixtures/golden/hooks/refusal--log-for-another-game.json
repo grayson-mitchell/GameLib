@@ -1,0 +1,46 @@
+{
+  "family": "hooks",
+  "case": "refusal--log-for-another-game",
+  "platform": "darwin",
+  "entry": "launchManagerCall launch",
+  "input": {
+    "op": "launch",
+    "payload": {
+      "runner": "sideload",
+      "appName": "sideload-oracle-0001",
+      "log": {
+        "target": {
+          "kind": "game",
+          "runner": "sideload",
+          "appName": "other",
+          "type": "launch"
+        },
+        "disabled": false,
+        "rotate": true
+      }
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null
+  },
+  "rust": [],
+  "threw": "Error: launchManagerCall: bad arguments for launch",
+  "replyNote": "no runner call: the frame is refused at the boundary",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": []
+}

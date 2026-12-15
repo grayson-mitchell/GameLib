@@ -1,0 +1,64 @@
+{
+  "family": "launch",
+  "case": "umu-lookup-rejects--linux",
+  "platform": "linux",
+  "entry": "resolveLaunchUmuId",
+  "input": {
+    "launch": {},
+    "spec": {
+      "platform": "Windows",
+      "executable": "Games/Oracle/game.exe"
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {},
+    "umuId": {
+      "rejects": "synthetic umu lookup failure"
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null
+  },
+  "rust": [
+    {
+      "channel": "info_umu_get",
+      "args": [
+        {
+          "appName": "sideload-oracle-0001",
+          "runner": "sideload"
+        }
+      ]
+    }
+  ],
+  "threw": null,
+  "replyNote": "no runner call: the lookup is one Rust channel (`info_umu_get`, synthetic)",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 1,
+      "level": "warning",
+      "prefix": "Backend",
+      "text": "umu id lookup for sideload-oracle-0001 failed, launching without GAMEID: Error: synthetic umu lookup failure"
+    }
+  ],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": [
+    "rust info_umu_get"
+  ],
+  "windowRaises": [],
+  "chmodCalls": [],
+  "executableMode": {
+    "before": "0o644",
+    "after": "0o644"
+  }
+}

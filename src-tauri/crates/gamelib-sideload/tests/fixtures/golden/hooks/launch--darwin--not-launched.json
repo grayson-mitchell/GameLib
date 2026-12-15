@@ -1,0 +1,139 @@
+{
+  "family": "hooks",
+  "case": "launch--darwin--not-launched",
+  "platform": "darwin",
+  "entry": "launchManagerCall launch",
+  "input": {
+    "op": "launch",
+    "payload": {
+      "runner": "sideload",
+      "appName": "sideload-oracle-0001",
+      "log": {
+        "target": {
+          "kind": "game",
+          "runner": "sideload",
+          "appName": "sideload-oracle-0001",
+          "type": "launch"
+        },
+        "disabled": false,
+        "rotate": true
+      }
+    },
+    "game": {},
+    "gameSettings": {
+      "wineVersion": {
+        "bin": "/opt/oracle-wine/crossover/bin/wine",
+        "name": "CrossOver 24",
+        "type": "crossover"
+      },
+      "winePrefix": "/opt/oracle-prefix"
+    },
+    "settings": {},
+    "launcher": {
+      "prepareLaunch": {
+        "success": false,
+        "failureReason": "synthetic refusal"
+      }
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "launched": false,
+      "rotated": true
+    }
+  },
+  "rust": [
+    {
+      "channel": "engine_launch_settings_get",
+      "args": [
+        {
+          "key": "sideload:sideload-oracle-0001",
+          "stored": {
+            "wineVersion": {
+              "bin": "/opt/oracle-wine/crossover/bin/wine",
+              "name": "CrossOver 24",
+              "type": "crossover"
+            },
+            "winePrefix": "/opt/oracle-prefix"
+          }
+        }
+      ]
+    }
+  ],
+  "threw": null,
+  "replyNote": "no runner call: the launcher refuses, so the manager answers false",
+  "launcherCalls": [
+    {
+      "step": "prepareLaunch",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "bin": "/opt/oracle-wine/crossover/bin/wine",
+            "name": "CrossOver 24",
+            "type": "crossover"
+          },
+          "winePrefix": "/opt/oracle-prefix"
+        },
+        "logWriter": {
+          "kind": "game",
+          "appName": "sideload-oracle-0001",
+          "runner": "sideload",
+          "type": "launch"
+        },
+        "gameInfo": {
+          "runner": "sideload",
+          "app_name": "sideload-oracle-0001",
+          "title": "Oracle Sideload",
+          "install": {
+            "executable": "<HOME>/Games/Oracle/game.exe",
+            "platform": "Windows",
+            "is_dlc": false
+          },
+          "folder_name": "<HOME>/Games/Oracle",
+          "art_cover": "https://example.invalid/cover.png",
+          "art_square": "https://example.invalid/square.png",
+          "is_installed": true,
+          "canRunOffline": true
+        }
+      }
+    }
+  ],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [
+    {
+      "title": "box.error.launchAborted",
+      "message": "synthetic refusal",
+      "type": "ERROR"
+    }
+  ],
+  "bus": [],
+  "logs": [],
+  "writerLines": [
+    {
+      "target": {
+        "kind": "game",
+        "appName": "sideload-oracle-0001",
+        "runner": "sideload",
+        "type": "launch"
+      },
+      "rotate": true,
+      "level": "ERROR",
+      "prefix": "",
+      "text": "Launch aborted: synthetic refusal"
+    }
+  ],
+  "settingWrites": [],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "launcher.prepareLaunch",
+    "writer ERROR Launch aborted: synthetic refusal",
+    "appState.raiseMainWindowForInAppDialog",
+    "frontend showDialog box.error.launchAborted",
+    "flushLogForwarder"
+  ]
+}

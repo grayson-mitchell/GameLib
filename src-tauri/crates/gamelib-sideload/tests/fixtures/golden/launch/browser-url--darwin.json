@@ -1,0 +1,81 @@
+{
+  "family": "launch",
+  "case": "browser-url--darwin",
+  "platform": "darwin",
+  "entry": "answerFunnelHook launch",
+  "input": {
+    "launch": {},
+    "spec": {
+      "platform": "Browser",
+      "browserUrl": "https://example.invalid/play"
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "launched": false,
+      "rotated": true
+    }
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "no runner call: a browser game is refused before anything is prepared",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 0,
+      "level": "error",
+      "prefix": "Backend",
+      "text": "Error: Browser games are not supported in this build"
+    }
+  ],
+  "writerLines": [
+    {
+      "target": {
+        "kind": "game",
+        "appName": "sideload-oracle-0001",
+        "runner": "sideload",
+        "type": "launch"
+      },
+      "rotate": true,
+      "level": "ERROR",
+      "prefix": "",
+      "text": "An exception occurred when launching the game:"
+    },
+    {
+      "target": {
+        "kind": "game",
+        "appName": "sideload-oracle-0001",
+        "runner": "sideload",
+        "type": "launch"
+      },
+      "rotate": false,
+      "level": "ERROR",
+      "prefix": "",
+      "text": "Error: Browser games are not supported in this build"
+    }
+  ],
+  "settingWrites": [],
+  "timeline": [
+    "writer ERROR An exception occurred when launching the game:",
+    "writer ERROR Error: Browser games are not supported in this build",
+    "flushLogForwarder"
+  ],
+  "windowRaises": [],
+  "chmodCalls": [],
+  "executableMode": {
+    "before": null,
+    "after": null
+  }
+}

@@ -84,6 +84,8 @@ interface PrepareWineAnswer {
   success: boolean
   failureReason?: string
   envVars?: Record<string, string>
+  /** The known-fix env the prepare reports (a sideload launch merges it into the wine settings). */
+  knownFixEnv?: Record<string, string>
 }
 
 /** The answers of the launcher's steps; a step not given answers the quiet default. */

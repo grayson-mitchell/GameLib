@@ -1,0 +1,36 @@
+{
+  "family": "hooks",
+  "case": "game_title--darwin--unknown-game",
+  "platform": "darwin",
+  "entry": "launchManagerCall game_title",
+  "input": {
+    "op": "game_title",
+    "payload": {
+      "runner": "sideload",
+      "appName": "sideload-unknown"
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": "sideload-unknown"
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "no runner call: the op answers from the library and the settings (nothing scripted)",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": []
+}

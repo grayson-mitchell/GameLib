@@ -1,0 +1,51 @@
+{
+  "family": "hooks",
+  "case": "sync_saves--linux--upload-with-path",
+  "platform": "linux",
+  "entry": "launchManagerCall sync_saves",
+  "input": {
+    "op": "sync_saves",
+    "payload": {
+      "runner": "sideload",
+      "appName": "sideload-oracle-0001",
+      "direction": "--skip-download",
+      "savesPath": "/opt/oracle-saves",
+      "gogSaves": [
+        {
+          "name": "slot",
+          "location": "/opt/oracle-saves/slot"
+        }
+      ]
+    },
+    "game": {},
+    "gameSettings": {},
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": true
+  },
+  "rust": [],
+  "threw": null,
+  "replyNote": "no runner call: the op answers from the library and the settings (nothing scripted)",
+  "launcherCalls": [],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 0,
+      "level": "warning",
+      "prefix": null,
+      "text": "syncSaves not implemented on Sideload Game Manager. called for ID = sideload-oracle-0001"
+    }
+  ],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": []
+}

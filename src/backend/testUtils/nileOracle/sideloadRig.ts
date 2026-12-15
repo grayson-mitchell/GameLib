@@ -86,6 +86,11 @@ export function writeSideloadExecutable(
   spec: SideloadSpec
 ): void {
   if (spec.noFile || existsSync(executable)) return
+  // A macOS app bundle is a folder.
+  if (executable.endsWith('.app')) {
+    mkdirSync(executable, { recursive: true, mode: 0o755 })
+    return
+  }
   mkdirSync(dirname(executable), { recursive: true })
   writeFileSync(executable, '#!/bin/sh\n', { mode: spec.mode ?? 0o644 })
 }
