@@ -1234,8 +1234,7 @@ fn bottled_settings_facts() -> gamelib_engine::config::SettingsFacts {
 
 /// The protected bottle names the head's per-game bottle guard sees, as the TypeScript passed them
 /// (`protectedBottleNames`): the stored Phase 17 `bottleName` (the `steam_store/config` row), then the merged global
-/// `wineCrossoverBottle`. 97.3-07 hands it to `ProdHeadOps`.
-#[allow(dead_code)]
+/// `wineCrossoverBottle`. [`install_bridge_head`] hands it to `ProdHeadOps`.
 fn bridge_protected_names(user_data: &Path) -> Vec<String> {
     use gamelib_steambridge::bottled::BottleConfig;
     let config = ShellBottleConfig {
@@ -1781,8 +1780,13 @@ fn bottled_ctx(
 /// until a launch uses it, no file is read, no task starts, no runtime is built (the session runtime is built on the
 /// first session task, never at boot) and nothing is spawned. The contexts the ports need (launch, engine, helper,
 /// bottle, redist, steamlib owner) are looked up at the call, so the install order at boot does not matter.
-fn session_ctx_over(frontend: Arc<dyn Frontend>, home: &Path) -> SessionCtx {
+fn session_ctx_over(
+    frontend: Arc<dyn Frontend>,
+    home: &Path,
+    reactions: Arc<dyn gamelib_steambridge::session::reactions::ReactionEffects>,
+) -> SessionCtx {
     SessionCtx::new(global().clone())
+        .with_reaction_effects(reactions)
         .with_frontend(frontend)
         .with_user_home(home.to_path_buf())
         .with_engine(Arc::new(ShellBridgeEngine))
@@ -1813,10 +1817,16 @@ fn session_ctx_over(frontend: Arc<dyn Frontend>, home: &Path) -> SessionCtx {
 /// The session context over the shell's production ports. Plain handles only; see [`session_ctx_over`]. `app_folder`
 /// is the engine's `EnginePaths::app_folder` (the userData folder): the launch op confines the wine log to the trace
 /// roots under it (97-05, D-11).
-fn session_ctx(app: &AppHandle, home: &Path, app_folder: &Path) -> SessionCtx {
+fn session_ctx(
+    app: &AppHandle,
+    home: &Path,
+    app_folder: &Path,
+    reactions: Arc<dyn gamelib_steambridge::session::reactions::ReactionEffects>,
+) -> SessionCtx {
     session_ctx_over(
         Arc::new(steaminstall_dispatch::ShellFrontend::new(app)),
         home,
+        reactions,
     )
     .with_app_folder(app_folder.to_path_buf())
 }
@@ -1899,6 +1909,266 @@ fn prefetch_host_over(
     }
 }
 
+/// What only the shell owns of the head's world, as plain handles (97.3-07): the renderer's frontend, the OS toast, the main
+/// window raise, the profile-language copies and the built dylib folder. [`bridge_head_parts_over`] takes it, so a test builds the
+/// whole graph without an `AppHandle`.
+struct HeadShell {
+    frontend: Arc<dyn Frontend>,
+    toast: Box<dyn Fn(&str, &str) + Send + Sync>,
+    raise: Arc<dyn Fn() + Send + Sync>,
+    copies: Arc<dyn gamelib_steambridge::maintenance::ports::Copies>,
+    /// `<public>/bin/<arch>/darwin`: the built shims and overlay dylibs.
+    built_dir: PathBuf,
+}
+
+/// The head's shared port graph (97.3-07): one notice-port set, one overlay seam and one runner registry, which the head, the
+/// DRM seam, the overlay seam and the session's reactions all hold, so the DRM-notice latch and the notice counter are one.
+struct BridgeHeadParts {
+    notices: Arc<gamelib_steambridge::head::prod::ProdNoticePorts>,
+    overlay: Arc<gamelib_steambridge::overlay::seam::ProdOverlaySeam>,
+    drm: Arc<gamelib_steambridge::drm::seam::ProdDrmSeam>,
+    runners: Arc<gamelib_steambridge::head::settings::RunnerRegistry>,
+    settings: Arc<gamelib_steambridge::head::prod::ProdSettingsSource>,
+    engine_ports: Arc<gamelib_steambridge::head::prod::ProdEnginePorts>,
+    known_fix_ports: Arc<gamelib_steambridge::head::prod::ProdKnownFixPorts>,
+    reactions: Arc<gamelib_steambridge::session::reactions::LazyReactionEffects>,
+    bridge: BridgeCtx,
+    known_fix: Arc<gamelib_knownfix::ctx::KnownFixCtx>,
+    app_folder: PathBuf,
+}
+
+/// The shell's own effects over `app`: no file is read and nothing starts until a notice uses them.
+fn head_shell(app: &AppHandle) -> HeadShell {
+    let toast_app = app.clone();
+    let raise_app = app.clone();
+    HeadShell {
+        frontend: Arc::new(steaminstall_dispatch::ShellFrontend::new(app)),
+        toast: Box::new(move |title, body| {
+            if let Err(e) =
+                crate::notification_show::show_notification(&toast_app, Some(title), Some(body))
+            {
+                shell_eprintln!("[shell] steambridge head toast failed: {e}");
+            }
+        }),
+        raise: Arc::new(move || {
+            let _ = crate::app_lifecycle::rpc_main_window_raise(&raise_app);
+        }),
+        copies: Arc::new(CatalogCopies::new(|| {
+            steaminstall_dispatch::op_ctx().map(|ctx| ctx.catalog)
+        })),
+        built_dir: built_bridge_shim(app, "steam_api.dll")
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default(),
+    }
+}
+
+/// [`bridge_head_parts_over`] over the installed engine and known-fix contexts; `None` when either is missing (the boot order
+/// installs both before the bridge). Pure at install, like everything it builds.
+fn bridge_head_parts(app: &AppHandle, home: &Path, user_data: &Path) -> Option<BridgeHeadParts> {
+    let engine = Arc::clone(engine_dispatch::engine_ctx()?);
+    let known_fix = Arc::clone(knownfix_dispatch::knownfix_ctx()?);
+    let built = built_bridge_shim(app, "steam_api.dll");
+    let built64 = built_bridge_shim(app, "steam_api64.dll");
+    Some(bridge_head_parts_over(
+        head_shell(app),
+        engine,
+        known_fix,
+        bridge_ctx(home, built, built64),
+        home,
+        user_data,
+    ))
+}
+
+/// Builds the head's shared graph in this order: the runner registry; the notice host (set as `HEAD_NOTICE_HOST`, its ack timer
+/// the shell's registered task) and the one notice-port set; the overlay steps and state port and the one overlay seam; the DRM
+/// seam over the same notices and the same overlay `Arc`; the engine, settings and known-fix ports; the lazy reactions over the
+/// same notices and state port. Pure: nothing is read, started or built (the providers stay lazy closures).
+fn bridge_head_parts_over(
+    shell: HeadShell,
+    engine: Arc<gamelib_engine::ctx::EngineCtx>,
+    known_fix: Arc<gamelib_knownfix::ctx::KnownFixCtx>,
+    bridge: BridgeCtx,
+    home: &Path,
+    user_data: &Path,
+) -> BridgeHeadParts {
+    use gamelib_steambridge::clone::flights::RunnerFlights;
+    use gamelib_steambridge::clone::ports::{ProdRunTool, RunToolPort};
+    use gamelib_steambridge::drm::seam::{ProdDrmLaunchPorts, ProdDrmSeam, ProdDrmSeamParts};
+    use gamelib_steambridge::head::prod::{
+        HeadNoticeHost, HostEffects, ProdEnginePorts, ProdKnownFixPorts, ProdNoticePorts,
+        ProdSettingsSource,
+    };
+    use gamelib_steambridge::head::settings::RunnerRegistry;
+    use gamelib_steambridge::overlay::attach_watch::ProdAttachWatchPorts;
+    use gamelib_steambridge::overlay::prepare::{OverlayContext, OverlayEnv};
+    use gamelib_steambridge::overlay::seam::{
+        OverlayDylibs, ProdOverlaySeam, ProdOverlaySeamParts,
+    };
+    use gamelib_steambridge::overlay::steps::{
+        OverlayStepsParts, ProdOverlayStatePort, ProdOverlaySteps,
+    };
+    use gamelib_steambridge::session::reactions::LazyReactionEffects;
+
+    let shutdown = global().clone();
+    let runners = Arc::new(RunnerRegistry::new());
+    let raise_main = Arc::clone(&shell.raise);
+    let raise_dialog = Arc::clone(&shell.raise);
+    let host = Arc::new(HeadNoticeHost::new(HostEffects {
+        toast: shell.toast,
+        raise_main_window: Box::new(move || raise_main()),
+        raise_for_in_app_dialog: Box::new(move || raise_dialog()),
+        library_title: Box::new(|app_id| {
+            use gamelib_steambridge::install::ports::InstallLibrary;
+            OwnerInstallLibrary.title(app_id).unwrap_or_default()
+        }),
+        next_notice_seq: Box::new(|| gamelib_steampoll::dispatch("steampoll_next_notice_seq", &[])),
+        start_ack_timer: Arc::new(start_head_ack_timer),
+    }));
+    // The first host stays: a second install in one process (a test) answers `false` and keeps the first.
+    let _ = set_head_notice_host(Arc::clone(&host));
+    let notices = Arc::new(ProdNoticePorts::new(
+        shell.copies,
+        Arc::clone(&shell.frontend),
+        host,
+    ));
+
+    let engine_lookup = {
+        let engine = Arc::clone(&engine);
+        move || Some(Arc::clone(&engine))
+    };
+    let settings = Arc::new(ProdSettingsSource::new(
+        engine_lookup.clone(),
+        bottled_settings_facts,
+    ));
+    let bottle = bottle_ctx(home);
+    let state = Arc::new(ProdOverlayStatePort::new(Arc::clone(&engine)));
+    let dylibs = OverlayDylibs::under(&shell.built_dir);
+    let app_folder = user_data.to_path_buf();
+    let overlay = Arc::new(ProdOverlaySeam::new(ProdOverlaySeamParts {
+        context: OverlayContext {
+            platform: bridge_platform().to_string(),
+            app_folder: app_folder.clone(),
+            user_home: home.to_path_buf(),
+            shim: dylibs.shim,
+            input_dylib: dylibs.input,
+            probe_dylib: dylibs.input_probe,
+            env: OverlayEnv::from_process(),
+        },
+        steps: Arc::new(ProdOverlaySteps::new(OverlayStepsParts {
+            engine: Arc::clone(&engine),
+            known_fix: Arc::clone(&known_fix),
+            settings: settings.clone(),
+            runners: Arc::clone(&runners),
+            bottle,
+        })),
+        state: state.clone(),
+        notices: notices.clone(),
+        settings: settings.clone(),
+        runners: Arc::clone(&runners),
+        tools: {
+            let tools: Arc<dyn RunToolPort> = Arc::new(ProdRunTool::new(Arc::clone(&engine)));
+            tools
+        },
+        flights: Arc::new(RunnerFlights::new()),
+        shutdown: shutdown.clone(),
+        clock_ms: Arc::new(|| {
+            use gamelib_core::clock::Clock;
+            gamelib_core::clock::SystemClock.now_ms()
+        }),
+        partial_suffix: None,
+    }));
+
+    let engine_ports = Arc::new(ProdEnginePorts::new(
+        engine_lookup,
+        Arc::new(OwnerBridgeStore),
+    ));
+    let known_fix_ports = Arc::new(ProdKnownFixPorts::new(
+        {
+            let known_fix = Arc::clone(&known_fix);
+            move || Some(Arc::clone(&known_fix))
+        },
+        Arc::new(InProcessScans),
+        Arc::clone(&shell.frontend),
+    ));
+    let drm = Arc::new(ProdDrmSeam::new(ProdDrmSeamParts {
+        steps: build_drm_steps(Arc::clone(&engine), home, shutdown.clone()),
+        engine: engine_ports.clone(),
+        settings: settings.clone(),
+        notices: notices.clone(),
+        runners: Arc::clone(&runners),
+        launch: Arc::new(ProdDrmLaunchPorts::new(home.to_path_buf())),
+        shutdown: shutdown.clone(),
+        overlay: overlay.clone(),
+    }));
+    let reactions = Arc::new(LazyReactionEffects::new(
+        notices.clone(),
+        state,
+        Arc::new(ProdAttachWatchPorts::new(Arc::new(ShellLocalZone))),
+        home.to_path_buf(),
+        shutdown,
+    ));
+    BridgeHeadParts {
+        notices,
+        overlay,
+        drm,
+        runners,
+        settings,
+        engine_ports,
+        known_fix_ports,
+        reactions,
+        bridge,
+        known_fix,
+        app_folder,
+    }
+}
+
+/// Installs the head over `parts` and the installed `session` (97.3-07): the launch ops (`ProdHeadOps`, with the protected-names
+/// provider and the settings facts), the connectivity reading and the shared ports. Pure: the head builds no runtime and starts no
+/// task until a Play reaches it. `false` when a head was already installed (the first stays).
+fn install_bridge_head(parts: BridgeHeadParts, session: Arc<SessionCtx>, user_data: &Path) -> bool {
+    gamelib_steambridge::head::install(head_ctx_over(parts, session, user_data))
+}
+
+/// The head context over `parts` (the part of [`install_bridge_head`] that owns no process-wide slot).
+fn head_ctx_over(
+    parts: BridgeHeadParts,
+    session: Arc<SessionCtx>,
+    user_data: &Path,
+) -> Arc<gamelib_steambridge::head::run::HeadCtx> {
+    use gamelib_steambridge::head::prod::{ProdConnectivity, ProdHeadOps};
+    use gamelib_steambridge::head::run::{HeadCtx, InFlight};
+
+    let engine = || engine_dispatch::engine_ctx().cloned();
+    let protected: gamelib_steambridge::head::prod::ProtectedNamesProvider = {
+        let user_data = user_data.to_path_buf();
+        Arc::new(move || bridge_protected_names(&user_data))
+    };
+    let ops = Arc::new(ProdHeadOps::new(
+        parts.bridge.clone(),
+        session,
+        engine,
+        Arc::clone(&parts.runners),
+        Arc::new(ShellFixReporter),
+        protected,
+    ));
+    Arc::new(HeadCtx {
+        ops,
+        engine: parts.engine_ports,
+        settings: parts.settings,
+        notices: parts.notices,
+        connectivity: Arc::new(ProdConnectivity::new(engine)),
+        known_fix_ports: parts.known_fix_ports,
+        known_fix: (*parts.known_fix).clone(),
+        bridge: parts.bridge,
+        runners: parts.runners,
+        drm: parts.drm,
+        overlay: parts.overlay,
+        app_folder: parts.app_folder,
+        in_flight: InFlight::new(),
+    })
+}
+
 /// Boot (95-01): builds the one bridge context, and from 95.1-03 the one redist context, over the production
 /// ports and installs them. Bounded: no file is read or written, no process starts and nothing waits. Call
 /// once, beside `install_steamlaunch`. `false` when the bridge context could not be built (the channels then
@@ -1970,11 +2240,16 @@ pub(crate) fn install_steambridge(app: &AppHandle, user_data: &Path) -> bool {
     );
     // 96.2-10: the session context over the shell's production ports. Pure: no file is read, no task starts, no runtime is
     // built (the session runtime is built on the first session task) and nothing is spawned.
-    let session = gamelib_steambridge::session::install(Arc::new(session_ctx(
-        app,
-        Path::new(&home),
-        user_data,
-    )));
+    // 97.3-07: the head's port graph first (one notice-port set, one overlay seam), so the session's reactions run over
+    // the head's own ports. `None` when the engine or known-fix context is not installed: the head then stays uninstalled.
+    let head_parts = bridge_head_parts(app, Path::new(&home), user_data);
+    let reactions: Arc<dyn gamelib_steambridge::session::reactions::ReactionEffects> =
+        match &head_parts {
+            Some(parts) => parts.reactions.clone(),
+            None => Arc::new(gamelib_steambridge::session::reactions::NoReactionEffects),
+        };
+    let session_ctx = Arc::new(session_ctx(app, Path::new(&home), user_data, reactions));
+    let session = gamelib_steambridge::session::install(Arc::clone(&session_ctx));
     shell_eprintln!(
         "[shell] steambridge session: {}",
         if session {
@@ -2002,6 +2277,22 @@ pub(crate) fn install_steambridge(app: &AppHandle, user_data: &Path) -> bool {
             "context was already installed"
         }
     );
+    match head_parts {
+        Some(parts) => {
+            let head = install_bridge_head(parts, session_ctx, user_data);
+            shell_eprintln!(
+                "[shell] steambridge head: {}",
+                if head {
+                    "context installed"
+                } else {
+                    "context was already installed"
+                }
+            );
+        }
+        None => shell_eprintln!(
+            "[shell] steambridge head: not installed (the engine or known-fix context is missing)"
+        ),
+    }
     let maintenance = gamelib_steambridge::maintenance::install(Arc::new(maintenance_ctx()));
     shell_eprintln!(
         "[shell] steambridge maintenance: {}",
@@ -2213,7 +2504,6 @@ static HEAD_NOTICE_HOST: std::sync::OnceLock<Arc<gamelib_steambridge::head::prod
     std::sync::OnceLock::new();
 
 /// Installs the head's notice host; `false` when one was already installed (the first stays).
-#[allow(dead_code)] // 97.3-07's `install_bridge_head` is its one caller.
 pub(crate) fn set_head_notice_host(
     host: Arc<gamelib_steambridge::head::prod::HeadNoticeHost>,
 ) -> bool {
@@ -2231,7 +2521,6 @@ const HEAD_ACK_TIMEOUT: Duration = Duration::from_millis(15_000);
 
 /// `HostEffects.start_ack_timer` in production: the 15 s expiry of `ack_id` on the shell runtime over the installed host and
 /// the app-wide shutdown. Nothing starts before the host is installed.
-#[allow(dead_code)] // 97.3-07 passes it as `HostEffects.start_ack_timer`.
 pub(crate) fn start_head_ack_timer(ack_id: String) {
     let Some(host) = HEAD_NOTICE_HOST.get() else {
         return;
@@ -5124,6 +5413,7 @@ mod session_tests {
         let ctx = session_ctx_over(
             Arc::new(Silent),
             Path::new("/gamelib-steambridge-test-no-such-home"),
+            Arc::new(gamelib_steambridge::session::reactions::NoReactionEffects),
         );
         let ran = ctx
             .quit_wineserver
@@ -5141,6 +5431,7 @@ mod session_tests {
         let ctx = session_ctx_over(
             Arc::new(Silent),
             Path::new("/gamelib-steambridge-test-no-such-home"),
+            Arc::new(gamelib_steambridge::session::reactions::NoReactionEffects),
         );
         assert_eq!(
             ctx.user_home,
@@ -5394,7 +5685,13 @@ mod session_tests {
         // The session slot is process-wide: the wire-op tests of the `tests` module install into it under this turn.
         let _turn = super::tests::turn();
         gamelib_steambridge::session::reset_for_test();
-        let ctx = || Arc::new(session_ctx_over(Arc::new(Silent), Path::new("/h")));
+        let ctx = || {
+            Arc::new(session_ctx_over(
+                Arc::new(Silent),
+                Path::new("/h"),
+                Arc::new(gamelib_steambridge::session::reactions::NoReactionEffects),
+            ))
+        };
         assert!(gamelib_steambridge::session::install(ctx()));
         assert!(!gamelib_steambridge::session::install(ctx()));
         gamelib_steambridge::session::reset_for_test();
@@ -6212,5 +6509,207 @@ mod session_tests {
         tokio::time::sleep(Duration::from_millis(20_000)).await;
         assert!(log.lock().unwrap().is_empty());
         assert!(shutdown.drain(Duration::ZERO).is_empty());
+    }
+}
+
+/// 97.3-07: the head's shared port graph and its install at boot, over temp roots (no `AppHandle`).
+#[cfg(test)]
+mod head_install_tests {
+    use super::session_tests::engine_on;
+    use super::*;
+    use gamelib_engine::ctx::Platform;
+    use gamelib_knownfix::ctx::KnownFixCtx;
+    use gamelib_steambridge::head::run::{bridge_play, HeadOptions, HeadOutcome};
+    use gamelib_steambridge::session::runtime;
+    use std::sync::Mutex as StdMutex;
+
+    /// The session runtime is process-wide: the test that plays builds it, the purity test reads whether a build happened, so
+    /// the two never overlap.
+    static RUNTIME_USE: StdMutex<()> = StdMutex::new(());
+
+    struct Silent;
+
+    impl Frontend for Silent {
+        fn emit(&self, _: &str, _: Value) {}
+        fn bus(&self, _: &str, _: Value) {}
+    }
+
+    struct EnglishCopies;
+
+    impl gamelib_steambridge::maintenance::ports::Copies for EnglishCopies {
+        fn t(&self, _: &str, default: &str, _: &serde_json::Map<String, Value>) -> String {
+            default.to_string()
+        }
+        fn t_unescaped(
+            &self,
+            _: &str,
+            default: &str,
+            _: &serde_json::Map<String, Value>,
+        ) -> String {
+            default.to_string()
+        }
+    }
+
+    fn shell() -> HeadShell {
+        HeadShell {
+            frontend: Arc::new(Silent),
+            toast: Box::new(|_, _| {}),
+            raise: Arc::new(|| {}),
+            copies: Arc::new(EnglishCopies),
+            built_dir: PathBuf::from("/gamelib-head-test/built"),
+        }
+    }
+
+    fn parts_over(root: &Path) -> BridgeHeadParts {
+        let home = root.join("home");
+        let engine = engine_on(root, Platform::Linux, |ctx| ctx);
+        let known_fix = Arc::new(KnownFixCtx::new(
+            engine.clone(),
+            None,
+            "https://relay.test",
+            "0.0.0",
+        ));
+        bridge_head_parts_over(
+            shell(),
+            engine,
+            known_fix,
+            bridge_ctx(
+                &home,
+                root.join("built/steam_api.dll"),
+                root.join("built/steam_api64.dll"),
+            ),
+            &home,
+            root,
+        )
+    }
+
+    fn session_over(parts: &BridgeHeadParts, root: &Path) -> Arc<SessionCtx> {
+        Arc::new(
+            session_ctx_over(
+                Arc::new(Silent),
+                &root.join("home"),
+                parts.reactions.clone(),
+            )
+            .with_app_folder(root.to_path_buf()),
+        )
+    }
+
+    fn address<T: ?Sized>(arc: &Arc<T>) -> *const () {
+        Arc::as_ptr(arc).cast()
+    }
+
+    fn files_under(root: &Path) -> Vec<PathBuf> {
+        let mut found = Vec::new();
+        let mut pending = vec![root.to_path_buf()];
+        while let Some(dir) = pending.pop() {
+            for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    pending.push(path);
+                } else {
+                    found.push(path);
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn install_steambridge_installs_the_bridge_head() {
+        let _serial = RUNTIME_USE.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = gamelib_testutil::FakeHome::new("steambridge-head-");
+        let parts = parts_over(dir.root());
+        let session = session_over(&parts, dir.root());
+        assert!(gamelib_steambridge::head::current().is_none());
+        assert!(install_bridge_head(parts, Arc::clone(&session), dir.root()));
+        assert!(gamelib_steambridge::head::current().is_some());
+        // A second install answers "was already installed" and replaces nothing.
+        let first = gamelib_steambridge::head::current().expect("the installed head");
+        let again = parts_over(dir.root());
+        assert!(!install_bridge_head(again, session, dir.root()));
+        let still = gamelib_steambridge::head::current().expect("the installed head");
+        assert!(Arc::ptr_eq(&first, &still));
+        // A Play from a plain thread for an app with no install reaches the head and ends without a launch.
+        let outcome = std::thread::spawn(|| bridge_play("206060", HeadOptions::default()))
+            .join()
+            .expect("the play thread");
+        assert_eq!(outcome, Ok(HeadOutcome::NotStarted));
+        assert!(first.in_flight.is_empty());
+    }
+
+    #[test]
+    fn install_bridge_head_is_pure_at_boot() {
+        let _serial = RUNTIME_USE.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = gamelib_testutil::FakeHome::new("steambridge-head-");
+        let built_before = runtime::is_built();
+        let parts = parts_over(dir.root());
+        let session = session_over(&parts, dir.root());
+        // The reactions are the lazy ones: the graph above built no runtime, read no file and started no task.
+        assert_eq!(
+            runtime::is_built(),
+            built_before,
+            "the build made a runtime"
+        );
+        assert!(
+            files_under(dir.root()).is_empty(),
+            "the build wrote a file: {:?}",
+            files_under(dir.root())
+        );
+        drop((parts, session));
+    }
+
+    #[test]
+    fn bridge_head_parts_share_one_notice_ports_and_one_overlay_seam() {
+        let dir = gamelib_testutil::FakeHome::new("steambridge-head-");
+        let parts = parts_over(dir.root());
+        let session = session_over(&parts, dir.root());
+        let installed = install_bridge_head_for_ctx(&parts, &session, dir.root());
+        // The head's notices and overlay are the parts' own `Arc`s; the DRM seam and the reactions were built from those
+        // same `Arc`s by `bridge_head_parts_over` (one construction site each).
+        assert_eq!(address(&installed.notices), address(&parts.notices));
+        assert_eq!(address(&installed.overlay), address(&parts.overlay));
+        assert_eq!(address(&installed.drm), address(&parts.drm));
+        assert_eq!(address(&installed.runners), address(&parts.runners));
+        assert_eq!(
+            address(&session.reaction_effects),
+            address(&parts.reactions),
+            "the session runs the parts' reactions"
+        );
+    }
+
+    /// The head context `install_bridge_head` would install over `parts`, without touching the process-wide slot.
+    fn install_bridge_head_for_ctx(
+        parts: &BridgeHeadParts,
+        session: &Arc<SessionCtx>,
+        user_data: &Path,
+    ) -> Arc<gamelib_steambridge::head::run::HeadCtx> {
+        head_ctx_over(
+            BridgeHeadParts {
+                notices: parts.notices.clone(),
+                overlay: parts.overlay.clone(),
+                drm: parts.drm.clone(),
+                runners: parts.runners.clone(),
+                settings: parts.settings.clone(),
+                engine_ports: parts.engine_ports.clone(),
+                known_fix_ports: parts.known_fix_ports.clone(),
+                reactions: parts.reactions.clone(),
+                bridge: parts.bridge.clone(),
+                known_fix: parts.known_fix.clone(),
+                app_folder: parts.app_folder.clone(),
+            },
+            Arc::clone(session),
+            user_data,
+        )
+    }
+
+    #[test]
+    fn dialog_displayed_reaches_the_installed_host() {
+        let dir = gamelib_testutil::FakeHome::new("steambridge-head-");
+        let _parts = parts_over(dir.root());
+        assert!(HEAD_NOTICE_HOST.get().is_some(), "the parts set the host");
+        assert_eq!(
+            rpc_steambridge_dialog_displayed(&[json!({"ackId": "head:ack-unknown-97307"})]),
+            Ok(json!({"confirmed": false}))
+        );
     }
 }
