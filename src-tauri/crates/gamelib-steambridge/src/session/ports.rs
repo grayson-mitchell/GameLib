@@ -16,9 +16,6 @@
 //! and [`WineLaunch`] (the wine child of the game, spawned from data and never awaited), with [`WineLaunchSpec`],
 //! [`WineChild`] and [`WineExit`].
 //!
-//! 96.2-09 adds [`SidecarFrames`]: the one-way frames the session sends the TypeScript sidecar (Rust never calls TS,
-//! 95 D-03), so the residue that still owns the DRM, overlay and without-Steam reactions hears what happened.
-//!
 //! Nothing here reads a path, spawns a process or derives `Debug` (T-28-04): a listing is every process's command line
 //! on the machine, so it is handed to the monitor and dropped, never logged.
 //!
@@ -319,13 +316,6 @@ pub trait WineLaunch: Send + Sync + 'static {
     fn spawn(&self, spec: WineLaunchSpec) -> Result<WineChild, String>;
 }
 
-/// The one-way frames a session sends the TypeScript sidecar (96.2-09). A frame is a channel word and one JSON payload
-/// object; nothing is answered, and nothing here can fail a session.
-pub trait SidecarFrames: Send + Sync + 'static {
-    /// Sends `payload` on `channel`. Best effort; never blocks.
-    fn send(&self, channel: &str, payload: Value);
-}
-
 /// The frontend of a context nobody filled: drops every frame.
 pub(crate) struct NoFrontend;
 
@@ -462,11 +452,4 @@ impl WineLaunch for NoWineLaunch {
     fn spawn(&self, _spec: WineLaunchSpec) -> Result<WineChild, String> {
         Err("no-wine-port".to_string())
     }
-}
-
-/// The sidecar frames of a context nobody filled: drops every frame.
-pub(crate) struct NoSidecarFrames;
-
-impl SidecarFrames for NoSidecarFrames {
-    fn send(&self, _channel: &str, _payload: Value) {}
 }

@@ -69,6 +69,7 @@ pub const GRACE_REGISTRANT: &str = "steambridge-overlay-grace";
 
 /// What a launch hands the reactions (`BridgeSessionArms`): the arms it was prepared with. It derives no `Debug`: it holds a
 /// path (T-28-04).
+#[derive(Default)]
 pub struct ReactionPlan {
     /// A DRM launch: the trace file to relog once the game is gone.
     pub drm_trace: Option<PathBuf>,

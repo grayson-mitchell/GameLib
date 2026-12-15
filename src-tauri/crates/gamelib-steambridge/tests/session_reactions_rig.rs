@@ -374,7 +374,7 @@ async fn a_drm_launch_with_the_overlay_waits_longer_for_the_attach() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_launch_with_no_plan_keeps_sending_the_frames_and_runs_no_reaction() {
+async fn a_launch_with_no_plan_runs_the_default_plan_which_reacts_to_nothing() {
     let w = world();
     let generation = w.started(w.input((false, false, true), true, None)).await;
     let events = w.events(generation);
@@ -383,12 +383,9 @@ async fn a_launch_with_no_plan_keeps_sending_the_frames_and_runs_no_reaction() {
     events.on_stopped(StopReason::GameGone);
     settle().await;
 
-    assert_eq!(
-        w.rig
-            .calls_starting("sidecar steamBridgeSessionEvent")
-            .len(),
-        3,
-        "spawned, first-match and stopped: {:?}",
+    assert!(
+        w.rig.calls_starting("sidecar").is_empty(),
+        "no frame: {:?}",
         w.rig.calls_starting("sidecar")
     );
     assert!(w.effects.lines().is_empty(), "no reaction ran");

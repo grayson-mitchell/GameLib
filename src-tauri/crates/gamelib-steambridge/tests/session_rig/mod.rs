@@ -30,7 +30,7 @@ use gamelib_steambridge::ports::BridgeEngine;
 use gamelib_steambridge::session::launch::{decode_launch_input, LaunchInput};
 use gamelib_steambridge::session::ports::{
     BottleControl, EnsureAnswer, HelperControl, ProcessLister, RedistRun, SessionDeadline,
-    SessionDialogs, SessionLibrary, SidecarFrames, WineChild, WineExit, WineLaunch, WineLaunchSpec,
+    SessionDialogs, SessionLibrary, WineChild, WineExit, WineLaunch, WineLaunchSpec,
 };
 use gamelib_steambridge::session::reactions::{ReactionEffects, ReactionPlan};
 use gamelib_steambridge::session::SessionCtx;
@@ -140,7 +140,6 @@ impl Rig {
             .with_engine(self.clone())
             .with_redist(self.clone())
             .with_wine(self.clone())
-            .with_sidecar(self.clone())
             .with_user_home(home.to_path_buf());
         match tasks {
             Some(handle) => ctx.with_task_handle(handle),
@@ -361,12 +360,6 @@ impl BridgeEngine for Rig {
     }
 }
 
-impl SidecarFrames for Rig {
-    fn send(&self, channel: &str, _payload: Value) {
-        self.note(format!("sidecar {channel}"));
-    }
-}
-
 impl WineLaunch for Rig {
     fn spawn(&self, spec: WineLaunchSpec) -> Result<WineChild, String> {
         self.note(format!("spawn {}", spec.app_id));
@@ -501,7 +494,7 @@ pub fn launch_input_with(
         value["installRoot"] = Value::Null;
     }
     let mut input = decode_launch_input(&[value]).expect("a well-formed input decodes");
-    input.plan = plan;
+    input.plan = plan.unwrap_or_default();
     input
 }
 

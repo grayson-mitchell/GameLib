@@ -106,8 +106,7 @@ pub struct SessionPid {
     pub pid: StampedPid,
 }
 
-/// Which arm of the launch a session is (the head's decisions, kept with the record, 96.2-09). A session whose arms
-/// has any flag set sends the sidecar its one-way events ([`SessionArms::any`]).
+/// Which arm of the launch a session is (the head's decisions, kept with the record, 96.2-09).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SessionArms {
     /// The without-Steam arm.
@@ -118,12 +117,7 @@ pub struct SessionArms {
     pub overlay: bool,
 }
 
-impl SessionArms {
-    /// `true` when the launch is one of the arms whose reactions the TypeScript residue still owns.
-    pub fn any(self) -> bool {
-        self.without_steam || self.drm || self.overlay
-    }
-}
+impl SessionArms {}
 
 /// How the wine launcher ended, when it settled (96.2-09).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

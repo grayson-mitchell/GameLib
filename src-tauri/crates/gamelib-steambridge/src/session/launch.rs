@@ -229,10 +229,10 @@ pub struct LaunchInput {
     pub overlay_shim_lines: Vec<String>,
     /// The reactions this launch runs in process (97.2-08, the operator's decision for RESEARCH Open Question 1). Never on
     /// the wire: `serde(skip)` means the decode neither reads nor admits it, so only an in-process caller (97.3) can set it,
-    /// and the IPC contract and `deny_unknown_fields` stay as they were. A launch without a plan sends the sidecar the
-    /// `steamBridgeSessionEvent` frames exactly as before; 97.3 deletes that frame path, and this `Option` with it.
+    /// and the IPC contract and `deny_unknown_fields` stay as they were. Every launch carries one (97.3-13): a plain
+    /// launch carries the default plan, which reacts to nothing, and a launch decoded from the wire op gets that default.
     #[serde(skip)]
-    pub plan: Option<ReactionPlan>,
+    pub plan: ReactionPlan,
 }
 
 impl LaunchInput {
@@ -548,7 +548,7 @@ fn still_going(ctx: &SessionCtx, app_id: &str, generation: Generation) -> bool {
 /// clear, the `done` and the dialog), and a session a newer launch or a Stop replaced is not this launch's to end; only
 /// a quit leaves a record the launch itself must drop.
 fn ends_here(ctx: &SessionCtx, app_id: &str, generation: Generation) -> LaunchAnswer {
-    // A launch that goes no further has no event to come: its reactions (when it had a plan) are dropped.
+    // A launch that goes no further has no event to come: its reactions are dropped.
     ctx.reactions.remove(app_id, generation);
     if quitting(ctx) {
         ctx.registry.end_if_current(app_id, generation);
@@ -632,17 +632,13 @@ fn watch_exit(
 }
 
 /// Holds the reactions of an in-process launch under `(app_id, generation)`, built over the context's effects, shutdown and
-/// session runtime. Nothing for a launch with no plan, and nothing (a warning) when the session runtime cannot be had: the
-/// launch then runs as a wire launch does.
-fn register_reactions(
+/// session runtime. Nothing (a warning) when the session runtime cannot be had: the launch then runs with no reactions.
+pub(super) fn register_reactions(
     ctx: &SessionCtx,
     app_id: &str,
     generation: Generation,
-    plan: Option<ReactionPlan>,
+    plan: ReactionPlan,
 ) {
-    let Some(plan) = plan else {
-        return;
-    };
     let Some(handle) = ctx.tasks() else {
         log::warn!("Steam {app_id}: launch: the session runtime is unavailable, the reactions are not registered");
         return;
@@ -703,8 +699,8 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
     }
 
     // 8a. An in-process launch's reactions are registered before the monitor starts and the child is spawned, so no event
-    //     of the session can arrive unregistered (97.2-08). A wire launch carries no plan and registers nothing: it keeps
-    //     sending the frames the TypeScript residue reacts to (Pitfall 3).
+    //     of the session can arrive unregistered (97.2-08). A plain launch registers the default plan, which reacts to
+    //     nothing (97.3-13).
     register_reactions(ctx, app_id, generation, input.plan);
 
     // 8. The monitor starts before the wine child is spawned, so a game that starts at once is never missed (51-23).
@@ -763,7 +759,7 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
         return ends_here(ctx, app_id, generation);
     }
     ctx.library.set_running(app_id, true);
-    // The arm and the monitor are kept with the record: the exit reactions and the sidecar events read them back.
+    // The arm and the monitor are kept with the record: the exit reactions read them back.
     ctx.registry.note_launch(
         app_id,
         generation,

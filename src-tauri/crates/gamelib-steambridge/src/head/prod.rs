@@ -1373,7 +1373,7 @@ mod head_tests {
         let before = unix_ms_now();
         let input = launch_input_with_plan(&parts, home, app, unix_ms_now()).expect("builds");
         let after = unix_ms_now();
-        let plan = input.plan.expect("the arm set a plan");
+        let plan = input.plan;
         assert!(plan.overlay);
         assert!(!plan.without_steam);
         assert_eq!(plan.drm_trace, parts.drm_trace);
@@ -1384,15 +1384,14 @@ mod head_tests {
         );
     }
 
-    /// A plain TCP launch with no arm: the plan is what `reaction_plan` answers for it (`None` until 97.3-12).
+    /// A plain TCP launch with no arm carries the default plan, which reacts to nothing.
     #[test]
-    fn a_plain_launch_input_carries_what_reaction_plan_answers() {
+    fn a_plain_launch_input_carries_the_default_plan() {
         let home = std::path::Path::new("/home");
         let app = std::path::Path::new("/app");
         let parts = plain_parts();
         let input = launch_input_with_plan(&parts, home, app, 5).expect("builds");
-        assert_eq!(input.plan.is_some(), parts.reaction_plan(5).is_some());
-        assert!(input.plan.is_none());
+        assert!(!input.plan.overlay && !input.plan.without_steam && input.plan.drm_trace.is_none());
     }
 
     #[test]
