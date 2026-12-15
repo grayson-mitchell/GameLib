@@ -1,23 +1,16 @@
-import i18next from 'i18next'
 import {
   chmodSync,
-  closeSync,
   lstatSync,
   mkdirSync,
-  openSync,
   readFileSync,
   readdirSync,
-  unlinkSync,
-  writeSync
+  unlinkSync
 } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { EnviromentVariable } from 'common/types'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { type DrmLaunchForm } from './bridgeBottle'
 import { appendCxEnvTokens } from './bridge/overlay/overlayLaunch'
-import type { EngineSelection } from 'common/types/engine'
-import { type DrmLaunchReady } from './bridge/drm/drmLaunchSetup'
-import { type DrmStep } from './bridge/drm/steamclientLayerMode'
 import {
   DRM_TRACE_ENV,
   MAX_DRM_TRACE_BYTES,
@@ -51,7 +44,6 @@ export const DRM_DLLOVERRIDES_CHANNEL: DrmDllOverridesChannel = 'dll-option'
 const DRM_DLL_OVERRIDES = 'steamclient=n;steamclient64=n;lsteamclient=b'
 
 const DRM_TRACE_KEEP_PER_APP = 8
-export const DRM_REGISTRY_TIMEOUT_MS = 30000
 // lsteamclient.so dlopens $STEAM_COMPAT_CLIENT_INSTALL_PATH/steamclient.dylib
 // (spike 043 step 2).
 export const MAC_STEAM_CLIENT_SUBPATH = [
@@ -260,11 +252,6 @@ export function drmBottleWinPath(
   return 'C:\\' + rel.split(sep).join('\\')
 }
 
-/** `<id>.log` -> `<id>.wine.log`: the wine child's output beside its trace. */
-export function drmWineLogPathFor(traceFile: string): string {
-  return traceFile.replace(/\.log$/, '.wine.log')
-}
-
 /** GAMELIB_DRM_WINEDEBUG allowlist (T-56-20-01); anything else is ignored. */
 export function drmWineDebugFromEnv(
   value: string | undefined
@@ -272,53 +259,6 @@ export function drmWineDebugFromEnv(
   return value !== undefined && /^[A-Za-z0-9_+\-,.]{1,200}$/.test(value)
     ? value
     : undefined
-}
-
-/** Synchronous, size-capped (T-56-20-02), 0600 append sink for the wine log. */
-export function createDrmWineLogAppender(
-  path: string,
-  maxBytes: number = 8 * 1024 * 1024
-): { write: (chunk: string) => void; close: () => void } {
-  let fd: number | null = null
-  let written = 0
-  let truncated = false
-  try {
-    fd = openSync(path, 'a', 0o600)
-  } catch (error) {
-    logWarning(
-      `SteamGame: DRM wine log unavailable: ${String(error)}`,
-      LogPrefix.Steam
-    )
-  }
-  return {
-    write: (chunk: string) => {
-      if (fd === null || truncated) return
-      try {
-        const buf = Buffer.from(chunk, 'utf8')
-        if (written + buf.length > maxBytes) {
-          const room = Math.max(0, maxBytes - written)
-          if (room > 0) writeSync(fd, buf, 0, room)
-          writeSync(fd, `\n[gamelib] wine log truncated at ${maxBytes} bytes\n`)
-          written = maxBytes
-          truncated = true
-          return
-        }
-        writeSync(fd, buf)
-        written += buf.length
-      } catch {
-        truncated = true
-      }
-    },
-    close: () => {
-      if (fd === null) return
-      try {
-        closeSync(fd)
-      } catch {
-        // nothing to clean up
-      }
-      fd = null
-    }
-  }
 }
 
 export function prepareDrmTraceFile(
@@ -446,76 +386,6 @@ export function createDrmModeNoticeLatch(): DrmModeNoticeLatch {
       if (shown.has(key)) return false
       shown.add(key)
       return true
-    }
-  }
-}
-
-export function engineLabelForLog(sel: EngineSelection): string {
-  return sel.kind === 'crossover' ? 'crossover' : `${sel.kind} ${sel.label}`
-}
-
-export type DrmWineLaunch = {
-  ready: DrmLaunchReady
-  gameWinPath: string
-  traceFile: string
-  anchorLine: string
-  macSteamClientDir: string
-  // Phase 60 (D-05): overlay CX_ENV tokens for a re-signed DRM clone.
-  overlayTokens?: string[]
-  // Test seam for the registry-channel branch; defaults to buildDrmLaunchEnvironment.
-  buildEnv?: (input: DrmLaunchEnvInput) => DrmLaunchEnv
-}
-
-export function drmStepNoticeText(step: DrmStep): string {
-  switch (step) {
-    case 'steam-not-running':
-      return i18next.t(
-        'gamelib:steam.bridge.drm.step.steamNotRunning',
-        'Mac Steam is not running, and this game needs it. Open Steam, sign in, then press Play again.'
-      )
-    case 'unsupported-crossover':
-      return i18next.t(
-        'gamelib:steam.bridge.drm.step.unsupportedCrossover',
-        'This game needs a version of CrossOver that GameLib supports. The details name the version you have and the versions GameLib supports.'
-      )
-    case 'component-missing':
-      return i18next.t(
-        'gamelib:steam.bridge.drm.step.componentMissing',
-        'GameLib could not download the compatibility component this game needs. Check your internet connection, then press Play again.'
-      )
-    case 'component-verify':
-      return i18next.t(
-        'gamelib:steam.bridge.drm.step.componentVerify',
-        'The compatibility component GameLib downloaded failed its integrity check, so GameLib did not use it.'
-      )
-    case 'runner-clone':
-      return i18next.t(
-        'gamelib:steam.bridge.drm.step.runnerClone',
-        'GameLib could not prepare its own copy of CrossOver for this game.'
-      )
-    case 'runner-patch':
-      return i18next.t(
-        'gamelib:steam.bridge.drm.step.runnerPatch',
-        "GameLib could not prepare its own copy of CrossOver for this game, because CrossOver's files did not match what GameLib expects."
-      )
-    case 'valve-fetch':
-      return i18next.t(
-        'gamelib:steam.bridge.drm.step.valveFetch',
-        'GameLib could not download the Steam client files this game needs from Valve. Check your internet connection, then press Play again.'
-      )
-    case 'valve-verify':
-      return i18next.t(
-        'gamelib:steam.bridge.drm.step.valveVerify',
-        'The Steam client files downloaded from Valve failed their integrity check, so GameLib did not use them.'
-      )
-    case 'bottle-stage':
-      return i18next.t(
-        'gamelib:steam.bridge.drm.step.bottleStage',
-        "GameLib could not prepare this game's bottle to run it with its Steam DRM."
-      )
-    default: {
-      const unreachable: never = step
-      return String(unreachable)
     }
   }
 }

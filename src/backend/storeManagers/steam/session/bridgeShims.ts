@@ -3,7 +3,6 @@ import {
   RUST_STEAMBRIDGE_BOTTLE_DISCARD,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
-  RUST_STEAMBRIDGE_BOTTLE_SETTLE,
   RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_DRM_PREFETCH,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
@@ -93,19 +92,6 @@ export async function steambridgeBottleDiscard(
   args: OpArgs<typeof RUST_STEAMBRIDGE_BOTTLE_DISCARD>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_BOTTLE_DISCARD, [args])
-}
-
-/**
- * The exit settle of one app's own per-game bridge bottle in Rust (96.1-06; `steambridge_bottle_settle`): `schedule` arms
- * the delayed idle-only reap and answers `{ scheduled }`, `cancel` drops it, waits for a reap already running and answers
- * `{ cancelled }`. `parseBottleSettleReply` narrows both. Rust schedules the exit settle in process (96.2-09); the one TS
- * caller is the early cancel in `bridgeBottleSettle.ts` that the launch gate makes before the Phase 97 head (97's).
- */
-export async function steambridgeBottleSettle(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMBRIDGE_BOTTLE_SETTLE>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMBRIDGE_BOTTLE_SETTLE, [args])
 }
 
 /**

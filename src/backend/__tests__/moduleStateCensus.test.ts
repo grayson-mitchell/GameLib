@@ -85,7 +85,9 @@ function violations(
 // 378 -> 377 at the merge of main into phase/95 (2026-12-15): main's Phase 92.1 GOG deletion applies too; measured.
 // 377 -> 351 at Phase 97.3 plan 97.3-09 (2026-12-15): the plan deleted exactly 26 non-test backend files this walk reads (the TS bridge
 // launch head, its direct-launch arm, their exclusive closure and the anonymous PICS client); measured, the census walk reads 351.
-const BACKEND_FILES_FLOOR = 351
+// 351 -> 344 at Phase 97.3 plan 97.3-13 (2026-12-15): the plan deleted exactly 7 non-test backend files this walk reads
+// (bridgeSessionReactions.ts and its closure); measured, the census walk reads 344.
+const BACKEND_FILES_FLOOR = 344
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()
@@ -96,7 +98,7 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
       current.backendFiles,
       BACKEND_FILES_FLOOR
     )
-    expect(current.backendFiles).toBeGreaterThanOrEqual(351)
+    expect(current.backendFiles).toBeGreaterThanOrEqual(344)
   })
 
   describe('cannot pass vacuously (D-05)', () => {

@@ -127,7 +127,7 @@ describe('renderer channel allow-list', () => {
       'minimizeWindow',
       // 87-42 (T-87-41): Rust to sidecar only; the renderer cannot send it.
       'engineSelectionChanged',
-      // 96.2-14 (T-96.2-31): Rust to sidecar only; the renderer cannot forge a bridge session's event.
+      // 96.2-14 (T-96.2-31), retired in 97.3-13: the channel is gone and must stay unreachable.
       'steamBridgeSessionEvent',
       // 88.2-15 (T-88.2-23): Rust to sidecar only; the renderer cannot pose as a runner's output.
       'runnerOutput',
@@ -158,10 +158,8 @@ describe('renderer channel allow-list', () => {
     expect(preloadChannels().has('engineSelectionChanged')).toBe(false)
   })
 
-  test('steamBridgeSessionEvent is a shell-originated send channel the renderer cannot reach (T-96.2-31)', () => {
-    const entry = channelSchemas['steamBridgeSessionEvent']
-    expect(entry?.kind).toBe('send')
-    expect(entry?.caller).toBe('shell')
+  test('steamBridgeSessionEvent is retired (97.3-13): no schema, and the renderer cannot reach it', () => {
+    expect(channelSchemas['steamBridgeSessionEvent']).toBeUndefined()
     expect(allowed.has('steamBridgeSessionEvent')).toBe(false)
     expect(preloadChannels().has('steamBridgeSessionEvent')).toBe(false)
   })

@@ -86,7 +86,6 @@ import { registerOAuthLoginFlows } from './oauthLoginFlowRegistration'
 import { registerRunnerAuthFlows } from './runnerAuthFlowRegistration'
 import { registerEngineWineResolvers } from './engineWineResolvers'
 import { registerEngineSelectionView } from 'backend/enginewine/selectionView'
-import { registerBridgeSessionEvents } from 'backend/storeManagers/steam/bridge/bridgeSessionReactions'
 import { registerSteamLibraryMirror } from 'backend/storeManagers/steam/mirror/SteamLibraryMirror'
 import { registerSteamMacArchVerdictListener } from 'backend/storeManagers/steam/mirror/oneWayFrames'
 import { registerSteamSignInChangedListener } from 'backend/storeManagers/steam/session/signInFrames'
@@ -425,9 +424,6 @@ export function registerHandlers(deps: {
   registerSteamInstallProgressListener(ipc, () => ({
     appRuntime: deps.services.appRuntime
   }))
-  // A bridged launch's session events from Rust (96.2-14, D-06): the DRM, overlay and without-Steam arms' reactions stay
-  // TS until Phase 97. Read per frame: the session state is built at boot, after the handlers.
-  registerBridgeSessionEvents(ipc, () => deps.services.steamSession.gameSession)
   // The Rust launch crate's ManagerHooks (88.2-20, 88.3-08, D-26): it asks a manager for a game's title, to remove a game
   // whose folder is gone and, for the launch funnel, the eight funnel ops, over `launchManagerCall`. Leaves with the
   // managers in 92.2 (D-16; moved 92 -> 92.2).

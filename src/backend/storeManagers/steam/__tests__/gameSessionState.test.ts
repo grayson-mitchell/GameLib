@@ -65,12 +65,6 @@ describe('createSteamGameSessionState', () => {
       'bridgeLaunchBottles'
     )
   })
-
-  it('every boot gets its own early-cancel registry', () => {
-    expect(createSteamGameSessionState().bottleSettles).not.toBe(
-      createSteamGameSessionState().bottleSettles
-    )
-  })
 })
 
 /**

@@ -212,7 +212,6 @@ const LAUNCH_SHIM_IMPORTERS: readonly string[] = [
  * that took its types from here went with the engine directory in 87-56c.
  */
 const DECISION_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/enginewine/state.ts',
   // 90.2-25: bridge/bridgeLaunchRoute.ts left the list with launchBridgeRoute (its bottled-Steam CrossOver pre-flight);
   // Rust's steamlaunch_play answers crossover-required itself.
   'src/backend/storeManagers/steam/engine/crossoverBinDir.ts',
@@ -243,14 +242,6 @@ const TOOL_SETTINGS_SHIM_IMPORTERS: readonly string[] = [
  */
 const FALLBACK_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/engine/pinnedEngine.ts'
-]
-/**
- * Every non-test importer of `enginewine/state.ts` (the check is per file, so every row of that file lists them all): the
- * Steam launch, its overlay policy and the wine launch that publishes the overlay exit notice.
- */
-const STATE_SHIM_IMPORTERS: readonly string[] = [
-  // 96.2-14: the session reactions publish the overlay exit notice from Rust's session events (97 residue).
-  'src/backend/storeManagers/steam/bridge/bridgeSessionReactions.ts'
 ]
 // 88.3-12: the importers of `launchrust/funnel.ts`, every one counted per file. The Launcher's `launchEventCallback` (in
 // `launchrust/launcher.ts` since 88.3-16) calls `launchRun`; the sidecar's `frontendReady` handler calls `announceReadoptedGames`.
@@ -520,35 +511,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_ENGINE_CX_RESOLVE_BIN_DIR',
     callers: DECISION_SHIM_IMPORTERS,
     deletedBy: 98
-  },
-  // 87-54 (D-03, D-15): the Steam bridge's engine-state writes. The launch records what it used (`recordLaunchDecision`,
-  // with the bridge's facts as values) and the overlay setup and exit notices are pushed over the last state; Rust
-  // pushes `engineStateChanged` itself. Phase 96 moves the launch's decision record, Phase 97 the overlay's notices.
-  {
-    name: 'recordLaunchDecision',
-    file: 'src/backend/enginewine/state.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_STATE_RECORD_DECISION',
-    callers: STATE_SHIM_IMPORTERS,
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchNotices.ts, the launch head, as its only caller.
-    // 97-11 (D-01, D-03): 97 -> 97.3. The importer pass finds only bridge/bridgeLaunchNotices.ts; 97-09 ported it to `EnginePorts::record_decision`.
-    deletedBy: 97.3
-  },
-  {
-    name: 'publishOverlayNotice',
-    file: 'src/backend/enginewine/state.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE',
-    callers: STATE_SHIM_IMPORTERS,
-    deletedBy: 97
-  },
-  {
-    name: 'publishOverlayExitNotice',
-    file: 'src/backend/enginewine/state.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_STATE_PUBLISH_OVERLAY_EXIT_NOTICE',
-    callers: STATE_SHIM_IMPORTERS,
-    deletedBy: 97
   },
   {
     name: 'cancelRunTool',

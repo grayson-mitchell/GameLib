@@ -128,7 +128,10 @@ describe('66.1 end state: removed collaborators', () => {
     // 380 -> 378 by 96.3-16, which deleted two non-test sources (bottledSteam, bottleProcessMonitor); 378 -> 377 by 96.3-17,
     // which deleted uninstallBottle.ts. 376 -> 350 by 97.3-09, which deleted exactly 26 non-test sources (the TS bridge launch head,
     // its direct-launch arm, their exclusive closure, the anonymous PICS client and gameEngineDialogs.ts); measured 376 before and 350 after.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 350)
+    // 350 -> 343 by 97.3-13 (2026-12-15), which deleted exactly 7 non-test sources (bridgeSessionReactions.ts and its closure:
+    // enginewine/state.ts, bottleLaunchSignals.ts, bridgeDirectLaunchOutcome.ts, bridgeLaunchNotices.ts, overlayAttachWatch.ts,
+    // bridgeBottleSettle.ts); measured 350 before and 343 after.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 343)
   })
 
   const FORBIDDEN = [
@@ -389,7 +392,10 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 380 -> 378 by 96.3-16, which deleted two non-test sources (bottledSteam, bottleProcessMonitor); 378 -> 377 by 96.3-17,
     // which deleted uninstallBottle.ts. 376 -> 350 by 97.3-09, which deleted exactly 26 non-test sources (the TS bridge launch head,
     // its direct-launch arm, their exclusive closure, the anonymous PICS client and gameEngineDialogs.ts); measured 376 before and 350 after.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 350)
+    // 350 -> 343 by 97.3-13 (2026-12-15), which deleted exactly 7 non-test sources (bridgeSessionReactions.ts and its closure:
+    // enginewine/state.ts, bottleLaunchSignals.ts, bridgeDirectLaunchOutcome.ts, bridgeLaunchNotices.ts, overlayAttachWatch.ts,
+    // bridgeBottleSettle.ts); measured 350 before and 343 after.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 343)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

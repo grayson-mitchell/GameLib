@@ -30,7 +30,7 @@ export type ToolSettingsResult =
 type EngineKind = 'crossover' | 'builtin' | 'unsupported'
 
 /** Phase 60 G4: the closed overlay-setup step union (common/ must not import backend). */
-export type OverlayNoticeStep =
+type OverlayNoticeStep =
   | 'steam-dylibs'
   | 'shim'
   | 'crossover-detect'

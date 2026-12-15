@@ -2,8 +2,6 @@ import { InstallResult } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { SteamStoresDeps } from './library/installRoot'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import { createBottleSettles, type BottleSettles } from './bridgeBottleSettle'
-import type { LaunchReactions } from './bridge/bridgeSessionReactions'
 import type { SteamLibraryStateDeps } from 'backend/services/types'
 import { RUST_STEAMLIB_SESSION_NATIVE } from 'common/types/sidecarTransport'
 import {
@@ -59,17 +57,6 @@ export interface SteamGameSessionState {
    * plain per-boot Map: no timer, no handle.
    */
   updateGatesInFlight: Map<string, Promise<'launch' | 'abort'>>
-  /**
-   * The early cancel of a bridged game's exit settle (debug orphan-winedevice-stale-claim). Rust schedules the settle
-   * (96.2-09); the gate cancels before the 97 head runs. Stateless: see `bridgeBottleSettle.ts`.
-   */
-  bottleSettles: BottleSettles
-  /**
-   * 96.2-14 (D-06, Phase 97 residue): appId -> the session-time reactions of the live launch's DRM, overlay and without-Steam
-   * arms, driven by Rust's `steamBridgeSessionEvent` frames. A later launch of the same app replaces its entry. See
-   * `bridge/bridgeSessionReactions.ts`.
-   */
-  bridgeSessionReactions: Map<string, LaunchReactions>
   /**
    * 90.2-07 (ruling 5): the tail of the {@link syncBridgeRunning} chain. Each sync waits for the one before it, so the
    * owner receives this boot's set and clear calls in the order the tables changed: the shell runs every rustInvoke
@@ -298,8 +285,6 @@ export function createSteamGameSessionState(
     nativeInstallsInFlight,
     bridgeLaunchesInFlight: new Map<string, Promise<boolean>>(),
     updateGatesInFlight: new Map<string, Promise<'launch' | 'abort'>>(),
-    bottleSettles: createBottleSettles(),
-    bridgeSessionReactions: new Map<string, LaunchReactions>(),
     bridgeRunningSync: Promise.resolve(),
     loggedEmptyGameInfoMisses: new Set<string>(),
     isNativeInstallInFlight: (appId) => nativeInstallsInFlight.has(appId)

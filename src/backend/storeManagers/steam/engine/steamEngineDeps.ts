@@ -147,9 +147,6 @@ export async function steamPrepareFacts(
   }
 }
 
-/** The Steam runner id the shared engine state is keyed by. */
-export const STEAM_ENGINE_RUNNER = 'steam'
-
 /**
  * WR-07: whether a persisted verdict means the engine override has no effect.
  * WR-01: a CEG verdict wins regardless of the persisted mode. The install

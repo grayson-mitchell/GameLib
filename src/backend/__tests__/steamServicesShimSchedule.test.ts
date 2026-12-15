@@ -1154,34 +1154,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeInstallDriver.ts as its one caller.
     deletedBy: 98
   },
-  // 96.1-08: the exit settle's one shim and its survivors (D-03). 96.2-22: Rust schedules the exit settle in process
-  // (96.2-09), so the registry is cancel-only and stateless; the one TS caller is the launch gate's early cancel, which stays
-  // until the 97 head ports (Q1 moved the head's wine-spawning known fixes ahead of the op's own cancel, so the gate's cancel
-  // keeps a pending settle from reaping them). Phase 97 is "Steam bridge DRM mode, overlay and known fixes" in the ROADMAP.
-  {
-    shape: 'shim',
-    name: 'steambridgeBottleSettle',
-    file: `${SESSION_DIR}/bridgeShims.ts`,
-    channel: 'RUST_STEAMBRIDGE_BOTTLE_SETTLE',
-    why: "cancels (the op also schedules, in process since 96.2-09) the exit settle of one app's own per-game bridge bottle in Rust (the delay, the idle-only reap and the quit refusal); the settle registry in bridgeBottleSettle.ts calls it for gameBridgeLaunchGate.ts (the early cancel before the 97 head), which 97 ports",
-    deletedBy: 97
-  },
-  {
-    shape: 'survivor',
-    name: 'parseBottleSettleReply',
-    file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_bottle_settle to a boolean, true only for exactly { scheduled: true } or { cancelled: true }, so an unreadable answer is never read as an armed settle; the settle registry reads its cancel until 97',
-    usedBy: [`${STEAM_DIR}/bridgeBottleSettle.ts`],
-    deletedBy: 97
-  },
-  {
-    shape: 'survivor',
-    name: 'createBottleSettles',
-    file: `${STEAM_DIR}/bridgeBottleSettle.ts`,
-    why: "the boot's settle registry, cancel-only and stateless (one forward call to steambridge_bottle_settle, no timer, map, set or ordering tail); the game session state builds it for the launch gate's early cancel until 97 ports the head",
-    usedBy: [`${STEAM_DIR}/gameSessionState.ts`],
-    deletedBy: 97
-  },
   // 95-14 (SC4, D-06): bridgeScan.ts, shimOriginals.ts and importScan.ts shrank to what 96, 97 and 101 still import. A raw
   // importer pass (comments intact) found each caller below; the importer-PE walk, the managed scan, the arch read, the
   // served families, the backup and restore writers and the objdump wrapper are Rust's now.

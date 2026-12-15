@@ -47,13 +47,6 @@ interface CensusFile {
 
 const CENSUS: CensusFile[] = [
   {
-    file: 'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
-    // 97.3-09: the file keeps only the DRM mode failure notice; the engine dialogs and the CrossOver-required notice are deleted.
-    plain: ['gamelib:steam.bridge.drm.detail'],
-    escaped: [],
-    inert: []
-  },
-  {
     file: 'src/backend/storeManagers/steam/engine/pinnedEngine.ts',
     plain: ['gamelib:steam.engine.downloadFailed'],
     escaped: [],
@@ -229,7 +222,8 @@ describe('plain-text interpolation census (quick 261204-bjt)', () => {
       // Merge of main into phase/95 (2026-12-11): both deletions apply, 9 files, 18 plain, 2 escaped.
       // 96.4-03: 17 plain; `exitedBeforeStartText` (1 plain) was deleted, Rust renders the notice.
       // 97.3-09: 7 files, 3 plain; gameEngineDialogs.ts, launchOverlay.ts and the engine notices of bridgeLaunchNotices.ts are deleted.
-    }).toEqual({ files: 7, plain: 3, escaped: 2, inert: 4 })
+      // 97.3-13: 6 files, 2 plain; bridgeLaunchNotices.ts (its one DRM-failure notice, 1 plain) is deleted with the session reactions.
+    }).toEqual({ files: 6, plain: 2, escaped: 2, inert: 4 })
   })
 
   it('every steam file with an options-carrying translate call is classified', () => {

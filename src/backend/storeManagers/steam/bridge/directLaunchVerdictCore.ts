@@ -11,7 +11,7 @@ import type {
   SteamDirectLaunchWarning
 } from 'common/types/steam'
 
-export type DirectLaunchKind = 'mac-native' | 'bridge'
+type DirectLaunchKind = 'mac-native' | 'bridge'
 
 interface DirectLaunchPlan {
   binaryPath?: string

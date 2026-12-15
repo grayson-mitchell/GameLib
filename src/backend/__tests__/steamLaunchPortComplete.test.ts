@@ -294,7 +294,47 @@ const DELETED: readonly Deleted[] = [
     source: 'src/backend/testUtils/steamBridgeOracle/overlayRig.ts',
     tests: []
   },
-  { source: 'src/backend/testUtils/testAnonymousClient.ts', tests: [] }
+  { source: 'src/backend/testUtils/testAnonymousClient.ts', tests: [] },
+  // 97.3-13: the session reactions (carry-forward (b)) and the closure only they imported. Rust runs the reactions in process, so
+  // the `steamBridgeSessionEvent` frame, its registration and the gameSessionState table are gone with them.
+  {
+    source: 'src/backend/storeManagers/steam/bridge/bridgeSessionReactions.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/__tests__/bridgeSessionReactions.test.ts'
+    ]
+  },
+  {
+    source:
+      'src/backend/storeManagers/steam/bridge/bridgeDirectLaunchOutcome.ts',
+    tests: []
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridge/bridgeLaunchNotices.ts',
+    tests: []
+  },
+  {
+    source:
+      'src/backend/storeManagers/steam/bridge/overlay/overlayAttachWatch.ts',
+    tests: [
+      'src/backend/storeManagers/steam/bridge/overlay/__tests__/overlayAttachWatch.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bottleLaunchSignals.ts',
+    tests: [
+      'src/backend/storeManagers/steam/__tests__/bottleLaunchSignals.test.ts'
+    ]
+  },
+  {
+    source: 'src/backend/enginewine/state.ts',
+    tests: ['src/backend/enginewine/__tests__/stateShim.test.ts']
+  },
+  {
+    source: 'src/backend/storeManagers/steam/bridgeBottleSettle.ts',
+    tests: [
+      'src/backend/storeManagers/steam/__tests__/bridgeBottleSettle.test.ts'
+    ]
+  }
 ]
 
 /**
@@ -319,7 +359,11 @@ const DELETED_RECORDERS: readonly string[] = [
   'src/backend/__tests__/oracle/steamBridgeLaunchHead.oracle.test.ts',
   'src/backend/__tests__/oracle/steamBridgeOverlayFiles.oracle.test.ts',
   'src/backend/__tests__/oracle/steamBridgeOverlayPrepare.oracle.test.ts',
-  'src/backend/__tests__/oracle/steamBridgeNotices.oracle.test.ts'
+  'src/backend/__tests__/oracle/steamBridgeNotices.oracle.test.ts',
+  // 97.3-13: the recorders of the session reactions and the overlay attach watch (their goldens stay under
+  // `gamelib-steambridge/tests/fixtures/golden/`, replayed by the crate).
+  'src/backend/__tests__/oracle/steamBridgeSessionReactions.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeOverlayWatch.oracle.test.ts'
 ]
 
 /** The goldens the deleted recorders wrote: kept, so the Rust replays have their fixtures. */
@@ -661,7 +705,9 @@ describe('steam launch port complete: the 90.2 row census (90.2-25, SC4, D-07)',
     // with the deleted route; driveBridgeUpdate's rows name bridgeMaintenanceDriver.ts (STEAM_DIR), as the uninstall's do.
     // 97.3-09: 19 -> 9. The TS bridge head's schedule rows (23 before, 13 after, 4 over the floor each time) are deleted with the
     // head; the floor follows by exactly the 10 rows deleted, not to turn a run green.
-    assertAtOrAboveFloor('bridge rows', rows.bridge, 9)
+    // 97.3-13 (2026-12-15): 9 -> 8. The session-reactions rows (the notice, the direct-launch outcome pair and the residue rows) are
+    // deleted with bridgeSessionReactions.ts; the census reads 8 after, and the floor follows the measured count.
+    assertAtOrAboveFloor('bridge rows', rows.bridge, 8)
   })
 
   it('self-test: a planted 90.2 row literal is found, an inline self-test row is not, and an empty census is refused', () => {
@@ -1024,7 +1070,18 @@ const RETIRED_TS_NAMES: readonly string[] = [
   'RUST_LAUNCH_FLIGHT_END',
   // 97.3-12: the live-runner boolean of the wine tools and the engine-view arm of the bridge bottle settings; Rust answers both.
   'hasLiveRunner',
-  'fallbackBridgeBottleSettings'
+  'fallbackBridgeBottleSettings',
+  // 97.3-13: the session-reactions wire (the frame, its registration, the table) and the exit-settle's early cancel; Rust runs
+  // the reactions in process.
+  'steamBridgeSessionEvent',
+  'SteamBridgeSessionEvent',
+  'registerBridgeSessionEvents',
+  'expectBridgeSessionReactions',
+  'bindBridgeSessionGeneration',
+  'maybeNotifyDrmModeFailed',
+  'createBottleSettles',
+  'steambridgeBottleSettle',
+  'parseBottleSettleReply'
 ]
 
 /** Floor on the non-test `src` files the retired-names census reads (measured on the day it landed, rounded well down). */

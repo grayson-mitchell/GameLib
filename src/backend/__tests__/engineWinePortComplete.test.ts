@@ -788,11 +788,6 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
     'resolveCrossoverBinDir'
   ]),
   ...rowsOf(`${ENGINEWINE}/runTool.ts`, 'shim', ['cancelRunTool']),
-  ...rowsOf(`${ENGINEWINE}/state.ts`, 'shim', [
-    'publishOverlayNotice',
-    'publishOverlayExitNotice',
-    'recordLaunchDecision'
-  ]),
   ...rowsOf(`${ENGINEWINE}/toolSettings.ts`, 'shim', [
     'resolveEngineToolSettings',
     'resolveNonCrossoverEngine'
@@ -921,13 +916,14 @@ describe('engineWineSurvivors', () => {
   )
 
   // 97.3-09: 57 -> 55 rows (`winetricksInstallVerbs` and `rustRunTool` are deleted with the TS bridge head that called them).
-  it('the table holds 55 rows, two of them naming a wiring helper (anti-vacuity)', () => {
+  // 97.3-13: 55 -> 52 rows (`enginewine/state.ts` and its three shims are deleted with the session reactions).
+  it('the table holds 52 rows, two of them naming a wiring helper (anti-vacuity)', () => {
     assertAtOrAboveFloor(
       'EXPECTED_SURVIVORS rows',
       EXPECTED_SURVIVORS.length,
-      55
+      52
     )
-    expect(EXPECTED_SURVIVORS).toHaveLength(55)
+    expect(EXPECTED_SURVIVORS).toHaveLength(52)
     expect(
       EXPECTED_SURVIVORS.filter((r) => r.wiring).map((r) => r.name)
     ).toEqual(['toggleDXVK', 'engineSelectionView'])
@@ -1002,9 +998,10 @@ describe('engineWineSurvivors', () => {
     )
     // A walk that finds no naming file proves nothing; the survivor files and the channel list name them today.
     assertAtOrAboveFloor(
+      // 97.3-13: 12 -> 11 (`enginewine/state.ts` is deleted with the session reactions).
       'engineWineSurvivors files naming a channel constant',
       naming.length,
-      12
+      11
     )
     expect(
       unscheduledChannelFiles(
@@ -1022,9 +1019,10 @@ describe('engineWineSurvivors', () => {
     // `markGameStopped`, one call each (37 measured then).
     assertAtOrAboveFloor(
       // 97.3-09: 37 -> 35 calls (the winetricks install and the tool run each lost their one TS caller and their shim).
+      // 97.3-13: 35 -> 32 calls (the three `enginewine/state.ts` shims; measured 32).
       'engineWineSurvivors engine and wine channel calls',
       calls.length,
-      35
+      32
     )
     expect(
       calls.filter((c) => !survivorFiles.includes(c.path)).map((c) => c.path)

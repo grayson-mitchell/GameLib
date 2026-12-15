@@ -166,23 +166,7 @@ const CASES: ReadonlyArray<{
       }
     ]
   },
-  {
-    name: 'steambridgeBottleSettle',
-    call: (rust) =>
-      shims.steambridgeBottleSettle(rust, {
-        action: 'schedule',
-        appId: '206060',
-        bottleName: 'GameLibSteamBridge-206060'
-      }),
-    channel: 'steambridge_bottle_settle',
-    args: [
-      {
-        action: 'schedule',
-        appId: '206060',
-        bottleName: 'GameLibSteamBridge-206060'
-      }
-    ]
-  },
+
   // 96.1-09: the creation family.
   {
     name: 'steambridgeBottleProvision',
@@ -290,7 +274,6 @@ describe('the bridge reply narrowers (95-01)', () => {
       'parseBottleDiscardReply',
       'parseBottleKilledReply',
       'parseBottleProvisionReply',
-      'parseBottleSettleReply',
       'parseBridgeBottleSettingsReply',
       'parseBridgeInstallReply',
       'parseBridgeUninstallReply',
@@ -770,27 +753,6 @@ describe('the bottle kill and settle narrowers (96.1-08)', () => {
       new Error('steambridge:not-ready')
     ]) {
       expect(replies.parseBottleKilledReply(raw)).toBe(false)
-    }
-  })
-
-  it('parseBottleSettleReply reads the key it is asked for, true only for a true boolean', () => {
-    expect(
-      replies.parseBottleSettleReply({ scheduled: true }, 'scheduled')
-    ).toBe(true)
-    expect(
-      replies.parseBottleSettleReply({ cancelled: true }, 'cancelled')
-    ).toBe(true)
-    expect(
-      replies.parseBottleSettleReply({ cancelled: true }, 'scheduled')
-    ).toBe(false)
-    for (const raw of [
-      { scheduled: false },
-      { scheduled: 1 },
-      null,
-      [{ scheduled: true }],
-      new Error('steambridge:not-ready')
-    ]) {
-      expect(replies.parseBottleSettleReply(raw, 'scheduled')).toBe(false)
     }
   })
 })

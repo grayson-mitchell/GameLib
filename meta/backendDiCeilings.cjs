@@ -97,7 +97,9 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // reads and 61 files under src/ in all (the TS bridge launch head, its direct-launch arm, their exclusive closure, the anonymous
 // PICS client and the recorders and rigs that drove them); measured, the census walk reads 351 and the src walk 2147 (2208
 // before). The floors track the tree the plan shrank; they are not lowered to turn a run green.
-const DEFAULT_MIN_BACKEND_FILES = 351
+// 351 -> 344 at Phase 97.3 plan 97.3-13 (2026-12-15): the plan deleted exactly 7 non-test backend files this walk reads
+// (bridgeSessionReactions.ts and its closure); measured, the census walk reads 344. The floor tracks the tree the plan shrank.
+const DEFAULT_MIN_BACKEND_FILES = 344
 const DEFAULT_MIN_SRC_FILES = 1704
 
 const SECTIONS = ['childProcess', 'jestMock']

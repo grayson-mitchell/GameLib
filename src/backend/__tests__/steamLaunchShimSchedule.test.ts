@@ -92,23 +92,6 @@ interface ScheduleRow {
   deletedBy: number
 }
 
-/** The non-test files naming each moved notice export, at 90.2-16. */
-const NOTICE_USERS = {
-  // 96.2-16: the head shows it after the op answers, from the op's helper word (the TS ran it just before the spawn).
-  // 97.3-09: maybeNotifyBridgeLimited, sendLaunchDone, notifyCrossoverRequired and selectLaunchEngine are deleted with the
-  // TS bridge head that was their only caller; the session reactions still show the DRM mode failure notice.
-  maybeNotifyDrmModeFailed: [`${BRIDGE_DIR}/bridgeSessionReactions.ts`]
-} satisfies Record<string, readonly string[]>
-/**
- * The phase that deletes each H6 notice row, one explicit entry per notice (no default; 96.4-04 made the Record complete
- * so a new notice cannot inherit a date). All five are 97: every caller is in the launch head (`gameBridgeWineLaunch.ts`,
- * `gameBridgeLaunch.ts`, `bridgeLaunchRoute.ts`, `bridgeSessionReactions.ts`, `drm/drmModeLaunch.ts`). `maybeNotifyBridgeLimited`
- * is shown by the head after the op answers, and `selectLaunchEngine` stays in the TypeScript head on purpose (96.2
- * plan-time decision Q3: engine selection is 97's, not an oversight of the cutover).
- */
-const NOTICE_DELETED_BY: Record<keyof typeof NOTICE_USERS, number> = {
-  maybeNotifyDrmModeFailed: 97
-}
 /**
  * The non-test files naming `SteamGameHandle` (90.2-21): the bridge and bottle modules that take it, and `games.ts`,
  * whose class implements it until the router class (90.2-24) does.
@@ -134,19 +117,13 @@ const HANDLE_USERS = [
   // 90.2-23: getSettings' bottle arm (96). (The update's bridge arm, bridgeUpdateRoute.ts, was deleted in 95.3-17: the
   // router calls driveBridgeUpdate, which takes the handle through bridgeMaintenanceDriver.ts below.)
   `${BRIDGE_DIR}/bottleGameSettings.ts`,
-  `${BRIDGE_DIR}/bridgeLaunchNotices.ts`,
   `${BRIDGE_DIR}/bridgeLaunchUpdateGate.ts`,
-  // 96.2-14: the session reactions carry the launch's handle to the direct-launch and DRM notices (type only).
-  `${BRIDGE_DIR}/bridgeSessionReactions.ts`,
   `${BRIDGE_DIR}/bridgeStopProbe.ts`,
   `${STEAM_DIR}/bridgeInstallDriver.ts`,
   // 95.3-14: the maintenance drivers take the handle (type only).
   `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
   // 95.2-12: ensureBuiltInEngineForInstall moved here from gameInstallBridge.ts (now bridgeInstallDriver.ts, 95.2-14); it takes the handle (type only).
   `${STEAM_DIR}/engine/pinnedEngine.ts`,
-  // A callee the bridge passes the handle to, widened (types only): the direct-launch notice pair (90.2-25 moved it out
-  // of directLaunch/).
-  `${BRIDGE_DIR}/bridgeDirectLaunchOutcome.ts`,
   `${STEAM_DIR}/gameMaintenance.ts`,
   `${STEAM_DIR}/installFlight.ts`,
   `${STEAM_DIR}/moveNative.ts`,
@@ -296,26 +273,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // (93) and Rust never calls TS (95 D-03). 97.3-02 moved it ahead of Play as this one scheduled function.
     deletedBy: 93
   },
-  // H6 (90.2-16): the bridge launch notices and the TCP engine choice, moved unchanged out of gameLaunch.ts. Their callers
-  // are the bridge launch and its wine launch (96) and games.ts (sendLaunchDone, until the router's stop replaces it).
-  ...(
-    [
-      [
-        'maybeNotifyDrmModeFailed',
-        'the DRM mode step-failure notice and dialog, once per (appId, step) per session'
-      ]
-    ] as const
-  ).map(
-    ([name, why]): ScheduleRow => ({
-      shape: 'relocated',
-      name,
-      file: `${BRIDGE_DIR}/bridgeLaunchNotices.ts`,
-      from: `${STEAM_DIR}/gameLaunch.ts`,
-      why,
-      usedBy: NOTICE_USERS[name],
-      deletedBy: NOTICE_DELETED_BY[name]
-    })
-  ),
   // 97.3-09: the steamclient-layer DRM mode launch (readLaunchExeCegMarkers, launchDrmModeGame) and the TS overlay launch
   // (resolveLaunchOverlay, notifyOverlaySetupFailed, overlayInputArg, overlayProbeArg, prepareTcpOverlay) are deleted with the
   // TS bridge head that called them; their rows are gone.
@@ -567,90 +524,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/directLaunch/directLaunchVerdict.ts`,
     why: "the renderer's view of a bridge verdict (the launch plan dropped), for the sidecar's getSteamDirectLaunchVerdict answer",
     usedBy: [`src/backend/sidecar/steamFlowRegistration.ts`],
-    deletedBy: 97
-  },
-  // 90.2-25 (D-08): the direct-launch outcome reporting, moved unchanged out of directLaunch/directLaunchOutcome.ts. The
-  // bridge's wine launch is the one route left that reports through it (the Mac-native route is Rust's, 90.2-12).
-  ...(
-    [
-      [
-        'isDirectLaunchEarlyExit',
-        'whether a without-Steam launch ended inside the early-exit window'
-      ],
-      [
-        'pushDirectLaunchNotice',
-        'the closed-kind direct-launch notice push (T-pvk-01)'
-      ],
-      [
-        'reportDirectLaunchEarlyExit',
-        'the early-exit log line and notice of a without-Steam launch'
-      ]
-    ] as const
-  ).map(
-    ([name, why]): ScheduleRow => ({
-      shape: 'relocated',
-      name,
-      file: `${BRIDGE_DIR}/bridgeDirectLaunchOutcome.ts`,
-      from: `${STEAM_DIR}/directLaunch/directLaunchOutcome.ts`,
-      why,
-      // 96.2-14: the session reactions call the early-exit test, the early-exit report and the failure notice push (97.3-09
-      // deleted the head's own started line and notice push call).
-      usedBy: [`${BRIDGE_DIR}/bridgeSessionReactions.ts`],
-      deletedBy: 97
-    })
-  ),
-  // 96.2-14 (D-06): the session-time reactions of the DRM, overlay and without-Steam arms, driven by Rust's one-way
-  // `steamBridgeSessionEvent` frame. 97's session-time logic stays TS until 97 ports it, and Rust never calls TS (95 D-03),
-  // so the launch moving onto the Rust op (96.2-16) leaves these three arms their reactions through events. New code, not
-  // moved, and the whole file goes with the arms it serves.
-  {
-    shape: 'residue',
-    name: 'registerBridgeSessionEvents',
-    file: `${BRIDGE_DIR}/bridgeSessionReactions.ts`,
-    why: "the boot registration of Rust's steamBridgeSessionEvent frame (D-06): it validates the frame strictly and runs the arms' reactions of the launch it names",
-    usedBy: ['src/backend/sidecar/handlers.ts'],
-    deletedBy: 97
-  },
-  {
-    shape: 'residue',
-    name: 'expectBridgeSessionReactions',
-    file: `${BRIDGE_DIR}/bridgeSessionReactions.ts`,
-    why: "registers a launch's DRM, overlay and without-Steam reactions before it calls the Rust op (D-06); the per-boot table holds them, not module state",
-    // 97.3-09: gameBridgeWineLaunch.ts (the one caller) is deleted; the reactions test and recorder still drive it, so the row is a
-    // test seam until the reactions file goes (97.3-12).
-    usedBy: [],
-    testSeam: true,
-    deletedBy: 97
-  },
-  {
-    shape: 'residue',
-    name: 'bindBridgeSessionGeneration',
-    file: `${BRIDGE_DIR}/bridgeSessionReactions.ts`,
-    why: "fixes a launch's reactions to the session generation the Rust op answered, so an older session's events are ignored (D-06)",
-    // 97.3-09: gameBridgeWineLaunch.ts (the one caller) is deleted; the reactions test and recorder still drive it, so the row is a
-    // test seam until the reactions file goes (97.3-12).
-    usedBy: [],
-    testSeam: true,
-    deletedBy: 97
-  },
-  // 96.3-18 (D-03, D-06): the two log helpers `bottleLaunchSignals.ts` keeps after 96.3-16 deleted the bottled launch and monitor
-  // that were its other callers. Not moved: the file was shrunk in place, so they are new rows of no origin (`residue`). The
-  // importer pass finds one live caller, the 97 overlay attach watch (bridge/overlay/overlayAttachWatch.ts, the only non-test
-  // file that names either), so 97 deletes them with it.
-  {
-    shape: 'residue',
-    name: 'readBoundedTail',
-    file: `${STEAM_DIR}/bottleLaunchSignals.ts`,
-    why: "reads the bounded tail of a log file (T-51-18's cap) for the overlay attach watch's attach and failure signals; the one function of the file that does real I/O",
-    usedBy: [`${BRIDGE_DIR}/overlay/overlayAttachWatch.ts`],
-    deletedBy: 97
-  },
-  {
-    shape: 'residue',
-    name: 'parseTimestampedLine',
-    file: `${STEAM_DIR}/bottleLaunchSignals.ts`,
-    why: 'parses one timestamped log line into its time and text for the overlay attach watch, so a line older than the watch is ignored',
-    usedBy: [`${BRIDGE_DIR}/overlay/overlayAttachWatch.ts`],
     deletedBy: 97
   },
   // 90.2-25 (D-08): the install form's two bridge-and-bottle writes, moved unchanged out of installFormIpc.ts (its read,

@@ -350,14 +350,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // bridgeMaintenanceDriver.ts; the maintenance driver (98) is the last caller.
     deletedBy: 98
   },
-  {
-    name: 'bottleSettles',
-    file: SESSION_FILE,
-    shape: 'survivor',
-    member: true,
-    why: "the early cancel of a bridged game's exit settle (debug orphan-winedevice-stale-claim): a stateless forward call to the Rust registry. Rust schedules the settle (96.2-09); the launch gate cancels before the 97 head, whose wine-spawning known fixes (Q1) run ahead of the op's own cancel, so the cancel goes with the 97 head",
-    deletedBy: 97
-  },
   // D-30/D-07: the poll controls. The polls run in Rust; these start, stop and read them for callers that are later-phase TS.
   // `startInstallPolling`: census of the export is 90.1 (`gameInstall`, `gameInstallDepot`, `updateNative`, `resume`), but
   // its file also serves `games.ts` (`cancelDelegatedInstall`, 90.2) and `gamedetails/dispatch.ts`
@@ -776,9 +768,9 @@ describe('steamLibShimSchedule', () => {
       SCHEDULE.filter((r) => r.shape === shape).length
     expect(count('view')).toBe(1)
     expect(count('listener')).toBe(1)
-    // Two join tables, and the early cancel of the bridged games' exit settle (debug orphan-winedevice-stale-claim). 96.2-22
-    // deleted `bridgeLaunchBottles` with its last reader and writer, so four became three.
-    expect(SCHEDULE.filter((r) => r.file === SESSION_FILE)).toHaveLength(3)
+    // Two join tables. 96.2-22 deleted `bridgeLaunchBottles` with its last reader and writer (four became three); 97.3-13
+    // deleted `bottleSettles` (the early cancel of the exit settle) with the head's launch gate (three became two).
+    expect(SCHEDULE.filter((r) => r.file === SESSION_FILE)).toHaveLength(2)
     expect(
       SCHEDULE.filter((r) => r.shape === 'survivor' && r.why === D30)
     ).toHaveLength(3)
