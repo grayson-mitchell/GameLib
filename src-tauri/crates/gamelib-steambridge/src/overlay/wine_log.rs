@@ -59,7 +59,7 @@ fn refuse(app_id: &str, word: &str) -> Option<PathBuf> {
 }
 
 /// Makes the trace root (mode `0700`), checks it is a real directory, and sets it to `0700`. The word names what failed.
-fn make_trace_root(root: &Path) -> Result<(), &'static str> {
+pub(crate) fn make_trace_root(root: &Path) -> Result<(), &'static str> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};

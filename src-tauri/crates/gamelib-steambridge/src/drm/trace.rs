@@ -726,7 +726,7 @@ fn read_capped(file: &mut fs::File, limit: u64) -> std::io::Result<Vec<u8>> {
 /// Opens the regular file at `path` without following a link at the final component. On unix the open is `O_NOFOLLOW` (a
 /// link there fails, `ELOOP`) and `O_NONBLOCK` (a FIFO there never blocks the open), and the opened file's own `fstat` must
 /// say regular file: nothing is checked by name first, so there is no window between a check and the open.
-fn open_regular_nofollow(path: &Path) -> std::io::Result<fs::File> {
+pub(crate) fn open_regular_nofollow(path: &Path) -> std::io::Result<fs::File> {
     let mut options = fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]

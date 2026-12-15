@@ -26,6 +26,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gamelib_core::process::BoxFuture;
+use gamelib_core::shutdown::ExitBudget;
 use gamelib_engine::ctx::EngineCtx;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_knownfix::types::Runner;
@@ -39,6 +40,14 @@ use crate::clone::detect::resolve_crossover_root;
 use crate::drm::setup::DRM_END_SESSION_TIMEOUT_MS;
 use crate::head::ports::SettingsSource;
 use crate::head::settings::{bridge_bottle_settings, RunnerRegistry};
+
+/// The name the overlay's end-of-session `wineserver -k` holds on the shutdown while it runs.
+pub const END_SESSION_REGISTRANT: &str = "steambridge-overlay-end-session";
+
+/// The longest a wineserver end waits: what `ExitBudget::DEFAULT` leaves the drains, in milliseconds.
+fn end_session_budget_ms() -> u64 {
+    u64::try_from(ExitBudget::DEFAULT.drain_budget().as_millis()).unwrap_or(u64::MAX)
+}
 
 /// The wineserver end of a bottle's session, the policy's inputs, the CrossOver locator and the bridge bottle settings.
 pub trait OverlaySteps: Send + Sync {
@@ -156,14 +165,23 @@ impl OverlaySteps for ProdOverlaySteps {
         timeout_ms: u64,
     ) -> BoxFuture<()> {
         let ctx = self.parts.bottle.clone();
-        // The bound is the preparation's own (the DRM setup's, 15 s): a caller asking for none gets it, so a wineserver end
-        // never waits without a limit.
+        // The bound is the preparation's own (the DRM setup's, 15 s) when none is asked, and never more than what the exit
+        // budget leaves the drains (3.5 s): the end holds a registrant, so a bound longer than the quit's would be waited
+        // out as an overrun (97.2 WR-04).
         let timeout_ms = if timeout_ms == 0 {
             DRM_END_SESSION_TIMEOUT_MS
         } else {
             timeout_ms
-        };
+        }
+        .min(end_session_budget_ms());
         Box::pin(async move {
+            // Taken before the token is read, held to the end however the end comes (the Rust shutdown contract).
+            let _registrant = ctx.shutdown.register(END_SESSION_REGISTRANT);
+            let token = ctx.shutdown.token();
+            if token.is_cancelled() {
+                // A quit that began first: the quit's own kill (the record's launch-time `QuitKill`) ends the bottle.
+                return;
+            }
             let Some(facts) = facts else {
                 // The TypeScript's `endPerGameBridgeBottleSessionWith` caught the facts read and went on without a stop.
                 log::warn!(
@@ -171,8 +189,9 @@ impl OverlaySteps for ProdOverlaySteps {
                 );
                 return;
             };
-            // `wineserver -k` and the reap block: a blocking thread, never the runtime the head runs on.
-            let _ = tokio::task::spawn_blocking(move || {
+            // `wineserver -k` and the reap block: a blocking thread, never the runtime the head runs on. A quit abandons the
+            // wait (the thread ends by its own bound), so the registrant is released inside the exit budget.
+            let work = tokio::task::spawn_blocking(move || {
                 end_session_with(
                     &ctx,
                     &app_id,
@@ -181,8 +200,12 @@ impl OverlaySteps for ProdOverlaySteps {
                     runner_bin_dir.as_deref().and_then(|dir| dir.to_str()),
                     timeout_ms,
                 )
-            })
-            .await;
+            });
+            tokio::select! {
+                biased;
+                () = token.cancelled() => {}
+                _ = work => {}
+            }
         })
     }
 }
