@@ -14,6 +14,7 @@
  */
 import { existsSync, mkdirSync, writeFileSync } from 'fs'
 import { dirname, join } from 'path'
+import * as i18nextModule from 'i18next'
 import * as logger from 'backend/logger'
 import SideloadLibraryManager from 'backend/storeManagers/sideload/library'
 import type { ManagerDeps } from 'backend/services/types'
@@ -25,7 +26,7 @@ import {
   type NileCaseRig,
   type NileCaseRigOptions
 } from './scriptedRunner'
-import type { SeedContext } from './launchRig'
+import { englishTranslator, type SeedContext } from './launchRig'
 
 type Json = Record<string, unknown>
 
@@ -152,10 +153,10 @@ const withoutFrames = (text: string): string =>
     .join('\n')
 
 /** The real sideload manager over the scripted transport, in `profile`; call `restore` when the case is done. */
-export function createSideloadCaseRig(
+export async function createSideloadCaseRig(
   profile: NileOracleProfile,
   options: SideloadRigOptions = {}
-): SideloadCaseRig {
+): Promise<SideloadCaseRig> {
   const caseRig = createNileCaseRig(profile, [], options)
   const { deps } = caseRig
   const spies: jest.SpyInstance[] = []
@@ -190,6 +191,17 @@ export function createSideloadCaseRig(
       })
     }) as never)
     spies.push(spy)
+  }
+  // The English text a player reads, not the key the jest mock would answer.
+  const english = await englishTranslator()
+  for (const target of [i18nextModule, i18nextModule.default]) {
+    spies.push(
+      jest
+        .spyOn(target as unknown as { t: (...args: unknown[]) => unknown }, 't')
+        .mockImplementation((...args: unknown[]) =>
+          english.t(...args)
+        ) as unknown as jest.SpyInstance
+    )
   }
   if (options.library) {
     deps.stores.sideload.libraryStore.set('games', [...options.library])

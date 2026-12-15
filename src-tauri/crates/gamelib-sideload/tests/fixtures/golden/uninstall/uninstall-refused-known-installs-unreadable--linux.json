@@ -1,0 +1,151 @@
+{
+  "family": "uninstall",
+  "case": "uninstall-refused-known-installs-unreadable--linux",
+  "platform": "linux",
+  "entry": "SideloadGame.uninstall",
+  "input": {
+    "appName": "sideload-oracle-0001",
+    "args": {
+      "shouldRemovePrefix": false,
+      "deleteFiles": true
+    },
+    "library": [
+      {
+        "runner": "sideload",
+        "app_name": "sideload-oracle-0001",
+        "title": "Oracle Sideload",
+        "install": {
+          "executable": "<HOME>/Games/Oracle Game/game",
+          "platform": "linux",
+          "is_dlc": false
+        },
+        "folder_name": "<HOME>/Games/Oracle Game",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "is_installed": true,
+        "canRunOffline": true
+      }
+    ],
+    "others": [
+      {
+        "runner": "gog",
+        "appName": "g1",
+        "title": "Other Game",
+        "installPath": "<HOME>/Games/Elsewhere/gog-game"
+      },
+      {
+        "runner": "nile",
+        "appName": "amzn1.adg.product.sibling",
+        "title": "Amazon Sibling",
+        "installPath": "<HOME>/Games/Amazon Sibling"
+      }
+    ],
+    "safety": {
+      "checks": [
+        {
+          "reply": "unknown",
+          "reason": "known-installs-unreadable"
+        }
+      ]
+    },
+    "replyNote": "synthetic: the verdict is gamelib-safety's (Rust); the case scripts the reply so what is pinned is the request and what the TypeScript does with it (D-05)"
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "stdout": "",
+      "stderr": "known-installs-unreadable",
+      "refused": true
+    }
+  },
+  "rust": [
+    {
+      "channel": "safety_check_removal",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "folder",
+              "path": "<HOME>/Games/Oracle Game",
+              "kind": "sideload-folder",
+              "executable": "game"
+            }
+          ],
+          "knownInstalls": [
+            {
+              "key": "gog:g1",
+              "path": "<HOME>/Games/Elsewhere/gog-game"
+            },
+            {
+              "key": "nile:amzn1.adg.product.sibling",
+              "path": "<HOME>/Games/Amazon Sibling"
+            }
+          ],
+          "selfKey": "sideload:sideload-oracle-0001",
+          "protectedRoots": [
+            "<HOME>",
+            "<HOME>/.config/GameLib",
+            "<HOME>/Games/GameLib",
+            "<HOME>/Games/GameLib/Prefixes",
+            "<HOME>/Games/GameLib/Prefixes/default",
+            "<HOME>/Games/GameLib/Prefixes/shared",
+            "<HOME>/Desktop",
+            "<HOME>/Documents",
+            "<HOME>/Downloads",
+            "<HOME>/Applications"
+          ]
+        }
+      ]
+    }
+  ],
+  "emits": [
+    {
+      "channel": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "sideload-oracle-0001",
+          "runner": "sideload",
+          "status": "uninstalling"
+        }
+      ]
+    },
+    {
+      "channel": "removalRefusedNotice",
+      "args": [
+        {
+          "kind": "uninstall",
+          "outcome": "refused",
+          "reason": "known-installs-unreadable",
+          "title": "Oracle Sideload",
+          "appName": "sideload-oracle-0001",
+          "runner": "sideload"
+        }
+      ]
+    }
+  ],
+  "state": {
+    "library": [
+      {
+        "runner": "sideload",
+        "app_name": "sideload-oracle-0001",
+        "title": "Oracle Sideload",
+        "install": {
+          "executable": "<HOME>/Games/Oracle Game/game",
+          "platform": "linux",
+          "is_dlc": false
+        },
+        "folder_name": "<HOME>/Games/Oracle Game",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "is_installed": true,
+        "canRunOffline": true
+      }
+    ],
+    "notified": []
+  },
+  "log": [
+    "WARNING Backend: [safety] uninstall refused: known-installs-unreadable"
+  ]
+}

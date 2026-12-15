@@ -197,7 +197,7 @@ const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
  * the key), so a dialog would record `box.error.launchAborted` and not the text a player reads; the rig points the mock's
  * `t` at this instance for the length of a case.
  */
-async function englishTranslator(): Promise<{
+export async function englishTranslator(): Promise<{
   t: (...args: unknown[]) => unknown
 }> {
   const actual = jest.requireActual<typeof import('i18next')>('i18next')

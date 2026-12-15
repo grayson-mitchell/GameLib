@@ -335,7 +335,7 @@ describe('golden/library', () => {
     await withNileOracleProfile(
       async (profile) => {
         c.prepare?.(profile)
-        const rig = createSideloadCaseRig(profile, {
+        const rig = await createSideloadCaseRig(profile, {
           library: c.library?.(profile),
           channels: {
             [RUST_SHORTCUTS_ADD]: () => {
