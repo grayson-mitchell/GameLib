@@ -16,6 +16,7 @@ pub mod ctx;
 pub mod library;
 #[cfg(feature = "testing")]
 pub mod testing;
+pub mod uninstall;
 
 use ctx::SideloadCtx;
 
@@ -36,6 +37,7 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "sideload_add_new_app",
     "sideload_game_info",
     "sideload_list_of_games",
+    "sideload_uninstall",
 ];
 
 /// [`CLI_ONLY_OPS`] as a list, beside [`ops`].
@@ -82,6 +84,17 @@ async fn route(op: &str, args: &[Value], ctx: &SideloadCtx) -> Result<Value, Str
                 return Err(format!("{op}:bad-args"));
             }
             Ok(Value::Array(library::list_of_games(ctx)?))
+        }
+        "sideload_uninstall" => {
+            let request: uninstall::UninstallArgs = decode_one(op, args)?;
+            let result = uninstall::uninstall(
+                ctx,
+                &request.app_name,
+                request.delete_files,
+                request.inputs(),
+            )
+            .await;
+            Ok(result.to_value())
         }
         _ => Err(format!("{op}:unrouted")),
     }

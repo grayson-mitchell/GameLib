@@ -341,8 +341,11 @@ impl ScriptedPorts {
         self.recorded.event(format!("rust {channel}"));
     }
 
-    fn rejecting(&self) -> bool {
-        self.case["input"]["rejecting"].as_bool().unwrap_or(false)
+    /// Whether the case scripted this channel to reject (`input.rejecting` names the channels).
+    fn rejects(&self, channel: &str) -> bool {
+        self.case["input"]["rejecting"]
+            .as_array()
+            .is_some_and(|list| list.iter().any(|c| c == channel))
     }
 
     pub fn channels(&self) -> Vec<String> {
@@ -354,8 +357,17 @@ impl ScriptedPorts {
             .collect()
     }
 
+    /// The scripted answer of the `index`th check: the last one repeats (`checks` of the TypeScript rig).
     fn scripted_check(&self, index: usize) -> Value {
-        self.case["input"]["safety"]["checks"][index].clone()
+        let checks = self.case["input"]["safety"]["checks"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        checks
+            .get(index)
+            .or_else(|| checks.last())
+            .cloned()
+            .unwrap_or_else(|| json!({ "reply": "yes", "reason": "ok" }))
     }
 }
 
@@ -410,7 +422,7 @@ impl SideloadPorts for ScriptedPorts {
     fn remove_shortcuts<'a>(&'a self, app_name: &'a str) -> PortFuture<'a, Result<(), String>> {
         Box::pin(async move {
             self.record("shortcuts_remove", json!([{ "appName": app_name }]));
-            if self.rejecting() {
+            if self.rejects("shortcuts_remove") {
                 return Err("synthetic: shortcuts_remove rejected".to_string());
             }
             Ok(())
@@ -423,7 +435,7 @@ impl SideloadPorts for ScriptedPorts {
     ) -> PortFuture<'a, Result<(), String>> {
         Box::pin(async move {
             self.record("shortcuts_steam_remove", json!([{ "appName": app_name }]));
-            if self.rejecting() {
+            if self.rejects("shortcuts_steam_remove") {
                 return Err("synthetic: shortcuts_steam_remove rejected".to_string());
             }
             Ok(())
@@ -433,7 +445,7 @@ impl SideloadPorts for ScriptedPorts {
     fn remove_recent<'a>(&'a self, app_name: &'a str) -> PortFuture<'a, Result<(), String>> {
         Box::pin(async move {
             self.record("info_recent_remove", json!([{ "appName": app_name }]));
-            if self.rejecting() {
+            if self.rejects("info_recent_remove") {
                 return Err("synthetic: info_recent_remove rejected".to_string());
             }
             Ok(())
@@ -454,9 +466,21 @@ impl SideloadPorts for ScriptedPorts {
             );
             let check = self.scripted_check(index);
             match check.as_str() {
-                Some("rejects") => Err("rust-invoke-failed".to_string()),
-                Some("malformed") => Err("bad-reply".to_string()),
-                Some("wrong-overall") => Err("bad-reply".to_string()),
+                Some("rejects") => Err("synthetic: safety check rejected".to_string()),
+                // A reply that is not one: no items for the one target.
+                Some("malformed") => Ok(Reply {
+                    overall: parse_tri("yes"),
+                    items: Vec::new(),
+                }),
+                // An `overall` that is not the fold of its items.
+                Some("wrong-overall") => {
+                    let mut reply = reply_of(
+                        &json!({ "reply": "no", "reason": "folder-looks-shared" }),
+                        &request.targets,
+                    );
+                    reply.overall = parse_tri("yes");
+                    Ok(reply)
+                }
                 _ => Ok(reply_of(&check, &request.targets)),
             }
         })
@@ -472,15 +496,30 @@ impl SideloadPorts for ScriptedPorts {
                 json!([serde_json::to_value(request).unwrap()]),
             );
             let remove = &self.case["input"]["safety"]["remove"];
+            let with = |reply: Reply, outcome| RemoveReply {
+                overall: reply.overall,
+                items: reply.items,
+                outcome,
+            };
             match remove.as_str() {
-                Some("rejects") => return Err("rust-invoke-failed".to_string()),
-                Some("malformed") => return Err("bad-reply".to_string()),
+                Some("rejects") => return Err("synthetic: safety remove rejected".to_string()),
+                Some("malformed") => {
+                    return Ok(with(
+                        Reply {
+                            overall: parse_tri("yes"),
+                            items: Vec::new(),
+                        },
+                        gamelib_safety::wire::Outcome::Removed,
+                    ))
+                }
                 Some("removed-but-not-yes") => {
-                    return Ok(RemoveReply {
-                        overall: parse_tri("no"),
-                        items: Vec::new(),
-                        outcome: gamelib_safety::wire::Outcome::Removed,
-                    })
+                    return Ok(with(
+                        reply_of(
+                            &json!({ "reply": "no", "reason": "folder-looks-shared" }),
+                            &request.targets,
+                        ),
+                        gamelib_safety::wire::Outcome::Removed,
+                    ))
                 }
                 _ => {}
             }
@@ -489,26 +528,26 @@ impl SideloadPorts for ScriptedPorts {
                 Some("refused") => gamelib_safety::wire::Outcome::Refused,
                 _ => gamelib_safety::wire::Outcome::Removed,
             };
-            let reason: gamelib_safety::wire::Reason = serde_json::from_value(
-                remove.get("reason").cloned().unwrap_or_else(|| json!("ok")),
-            )
-            .expect("a reason word");
-            Ok(RemoveReply {
-                overall: parse_tri("yes"),
-                items: request
-                    .targets
-                    .iter()
-                    .map(|t| gamelib_safety::wire::Item {
-                        id: t.id.clone(),
-                        verdict: parse_tri("yes"),
-                        reason,
-                        other_key: None,
-                        is_link: false,
-                        absent: false,
-                    })
-                    .collect(),
+            let removed = outcome == gamelib_safety::wire::Outcome::Removed;
+            let verdict = remove["verdict"].as_str().unwrap_or(if removed {
+                "yes"
+            } else if outcome == gamelib_safety::wire::Outcome::Failed {
+                "unknown"
+            } else {
+                "no"
+            });
+            let reason = remove["reason"].as_str().unwrap_or(if removed {
+                "ok"
+            } else {
+                "folder-looks-shared"
+            });
+            Ok(with(
+                reply_of(
+                    &json!({ "reply": verdict, "reason": reason }),
+                    &request.targets,
+                ),
                 outcome,
-            })
+            ))
         })
     }
 }
@@ -629,6 +668,14 @@ pub fn build_world(name: &str, golden: &Value) -> Result<World, String> {
         user_data,
         _tmp: tmp,
     })
+}
+
+impl World {
+    /// The same world with other ports (the crate's own, to run the real `gamelib-safety`).
+    pub fn with_ports(mut self, ports: Arc<dyn SideloadPorts>) -> World {
+        self.ctx = self.ctx.clone().with_ports(ports);
+        self
+    }
 }
 
 /// The `games` the library holds now, in the golden's words.

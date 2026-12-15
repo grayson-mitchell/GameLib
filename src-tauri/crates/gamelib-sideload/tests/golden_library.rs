@@ -183,7 +183,10 @@ async fn the_tracer_case_replays() {
 async fn every_library_golden_replays() {
     let cases = golden_cases(FAMILY);
     let (count, floor) = manifest_of(&golden_dir(FAMILY));
-    assert!(floor >= CASE_FLOOR, "the manifest's floor was lowered");
+    assert!(
+        floor >= CASE_FLOOR && count >= floor,
+        "the manifest's floor was lowered"
+    );
     assert_eq!(cases.len(), count, "the manifest's count is the corpus");
     let mut failures = Vec::new();
     for (name, golden) in &cases {
@@ -192,7 +195,7 @@ async fn every_library_golden_replays() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert_floor(FAMILY, cases.len(), floor);
+    assert_floor(FAMILY, cases.len(), count);
 }
 
 /// A comparison that cannot fail proves nothing (82 D-05): editing a copy of a case makes the replay fail.
