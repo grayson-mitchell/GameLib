@@ -22,3 +22,7 @@ global settings are the recording's `fallbackSettings`. Found by 97-09 and 97-10
 
 97.3's live gate must compare a real profile's composed bridge settings, Rust against the TypeScript, before the cutover
 flips Play, and make `global_settings` read the same merge if they differ.
+
+## Closed
+
+Closed by 97.3-03: `ProdSettingsSource::global_settings` reads `global_settings_merged`. The live comparison against the operator's real profile is UAT item 9 (97.3-20), run with the two report tests of 97.3-03.
