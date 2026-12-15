@@ -39,7 +39,8 @@ use serde_json::{json, Map, Value};
 
 use crate::adoption::{self, AdoptionHost, PlayGate};
 use crate::direct::{
-    self, BridgeHandoff, DirectHost, DirectLaunchOutcome, DirectLaunchVerdict, Verdict,
+    self, BridgeHandoff, DirectHost, DirectLaunchKind, DirectLaunchOutcome, DirectLaunchVerdict,
+    Verdict,
 };
 use crate::enrich::Enricher;
 use crate::ports::{EndOnDrop, FlightBegin, LaunchCtx, SpawnRequest};
@@ -90,6 +91,26 @@ pub trait PlayTerminals: Send + Sync + 'static {
     /// The CrossOver-required dialog of a bottled Play (96.3-03, `notifyCrossoverRequired(game, 'bottled', pre)`): one
     /// dialog naming the game and the pre-flight's reason. The Play sends the launch-done frame after it.
     fn crossover_required(&self, ctx: &LaunchCtx, app_id: &str, preflight: &Value);
+    /// The bridge head (97.3-08, D-13): `launchBridgeGame` run in process, blocking until the run settles.
+    /// `without_steam` is `Some(args)` for a launch without Steam (no shim, helper, overlay or DRM mode, `args`
+    /// appended to the wine command). An `Err` fails the Play as a failed terminal does.
+    fn bridge_launch(
+        &self,
+        ctx: &LaunchCtx,
+        app_id: &str,
+        without_steam: Option<Vec<String>>,
+    ) -> Result<BridgeOutcome, String>;
+}
+
+/// What a bridge head run answered ([`PlayTerminals::bridge_launch`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BridgeOutcome {
+    /// The game's wine process started.
+    Started,
+    /// The launch did not start (a refusal that sent its own notices, or a step that failed).
+    NotStarted,
+    /// A launch without Steam found Steam DRM late; the caller falls back to the normal Steam launch.
+    NeedsSteam,
 }
 
 /// [`PlayTerminals`] over `adoption::play_gate`, `watch::start_watch` and `direct`. Build one per boot
@@ -137,6 +158,20 @@ impl PlayTerminals for RustTerminals {
 
     fn crossover_required(&self, _ctx: &LaunchCtx, app_id: &str, preflight: &Value) {
         gamelib_steambridge::bottled::launch::notify_crossover_required(app_id, preflight);
+    }
+
+    fn bridge_launch(
+        &self,
+        _ctx: &LaunchCtx,
+        app_id: &str,
+        without_steam: Option<Vec<String>>,
+    ) -> Result<BridgeOutcome, String> {
+        use gamelib_steambridge::head::run::{bridge_play, HeadOptions, HeadOutcome};
+        Ok(match bridge_play(app_id, HeadOptions { without_steam })? {
+            HeadOutcome::Started { .. } => BridgeOutcome::Started,
+            HeadOutcome::NotStarted => BridgeOutcome::NotStarted,
+            HeadOutcome::NeedsSteam => BridgeOutcome::NeedsSteam,
+        })
     }
 }
 
@@ -263,7 +298,6 @@ impl PlayAnswer {
 /// What the lead's body decided.
 enum Ran {
     Done(bool),
-    Handoff(Handoff),
 }
 
 /// How a Play entered the Steam flight.
@@ -325,7 +359,6 @@ pub fn launch_without_steam_once(
 
 /// The one-shot's body: the verdict, the launch, then the recent game after a launch.
 fn once_without_steam(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String> {
-    let handoff = |input| Ran::Handoff(Handoff::WithoutSteam { input, once: true });
     let ran = match host.terminals.direct_verdict(ctx, app_id) {
         DirectLaunchVerdict::Answered(Verdict::No(reason)) => {
             log::info!(
@@ -334,11 +367,29 @@ fn once_without_steam(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<
             );
             Ran::Done(false)
         }
-        DirectLaunchVerdict::Bridge(input) => {
+        // 97.3-08: a bridge install runs the head in process with the verdict's launch arguments. A late Steam DRM
+        // finding launches nothing: the one-shot never falls back to a Steam launch (T-81-24, T-97.3-19).
+        DirectLaunchVerdict::Answered(Verdict::Applies {
+            kind: DirectLaunchKind::Bridge,
+            launch,
+            ..
+        }) => {
             log::info!(
-                "SteamGame: launching appId {app_id} without Steam (one-shot): bridge install; handing the launch to the bridge"
+                "SteamGame: launching appId {app_id} without Steam (one-shot): bridge install"
             );
-            handoff(input)
+            match host
+                .terminals
+                .bridge_launch(ctx, app_id, Some(launch.args))?
+            {
+                BridgeOutcome::Started => Ran::Done(true),
+                BridgeOutcome::NotStarted => Ran::Done(false),
+                BridgeOutcome::NeedsSteam => {
+                    log::warn!(
+                        "launch without Steam skipped for appId {app_id} (late Steam DRM); the one-shot launches nothing"
+                    );
+                    Ran::Done(false)
+                }
+            }
         }
         DirectLaunchVerdict::Answered(Verdict::Applies { .. }) => {
             log::info!("SteamGame: launching appId {app_id} without Steam (one-shot)");
@@ -353,19 +404,31 @@ fn once_without_steam(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<
                     );
                     launch(ctx, host, app_id)?
                 }
-                DirectLaunchOutcome::Bridge(input) => {
-                    log::info!(
-                        "SteamGame: appId {app_id}: one-shot launch without Steam handed the launch to the bridge"
-                    );
-                    handoff(input)
-                }
+                DirectLaunchOutcome::Bridge { args } => one_shot_bridge(ctx, host, app_id, args)?,
             }
         }
+        // Never produced since 97.3-08.
+        DirectLaunchVerdict::Bridge(_) => Ran::Done(false),
     };
     if matches!(ran, Ran::Done(true)) {
         add_recent(ctx, app_id);
     }
     Ok(ran)
+}
+
+/// A bridge launch the one-shot's `launch_without_steam` answered: the head, no Steam fallback.
+fn one_shot_bridge(
+    ctx: &LaunchCtx,
+    host: &PlayHost,
+    app_id: &str,
+    args: Vec<String>,
+) -> Result<Ran, String> {
+    Ok(
+        match host.terminals.bridge_launch(ctx, app_id, Some(args))? {
+            BridgeOutcome::Started => Ran::Done(true),
+            BridgeOutcome::NotStarted | BridgeOutcome::NeedsSteam => Ran::Done(false),
+        },
+    )
 }
 
 /// The late-Steam-DRM fallback: the Steam launch inside a flight the TS bridge arm holds.
@@ -384,10 +447,6 @@ fn play_in_adopted_flight(
     let _work = ctx.register(PLAY_REGISTRANT);
     Ok(match launch(ctx, host, app_id)? {
         Ran::Done(launched) => PlayAnswer::Done(launched),
-        Ran::Handoff(handoff) => PlayAnswer::Handoff {
-            handoff,
-            flight_id: flight_id.to_string(),
-        },
     })
 }
 
@@ -513,19 +572,6 @@ fn lead(
             end(json!(launched));
             Ok(PlayAnswer::Done(launched))
         }
-        Ok(Ran::Handoff(handoff)) => match ctx.flights.adopt_guard(flight_id) {
-            Ok(adopted) => Ok(PlayAnswer::Handoff {
-                handoff,
-                flight_id: adopted,
-            }),
-            Err(reason) => {
-                log::warn!(
-                    "dispatchSteamLaunch: appId {app_id}: the flight could not be handed to the bridge branch: {reason}"
-                );
-                end(rejected_marker());
-                Err(reason)
-            }
-        },
         Err(reason) => {
             end(rejected_marker());
             Err(reason)
@@ -552,7 +598,8 @@ fn run_dispatch(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, S
 
 /// `launchWithoutSteam` as Play's setting branch (90.2-12's outcome mapping): started answers true,
 /// not started false, nothing to launch without Steam runs the normal Steam launch, and a bridge
-/// install goes to the TS bridge arm.
+/// install runs the bridge head in process (97.3-08) with the verdict's launch arguments. A bridge verdict
+/// that does not apply is `ViaSteam`: the normal Play inside this flight; so is a Steam DRM the head finds late.
 fn without_steam(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String> {
     log::info!("SteamGame: launching appId {app_id} without Steam (per-game setting)");
     Ok(match host.terminals.launch_without_steam(ctx, app_id) {
@@ -564,11 +611,17 @@ fn without_steam(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, 
             );
             return launch(ctx, host, app_id);
         }
-        DirectLaunchOutcome::Bridge(input) => {
-            log::info!(
-                "SteamGame: appId {app_id}: launch without Steam handed the launch to the bridge"
-            );
-            Ran::Handoff(Handoff::WithoutSteam { input, once: false })
+        DirectLaunchOutcome::Bridge { args } => {
+            match host.terminals.bridge_launch(ctx, app_id, Some(args))? {
+                BridgeOutcome::Started => Ran::Done(true),
+                BridgeOutcome::NotStarted => Ran::Done(false),
+                BridgeOutcome::NeedsSteam => {
+                    log::warn!(
+                        "launch without Steam skipped for appId {app_id} (late Steam DRM); using the normal Steam launch"
+                    );
+                    return launch(ctx, host, app_id);
+                }
+            }
         }
     })
 }
@@ -608,13 +661,19 @@ fn launch(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String>
             send_launch_done(ctx, app_id);
             Ran::Done(false)
         }
-        LaunchRoute::Bridge {
-            bottle,
-            retry_after_failure,
-        } => Ran::Handoff(Handoff::Bridge {
-            bottle,
-            retry_after_failure,
-        }),
+        // 97.3-08 (D-13): the bridge head runs in process inside this flight. The update gate ran in the router
+        // before this Play (97.3-02), the live-session check is the route's `BottleMonitorLive` above, the
+        // retry-after-failure line is the route's, and the recent game is `run_dispatch`'s after a started launch.
+        LaunchRoute::Bridge { .. } => match host.terminals.bridge_launch(ctx, app_id, None)? {
+            BridgeOutcome::Started => Ran::Done(true),
+            BridgeOutcome::NotStarted => Ran::Done(false),
+            BridgeOutcome::NeedsSteam => {
+                log::warn!(
+                    "SteamGame: appId {app_id}: the bridge head asked for Steam on a launch that did not ask to skip it; answering false"
+                );
+                Ran::Done(false)
+            }
+        },
     })
 }
 

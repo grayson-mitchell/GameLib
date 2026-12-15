@@ -46,8 +46,8 @@ use crate::ports::{
 };
 use crate::prod::{
     FunnelFlights, FunnelTrackedRuns, HostLaunchStore, HostProcFacts, InfoRecent, ProcSpawner,
-    ProcStampedKill, SettingsSteamLibraries, StdFiles, SteamcmStoreEnrich, SteaminstallOps,
-    SteamlibOwner, SteampollOps, SteamsvcAuthTrigger, SystemClock,
+    ProcStampedKill, ProdBridgeVerdicts, SettingsSteamLibraries, StdFiles, SteamcmStoreEnrich,
+    SteaminstallOps, SteamlibOwner, SteampollOps, SteamsvcAuthTrigger, SystemClock,
 };
 use crate::route::{AuthLease, BottleMonitors, ConfigSteamBottleFacts, RouteHost};
 use crate::stop::StopHost;
@@ -317,6 +317,11 @@ pub fn production(p: Production) -> Installed {
         )),
         notice_seq: Arc::new(NoticeSeq::new()),
         follow: None,
+        // 97.3-08: a bridge install's verdict, over `ProdBridgeProbes` and the installed head's `BridgeCtx`.
+        bridge: Some(Arc::new(ProdBridgeVerdicts::new(
+            known_fix_drm.clone(),
+            Arc::new(SteamcmLaunchPics),
+        ))),
     };
     let route = RouteHost {
         known_fix_drm,

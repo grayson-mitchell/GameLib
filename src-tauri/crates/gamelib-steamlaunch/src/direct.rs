@@ -19,7 +19,7 @@
 //! the router passes on (D-13: dark). The bridge arm itself is computed here by
 //! [`bridge_direct_launch_verdict`] (`directLaunchVerdictCore.ts` `getBridgeDirectLaunchVerdict`,
 //! `computeBridge`, `readCached`) over the [`BridgeProbes`] port; its production fill is
-//! [`crate::prod::ProdBridgeProbes`]. Nothing calls it live before the 97.3 terminal. The two arms share
+//! [`crate::prod::ProdBridgeProbes`]. [`verdict_and_input`] calls it live since 97.3-08. The two arms share
 //! one v4 cache reader ([`read_cached`]) and one store rule.
 //!
 //! Ports. What the verdict and the launch need that the frozen `ports.rs` has no port for is a narrow
@@ -256,7 +256,7 @@ impl BridgeHandoff {
 pub enum DirectLaunchVerdict {
     /// The verdict, answered here (every host, route and install reason, and the whole Mac-native arm).
     Answered(Verdict),
-    /// A bridge install: the router asks the TS bridge arm with this input.
+    /// Never produced since 97.3-08 (a bridge install's verdict is answered here); 97.3-10 deletes the variant.
     Bridge(BridgeHandoff),
 }
 
@@ -424,6 +424,16 @@ pub struct DirectHost {
     /// (crate::ctx::Hosts::assemble) fills it from the one per-boot [`WatchHost`], so Stop's registry is
     /// the follow's; `None` keeps the old end (`done` at the leader's exit).
     pub follow: Option<FollowHost>,
+    /// The bridge verdict (97.3-08): the verdict of a bridge install, computed in process. `None` answers a
+    /// bridge install `route-unsupported` with a warn line (a host the shell did not wire; never production).
+    pub bridge: Option<Arc<dyn BridgeVerdicts>>,
+}
+
+/// The bridge arm's verdict over one install (97.3-08, D-13): [`bridge_direct_launch_verdict`] over the
+/// [`BridgeProbes`] of that install. Production: [`crate::prod::ProdBridgeVerdicts`], built over
+/// [`crate::prod::ProdBridgeProbes`] and the installed bridge head's context. Reads only (DRM boundary).
+pub trait BridgeVerdicts: Send + Sync {
+    fn verdict(&self, ctx: &LaunchCtx, handoff: &BridgeHandoff) -> Verdict;
 }
 
 /// The watch host a direct launch's follow runs over, and its options (90.2-34).
@@ -966,7 +976,17 @@ fn verdict_and_input(
             install_path,
             buildid: input.buildid.clone(),
         };
-        return (input, DirectLaunchVerdict::Bridge(handoff));
+        // 97.3-08 (D-13): the verdict of a bridge install is computed here, never handed back to the router.
+        let verdict = match &host.bridge {
+            Some(bridge) => bridge.verdict(ctx, &handoff),
+            None => {
+                log::warn!(
+                    "direct-launch: no bridge verdict is wired; appId {app_id} answers route-unsupported"
+                );
+                Verdict::No(Reason::RouteUnsupported)
+            }
+        };
+        return (input, DirectLaunchVerdict::Answered(verdict));
     }
     if let Some(cached) = read_cached(ctx, &input.app_id, &input.buildid, &install_path, kind) {
         return (input, DirectLaunchVerdict::Answered(cached));
@@ -1078,8 +1098,8 @@ pub fn bridge_direct_launch_verdict(
 }
 
 /// `getSteamDirectLaunchVerdict`: whether `app_id` can be launched without Steam here, at query and at
-/// launch. A bridge install is answered [`DirectLaunchVerdict::Bridge`] (D-13): its verdict is
-/// [`bridge_direct_launch_verdict`], first called live by the 97.3 terminal.
+/// launch. A bridge install's verdict is [`bridge_direct_launch_verdict`], answered here since 97.3-08 (D-13);
+/// [`DirectLaunchVerdict::Bridge`] is no longer produced.
 pub fn direct_launch_verdict(
     ctx: &LaunchCtx,
     host: &DirectHost,
@@ -1101,8 +1121,9 @@ pub enum DirectLaunchOutcome {
     NotStarted,
     /// Nothing to launch without Steam: the router runs the normal Steam launch (`viaSteam(reason)`).
     ViaSteam { reason: String },
-    /// A bridge install: the router runs the TS bridge arm's verdict and launch with this input.
-    Bridge(BridgeHandoff),
+    /// A bridge install whose verdict applies (97.3-08): the bridge head runs without Steam with these launch
+    /// arguments (the Windows launch entry's, split).
+    Bridge { args: Vec<String> },
 }
 
 /// `sendGameStatusUpdate(..., runner: 'steam', status)`: the frame and the app-runtime bus event.
@@ -1388,12 +1409,8 @@ pub fn launch_without_steam(
     };
     let (input, verdict) = verdict_and_input(ctx, host, app_id);
     let (warning, launch) = match verdict {
-        DirectLaunchVerdict::Bridge(handoff) => {
-            log::info!(
-                "launch without Steam: appId {app_id} is a bridge install; handing the launch to the bridge"
-            );
-            return DirectLaunchOutcome::Bridge(handoff);
-        }
+        // Never produced since 97.3-08 (a bridge verdict is answered in `verdict_and_input`); 97.3-10 deletes the variant.
+        DirectLaunchVerdict::Bridge(_) => return via_steam("route-unsupported", true),
         DirectLaunchVerdict::Answered(Verdict::No(reason)) => {
             return via_steam(reason.as_str(), reason == Reason::SteamDrm)
         }
@@ -1406,6 +1423,10 @@ pub fn launch_without_steam(
             "launch without Steam for appId {app_id} carries warning {}",
             warning.as_str()
         );
+    }
+    if input.kind == Some(DirectLaunchKind::Bridge) {
+        log::info!("direct launch of bridge appId {app_id} (no shim, no helper, no overlay)");
+        return DirectLaunchOutcome::Bridge { args: launch.args };
     }
     let install_path = input.install_path.unwrap_or_default();
     if install_path.is_empty() || launch.binary_path.is_none() {

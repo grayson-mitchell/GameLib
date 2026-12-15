@@ -84,15 +84,16 @@ use gamelib_store::table::row_for_key;
 use serde_json::Value;
 
 use crate::direct::{
-    known_fix_says_ceg, read_launch_entry, BridgeProbes, KnownFixDrm, LaunchEntry, LaunchPics,
-    PeDrm, PeImports,
+    bridge_direct_launch_verdict, known_fix_says_ceg, read_launch_entry, BridgeHandoff,
+    BridgeProbes, BridgeVerdicts, KnownFixDrm, LaunchEntry, LaunchPics, PeDrm, PeImports, Reason,
+    Verdict,
 };
 use crate::play::AdoptedFlights;
 use crate::ports::{
     AuthTrigger, Clock, FileStat, Files, FlightBegin, Flights, GameExit, GameSpawn, GameStarted,
-    InstallOps, LaunchOwner, LaunchStore, LaunchStoreName, NetworkState, OnGameExit, PollOps,
-    ProcSpawn, Recent, Signal, Signalled, SpawnClass, SpawnOutput, SpawnRequest, SpawnWait,
-    StampedKill, StoreEnrich, NOT_READY, TIMEOUT,
+    InstallOps, LaunchCtx, LaunchOwner, LaunchStore, LaunchStoreName, NetworkState, OnGameExit,
+    PollOps, ProcSpawn, Recent, Signal, Signalled, SpawnClass, SpawnOutput, SpawnRequest,
+    SpawnWait, StampedKill, StoreEnrich, NOT_READY, TIMEOUT,
 };
 use crate::procscan::ProcFacts;
 use crate::stop::{SteamLibraries, TrackedRuns};
@@ -948,6 +949,42 @@ impl ProdBridgeProbes {
             .or_else(|| bridge_bottle_name_for(&self.app_id))?;
         let dir = bottle_dir(home, &name);
         Some((name, dir))
+    }
+}
+
+/// [`BridgeVerdicts`] over [`ProdBridgeProbes`] built per verdict from the installed bridge head's context
+/// (`gamelib_steambridge::head::current`, the one `BridgeCtx` the boot built, 97.3-07). The head is read at the
+/// question, not at build time, so the host may be assembled before the head is installed. A question before the
+/// head is installed answers `route-unsupported` (nothing can launch then either), with a fixed-word warning.
+pub struct ProdBridgeVerdicts {
+    known_fix: Arc<dyn KnownFixDrm>,
+    pics: Arc<dyn LaunchPics>,
+}
+
+impl ProdBridgeVerdicts {
+    pub fn new(known_fix: Arc<dyn KnownFixDrm>, pics: Arc<dyn LaunchPics>) -> ProdBridgeVerdicts {
+        ProdBridgeVerdicts { known_fix, pics }
+    }
+}
+
+impl BridgeVerdicts for ProdBridgeVerdicts {
+    fn verdict(&self, ctx: &LaunchCtx, handoff: &BridgeHandoff) -> Verdict {
+        let Some(head) = gamelib_steambridge::head::current() else {
+            log::warn!(
+                "direct-launch: the bridge head is not installed; appId {} answers route-unsupported",
+                handoff.app_id
+            );
+            return Verdict::No(Reason::RouteUnsupported);
+        };
+        let probes = ProdBridgeProbes::new(
+            &handoff.app_id,
+            Arc::clone(&self.known_fix),
+            Arc::clone(&self.pics),
+            Arc::clone(&ctx.network),
+            Arc::new(head.bridge.clone()),
+        );
+        let now_ms = i64::try_from(ctx.clock.now_ms()).unwrap_or(i64::MAX);
+        bridge_direct_launch_verdict(ctx, &probes, handoff, now_ms)
     }
 }
 

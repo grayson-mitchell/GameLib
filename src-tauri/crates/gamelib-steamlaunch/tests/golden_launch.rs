@@ -10,10 +10,12 @@
 //! answered in order and any call the recording does not hold fails, and `spawns`, `opens` and `emits`
 //! are compared.
 //!
-//! The bridge hand-off: on a bridge route the Rust adopts its lead and answers `{ route, flightId }`; the
-//! rest of the recording (the stubbed bridge update gate and `launchBridgeGame`, the recent game and the
-//! flight's end) is what the TS bridge branch does with that answer, so the replay plays that branch
-//! ([`Replay::ts_bridge_branch`]) and ends the flight by the id the Rust handed on.
+//! The bridge route (97.3-08, D-13): the Rust runs the bridge head in process through
+//! [`PlayTerminals::bridge_launch`] inside its own flight, so the recorded `bridge-launch` terminal is the
+//! stub's and the recent game and the flight's end are the Rust Play's own. The recorded `bridge-update-gate`
+//! terminal is the TS router's pre-step since 97.3-02 (`prepareBridgeLaunch`): the replay records it before the
+//! Play ([`Replay::press`]) and an aborted gate never calls the Rust. Both bridge cases are named in
+//! `launch/deltas.json` ([`DELTAS`]).
 //!
 //! The multi-press steps (`play-concurrent`, `play-during-restart`) run their presses on real threads over
 //! the production `FunnelFlights` (a real `LaunchFlights` table), so a joiner truly waits for its leader.
@@ -47,7 +49,7 @@ use gamelib_steamlaunch::direct::{
 };
 use gamelib_steamlaunch::enrich::{Enricher, KnownFixMacArch, MetadataWrite};
 use gamelib_steamlaunch::play::{
-    self, AdoptedFlights, Handoff, PlayAnswer, PlayHost, PlayTerminals, NOT_ADOPTED,
+    self, AdoptedFlights, BridgeOutcome, PlayAnswer, PlayHost, PlayTerminals, NOT_ADOPTED,
 };
 use gamelib_steamlaunch::ports::{FlightBegin, Flights, LaunchCtx, Notifier};
 use gamelib_steamlaunch::prod::FunnelFlights;
@@ -198,6 +200,24 @@ impl PlayTerminals for Terminals {
     fn crossover_required(&self, _ctx: &LaunchCtx, app_id: &str, preflight: &Value) {
         self.record("crossover-required", app_id);
         locked(&self.seen).push(json!({ "name": "crossover-preflight", "args": preflight }));
+    }
+
+    fn bridge_launch(
+        &self,
+        _ctx: &LaunchCtx,
+        app_id: &str,
+        without_steam: Option<Vec<String>>,
+    ) -> Result<BridgeOutcome, String> {
+        // The oracle's `launchBridgeGame` stub recorded `bridge-launch` and answered `handOffs.bridge`; since 97.3-08
+        // the Rust Play runs it in process through this terminal. The oracle's route launches never carried
+        // without-Steam arguments.
+        assert_eq!(without_steam, None, "a route launch carries no arguments");
+        self.record("bridge-launch", app_id);
+        match self.scripted("bridge") {
+            Some(Value::Bool(true)) => Ok(BridgeOutcome::Started),
+            Some(Value::Bool(false)) => Ok(BridgeOutcome::NotStarted),
+            _ => Err("not-scripted".to_string()),
+        }
     }
 }
 
@@ -505,20 +525,23 @@ impl Replay {
         }
     }
 
-    /// One press on `ctx`, its answer as the oracle's `answerOf` recorded it. A hand-off runs the TS
-    /// bridge branch the answer is for.
+    /// One press on `ctx`, its answer as the oracle's `answerOf` recorded it. A bridge-route case first plays the
+    /// router's pre-step (97.3-02: `prepareBridgeLaunch`, the update gate) as the oracle's `bridge-update-gate`
+    /// stub recorded it: an aborted gate answers `false` and Rust's Play is never called.
     fn press(
         &self,
         ctx: &LaunchCtx,
         host: &PlayHost,
         terminals: &Terminals,
         app_id: &str,
-        problems: &mut Vec<String>,
     ) -> Value {
-        match play::play(ctx, host, app_id, None) {
-            Ok(PlayAnswer::Handoff { handoff, flight_id }) => {
-                json!(self.ts_bridge_branch(ctx, terminals, app_id, &handoff, &flight_id, problems))
+        if terminals.scripted("bridge").is_some() {
+            terminals.record("bridge-update-gate", app_id);
+            if terminals.scripted("updateGate").and_then(Value::as_str) == Some("abort") {
+                return json!(false);
             }
+        }
+        match play::play(ctx, host, app_id, None) {
             Ok(answer) => answer.to_json(),
             Err(error) => json!({ "error": error }),
         }
@@ -530,45 +553,6 @@ impl Replay {
             Ok(answer) => answer.to_json(),
             Err(error) => json!({ "error": error }),
         }
-    }
-
-    /// What the TS bridge branch does with a `{ route, flightId }` answer on a bridge route: the bridge
-    /// update gate, `launchBridgeGame` unless it aborted, the recent game after a launch, and the flight
-    /// ended by the id the Rust handed on. Answers whether it launched.
-    fn ts_bridge_branch(
-        &self,
-        ctx: &LaunchCtx,
-        terminals: &Terminals,
-        app_id: &str,
-        handoff: &Handoff,
-        flight_id: &str,
-        problems: &mut Vec<String>,
-    ) -> bool {
-        if !matches!(handoff, Handoff::Bridge { .. }) {
-            problems.push(format!(
-                "the Rust handed on {}, not the bridge route",
-                handoff.to_json()
-            ));
-        }
-        if !self.scripted.adopted().iter().any(|id| id == flight_id) {
-            problems.push(format!(
-                "the Rust answered flight {flight_id}, which it never adopted"
-            ));
-        }
-        terminals.record("bridge-update-gate", app_id);
-        let launched = terminals.scripted("updateGate").and_then(Value::as_str) != Some("abort");
-        if launched {
-            terminals.record("bridge-launch", app_id);
-            let entry = ctx.owner.entry(app_id).unwrap_or(Value::Null);
-            let args = json!({
-                "appName": entry["app_name"],
-                "title": entry["title"],
-                "runner": entry["runner"],
-            });
-            let _ = ctx.recent.add(args);
-        }
-        ctx.flights.end(flight_id, json!(launched));
-        launched
     }
 
     /// Runs one step's op; the step's `result` as the oracle recorded it.
@@ -583,7 +567,7 @@ impl Replay {
         let ctx = &self.ctx;
         let mut result = match step.op.as_str() {
             "play" => {
-                json!({ "answer": self.press(ctx, &host, &terminals, app_id, problems) })
+                json!({ "answer": self.press(ctx, &host, &terminals, app_id) })
             }
             "play-once-without-steam" => {
                 json!({ "answer": Replay::press_once(ctx, &host, app_id) })
@@ -591,7 +575,7 @@ impl Replay {
             "play-sequential" => {
                 let presses = input["presses"].as_u64().unwrap_or(1);
                 let answers: Vec<Value> = (0..presses)
-                    .map(|_| self.press(ctx, &host, &terminals, app_id, problems))
+                    .map(|_| self.press(ctx, &host, &terminals, app_id))
                     .collect();
                 json!({ "answers": answers })
             }
@@ -722,12 +706,53 @@ fn scripted_part(step: &GoldenStep) -> GoldenStep {
     part
 }
 
+/// The cases replayed against a documented difference from the recording (`launch/deltas.json`, 97.3-08). No
+/// golden is re-recorded (the oracle recorders are deleted): the recorded `result` is compared as it is, and only
+/// the Rust calls the case expects are changed where the delta says so.
+const DELTAS: [&str; 2] = [
+    "launch--bridge-route-stubbed",
+    "launch--bridge-update-gate-aborts",
+];
+
+/// The step as the Rust now replays it. An aborted update gate (the router's pre-step) answers before any Rust
+/// call, so the recorded flight begin, auth trigger, arch seed and flight end are not made.
+fn delta_step(case: &GoldenCase, step: &GoldenStep) -> GoldenStep {
+    let mut step = step.clone();
+    if case.case == "launch--bridge-update-gate-aborts" {
+        step.rust.clear();
+    }
+    step
+}
+
+#[test]
+fn the_documented_bridge_deltas_are_exactly_the_cases_this_replay_treats_differently() {
+    let path = golden_root().join("launch").join("deltas.json");
+    let text = std::fs::read_to_string(&path).expect("launch/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let mut keys: Vec<&str> = deltas.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    let mut wanted = DELTAS.to_vec();
+    wanted.sort_unstable();
+    assert_eq!(keys, wanted, "deltas.json names the replay's delta cases");
+    for id in DELTAS {
+        let why = deltas[id].as_str().unwrap_or_default();
+        assert!(why.starts_with("97.3-08:"), "{id}: {why}");
+    }
+}
+
 fn replay(case: &GoldenCase) -> Vec<String> {
     let world = Replay::new(case);
     let mut problems = Vec::new();
     for (index, step) in case.steps.iter().enumerate() {
         let at = format!("{} step {index} ({})", case.case, step.op);
-        world.scripted.begin(&scripted_part(step));
+        let delta = DELTAS.contains(&case.case.as_str());
+        let expected = if delta {
+            delta_step(case, step)
+        } else {
+            step.clone()
+        };
+        world.scripted.begin(&scripted_part(&expected));
         let mut step_problems = Vec::new();
         let result = world.home.normalise(&world.run(step, &mut step_problems));
         problems.extend(step_problems.into_iter().map(|l| format!("{at}: {l}")));
@@ -781,11 +806,64 @@ fn native_update_pending_asks_no_prompt() {
     one("launch--native-update-pending-no-prompt");
 }
 
-/// The bridge route hands its flight to the TS bridge branch, which ends it by the adopted id.
+/// 97.3-08: the bridge route runs the head in process inside the Play's own flight.
 #[test]
-fn bridge_route_hands_the_flight_on() {
+fn bridge_route_runs_the_head_in_process() {
     one("launch--bridge-route-stubbed");
     one("launch--bridge-update-gate-aborts");
+}
+
+/// 97.3-08: the bridge-route case with the head's terminal answering `hand_off` (a boolean, or `"throw"`). The
+/// recorded Rust calls end differently by answer: a started launch writes the recent game and settles `true`, one
+/// that did not start settles `false`, and a failed head rejects the flight.
+fn bridge_play(hand_off: Value) -> (Result<PlayAnswer, String>, Vec<Value>) {
+    let (cases, _) = load_family_in(&golden_root(), "launch");
+    let case = cases
+        .iter()
+        .find(|c| c.case == "launch--bridge-route-stubbed")
+        .expect("the bridge case");
+    let world = Replay::new(case);
+    let mut step = case.steps[0].clone();
+    let tail = step.rust.len() - 2;
+    step.rust.truncate(tail);
+    let flight_end = |result: Value| RustCall {
+        channel: "launch_flight_end".to_string(),
+        args: vec![json!({ "flightId": "00000000000000000000000000000001", "result": result })],
+        reply: json!(true),
+        reject: None,
+    };
+    match hand_off {
+        Value::Bool(true) => {
+            step.rust = case.steps[0].rust.clone();
+        }
+        Value::Bool(false) => step.rust.push(flight_end(json!(false))),
+        _ => step.rust.push(flight_end(json!({ "rejected": true }))),
+    }
+    world.scripted.begin(&step);
+    let terminals = Terminals::new(&json!({ "bridge": hand_off }));
+    let host = world.host(&terminals);
+    let answer = play::play(&world.ctx, &host, "900200", None);
+    let seen = terminals.take();
+    if let Err(lines) = world.scripted.finish() {
+        panic!("{}", lines.join("\n"));
+    }
+    (answer, seen)
+}
+
+/// 97.3-08: a bridge-route Play answers the head's boolean and settles its flight with it; a failed head fails the
+/// Play and rejects the flight. The head is called once and without launch arguments.
+#[test]
+fn a_bridge_route_runs_the_head_and_answers_its_boolean() {
+    let called = vec![json!({ "name": "bridge-launch", "args": { "appId": "900200" } })];
+    let (answer, seen) = bridge_play(json!(true));
+    assert!(answer == Ok(PlayAnswer::Done(true)), "{answer:?}");
+    assert_eq!(seen, called);
+    let (answer, seen) = bridge_play(json!(false));
+    assert!(answer == Ok(PlayAnswer::Done(false)), "{answer:?}");
+    assert_eq!(seen, called);
+    let (answer, seen) = bridge_play(json!("throw"));
+    assert!(answer == Err("not-scripted".to_string()), "{answer:?}");
+    assert_eq!(seen, called);
 }
 
 /// 96.3-03 (D-04): a Play whose route answers `BottledSteam` runs the bottled launch inside its own flight and answers

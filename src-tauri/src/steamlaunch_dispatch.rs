@@ -1719,6 +1719,7 @@ mod tests {
                 games: fake.clone(),
                 notice_seq: Arc::new(NoticeSeq::new()),
                 follow: None,
+                bridge: None,
             },
             route: RouteHost {
                 known_fix_drm: fake.clone(),
