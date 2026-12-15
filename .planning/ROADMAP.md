@@ -202,7 +202,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 91: Epic (legendary) runner** — 24/24 plans executed; UAT gap G-91-1 closed on three-OS CI 2026-12-08; UAT 5/5 (live gate on signed v0.15.5, Windows host check); secure 82/82; re-verified 8/8 2026-12-12 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21; 91.1 shares the CONTEXT)
 - [x] **Phase 91.1: Epic sign-in, launch hooks and native channels** — 26/26 plans executed; UAT gaps G-91.1-3 and G-91.1-4 closed by 91.1-25 and 91.1-26; verified 2026-12-09 (split 2026-12-08 at the Rust/TS boundary; 91.2 runs the 91 live gate)
 - [x] **Phase 91.2: Epic stub cut-over, TS deletion and the live gate** — 37/37 plans executed; live gate passed 6/6 on signed v0.15.5; gap round 33-37 closed CR-30; verified 2026-12-12 (runs the 91 live gate)
-- [ ] **Phase 92: GOG runner (Rust side)** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; re-split 2026-12-11, D-20; 92.1 and 92.2 share the CONTEXT)
+- [x] **Phase 92: GOG runner (Rust side)** — completed 2026-12-15, 36/36 plans (split 2026-11-27, `92-CONTEXT.md` D-01; re-split 2026-12-11, D-20; 92.1 and 92.2 share the CONTEXT)
 - [ ] **Phase 92.1: GOG cut-over and TS deletion** — not planned (D-20)
 - [ ] **Phase 92.2: Amazon, sideload and sign-in probe, Rust side** — planned, 22 plans over 10 waves (was 92.1 before D-20)
 - [ ] **Phase 92.3: Amazon and sideload cut-over, ManagerHooks deletion and the gate** — not planned
@@ -1792,7 +1792,7 @@ Plans:
   2. Discord rich presence is absent by the recorded operator decision, not by accident: a gate test fails if a Discord client or toggle returns (D-08)
   3. `92.2-HUMAN-UAT.md` (the one operator gate, D-02) is written before any 92 code
 
-**Plans:** 36/36 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
+**Plans:** 36/36 plans complete (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
 
 Plans:
 - [x] 92-01-PLAN.md (the 92.2 gate contract, written before any 92 code)
@@ -1830,7 +1830,7 @@ Plans:
 - [x] 92-34-PLAN.md (gap closure: WR-02, the playtime drain keeps a session queued while it posts (the queue's read-modify-writes are serialised and the final write keeps every entry it did not read) and two drains in one process post each session once (an in-process single flight in front of the persisted lock); recorded as deltas `gog-playtime-drain-keeps-late-sessions` and `gog-playtime-drain-single-flight`; presence_playtime held at 65)
 - [x] 92-35-PLAN.md (gap closure: the local proof of the gap closure and per-task map in 92-VALIDATION.md, every floor held, zero strays; the twelve 92-REVIEW findings each have a disposition and an owner in 92-HANDOFF.md, three todos for IN-03, IN-04, IN-05, and the IN-02 carry-forward in 92.1-18-PLAN.md; two clippy-ratchet warnings and two shell-crate tests red, none 92's)
 - [x] 92-36-PLAN.md (gap closure: the gap head pushed fast-forward to phase-92-gog-rust, scan hits 0 on every range; four fix rounds and one operator-authorised fifth round; both workflows ran on `66ef8127dc`: every gamelib-gog and gamelib-gog-cli test binary passes on ubuntu, macOS and Windows and test.yml is green, the last Windows red (`golden_saves` `path--darwin--symlink`) being a verbatim-root artifact of the test rig, cleared in the rig; rust-test.yml keeps a hung leg's log; the carve-out and clippy-ratchet reds are todo-tracked or 92.1-owned)
-- [ ] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
+- [x] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
 
 ### Phase 92.1: GOG cut-over and TS deletion (INSERTED)
 
