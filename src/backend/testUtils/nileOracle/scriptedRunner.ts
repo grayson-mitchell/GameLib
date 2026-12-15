@@ -27,6 +27,10 @@ import {
   createTestManagers,
   createTestStores
 } from 'backend/testUtils/testServices'
+import {
+  createLoginWindowSeamSlot,
+  type LoginWindowSeam
+} from 'backend/login/loginWindowSeam'
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
 import { createTestStoreRoot } from 'backend/testUtils/testStoreRoot'
 import type { RequestRustInvoke } from 'backend/host'
@@ -262,6 +266,8 @@ export interface NileCaseRigOptions {
   settings?: Partial<AppSettings>
   /** Answers for every channel other than `launch_runner_call`. */
   channels?: ScriptedNileRunnerOptions['channels']
+  /** The login-window seam installed in the boot's slot; none leaves the slot empty (as before boot). */
+  loginWindowSeam?: LoginWindowSeam
 }
 
 /** What a case drives: the real nile library manager over the scripted runner, on the profile's roots. */
@@ -270,6 +276,8 @@ export interface NileCaseRig {
   readonly manager: NileLibraryManager
   readonly runner: ScriptedNileRunner
   readonly script: readonly NileRunnerStep[]
+  /** Every `sendFrontendMessage(channel, ...args)` the entry made, in order. */
+  readonly emits: ReadonlyArray<{ channel: string; args: unknown[] }>
 }
 
 /**
@@ -284,20 +292,29 @@ export function createNileCaseRig(
 ): NileCaseRig {
   const runner = createScriptedNileRunner(script, {
     normalise: (value) => profile.normaliseValue(value),
-    channels: options.channels
+    // `clearCache` (sign-out) asks Rust to empty the wiki cache; Rust answers `null`.
+    channels: { info_wiki_cache_clear: () => null, ...options.channels }
   })
   const library = { ...createTestManagers().library }
+  const emits: Array<{ channel: string; args: unknown[] }> = []
+  const loginWindowSeam = createLoginWindowSeamSlot()
+  if (options.loginWindowSeam) loginWindowSeam.install(options.loginWindowSeam)
   const deps = createTestManagerDeps({
     paths: profile.paths,
     stores: createTestStores({}, createTestStoreRoot(profile.userData)),
     config: createTestGlobalConfig(options.settings),
     commandRunner: runner.commandRunner,
     requestRustInvoke: runner.requestRustInvoke,
+    sendFrontendMessage: ((channel: string, ...args: unknown[]) => {
+      emits.push({ channel, args })
+      return true
+    }) as ManagerDeps['sendFrontendMessage'],
+    loginWindowSeam,
     libraryManagers: library
   })
   const manager = new NileLibraryManager(deps)
   ;(library as { nile: NileLibraryManager }).nile = manager
-  return { deps, manager, runner, script }
+  return { deps, manager, runner, script, emits }
 }
 
 /** What an entry returned or threw, as a golden records it. */
@@ -340,8 +357,19 @@ export interface NileGolden {
   delivered: FragmentPiece[][]
   result: unknown
   rust: Array<{ channel: string; args: unknown[] }>
-  /** Files the entry wrote in the profile, normalised (relative to the nile config dir), when it records any. */
-  files?: Record<string, string | null>
+  /** The frames sent to the renderer; present when the case records them. */
+  emits?: Array<{ channel: string; args: unknown[] }>
+  /** What the entry left behind (stores, seam calls, probe outcomes); present when the case records it. */
+  state?: unknown
+  /** The general-log lines the entry wrote, as `LEVEL prefix: message`; present when the case records them. */
+  log?: string[]
+}
+
+/** What a case records beyond the fixed shape. */
+export interface NileGoldenExtra {
+  emits?: boolean
+  state?: unknown
+  log?: string[]
 }
 
 export function nileGolden(
@@ -349,7 +377,7 @@ export function nileGolden(
   rig: NileCaseRig,
   meta: { family: string; caseId: string; entry: string; input: unknown },
   result: unknown,
-  files?: Record<string, string | null>
+  extra: NileGoldenExtra = {}
 ): NileGolden {
   const golden: NileGolden = {
     family: meta.family,
@@ -369,6 +397,12 @@ export function nileGolden(
         args: profile.normaliseValue(args)
       }))
   }
-  if (files) golden.files = profile.normaliseValue(files)
+  if (extra.emits) {
+    golden.emits = profile.normaliseValue(rig.emits.map((e) => ({ ...e })))
+  }
+  if (extra.state !== undefined) {
+    golden.state = profile.normaliseValue(extra.state)
+  }
+  if (extra.log) golden.log = profile.normaliseValue(extra.log)
   return golden
 }

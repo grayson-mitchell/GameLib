@@ -1,0 +1,101 @@
+{
+  "family": "auth",
+  "case": "login-ok--win32",
+  "platform": "win32",
+  "entry": "NileUser.login",
+  "input": {
+    "code": "synthetic-code-0001",
+    "code_verifier": "synthetic-verifier-0001",
+    "serial": "synthetic-serial-0001",
+    "client_id": "synthetic-client-0001",
+    "expiredLatched": true
+  },
+  "reply": [
+    {
+      "label": "synthetic: register succeeds, its output is on stderr",
+      "argv": [
+        "register",
+        "--code",
+        "synthetic-code-0001",
+        "--code-verifier",
+        "synthetic-verifier-0001",
+        "--serial",
+        "synthetic-serial-0001",
+        "--client-id",
+        "synthetic-client-0001"
+      ],
+      "result": {
+        "stdout": "",
+        "stderr": "[AUTH_MANAGER]: Succesfully registered a device with synthetic-device"
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "register",
+        "--code",
+        "synthetic-code-0001",
+        "--code-verifier",
+        "synthetic-verifier-0001",
+        "--serial",
+        "synthetic-serial-0001",
+        "--client-id",
+        "synthetic-client-0001"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile.exe",
+        "dir": "<BIN>/<ARCH>/win32",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-login"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "status": "done",
+      "user": {
+        "user_id": "synthetic-user",
+        "name": "Synthetic User"
+      }
+    }
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "userData": {
+      "user_id": "synthetic-user",
+      "name": "Synthetic User"
+    },
+    "expired": null,
+    "probeOutcomes": {
+      "nile": "healthy"
+    },
+    "seamCalls": []
+  },
+  "log": [
+    "DEBUG Nile: Got register data (redacted): {\n  \"code_len\": 19,\n  \"code_verifier_len\": 23,\n  \"serial_present\": true,\n  \"client_id_present\": true\n}",
+    "INFO Nile: Authentication successful",
+    "INFO Nile: Saved user data to config file"
+  ]
+}

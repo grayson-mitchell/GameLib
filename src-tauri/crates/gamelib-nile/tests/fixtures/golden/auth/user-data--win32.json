@@ -1,0 +1,32 @@
+{
+  "family": "auth",
+  "case": "user-data--win32",
+  "platform": "win32",
+  "entry": "NileUser.getUserData",
+  "input": {
+    "file": "current_user.json"
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "user_id": "synthetic-user",
+      "name": "Synthetic User"
+    }
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "userData": {
+      "user_id": "synthetic-user",
+      "name": "Synthetic User"
+    },
+    "expired": null,
+    "probeOutcomes": {},
+    "seamCalls": []
+  },
+  "log": [
+    "INFO Nile: Saved user data to config file"
+  ]
+}

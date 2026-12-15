@@ -1,0 +1,26 @@
+{
+  "family": "auth",
+  "case": "user-data-old-file-name--linux",
+  "platform": "linux",
+  "entry": "NileUser.getUserData",
+  "input": {
+    "file": "user.json (pre-1.2.0 name only)"
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "userData": null,
+    "expired": null,
+    "probeOutcomes": {},
+    "seamCalls": []
+  },
+  "log": [
+    "ERROR Nile: current_user.json does not exist"
+  ]
+}

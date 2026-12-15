@@ -1,0 +1,77 @@
+{
+  "family": "auth",
+  "case": "logout-no-seam--darwin",
+  "platform": "darwin",
+  "entry": "NileUser.logout",
+  "input": {
+    "seamInstalled": false
+  },
+  "reply": [
+    {
+      "label": "synthetic: the sign-out succeeds",
+      "argv": [
+        "auth",
+        "--logout"
+      ],
+      "result": {
+        "stdout": "",
+        "stderr": ""
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "auth",
+        "--logout"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/darwin/nile",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-logout"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": null
+  },
+  "rust": [
+    {
+      "channel": "info_wiki_cache_clear",
+      "args": [
+        {}
+      ]
+    }
+  ],
+  "emits": [],
+  "state": {
+    "userData": null,
+    "expired": null,
+    "probeOutcomes": {},
+    "seamCalls": []
+  },
+  "log": [
+    "WARNING Nile: Amazon logout: cookie clear failed: Error: getLoginWindowSeamOrThrow(): no login-window seam is installed. registerLoginWindowSeam() (src/backend/sidecar/loginSeamRegistration.ts) installs the seam at sidecar startup -- reaching this accessor before that has run is a wiring bug, not a supported state."
+  ]
+}

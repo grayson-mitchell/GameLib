@@ -1,0 +1,92 @@
+{
+  "family": "auth",
+  "case": "login-no-user-file--linux",
+  "platform": "linux",
+  "entry": "NileUser.login",
+  "input": {
+    "code": "synthetic-code-0001",
+    "code_verifier": "synthetic-verifier-0001",
+    "serial": "synthetic-serial-0001",
+    "client_id": "synthetic-client-0001",
+    "expiredLatched": true
+  },
+  "reply": [
+    {
+      "label": "synthetic: register succeeds but writes no current_user.json",
+      "argv": [
+        "register",
+        "--code",
+        "synthetic-code-0001",
+        "--code-verifier",
+        "synthetic-verifier-0001",
+        "--serial",
+        "synthetic-serial-0001",
+        "--client-id",
+        "synthetic-client-0001"
+      ],
+      "result": {
+        "stdout": "",
+        "stderr": "[AUTH_MANAGER]: Succesfully registered a device with synthetic-device"
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "register",
+        "--code",
+        "synthetic-code-0001",
+        "--code-verifier",
+        "synthetic-verifier-0001",
+        "--serial",
+        "synthetic-serial-0001",
+        "--client-id",
+        "synthetic-client-0001"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/linux",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-login"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "status": "failed"
+    }
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "userData": null,
+    "expired": true,
+    "probeOutcomes": {},
+    "seamCalls": []
+  },
+  "log": [
+    "DEBUG Nile: Got register data (redacted): {\n  \"code_len\": 19,\n  \"code_verifier_len\": 23,\n  \"serial_present\": true,\n  \"client_id_present\": true\n}",
+    "INFO Nile: Authentication successful",
+    "ERROR Nile: current_user.json does not exist"
+  ]
+}

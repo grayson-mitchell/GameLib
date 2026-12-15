@@ -1,0 +1,27 @@
+{
+  "family": "auth",
+  "case": "user-data-empty-object--linux",
+  "platform": "linux",
+  "entry": "NileUser.getUserData",
+  "input": {
+    "file": "current_user.json",
+    "shape": "{}"
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "userData": null,
+    "expired": null,
+    "probeOutcomes": {},
+    "seamCalls": []
+  },
+  "log": [
+    "INFO Nile: current_user.json is empty"
+  ]
+}
