@@ -28,12 +28,14 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_i18n::Catalog;
 use gamelib_steamlaunch::adoption::PlayGate;
 use gamelib_steamlaunch::direct::{
-    self, BridgeHandoff, DirectExit, DirectGames, DirectHost, DirectLaunchKind,
-    DirectLaunchOutcome, DirectLaunchVerdict, DirectRun, FollowHost, KnownFixDrm, LaunchPics,
-    LaunchPlan, NoticeSeq, OnDirectExit, SteamBottle, Verdict, Warning,
+    self, DirectExit, DirectGames, DirectHost, DirectLaunchKind, DirectLaunchOutcome,
+    DirectLaunchVerdict, DirectRun, FollowHost, KnownFixDrm, LaunchPics, LaunchPlan, NoticeSeq,
+    OnDirectExit, SteamBottle, Verdict, Warning,
 };
 use gamelib_steamlaunch::enrich::{Enricher, KnownFixMacArch, MetadataWrite};
-use gamelib_steamlaunch::play::{self, AdoptedFlights, PlayHost, PlayTerminals};
+use gamelib_steamlaunch::play::{
+    self, AdoptedFlights, BridgeOutcome, PlayAnswer, PlayHost, PlayTerminals,
+};
 use gamelib_steamlaunch::ports::{
     AuthTrigger, Clock, EngineOps, FileStat, Files, FlightBegin, Flights, Frontend, GameSpawn,
     GameStarted, InstallOps, LaunchCtx, LaunchOwner, LaunchPaths, LaunchStore, LaunchStoreName,
@@ -150,6 +152,14 @@ struct World {
     order: Mutex<Vec<String>>,
     /// The appIds whose per-game "Launch without Steam" setting is on.
     setting_on: Mutex<HashSet<String>>,
+    /// Every `bridge_launch` the Play terminal was asked for: the appId and the without-Steam arguments (97.3-08).
+    bridge_calls: Mutex<Vec<(String, Option<Vec<String>>)>>,
+    /// What the next `bridge_launch` calls answer (empty: `Started`), and whether they block until released.
+    bridge_answers: Mutex<std::collections::VecDeque<Result<BridgeOutcome, String>>>,
+    bridge_hold: Mutex<bool>,
+    bridge_changed: std::sync::Condvar,
+    /// How many OS notices the world's notifier showed (a joiner's "already starting").
+    notices: AtomicU64,
     shutdown: Shutdown,
 }
 
@@ -176,6 +186,11 @@ impl World {
             settings: Mutex::new(None),
             order: Mutex::new(Vec::new()),
             setting_on: Mutex::new(HashSet::new()),
+            bridge_calls: Mutex::new(Vec::new()),
+            bridge_answers: Mutex::new(std::collections::VecDeque::new()),
+            bridge_hold: Mutex::new(false),
+            bridge_changed: std::sync::Condvar::new(),
+            notices: AtomicU64::new(0),
             shutdown: Shutdown::new(),
         })
     }
@@ -307,6 +322,7 @@ impl Recent for World {
 
 impl Notifier for World {
     fn show(&self, _title: &str, _body: &str) -> Result<Value, String> {
+        self.notices.fetch_add(1, Ordering::SeqCst);
         Ok(Value::Null)
     }
 }
@@ -656,6 +672,7 @@ fn rig(app_id: &str, scans: Vec<Vec<u32>>, claims: Vec<bool>) -> Rig {
             watch: watch.clone(),
             options: quick(),
         }),
+        bridge: None,
     });
     Rig {
         world,
@@ -1100,13 +1117,9 @@ impl Terminals {
     }
 }
 
-fn handoff_of(app_id: &str) -> BridgeHandoff {
-    BridgeHandoff {
-        app_id: app_id.to_string(),
-        host: "darwin".to_string(),
-        install_path: folder_of(app_id),
-        buildid: "1".to_string(),
-    }
+/// The launch arguments the bridge verdict of the test world carries.
+fn bridge_args() -> Vec<String> {
+    vec!["-windowed".to_string()]
 }
 
 impl PlayTerminals for Terminals {
@@ -1118,7 +1131,15 @@ impl PlayTerminals for Terminals {
     }
     fn direct_verdict(&self, _ctx: &LaunchCtx, app_id: &str) -> DirectLaunchVerdict {
         match self.answer(app_id) {
-            Answer::Bridge => DirectLaunchVerdict::Bridge(handoff_of(app_id)),
+            Answer::Bridge => DirectLaunchVerdict::Answered(Verdict::Applies {
+                kind: DirectLaunchKind::Bridge,
+                warning: Warning::None,
+                launch: LaunchPlan {
+                    binary_path: None,
+                    args: bridge_args(),
+                    working_dir: None,
+                },
+            }),
             _ => DirectLaunchVerdict::Answered(Verdict::Applies {
                 kind: DirectLaunchKind::MacNative,
                 warning: Warning::None,
@@ -1150,8 +1171,35 @@ impl PlayTerminals for Terminals {
             Answer::ViaSteam => DirectLaunchOutcome::ViaSteam {
                 reason: "no launch binary".to_string(),
             },
-            Answer::Bridge => DirectLaunchOutcome::Bridge(handoff_of(app_id)),
+            Answer::Bridge => DirectLaunchOutcome::Bridge {
+                args: bridge_args(),
+            },
         }
+    }
+    fn bridge_launch(
+        &self,
+        _ctx: &LaunchCtx,
+        app_id: &str,
+        without_steam: Option<Vec<String>>,
+    ) -> Result<BridgeOutcome, String> {
+        let world = &self.rig.world;
+        locked(&world.bridge_calls).push((app_id.to_string(), without_steam));
+        // A held head run blocks here, as `bridge_play` does until the head settles.
+        let deadline = Instant::now() + LIMIT;
+        let mut held = locked(&world.bridge_hold);
+        while *held {
+            let left = deadline.saturating_duration_since(Instant::now());
+            assert!(!left.is_zero(), "the held bridge launch was never released");
+            held = world
+                .bridge_changed
+                .wait_timeout(held, left)
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
+        }
+        drop(held);
+        locked(&world.bridge_answers)
+            .pop_front()
+            .unwrap_or(Ok(BridgeOutcome::Started))
     }
     fn bottled_steam(&self, _ctx: &LaunchCtx, app_id: &str) -> Result<bool, String> {
         locked(&self.bottled).push(app_id.to_string());
@@ -1242,14 +1290,18 @@ fn every_launch_route_logs_its_launch() {
         &fell,
         "launching appId 920003 via steam://rungameid/920003"
     ));
-    // The setting, bridge hand-back.
+    // The setting, bridge install: the head runs in process with the verdict's arguments (97.3-08).
     let bridged = lines_for("920004");
     assert!(
         has(
             &bridged,
-            "launch without Steam handed the launch to the bridge"
+            "launching appId 920004 without Steam (per-game setting)"
         ),
         "{bridged:?}"
+    );
+    assert!(
+        locked(&rig.world.bridge_calls).contains(&("920004".to_string(), Some(bridge_args()))),
+        "the head ran without Steam"
     );
     // The one-shot, started and handed to the bridge.
     let once = lines_for("920005");
@@ -1262,7 +1314,7 @@ fn every_launch_route_logs_its_launch() {
     assert!(
         has(
             &once_bridge,
-            "(one-shot): bridge install; handing the launch to the bridge"
+            "launching appId 920006 without Steam (one-shot): bridge install"
         ),
         "{once_bridge:?}"
     );
@@ -1353,4 +1405,160 @@ fn launch_lines_carry_no_args_or_secrets() {
         assert!(!line.contains("--token"), "the argv in a line: {line}");
         assert!(!line.contains("-steamid"), "the argv in a line: {line}");
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The in-process bridge arm's flight rules (97.3-08)
+// ---------------------------------------------------------------------------------------------
+
+/// The production flight table, counting the flights begun and ended.
+struct CountingFlights {
+    inner: gamelib_steamlaunch::prod::FunnelFlights,
+    begins: AtomicU64,
+    ends: Mutex<Vec<Value>>,
+}
+
+impl CountingFlights {
+    fn new() -> Arc<CountingFlights> {
+        Arc::new(CountingFlights {
+            inner: gamelib_steamlaunch::prod::FunnelFlights::new(
+                gamelib_launch::funnel::flights::LaunchFlights::new(),
+                Shutdown::new(),
+            ),
+            begins: AtomicU64::new(0),
+            ends: Mutex::new(Vec::new()),
+        })
+    }
+}
+
+impl Flights for CountingFlights {
+    fn begin(&self, runner: &str, app_name: &str) -> Result<FlightBegin, String> {
+        self.begins.fetch_add(1, Ordering::SeqCst);
+        self.inner.begin(runner, app_name)
+    }
+    fn wait(&self, join_id: &str) -> Result<Value, String> {
+        self.inner.wait(join_id)
+    }
+    fn end(&self, flight_id: &str, result: Value) -> bool {
+        locked(&self.ends).push(result.clone());
+        self.inner.end(flight_id, result)
+    }
+    fn adopt_guard(&self, flight_id: &str) -> Result<String, String> {
+        self.inner.adopt_guard(flight_id)
+    }
+}
+
+/// A rig whose Play flights run on the production table, with the per-game setting on for `app_id` and the
+/// direct launch answering a bridge install.
+fn bridge_rig(app_id: &str) -> (Arc<Rig>, LaunchCtx, PlayHost, Arc<CountingFlights>) {
+    let rig = Arc::new(rig(app_id, vec![vec![]], vec![false]));
+    let flights = CountingFlights::new();
+    let mut ctx = rig.ctx.clone();
+    ctx.flights = flights.clone();
+    let host = play_host(&rig, &[(app_id, Answer::Bridge)]);
+    locked(&rig.world.setting_on).insert(app_id.to_string());
+    (rig, ctx, host, flights)
+}
+
+fn wait_until(what: &str, ready: impl Fn() -> bool) {
+    let start = Instant::now();
+    while !ready() {
+        assert!(start.elapsed() < LIMIT, "never happened: {what}");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+/// A second press while the head runs joins the first Play's flight, is told once, runs no second head and answers the
+/// leader's boolean.
+#[test]
+fn a_second_play_during_the_in_process_bridge_launch_joins_the_leader() {
+    let (rig, ctx, host, flights) = bridge_rig("930001");
+    *locked(&rig.world.bridge_hold) = true;
+    let (answers, calls) = std::thread::scope(|scope| {
+        let leader = scope.spawn(|| play::play(&ctx, &host, "930001", None));
+        wait_until("the head was asked", || {
+            !locked(&rig.world.bridge_calls).is_empty()
+        });
+        let joiner = scope.spawn(|| play::play(&ctx, &host, "930001", None));
+        wait_until("the joiner was told", || {
+            rig.world.notices.load(Ordering::SeqCst) == 1
+        });
+        *locked(&rig.world.bridge_hold) = false;
+        rig.world.bridge_changed.notify_all();
+        (
+            vec![
+                leader.join().expect("leader"),
+                joiner.join().expect("joiner"),
+            ],
+            locked(&rig.world.bridge_calls).clone(),
+        )
+    });
+    assert!(answers
+        .iter()
+        .all(|a| matches!(a, Ok(PlayAnswer::Done(true)))));
+    assert_eq!(calls, vec![("930001".to_string(), Some(bridge_args()))]);
+    assert_eq!(flights.begins.load(Ordering::SeqCst), 2);
+    assert_eq!(*locked(&flights.ends), vec![json!(true)]);
+}
+
+/// A head run that did not start answers false, and one the quit cancelled fails the Play; each ends its flight
+/// (settled false, or rejected), so the next press leads a new one.
+#[test]
+fn a_quit_or_a_failed_head_ends_the_flight_and_the_next_play_leads() {
+    let (rig, ctx, host, flights) = bridge_rig("930002");
+    {
+        let mut answers = locked(&rig.world.bridge_answers);
+        answers.push_back(Ok(BridgeOutcome::NotStarted));
+        answers.push_back(Err("steambridge:shutting-down".to_string()));
+    }
+    let not_started = play::play(&ctx, &host, "930002", None);
+    assert!(
+        matches!(not_started, Ok(PlayAnswer::Done(false))),
+        "{not_started:?}"
+    );
+    let quit = play::play(&ctx, &host, "930002", None);
+    assert_eq!(quit, Err("steambridge:shutting-down".to_string()));
+    let next = play::play(&ctx, &host, "930002", None);
+    assert!(matches!(next, Ok(PlayAnswer::Done(true))), "{next:?}");
+    assert_eq!(flights.begins.load(Ordering::SeqCst), 3);
+    assert_eq!(
+        *locked(&flights.ends),
+        vec![json!(false), json!({ "rejected": true }), json!(true)]
+    );
+}
+
+/// A Steam DRM the head finds late: the setting runs the normal Play inside the same flight with a warn line, and the
+/// one-shot launches nothing (no Steam fallback, T-81-24).
+#[test]
+fn a_late_steam_drm_falls_back_inside_the_same_flight_and_the_one_shot_launches_nothing() {
+    let (rig, ctx, host, flights) = bridge_rig("930003");
+    locked(&rig.world.bridge_answers).push_back(Ok(BridgeOutcome::NeedsSteam));
+    let answer = play::play(&ctx, &host, "930003", None);
+    assert!(matches!(answer, Ok(PlayAnswer::Done(true))), "{answer:?}");
+    assert_eq!(flights.begins.load(Ordering::SeqCst), 1, "one flight id");
+    assert_eq!(*locked(&flights.ends), vec![json!(true)], "one end");
+    let lines = lines_for("930003");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("WARN") && l.contains("late Steam DRM")),
+        "{lines:?}"
+    );
+    assert!(has(
+        &lines,
+        "launching appId 930003 via steam://rungameid/930003"
+    ));
+    rig.wait_follow_over("930003");
+
+    let (rig, ctx, host, flights) = bridge_rig("930004");
+    locked(&rig.world.bridge_answers).push_back(Ok(BridgeOutcome::NeedsSteam));
+    let once = play::launch_without_steam_once(&ctx, &host, "930004");
+    assert!(matches!(once, Ok(PlayAnswer::Done(false))), "{once:?}");
+    assert_eq!(*locked(&flights.ends), vec![json!(false)]);
+    let lines = lines_for("930004");
+    assert!(
+        !has(&lines, "steam://"),
+        "the one-shot opened Steam: {lines:?}"
+    );
+    assert_eq!(locked(&rig.world.bridge_calls).len(), 1);
 }
