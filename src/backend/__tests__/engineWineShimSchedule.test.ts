@@ -181,11 +181,10 @@ const KNOWN_FIX_SHIM_IMPORTERS: readonly string[] = [
  * env lookup) and the steamclient layer install (the overlay archive reader) (88-14), and the Steam library's
  * synchronous readers (the DRM and macArch known-fix hints, the overlay launch gate; the shared-redist install read
  * them too until 95.1-18 deleted its TS runner) (88-15), and the two build scripts that write and verify overlay archives (`readOverlayTarGz`, `buildOverlayTarGz`),
- * which imported the deleted TS `knownFixOverlayArchive` module until 88-16.
+ * which imported the deleted TS `knownFixOverlayArchive` module until 88-16 (97.3-15 moved `readOverlayTarGz` and `buildOverlayTarGz` to
+ * `meta/steamBridgeArchives.ts`, so the two scripts no longer import this schedule's files).
  */
 const KNOWN_FIX_TWIN_IMPORTERS: readonly string[] = [
-  'meta/buildOverlayArchive.ts',
-  'meta/buildSteamClientLayerArchive.ts',
   'src/backend/storeManagers/steam/macArchKnownFix.ts',
   'src/backend/storeManagers/storeManagerCommon/games.ts'
 ]
@@ -1299,22 +1298,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: KNOWN_FIX_TWIN_IMPORTERS,
     // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds knownFixTwins.ts (its own file) and bridgeKnownFixes.ts; 97-07 ported it to `head::known_fixes::last_env`.
     // The date 97.3 is refused here (knownFixSurvivors admits 88.1, 92, 93 or 97 for a known-fix row); the gate is not widened, so the 97.3 census dates it.
-    deletedBy: 97
-  },
-  {
-    name: 'readOverlayTarGz',
-    file: 'src/backend/launchrust/knownFixTwins.ts',
-    shape: 'twin',
-    vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
-    callers: KNOWN_FIX_TWIN_IMPORTERS,
-    deletedBy: 97
-  },
-  {
-    name: 'buildOverlayTarGz',
-    file: 'src/backend/launchrust/knownFixTwins.ts',
-    shape: 'twin',
-    vectors: 'src/backend/launchrust/__tests__/knownFixTwins.vectors.test.ts',
-    callers: KNOWN_FIX_TWIN_IMPORTERS,
     deletedBy: 97
   }
 ]

@@ -152,8 +152,9 @@ const BRIDGE_AND_BOTTLE_MODULES = [
  * files it deleted from `bridge/` (the walk read 56 before and 42 after); it is not lowered to turn a run green.
  * 97.3-14 lowered it 36 -> 10: the plan deleted exactly 28 non-test files from `bridge/` (the TS DRM mode, overlay and bridge
  * runtime and what only they imported); the walk reads 10 after (38 before).
+ * 97.3-15 lowered it 10 -> 9: `bridge/drm/drmPaths.ts` moved to meta/steamBridgeArchives.ts; the walk reads 9 after.
  */
-const BRIDGE_FILES_FLOOR = 10
+const BRIDGE_FILES_FLOOR = 9
 
 /**
  * The steamlaunch shims (90.2-23, D-23): one per op, each a row with its channel and why. A shim no file calls yet

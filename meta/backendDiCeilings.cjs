@@ -103,7 +103,8 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // reads (the TS DRM mode, overlay, bridge runtime and the files only they imported) and 68 ts files under src/ in all, tests, rigs and
 // recorders included, and added 1 test (bottleGameSettingsOverlayOverride.test.ts); measured, the census walk reads 314 and the src
 // walk 2066. The floors track the tree the plan shrank; they are not lowered to turn a run green.
-const DEFAULT_MIN_BACKEND_FILES = 314
+// 314 -> 313 at 97.3-15 (2026-12-15): drmPaths.ts deleted (its one export moved to meta/); measured, the census walk reads 313.
+const DEFAULT_MIN_BACKEND_FILES = 313
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

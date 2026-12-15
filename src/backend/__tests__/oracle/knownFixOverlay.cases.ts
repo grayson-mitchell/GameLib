@@ -2,6 +2,8 @@
  * The case lists of the known-fix overlay oracle (88-06, D-03, D-11, D-14). Not a test:
  * `knownFixOverlay.oracle.test.ts`, which built each slice's `cases.json` from this module, was deleted in
  * 88-16. The lists here are kept in step with `cases.json` by hand; the Rust replay (88-10) reads `cases.json`.
+ * The helpers the overlay_archive slice names (`buildOverlayTarGz`, `readOverlayTarGz`) live in
+ * `meta/steamBridgeArchives.ts` since 97.3-15.
  *
  * Two slices:
  *

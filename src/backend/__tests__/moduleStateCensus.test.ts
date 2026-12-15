@@ -89,7 +89,8 @@ function violations(
 // (bridgeSessionReactions.ts and its closure); measured, the census walk reads 344.
 // 344 -> 314 at Phase 97.3 plan 97.3-14 (2026-12-15): the plan deleted exactly 30 non-test backend files this walk reads;
 // measured, the census walk reads 314.
-const BACKEND_FILES_FLOOR = 314
+// 314 -> 313 at Phase 97.3 plan 97.3-15 (2026-12-15): drmPaths.ts is deleted (its one export moved to meta/); measured, 313.
+const BACKEND_FILES_FLOOR = 313
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()
@@ -100,7 +101,7 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
       current.backendFiles,
       BACKEND_FILES_FLOOR
     )
-    expect(current.backendFiles).toBeGreaterThanOrEqual(314)
+    expect(current.backendFiles).toBeGreaterThanOrEqual(313)
   })
 
   describe('cannot pass vacuously (D-05)', () => {
