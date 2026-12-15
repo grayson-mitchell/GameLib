@@ -118,7 +118,8 @@ async fn logged_in_sources(deps: &PassDeps) -> Vec<Arc<dyn VerdictSource>> {
     deps.sources
         .iter()
         .zip(answers)
-        .filter_map(|(source, signed_in)| signed_in.then(|| source.clone()))
+        .filter(|(_, signed_in)| *signed_in)
+        .map(|(source, _)| source.clone())
         .collect()
 }
 
