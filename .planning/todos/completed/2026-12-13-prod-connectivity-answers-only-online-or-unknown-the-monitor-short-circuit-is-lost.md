@@ -22,3 +22,7 @@ Found by 97-08 and 97-10; harmless today because the head is dark until 97.3.
 
 A three-state wire change (online, offline, unknown) from the monitor to `engine_set_online`, so `ProdConnectivity`
 answers a firm Offline and `check_now` can return at once. 97.3 owns it (the cutover wires the monitor).
+
+## Resolution
+
+Fixed by plan 97.3-04: `engine_set_online` carries `{ status: online | offline | unknown }`, `EngineCtx` is tri-state, `ProdConnectivity::status` answers a firm Offline and the G25 check refuses before reading interfaces or probing.

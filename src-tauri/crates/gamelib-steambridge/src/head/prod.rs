@@ -265,6 +265,14 @@ impl ProdConnectivity {
     }
 }
 
+/// Whether an interface's flags make it routable: both `IFF_UP` and `IFF_RUNNING` set (97 WR-02; Node's
+/// `os.networkInterfaces` lists a down interface that kept its address, which this reader must not count).
+#[cfg(unix)]
+fn iface_usable(flags: u32) -> bool {
+    let need = (libc::IFF_UP | libc::IFF_RUNNING) as u32;
+    flags & need == need
+}
+
 /// The machine's interfaces through `getifaddrs`, the call `os.networkInterfaces` makes. `internal` is the loopback flag.
 #[cfg(unix)]
 fn read_interfaces() -> Result<Vec<IfaceInfo>, String> {
@@ -297,6 +305,10 @@ fn read_interfaces() -> Result<Vec<IfaceInfo>, String> {
         if node.ifa_addr.is_null() {
             continue;
         }
+        // A down interface that keeps its address is never routable (97 WR-02).
+        if !iface_usable(node.ifa_flags) {
+            continue;
+        }
         let internal = node.ifa_flags & (libc::IFF_LOOPBACK as u32) != 0;
         // SAFETY: `ifa_addr` is non-null and points at a socket address, whose first member is the family.
         let family = i32::from(unsafe { (*node.ifa_addr).sa_family });
@@ -321,7 +333,7 @@ fn read_interfaces() -> Result<Vec<IfaceInfo>, String> {
     Ok(out)
 }
 
-/// Off unix the interfaces are not read: one undescribed, non-internal interface counts as routable, so DNS decides and
+/// Off unix the interfaces are not read (so there are no flags to check, and `iface_usable` does not exist): one undescribed, non-internal interface counts as routable, so DNS decides and
 /// the check fails open.
 #[cfg(not(unix))]
 fn read_interfaces() -> Result<Vec<IfaceInfo>, String> {
@@ -373,10 +385,9 @@ impl ConnectivityPort for ProdConnectivity {
     }
 
     fn on_fresh_offline(&self, reason: &str, source: &str) -> Result<(), String> {
-        // `recheckConnectivity` told the TypeScript monitor to re-probe; here the monitor's word is the engine's flag,
-        // so a fresh offline finding takes it down until the monitor next reports online.
-        let engine = (self.engine)().ok_or(NOT_READY)?;
-        engine.set_online(false);
+        // Log only (97 WR-03). The monitor owns the engine's status and Rust never calls TS, so one false probe must
+        // not make winetricks, save sync and Epic prepare act offline; the head still refuses the launch it guards.
+        (self.engine)().ok_or(NOT_READY)?;
         log::info!("Connectivity: fresh offline finding ({source}) for {reason}");
         Ok(())
     }
@@ -1424,7 +1435,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fresh_offline_finding_takes_the_flag_down_and_a_missing_context_is_refused() {
+    fn a_fresh_offline_finding_leaves_the_engine_status_unchanged() {
         let ctx = engine();
         ctx.set_online(true);
         let probe = {
@@ -1432,13 +1443,24 @@ mod tests {
             ProdConnectivity::new(move || Some(Arc::clone(&ctx)))
         };
         assert_eq!(probe.on_fresh_offline("launch 1", "no-interface"), Ok(()));
-        assert!(!ctx.is_online());
+        assert!(ctx.is_online(), "the finding is logged, not written");
+        assert_eq!(ctx.connectivity(), OnlineStatus::Online);
         let none = ProdConnectivity::new(|| None);
         assert_eq!(none.status(), MonitorStatus::Unknown);
         assert_eq!(
             none.on_fresh_offline("launch 1", "no-interface"),
             Err(NOT_READY.to_string())
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn iface_usable_needs_up_and_running() {
+        let (up, running) = (libc::IFF_UP as u32, libc::IFF_RUNNING as u32);
+        assert!(iface_usable(up | running));
+        assert!(!iface_usable(up));
+        assert!(!iface_usable(running));
+        assert!(!iface_usable(0));
     }
 
     #[test]
