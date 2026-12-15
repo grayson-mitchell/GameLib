@@ -16,10 +16,14 @@ use std::time::Duration;
 use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_signin::source::BoxFuture;
+use gamelib_signin::source::{
+    narrow_gog_answer, narrow_legendary_answer, probe_abort_id, GOG_PROBE_COMMAND,
+    LEGENDARY_PROBE_COMMAND,
+};
 use gamelib_signin::store::{FlagStore, SignInProbeOutcome, SignInStore, VerdictStore};
 use gamelib_signin::verdict::flag_key;
 use gamelib_signin::{
-    run_pass, Epochs, Outcomes, PassDeps, ProbeAnswer, SourceError, VerdictSource,
+    run_pass, Epochs, Outcomes, Pass, PassDeps, ProbeAnswer, SourceError, VerdictSource,
     SIGN_IN_PROBE_BOUND_MS,
 };
 use serde_json::{json, Value};
@@ -39,12 +43,12 @@ fn label(store: SignInStore) -> &'static str {
     }
 }
 
-fn outcome_json(outcome: SignInProbeOutcome) -> Value {
-    json!(match outcome {
+fn outcome_str(outcome: SignInProbeOutcome) -> &'static str {
+    match outcome {
         Healthy => "healthy",
         Expired => "expired",
         Unknown => "unknown",
-    })
+    }
 }
 
 /// Lets every task that can run, run, without moving the clock.
@@ -380,27 +384,349 @@ fn scenarios() -> Vec<Scenario> {
     let gog_id = Some("gogdl-get-credentials");
     let nile_id = Some("signin-probe-nile");
     let legendary_id = Some("signin-probe-legendary");
-    let epoch_answer = |outcome, epoch| Script {
-        epoch_answer: Some(EpochAnswer::Answer(outcome, epoch, 0)),
+    let sc = |id, flags: Vec<VerdictStore>, passes| Scenario { id, flags, passes };
+    let humble_only = |script: Script, run_for| only(Humble, script, run_for);
+    vec![
+        sc(
+            "parallel-all-five-start-before-any-resolves",
+            vec![],
+            vec![spec(
+                SignInStore::ALL
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &s)| (s, probing(Healthy, 100 + i as u64)))
+                    .collect(),
+                200,
+            )],
+        ),
+        sc(
+            "logged-out-stores-are-not-probed",
+            vec![],
+            vec![spec(vec![(Humble, signed_out()), (Steam, signed_out())], 0)],
+        ),
+        sc(
+            "is-logged-in-throws-counts-as-signed-out",
+            vec![],
+            vec![spec(
+                vec![(
+                    Nile,
+                    Script {
+                        logged_in: LoggedIn::Throws,
+                        ..Script::default()
+                    },
+                )],
+                0,
+            )],
+        ),
+        sc(
+            "async-is-logged-in-true-probes-false-skips",
+            vec![],
+            vec![spec(
+                vec![
+                    (Legendary, Script::default()),
+                    (Gog, signed_out()),
+                    (Nile, signed_out()),
+                    (Humble, signed_out()),
+                    (Steam, signed_out()),
+                ],
+                0,
+            )],
+        ),
+        sc(
+            "is-logged-in-rejects-skips-one-store-others-probe",
+            vec![],
+            vec![spec(
+                vec![
+                    (
+                        Legendary,
+                        Script {
+                            logged_in: LoggedIn::Rejects,
+                            ..Script::default()
+                        },
+                    ),
+                    (Humble, signed_out()),
+                    (Steam, signed_out()),
+                ],
+                0,
+            )],
+        ),
+        sc(
+            "bound-aborts-the-spawn-probe-by-id-and-records-unknown",
+            vec![],
+            vec![spec(
+                vec![
+                    (Gog, signed_out()),
+                    (Nile, signed_out()),
+                    (Humble, signed_out()),
+                    (Legendary, never(legendary_id)),
+                    (Steam, never(None)),
+                ],
+                BOUND,
+            )],
+        ),
+        sc(
+            "bound-writes-nothing-for-a-bounded-probe",
+            vec![],
+            vec![only(Gog, never(gog_id), BOUND)],
+        ),
+        sc(
+            "bound-one-millisecond-inside-latches-expired",
+            vec![],
+            vec![only(Gog, probing(Expired, BOUND - 1), BOUND - 1)],
+        ),
+        sc(
+            "bound-exactly-at-the-bound-is-unknown-and-aborts",
+            vec![],
+            vec![only(
+                Gog,
+                Script {
+                    abort_id: gog_id,
+                    ..probing(Expired, BOUND)
+                },
+                BOUND,
+            )],
+        ),
+        sc(
+            "bound-probe-that-answers-after-the-bound-is-unknown",
+            vec![],
+            vec![only(
+                Nile,
+                Script {
+                    abort_id: nile_id,
+                    ..probing(Expired, BOUND + 500)
+                },
+                BOUND + 500,
+            )],
+        ),
+        sc(
+            "bound-clears-no-flag-for-a-bounded-healthy-store",
+            vec![VerdictStore::Gog],
+            vec![only(Gog, never(gog_id), BOUND)],
+        ),
+        sc(
+            "rejected-probe-is-unknown-recorded-no-write",
+            vec![],
+            vec![only(
+                Nile,
+                Script {
+                    probe: Reply::Reject,
+                    ..Script::default()
+                },
+                0,
+            )],
+        ),
+        sc(
+            "synchronously-throwing-probe-is-unknown",
+            vec![],
+            vec![only(
+                Legendary,
+                Script {
+                    probe: Reply::Throw,
+                    ..Script::default()
+                },
+                0,
+            )],
+        ),
+        sc(
+            "expired-latches-unknown-steam-writes-nothing",
+            vec![],
+            vec![spec(
+                vec![(Gog, probing(Expired, 0)), (Steam, probing(Unknown, 0))],
+                0,
+            )],
+        ),
+        sc(
+            "healthy-clears-a-latched-flag-per-store",
+            vec![
+                VerdictStore::Legendary,
+                VerdictStore::Gog,
+                VerdictStore::Nile,
+                VerdictStore::Steam,
+            ],
+            vec![spec(vec![], 0)],
+        ),
+        sc(
+            "steam-presence-healthy-clears-credentials-missing",
+            vec![VerdictStore::Steam],
+            vec![only(Steam, probing(Healthy, 0), 0)],
+        ),
+        sc(
+            "steam-presence-expired-latches-credentials-missing",
+            vec![],
+            vec![only(Steam, probing(Expired, 0), 0)],
+        ),
+        sc(
+            "fast-store-publishes-without-waiting-for-a-slow-sibling",
+            vec![],
+            vec![spec(vec![(Gog, probing(Healthy, 30_000))], 30_000)],
+        ),
+        sc(
+            "staggered-probes-publish-in-completion-order",
+            vec![],
+            vec![spec(
+                vec![
+                    (Legendary, probing(Healthy, 50)),
+                    (Gog, probing(Expired, 20)),
+                    (Nile, probing(Unknown, 10)),
+                    (Humble, probing(Healthy, 40)),
+                    (Steam, probing(Healthy, 30)),
+                ],
+                100,
+            )],
+        ),
+        sc(
+            "sign-in-landing-mid-probe-makes-the-verdict-stale",
+            vec![],
+            vec![Spec {
+                steps: vec![(50, Gog)],
+                ..only(Gog, probing(Expired, 100), 200)
+            }],
+        ),
+        sc(
+            "stale-healthy-does-not-clear-a-latched-flag",
+            vec![VerdictStore::Nile],
+            vec![Spec {
+                steps: vec![(10, Nile)],
+                ..only(Nile, probing(Healthy, 100), 200)
+            }],
+        ),
+        sc(
+            "stale-one-store-others-still-record-and-publish",
+            vec![],
+            vec![Spec {
+                steps: vec![(50, Gog)],
+                ..spec(vec![(Gog, probing(Expired, 100))], 200)
+            }],
+        ),
+        sc(
+            "humble-records-the-outcome-rust-answered-and-writes-nothing",
+            vec![],
+            vec![humble_only(humble_answer(Expired, true), 0)],
+        ),
+        sc(
+            "humble-applied-false-is-stale-nothing-recorded",
+            vec![],
+            vec![humble_only(humble_answer(Expired, false), 0)],
+        ),
+        sc(
+            "humble-moved-ts-epoch-is-stale-even-when-applied",
+            vec![],
+            vec![Spec {
+                steps: vec![(40, Humble)],
+                ..humble_only(probing(Expired, 100), 200)
+            }],
+        ),
+        sc(
+            "humble-rejected-rust-probe-is-unknown-and-recorded",
+            vec![],
+            vec![humble_only(
+                Script {
+                    verdict: Some(Verdict::Reject),
+                    ..Script::default()
+                },
+                0,
+            )],
+        ),
+        sc(
+            "humble-bounded-probe-is-unknown-recorded",
+            vec![],
+            vec![humble_only(never(None), BOUND)],
+        ),
+        sc(
+            "gog-answers-record-the-verdict-rust-answered",
+            vec![],
+            [Healthy, Expired, Unknown]
+                .into_iter()
+                .map(|o| only(Gog, epoch_answer(o, Some(0), 0), 0))
+                .collect(),
+        ),
+        sc(
+            "gog-expired-latches-then-healthy-clears",
+            vec![],
+            vec![
+                only(Gog, epoch_answer(Expired, Some(0), 0), 0),
+                only(Gog, epoch_answer(Healthy, Some(0), 0), 0),
+            ],
+        ),
+        sc(
+            "gog-older-rust-epoch-is-dropped-equal-and-newer-are-current",
+            vec![],
+            vec![
+                only(Gog, epoch_answer(Healthy, Some(5), 0), 0),
+                only(Gog, epoch_answer(Expired, Some(3), 0), 0),
+                only(Gog, epoch_answer(Expired, Some(5), 0), 0),
+                only(Gog, epoch_answer(Healthy, Some(6), 0), 0),
+            ],
+        ),
+        sc(
+            "gog-sign-in-frame-mid-probe-still-makes-the-verdict-stale",
+            vec![],
+            vec![Spec {
+                steps: vec![(30, Gog)],
+                ..only(Gog, epoch_answer(Expired, Some(0), 100), 200)
+            }],
+        ),
+        sc(
+            "gog-epoch-absent-leaves-the-rust-fence-out-and-keeps-the-verdict",
+            vec![],
+            vec![only(Gog, epoch_answer(Healthy, None, 0), 0)],
+        ),
+        sc(
+            "gog-op-that-never-answers-ends-at-the-bound-and-aborts-gogdl",
+            vec![],
+            vec![only(Gog, gog_never_answers(gog_id), BOUND)],
+        ),
+        sc(
+            "gog-bounded-then-a-later-pass-uses-a-fresh-fence",
+            vec![],
+            vec![
+                only(Gog, gog_never_answers(gog_id), BOUND),
+                only(Gog, epoch_answer(Expired, Some(1), 0), 0),
+            ],
+        ),
+        sc(
+            "two-passes-publish-once-per-store-each",
+            vec![],
+            vec![spec(vec![], 0), spec(vec![], 0)],
+        ),
+        sc(
+            "sign-in-between-passes-moves-the-epoch-and-the-next-pass-is-current",
+            vec![VerdictStore::Legendary],
+            vec![
+                only(Legendary, probing(Expired, 0), 0),
+                only(Legendary, probing(Healthy, 0), 0),
+            ],
+        ),
+    ]
+}
+
+fn humble_answer(outcome: SignInProbeOutcome, applied: bool) -> Script {
+    Script {
+        verdict: Some(Verdict::Answer(outcome, applied)),
         ..Script::default()
-    };
-    let signed_out = || Script {
+    }
+}
+
+fn epoch_answer(outcome: SignInProbeOutcome, epoch: Option<u64>, after: u64) -> Script {
+    Script {
+        epoch_answer: Some(EpochAnswer::Answer(outcome, epoch, after)),
+        ..Script::default()
+    }
+}
+
+fn gog_never_answers(abort_id: Option<&'static str>) -> Script {
+    Script {
+        abort_id,
+        epoch_answer: Some(EpochAnswer::Never),
+        ..Script::default()
+    }
+}
+
+fn signed_out() -> Script {
+    Script {
         logged_in: LoggedIn::No,
         ..Script::default()
-    };
-    let sc = |id, flags: Vec<VerdictStore>, passes| Scenario { id, flags, passes };
-    vec![sc(
-        "parallel-all-five-start-before-any-resolves",
-        vec![],
-        vec![spec(
-            SignInStore::ALL
-                .iter()
-                .enumerate()
-                .map(|(i, &s)| (s, probing(Healthy, 100 + i as u64)))
-                .collect(),
-            200,
-        )],
-    )]
+    }
 }
 
 fn flag_json(store: SignInStore, flags: &FakeFlags) -> Value {
@@ -460,25 +786,19 @@ async fn run_scenario(scenario: &Scenario) -> Value {
         }
 
         let mut flag_writes = serde_json::Map::new();
+        let all_sets: Vec<_> = world.flags.sets.lock().unwrap().drain(..).collect();
+        let all_deletes: Vec<_> = world.flags.deletes.lock().unwrap().drain(..).collect();
         for store in SignInStore::ALL {
             let Some(vs) = verdict_store(store) else {
                 continue;
             };
-            let sets: Vec<Value> = world
-                .flags
-                .sets
-                .lock()
-                .unwrap()
-                .drain(..)
+            let sets: Vec<Value> = all_sets
+                .iter()
                 .filter(|(s, _)| *s == vs)
                 .map(|(_, key)| json!([key, true]))
                 .collect();
-            let deletes: Vec<Value> = world
-                .flags
-                .deletes
-                .lock()
-                .unwrap()
-                .drain(..)
+            let deletes: Vec<Value> = all_deletes
+                .iter()
                 .filter(|(s, _)| *s == vs)
                 .map(|(_, key)| json!(key))
                 .collect();
@@ -503,8 +823,9 @@ async fn run_scenario(scenario: &Scenario) -> Value {
         }));
         let last = passes.last_mut().unwrap();
         last["flagWrites"] = Value::Object(flag_writes);
-        world.assert_no_work_held();
     }
+    // `drain` also cancels the token, so the registry is checked once, after the last pass.
+    world.assert_no_work_held();
     let flags_after: serde_json::Map<String, Value> = SignInStore::ALL
         .iter()
         .map(|&s| (label(s).to_string(), flag_json(s, &world.flags)))
@@ -548,7 +869,7 @@ fn normalise_publishes(publishes: &Value) -> Value {
 }
 
 fn assert_scenario(id: &str, golden: &Value, mine: &Value) {
-    for key in ["family", "case", "boundMs", "flagsBefore", "flagsAfter"] {
+    for key in ["family", "case", "boundMs", "flagsBefore"] {
         assert_eq!(golden[key], mine[key], "{id}: {key}");
     }
     let (g, m) = (
@@ -575,21 +896,437 @@ fn assert_scenario(id: &str, golden: &Value, mine: &Value) {
             "{id} pass {n}: publishes"
         );
     }
+    assert_eq!(golden["flagsAfter"], mine["flagsAfter"], "{id}: flagsAfter");
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The pass owner (the TypeScript `edgeCases`): single-flight, edge-gated, held by `when_ready`
+// ---------------------------------------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq)]
+enum Seed {
+    None,
+    Resolved,
+    Deferred,
+}
+
+enum Action {
+    Fire(&'static [&'static str]),
+    ResolveSeed,
+    RejectSeed,
+    Request,
+    RequestOther,
+}
+
+struct Edge {
+    id: &'static str,
+    online: bool,
+    probe: Reply,
+    seed: Seed,
+    request_before_start: bool,
+    start_twice: bool,
+    actions: Vec<(u64, Action)>,
+    run_for: u64,
+}
+
+fn edge(
+    id: &'static str,
+    online: bool,
+    probe: Reply,
+    seed: Seed,
+    actions: Vec<(u64, Action)>,
+    run_for: u64,
+) -> Edge {
+    Edge {
+        id,
+        online,
+        probe,
+        seed,
+        request_before_start: false,
+        start_twice: false,
+        actions,
+        run_for,
+    }
+}
+
+fn edges() -> Vec<Edge> {
+    let healthy = Reply::Resolve(Healthy, 0);
+    let slow = Reply::Resolve(Healthy, 100);
+    let none = Seed::None;
+    vec![
+        edge(
+            "owner-first-run-when-already-online",
+            true,
+            healthy,
+            none,
+            vec![],
+            10,
+        ),
+        edge(
+            "owner-offline-starts-nothing-until-the-first-online-edge",
+            false,
+            healthy,
+            none,
+            vec![
+                (10, Action::Fire(&["check-online"])),
+                (20, Action::Fire(&["online"])),
+            ],
+            50,
+        ),
+        edge(
+            "owner-edges-repeat-offline-check-online",
+            true,
+            healthy,
+            none,
+            vec![
+                (10, Action::Fire(&["online", "online"])),
+                (20, Action::Fire(&["offline", "online"])),
+                (30, Action::Fire(&["check-online", "online"])),
+                (40, Action::Fire(&["online"])),
+            ],
+            60,
+        ),
+        edge(
+            "owner-does-not-re-run-on-a-timer",
+            true,
+            healthy,
+            none,
+            vec![],
+            24 * 60 * 60 * 1000,
+        ),
+        Edge {
+            start_twice: true,
+            ..edge(
+                "owner-start-twice-registers-one-listener",
+                true,
+                healthy,
+                none,
+                vec![],
+                10,
+            )
+        },
+        edge(
+            "owner-when-ready-holds-the-first-pass-until-the-seed-settles",
+            true,
+            healthy,
+            Seed::Deferred,
+            vec![(100, Action::ResolveSeed)],
+            200,
+        ),
+        edge(
+            "owner-when-ready-rejecting-seed-still-releases-the-pass",
+            true,
+            healthy,
+            Seed::Deferred,
+            vec![(100, Action::RejectSeed)],
+            200,
+        ),
+        edge(
+            "owner-when-ready-settled-then-an-online-edge-starts-at-once",
+            false,
+            healthy,
+            Seed::Resolved,
+            vec![(50, Action::Fire(&["online"]))],
+            100,
+        ),
+        edge(
+            "owner-requests-during-a-pass-coalesce-into-one-more",
+            false,
+            slow,
+            none,
+            vec![
+                (0, Action::Request),
+                (0, Action::Request),
+                (10, Action::Request),
+                (20, Action::Request),
+            ],
+            500,
+        ),
+        edge(
+            "owner-request-after-the-pass-settled-runs-a-fresh-pass",
+            false,
+            slow,
+            none,
+            vec![(0, Action::Request), (300, Action::Request)],
+            600,
+        ),
+        Edge {
+            request_before_start: true,
+            ..edge(
+                "owner-request-before-start-runs-nothing",
+                false,
+                healthy,
+                none,
+                vec![],
+                50,
+            )
+        },
+        edge(
+            "owner-two-owners-never-share-a-single-flight-latch",
+            false,
+            slow,
+            none,
+            vec![(0, Action::Request), (0, Action::RequestOther)],
+            500,
+        ),
+        edge(
+            "owner-bounded-probe-then-a-coalesced-re-run",
+            false,
+            Reply::Never,
+            none,
+            vec![(0, Action::Request), (100, Action::Request)],
+            BOUND * 2,
+        ),
+    ]
+}
+
+fn probe_json(reply: Reply) -> Value {
+    match reply {
+        Reply::Never => json!({"kind": "never"}),
+        Reply::Resolve(outcome, 0) => json!({"kind": "resolve", "outcome": outcome_str(outcome)}),
+        Reply::Resolve(outcome, after) => {
+            json!({"kind": "resolve", "outcome": outcome_str(outcome), "afterMs": after})
+        }
+        _ => unreachable!("no edge scenario scripts a rejection"),
+    }
+}
+
+async fn run_edge(scenario: &Edge) -> Value {
+    let world = World::new();
+    let only_one = |store: SignInStore| {
+        let mut scripts: Vec<(SignInStore, Script)> = SignInStore::ALL
+            .iter()
+            .map(|&s| (s, signed_out()))
+            .collect();
+        scripts.retain(|(s, _)| *s != store);
+        scripts.push((
+            store,
+            Script {
+                probe: scenario.probe,
+                ..Script::default()
+            },
+        ));
+        world.deps(&scripts)
+    };
+    let gog_deps = only_one(Gog);
+    let nile_deps = only_one(Nile);
+    let owner = Pass::new();
+    let other = Pass::new();
+
+    let (seed_tx, seed_rx) = tokio::sync::oneshot::channel::<()>();
+    let mut seed_tx = Some(seed_tx);
+    let when_ready: Option<BoxFuture<'static, ()>> = match scenario.seed {
+        Seed::None => None,
+        Seed::Resolved => Some(Box::pin(async {})),
+        // A seed that is sent and one whose sender is dropped both settle it (a failed seed still releases).
+        Seed::Deferred => Some(Box::pin(async move {
+            let _ = seed_rx.await;
+        })),
+    };
+    if scenario.request_before_start {
+        assert!(!owner.request(), "a request before start must be refused");
+    }
+    let mut listeners = 0;
+    if owner.start(gog_deps.clone(), scenario.online, when_ready) {
+        listeners += 1;
+    }
+    if scenario.start_twice && owner.start(gog_deps.clone(), scenario.online, None) {
+        listeners += 1;
+    }
+    settle().await;
+
+    let mut cursor = 0;
+    let mut timeline = Vec::new();
+    for (at, action) in &scenario.actions {
+        sleep(Duration::from_millis(at - cursor)).await;
+        cursor = *at;
+        let mut entry = serde_json::Map::new();
+        entry.insert("atMs".into(), json!(at));
+        match action {
+            Action::Fire(statuses) => {
+                for status in *statuses {
+                    owner.on_connectivity(status);
+                }
+                entry.insert("fire".into(), json!(statuses));
+            }
+            Action::ResolveSeed => {
+                let _ = seed_tx.take().unwrap().send(());
+                entry.insert("resolveSeed".into(), json!(true));
+            }
+            Action::RejectSeed => {
+                drop(seed_tx.take());
+                entry.insert("rejectSeed".into(), json!(true));
+            }
+            Action::Request => {
+                owner.request_with(gog_deps.clone());
+                entry.insert("request".into(), json!(true));
+            }
+            Action::RequestOther => {
+                other.request_with(nile_deps.clone());
+                entry.insert("requestOther".into(), json!(true));
+            }
+        }
+        entry.insert(
+            "probeStartsSoFar".into(),
+            json!(world.ins.probe_starts.lock().unwrap().len()),
+        );
+        timeline.push(Value::Object(entry));
+        settle().await;
+    }
+    sleep(Duration::from_millis(scenario.run_for - cursor)).await;
+    settle().await;
+    world.assert_no_work_held();
+    json!({
+        "family": "pass",
+        "case": scenario.id,
+        "online": scenario.online,
+        "whenReady": match scenario.seed {
+            Seed::None => "none",
+            Seed::Resolved => "resolved",
+            Seed::Deferred => "deferred",
+        },
+        "probe": probe_json(scenario.probe),
+        "listenersRegistered": listeners,
+        "timeline": timeline,
+        "probeStarts": world.ins.probe_starts.lock().unwrap().iter()
+            .map(|(s, at)| json!({"store": label(*s), "atMs": at})).collect::<Vec<_>>(),
+        "pendingTimersAfter": 0,
+    })
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The narrowing of Rust's answers (the TypeScript `probeCases`)
+// ---------------------------------------------------------------------------------------------------------------
+
+fn gog_epoch_of(epoch: Value) -> Value {
+    json!({"credentialsPresent": true, "verdict": "expired", "epoch": epoch})
+}
+
+type Inputs = Vec<(&'static str, Result<Value, SourceError>)>;
+
+fn gog_inputs() -> Inputs {
+    let verdict = |v: &str| Ok(json!({"credentialsPresent": true, "verdict": v, "epoch": 7}));
+    vec![
+        ("verdict-healthy-epoch-7", verdict("healthy")),
+        ("verdict-expired-epoch-7", verdict("expired")),
+        ("verdict-unknown-epoch-7", verdict("unknown")),
+        (
+            "verdict-outside-the-three",
+            Ok(json!({"verdict": "bogus", "epoch": 1})),
+        ),
+        ("no-verdict", Ok(json!({"epoch": 1}))),
+        ("a-string", Ok(json!("healthy"))),
+        ("null", Ok(Value::Null)),
+        ("epoch-zero-is-kept", Ok(gog_epoch_of(json!(0)))),
+        ("epoch-string-is-dropped", Ok(gog_epoch_of(json!("x")))),
+        ("epoch-negative-is-dropped", Ok(gog_epoch_of(json!(-1)))),
+        ("epoch-fraction-is-dropped", Ok(gog_epoch_of(json!(1.5)))),
+        // JSON has no NaN: `json!` (like the shell's serializer) turns it into null.
+        ("epoch-nan-is-dropped", Ok(gog_epoch_of(json!(f64::NAN)))),
+        // `undefined` is a missing key.
+        (
+            "epoch-absent-is-dropped",
+            Ok(json!({"credentialsPresent": true, "verdict": "expired"})),
+        ),
+        ("the-call-rejects", Err(SourceError)),
+    ]
+}
+
+fn legendary_inputs() -> Inputs {
+    vec![
+        ("verdict-healthy", Ok(json!("healthy"))),
+        ("verdict-expired", Ok(json!("expired"))),
+        ("verdict-unknown", Ok(json!("unknown"))),
+        ("answer-stale", Ok(json!("stale"))),
+        ("answer-null", Ok(Value::Null)),
+        ("answer-undefined", Ok(Value::Null)),
+        ("answer-number", Ok(json!(4))),
+        ("answer-object", Ok(json!({"outcome": "expired"}))),
+        ("the-call-rejects", Err(SourceError)),
+    ]
+}
+
+fn probe_replays() -> Vec<(String, Value)> {
+    let mut out = vec![(
+        "probe-abort-ids".to_string(),
+        json!({
+            "family": "pass",
+            "case": "probe-abort-ids",
+            "abortIds": {
+                "legendary": probe_abort_id(Legendary),
+                "nile": probe_abort_id(Nile),
+                "gog": probe_abort_id(Gog),
+            },
+        }),
+    )];
+    assert_eq!(probe_abort_id(Humble), None);
+    assert_eq!(probe_abort_id(Steam), None);
+    for (name, input) in gog_inputs() {
+        let id = format!("probe-gog-{name}");
+        let (outcome, epoch) = match narrow_gog_answer(input) {
+            ProbeAnswer::WithEpoch { outcome, epoch } => (outcome, epoch),
+            other => panic!("{id}: narrowed to {other:?}"),
+        };
+        out.push((
+            id.clone(),
+            json!({
+                "family": "pass",
+                "case": id,
+                "invokes": [[GOG_PROBE_COMMAND, []]],
+                "result": {"outcome": outcome_str(outcome), "epoch": epoch},
+            }),
+        ));
+    }
+    for (name, input) in legendary_inputs() {
+        let id = format!("probe-legendary-{name}");
+        let ProbeAnswer::Outcome(outcome) = narrow_legendary_answer(input) else {
+            panic!("{id}: not a bare outcome");
+        };
+        out.push((
+            id.clone(),
+            json!({
+                "family": "pass",
+                "case": id,
+                "invokes": [[LEGENDARY_PROBE_COMMAND, []]],
+                "result": outcome_str(outcome),
+            }),
+        ));
+    }
+    out
 }
 
 #[tokio::test(start_paused = true)]
-async fn every_pass_scenario_golden_replays() {
-    let (cases, _floor) = common::load_family("pass");
+async fn every_pass_golden_replays() {
+    let (cases, floor) = common::load_family("pass");
     let by_id: HashMap<&str, &Value> = cases.iter().map(|(id, v)| (id.as_str(), v)).collect();
-    let mut compared = 0;
+    let golden_of = |id: &str| -> &Value {
+        by_id
+            .get(id)
+            .unwrap_or_else(|| panic!("no golden for {id}"))
+    };
+    let mut seen: Vec<String> = Vec::new();
+
     for scenario in scenarios() {
-        let golden = by_id
-            .get(scenario.id)
-            .unwrap_or_else(|| panic!("no golden for {}", scenario.id));
         let mine = run_scenario(&scenario).await;
-        assert_scenario(scenario.id, golden, &mine);
-        compared += 1;
+        assert_scenario(scenario.id, golden_of(scenario.id), &mine);
+        seen.push(scenario.id.to_string());
     }
-    println!("pass scenarios compared {compared}");
-    assert!(compared >= 1);
+    for scenario in edges() {
+        let mine = run_edge(&scenario).await;
+        assert_eq!(golden_of(scenario.id), &mine, "{}", scenario.id);
+        seen.push(scenario.id.to_string());
+    }
+    for (id, mine) in probe_replays() {
+        assert_eq!(golden_of(&id), &mine, "{id}");
+        seen.push(id);
+    }
+
+    seen.sort();
+    let mut expected: Vec<String> = by_id.keys().map(|k| k.to_string()).collect();
+    expected.sort();
+    assert_eq!(
+        seen, expected,
+        "a golden was not replayed, or one was replayed twice"
+    );
+    common::assert_floor("pass", seen.len(), floor);
 }
