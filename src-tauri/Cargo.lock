@@ -2174,6 +2174,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "gamelib-sideload"
+version = "0.1.0"
+dependencies = [
+ "gamelib-core",
+ "gamelib-engine",
+ "gamelib-info",
+ "gamelib-knownfix",
+ "gamelib-launch",
+ "gamelib-log",
+ "gamelib-proc",
+ "gamelib-safety",
+ "gamelib-sideload",
+ "gamelib-store",
+ "gamelib-testutil",
+ "gamelib-wine",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "gamelib-signin"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,322 @@
+//! `SideloadLibraryManager` and `SideloadGame.getGameInfo` (`storeManagers/sideload/library.ts` and `games.ts`): the sideloaded
+//! games the user added, in key `games` of `sideload_apps/library.json` through the one store owner.
+//!
+//! **Order of an add** (the TypeScript's, byte for byte): the entry is built from the caller's game; on macOS an `.app` bundle's
+//! executable becomes the first file of `Contents/MacOS`; an entry the library already has is edited in place (its own keys
+//! kept, the caller's keys replacing them, a key the caller leaves out of the update removed, as spreading `undefined` over it
+//! and then writing JSON does), a new one is appended and its shortcuts are added; the list is written back and the renderer is
+//! told to refresh. A bundle with no `Contents/MacOS` folder throws before anything is written.
+//!
+//! **A quirk copied, 92.2-12's `add-new-app-*` goldens:** the shortcut add starts BEFORE the game is stored, so the shortcut
+//! writer reads an entry that does not exist yet (the empty sentinel: no app name, an empty title).
+//!
+//! The ops that the library manager never implemented answer what the TypeScript answered and log the same warning.
+
+use std::path::Path;
+
+use gamelib_log::{Level, Prefix};
+use gamelib_store::json::{Json, Obj};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use crate::ctx::{library_store, Platform, SideloadCtx};
+
+/// The fixed text of an op whose arguments are not the shape.
+pub const BAD_ARGS: &str = "sideload_add_new_app:bad-args";
+
+/// `install` of the game the caller sends: the fields `addNewApp` destructures.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct InstallInput {
+    #[serde(default)]
+    pub executable: Option<String>,
+    #[serde(default)]
+    pub platform: Option<String>,
+}
+
+/// The `SideloadGameInfo` fields `addNewApp` reads; everything else the caller sends is dropped, as the TypeScript's destructure
+/// dropped it.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SideloadGameInput {
+    pub app_name: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub install: InstallInput,
+    #[serde(default)]
+    pub art_cover: Option<String>,
+    #[serde(default)]
+    pub art_square: Option<String>,
+    #[serde(default)]
+    pub is_installed: Option<bool>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default, rename = "browserUrl")]
+    pub browser_url: Option<String>,
+    #[serde(default, rename = "customUserAgent")]
+    pub custom_user_agent: Option<String>,
+    #[serde(default, rename = "launchFullScreen")]
+    pub launch_full_screen: Option<bool>,
+}
+
+fn warn(ctx: &SideloadCtx, text: &str) {
+    ctx.log(Prefix::General, Level::Warning, text);
+}
+
+/// `path.dirname`: everything before the last separator, `.` for a bare name, the root for a root.
+pub fn js_dirname(path: &str) -> String {
+    let parent = Path::new(path).parent();
+    match parent {
+        None => path.to_string(),
+        Some(p) if p.as_os_str().is_empty() => ".".to_string(),
+        Some(p) => p.to_string_lossy().into_owned(),
+    }
+}
+
+fn string(value: &str) -> Json {
+    Json::Str(value.to_string())
+}
+
+/// The entry `addNewApp` builds, in the TypeScript's key order; a key the caller left out is not there (`undefined` is dropped
+/// by `JSON.stringify`). Only the keys the update sets are returned as `Some`, so an edit can remove the ones it leaves out.
+fn build_entry(input: &SideloadGameInput) -> Vec<(&'static str, Option<Json>)> {
+    let mut install = Obj::new();
+    if let Some(executable) = &input.install.executable {
+        install.insert_js("executable", string(executable));
+    }
+    if let Some(platform) = &input.install.platform {
+        install.insert_js("platform", string(platform));
+    }
+    install.insert_js("is_dlc", Json::Bool(false));
+    vec![
+        ("runner", Some(string("sideload"))),
+        ("app_name", Some(string(&input.app_name))),
+        ("title", input.title.as_deref().map(string)),
+        ("install", Some(Json::Obj(install))),
+        (
+            "folder_name",
+            input
+                .install
+                .executable
+                .as_deref()
+                .map(|e| string(&js_dirname(e))),
+        ),
+        ("art_cover", input.art_cover.as_deref().map(string)),
+        (
+            "is_installed",
+            Some(Json::Bool(input.is_installed.unwrap_or(true))),
+        ),
+        ("art_square", input.art_square.as_deref().map(string)),
+        (
+            "canRunOffline",
+            Some(Json::Bool(
+                input.browser_url.as_deref().map_or(true, str::is_empty),
+            )),
+        ),
+        ("browserUrl", input.browser_url.as_deref().map(string)),
+        ("description", input.description.as_deref().map(string)),
+        (
+            "customUserAgent",
+            input.custom_user_agent.as_deref().map(string),
+        ),
+        ("launchFullScreen", input.launch_full_screen.map(Json::Bool)),
+    ]
+}
+
+/// `readdirSync(<bundle>/Contents/MacOS)[0]`: libuv sorts the names, so the first is the least. `Err` is the text Node threw.
+fn first_in_bundle(bundle: &str) -> Result<Option<String>, String> {
+    let dir = Path::new(bundle).join("Contents").join("MacOS");
+    let entries = std::fs::read_dir(&dir).map_err(|e| {
+        let (code, what) = match e.kind() {
+            std::io::ErrorKind::NotFound => ("ENOENT", "no such file or directory"),
+            std::io::ErrorKind::PermissionDenied => ("EACCES", "permission denied"),
+            _ => ("EIO", "i/o error"),
+        };
+        format!("Error: {code}: {what}, scandir '{}'", dir.display())
+    })?;
+    let mut names: Vec<String> = entries
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    Ok(names.into_iter().next())
+}
+
+/// The games array of the library store (the TypeScript's `get('games', [])`).
+fn read_games(ctx: &SideloadCtx) -> Result<Vec<Json>, String> {
+    let store = library_store(ctx).map_err(|_| "sideload_library:store-unavailable".to_string())?;
+    Ok(match store.get("games") {
+        Some(Json::Arr(list)) => list,
+        _ => Vec::new(),
+    })
+}
+
+fn write_games(ctx: &SideloadCtx, games: Vec<Json>) -> Result<(), String> {
+    let store = library_store(ctx).map_err(|_| "sideload_library:store-unavailable".to_string())?;
+    store
+        .set("games", Json::Arr(games))
+        .map_err(|_| "sideload_library:store-write".to_string())
+}
+
+fn app_name_of(entry: &Json) -> Option<&str> {
+    match entry {
+        Json::Obj(o) => o.get("app_name").and_then(Json::as_str),
+        _ => None,
+    }
+}
+
+/// `SideloadLibraryManager.addNewApp`. `Err` is what the TypeScript threw (the text of the Node error) or a store failure's fixed
+/// word; nothing is written then.
+pub async fn add_new_app(ctx: &SideloadCtx, input: SideloadGameInput) -> Result<(), String> {
+    let mut entry = build_entry(&input);
+
+    let is_bundle = ctx.platform == Platform::Mac
+        && input
+            .install
+            .executable
+            .as_deref()
+            .is_some_and(|e| e.ends_with(".app"));
+    if is_bundle {
+        let bundle = input.install.executable.as_deref().unwrap_or_default();
+        if let Some(first) = first_in_bundle(bundle)? {
+            let executable = Path::new(bundle)
+                .join("Contents")
+                .join("MacOS")
+                .join(first)
+                .to_string_lossy()
+                .into_owned();
+            if let Some((_, Some(Json::Obj(install)))) =
+                entry.iter_mut().find(|(k, _)| *k == "install")
+            {
+                install.insert_js("executable", Json::Str(executable));
+            }
+        }
+    }
+
+    let mut games = read_games(ctx)?;
+    let existing = games
+        .iter()
+        .position(|g| app_name_of(g) == Some(input.app_name.as_str()));
+
+    match existing {
+        // Edit the app in place: `{ ...current, ...game }`.
+        Some(at) => {
+            if let Json::Obj(current) = &mut games[at] {
+                for (key, value) in entry {
+                    match value {
+                        Some(value) => {
+                            current.insert_js(key, value);
+                        }
+                        None => {
+                            current.remove(key);
+                        }
+                    }
+                }
+            }
+        }
+        None => {
+            let mut object = Obj::new();
+            for (key, value) in entry {
+                if let Some(value) = value {
+                    object.insert_js(key, value);
+                }
+            }
+            games.push(Json::Obj(object));
+            // The quirk: the shortcut add starts before the game is stored.
+            if let Err(error) = ctx.ports().add_shortcuts(&input.app_name).await {
+                warn(
+                    ctx,
+                    &format!(
+                        "Could not add shortcuts for {} Error: {error}",
+                        input.app_name
+                    ),
+                );
+            }
+        }
+    }
+
+    write_games(ctx, games)?;
+    ctx.send("refreshLibrary", vec![json!("sideload")]);
+    Ok(())
+}
+
+/// `SideloadLibraryManager.getListOfGames`.
+pub fn list_of_games(ctx: &SideloadCtx) -> Result<Vec<Value>, String> {
+    Ok(read_games(ctx)?.iter().map(Json::to_value).collect())
+}
+
+/// `SideloadGame.getGameInfo`: the library's entry for the app, or `{}` for an app it lacks.
+pub fn game_info(ctx: &SideloadCtx, app_name: &str) -> Value {
+    match read_games(ctx) {
+        Ok(games) => games
+            .iter()
+            .find(|g| app_name_of(g) == Some(app_name))
+            .map_or_else(|| json!({}), Json::to_value),
+        Err(_) => json!({}),
+    }
+}
+
+/// `SideloadLibraryManager.getGameInfo`: the manager never implemented it; it answers an empty, uninstalled stub.
+pub fn manager_game_info(ctx: &SideloadCtx) -> Value {
+    warn(
+        ctx,
+        "getGameInfo not implemented on Sideload Library Manager",
+    );
+    json!({
+        "app_name": "",
+        "runner": "sideload",
+        "art_cover": "",
+        "art_square": "",
+        "install": {},
+        "is_installed": false,
+        "title": "",
+        "canRunOffline": false,
+    })
+}
+
+/// The inert operations of the library manager: each logs the TypeScript's warning and answers its fixed value.
+pub fn not_implemented(ctx: &SideloadCtx, what: &str) {
+    warn(
+        ctx,
+        &format!("{what} not implemented on Sideload Library Manager"),
+    );
+}
+
+/// `refresh`, `installState`, `changeGameInstallPath`, `getInstallInfo`, `changeVersionPinnedStatus`.
+pub fn refresh(ctx: &SideloadCtx) -> Value {
+    not_implemented(ctx, "refresh");
+    Value::Null
+}
+
+pub fn install_state(ctx: &SideloadCtx) {
+    not_implemented(ctx, "installState");
+}
+
+pub fn change_game_install_path(ctx: &SideloadCtx) {
+    not_implemented(ctx, "changeGameInstallPath");
+}
+
+pub fn get_install_info(ctx: &SideloadCtx) -> Value {
+    not_implemented(ctx, "getInstallInfo");
+    Value::Null
+}
+
+pub fn change_version_pinned_status(ctx: &SideloadCtx) {
+    not_implemented(ctx, "changeVersionPinnedStatus");
+}
+
+/// `listUpdateableGames`.
+pub fn list_updateable_games(ctx: &SideloadCtx) -> Vec<String> {
+    not_implemented(ctx, "listUpdateableGames");
+    Vec::new()
+}
+
+/// `runRunnerCommand`: an empty result.
+pub fn run_runner_command(ctx: &SideloadCtx) -> Value {
+    not_implemented(ctx, "runRunnerCommand");
+    json!({ "stdout": "", "stderr": "" })
+}
+
+/// `getLaunchOptions`: none, and no warning.
+pub fn get_launch_options() -> Vec<Value> {
+    Vec::new()
+}
