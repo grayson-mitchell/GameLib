@@ -15,10 +15,17 @@ use std::sync::OnceLock;
 use gamelib_core::process::BoxFuture;
 use tokio::runtime::{Builder, Handle, Runtime};
 
+static RUNTIME: OnceLock<Result<Runtime, String>> = OnceLock::new();
+
+/// Whether the session runtime has been built. Reads the cell and builds nothing: the bounded-boot rule's test that a boot
+/// path stayed lazy (97.3-06, RESEARCH Pitfall 3).
+pub fn is_built() -> bool {
+    matches!(RUNTIME.get(), Some(Ok(_)))
+}
+
 /// The session runtime: four workers, thread name `steambridge-session`, all drivers enabled. `Err` carries the
 /// build failure text once, for every later caller.
 pub fn runtime() -> Result<&'static Runtime, String> {
-    static RUNTIME: OnceLock<Result<Runtime, String>> = OnceLock::new();
     RUNTIME
         .get_or_init(|| {
             Builder::new_multi_thread()

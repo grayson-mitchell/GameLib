@@ -35,7 +35,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::Duration;
 
 use gamelib_core::process::BoxFuture;
@@ -603,6 +603,118 @@ impl ReactionEffects for ProdReactionEffects {
             &format!("wine launch failed: {}", failure_word(failure)),
         );
         notify_drm_mode_failed(&*self.notices, app_id, error.step, &error.cause);
+    }
+}
+
+/// Where [`LazyReactionEffects`] gets the session runtime's handle: production asks [`super::runtime::runtime`].
+type HandleSource = Box<dyn Fn() -> Result<Handle, String> + Send + Sync>;
+
+/// [`ProdReactionEffects`] whose session-runtime handle is taken on first use, so building the shell's context at boot builds
+/// no runtime (97.3 RESEARCH Pitfall 3, the bounded-boot rule). The first effect call asks for the runtime, builds the real
+/// effects once and delegates; every later call reuses them. After the quit, a call that finds nothing built builds nothing and
+/// does nothing; a runtime that cannot be built makes the call a no-op with one fixed log line (no error text).
+pub struct LazyReactionEffects {
+    notices: Arc<dyn NoticePorts>,
+    state: Arc<dyn OverlayStatePort>,
+    watch: Arc<dyn AttachWatchPorts>,
+    user_home: PathBuf,
+    shutdown: Shutdown,
+    handle: HandleSource,
+    inner: OnceLock<ProdReactionEffects>,
+}
+
+impl LazyReactionEffects {
+    /// The fields of [`ProdReactionEffects`] except `handle`, which is [`super::runtime::runtime`]'s, asked on first use.
+    pub fn new(
+        notices: Arc<dyn NoticePorts>,
+        state: Arc<dyn OverlayStatePort>,
+        watch: Arc<dyn AttachWatchPorts>,
+        user_home: PathBuf,
+        shutdown: Shutdown,
+    ) -> LazyReactionEffects {
+        LazyReactionEffects {
+            notices,
+            state,
+            watch,
+            user_home,
+            shutdown,
+            handle: Box::new(|| super::runtime::runtime().map(|runtime| runtime.handle().clone())),
+            inner: OnceLock::new(),
+        }
+    }
+
+    /// Replaces where the handle comes from (a test's own runtime, so the process-wide one is not touched).
+    pub fn with_handle_source(
+        mut self,
+        handle: impl Fn() -> Result<Handle, String> + Send + Sync + 'static,
+    ) -> LazyReactionEffects {
+        self.handle = Box::new(handle);
+        self
+    }
+
+    /// The real effects: the ones built already, else (unless the quit began) the ones this call builds.
+    fn effects(&self) -> Option<&ProdReactionEffects> {
+        if let Some(built) = self.inner.get() {
+            return Some(built);
+        }
+        if self.shutdown.token().is_cancelled() {
+            return None;
+        }
+        let Ok(handle) = (self.handle)() else {
+            log::warn!(
+                "Steam bridge: reaction effects unavailable: the session runtime did not build"
+            );
+            return None;
+        };
+        // A racing second builder loses the `set`; its value holds nothing that acts on construction.
+        let _ = self.inner.set(ProdReactionEffects {
+            notices: Arc::clone(&self.notices),
+            state: Arc::clone(&self.state),
+            watch: Arc::clone(&self.watch),
+            user_home: self.user_home.clone(),
+            shutdown: self.shutdown.clone(),
+            handle,
+        });
+        self.inner.get()
+    }
+}
+
+impl ReactionEffects for LazyReactionEffects {
+    fn relog_drm_trace(&self, app_id: &str, trace: &Path) {
+        if let Some(effects) = self.effects() {
+            effects.relog_drm_trace(app_id, trace);
+        }
+    }
+
+    fn start_attach_watch(&self, app_id: &str, launch_started_ms: i64, timeout_ms: u64) {
+        if let Some(effects) = self.effects() {
+            effects.start_attach_watch(app_id, launch_started_ms, timeout_ms);
+        }
+    }
+
+    fn report_overlay_exit(&self, app_id: &str) -> BoxFuture<()> {
+        match self.effects() {
+            Some(effects) => effects.report_overlay_exit(app_id),
+            None => Box::pin(async {}),
+        }
+    }
+
+    fn report_direct_launch_early_exit(&self, app_id: &str, elapsed_ms: u64) {
+        if let Some(effects) = self.effects() {
+            effects.report_direct_launch_early_exit(app_id, elapsed_ms);
+        }
+    }
+
+    fn push_direct_launch_failed(&self, app_id: &str) {
+        if let Some(effects) = self.effects() {
+            effects.push_direct_launch_failed(app_id);
+        }
+    }
+
+    fn notify_drm_launch_failed(&self, app_id: &str, failure: &str) {
+        if let Some(effects) = self.effects() {
+            effects.notify_drm_launch_failed(app_id, failure);
+        }
     }
 }
 
