@@ -1,0 +1,66 @@
+{
+  "family": "runner",
+  "case": "login-data--win32",
+  "platform": "win32",
+  "entry": "NileUser.getLoginData",
+  "input": {},
+  "reply": [
+    {
+      "label": "synthetic: the PKCE login data nile prints (fake values)",
+      "argv": [
+        "auth",
+        "--login",
+        "--non-interactive"
+      ],
+      "result": {
+        "stdout": "{\"url\":\"https://example.invalid/ap/signin?synthetic=1\",\"client_id\":\"synthetic-client-0001\",\"code_verifier\":\"synthetic-verifier-0001\",\"serial\":\"synthetic-serial-0001\"}",
+        "stderr": ""
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "auth",
+        "--login",
+        "--non-interactive"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile.exe",
+        "dir": "<BIN>/<ARCH>/win32",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logSanitizer": "nileAuth",
+      "abortId": "nile-auth"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "url": "https://example.invalid/ap/signin?synthetic=1",
+      "client_id": "synthetic-client-0001",
+      "code_verifier": "synthetic-verifier-0001",
+      "serial": "synthetic-serial-0001"
+    }
+  },
+  "rust": []
+}

@@ -1,0 +1,65 @@
+{
+  "family": "runner",
+  "case": "logout--darwin",
+  "platform": "darwin",
+  "entry": "NileUser.logout",
+  "input": {},
+  "reply": [
+    {
+      "label": "synthetic: a sign-out that succeeds",
+      "argv": [
+        "auth",
+        "--logout"
+      ],
+      "result": {
+        "stdout": "",
+        "stderr": ""
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "auth",
+        "--logout"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/darwin/nile",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-logout"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": null
+  },
+  "rust": [
+    {
+      "channel": "info_wiki_cache_clear",
+      "args": [
+        {}
+      ]
+    }
+  ]
+}

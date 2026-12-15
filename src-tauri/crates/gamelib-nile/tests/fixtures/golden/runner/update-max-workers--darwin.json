@@ -1,0 +1,81 @@
+{
+  "family": "runner",
+  "case": "update-max-workers--darwin",
+  "platform": "darwin",
+  "entry": "NileGame.update",
+  "input": {
+    "appName": "oracle-app-0001",
+    "maxWorkers": 4
+  },
+  "reply": [
+    {
+      "label": "synthetic: an update cancelled by the app quit",
+      "argv": [
+        "update",
+        "--max-workers",
+        "4",
+        "oracle-app-0001"
+      ],
+      "result": {
+        "stdout": "",
+        "stderr": "",
+        "abort": true
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "update",
+        "--max-workers",
+        "4",
+        "oracle-app-0001"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/darwin/nile",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "game",
+            "appName": "oracle-app-0001",
+            "runner": "nile",
+            "type": "update"
+          },
+          "disabled": false,
+          "rotate": true
+        },
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "runner-stream-1",
+      "observe": true,
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Updating oracle-app-0001",
+      "abortId": "oracle-app-0001"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "status": "abort"
+    }
+  },
+  "rust": []
+}

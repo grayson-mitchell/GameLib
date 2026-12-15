@@ -357,7 +357,7 @@ export function nileGolden(
     platform: profile.platform,
     entry: meta.entry,
     input: profile.normaliseValue(meta.input),
-    reply: rig.script.map(replyOf),
+    reply: profile.normaliseValue(rig.script.map(replyOf)),
     runnerCalls: [...rig.runner.calls],
     delivered: rig.runner.delivered.map((pieces) => [...pieces]),
     result: profile.normaliseValue(result),

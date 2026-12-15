@@ -1,0 +1,60 @@
+{
+  "family": "runner",
+  "case": "list-updates--linux",
+  "platform": "linux",
+  "entry": "NileLibraryManager.listUpdateableGames",
+  "input": {
+    "signedIn": true
+  },
+  "reply": [
+    {
+      "label": "synthetic: nothing to update",
+      "argv": [
+        "list-updates",
+        "--json"
+      ],
+      "result": {
+        "stdout": "[]",
+        "stderr": ""
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "list-updates",
+        "--json"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/linux",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-list-updates"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": []
+  },
+  "rust": []
+}

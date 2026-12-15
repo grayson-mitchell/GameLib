@@ -1,0 +1,75 @@
+{
+  "family": "runner",
+  "case": "library-sync--linux",
+  "platform": "linux",
+  "entry": "NileLibraryManager.refresh",
+  "input": {
+    "signedIn": true
+  },
+  "reply": [
+    {
+      "label": "synthetic: a sync that prints one line and exits 0",
+      "argv": [
+        "library",
+        "sync"
+      ],
+      "transcript": {
+        "caseId": "synthetic-library-sync",
+        "meta": {
+          "exit": {
+            "code": 0,
+            "signal": null
+          }
+        }
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "library",
+        "sync"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/linux",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "runner-stream-1",
+      "observe": true,
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-refresh"
+    }
+  ],
+  "delivered": [
+    [
+      {
+        "pipe": "stderr",
+        "text": "synthetic sync line\n"
+      }
+    ]
+  ],
+  "result": {
+    "returned": {
+      "stderr": "",
+      "stdout": ""
+    }
+  },
+  "rust": []
+}
