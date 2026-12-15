@@ -6,7 +6,7 @@
 //! needle matches on whole-word boundaries, so `Handoff::Bridge` is flagged while the unrelated `watch::Handoff` and
 //! `InstallRoute::Handoff` are not.
 //!
-//! 97.3-12 added the TypeScript live-runner boolean and engine-view arm. Later plans extend [`RETIRED`] (97.3-16). Each scan asserts it read at least [`MIN_FILES`] files, so a
+//! 97.3-12 added the TypeScript live-runner boolean and engine-view arm; 97.3-13 the session-reactions frame names. Later plans extend [`RETIRED`] (97.3-16). Each scan asserts it read at least [`MIN_FILES`] files, so a
 //! gate that scanned nothing cannot pass, and a planted fixture proves a retired name in code is caught.
 
 use std::fs;
@@ -27,6 +27,11 @@ const RETIRED: &[&str] = &[
     // 97.3-12: the TypeScript live-runner boolean and engine-view arm of the bridge bottle settings (Rust answers both).
     "hasLiveRunner",
     "fallbackBridgeBottleSettings",
+    // 97.3-13: the session-reactions wire. The reactions run in Rust and the session sends the sidecar no frame.
+    "SESSION_EVENT_CHANNEL",
+    "SidecarFrames",
+    "ShellSidecarFrames",
+    "steamBridgeSessionEvent",
 ];
 
 /// The fewest `.rs` files a scan of the tree may read.
@@ -133,4 +138,16 @@ fn the_scan_catches_a_planted_name_and_skips_comments_and_tests() {
         flagged[0].ends_with("planted.rs:2: adopt_guard"),
         "{flagged:?}"
     );
+}
+
+#[test]
+fn the_scan_catches_the_session_event_frame_names() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    fs::write(
+        dir.path().join("frame.rs"),
+        "pub const SESSION_EVENT_CHANNEL: &str = \"steamBridgeSessionEvent\";\nstruct ShellSidecarFrames;\n",
+    )
+    .expect("write");
+    let (flagged, _) = scan(&[dir.path().to_path_buf()]);
+    assert_eq!(flagged.len(), 3, "{flagged:?}");
 }

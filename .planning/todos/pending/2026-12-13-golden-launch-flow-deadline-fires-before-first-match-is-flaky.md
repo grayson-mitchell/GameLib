@@ -23,3 +23,12 @@ test's own clock.
 Run the case 50 times at the commit before phase 97 (`git log` for the 96.4 close) to settle whether it predates 97,
 then drive the deadline from the paused clock the session monitor replay already uses (`tokio` `test-util`) instead of
 the wall clock.
+
+## Observed in 97.3-13 (wire mode deleted)
+
+The flake did not live in the wire mode. After 97.3-13 removed `Mode::Wire`, `golden_launch_flow` failed in 4 of 6 runs
+(`a_deadline_that_fires_between_steps_ends_the_launch_and_a_tampered_recording_of_it_fails`: the untampered
+`deadline-fires-before-first-match` replay saw no `done` or dialog frame and left the deadline and ledger registrants held;
+other runs also failed `the_replayed_cases_run_through_the_op_exactly_as_recorded`). The same file at the 97.3-12 base
+failed in 5 of 8 runs, so the flake predates this plan and is the deadline effects' tasks racing `settle()` (64 yields, no
+clock move) on this 4-core box. The fix above still stands.

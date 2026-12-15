@@ -36,8 +36,8 @@ use gamelib_steambridge::prod::{
 };
 use gamelib_steambridge::redist::RedistCtx;
 use gamelib_steambridge::session::ports::{
-    PlaySessions, ProcessLister, RaiseTarget, SessionDeadline, SessionDialogs, SidecarFrames,
-    WindowRaiser, WineChild, WineExit, WineLaunch, WineLaunchSpec, WineSpawnClass,
+    PlaySessions, ProcessLister, RaiseTarget, SessionDeadline, SessionDialogs, WindowRaiser,
+    WineChild, WineExit, WineLaunch, WineLaunchSpec, WineSpawnClass,
 };
 use gamelib_steambridge::session::SessionCtx;
 use gamelib_steaminstall::ports::{Frontend, HelperRun, Opener};
@@ -921,17 +921,6 @@ impl WineLaunch for ShellWineLaunch {
     }
 }
 
-/// [`SidecarFrames`] over the shell's sidecar frame writer (`engine_dispatch::send_frame_to_sidecar`, the one the
-/// engine's UI uses): one `send` frame, the payload as its one argument. Best effort: no sidecar, or a dead pipe, is the
-/// sidecar being gone, which its EOF handling owns.
-struct ShellSidecarFrames;
-
-impl SidecarFrames for ShellSidecarFrames {
-    fn send(&self, channel: &str, payload: Value) {
-        engine_dispatch::send_frame_to_sidecar(channel, vec![payload]);
-    }
-}
-
 /// Where the session ports below find the engine context at every call (the boot order never matters, and a test hands
 /// its own).
 type EngineLookup = Box<dyn Fn() -> Option<Arc<gamelib_engine::ctx::EngineCtx>> + Send + Sync>;
@@ -1809,7 +1798,6 @@ fn session_ctx_over(
             engine: Box::new(|| engine_dispatch::engine_ctx().cloned()),
         }))
         .with_wine(Arc::new(ShellWineLaunch::production()))
-        .with_sidecar(Arc::new(ShellSidecarFrames))
         .with_killer(Arc::new(ProcGameKiller::production()))
         .with_quit_wineserver(Arc::new(ShellQuitWineserver))
 }
