@@ -158,12 +158,17 @@ fn no_log_line_of_the_launch_head_carries_a_path_a_setting_or_the_home() {
     let mut leaks = Vec::new();
     let mut captured = 0;
     let mut saw_app_id = false;
+    let mut saw_start = false;
     for case in &cases {
         let _ = records();
         let (mut lines, planted) = replay(case, &runtime);
         lines.extend(records());
         captured += lines.len();
         saw_app_id |= lines.iter().any(|l| l.contains("206060"));
+        // 97.3-06: the fixed start line of every run the head takes (the gate greps it), planted values included above.
+        saw_start |= lines
+            .iter()
+            .any(|l| l.ends_with("bridge head [206060]: start"));
         for line in &lines {
             for value in &planted {
                 if line.contains(value.as_str()) {
@@ -176,6 +181,7 @@ fn no_log_line_of_the_launch_head_carries_a_path_a_setting_or_the_home() {
     // The capture is not empty and sees the app id: a head that logged nothing, or a capture that saw nothing, cannot pass.
     assert!(captured > 0, "the capture is empty");
     assert!(saw_app_id, "no captured line names the app id");
+    assert!(saw_start, "no captured line is the head's start line");
     assert!(leaks.is_empty(), "{}", leaks.join("\n"));
 }
 

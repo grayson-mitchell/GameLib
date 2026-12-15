@@ -37,3 +37,34 @@ pub mod prod;
 pub mod run;
 pub mod settings;
 pub mod wine_log;
+
+use std::sync::{Arc, RwLock};
+
+use run::HeadCtx;
+
+/// The word for a call before the shell installed the head's context.
+pub const NOT_READY: &str = crate::ops::NOT_READY;
+/// The word for a call once the quit began.
+pub const SHUTTING_DOWN: &str = crate::ops::SHUTTING_DOWN;
+/// The word for a call made from inside a tokio runtime: the caller waits on a channel, so a runtime thread would block.
+pub const WRONG_THREAD: &str = "steambridge:wrong-thread";
+/// The word for a head run whose task ended without an answer (a panic, or the runtime dropped).
+pub const HEAD_DROPPED: &str = "steambridge:head-dropped";
+
+static HEAD: RwLock<Option<Arc<HeadCtx>>> = RwLock::new(None);
+
+/// Installs the process's one head context (97.3-06). Installing does no I/O and builds no runtime. `false` when one is
+/// already installed (the first stays).
+pub fn install(ctx: Arc<HeadCtx>) -> bool {
+    let mut slot = HEAD.write().unwrap_or_else(|e| e.into_inner());
+    if slot.is_some() {
+        return false;
+    }
+    *slot = Some(ctx);
+    true
+}
+
+/// The installed head context, `None` before the shell's boot installed it.
+pub fn current() -> Option<Arc<HeadCtx>> {
+    HEAD.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
