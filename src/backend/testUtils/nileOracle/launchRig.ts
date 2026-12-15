@@ -89,7 +89,7 @@ interface PrepareWineAnswer {
 }
 
 /** The answers of the launcher's steps; a step not given answers the quiet default. */
-export interface LauncherScript {
+interface LauncherScript {
   prepareLaunch?: PrepareAnswer
   /** An answer, or `real`: the real adapter over the case's scripted begin and finish replies. */
   prepareWineLaunch?: PrepareWineAnswer | 'real'
@@ -102,7 +102,7 @@ export interface LauncherScript {
 }
 
 /** What a game's install looks like in the seeded library. */
-export interface LaunchGameSeed {
+interface LaunchGameSeed {
   appName?: string
   title?: string
   /** Whether the install record carries an install path at all (default true). */
@@ -164,7 +164,7 @@ export interface Outcome {
 }
 
 /** What a golden's body starts with, and what the case was given. */
-export interface GoldenMeta {
+interface GoldenMeta {
   family: string
   id: string
   platform: OraclePlatform
