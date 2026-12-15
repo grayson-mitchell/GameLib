@@ -13,6 +13,7 @@
 //! `gamelib-engine`, `gamelib-info`, `gamelib-wine`, `gamelib-knownfix` and `gamelib-log`; none of them ever depends on it.
 
 pub mod ctx;
+pub mod launch;
 pub mod library;
 #[cfg(feature = "testing")]
 pub mod testing;

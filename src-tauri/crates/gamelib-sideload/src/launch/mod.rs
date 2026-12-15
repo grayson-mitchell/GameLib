@@ -1,0 +1,578 @@
+//! The sideload launch (92.2-14, D-13, D-17): `launchGame` (`storeManagerCommon/games.ts`) and `SideloadGame.stop`
+//! (`sideload/games.ts`) in Rust, over the launcher steps of [`steps`]. The game runs as a `SpawnClass::Game` child (D-05: it
+//! outlives GameLib's helpers).
+//!
+//! `launch` composes the run in the TS order: the entry, the per-game settings (`targetExe` replaces the executable), the
+//! browser-game refusal, the launch settings the engine overlays, the launcher arguments, the store prepare step, the wine
+//! prepare step for a game that is not native, the wrappers, the `playing` status and the run: the native path (the permission
+//! probe, the environment, the wrapper shift, `callRunner`, the permission change) or the wine path (the window raise on macOS
+//! and `runWineCommand`).
+//!
+//! A step that fails (the TS threw) is the launch's exception path, not a refusal: the error is logged once in the general log
+//! and twice in the game's own launch log (`An exception occurred when launching the game:`, then the error), and the launch
+//! answers `false`. The answer is `{ launched, rotated }`: `rotated` is whether this writer took the rotation, so the funnel
+//! never rotates a log the manager already rotated.
+//!
+//! **Quirks copied byte for byte (D-13), to be fixed as deltas of their own:** an app the library lacks is a `TypeError` in the
+//! TS (`getGameInfo` answers `{}` and the destructure of `install` throws), so `launch_facts` fails for it and `launch` takes
+//! the exception path; a game whose entry has a `browserUrl` throws `Browser games are not supported in this build`; the
+//! sideload has no launch option, so the funnel's `launchArguments` are ignored; the result of the run is never read, so a
+//! game that failed to start still answers `launched: true`.
+
+pub mod hooks;
+pub mod steps;
+
+use gamelib_engine::config::global_settings;
+use gamelib_engine::jsutil::js_truthy;
+use gamelib_engine::key::engine_key_for;
+use gamelib_knownfix::launch::read_launch_overrides;
+use gamelib_knownfix::reader::read_known_fixes;
+use gamelib_knownfix::types::Runner;
+use gamelib_launch::builders::wrappers::split as shlex_split;
+use gamelib_launch::runner::call_runner::{
+    EnvList, RunnerCallArgs, RunnerHost, RunnerProps, SpawnClassArg,
+};
+use gamelib_launch::runner::stream::LogHandOff;
+use gamelib_launch::runner::RunnerName;
+use gamelib_log::{Level, Prefix};
+use serde_json::{json, Map, Value};
+
+pub use hooks::{launch_request, LaunchSource, SideloadHooks, WineScope};
+pub use steps::{
+    CommandOutput, GameLogWriter, GamelibLaunchSteps, LaunchError, LaunchHosts, LaunchSteps,
+    PrepareResult, WineGameRun, WineHelperRun, WinePrepareResult,
+};
+
+use crate::ctx::{Platform, SideloadCtx};
+use crate::library::{game_info, js_dirname};
+
+/// What a funnel `launch` call carries (the shell's own frame), with the process facts the crate may not read itself.
+#[derive(Debug, Clone)]
+pub struct LaunchRequest {
+    pub app_name: String,
+    /// The arguments the caller passed, verbatim.
+    pub args: Vec<String>,
+    /// `isCLINoGui`: the process was started with `--no-gui`.
+    pub no_gui: bool,
+    /// The log hand-off the funnel sent: the target, the writer's switch and whether the rotation is still owed.
+    pub log: LogHandOff,
+    /// The process environment (`process.env`) and `PATH`.
+    pub host: RunnerHost,
+}
+
+/// `{ launched, rotated }`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LaunchOutcome {
+    pub launched: bool,
+    pub rotated: bool,
+}
+
+impl LaunchOutcome {
+    pub fn to_value(self) -> Value {
+        json!({ "launched": self.launched, "rotated": self.rotated })
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------------------------------------
+
+fn log_backend(ctx: &SideloadCtx, level: Level, text: &str) {
+    ctx.log(Prefix::Backend, level, text);
+}
+
+/// Sets `env[key]`, keeping the position an earlier assignment gave the key (a JS object spread).
+fn upsert(env: &mut Vec<(String, String)>, key: String, value: String) {
+    match env.iter_mut().find(|(k, _)| *k == key) {
+        Some(entry) => entry.1 = value,
+        None => env.push((key, value)),
+    }
+}
+
+fn merge(env: &mut Vec<(String, String)>, more: Vec<(String, String)>) {
+    for (key, value) in more {
+        upsert(env, key, value);
+    }
+}
+
+/// `path.basename`: the last segment (both separators on a Windows host).
+fn js_basename(path: &str, windows: bool) -> String {
+    let is_sep = |c: char| c == '/' || (windows && c == '\\');
+    path.trim_end_matches(is_sep)
+        .rsplit(is_sep)
+        .next()
+        .unwrap_or_default()
+        .to_string()
+}
+
+fn text_of<'a>(info: &'a Value, key: &str) -> Option<&'a str> {
+    info.get(key).and_then(Value::as_str)
+}
+
+/// `showDialogBoxModalAuto(deps, { title, message, type: 'ERROR' })`: the main window is raised, then the in-app dialog is sent
+/// with no buttons and no acknowledgement id. A context with no UI (the CLI) shows nothing.
+fn show_error_dialog(ctx: &SideloadCtx, title: &str, message: &str) {
+    let Some(ui) = ctx.ui() else {
+        return;
+    };
+    ui.raise_main_window();
+    ui.show_dialog(title, message, "ERROR", "");
+}
+
+/// The dialog of a launch that was refused for `message`.
+fn dialog_launch_aborted(ctx: &SideloadCtx, message: &str) {
+    let title = ctx.launch.engine.i18n.t(
+        "box.error.launchAborted",
+        "Launch aborted",
+        &Map::<String, Value>::new(),
+    );
+    show_error_dialog(ctx, &title, message);
+}
+
+/// The TS `TypeError` of reading a field of an app the library lacks.
+fn unknown_game(field: &str) -> LaunchError {
+    LaunchError::new(format!(
+        "TypeError: Cannot read properties of undefined (reading '{field}')"
+    ))
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// What the funnel asks before a launch
+// ---------------------------------------------------------------------------------------------------------
+
+/// `resolveTitleForGame(game, appName)`: the library's title for the app, the app name when the library has none (an unknown app
+/// is `{}`, which the TS read quietly).
+pub fn game_title(ctx: &SideloadCtx, app_name: &str) -> String {
+    let info = game_info(ctx, app_name);
+    match text_of(&info, "title") {
+        Some(title) if !title.is_empty() => title.to_string(),
+        _ => app_name.to_string(),
+    }
+}
+
+/// `SideloadGame.isNative`: a browser game, any game on a Windows host, a Mac game on a Mac host and a Linux game (the platform
+/// compared in lower case) on a Linux host. An app the library lacks is the TS `TypeError`.
+pub fn is_native(ctx: &SideloadCtx, app_name: &str) -> Result<bool, LaunchError> {
+    let info = game_info(ctx, app_name);
+    let Some(install) = info.get("install").filter(|i| i.is_object()) else {
+        return Err(unknown_game("platform"));
+    };
+    let Some(platform) = text_of(install, "platform").filter(|p| !p.is_empty()) else {
+        return Ok(false);
+    };
+    Ok(platform == "Browser"
+        || ctx.platform == Platform::Windows
+        || (ctx.platform == Platform::Mac && platform == "Mac")
+        || (ctx.platform == Platform::Linux && platform.to_lowercase() == "linux"))
+}
+
+/// What the funnel asks about a game before it launches (`launch_facts`): the game's entry, its stored settings, whether it is
+/// native, the four global flags the funnel reads and whether the process runs without a window.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LaunchFacts {
+    pub game_info: Value,
+    pub settings: Value,
+    pub is_native: bool,
+    pub minimize_on_launch: bool,
+    pub no_tray_icon: bool,
+    pub disable_logs: bool,
+    pub disable_playtime_sync: bool,
+    pub cli_no_gui: bool,
+}
+
+impl LaunchFacts {
+    /// The shape the funnel's `launch_facts` reply has on the wire.
+    pub fn to_value(&self) -> Value {
+        json!({
+            "gameInfo": self.game_info,
+            "settings": self.settings,
+            "isNative": self.is_native,
+            "global": {
+                "minimizeOnLaunch": self.minimize_on_launch,
+                "noTrayIcon": self.no_tray_icon,
+                "disableLogs": self.disable_logs,
+                "disablePlaytimeSync": self.disable_playtime_sync,
+            },
+            "cliNoGui": self.cli_no_gui,
+        })
+    }
+}
+
+/// `answerFunnelHook`'s `launch_facts` arm: `getGameInfo`, `getSettings`, `isNative` (which reads the entry again) and the global
+/// settings, in that order. An app the library lacks fails in `isNative`, as the TS threw.
+pub fn launch_facts(
+    ctx: &SideloadCtx,
+    steps: &dyn LaunchSteps,
+    app_name: &str,
+    cli_no_gui: bool,
+) -> Result<LaunchFacts, LaunchError> {
+    let info = game_info(ctx, app_name);
+    let settings = steps.game_settings(app_name);
+    let native = is_native(ctx, app_name)?;
+    let global = global_settings(&ctx.launch.engine);
+    let flag = |key: &str| global.get(key).is_some_and(js_truthy);
+    Ok(LaunchFacts {
+        game_info: info,
+        settings,
+        is_native: native,
+        minimize_on_launch: flag("minimizeOnLaunch"),
+        no_tray_icon: flag("noTrayIcon"),
+        disable_logs: flag("disableLogs"),
+        disable_playtime_sync: flag("disablePlaytimeSync"),
+        cli_no_gui,
+    })
+}
+
+/// The two known-fix reads a sideload launch relies on (`readKnownFixes` and `readKnownFixLaunchOverridesSync`), as the oracle
+/// recorded them: `{ tier1, overrides: { launchArgs, exeOverride? } }`. A sideload has no fix file, so both are empty.
+pub fn known_fix_facts(ctx: &SideloadCtx, app_name: &str, install_path: Option<&str>) -> Value {
+    let tier1 = read_known_fixes(&ctx.launch.knownfix, app_name, Runner::Sideload)
+        .and_then(|fix| serde_json::to_value(fix).ok())
+        .unwrap_or(Value::Null);
+    let overrides = read_launch_overrides(
+        &ctx.launch.knownfix,
+        app_name,
+        Runner::Sideload,
+        install_path,
+    );
+    let mut out = Map::new();
+    out.insert("launchArgs".into(), json!(overrides.launch_args));
+    if let Some(exe) = overrides.exe_override {
+        out.insert("exeOverride".into(), Value::String(exe));
+    }
+    json!({ "tier1": tier1, "overrides": Value::Object(out) })
+}
+
+/// `resolveLaunchUmuId(deps, appName, 'sideload')`: best effort. A lookup that fails is logged and answers no id, so a launch
+/// goes on without a `GAMEID`.
+pub async fn resolve_launch_umu_id(
+    ctx: &SideloadCtx,
+    steps: &dyn LaunchSteps,
+    app_name: &str,
+) -> Option<String> {
+    match steps.umu_id(app_name).await {
+        Ok(id) => id.filter(|id| !id.is_empty()),
+        Err(error) => {
+            log_backend(
+                ctx,
+                Level::Warning,
+                &format!(
+                    "umu id lookup for {app_name} failed, launching without GAMEID: {}",
+                    error.general
+                ),
+            );
+            None
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The launch
+// ---------------------------------------------------------------------------------------------------------
+
+/// `launchGame` behind the funnel's `launch` arm: the launch, with a throw out of it logged and answered `false`.
+pub async fn launch(
+    ctx: &SideloadCtx,
+    steps: &dyn LaunchSteps,
+    request: LaunchRequest,
+) -> LaunchOutcome {
+    let writer = GameLogWriter::from_hand_off(ctx.launch.log_sink.clone(), &request.log);
+    let launched = match launch_inner(ctx, steps, &request, &writer).await {
+        Ok(launched) => launched,
+        Err(error) => {
+            log_backend(ctx, Level::Error, &error.general);
+            writer.error("An exception occurred when launching the game:");
+            writer.error(&error.writer);
+            false
+        }
+    };
+    LaunchOutcome {
+        launched,
+        rotated: writer.rotation_claimed(),
+    }
+}
+
+/// Whether the launch changes the permissions of `executable`: on Linux always, on a Mac for anything but an app bundle (the TS:
+/// the bundle gives an error, but scripts need it).
+fn changes_permissions(ctx: &SideloadCtx, executable: &str) -> bool {
+    ctx.platform == Platform::Linux
+        || (ctx.platform == Platform::Mac && !executable.ends_with(".app"))
+}
+
+async fn launch_inner(
+    ctx: &SideloadCtx,
+    steps: &dyn LaunchSteps,
+    request: &LaunchRequest,
+    writer: &GameLogWriter,
+) -> Result<bool, LaunchError> {
+    let app_name = request.app_name.as_str();
+    let windows = ctx.platform == Platform::Windows;
+
+    let info = game_info(ctx, app_name);
+    let Some(install) = info.get("install").filter(|i| i.is_object()) else {
+        return Err(unknown_game("executable"));
+    };
+    let mut executable = text_of(install, "executable")
+        .unwrap_or_default()
+        .to_string();
+    let browser_url = text_of(&info, "browserUrl").is_some_and(|url| !url.is_empty());
+
+    let stored = steps.game_settings(app_name);
+    if let Some(target) = text_of(&stored, "targetExe").filter(|t| !t.is_empty()) {
+        executable = target.to_string();
+    }
+    if browser_url {
+        return Err(LaunchError::new(
+            "Error: Browser games are not supported in this build",
+        ));
+    }
+
+    let runner = text_of(&info, "runner").unwrap_or("sideload");
+    let key = engine_key_for(runner, app_name);
+    let settings = steps.launch_settings(key.as_deref(), &stored);
+
+    let mut extra_args = match settings.get("launcherArgs").and_then(Value::as_str) {
+        Some(text) => shlex_split(text)
+            .map_err(|error| LaunchError::new(format!("Error: {}", error.message())))?,
+        None => Vec::new(),
+    };
+    extra_args.extend(request.args.iter().cloned());
+    let extra_joined = extra_args.join(" ");
+
+    if executable.is_empty() {
+        return Ok(false);
+    }
+    let native = is_native(ctx, app_name)?;
+
+    let prepared = steps.prepare_launch(&settings, writer, &info).await?;
+    if !prepared.success {
+        writer.error(&format!(
+            "Launch aborted: {}",
+            prepared.failure_reason.as_deref().unwrap_or("undefined")
+        ));
+        dialog_launch_aborted(ctx, prepared.failure_reason.as_deref().unwrap_or_default());
+        return Ok(false);
+    }
+
+    // The sideload path does not merge tier-1 envVariables (unchanged), so it opts out of tier-1 in the overlay base and log.
+    let wine = if native {
+        None
+    } else {
+        Some(steps.prepare_wine_launch(app_name, writer).await?)
+    };
+
+    let wrappers = steps
+        .wrappers(
+            &settings,
+            prepared.mango_hud_command.as_deref(),
+            prepared.game_mode_bin.as_deref(),
+            prepared.game_scope_command.as_deref(),
+        )
+        .await?;
+
+    ctx.send(
+        "gameStatusUpdate",
+        vec![json!({ "appName": app_name, "runner": runner, "status": "playing" })],
+    );
+
+    if native {
+        log_backend(
+            ctx,
+            Level::Info,
+            &format!("launching native sideloaded game: {executable} {extra_joined}"),
+        );
+        if !steps.is_executable(&executable) {
+            log_backend(
+                ctx,
+                Level::Warning,
+                "File not executable, changing permissions temporarily",
+            );
+            // On Mac, it gives an error when changing the permissions of the file inside the app bundle. But we need it for
+            // other executables like scripts.
+            if changes_permissions(ctx, &executable) {
+                steps.make_executable(&executable)?;
+            }
+        }
+
+        let mut env: Vec<(String, String)> = Vec::new();
+        merge(&mut env, steps.wrapper_env(app_name).await?);
+        let install_path = text_of(install, "install_path");
+        merge(&mut env, steps.env(&settings, install_path).await?);
+        merge(&mut env, steps.known_fix_env(app_name).await?);
+
+        if !wrappers.is_empty() {
+            let mut shifted = wrappers.clone();
+            shifted.push(executable);
+            shifted.extend(extra_args);
+            executable = shifted.remove(0);
+            extra_args = shifted;
+        }
+
+        let args = RunnerCallArgs {
+            stream_id: String::new(),
+            command_parts: extra_args,
+            runner: RunnerProps {
+                name: RunnerName::Sideload,
+                bin: js_basename(&executable, windows),
+                dir: Some(js_dirname(&executable)),
+                log_prefix: "Backend".to_string(),
+            },
+            env: EnvList(env),
+            wrappers,
+            log_message_prefix: Some("Backend".to_string()),
+            log_targets: writer.hand_off().into_iter().collect(),
+            log_sanitizer: None,
+            abort_id: None,
+            track_key: Some(app_name.to_string()),
+            cwd: None,
+            skip_error_handler: false,
+            observe: false,
+            // D-05: the game outlives GameLib's helpers, so it is a `SpawnClass::Game` process.
+            spawn_class: SpawnClassArg::Game,
+        };
+        // The TS never read the run's result: a game that failed to start still answered `launched: true`.
+        let _ = steps.run_game(args, &request.host).await;
+
+        // TODO (as the TS): check and revert to previous permissions.
+        if changes_permissions(ctx, &executable) {
+            steps.make_executable(&executable)?;
+        }
+        return Ok(true);
+    }
+
+    log_backend(
+        ctx,
+        Level::Info,
+        &format!("launching non-native sideloaded: {executable} {extra_joined}"),
+    );
+
+    // quick/261024-g3m: fire before the await, because the wine command resolves only at game exit.
+    if ctx.platform == Platform::Mac {
+        steps.raise_window(
+            &format!("sideload:{app_name}"),
+            &[js_basename(&executable, windows)],
+        );
+    }
+
+    let mut parts = vec![executable.clone()];
+    parts.extend(extra_args);
+    steps
+        .run_wine_game(WineGameRun {
+            app_name,
+            command_parts: parts,
+            settings: with_known_fix_env(
+                &settings,
+                wine.map(|w| w.known_fix_env).unwrap_or_default(),
+            ),
+            start_folder: js_dirname(&executable),
+            wrappers: &wrappers,
+            log: writer,
+        })
+        .await?;
+    Ok(true)
+}
+
+/// `withKnownFixEnv(gameSettings, env)`: the settings with the known fixes' variables added to `enviromentOptions` (the TS
+/// key, misspelling and all), or the settings as they are when there are none.
+fn with_known_fix_env(settings: &Value, env: Vec<(String, String)>) -> Value {
+    if env.is_empty() {
+        return settings.clone();
+    }
+    let mut out = settings.clone();
+    if let Some(object) = out.as_object_mut() {
+        let mut options = object
+            .get("enviromentOptions")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        options.extend(
+            env.into_iter()
+                .map(|(key, value)| json!({ "key": key, "value": value })),
+        );
+        object.insert("enviromentOptions".to_string(), Value::Array(options));
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Stop
+// ---------------------------------------------------------------------------------------------------------
+
+/// `bestEffortTrackedKill`: a kill that fails is logged and stopping goes on.
+async fn best_effort_kill(ctx: &SideloadCtx, steps: &dyn LaunchSteps, runner: &str, key: &str) {
+    if let Err(error) = steps.tracked_kill(runner, key).await {
+        ctx.log(
+            Prefix::Sideload,
+            Level::Warning,
+            &format!("Ending the tracked run failed; stopping goes on: {error}"),
+        );
+    }
+}
+
+/// `SideloadGame.stop`: ends the tracked run of the game and, for a game under wine, the wine run and the wineserver. A game with
+/// no executable has nothing to stop. Every step is best effort: a failure is logged and stopping goes on.
+pub async fn stop(ctx: &SideloadCtx, steps: &dyn LaunchSteps, app_name: &str) {
+    let info = game_info(ctx, app_name);
+    let executable = info
+        .get("install")
+        .and_then(|install| text_of(install, "executable"))
+        .unwrap_or_default();
+    if executable.is_empty() {
+        return;
+    }
+    // Phase 72 D-13: keys match the trackKey passed at the launch spawn sites.
+    best_effort_kill(ctx, steps, "sideload", app_name).await;
+    if is_native(ctx, app_name).unwrap_or(true) {
+        return;
+    }
+    best_effort_kill(ctx, steps, "wine", app_name).await;
+    let stored = steps.game_settings(app_name);
+    let runner = text_of(&info, "runner").unwrap_or("sideload");
+    let key = engine_key_for(runner, app_name);
+    let settings = steps.launch_settings(key.as_deref(), &stored);
+    shutdown_wine(ctx, steps, &settings).await;
+}
+
+/// `shutdownWine`: the game's own CrossOver bottle's wineserver, else the wineserver of the wine in use, else `wineboot -k`.
+async fn shutdown_wine(ctx: &SideloadCtx, steps: &dyn LaunchSteps, settings: &Value) {
+    let version = &settings["wineVersion"];
+    let bottle = settings["wineCrossoverBottle"].as_str().unwrap_or_default();
+    let wineserver = version["wineserver"].as_str().filter(|w| !w.is_empty());
+    if version["type"] == "crossover" && !bottle.is_empty() {
+        if let Some(wineserver) = wineserver {
+            // 87-65 (F3): the CrossOver overlay keeps the stored prefix and names its own bottle only here, so the guarded kill
+            // ends that bottle's wineserver, not the shared prefix's. Fixed text, no path and no bottle name (84-17).
+            if !steps.kill_bottle_wineserver(bottle, wineserver).await {
+                log_backend(
+                    ctx,
+                    Level::Warning,
+                    "The CrossOver bottle wineserver kill did not run to an exit",
+                );
+            }
+            return;
+        }
+    }
+    if let Some(wineserver) = wineserver {
+        let prefix = settings["winePrefix"].as_str().unwrap_or_default();
+        if let Ok(result) = steps.spawn_wineserver(wineserver, prefix).await {
+            if result.timed_out {
+                log_backend(
+                    ctx,
+                    Level::Warning,
+                    &format!(
+                        "wineserver -k did not finish within {}ms",
+                        steps::WINESERVER_KILL_TIMEOUT_MS
+                    ),
+                );
+            }
+        }
+        return;
+    }
+    let _ = steps
+        .run_wine_helper(WineHelperRun {
+            settings,
+            command_parts: vec!["wineboot".to_string(), "-k".to_string()],
+            proton_verb: "run",
+        })
+        .await;
+}

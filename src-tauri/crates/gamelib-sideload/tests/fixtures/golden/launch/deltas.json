@@ -1,0 +1,4 @@
+{
+  "launch-flush-log-forwarder-is-ts-only": "The TS timeline ends with `flushLogForwarder`, the sidecar log forwarder's own flush before Rust writes the lines that follow. Rust writes the general log directly, so it has no such event and the replay drops it from the recording's timeline. Cases: every launch case.",
+  "launch-chmod-error-text": "A chmod of a name that is not there is `Error: ENOENT: no such file or directory, chmod '<name>'` in the general log and the Node system error's JSON in the game's own log, as the TS wrote them. Only ENOENT is worded that way; any other failure is `EPERM`. Case: native-wrappers--linux (the bare `gamemoderun`)."
+}

@@ -687,3 +687,757 @@ pub fn library_now(world: &World) -> Value {
         .unwrap_or_else(|| json!([]));
     world.roots.normalise_value(&games)
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// The launch rig (the `launch` and `hooks` families)
+// ---------------------------------------------------------------------------------------------------------
+
+use std::collections::BTreeMap;
+
+use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost, SpawnClassArg};
+use gamelib_sideload::launch::steps::{
+    CommandOutput, GameLogWriter, GamelibLaunchSteps, LaunchError, LaunchHosts, LaunchSteps,
+    PrepareResult, SeamFuture, WineGameRun, WineHelperRun, WinePrepareResult,
+};
+use gamelib_sideload::launch::{LaunchSource, WineScope};
+
+/// Everything the scripted steps recorded, in the shape the TypeScript recorded it (paths still real).
+#[derive(Default)]
+pub struct StepRecords {
+    pub launcher_calls: Mutex<Vec<Value>>,
+    pub rust: Mutex<Vec<Value>>,
+    pub wine_commands: Mutex<Vec<Value>>,
+    pub spawn_async: Mutex<Vec<Value>>,
+    pub window_raises: Mutex<Vec<Value>>,
+    pub chmod_calls: Mutex<Vec<Value>>,
+    pub runner_calls: Mutex<Vec<Value>>,
+    pub delivered: Mutex<Vec<Value>>,
+    pub setting_writes: Mutex<Vec<Value>>,
+}
+
+/// `value` without its null members (`logTargets` in the golden carry none).
+pub fn without_nulls(value: Value) -> Value {
+    match value {
+        Value::Object(members) => Value::Object(
+            members
+                .into_iter()
+                .filter(|(_, v)| !v.is_null())
+                .map(|(k, v)| (k, without_nulls(v)))
+                .collect(),
+        ),
+        Value::Array(items) => Value::Array(items.into_iter().map(without_nulls).collect()),
+        other => other,
+    }
+}
+
+/// The golden's shape of one runner call (what the caller added: the runner's own log target is the call's, not compared).
+pub fn call_value(args: &RunnerCallArgs) -> Value {
+    let own: Vec<Value> = args
+        .log_targets
+        .iter()
+        .filter_map(|t| serde_json::to_value(t).ok())
+        .filter(|t| t["target"]["kind"] != json!("runner"))
+        .map(without_nulls)
+        .collect();
+    let mut call = json!({
+        "commandParts": args.command_parts,
+        "runner": {
+            "name": args.runner.name.as_str(),
+            "bin": args.runner.bin,
+            "dir": args.runner.dir,
+            "logPrefix": args.runner.log_prefix,
+        },
+        "logTargets": own,
+        "env": args.env.0,
+        "wrappers": args.wrappers,
+        "trackKey": args.track_key,
+    });
+    if let Some(prefix) = &args.log_message_prefix {
+        call["logMessagePrefix"] = json!(prefix);
+    }
+    if args.spawn_class == SpawnClassArg::Game {
+        call["spawnClass"] = json!("game");
+    }
+    call
+}
+
+/// The launcher steps of a case: they answer what the TS rig's launcher answered, record each call in the TS shape and run the
+/// permission steps for real over the case's executable.
+pub struct ScriptedSteps {
+    real: GamelibLaunchSteps,
+    input: Value,
+    case: String,
+    pub records: Arc<StepRecords>,
+    recorded: Arc<Recorded>,
+    roots: Roots,
+}
+
+impl ScriptedSteps {
+    fn answer(&self, step: &str) -> Value {
+        self.input["launcher"]
+            .get(step)
+            .cloned()
+            .unwrap_or(Value::Null)
+    }
+
+    /// The step's recorded call, and the throw the case scripted for it.
+    fn call(&self, step: &str, args: Value) -> Result<(), LaunchError> {
+        self.recorded.event(format!("launcher.{step}"));
+        self.records
+            .launcher_calls
+            .lock()
+            .unwrap()
+            .push(json!({ "step": step, "args": args }));
+        match self.input["launcher"]["throws"][step].as_str() {
+            Some(text) => Err(LaunchError::new(format!("Error: {text}"))),
+            None => Ok(()),
+        }
+    }
+
+    fn rust(&self, channel: &str, args: Value) {
+        self.recorded.event(format!("rust {channel}"));
+        self.records
+            .rust
+            .lock()
+            .unwrap()
+            .push(json!({ "channel": channel, "args": [args] }));
+    }
+
+    fn env_answer(&self, step: &str) -> Vec<(String, String)> {
+        self.answer(step)
+            .as_object()
+            .map(|map| {
+                map.iter()
+                    .map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_string()))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+}
+
+impl LaunchSteps for ScriptedSteps {
+    fn game_settings(&self, _app_name: &str) -> Value {
+        self.input["gameSettings"].clone()
+    }
+
+    fn launch_settings(&self, key: Option<&str>, stored: &Value) -> Value {
+        self.rust(
+            "engine_launch_settings_get",
+            json!({ "key": key, "stored": stored }),
+        );
+        stored.clone()
+    }
+
+    fn prepare_launch<'a>(
+        &'a self,
+        settings: &'a Value,
+        log: &'a GameLogWriter,
+        game_info: &'a Value,
+    ) -> SeamFuture<'a, Result<PrepareResult, LaunchError>> {
+        Box::pin(async move {
+            self.call(
+                "prepareLaunch",
+                json!({
+                    "gameSettings": settings,
+                    "logWriter": log.target_value(),
+                    "gameInfo": game_info,
+                }),
+            )?;
+            let answer = self.answer("prepareLaunch");
+            Ok(PrepareResult {
+                success: answer["success"].as_bool().unwrap_or(true),
+                failure_reason: answer["failureReason"].as_str().map(str::to_string),
+                mango_hud_command: None,
+                game_mode_bin: None,
+                game_scope_command: None,
+            })
+        })
+    }
+
+    fn wrapper_env<'a>(
+        &'a self,
+        app_name: &'a str,
+    ) -> SeamFuture<'a, Result<Vec<(String, String)>, LaunchError>> {
+        Box::pin(async move {
+            self.call(
+                "setupWrapperEnvVars",
+                json!({ "wrapperEnv": { "appName": app_name, "appRunner": "sideload" } }),
+            )?;
+            Ok(self.env_answer("setupWrapperEnvVars"))
+        })
+    }
+
+    fn env<'a>(
+        &'a self,
+        settings: &'a Value,
+        install_path: Option<&'a str>,
+    ) -> SeamFuture<'a, Result<Vec<(String, String)>, LaunchError>> {
+        Box::pin(async move {
+            let mut args = json!({ "gameSettings": settings });
+            if let Some(path) = install_path {
+                args["installPath"] = json!(path);
+            }
+            self.call("setupEnvVars", args)?;
+            Ok(self.env_answer("setupEnvVars"))
+        })
+    }
+
+    fn known_fix_env<'a>(
+        &'a self,
+        app_name: &'a str,
+    ) -> SeamFuture<'a, Result<Vec<(String, String)>, LaunchError>> {
+        Box::pin(async move {
+            self.call(
+                "getKnownFixesEnvVariables",
+                json!({ "appName": app_name, "runner": "sideload" }),
+            )?;
+            Ok(self.env_answer("getKnownFixesEnvVariables"))
+        })
+    }
+
+    fn wrappers<'a>(
+        &'a self,
+        settings: &'a Value,
+        _mango_hud_command: Option<&'a [String]>,
+        _game_mode_bin: Option<&'a str>,
+        _game_scope_command: Option<&'a [String]>,
+    ) -> SeamFuture<'a, Result<Vec<String>, LaunchError>> {
+        Box::pin(async move {
+            self.call("setupWrappers", json!({ "gameSettings": settings }))?;
+            Ok(self
+                .answer("setupWrappers")
+                .as_array()
+                .map(|list| {
+                    list.iter()
+                        .filter_map(|w| w.as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default())
+        })
+    }
+
+    fn prepare_wine_launch<'a>(
+        &'a self,
+        app_name: &'a str,
+        log: &'a GameLogWriter,
+    ) -> SeamFuture<'a, Result<WinePrepareResult, LaunchError>> {
+        Box::pin(async move {
+            self.call(
+                "prepareWineLaunch",
+                json!({
+                    "game": { "appName": app_name, "runner": "sideload" },
+                    "logWriter": log.target_value(),
+                }),
+            )?;
+            let answer = self.answer("prepareWineLaunch");
+            let known_fix_env = answer["knownFixEnv"]
+                .as_object()
+                .map(|map| {
+                    map.iter()
+                        .map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_string()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            Ok(WinePrepareResult {
+                success: answer["success"].as_bool().unwrap_or(true),
+                failure_reason: answer["failureReason"].as_str().map(str::to_string),
+                known_fix_env,
+            })
+        })
+    }
+
+    fn umu_id<'a>(
+        &'a self,
+        app_name: &'a str,
+    ) -> SeamFuture<'a, Result<Option<String>, LaunchError>> {
+        Box::pin(async move {
+            self.rust(
+                "info_umu_get",
+                json!({ "appName": app_name, "runner": "sideload" }),
+            );
+            let umu = &self.input["umuId"];
+            if let Some(text) = umu["rejects"].as_str() {
+                return Err(LaunchError::new(format!("Error: {text}")));
+            }
+            Ok(umu["id"].as_str().map(str::to_string))
+        })
+    }
+
+    fn is_executable(&self, path: &str) -> bool {
+        self.real.is_executable(path)
+    }
+
+    fn make_executable(&self, path: &str) -> Result<(), LaunchError> {
+        self.records.chmod_calls.lock().unwrap().push(json!({
+            "path": self.roots.normalise(path),
+            "mode": "0o775",
+        }));
+        self.real.make_executable(path)
+    }
+
+    fn raise_window(&self, context: &str, process_names: &[String]) {
+        self.recorded.event("windowRaiser.raise");
+        self.records
+            .window_raises
+            .lock()
+            .unwrap()
+            .push(json!({ "context": context, "processNames": process_names }));
+    }
+
+    fn run_game<'a>(
+        &'a self,
+        args: RunnerCallArgs,
+        _host: &'a RunnerHost,
+    ) -> SeamFuture<'a, ExecResult> {
+        Box::pin(async move {
+            self.recorded.event(format!(
+                "runner {}",
+                args.command_parts
+                    .first()
+                    .map_or("undefined".to_string(), Clone::clone)
+            ));
+            self.records
+                .runner_calls
+                .lock()
+                .unwrap()
+                .push(call_value(&args));
+            self.records.delivered.lock().unwrap().push(json!([]));
+            let reply = self.input["reply"]
+                .as_array()
+                .and_then(|list| list.first())
+                .map(|r| r["result"].clone())
+                .unwrap_or(Value::Null);
+            ExecResult {
+                stdout: reply["stdout"].as_str().unwrap_or_default().to_string(),
+                stderr: reply["stderr"].as_str().unwrap_or_default().to_string(),
+                full_command: String::new(),
+                error: reply["error"].as_str().map(str::to_string),
+                abort: None,
+            }
+        })
+    }
+
+    fn run_wine_game<'a>(
+        &'a self,
+        run: WineGameRun<'a>,
+    ) -> SeamFuture<'a, Result<CommandOutput, LaunchError>> {
+        Box::pin(async move {
+            self.recorded
+                .event(format!("wine {}", run.command_parts.join(" ")));
+            self.records.wine_commands.lock().unwrap().push(json!({
+                "commandParts": run.command_parts,
+                "gameSettings": run.settings,
+                "wait": true,
+                "protonVerb": "waitforexitandrun",
+                "startFolder": run.start_folder,
+                "options": {
+                    "wrappers": run.wrappers,
+                    "logWriters": [{}],
+                    "logMessagePrefix": "Backend",
+                    "trackKey": run.app_name,
+                    "spawnClass": "game",
+                },
+            }));
+            Ok(CommandOutput::default())
+        })
+    }
+
+    fn run_wine_helper<'a>(
+        &'a self,
+        run: WineHelperRun<'a>,
+    ) -> SeamFuture<'a, Result<CommandOutput, LaunchError>> {
+        Box::pin(async move {
+            self.recorded
+                .event(format!("wine {}", run.command_parts.join(" ")));
+            self.records.wine_commands.lock().unwrap().push(json!({
+                "gameSettings": run.settings,
+                "commandParts": run.command_parts,
+                "wait": true,
+                "protonVerb": run.proton_verb,
+            }));
+            Ok(CommandOutput::default())
+        })
+    }
+
+    fn tracked_kill<'a>(
+        &'a self,
+        runner: &'a str,
+        key: &'a str,
+    ) -> SeamFuture<'a, Result<(), String>> {
+        Box::pin(async move {
+            self.rust(
+                "launch_tracked_kill",
+                json!({ "runner": runner, "key": key }),
+            );
+            if self.case.contains("kill-rejects") {
+                Err("Error: synthetic kill failure".to_string())
+            } else {
+                Ok(())
+            }
+        })
+    }
+
+    fn spawn_wineserver<'a>(
+        &'a self,
+        bin: &'a str,
+        wine_prefix: &'a str,
+    ) -> SeamFuture<'a, Result<CommandOutput, LaunchError>> {
+        Box::pin(async move {
+            self.recorded.event(format!("spawnAsync {bin}"));
+            self.records.spawn_async.lock().unwrap().push(json!({
+                "bin": bin,
+                "args": ["-k"],
+                "opts": { "env": { "WINEPREFIX": wine_prefix }, "timeout": 15000 },
+            }));
+            Ok(CommandOutput::default())
+        })
+    }
+
+    fn kill_bottle_wineserver<'a>(
+        &'a self,
+        _bottle: &'a str,
+        wineserver: &'a str,
+    ) -> SeamFuture<'a, bool> {
+        Box::pin(async move {
+            self.recorded
+                .event(format!("killBottleWineServerWith {wineserver}"));
+            true
+        })
+    }
+}
+
+/// What the shell hands `SideloadHooks`, over a case's world: its context, the process hosts, the scripted steps, `isCLINoGui`,
+/// and the settings sink (which records the writes, global first).
+pub struct RigSource {
+    pub ctx: Arc<SideloadCtx>,
+    pub steps: Arc<ScriptedSteps>,
+    pub cli_no_gui: bool,
+    pub host: RunnerHost,
+    recorded: Arc<Recorded>,
+    records: Arc<StepRecords>,
+}
+
+impl LaunchSource for RigSource {
+    fn ctx(&self) -> Option<Arc<SideloadCtx>> {
+        Some(self.ctx.clone())
+    }
+
+    fn hosts(&self) -> LaunchHosts {
+        LaunchHosts {
+            runner: self.host.clone(),
+            ..LaunchHosts::default()
+        }
+    }
+
+    fn cli_no_gui(&self) -> bool {
+        self.cli_no_gui
+    }
+
+    fn steps(&self, _ctx: &Arc<SideloadCtx>, _hosts: LaunchHosts) -> Arc<dyn LaunchSteps> {
+        self.steps.clone()
+    }
+
+    fn set_wine_version(
+        &self,
+        scope: WineScope<'_>,
+        value: &Value,
+    ) -> Result<(), gamelib_launch::hooks::HookError> {
+        let (label, record) = match scope {
+            WineScope::Global => (
+                "global",
+                json!({ "scope": "global", "key": "wineVersion", "value": value }),
+            ),
+            WineScope::Game(app) => (
+                "game",
+                json!({ "scope": "game", "appName": app, "key": "wineVersion", "value": value }),
+            ),
+        };
+        self.recorded.event(format!("setting {label} wineVersion"));
+        self.records.setting_writes.lock().unwrap().push(record);
+        Ok(())
+    }
+}
+
+/// A launch case's world: the profile, the scripted steps and the executable the case planted.
+pub struct Rig {
+    pub world: World,
+    pub steps: Arc<ScriptedSteps>,
+    pub records: Arc<StepRecords>,
+    pub executable: Option<PathBuf>,
+    pub host: RunnerHost,
+}
+
+/// `0o644` for a file's permission bits (Unix hosts only).
+pub fn mode_text(path: &Path) -> Value {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        match std::fs::metadata(path) {
+            Ok(meta) => json!(format!("0o{:o}", meta.permissions().mode() & 0o777)),
+            Err(_) => Value::Null,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        Value::Null
+    }
+}
+
+impl Rig {
+    pub fn source(&self, cli_no_gui: bool) -> RigSource {
+        RigSource {
+            ctx: Arc::new(self.world.ctx.clone()),
+            steps: self.steps.clone(),
+            cli_no_gui,
+            host: self.host.clone(),
+            recorded: self.world.recorded.clone(),
+            records: self.records.clone(),
+        }
+    }
+
+    pub fn mode(&self) -> Value {
+        self.executable.as_deref().map_or(Value::Null, mode_text)
+    }
+}
+
+/// The library entry of a case's game, the way the oracle's `sideloadRig` seeded it, and the executable on disk.
+pub fn build_rig(name: &str, golden: &Value) -> Result<Rig, String> {
+    let world = build_world(name, golden)?;
+    let input = &world.input;
+    let spec = if input["spec"].is_object() {
+        input["spec"].clone()
+    } else {
+        json!({ "platform": "Windows", "executable": "Games/Oracle/game.exe" })
+    };
+    let platform = spec["platform"].as_str().unwrap_or("Windows").to_string();
+    let home = world.roots.home.clone();
+    let mut install = serde_json::Map::new();
+    let mut executable = None;
+    let mut folder = None;
+    if let Some(relative) = spec["executable"].as_str() {
+        let path = home.join(relative);
+        install.insert("executable".into(), json!(path.to_string_lossy()));
+        folder = path.parent().map(|p| p.to_string_lossy().into_owned());
+        if spec["noFile"].as_bool() == Some(true) {
+        } else if relative.ends_with(".app") {
+            // An application bundle is a folder.
+            std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
+        } else {
+            write(&path, "#!/bin/sh\n");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                // The hooks rig planted an executable file; the launch rig's default is a file that is not.
+                let default_mode = if input["spec"].is_object() {
+                    0o644
+                } else {
+                    0o755
+                };
+                let mode = spec["mode"].as_u64().unwrap_or(default_mode) as u32;
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode))
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        executable = Some(path);
+    }
+    install.insert("platform".into(), json!(platform));
+    install.insert("is_dlc".into(), json!(false));
+    let mut entry = serde_json::Map::new();
+    entry.insert("runner".into(), json!("sideload"));
+    entry.insert("app_name".into(), json!(APP));
+    entry.insert("title".into(), json!("Oracle Sideload"));
+    entry.insert("install".into(), Value::Object(install));
+    if let Some(folder) = folder {
+        entry.insert("folder_name".into(), json!(folder));
+    }
+    entry.insert(
+        "art_cover".into(),
+        json!("https://example.invalid/cover.png"),
+    );
+    entry.insert(
+        "art_square".into(),
+        json!("https://example.invalid/square.png"),
+    );
+    entry.insert(
+        "is_installed".into(),
+        json!(input["game"]["installed"].as_bool() != Some(false)),
+    );
+    entry.insert("canRunOffline".into(), json!(true));
+    if let Some(url) = spec["browserUrl"].as_str() {
+        entry.insert("browserUrl".into(), json!(url));
+    }
+    library_store(&world.ctx)
+        .map_err(|_| "the library store".to_string())?
+        .set("games", Json::from(json!([Value::Object(entry)])))
+        .map_err(|e| format!("{e:?}"))?;
+
+    let empty_bin = world.roots.root.join("empty-bin");
+    std::fs::create_dir_all(&empty_bin).map_err(|e| e.to_string())?;
+    let mut env = BTreeMap::new();
+    env.insert("PATH".to_string(), empty_bin.to_string_lossy().into_owned());
+    let host = RunnerHost {
+        env,
+        path: empty_bin.to_string_lossy().into_owned(),
+    };
+    let records = Arc::new(StepRecords::default());
+    let steps = Arc::new(ScriptedSteps {
+        real: GamelibLaunchSteps::new(world.ctx.clone(), LaunchHosts::default()),
+        input: world.roots.expand_value(input),
+        case: name.to_string(),
+        records: records.clone(),
+        recorded: world.recorded.clone(),
+        roots: world.roots.clone(),
+    });
+    // Seeding is not part of the case.
+    world.recorded.clear();
+    Ok(Rig {
+        world,
+        steps,
+        records,
+        executable,
+        host,
+    })
+}
+
+/// What every launch and hooks case compares besides its answer: the runner, the wine commands, the spawns, the window raises,
+/// the permission changes, the executable's mode, the status frames, the dialogs, the general log (with the timeline step each
+/// line was written at), the game's own log, the timeline, the settings writes and the shell calls. `flushLogForwarder` is the
+/// TS log forwarder's own event (Rust has none), and the hooks recording ran without a catalogue, so its dialog title is the key.
+pub fn compare_effects(
+    name: &str,
+    rig: &Rig,
+    golden: &Value,
+    mode_before: &Value,
+    hooks_family: bool,
+) -> Result<(), String> {
+    let records = &rig.records;
+    let roots = &rig.world.roots;
+    let recorded = &rig.world.recorded;
+    let list =
+        |m: &Mutex<Vec<Value>>| roots.normalise_value(&Value::Array(m.lock().unwrap().clone()));
+
+    let mut want_calls = golden["runnerCalls"].clone();
+    if let Some(calls) = want_calls.as_array_mut() {
+        for call in calls {
+            if let Some(targets) = call["logTargets"].as_array_mut() {
+                targets.retain(|t| t["target"]["kind"] != json!("runner"));
+            }
+        }
+    }
+    let mut want_dialogs = golden["dialogs"].clone();
+    if hooks_family {
+        if let Some(dialogs) = want_dialogs.as_array_mut() {
+            for dialog in dialogs {
+                if dialog["title"] == json!("box.error.launchAborted") {
+                    dialog["title"] = json!("Launch aborted");
+                }
+            }
+        }
+    }
+    let want_timeline: Vec<Value> = golden["timeline"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|event| event != "flushLogForwarder")
+        .map(|event| match event.as_str() {
+            Some("frontend showDialog box.error.launchAborted") if hooks_family => {
+                json!("frontend showDialog Launch aborted")
+            }
+            _ => event,
+        })
+        .collect();
+    let timeline: Vec<Value> = recorded
+        .timeline
+        .lock()
+        .unwrap()
+        .iter()
+        // The hooks recording kept no record of the window raiser.
+        .filter(|event| !(hooks_family && *event == "windowRaiser.raise"))
+        .map(|event| json!(event))
+        .collect();
+    let timeline = roots.normalise_value(&Value::Array(timeline));
+
+    let mut compared: Vec<(&str, Value, Value)> = vec![
+        ("runnerCalls", list(&records.runner_calls), want_calls),
+        (
+            "delivered",
+            list(&records.delivered),
+            golden["delivered"].clone(),
+        ),
+        (
+            "wineCommands",
+            list(&records.wine_commands),
+            golden["wineCommands"].clone(),
+        ),
+        (
+            "spawnAsync",
+            list(&records.spawn_async),
+            golden["spawnAsync"].clone(),
+        ),
+        (
+            "windowRaises",
+            list(&records.window_raises),
+            golden["windowRaises"].clone(),
+        ),
+        (
+            "launcherCalls",
+            list(&records.launcher_calls),
+            golden["launcherCalls"].clone(),
+        ),
+        ("rust", list(&records.rust), golden["rust"].clone()),
+        (
+            "settingWrites",
+            list(&records.setting_writes),
+            golden["settingWrites"].clone(),
+        ),
+        (
+            "statusUpdates",
+            roots.normalise_value(&Value::Array(
+                recorded.status_updates.lock().unwrap().clone(),
+            )),
+            golden["statusUpdates"].clone(),
+        ),
+        (
+            "dialogs",
+            roots.normalise_value(&Value::Array(recorded.dialogs.lock().unwrap().clone())),
+            want_dialogs,
+        ),
+        (
+            "logs",
+            roots.normalise_value(&Value::Array(recorded.logs.lock().unwrap().clone())),
+            golden["logs"].clone(),
+        ),
+        (
+            "writerLines",
+            roots.normalise_value(&Value::Array(recorded.writer_lines.lock().unwrap().clone())),
+            golden["writerLines"].clone(),
+        ),
+        ("timeline", timeline, Value::Array(want_timeline)),
+    ];
+    if cfg!(unix) {
+        compared.push((
+            "chmodCalls",
+            list(&records.chmod_calls),
+            golden["chmodCalls"].clone(),
+        ));
+        compared.push((
+            "executableMode",
+            json!({ "before": mode_before, "after": rig.mode() }),
+            golden["executableMode"].clone(),
+        ));
+    }
+    for (what, got, want) in compared {
+        // The hooks recording kept no record of the window raiser or the permission steps.
+        if hooks_family && want.is_null() {
+            continue;
+        }
+        if !same_on_host(&got, &want) {
+            return Err(format!(
+                "{name}: {what} was {got}, the recording has {want}"
+            ));
+        }
+    }
+    Ok(())
+}
