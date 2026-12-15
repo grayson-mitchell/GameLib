@@ -10,6 +10,7 @@ import {
   RUST_STEAMBRIDGE_INSTALL,
   RUST_STEAMBRIDGE_INSTALL_FINISH,
   RUST_STEAMBRIDGE_PLAY_HERE,
+  RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
   RUST_STEAMBRIDGE_DIALOG_DISPLAYED,
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_SESSION_PHASE,
@@ -273,4 +274,20 @@ export async function steambridgeDrmPrefetch(
   args: OpArgs<typeof RUST_STEAMBRIDGE_DRM_PREFETCH>
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMBRIDGE_DRM_PREFETCH, [args])
+}
+
+/**
+ * Asks Rust for the composed bridge bottle settings of one Steam app (97.3-12; `steambridge_bridge_bottle_settings`): the
+ * wine its bottle runs under now, the runner the head registered first, then the registered non-CrossOver engine, then
+ * stock CrossOver. Resolves `{ live, settings }`, `live` true when a runner or engine is registered; `parseBridgeBottleSettingsReply`
+ * narrows it. `appId` must be a Steam appId (one to ten digits): Rust answers `steambridge_bridge_bottle_settings:bad-args`
+ * for anything else. The wine tools, the engine deps and the install driver are its callers until 98.
+ */
+export async function steambridgeBridgeBottleSettings(
+  rust: RustInvokeDeps,
+  appId: string
+): Promise<unknown> {
+  return rust.requestRustInvoke(RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS, [
+    { appId }
+  ])
 }

@@ -587,7 +587,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 97.1-11 (2026-12-14): 275 -> 276, steambridge_drm_prefetch (D-15).
     // 97.3-05 (2026-12-15): 304 -> 305, steambridge_dialog_displayed.
     // 97.3-10 (2026-12-15): 305 -> 304, launch_flight_end retired.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(304)
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(305)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1408,7 +1408,10 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // drives each op through `gamelib_humble::dispatch_sync` (not-ready before the context installs, the fixed bad-args, and the recorded answers).
       'humble_sign_in_probe',
       'humble_is_logged_in',
-      'humble_recompute_ownership'
+      'humble_recompute_ownership',
+      // 97.3-12: the composed bridge bottle settings of one app. PROVEN: `steambridge_dispatch::session_tests` drives the strict decode and the
+      // not-ready word; `gamelib-steambridge`'s `head::settings` tests drive the runner, engine and stock arms and the live flag.
+      'steambridge_bridge_bottle_settings'
     ]
     const newArms = armNames.filter(
       (name) => name && !preExistingArms.includes(name)

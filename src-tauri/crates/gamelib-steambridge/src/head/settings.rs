@@ -149,13 +149,38 @@ pub fn bridge_bottle_settings(
     if let Some(entry) = runners.get(app_id) {
         return Ok(entry.settings);
     }
+    serde_json::from_value(composed_value(source, app_id)?).map_err(|_| SETTINGS_UNREADABLE)
+}
+
+/// The engine-or-stock arm of [`bridge_bottle_settings`], as the settings object (no runner is consulted).
+fn composed_value(source: &dyn SettingsSource, app_id: &str) -> Result<Value, &'static str> {
     let bottle = bridge_bottle_name_for(app_id).ok_or(BAD_APP_ID)?;
     let global = source.global_settings();
-    let settings = match source.engine_selection(app_id) {
+    Ok(match source.engine_selection(app_id) {
         Some(engine) => source.fallback_settings(&bottle, &engine, &global),
         None => stock_settings(source, &bottle, &global),
-    };
-    serde_json::from_value(settings).map_err(|_| SETTINGS_UNREADABLE)
+    })
+}
+
+/// The composed bridge bottle settings of `app_id` and whether a runner or engine is live for it (97.3-12): the
+/// TypeScript's `hasLiveRunner` (a registered DRM or overlay runner, or a registered non-CrossOver engine) beside
+/// `getBridgeBottleSettings`'s value, in the same order (runner, engine, stock). A runner's settings answer as the head
+/// reads them (the view's fields); the engine and stock arms answer the whole settings object. `Err` is a fixed word, as
+/// [`bridge_bottle_settings`]'s.
+pub fn composed_bridge_settings(
+    source: &dyn SettingsSource,
+    runners: &RunnerRegistry,
+    app_id: &str,
+) -> Result<(bool, Value), &'static str> {
+    if let Some(entry) = runners.get(app_id) {
+        let settings = serde_json::to_value(&entry.settings).map_err(|_| SETTINGS_UNREADABLE)?;
+        return Ok((true, settings));
+    }
+    let live =
+        bridge_bottle_name_for(app_id).is_some() && source.engine_selection(app_id).is_some();
+    let value = composed_value(source, app_id)?;
+    serde_json::from_value::<GameSettingsView>(value.clone()).map_err(|_| SETTINGS_UNREADABLE)?;
+    Ok((live, value))
 }
 
 #[cfg(test)]
@@ -315,6 +340,45 @@ mod tests {
         // Another app is not affected by it.
         let other = bridge_bottle_settings(&source, &runners, "8").unwrap();
         assert_eq!(other.wine_version.name, "Engine");
+    }
+
+    #[test]
+    fn composed_settings_report_a_runner_then_an_engine_then_nothing_live() {
+        let runners = RunnerRegistry::new();
+        assert!(runners.set("7", runner("Runner")));
+        let source = Fixed {
+            global: global(),
+            crossover: Some(crossover()),
+            engine: Some(engine()),
+        };
+        let (live, settings) = composed_bridge_settings(&source, &runners, "7").unwrap();
+        assert!(live);
+        assert_eq!(settings["wineVersion"]["name"], "Runner");
+        let (live, settings) = composed_bridge_settings(&source, &runners, "8").unwrap();
+        assert!(live);
+        assert_eq!(settings["wineVersion"]["name"], "Engine");
+        let stock = Fixed {
+            global: global(),
+            crossover: Some(crossover()),
+            engine: None,
+        };
+        let (live, settings) = composed_bridge_settings(&stock, &runners, "8").unwrap();
+        assert!(!live);
+        assert_eq!(settings["wineVersion"]["name"], STOCK_WINE_LABEL);
+        assert_eq!(settings["wineCrossoverBottle"], "GameLibSteamBridge-8");
+    }
+
+    #[test]
+    fn composed_settings_refuse_an_app_id_that_is_not_numeric() {
+        let source = Fixed {
+            global: global(),
+            crossover: None,
+            engine: Some(engine()),
+        };
+        assert_eq!(
+            composed_bridge_settings(&source, &RunnerRegistry::new(), "x").unwrap_err(),
+            BAD_APP_ID
+        );
     }
 
     #[test]

@@ -81,6 +81,23 @@ pub fn runner_for_with(ctx: &HeadCtx, app_id: &str) -> Option<settings::RunnerEn
     ctx.runners.get(app_id)
 }
 
+/// The composed bridge bottle settings of `app_id` over the installed head, with whether a runner or engine is live for
+/// it (97.3-12): the runner registered since 97.3-08, then the registered non-CrossOver engine, then stock CrossOver.
+/// `Err` is [`NOT_READY`] before the head is installed, else the read's fixed word (a non-Steam app id, or settings with no
+/// wine to run).
+pub fn bridge_settings_for(app_id: &str) -> Result<(bool, serde_json::Value), String> {
+    let ctx = current().ok_or_else(|| NOT_READY.to_string())?;
+    bridge_settings_with(&ctx, app_id)
+}
+
+/// [`bridge_settings_for`] over an explicit head context (a test's own).
+pub fn bridge_settings_with(
+    ctx: &HeadCtx,
+    app_id: &str,
+) -> Result<(bool, serde_json::Value), String> {
+    settings::composed_bridge_settings(&*ctx.settings, &ctx.runners, app_id).map_err(str::to_string)
+}
+
 /// `bridgeBottleFacts` for `app_id` over the installed head: the protected names, the registered runner's wineserver
 /// directory, the registered engine's wineserver and the wine-bin hints, all read from Rust state (97.3-11). `Err` is
 /// [`NOT_READY`] before the head is installed, else the read's own word.

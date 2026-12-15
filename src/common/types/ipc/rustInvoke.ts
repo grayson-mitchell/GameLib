@@ -92,6 +92,7 @@ import {
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_DIALOG_DISPLAYED,
+  RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
   RUST_STEAMBRIDGE_SESSION_STOP,
   RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
@@ -1632,6 +1633,13 @@ export const rustInvokeArgs = {
   // `.strict()`: an unknown member is refused.
   [RUST_STEAMBRIDGE_DIALOG_DISPLAYED]: z.tuple([
     z.object({ ackId: steamsvcText(64) }).strict()
+  ]),
+  // Phase 97.3 (97.3-12): the composed bridge bottle settings of one Steam app, what `getBridgeBottleSettings` composed
+  // from the TS runner registry and engine view before the head was Rust's. `appId` is bounded text; the op refuses
+  // anything but one to ten digits (`bad-args`). Answers `{ live, settings }`. The settings hold paths, so the reply is
+  // internal to the sidecar. `.strict()`: an unknown member is refused.
+  [RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS]: z.tuple([
+    z.object({ appId: steamsvcText(64) }).strict()
   ]),
   // Phase 95.3 (95.3-07): the bridge uninstall. `appId` is bounded text, not a digit pattern: a non-numeric id reaches the
   // engine's name guard and answers `error`, as the TS did. The bottle is never an argument (the engine derives

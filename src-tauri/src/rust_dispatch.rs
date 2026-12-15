@@ -212,6 +212,9 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteambridgeResolveLaunchExe => rpc_steambridge_resolve_launch_exe(args),
         RustInvokeChannel::SteambridgeSessionPhase => rpc_steambridge_session_phase(args),
         RustInvokeChannel::SteambridgeDialogDisplayed => rpc_steambridge_dialog_displayed(args),
+        RustInvokeChannel::SteambridgeBridgeBottleSettings => {
+            rpc_steambridge_bridge_bottle_settings(args)
+        }
         RustInvokeChannel::SteambridgeSessionStop => rpc_steambridge_session_stop(args),
         RustInvokeChannel::SteambridgeUninstall => rpc_steambridge_uninstall(args),
         RustInvokeChannel::SteambridgeUpdate => rpc_steambridge_update(args),

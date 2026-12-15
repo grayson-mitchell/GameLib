@@ -220,6 +220,12 @@ const CASES: ReadonlyArray<{
     args: [{ bottleName: 'GameLibSteamBridge-206060' }]
   },
   {
+    name: 'steambridgeBridgeBottleSettings',
+    call: (rust) => shims.steambridgeBridgeBottleSettings(rust, '219990'),
+    channel: 'steambridge_bridge_bottle_settings',
+    args: [{ appId: '219990' }]
+  },
+  {
     name: 'steambridgeDialogDisplayed',
     call: (rust) => shims.steambridgeDialogDisplayed(rust, 'head:ack-1'),
     channel: 'steambridge_dialog_displayed',
@@ -285,6 +291,7 @@ describe('the bridge reply narrowers (95-01)', () => {
       'parseBottleKilledReply',
       'parseBottleProvisionReply',
       'parseBottleSettleReply',
+      'parseBridgeBottleSettingsReply',
       'parseBridgeInstallReply',
       'parseBridgeUninstallReply',
       'parseBridgeUpdateReply',
@@ -785,6 +792,62 @@ describe('the bottle kill and settle narrowers (96.1-08)', () => {
     ]) {
       expect(replies.parseBottleSettleReply(raw, 'scheduled')).toBe(false)
     }
+  })
+})
+
+describe('parseBridgeBottleSettingsReply (97.3-12)', () => {
+  let warn: jest.SpyInstance
+  beforeEach(() => {
+    warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
+  })
+  afterEach(() => {
+    warn.mockRestore()
+  })
+
+  const settings = {
+    wineVersion: { bin: '/r/wine', name: 'Runner', type: 'crossover' },
+    wineCrossoverBottle: 'GameLibSteamBridge-219990'
+  }
+
+  it('reads a live and a stock answer, with no warning', () => {
+    expect(
+      replies.parseBridgeBottleSettingsReply({ live: true, settings })
+    ).toEqual({ live: true, settings })
+    expect(
+      replies.parseBridgeBottleSettingsReply({ live: false, settings })
+    ).toEqual({ live: false, settings })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['no live member', { settings }],
+    ['a string live', { live: 'yes', settings }],
+    ['no settings', { live: true }],
+    [
+      'settings with no wine',
+      { live: true, settings: { wineCrossoverBottle: 'b' } }
+    ],
+    [
+      'settings with no bottle',
+      { live: true, settings: { wineVersion: { bin: '/w' } } }
+    ],
+    ['an extra member', { live: true, settings, extra: 1 }],
+    ['a string', 'x'],
+    ['null', null],
+    ['an array', [{ live: true, settings }]]
+  ])('answers null and warns once on %s', (_label, raw) => {
+    expect(replies.parseBridgeBottleSettingsReply(raw)).toBeNull()
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers null for a rejection and warns with its category word only', () => {
+    expect(
+      replies.parseBridgeBottleSettingsReply(new Error('steambridge:not-ready'))
+    ).toBeNull()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0][0])).toContain('steambridge:not-ready')
+    replies.parseBridgeBottleSettingsReply(new Error('/Users/p/secret path'))
+    expect(String(warn.mock.calls[1][0])).not.toContain('secret')
   })
 })
 

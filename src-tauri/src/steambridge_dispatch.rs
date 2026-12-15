@@ -2581,6 +2581,29 @@ pub(crate) fn rpc_steambridge_dialog_displayed(args: &[Value]) -> Result<Value, 
     Ok(json!({ "confirmed": confirmed }))
 }
 
+/// `steambridge_bridge_bottle_settings`: the composed bridge bottle settings of one Steam app (97.3-12), what the TypeScript
+/// `getBridgeBottleSettings` and `hasLiveRunner` composed from registries the old head filled. The generated decode runs
+/// first (one `{appId}`), then the app id must be one to ten digits (`bad-args`). Answers `{ live, settings }`: the runner
+/// registered for the app, else the registered non-CrossOver engine, else stock CrossOver; `live` is true for the first
+/// two. Before the head is installed it answers `steambridge:not-ready`; a settings read that cannot answer returns its fixed
+/// word. The reply holds paths and goes to the sidecar only; nothing of it is logged.
+pub(crate) fn rpc_steambridge_bridge_bottle_settings(args: &[Value]) -> Result<Value, String> {
+    let bad = || "steambridge_bridge_bottle_settings:bad-args".to_string();
+    let [Value::Object(object)] = args else {
+        return Err(bad());
+    };
+    if object.len() != 1 {
+        return Err(bad());
+    }
+    let request = SteambridgeBridgeBottleSettingsArgs::from_args(args)?;
+    let app_id = request.app_id;
+    if app_id.is_empty() || app_id.len() > 10 || !app_id.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(bad());
+    }
+    let (live, settings) = gamelib_steambridge::head::bridge_settings_for(&app_id)?;
+    Ok(json!({ "live": live, "settings": settings }))
+}
+
 /// `steambridge_session_phase`: the phase of one app's live bridged launch session (96.2-11, Pitfall 8: what the TypeScript
 /// sync readers of the monitor phase await once the bridge monitor is Rust's). Answers `{ phase: 'starting' | 'running' |
 /// null }`, `null` for an app with no session. The generated decode runs first (the shape zod sent); the crate decodes
@@ -6392,6 +6415,33 @@ mod session_tests {
                 log.lock().unwrap().push(word);
             }),
         );
+    }
+
+    #[test]
+    fn steambridge_bridge_bottle_settings_decodes_strictly_and_waits_for_the_head() {
+        let bad = Err("steambridge_bridge_bottle_settings:bad-args".to_string());
+        for args in [
+            vec![],
+            vec![json!({})],
+            vec![json!({"appId": "x"})],
+            vec![json!({"appId": ""})],
+            vec![json!({"appId": "12345678901"})],
+            vec![json!({"appId": "219990", "extra": 1})],
+            vec![json!({"appId": "219990"}), json!(1)],
+        ] {
+            assert_eq!(
+                rpc_steambridge_bridge_bottle_settings(&args),
+                bad,
+                "{args:?}"
+            );
+        }
+        // A well-formed ask before a head is installed in this test binary answers a word, never a value.
+        if gamelib_steambridge::head::current().is_none() {
+            assert_eq!(
+                rpc_steambridge_bridge_bottle_settings(&[json!({"appId": "219990"})]),
+                Err("steambridge:not-ready".to_string())
+            );
+        }
     }
 
     #[test]

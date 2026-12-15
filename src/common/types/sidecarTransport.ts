@@ -1035,6 +1035,9 @@ export const RUST_STEAMBRIDGE_SESSION_PHASE =
 /** Rust-side channel name: `steambridge_dialog_displayed`. The renderer's `dialogDisplayed` echo for a `head:` ack id (97.3-05): settles the in-app dialog the Rust head showed, logging that it was displayed. Args `{ ackId }`, bounded text; the head settles only an id it issued, once. Answers `{ confirmed }`, `false` for a repeated or unknown id or before the head is installed. A malformed argument answers `steambridge_dialog_displayed:bad-args`. */
 export const RUST_STEAMBRIDGE_DIALOG_DISPLAYED =
   'steambridge_dialog_displayed' as const
+/** Rust-side channel name: `steambridge_bridge_bottle_settings`. The composed bridge bottle settings of one Steam app (97.3-12): the wine its bottle runs under now, the registered DRM or overlay runner first, then the registered non-CrossOver engine, then stock CrossOver (the rule `getBridgeBottleSettings` had). Args `{ appId }`, one to ten digits; answers `{ live, settings }`, `live` true when a runner or engine is registered for the app. A non-Steam app id answers `steambridge_bridge_bottle_settings:bad-args`; before the head is installed `steambridge:not-ready`. Default ceiling: a registry read. */
+export const RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS =
+  'steambridge_bridge_bottle_settings' as const
 /** Rust-side channel name: `steambridge_session_stop`. The user's Stop of one app's bridged session (96.2-11): the own-bottle stop, the helper stop, the bridge-running flag and the monitor's end. Args `{ appId }`, one to ten digits; answers `{ stopped }`, `false` when there was nothing of the bridge's to end. Default ceiling: a capped bottle stop and a helper stop. */
 export const RUST_STEAMBRIDGE_SESSION_STOP = 'steambridge_session_stop' as const
 /** Rust-side channel name: `steambridge_uninstall`. Uninstalls a bridge game (95.3-07): removes the app's own per-game bridge bottle through the engine's guarded removal (the guard runs before any spawn), then, for a `removed` or `absent` bottle, makes the owner's one `uninstall_observe` on `bridge` with the TS-gathered roots. Args `{ appId, removal, observe }`: `removal` is the guard facts (`knownInstalls`, `selfKey`, `protectedRoots`, `protectedNames`, as the install sends them), `observe` is `{ roots, bridgeAuthoritative }`; the bottle is never an argument (the engine derives `GameLibSteamBridge-<appId>`, so the shared bottle can never be addressed). Answers `{ outcome: 'removed' | 'absent' }`, `{ outcome: 'refused', reason, otherKey? }` or `{ outcome: 'error', error }`; a refused or failed removal runs no observe. An observe failure answers `steambridge_uninstall:observe-failed`; off macOS it answers `steambridge_uninstall:not-macos` and touches nothing; a second uninstall of the same app answers `steambridge_uninstall:busy`. Long ceiling: the removal can delete gigabytes (Rust bounds each step). */
@@ -2454,6 +2457,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMBRIDGE_SESSION_PHASE,
   RUST_STEAMBRIDGE_SESSION_STOP,
   RUST_STEAMBRIDGE_DIALOG_DISPLAYED,
+  RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
   RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
   RUST_STEAMBRIDGE_VERIFY,

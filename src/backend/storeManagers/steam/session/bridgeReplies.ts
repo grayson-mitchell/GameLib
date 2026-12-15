@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'util'
+import type { GameSettings } from 'common/types'
 import type { InstallResult } from 'common/types/game_manager'
 import { REMOVAL_REASONS, type RemovalReason } from 'common/types/safety'
 import { logWarning, LogPrefix } from 'backend/logger'
@@ -427,4 +428,45 @@ export function parseDrmPrefetchReply(raw: unknown): DrmPrefetchReply {
     LogPrefix.Steam
   )
   return { status: 'error', step: null, cause: 'bad-reply' }
+}
+
+/** What `steambridge_bridge_bottle_settings` answers: whether a runner or engine is live for the app, and the settings. */
+export interface BridgeBottleSettingsReply {
+  live: boolean
+  settings: GameSettings
+}
+
+/**
+ * Narrows `steambridge_bridge_bottle_settings` (97.3-12): exactly `{ live: boolean, settings: object }`, the settings
+ * holding a wine installation and a string bottle name. Any other shape is `null` with one warning holding a fixed word, and
+ * so is a rejection, with its category word only (`steambridge:not-ready`, `steambridge_bridge_bottle_settings:bad-args`,
+ * never a path). An unreadable answer is never stock settings: the callers answer "unavailable" for `null`. The warning
+ * names no reply body (the settings hold paths).
+ */
+export function parseBridgeBottleSettingsReply(
+  raw: unknown
+): BridgeBottleSettingsReply | null {
+  if (raw instanceof Error) {
+    logWarning(
+      `steambridge_bridge_bottle_settings: rejected (${rejectionWord(raw)})`,
+      LogPrefix.Steam
+    )
+    return null
+  }
+  if (
+    isObj(raw) &&
+    Object.keys(raw).length === 2 &&
+    typeof raw.live === 'boolean' &&
+    isObj(raw.settings) &&
+    isObj(raw.settings.wineVersion) &&
+    typeof raw.settings.wineVersion.bin === 'string' &&
+    typeof raw.settings.wineCrossoverBottle === 'string'
+  ) {
+    return { live: raw.live, settings: raw.settings as unknown as GameSettings }
+  }
+  logWarning(
+    'steambridge_bridge_bottle_settings: the reply is not a settings answer',
+    LogPrefix.Steam
+  )
+  return null
 }

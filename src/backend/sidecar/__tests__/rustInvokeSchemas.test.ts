@@ -45,6 +45,7 @@ import {
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,
+  RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
   RUST_STEAMBRIDGE_DIALOG_DISPLAYED,
   RUST_STEAMBRIDGE_SESSION_STOP,
   RUST_STEAMBRIDGE_UNINSTALL,
@@ -231,7 +232,23 @@ describe('rustInvokeArgs', () => {
     // 97.1-11 (2026-12-14): 275 -> 276, steambridge_drm_prefetch (D-15: the DRM downloads' install-time warm-up, separate from install and update).
     // 97.3-05 (2026-12-15): 304 -> 305, steambridge_dialog_displayed (the renderer's echo of a head: ack id).
     // 97.3-10 (2026-12-15): 305 -> 304, launch_flight_end retired end to end (no flight is handed to TS any more).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(304)
+    // 97.3-12 (2026-12-15): 304 -> 305, steambridge_bridge_bottle_settings (the composed bridge bottle settings of one app).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(305)
+  })
+
+  it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
+    const args = rustInvokeArgs[RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS]
+    expect(args.safeParse([{ appId: '219990' }]).success).toBe(true)
+    for (const bad of [
+      [],
+      [{}],
+      [{ appId: 1 }],
+      [{ appId: '1'.repeat(65) }],
+      [{ appId: '219990', extra: 1 }],
+      [{ appId: '219990' }, {}]
+    ]) {
+      expect(args.safeParse(bad).success).toBe(false)
+    }
   })
 
   it('accepts only one strict bounded ackId for steambridge_dialog_displayed (97.3-05)', () => {

@@ -181,6 +181,7 @@ pub(crate) enum RustInvokeChannel {
     SteambridgeSessionPhase,
     SteambridgeSessionStop,
     SteambridgeDialogDisplayed,
+    SteambridgeBridgeBottleSettings,
     SteambridgeUninstall,
     SteambridgeUpdate,
     SteambridgeVerify,
@@ -489,6 +490,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteambridgeSessionPhase,
         RustInvokeChannel::SteambridgeSessionStop,
         RustInvokeChannel::SteambridgeDialogDisplayed,
+        RustInvokeChannel::SteambridgeBridgeBottleSettings,
         RustInvokeChannel::SteambridgeUninstall,
         RustInvokeChannel::SteambridgeUpdate,
         RustInvokeChannel::SteambridgeVerify,
@@ -797,6 +799,7 @@ impl RustInvokeChannel {
             "steambridge_session_phase" => Some(RustInvokeChannel::SteambridgeSessionPhase),
             "steambridge_session_stop" => Some(RustInvokeChannel::SteambridgeSessionStop),
             "steambridge_dialog_displayed" => Some(RustInvokeChannel::SteambridgeDialogDisplayed),
+            "steambridge_bridge_bottle_settings" => Some(RustInvokeChannel::SteambridgeBridgeBottleSettings),
             "steambridge_uninstall" => Some(RustInvokeChannel::SteambridgeUninstall),
             "steambridge_update" => Some(RustInvokeChannel::SteambridgeUpdate),
             "steambridge_verify" => Some(RustInvokeChannel::SteambridgeVerify),
@@ -1107,6 +1110,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteambridgeSessionPhase => "steambridge_session_phase",
             RustInvokeChannel::SteambridgeSessionStop => "steambridge_session_stop",
             RustInvokeChannel::SteambridgeDialogDisplayed => "steambridge_dialog_displayed",
+            RustInvokeChannel::SteambridgeBridgeBottleSettings => "steambridge_bridge_bottle_settings",
             RustInvokeChannel::SteambridgeUninstall => "steambridge_uninstall",
             RustInvokeChannel::SteambridgeUpdate => "steambridge_update",
             RustInvokeChannel::SteambridgeVerify => "steambridge_verify",
@@ -4936,6 +4940,19 @@ impl SteambridgeDialogDisplayedArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steambridge_dialog_displayed:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steambridge_dialog_displayed:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeBridgeBottleSettingsArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl SteambridgeBridgeBottleSettingsArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_bridge_bottle_settings:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_bridge_bottle_settings:bad-args".to_string())
     }
 }
 

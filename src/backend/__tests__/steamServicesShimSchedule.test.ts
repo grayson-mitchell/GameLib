@@ -972,6 +972,14 @@ const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 98
   },
   {
+    shape: 'survivor',
+    name: 'parseBridgeBottleSettingsReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: 'narrows steambridge_bridge_bottle_settings to { live, settings }, reading a rejection or any other shape as null with one fixed word logged (never as stock settings: the callers answer unavailable)',
+    wiredIn: '97.3-12',
+    deletedBy: 98
+  },
+  {
     shape: 'shim',
     name: 'steambridgeSessionStop',
     file: `${SESSION_DIR}/bridgeShims.ts`,
@@ -986,6 +994,20 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/bridgeReplies.ts`,
     why: 'narrows steambridge_session_stop to true only for { stopped: true }, so a rejection or an unreadable answer is never a session that ended; stopBridgeSession reads it from 96.2-18 until 98',
     usedBy: [`${STEAM_DIR}/bridge/bridgeStopProbe.ts`],
+    deletedBy: 98
+  },
+  // 97.3-12: the composed bridge bottle settings (runner, engine, stock) the wine tools, the engine deps and the install driver ask for.
+  {
+    shape: 'shim',
+    name: 'steambridgeBridgeBottleSettings',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS',
+    why: "answers which wine a bridged title's bottle runs under now and whether a runner or engine is live, from the head's own registries, so the TS wine tools no longer compose it from registries nothing fills",
+    usedBy: [
+      'src/backend/storeManagers/steam/bridgeWineTools.ts',
+      'src/backend/storeManagers/steam/engine/steamEngineDeps.ts',
+      'src/backend/storeManagers/steam/bridgeInstallDriver.ts'
+    ],
     deletedBy: 98
   },
   // 97.3-05: the renderer's echo of a Rust head dialog's `head:` ack id. The sidecar's `dialogDisplayed` handler is the one caller; its
