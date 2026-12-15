@@ -46,6 +46,7 @@ import {
   RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
   RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
   RUST_STEAMBRIDGE_SESSION_PHASE,
+  RUST_STEAMBRIDGE_DIALOG_DISPLAYED,
   RUST_STEAMBRIDGE_SESSION_STOP,
   RUST_STEAMBRIDGE_UNINSTALL,
   RUST_STEAMBRIDGE_UPDATE,
@@ -229,7 +230,23 @@ describe('rustInvokeArgs', () => {
     // 96.4-06 (2026-12-12): 280 -> 275, steaminstall_install, steam_api_pin_resolve, steamfiles_read_loginusers_offline_mode, launch_flight_begin and launch_flight_wait retired (their ops stay: the install route, the bridge helper's pin resolver, the bridge launch's offline read and the funnel's flights run them in process).
     // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
     // 97.1-11 (2026-12-14): 275 -> 276, steambridge_drm_prefetch (D-15: the DRM downloads' install-time warm-up, separate from install and update).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(304)
+    // 97.3-05 (2026-12-15): 304 -> 305, steambridge_dialog_displayed (the renderer's echo of a head: ack id).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(305)
+  })
+
+  it('accepts only one strict bounded ackId for steambridge_dialog_displayed (97.3-05)', () => {
+    const args = rustInvokeArgs[RUST_STEAMBRIDGE_DIALOG_DISPLAYED]
+    expect(args.safeParse([{ ackId: 'head:ack-1' }]).success).toBe(true)
+    for (const bad of [
+      [],
+      [{}],
+      [{ ackId: 1 }],
+      [{ ackId: 'h'.repeat(65) }],
+      [{ ackId: 'head:ack-1', extra: 1 }],
+      [{ ackId: 'head:ack-1' }, {}]
+    ]) {
+      expect(args.safeParse(bad).success).toBe(false)
+    }
   })
 
   it('parses the store-embed wire fixtures', () => {

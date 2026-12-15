@@ -1104,6 +1104,17 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/bridge/bridgeStopProbe.ts`],
     deletedBy: 98
   },
+  // 97.3-05: the renderer's echo of a Rust head dialog's `head:` ack id. The sidecar's `dialogDisplayed` handler is the one caller; its
+  // registration moves with the shell cutover.
+  {
+    shape: 'shim',
+    name: 'steambridgeDialogDisplayed',
+    file: `${SESSION_DIR}/bridgeShims.ts`,
+    channel: 'RUST_STEAMBRIDGE_DIALOG_DISPLAYED',
+    why: "settles the head's own display ack for a `head:` id the renderer echoed (the 15 s expiry task is Rust's), so a DRM or overlay dialog the head showed is logged as displayed; the handler reads nothing from the reply",
+    usedBy: ['src/backend/sidecar/appShellFlowRegistration.ts'],
+    deletedBy: 98
+  },
   // 97.1-12 (D-15): the DRM mode's install-time warm-up is its own op (97.1-11), and the two 98 drivers call it in place of
   // the TS prefetch. Both rows take the drivers' phase, 98.
   {

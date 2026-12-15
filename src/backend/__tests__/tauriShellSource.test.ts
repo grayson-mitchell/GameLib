@@ -585,7 +585,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 96.4-06 (2026-12-12): 280 -> 275, steaminstall_install, steam_api_pin_resolve, steamfiles_read_loginusers_offline_mode, launch_flight_begin and launch_flight_wait retired (their ops stay: the install route, the bridge helper's pin resolver, the bridge launch's offline read and the funnel's flights run them in process).
     // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
     // 97.1-11 (2026-12-14): 275 -> 276, steambridge_drm_prefetch (D-15).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(304)
+    // 97.3-05 (2026-12-15): 304 -> 305, steambridge_dialog_displayed.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(305)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1063,6 +1064,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // 96.2-18 move the callers).
       'steambridge_launch',
       'steambridge_session_phase',
+      // 97.3-05: the renderer's echo of a `head:` ack id. PROVEN: `steambridge_dispatch::session_tests` drives the strict decode, the not-installed
+      // and unknown-id `false`, and the once-only confirm; `head_ack_timer_*` drive the 15 s expiry on a paused clock.
+      'steambridge_dialog_displayed',
       'steambridge_session_stop',
 
       // Quick 261117-ubb -- the pinned libsteam_api.dylib resolver (macOS bridge helper). Its `steam_api_pin_resolve` channel retired

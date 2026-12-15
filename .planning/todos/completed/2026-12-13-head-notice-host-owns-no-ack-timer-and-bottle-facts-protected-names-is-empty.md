@@ -24,3 +24,9 @@ Two shell facts the dark head leaves for the cutover:
 
 97.3 owns both: the shell starts the 15 s timer per ack and calls `expire` (bounded, registered, unref-style shutdown
 contract), and the shell fills `protected_names` from the settings it already reads.
+
+## Resolution (2026-12-15)
+
+Both halves are closed. Protected names: 97.3-03. Ack half: 97.3-05 (`head:` ack ids, `HostEffects.start_ack_timer`, the registered 15 s
+`start_head_ack_timer` task, and the `steambridge_dialog_displayed` channel from the renderer's `dialogDisplayed` echo through
+`HeadNoticeHost::confirm_now`). 97.3-07 does the wiring (`set_head_notice_host`, `start_ack_timer: Arc::new(start_head_ack_timer)`).
