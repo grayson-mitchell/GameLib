@@ -1,0 +1,56 @@
+{
+  "family": "known_fixes",
+  "case": "known_fixes--exe-override-escaping-the-install-root-dropped",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe": "MZ launch fixture exe\n",
+      "Library/Application Support/GameLib/appData/GameLib/fixes/local/206060-steam.json": "{\n  \"exeOverride\": \"../Other.exe\",\n  \"launchArgs\": [\n    \"-b\"\n  ]\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "commandParts",
+      "input": {
+        "appId": "206060",
+        "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe",
+        "installRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game"
+      },
+      "result": {
+        "answer": [
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe",
+          "-b"
+        ],
+        "wineCommands": [],
+        "logs": [
+          {
+            "level": "warn",
+            "message": "Known fixes for '206060' (local layer): 'exeOverride' must be a relative path inside the install folder, ignoring \"../Other.exe\"."
+          },
+          {
+            "level": "info",
+            "message": "Known fix for '206060': known-fix launchArgs [\"-b\"], exeOverride none"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

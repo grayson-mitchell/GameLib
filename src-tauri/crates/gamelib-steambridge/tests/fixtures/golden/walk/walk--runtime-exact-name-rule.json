@@ -1,0 +1,119 @@
+{
+  "family": "walk",
+  "case": "walk--runtime-exact-name-rule",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "xsteam_api.dll",
+          "text": "game original"
+        },
+        {
+          "path": "steam_api.dll.bak",
+          "text": "game original"
+        },
+        {
+          "path": "steam_api64.txt",
+          "text": "game original"
+        },
+        {
+          "path": "steam_api32.dll",
+          "text": "game original"
+        },
+        {
+          "path": "steam_api_64.dll",
+          "text": "game original"
+        },
+        {
+          "path": "notes/steam_api.dll.txt",
+          "text": "game original"
+        },
+        {
+          "path": "upper/STEAM_API64.DLL",
+          "text": "game original"
+        },
+        {
+          "path": "mixed/Steam_Api.dll",
+          "text": "game original"
+        }
+      ],
+      "scanImports": {}
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "findRuntimeLoadedSteamApiDlls",
+      "input": {
+        "root": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame",
+        "extraRoots": []
+      },
+      "result": [
+        {
+          "name": "steam_api.dll",
+          "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/mixed/Steam_Api.dll",
+          "isGameLibShim": false
+        },
+        {
+          "name": "steam_api64.dll",
+          "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/upper/STEAM_API64.DLL",
+          "isGameLibShim": false
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "mixed/Steam_Api.dll",
+          "size": 13,
+          "sha1": "2feaa9777a671f4b6c948b69ca6b97c79a6a31ea"
+        },
+        {
+          "path": "notes/steam_api.dll.txt",
+          "size": 13
+        },
+        {
+          "path": "steam_api.dll.bak",
+          "size": 13
+        },
+        {
+          "path": "steam_api32.dll",
+          "size": 13,
+          "sha1": "2feaa9777a671f4b6c948b69ca6b97c79a6a31ea"
+        },
+        {
+          "path": "steam_api64.txt",
+          "size": 13
+        },
+        {
+          "path": "steam_api_64.dll",
+          "size": 13,
+          "sha1": "2feaa9777a671f4b6c948b69ca6b97c79a6a31ea"
+        },
+        {
+          "path": "upper/STEAM_API64.DLL",
+          "size": 13,
+          "sha1": "2feaa9777a671f4b6c948b69ca6b97c79a6a31ea"
+        },
+        {
+          "path": "xsteam_api.dll",
+          "size": 13
+        }
+      ]
+    }
+  ]
+}

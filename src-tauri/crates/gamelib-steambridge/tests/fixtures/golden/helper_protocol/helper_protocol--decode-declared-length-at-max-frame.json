@@ -1,0 +1,68 @@
+{
+  "family": "helper_protocol",
+  "case": "helper_protocol--decode-declared-length-at-max-frame",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "decodeRequest",
+      "input": {
+        "declaredLength": 65536,
+        "requestId": 7,
+        "ordinal": 1,
+        "slot": 2,
+        "argBlobLength": 65528,
+        "bodyFill": "00"
+      },
+      "result": {
+        "requestId": 7,
+        "ordinal": 1,
+        "slot": 2,
+        "argBlobLength": 65528,
+        "argBlobAllFill": true
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "decodeResponse",
+      "input": {
+        "declaredLength": 65536,
+        "requestId": 7,
+        "status": 0,
+        "retBlobLength": 65531,
+        "bodyFill": "00"
+      },
+      "result": {
+        "requestId": 7,
+        "status": 0,
+        "retBlobLength": 65531,
+        "retBlobAllFill": true
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

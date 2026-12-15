@@ -5,7 +5,7 @@
 //! (`classifySharedRedist`, `declaredSharedRedistDepotIds`, `readInstallScript`).
 //!
 //! A game's appinfo declares shared depots with `depotfromapp: 228980` (Steamworks Common
-//! Redistributables). [`download_shared_redist`] holds one lease for the whole call, reads the game's
+//! Redistributables). [`download_shared_redist_with`] holds one lease for the whole call, reads the game's
 //! and 228980's appinfo, and for each declared depot asks its key under 228980, reads the manifest's
 //! installscript names (`depot_manifest_summary`), fetches the one installscript (a `select_files`
 //! job), classifies it, and downloads the depot in full (an `install` job with no finalize, so no
@@ -13,10 +13,15 @@
 //! (`verify_only`) instead of fetched. Every declared depot lands in exactly one of `depots`,
 //! `failed` or `skipped`, as in the TS.
 //!
-//! The lock (D-09). The TS ran each depot's section under a per-depot FIFO lock and each index
-//! read-modify-write under an index lock (`sharedRedistLocks.ts`), both in-process. Until Phase 95
-//! the cross-call lock stays in TS (`bridge/sharedRedistLocks.ts`), around the whole call: this op
-//! takes no cross-call lock. Inside one call the depot jobs and the index writes run in the TS order.
+//! The lock (95.1-04, SC1). A depot's section after its installscript names (the installscript read
+//! or fetch, the verify or the full download, the index write) runs under the FIFO lock
+//! `depot:<cache>|<id>`, and every index read-modify-write under `index:<cache>`
+//! ([`crate::redist_locks`], the port of `sharedRedistLocks.ts`; the depot lock may take the index
+//! lock, never the reverse). Two calls for one cache therefore serialise per depot in arrival order,
+//! and the install-time and the Play-time run can no longer write the same files at once. The TS
+//! bridge held one lock around the whole call; this is the finer shape the deleted
+//! `depot/sharedRedist.ts` had. The manifest summary stays outside the lock, as in the recording.
+//! A call queued on a depot lock waits for it; a cancel is seen as soon as it gets the lock.
 //!
 //! The index (the 90 WR-02 class, T-90.1-49). Every write reads the index fresh, mutates it, writes a
 //! uniquely named temp file created exclusively (`create_new`) in the same directory, and renames it
@@ -44,8 +49,8 @@ use serde_json::{json, Value};
 use crate::host::{CodeScope, InProcessJobHost};
 use crate::install::ShutdownWatch;
 use crate::job::{
-    build_depot_job, job_host, log_outcome, random_job_id, run_depot_job, to_rust_depot_refs,
-    to_rust_hosts, JobArgs,
+    build_depot_job, job_host, log_outcome, run_depot_job, to_rust_depot_refs, to_rust_hosts,
+    JobArgs,
 };
 use crate::location::{normalize_lexical, sanitize_installdir};
 use crate::plan::{
@@ -54,6 +59,7 @@ use crate::plan::{
 };
 use crate::ports::{Acquired, InstallCtx};
 use crate::progress::ProgressOpts;
+use crate::redist_locks::{with_depot_lock, with_index_lock};
 use crate::select::{js, AppinfoOrder};
 
 /// The Steamworks Common Redistributables app that owns every shared redist depot.
@@ -478,11 +484,16 @@ fn write_atomically(target: &Path, text: &str) -> Result<(), String> {
 }
 
 /// `updateSharedRedistIndex`: a read-modify-write from a fresh read, written atomically.
+/// Runs under the `index:<cache>` lock, so two calls' writes never interleave their read and write.
 fn update_index(cache: &Path, mutate: impl FnOnce(&mut Index)) -> Result<(), String> {
-    let mut index = read_index_for_update(cache)?;
-    mutate(&mut index);
-    fs::create_dir_all(cache).map_err(|e| format!("shared redist cache dir: {:?}", e.kind()))?;
-    write_atomically(&index_path(cache), &stringify_index(&index))
+    with_index_lock(cache, || {
+        let mut index = read_index_for_update(cache)?;
+        mutate(&mut index);
+        fs::create_dir_all(cache)
+            .map_err(|e| format!("shared redist cache dir: {:?}", e.kind()))?;
+        write_atomically(&index_path(cache), &stringify_index(&index))
+    })
+    .map_err(|e| e.to_string())?
 }
 
 fn index_set(index: &mut Index, id: &str, gid: &str) {
@@ -694,17 +705,32 @@ pub struct SharedRedistDepot {
 /// `SharedRedistDownloadResult`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct SharedRedistResult {
-    /// `offline`, `none` or `ok`.
+    /// `offline`, `none`, `ok` or `aborted`. `aborted` (95.1-04) is a cancel that landed during the
+    /// plan-build reads, before any depot was evaluated: the TS threw `DepotPlanAbortedError` there. It
+    /// answers `depots` and `skipped` empty and `failed` the declared depots known at that point (none
+    /// before the game's appinfo was read), so a caller never settles on it; the bridge runner maps it
+    /// to `cancelled`.
     pub status: &'static str,
     /// Depots downloaded and classified runnable, in declared order.
     pub depots: Vec<SharedRedistDepot>,
     /// Declared ids that could not be evaluated or downloaded: retry next launch.
     pub failed: Vec<String>,
-    /// Policy skips (kind `other` and not opted in, or a kind that could not be established).
+    /// Policy skips (kind `other` and not opted in) and an installscript path that escapes the cache
+    /// root (hostile, not transient). A manifest-shaped problem a later Steam publish can fix (two
+    /// installscripts, one that does not parse) is `failed` since 95.1-04, so the next launch retries.
     pub skipped: Vec<String>,
 }
 
 impl SharedRedistResult {
+    /// An abort during the plan-build reads: every declared depot known so far is `failed`, so none
+    /// is settled as done or as a permanent skip.
+    fn aborted(declared: Vec<String>) -> SharedRedistResult {
+        SharedRedistResult {
+            failed: declared,
+            ..SharedRedistResult::empty("aborted")
+        }
+    }
+
     fn empty(status: &'static str) -> SharedRedistResult {
         SharedRedistResult {
             status,
@@ -722,15 +748,11 @@ enum DepotLanding {
     Skipped,
 }
 
-/// [`download_shared_redist_with`] with a fresh cancel token, fresh job ids and no component callback.
-pub fn download_shared_redist(ctx: &InstallCtx, args: &RedistArgs) -> Result<Value, PlanError> {
-    download_shared_redist_with(ctx, args, &CancelToken::new(), &random_job_id, &|_| {})
-}
-
 /// `downloadSharedRedistDepots`: the 228980 depots the game declares, downloaded and each classified
 /// from its own installscript. Answers the `SharedRedistDownloadResult` (`offline` when no lease could
-/// be had). An `Err` is what the TS threw (a game or 228980 appinfo read that failed, an abort before
-/// the reads, an install root outside the cache): the caller does not settle its ledger.
+/// be had, `aborted` when a cancel landed during the plan-build reads: 95.1-04, a documented delta, the
+/// TS threw `DepotPlanAbortedError` there). An `Err` is what the TS still throws (a game or 228980
+/// appinfo read that failed, an install root outside the cache): the caller does not settle its ledger.
 ///
 /// `cancel` is the call's `AbortSignal`; a quit cancels it too. `new_id` names the jobs (production
 /// passes [`random_job_id`]); `on_component` gets the component label before a depot's full download
@@ -797,20 +819,31 @@ fn download_leased(
     let redist_id: u32 = STEAM_COMMON_REDIST_APP_ID.parse().unwrap_or(228_980);
     let mut order = AppinfoOrder::new();
 
-    let game_info = with_plan_build_retry(
+    // An abort answers a result instead of throwing: nothing is declared yet, so nothing is `failed`.
+    let game_info = match with_plan_build_retry(
         ctx,
         cancel,
         &format!("sharedRedist game appinfo {game}"),
         || fetch_app_info(ctx, lease_id, game_id, &mut order),
-    )?;
+    ) {
+        Ok(info) => info,
+        Err(e) if e.is_aborted() => return Ok(SharedRedistResult::aborted(Vec::new())),
+        Err(e) => return Err(e),
+    };
     let declared = declared_shared_redist_depot_ids(&game_info);
     if declared.is_empty() {
         return Ok(SharedRedistResult::empty("none"));
     }
 
-    let redist_info = with_plan_build_retry(ctx, cancel, "sharedRedist 228980 appinfo", || {
-        fetch_app_info(ctx, lease_id, redist_id, &mut order)
-    })?;
+    // Every declared depot is known here, so an abort files them all under `failed`: none is settled.
+    let redist_info =
+        match with_plan_build_retry(ctx, cancel, "sharedRedist 228980 appinfo", || {
+            fetch_app_info(ctx, lease_id, redist_id, &mut order)
+        }) {
+            Ok(info) => info,
+            Err(e) if e.is_aborted() => return Ok(SharedRedistResult::aborted(declared)),
+            Err(e) => return Err(e),
+        };
     let cache = args.cache_steamapps_dir.as_path();
     if !cache.is_absolute() {
         return Err(PlanError::error(format!(
@@ -894,10 +927,10 @@ fn download_leased(
     Ok(out)
 }
 
-/// One declared depot after its key: the installscript names, the installscript (from the index or
-/// fetched alone), the classification and policy, then the verify (index fast path) or the full
-/// download and the index write. The TS ran the part after the installscript names under the
-/// per-depot lock; here it runs in the same order with no lock (D-09).
+/// One declared depot after its key: the installscript names, then (under the depot's FIFO lock, see
+/// [`crate::redist_locks`]) the installscript (from the index or fetched alone), the classification
+/// and policy, then the verify (index fast path) or the full download and the index write. The names
+/// are read before the lock, as the TS read the manifest summary before it.
 fn land_depot(
     ctx: &InstallCtx,
     args: &RedistArgs,
@@ -906,27 +939,55 @@ fn land_depot(
     on_component: &dyn Fn(&str),
 ) -> Result<DepotLanding, String> {
     let id = job.depot.depot_id.as_str();
-    let gid = job.depot.gid.as_str();
-    let cache = args.cache_steamapps_dir.as_path();
-
     let scripts = read_installscripts(ctx, job)?;
     let script_file = match scripts.as_slice() {
         [one] => one.clone(),
         _ => {
+            // 95.1-04: a manifest Steam may still be publishing (the TS filed it as skipped for good).
             log::info!(
-                "shared redists: skipping depot {id}, {} installscript file(s) in manifest",
+                "shared redists: depot {id} has {} installscript file(s) in its manifest, will retry next launch",
                 scripts.len()
             );
-            return Ok(DepotLanding::Skipped);
+            return Ok(DepotLanding::Failed);
         }
     };
     let script_path = match resolve_contained_path(install_root, &script_file) {
         Ok(path) => path,
         Err(why) => {
+            // Stays `skipped` (95.1-04, A10 decided): a path that escapes the cache root is hostile,
+            // not transient, and a retry would be handed the same manifest.
             log::warn!("shared redists: skipping depot {id}, unsafe installscript path: {why}");
             return Ok(DepotLanding::Skipped);
         }
     };
+
+    with_depot_lock(args.cache_steamapps_dir.as_path(), id, || {
+        land_depot_locked(
+            ctx,
+            args,
+            job,
+            install_root,
+            &script_file,
+            &script_path,
+            on_component,
+        )
+    })
+    .map_err(|e| e.to_string())?
+}
+
+/// [`land_depot`] from the cancel check on, with the depot's lock held.
+fn land_depot_locked(
+    ctx: &InstallCtx,
+    args: &RedistArgs,
+    job: &RedistJob,
+    install_root: &Path,
+    script_file: &str,
+    script_path: &Path,
+    on_component: &dyn Fn(&str),
+) -> Result<DepotLanding, String> {
+    let id = job.depot.depot_id.as_str();
+    let gid = job.depot.gid.as_str();
+    let cache = args.cache_steamapps_dir.as_path();
 
     if job.cancel.is_cancelled() {
         log::info!("shared redists: aborted before depot {id}");
@@ -944,13 +1005,13 @@ fn land_depot(
     let mut script_failed = false;
     for _attempt in 0..2 {
         if !from_index {
-            let select = [script_file.clone()];
+            let select = [script_file.to_string()];
             if !download_shared_redist_depot(ctx, job, Some(&select))? {
                 script_failed = true;
                 break;
             }
         }
-        entries = read_installscript(&script_path);
+        entries = read_installscript(script_path);
         if entries.is_none() && from_index {
             log::warn!(
                 "shared redists: cached installscript for depot {id} does not parse, re-downloading"
@@ -966,15 +1027,18 @@ fn land_depot(
         return Ok(DepotLanding::Failed);
     }
     let Some(entries) = entries else {
-        log::info!("shared redists: skipping depot {id}, installscript did not parse");
-        return Ok(DepotLanding::Skipped);
+        // 95.1-04: a half-published manifest can serve a script that does not parse yet.
+        log::info!(
+            "shared redists: installscript of depot {id} did not parse, will retry next launch"
+        );
+        return Ok(DepotLanding::Failed);
     };
 
-    let Classification { kind, label } = classify_shared_redist(&script_file, Some(&entries));
+    let Classification { kind, label } = classify_shared_redist(script_file, Some(&entries));
     if kind == SharedRedistKind::Other && !args.opt_in_depot_ids.iter().any(|o| o == id) {
         log::info!(
             "shared redists: skipping depot {id} ({}), not VC++/DirectX and not opted in",
-            label.as_deref().unwrap_or(&script_file)
+            label.as_deref().unwrap_or(script_file)
         );
         return Ok(DepotLanding::Skipped);
     }

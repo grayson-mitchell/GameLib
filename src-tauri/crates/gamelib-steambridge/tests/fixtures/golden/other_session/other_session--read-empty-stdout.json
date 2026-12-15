@@ -1,0 +1,59 @@
+{
+  "family": "other_session",
+  "case": "other_session--read-empty-stdout",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "read",
+      "input": {
+        "platform": "darwin",
+        "helperExists": true,
+        "env": {
+          "GAMELIB_STEAM_OTHER_SESSION_CHECK": null
+        }
+      },
+      "result": {
+        "answer": {
+          "kind": "unknown",
+          "reason": "helper-failed"
+        },
+        "logs": [
+          {
+            "level": "warn",
+            "message": "Steam other-session check: helper-failed (exit 0, no result line)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "",
+            "stderr": "",
+            "code": 0
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

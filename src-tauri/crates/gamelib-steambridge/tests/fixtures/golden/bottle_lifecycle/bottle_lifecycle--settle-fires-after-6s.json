@@ -1,0 +1,207 @@
+{
+  "family": "bottle_lifecycle",
+  "case": "bottle_lifecycle--settle-fires-after-6s",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1284190/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1284190/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1284190.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"1284190\"\n\t\"installdir\"\t\t\"Game1284190\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1284190/drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/game.bin": "game data of 1284190\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Game206060\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Game206060/game.bin": "game data of 206060\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "settleSchedule",
+      "input": {
+        "appId": "206060",
+        "bottleName": "GameLibSteamBridge-206060",
+        "delayMs": null
+      },
+      "result": {
+        "answer": true,
+        "bottlesNamed": [],
+        "wineprefixes": [],
+        "logs": [],
+        "siblingDigestBefore": {
+          "GameLibSteamBridge-1284190": [
+            "cxbottle.conf 9",
+            "drive_c/",
+            "drive_c/Program Files (x86)/",
+            "drive_c/Program Files (x86)/Steam/",
+            "drive_c/Program Files (x86)/Steam/steamapps/",
+            "drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1284190.acf 83",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/game.bin 21"
+          ]
+        },
+        "siblingDigestAfter": {
+          "GameLibSteamBridge-1284190": [
+            "cxbottle.conf 9",
+            "drive_c/",
+            "drive_c/Program Files (x86)/",
+            "drive_c/Program Files (x86)/Steam/",
+            "drive_c/Program Files (x86)/Steam/steamapps/",
+            "drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1284190.acf 83",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/game.bin 21"
+          ]
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "advance",
+      "input": {
+        "ms": 5999
+      },
+      "result": {
+        "answer": null,
+        "bottlesNamed": [],
+        "wineprefixes": [],
+        "logs": [],
+        "siblingDigestBefore": {
+          "GameLibSteamBridge-1284190": [
+            "cxbottle.conf 9",
+            "drive_c/",
+            "drive_c/Program Files (x86)/",
+            "drive_c/Program Files (x86)/Steam/",
+            "drive_c/Program Files (x86)/Steam/steamapps/",
+            "drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1284190.acf 83",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/game.bin 21"
+          ],
+          "GameLibSteamBridge-206060": [
+            "cxbottle.conf 9",
+            "drive_c/",
+            "drive_c/Program Files (x86)/",
+            "drive_c/Program Files (x86)/Steam/",
+            "drive_c/Program Files (x86)/Steam/steamapps/",
+            "drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf 81",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game206060/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game206060/game.bin 20"
+          ]
+        },
+        "siblingDigestAfter": {
+          "GameLibSteamBridge-1284190": [
+            "cxbottle.conf 9",
+            "drive_c/",
+            "drive_c/Program Files (x86)/",
+            "drive_c/Program Files (x86)/Steam/",
+            "drive_c/Program Files (x86)/Steam/steamapps/",
+            "drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1284190.acf 83",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/game.bin 21"
+          ],
+          "GameLibSteamBridge-206060": [
+            "cxbottle.conf 9",
+            "drive_c/",
+            "drive_c/Program Files (x86)/",
+            "drive_c/Program Files (x86)/Steam/",
+            "drive_c/Program Files (x86)/Steam/steamapps/",
+            "drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf 81",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game206060/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game206060/game.bin 20"
+          ]
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 5999
+    },
+    {
+      "op": "advance",
+      "input": {
+        "ms": 1
+      },
+      "result": {
+        "answer": null,
+        "bottlesNamed": [
+          "GameLibSteamBridge-206060"
+        ],
+        "wineprefixes": [],
+        "logs": [],
+        "siblingDigestBefore": {
+          "GameLibSteamBridge-1284190": [
+            "cxbottle.conf 9",
+            "drive_c/",
+            "drive_c/Program Files (x86)/",
+            "drive_c/Program Files (x86)/Steam/",
+            "drive_c/Program Files (x86)/Steam/steamapps/",
+            "drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1284190.acf 83",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/game.bin 21"
+          ]
+        },
+        "siblingDigestAfter": {
+          "GameLibSteamBridge-1284190": [
+            "cxbottle.conf 9",
+            "drive_c/",
+            "drive_c/Program Files (x86)/",
+            "drive_c/Program Files (x86)/Steam/",
+            "drive_c/Program Files (x86)/Steam/steamapps/",
+            "drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1284190.acf 83",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/game.bin 21"
+          ]
+        }
+      },
+      "rust": [
+        {
+          "channel": "engine_bottle_reap_survivors",
+          "args": [
+            {
+              "bottleName": "GameLibSteamBridge-206060",
+              "scope": "idle-only"
+            }
+          ],
+          "reply": {
+            "found": [],
+            "terminated": 0,
+            "killed": 0,
+            "kept": []
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 6000
+    }
+  ]
+}

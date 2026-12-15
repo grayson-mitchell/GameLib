@@ -1,0 +1,53 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--prepare-a-loose-trace-root-is-made-private",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Games/Demo/steam-bridge/drm/trace/219990-1.log": "trace 1"
+    }
+  },
+  "steps": [
+    {
+      "op": "prepare_drm_trace_file",
+      "input": {
+        "appFolder": "<HOME>/Games/Demo",
+        "appId": "219990",
+        "now": 2000,
+        "setup": [
+          {
+            "kind": "chmod",
+            "path": "<HOME>/Games/Demo/steam-bridge/drm/trace",
+            "size": 493
+          }
+        ]
+      },
+      "result": {
+        "status": "ok",
+        "traceFile": "<HOME>/Games/Demo/steam-bridge/drm/trace/219990-2000.log",
+        "traceRoot": "<HOME>/Games/Demo/steam-bridge/drm/trace",
+        "traceRootMode": "700"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Demo/steam-bridge/drm/trace/219990-1.log",
+          "size": 7
+        }
+      ]
+    }
+  ]
+}

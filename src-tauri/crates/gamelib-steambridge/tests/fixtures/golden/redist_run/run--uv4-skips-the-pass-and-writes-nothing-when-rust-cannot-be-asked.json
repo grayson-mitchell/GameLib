@@ -1,0 +1,45 @@
+{
+  "family": "redist_run",
+  "case": "run--uv4-skips-the-pass-and-writes-nothing-when-rust-cannot-be-asked",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "gate": {
+        "rejectGate": true
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/gamelib-shared-redists.json": "{\"version\":1,\"done\":{\"hkey_local_machine\\\\software\\\\valve\\\\steam\\\\apps\\\\commonredist\\\\directx\\\\jun2010|dxsetup\":\"gid-228990\"},\"timedOut\":{},\"failures\":{},\"rejected\":{},\"markPending\":{},\"displayDriver\":{\"prior\":\"mac\",\"at\":\"2026-01-01T00:00:00.000Z\"}}"
+    }
+  },
+  "steps": [
+    {
+      "op": "installSteamBridgeSharedRedists",
+      "input": {
+        "appId": "1000000",
+        "bottleSettings": {
+          "wineCrossoverBottle": "GameLibSteamBridge-1000000"
+        },
+        "opts": null
+      },
+      "result": {
+        "ledger": "{\"version\":1,\"done\":{\"hkey_local_machine\\\\software\\\\valve\\\\steam\\\\apps\\\\commonredist\\\\directx\\\\jun2010|dxsetup\":\"gid-228990\"},\"timedOut\":{},\"failures\":{},\"rejected\":{},\"markPending\":{},\"displayDriver\":{\"prior\":\"mac\",\"at\":\"2026-01-01T00:00:00.000Z\"}}"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

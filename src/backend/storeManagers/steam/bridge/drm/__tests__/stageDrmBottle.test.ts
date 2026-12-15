@@ -41,9 +41,7 @@ jest.mock('../../../bottle', () => ({
 jest.mock('../../../bridgeBottleLifecycle', () => ({
   endPerGameBridgeBottleSession: jest.fn()
 }))
-jest.mock('../../../bridgeBottle', () => ({
-  resolveBridgeBottleName: (a: string) => `GameLibSteamBridge-${a}`
-}))
+jest.mock('../../../bridgeBottle', () => ({}))
 
 const runWineCommand = jest.fn()
 

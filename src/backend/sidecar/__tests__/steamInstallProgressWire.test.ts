@@ -189,7 +189,13 @@ describe('cross-side pins', () => {
     expect(block).toContain('fn bus(&self, event: &str, payload: Value)')
     expect(block).toContain('engine_dispatch::send_frame_to_sidecar(')
     expect(block).toContain('PROGRESS_FRAME,')
-    expect(block).toContain('progress_frame_payload(event, payload)')
+    // G-95.2-5 (95.2-18): the bus frames only a progress advance, through `sidecar_progress_frame`, which builds the
+    // frame with `progress_frame_payload` (pinned below).
+    expect(block).toContain('sidecar_progress_frame(event, payload)')
+    const code = normalizeSourceWhitespace(loadRustCode(DISPATCH_RS))
+    expect(code).toContain(
+      'advance.then(|| progress_frame_payload(event, payload))'
+    )
   })
 
   test('T-B envelope: send_frame_to_sidecar writes a kind "send" frame on the channel it is given', () => {

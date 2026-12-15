@@ -1656,6 +1656,11 @@ fn recorded_redist_element(case: &Value) -> Option<Value> {
 
 /// One lifecycle case.
 async fn replay_lifecycle_case(name: &str, golden: &Value) -> Result<(), String> {
+    // `input.unreadable` is a unix permission (`chmod 100` on a folder, `set_mode`); a Windows host has no mode bits, so the folder
+    // stays readable and the op answers differently. The case is counted there and compared on the macOS and Linux legs.
+    if HOST_WINDOWS && golden["input"]["unreadable"].is_string() {
+        return Ok(());
+    }
     let world = build_world(name, golden)?;
     let unreadable = golden["input"]["unreadable"]
         .as_str()

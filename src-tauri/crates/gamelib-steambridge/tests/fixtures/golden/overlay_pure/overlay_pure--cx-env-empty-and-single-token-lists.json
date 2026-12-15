@@ -1,0 +1,132 @@
+{
+  "family": "overlay_pure",
+  "case": "overlay_pure--cx-env-empty-and-single-token-lists",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [],
+        "tokens": []
+      },
+      "result": {
+        "status": "ok",
+        "env": [
+          {
+            "key": "CX_ENV",
+            "value": ""
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "CX_ENV",
+            "value": "A=1"
+          }
+        ],
+        "tokens": []
+      },
+      "result": {
+        "status": "ok",
+        "env": [
+          {
+            "key": "CX_ENV",
+            "value": "A=1 "
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [
+          {
+            "key": "CX_ENV",
+            "value": "A=1"
+          }
+        ],
+        "tokens": [
+          ""
+        ]
+      },
+      "result": {
+        "status": "ok",
+        "env": [
+          {
+            "key": "CX_ENV",
+            "value": "A=1 "
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "append_cx_env_tokens",
+      "input": {
+        "env": [],
+        "tokens": [
+          "ONE=1"
+        ]
+      },
+      "result": {
+        "status": "ok",
+        "env": [
+          {
+            "key": "CX_ENV",
+            "value": "ONE=1"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

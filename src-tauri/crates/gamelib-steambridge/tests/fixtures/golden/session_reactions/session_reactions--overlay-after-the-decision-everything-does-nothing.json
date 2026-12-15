@@ -1,0 +1,126 @@
+{
+  "family": "session_reactions",
+  "case": "session_reactions--overlay-after-the-decision-everything-does-nothing",
+  "tag": "overlay-exit-notice",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "reactions",
+      "input": {
+        "appId": "206060",
+        "arms": {
+          "overlay": true,
+          "launchStartedAt": 1795953600000
+        },
+        "generation": 3,
+        "push": true,
+        "events": [
+          {
+            "at": 0,
+            "frame": {
+              "event": "spawned",
+              "monitored": true
+            }
+          },
+          {
+            "at": 1000,
+            "frame": {
+              "event": "first-match"
+            }
+          },
+          {
+            "at": 5000,
+            "frame": {
+              "event": "stopped",
+              "reason": "game-gone",
+              "endedOnItsOwn": true
+            }
+          },
+          {
+            "at": 5200,
+            "frame": {
+              "event": "launcher-settled",
+              "wrapperCode": 1
+            }
+          },
+          {
+            "at": 5300,
+            "frame": {
+              "event": "launcher-settled",
+              "wrapperCode": 1
+            }
+          },
+          {
+            "at": 5400,
+            "frame": {
+              "event": "stopped",
+              "reason": "game-gone",
+              "endedOnItsOwn": true
+            }
+          },
+          {
+            "at": 5500,
+            "frame": {
+              "event": "launch-failed",
+              "failure": "wine-launch-failed"
+            }
+          }
+        ],
+        "endAtMs": 11500
+      },
+      "result": {
+        "effects": [
+          {
+            "at": 1000,
+            "kind": "attach-watch",
+            "appId": "206060",
+            "launchStartedAt": 1795953600000,
+            "timeoutMs": 10000
+          },
+          {
+            "at": 5200,
+            "kind": "exit-push",
+            "runner": "steam",
+            "appName": "206060"
+          },
+          {
+            "at": 5200,
+            "kind": "notify",
+            "title": "Game closed soon after starting",
+            "body": "The game exited within 30 seconds with the Steam overlay on. If this is a crash and keeps happening, try turning the overlay off in this game's settings: Run > Steam overlay."
+          }
+        ],
+        "logs": [
+          {
+            "at": 5200,
+            "level": "warn",
+            "line": "[bridge-notice] appId=206060 reason=overlay-exit-abnormal",
+            "after": 1
+          },
+          {
+            "at": 5200,
+            "level": "info",
+            "line": "SteamGame: appId 206060 overlay exit notice surface=in-app pushed=true",
+            "after": 2
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 11500
+    }
+  ]
+}

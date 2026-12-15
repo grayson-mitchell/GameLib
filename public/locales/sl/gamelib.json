@@ -650,6 +650,15 @@
                 "body": "{{step}} Igra se zaganja brez prekrivnega sloja Steam.",
                 "title": "Prekrivni sloj Steam ni na voljo"
             }
+        },
+        "verify": {
+            "busy": "Poteka namestitev ali posodobitev {{title}}; preverite po koncu.",
+            "clean": "Vse datoteke so preverjene",
+            "failed": "Preverjanje {{title}} ni uspelo: {{error}}",
+            "followUpsFailed": "Preverjanje {{title}} je končano, vendar nadaljnji koraki mostu niso uspeli: {{errors}}",
+            "manifestUnreadable": "Manifesta namestitve ni bilo mogoče prebrati",
+            "refusedRunning": "Zaprite {{title}} pred preverjanjem.",
+            "repaired": "Poškodovane datoteke so popravljene"
         }
     },
     "steamgriddb": {

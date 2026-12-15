@@ -40,7 +40,14 @@ const CASES: ReadonlyArray<{
     call: (rust) => shims.steamlaunchPlay(rust, '400', FLIGHT),
     channel: 'steamlaunch_play',
     args: [{ appId: '400', flightId: FLIGHT }],
-    reply: { route: { kind: 'bottled-steam' }, flightId: FLIGHT }
+    reply: {
+      route: {
+        kind: 'bridge',
+        bottle: 'GameLibSteamBridge-400',
+        retryAfterFailure: false
+      },
+      flightId: FLIGHT
+    }
   },
   {
     name: 'steamlaunchLaunchWithoutSteamOnce',
@@ -105,7 +112,8 @@ const CASES: ReadonlyArray<{
         }
       }
     ],
-    reply: { route: 'bottle' }
+    // 96.3-11: a bottled uninstall is Rust's `{ result }`; the bridge route is the one answer left to the TS.
+    reply: { route: 'bridge', bottle: 'GameLibSteamBridge-400' }
   },
   {
     name: 'steamlaunchUpdate',

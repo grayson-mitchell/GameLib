@@ -1,0 +1,1162 @@
+{
+  "family": "overlay_pure",
+  "case": "overlay_pure--policy-non-darwin-is-always-off",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": "on",
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": "on",
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": "off",
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": "off",
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": "automatic",
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": "automatic",
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": "ON",
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": "ON",
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": "Off",
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": "Off",
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": " on",
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": " on",
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": "",
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": "",
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": 5,
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": 5,
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": true,
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": true,
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": null,
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": null,
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": {},
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": {},
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": [
+          "on"
+        ],
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "linux",
+        "userOverride": [
+          "on"
+        ],
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": "on",
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": "on",
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": "off",
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": "off",
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": "automatic",
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": "automatic",
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": "ON",
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": "ON",
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": "Off",
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": "Off",
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": " on",
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": " on",
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": "",
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": "",
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": 5,
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": 5,
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": true,
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": true,
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": null,
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": null,
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": {},
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": {},
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": [
+          "on"
+        ],
+        "knownFixOff": false
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolve_overlay_enabled",
+      "input": {
+        "platform": "win32",
+        "userOverride": [
+          "on"
+        ],
+        "knownFixOff": true
+      },
+      "result": {
+        "enabled": false,
+        "source": "platform"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

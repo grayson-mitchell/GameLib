@@ -1,0 +1,46 @@
+{
+  "family": "overlay_files",
+  "case": "overlay_files--wine-log-a-root-that-is-a-file-is-refused",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "prepare_overlay_wine_log",
+      "input": {
+        "seed": {
+          "root": "file"
+        },
+        "appId": "206060",
+        "now": 1700000000000
+      },
+      "result": {
+        "path": null,
+        "rootMode": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/overlay-files/s0/app/steam-bridge/overlay/trace"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "app/steam-bridge/overlay/trace",
+          "size": 16
+        }
+      ]
+    }
+  ]
+}

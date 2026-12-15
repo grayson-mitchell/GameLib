@@ -1,0 +1,192 @@
+{
+  "family": "walk",
+  "case": "walk--importer-scan-errors-and-none-skipped",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "Game.exe",
+          "text": "MZ"
+        },
+        {
+          "path": "a.dll",
+          "text": "game original"
+        },
+        {
+          "path": "b.dll",
+          "text": "game original"
+        },
+        {
+          "path": "c.dll",
+          "text": "game original"
+        },
+        {
+          "path": "d.exe",
+          "text": "game original"
+        }
+      ],
+      "scanImports": {
+        "a.dll": {
+          "status": "error",
+          "error": "Rust scan failed: synthetic"
+        },
+        "b.dll": {
+          "status": "ok",
+          "arch": "none",
+          "dll": null,
+          "symbols": []
+        },
+        "c.dll": {
+          "status": "ok",
+          "arch": "x86",
+          "dll": "steam_api.dll",
+          "symbols": [
+            "SteamAPI_Init"
+          ]
+        },
+        "d.exe": {
+          "status": "ok",
+          "arch": "x64",
+          "dll": "steam_api64.dll",
+          "symbols": [
+            "SteamAPI_Init"
+          ]
+        }
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "findSteamApiImporterPes",
+      "input": {
+        "label": "1000000",
+        "root": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame",
+        "excludePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+        "priorityPaths": []
+      },
+      "result": {
+        "found": [
+          {
+            "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/c.dll",
+            "arch": "x86",
+            "symbols": [
+              "SteamAPI_Init"
+            ],
+            "delaySymbols": []
+          },
+          {
+            "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/d.exe",
+            "arch": "x64",
+            "symbols": [
+              "SteamAPI_Init"
+            ],
+            "delaySymbols": []
+          }
+        ],
+        "warnings": []
+      },
+      "rust": [
+        {
+          "channel": "scan_steam_api_imports",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/a.dll",
+              "appId": "1000000"
+            }
+          ],
+          "reply": {
+            "status": "error",
+            "error": "Rust scan failed: synthetic"
+          }
+        },
+        {
+          "channel": "scan_steam_api_imports",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/b.dll",
+              "appId": "1000000"
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "arch": "none",
+            "dll": null,
+            "symbols": []
+          }
+        },
+        {
+          "channel": "scan_steam_api_imports",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/c.dll",
+              "appId": "1000000"
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "arch": "x86",
+            "dll": "steam_api.dll",
+            "symbols": [
+              "SteamAPI_Init"
+            ]
+          }
+        },
+        {
+          "channel": "scan_steam_api_imports",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/d.exe",
+              "appId": "1000000"
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "arch": "x64",
+            "dll": "steam_api64.dll",
+            "symbols": [
+              "SteamAPI_Init"
+            ]
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Game.exe",
+          "size": 2
+        },
+        {
+          "path": "a.dll",
+          "size": 13
+        },
+        {
+          "path": "b.dll",
+          "size": 13
+        },
+        {
+          "path": "c.dll",
+          "size": 13
+        },
+        {
+          "path": "d.exe",
+          "size": 13
+        }
+      ]
+    }
+  ]
+}

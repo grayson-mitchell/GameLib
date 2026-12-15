@@ -4,7 +4,9 @@
 
 pub mod closure;
 pub mod contain;
+pub mod interface_versions;
 pub mod macho;
+pub mod managed;
 pub mod pe;
 pub mod reader;
 

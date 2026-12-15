@@ -1,0 +1,193 @@
+{
+  "family": "launch_head",
+  "case": "launch_head--without-steam-late-drm-falls-back",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {
+      "steam_direct_launch_verdict": {
+        "206060": {
+          "v": 4,
+          "kind": "bridge",
+          "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+          "buildid": "1234567",
+          "verdict": {
+            "applies": true,
+            "kind": "bridge",
+            "warning": "none",
+            "launch": {
+              "args": [
+                "-windowed"
+              ]
+            }
+          },
+          "computedAt": 1795953600000
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe": "MZ launch fixture exe .bind\n",
+      "Library/Application Support/GameLib/GamesConfig/206060.json": "{\n  \"206060\": {\n    \"steamOverlayOverride\": \"off\"\n  }\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "withoutSteamRoute",
+      "input": {
+        "appId": "206060",
+        "route": {
+          "kind": "bridge-without-steam",
+          "input": {
+            "appId": "206060",
+            "host": "darwin",
+            "kind": "bridge",
+            "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+            "buildid": "1234567"
+          },
+          "once": false
+        },
+        "flightId": "f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1"
+      },
+      "result": {
+        "answer": true,
+        "runRouteCalls": [],
+        "launchInput": null,
+        "wineCommands": [],
+        "drmSetups": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": [
+          {
+            "level": "info",
+            "message": "direct launch of bridge appId 206060 (no shim, no helper, no overlay)"
+          },
+          {
+            "level": "warn",
+            "message": "SteamGame: appId 206060 needs Steam DRM mode; falling back to the normal Steam launch"
+          },
+          {
+            "level": "warn",
+            "message": "launch without Steam skipped for appId 206060 (late Steam DRM); using the normal Steam launch"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steambridge_bottle_settle",
+          "args": [
+            {
+              "action": "cancel",
+              "appId": "206060"
+            }
+          ],
+          "reply": {
+            "cancelled": true
+          }
+        },
+        {
+          "channel": "steamlib_bridge_running",
+          "args": [
+            {
+              "appId": "206060",
+              "op": "set"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "steambridge_resolve_launch_exe",
+          "args": [
+            {
+              "appId": "206060",
+              "offline": false
+            }
+          ],
+          "reply": {
+            "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+          }
+        },
+        {
+          "channel": "scan_contained_real",
+          "args": [
+            {
+              "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe",
+              "rootDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game"
+            }
+          ],
+          "reply": {
+            "real": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe",
+            "reason": null
+          }
+        },
+        {
+          "channel": "scan_steamstub_section",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            }
+          ],
+          "reply": {
+            "drmWrapper": "steamstub",
+            "readError": null
+          }
+        },
+        {
+          "channel": "scan_steam_drm",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            }
+          ],
+          "reply": {
+            "parsed": true,
+            "cegMarkers": [],
+            "hasBindSection": true,
+            "readError": null
+          }
+        },
+        {
+          "channel": "engine_selection_clear",
+          "args": [
+            {
+              "key": "206060"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "steamlaunch_play",
+          "args": [
+            {
+              "appId": "206060",
+              "flightId": "f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1"
+            }
+          ],
+          "reply": true
+        },
+        {
+          "channel": "steamlib_bridge_running",
+          "args": [
+            {
+              "appId": "206060",
+              "op": "clear"
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -47,7 +47,6 @@ import {
   RUST_WINE_RELEASES_INFO_READY,
   RUST_WINE_RUN_COMMAND,
   RUST_WINE_DXVK_INSTALL_REMOVE,
-  RUST_ENGINE_BOTTLE_CREATE_FALLBACK,
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_LAUNCH_SELECT,
@@ -72,7 +71,6 @@ import {
   RUST_LAUNCH_SPAWN_ASYNC,
   RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
-  RUST_LAUNCH_FLIGHT_WAIT,
   RUST_LEGENDARY_CHANGE_INSTALL_PATH,
   RUST_LEGENDARY_CLEANUP,
   RUST_LEGENDARY_DEFAULT_SAVE_PATH,
@@ -109,8 +107,18 @@ import {
   RUST_INVOKE_CHANNELS,
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE,
-  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMINSTALL_DETECT_UPDATES,
+  RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
+  RUST_STEAMBRIDGE_BOTTLE_PROVISION,
+  RUST_STEAMBRIDGE_DRM_PREFETCH,
+  RUST_STEAMBRIDGE_INSTALL,
+  RUST_STEAMBRIDGE_LAUNCH,
+  RUST_STEAMBRIDGE_PLACE_SHIM,
+  RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
+  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
+  RUST_STEAMBRIDGE_UNINSTALL,
+  RUST_STEAMBRIDGE_UPDATE,
+  RUST_STEAMBRIDGE_VERIFY,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_INSTALL,
@@ -119,19 +127,14 @@ import {
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_UNINSTALL,
   RUST_STEAMLAUNCH_UPDATE,
-  RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
-  RUST_STEAMINSTALL_ESTIMATE_UPDATE,
   RUST_STEAMINSTALL_HANDOFF,
   RUST_STEAMINSTALL_HELPER_REQUEST,
-  RUST_STEAMINSTALL_INSTALL,
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMINSTALL_RESUME,
   RUST_STEAMINSTALL_SELECT_FILES,
-  RUST_STEAMINSTALL_SHARED_REDIST,
   RUST_STEAMINSTALL_UNINSTALL_NATIVE,
   RUST_STEAMINSTALL_UPDATE_NATIVE,
   RUST_STEAMINSTALL_VALIDATE,
-  RUST_STEAMINSTALL_VERIFY,
   UNPORTED_CHANNEL_MARKER,
   IPC_INVALID_ARGS,
   formatIpcInvalidArgsError,
@@ -237,9 +240,9 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * `wine_tool_call` is the same for the Wine tool buttons (winecfg, Run EXE in prefix).
  *
  * Twelfth (Phase 87, 87-42): `engine_bottle_prepare` may download DXVK and run the restore through the engine's own
- * Wine, and `engine_bottle_create_fallback` runs `wineboot -i` (180 s) and `wineserver -w` (60 s) before it installs
- * DXVK: neither has a limit of its own beyond a cancel or the app shutdown. The wineserver stop (its own 15 s cap),
- * the marker, ledger, removal and selection ops are bounded.
+ * Wine: it has no limit of its own beyond the app shutdown. The wineserver stop (its own 15 s cap), the marker, ledger,
+ * removal and selection ops are bounded. (The fallback creation, which ran `wineboot -i` and `wineserver -w` before it
+ * installed DXVK, left this list in 96.1-09: the bridge provision is `steambridge_bottle_provision`, a long channel.)
  *
  * Thirteenth (Phase 87, 87-52): `engine_launch_select` is the whole launch-time engine step, which may download the
  * 228 MB pinned engine and run the bottle switch: no limit of its own beyond the app shutdown. The end
@@ -320,6 +323,7 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * the whole dispatch of the leader it joined (a Steam launch or a game session), which can be hours. It ends when the leader settles,
  * when the leader's flight is released because the sidecar went away (the shell answers `abandoned` to every joiner at sidecar EOF)
  * and on the shutdown token. `launch_flight_begin` and `launch_flight_end` are lookups under one lock and stay bounded.
+ * (96.4-06: retired; the funnel runs the begin and wait in process.)
  *
  * Twenty-ninth (Phase 88.3, 88.3-13, WR-08 of the 88.3 review): `launch_window_raise` runs `osascript` as a Helper with no time limit of its
  * own, by design: a first run waits on the Automation consent prompt for as long as the person takes. Its loop is bounded (at most 12 attempts
@@ -334,7 +338,7 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  *
  * Thirty-first (Phase 90.2, 90.2-20): `steamlaunch_play` and `steamlaunch_launch_without_steam_once` lead or join the one
  * Steam flight. A joiner waits for the leader's whole dispatch, which can hand the flight to the TS bridge arm for as long
- * as a bridge launch takes, as `launch_flight_wait` does; a leader can wait out a Restart Steam now (its 30 s quit wait)
+ * as a bridge launch takes, as the funnel's in-process wait does; a leader can wait out a Restart Steam now (its 30 s quit wait)
  * and the Play gate. The TS dispatch they replace had no timeout. Each op holds a Rust registrant and runs on the current
  * sidecar session, which sidecar EOF cancels, so none outlives the sidecar. Not dialog channels.
  *
@@ -371,9 +375,50 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  *
  * Thirty-eighth (Phase 91.2, 91.2-10): `legendary_cleanup` runs `legendary cleanup`, a long runner call the TS `startLegendaryCleanup` ran fire-and-forget with no timeout (the call is not awaited, but its request still waits on the reply, and a 60 s cut-off would log a failure while Rust carried on). Rust bounds the run's silence (the D-51 idle bound, `ReadBounds::DEFAULT.idle`), the run is observed under the logout's abort id `legandary-cleanup`, and the crate's `guarded` registrant and the shutdown token end it at exit, so no entry can outlive the sidecar. The entry holds no timer, so the exit contract is unaffected. `legendary_clear_cache` stays on the generic bound: it clears three stores and runs no child.
  *
- * Thirty-ninth (Phase 92.1, 92.1-01): four long GOG library ops. `gog_refresh` lists the whole account and loads every game's metadata (a fresh sign-in is the slow case); `gog_install_info` runs `gogdl info` and the GOG network; `gog_list_updateable` asks GOG for the builds of every installed game; `gog_check_offline_installer` runs gogdl and the network. The TS they replace had no timeout, and a 60 s cut-off would reject a call while Rust carried on. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar; the entries hold no timer, so the exit contract is unaffected. The other eight GOG library channels read memory, a file or one short call and stay on the generic bound.
+ * Thirty-ninth (Phase 95.1, 95.1-07, A4): `steambridge_redist_install` runs a game's shared redistributable pass: a download of
+ * the shared depots, then several installers of up to 300 s each, one after another. Together they outlast the 10-minute LONG
+ * ceiling, so a finite one would reject on the TS side while Rust carried on. The run registers with the cancel table
+ * (`steaminstall_cancel` by app id reaches it) and holds a shutdown registrant, so a quit ends it. Not a dialog channel.
+ * (96.4-06: the channel is retired; the bridge install and launch run the pass in process.)
  *
- * Fortieth (Phase 92.1, 92.1-02): the long GOG write channels. `gog_uninstall` runs the game's uninstaller (a Windows run waits behind a permission prompt) and then deletes the install folder, `gog_install` and `gog_update` run gogdl downloads that last as long as the game is big, `gog_move_install` copies the install, `gog_repair` verifies and re-downloads it, `gog_import` reads the game folder and runs gogdl, `gog_sync_saves` runs gogdl against GOG's cloud. The TS they replace had no timeout, and a 60 s cut-off would reject a call while Rust carried on. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar; the entries hold no timer, so the exit contract is unaffected. The other GOG write and probe channels read a store or one short call and stay on the generic bound.
+ * Fortieth (Phase 95.2, 95.2-06): `steambridge_install` runs the whole bridge install of one game: the depot download in
+ * process, then (95.2-07 onward) the shim placement and the shared redist pass, whose installers run up to 300 s each. Together
+ * they outlast the 10-minute LONG ceiling, so a finite one would reject on the TS side while Rust carried on. The op registers
+ * with the cancel table (`steaminstall_cancel` by app id reaches it) and holds a shutdown registrant, and one install per app id
+ * runs at a time. Not a dialog channel. `steambridge_install_finish` stays on the default ceiling: a marker write, one frame
+ * and one toast hand-off.
+ *
+ * Forty-first (Phase 95.3, 95.3-10): `steambridge_update` and `steambridge_verify` run the unbounded depot jobs in process: an
+ * update downloads the delta of a game (and adds or removes opt-in DLC depots), a verify re-reads and repairs the install, then
+ * each runs the shim placement and the shared redist pass. Under the 10-minute LONG ceiling a big download would reject on the
+ * TS side while Rust carried on. Each registers with the cancel table (`steaminstall_cancel` by app id reaches it) and holds a
+ * shutdown registrant, and one op per app id runs at a time. Not dialog channels.
+ *
+ * Forty-second (Phase 96.2, 96.2-11): `steambridge_launch` runs a bridged Play from its prepared inputs: the helper's Steam
+ * wait (up to 60 s) and READY wait (20 s), then the shared redist pass, whose installers run up to 300 s each, before the wine
+ * child is spawned and the op answers. Together they outlast the 10-minute LONG ceiling, so a finite one would reject on the TS
+ * side while Rust carried on. Each wait is bounded in Rust and ends on shutdown (the op holds a shutdown registrant), and the
+ * op answers at the spawn, never when the game ends. Not a dialog channel. `steambridge_session_stop` and
+ * `steambridge_session_phase` stay on the default ceiling: a stop is a capped bottle stop and a helper stop, the phase a
+ * registry read.
+ *
+ * Forty-third (Phase 96.3, 96.3-12): `steambridge_remove_all_copies` sweeps every install copy a Steam title has, one after
+ * another: the native Steam folder, the shared bottle's copy and the title's own per-game bridge bottle, each a guarded
+ * recursive delete whose duration scales with the install tree, not a clock. The TS sweep it replaces had no timeout, and a
+ * finite ceiling would answer `sweep failed` to the renderer while Rust carried on deleting. The op holds a shutdown
+ * registrant and takes the app's uninstall flight (a second sweep or uninstall of the same app answers `:busy`), so a quit
+ * ends it and none outlives the sidecar. Not a dialog channel.
+ *
+ * Forty-fourth (Phase 97.1, 97.1-11, D-15): `steambridge_drm_prefetch` warms the DRM mode's downloads at the end of a bridge install
+ * and update: the CrossOver allowlist, the `lsteamclient` component (300 s), the patched runner clone, whose `cp` alone may take
+ * 900 s, and the genuine Valve client (600 s). Together they outlast the 10-minute LONG ceiling, so a finite one would reject on
+ * the TS side while Rust carried on. Rust bounds each step; the op holds a `steambridge-drm` shutdown registrant for exactly its
+ * run and a quit ends it with no half-built runner, component or Valve client. It never rejects on work failure (a failed step is
+ * an `error` reply and Play retries). Not a dialog channel.
+ *
+ * Forty-fifth (Phase 92.1, 92.1-01): four long GOG library ops. `gog_refresh` lists the whole account and loads every game's metadata (a fresh sign-in is the slow case); `gog_install_info` runs `gogdl info` and the GOG network; `gog_list_updateable` asks GOG for the builds of every installed game; `gog_check_offline_installer` runs gogdl and the network. The TS they replace had no timeout, and a 60 s cut-off would reject a call while Rust carried on. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar; the entries hold no timer, so the exit contract is unaffected. The other eight GOG library channels read memory, a file or one short call and stay on the generic bound.
+ *
+ * Forty-sixth (Phase 92.1, 92.1-02): the long GOG write channels. `gog_uninstall` runs the game's uninstaller (a Windows run waits behind a permission prompt) and then deletes the install folder, `gog_install` and `gog_update` run gogdl downloads that last as long as the game is big, `gog_move_install` copies the install, `gog_repair` verifies and re-downloads it, `gog_import` reads the game folder and runs gogdl, `gog_sync_saves` runs gogdl against GOG's cloud. The TS they replace had no timeout, and a 60 s cut-off would reject a call while Rust carried on. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar; the entries hold no timer, so the exit contract is unaffected. The other GOG write and probe channels read a store or one short call and stay on the generic bound.
  */
 const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_DIALOG_OPEN,
@@ -389,7 +434,6 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_WINE_RUN_COMMAND,
   RUST_WINE_DISCOVER_ALTERNATIVES,
   RUST_WINE_DXVK_INSTALL_REMOVE,
-  RUST_ENGINE_BOTTLE_CREATE_FALLBACK,
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_LAUNCH_SELECT,
   RUST_ENGINE_DECIDE_LAUNCH,
@@ -413,18 +457,19 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_LAUNCH_SPAWN_ASYNC,
   RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
-  RUST_LAUNCH_FLIGHT_WAIT,
   RUST_LAUNCH_WINDOW_RAISE,
-  RUST_STEAMINSTALL_INSTALL,
   RUST_STEAMINSTALL_RESUME,
   RUST_STEAMINSTALL_UPDATE_NATIVE,
   RUST_STEAMINSTALL_UNINSTALL_NATIVE,
   RUST_STEAMINSTALL_VALIDATE,
   RUST_STEAMINSTALL_HELPER_REQUEST,
-  RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
-  RUST_STEAMINSTALL_VERIFY,
   RUST_STEAMINSTALL_SELECT_FILES,
-  RUST_STEAMINSTALL_SHARED_REDIST,
+  RUST_STEAMBRIDGE_DRM_PREFETCH,
+  RUST_STEAMBRIDGE_INSTALL,
+  RUST_STEAMBRIDGE_LAUNCH,
+  RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
+  RUST_STEAMBRIDGE_UPDATE,
+  RUST_STEAMBRIDGE_VERIFY,
   RUST_STEAMLAUNCH_PLAY,
   RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
   RUST_STEAMLAUNCH_INSTALL,
@@ -476,9 +521,9 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
  * and neither is human-gated, so each gets the same finite ceiling instead of the generic 60 s or no bound at all.
  *
  * Phase 90.1 (90.1-19, Headline 11) adds the bounded Steam install ops that still outlast 60 s: the hand-off (its client
- * gate and InstallApp request), an update-detection pass (one batched PICS read per pass), the prescreen and the update
- * estimate (a plan and a manifest summary each) and the bridge update context. Rust bounds each; the ceiling only ends a
- * lost reply.
+ * gate and InstallApp request), an update-detection pass (one batched PICS read per pass) and the prescreen. Rust bounds
+ * each; the ceiling only ends a lost reply. (The update estimate and the bridge update context were here too; 95.3-20
+ * retired both channels: the bridge update asks for them in process.)
  *
  * Phase 90.2 (90.2-20) adds the Steam route reads (the launch and install reads open an authenticated session and run the
  * CrossOver preflight) and the direct-launch verdict (a PICS read). Rust bounds each step; the ceiling only ends a lost
@@ -488,6 +533,29 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
  * Phase 90.2 code review (WR-02) adds `steamlaunch_enrich`: the op waits for one of five metadata fetch slots (each fetch is
  * bounded at 15 s in Rust), so a library render that asks about more than about 20 un-enriched games queues each request
  * past the generic 60 s cap, while Rust runs on. Rust bounds each wait; the ceiling only ends a lost reply.
+ *
+ * Phase 95 gap closure (95-18, WR-03) adds `steambridge_resolve_launch_exe` and `steambridge_place_shim`.
+ * resolve_launch_exe can make an anonymous PICS read and then an open-session one (25 s each) plus connect and acquire, so
+ * it outlasts the generic 60 s cap; place_shim walks up to 512 PEs and writes. Rust bounds each step and holds the
+ * `steambridge` shutdown registrant (95-18), and the ceiling only ends a lost reply. A TS timeout under 60 s used to
+ * narrow to "no exe" and fail Play for a title that would have resolved.
+ *
+ * Phase 95.1 (95.1-14) adds `engine_bottle_remove_bridge`: a Steam game's per-game bridge bottle removal stops the
+ * wineserver, runs the capped `cxbottle --delete` and then deletes the bottle tree, which can be gigabytes. Rust bounds each
+ * step; the ceiling only ends a lost reply.
+ *
+ * 95.3-07 adds `steambridge_uninstall`: the uninstall runs the per-game removal, which stops the wineserver, runs the capped
+ * `cxbottle --delete` and deletes the tree, which can be gigabytes. Rust bounds each step; the ceiling only ends a lost reply.
+ *
+ * 96-15 adds `steambridge_helper_ensure`: a bridged Play's helper readiness can hold up to 60 s for Steam plus the last
+ * READY wait; Rust bounds each step and ends on shutdown, and the ceiling only ends a lost reply. (`steambridge_other_session`
+ * and `steambridge_play_here` stay on the default ceiling: their own bounds are 12 s and 15 s.)
+ * (96.4-06: `steambridge_helper_ensure` is retired; the launch op runs the readiness in process.)
+ *
+ * 96.1-07 adds `steambridge_bottle_provision`: a bottle create runs up to the engine's 120 s cap (the built-in engine's wineboot
+ * longer). Rust bounds the create, ends it on `steambridge_bottle_provision_cancel` and on the app shutdown token; the ceiling
+ * only ends a lost reply. (`_provision_cancel` and `steambridge_bottle_discard` stay on the default ceiling: one marks a flag
+ * and asks the engine to end its create, the other runs one capped removal.)
  */
 const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_KNOWNFIX_APPLY_REGISTRY,
@@ -497,11 +565,14 @@ const LONG_RUST_CHANNELS: readonly string[] = [
   RUST_STEAMINSTALL_HANDOFF,
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_STEAMINSTALL_PRESCREEN,
-  RUST_STEAMINSTALL_ESTIMATE_UPDATE,
-  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
-  RUST_STEAMLAUNCH_ENRICH
+  RUST_STEAMLAUNCH_ENRICH,
+  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
+  RUST_STEAMBRIDGE_PLACE_SHIM,
+  RUST_STEAMBRIDGE_UNINSTALL,
+  RUST_STEAMBRIDGE_BOTTLE_PROVISION,
+  RUST_ENGINE_BOTTLE_REMOVE_BRIDGE
 ]
 
 /** The ceiling for a [`LONG_RUST_CHANNELS`] channel. */

@@ -1,0 +1,62 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--prepare-refuses-a-relative-app-folder",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "prepare_drm_trace_file",
+      "input": {
+        "appFolder": "Games/Demo",
+        "appId": "219990",
+        "now": 2000,
+        "setup": []
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid app folder for DRM trace"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "prepare_drm_trace_file",
+      "input": {
+        "appFolder": "",
+        "appId": "219990",
+        "now": 2000,
+        "setup": []
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid app folder for DRM trace"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    }
+  ]
+}

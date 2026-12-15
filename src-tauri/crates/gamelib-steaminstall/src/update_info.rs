@@ -212,8 +212,8 @@ fn first_existing(path: &Path) -> PathBuf {
 }
 
 /// `getDiskInfo(path).freeSpace`, or `None` when the probe fails (the TS caught it and left
-/// `freeBytes` out).
-pub(crate) fn disk_free_bytes(ctx: &InstallCtx, path: &Path) -> Option<f64> {
+/// `freeBytes` out). Public because the bridge crate's update op calls it in process (95.3-05, OD-H).
+pub fn disk_free_bytes(ctx: &InstallCtx, path: &Path) -> Option<f64> {
     let timeout = Duration::from_millis(DISK_PROBE_TIMEOUT_MS);
     if ctx.platform == "win32" {
         let argv = [

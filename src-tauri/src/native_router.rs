@@ -875,8 +875,7 @@ impl NativeRouter {
         );
         // The note's two actions (D-02, D-03) and the install form's bottle-eligibility and bridge-route verdicts, the
         // same slice. The crate decides each (a restart refused while a bridged game runs); its spawns are Helper
-        // class with fixed argv. The bridge writes (`setSteamBridgeUserRoute`, `persistBottleWineVersion`) stay on the
-        // sidecar.
+        // class with fixed argv. The bridge write `setSteamBridgeUserRoute` stays on the sidecar.
         invoke.insert(
             "steamAdoptionRestartNow",
             steamlaunch_dispatch::steam_adoption_restart_now,
@@ -892,6 +891,21 @@ impl NativeRouter {
         invoke.insert(
             "getSteamBridgeRoute",
             steamlaunch_dispatch::get_steam_bridge_route,
+        );
+        // Phase 96.3 (96.3-09, STM-04): the bottled-Steam setup's three renderer channels, run over the bottled context. The
+        // setup runs as a task of the session runtime; the sidecar no longer registers any of them (one owner, no
+        // fallback), and `isSteamBottleProvisioned` has no renderer caller and no channel.
+        invoke.insert(
+            "steamBottleProvision",
+            steamlaunch_dispatch::steam_bottle_provision,
+        );
+        invoke.insert(
+            "steamBottleStatus",
+            steamlaunch_dispatch::steam_bottle_status,
+        );
+        invoke.insert(
+            "persistBottleWineVersion",
+            steamlaunch_dispatch::persist_bottle_wine_version,
         );
         // The install form's Steam targets (the native-install and experimental InstallApp settings, the Rust
         // eligibility verdict and `steaminstall`'s registered libraries) and the delete route (the install root and the
@@ -1746,6 +1760,9 @@ mod tests {
         "steamAdoptionOpenSteam",
         "isSteamBottleEligible",
         "getSteamBridgeRoute",
+        "steamBottleProvision",
+        "steamBottleStatus",
+        "persistBottleWineVersion",
         "listSteamLibraryTargets",
         "getSteamInstallAppTargets",
         "getSteamDeleteRoute",

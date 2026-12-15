@@ -2,21 +2,24 @@
  * Phase 51 Plan 18, Task 1: unit tests for the pure half of the closing
  * census tool -- `classifyCensusTitle` and `summarizeCensus`. Per the task's
  * own contract these are exercised against FIXTURE inputs only (no
- * filesystem, no objdump spawn, no real bottle) -- the impure I/O half
- * (bottle enumeration, ACF parsing, objdump spawning, file reads) is only
+ * filesystem, no scan spawn, no real bottle) -- the impure I/O half
+ * (bottle enumeration, ACF parsing, the CLI scans, file reads) is only
  * exercised live via `pnpm bridge-census` (the plan's second `<verify>`
  * line), never here.
  *
- * `classifyCensusTitle` defaults its coverage dependencies to the REAL,
- * shipped `resolveRequiredInterfaceVersions`/`evaluateShimCoverage`/
- * `SHIM64_EXPORTED_SYMBOLS` -- most cases below rely on that real,
- * currently-shipped coverage data (the census tool's whole point is to
- * measure against whatever the build actually ships). Only the
- * 'win64-no-shim' structural case injects a fake, empty x64 export set,
- * because the real one is non-empty since 51-15's D-51-13 GO.
+ * Phase 95 plan 12: the classifier's coverage dependencies are the Rust
+ * `gamelib-steambridge-cli`'s answers (`coverage_evaluate`, `managed_partition`,
+ * `shim_exports`, `verdict_parse`). Most cases below rely on the real,
+ * currently-shipped coverage data (the census tool's whole point is to measure
+ * against whatever the build actually ships), so they run over answers RECORDED
+ * from that CLI (`fixtures/steambridgeCliReplay.ts`): no binary is needed here,
+ * and a question nobody recorded fails. Only the 'win64-no-shim' structural
+ * case injects `x64ShimBuilt: () => false`, because the real x64 set is
+ * non-empty since 51-15's D-51-13 GO.
  */
 
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -28,37 +31,87 @@ import { join } from 'node:path'
 import { at } from './fixtures/indexed'
 
 import {
+  type CensusCoverageDeps,
   assertCensusInputs,
-  drmAppLogSegmentFor,
   appLogSegmentFor,
   attributeHelperLines,
   censusAccumulators,
   classifyBridgeEvidence,
+  classifyBridgeLogs,
   classifyMultiplayerEvidence,
   parseMultiplayerArgs,
   parseNetLine,
   findUnityPlayerLogs,
   resetCensusAccumulators,
   selectLatestUnrealLogs,
-  classifyCensusTitle,
+  classifyCensusTitle as classifyCensusTitleWith,
   countX86ModernOrFlat,
   countX86ModernOrFlatUnexported,
   detectEngine,
   isInitOnlyImportSet,
   formatCensusMarkdown,
+  makeCoverageDeps,
   pickRuntimeSteamApiDll,
+  readDrmEvidence,
   readManifests,
   readPersistedScanArch,
   readPersistedScanVerdict,
   selectCensusExe,
+  sliceAppLogSegment,
   summarizeCensus,
+  type AppLogText,
   type CensusRow
 } from '../bridgeCensus'
-import {
-  MAX_DRM_TRACE_LINE_CHARS,
-  formatDrmTraceLine,
-  type DrmTraceEvent
-} from '../../src/backend/storeManagers/steam/bridge/drm/drmTrace'
+import { resolveSteambridgeCliPath } from '../gamelibSteambridgeCli'
+import { replayCli, replayCliOverFiles } from './fixtures/steambridgeCliReplay'
+
+/** The end-to-end census test needs the built Rust CLI; `pnpm steambridge-cli:build` builds it. */
+const itBuilt = existsSync(resolveSteambridgeCliPath()) ? it : it.skip
+
+/**
+ * Log files on disk for the tests that read DRM evidence (97.1-02): the Rust `drm_evidence` op takes file paths and
+ * sizes, never text, so a test writes its log to a file and names it, as the census does. One directory per run,
+ * removed after; the answers come from the recorded CLI keyed by the files' content (`replayCliOverFiles`).
+ */
+let diskLogDir: string | null = null
+let diskLogCount = 0
+
+function diskLog(name: string, mtimeMs: number, text: string): AppLogText {
+  diskLogDir ??= mkdtempSync(join(tmpdir(), 'gamelib-census-drm-'))
+  const path = join(diskLogDir, `${String(diskLogCount++)}-${name}`)
+  writeFileSync(path, text)
+  return { name, mtimeMs, text, path, size: Buffer.byteLength(text) }
+}
+
+afterAll(() => {
+  if (diskLogDir !== null) rmSync(diskLogDir, { recursive: true, force: true })
+})
+
+/** The coverage dependencies over the recorded CLI answers. */
+const recordedDeps = makeCoverageDeps(replayCli)
+
+/** `classifyCensusTitle` over the recorded answers unless a case injects its own. */
+const classifyCensusTitle = (
+  input: Parameters<typeof classifyCensusTitleWith>[0],
+  deps: CensusCoverageDeps = recordedDeps
+): ReturnType<typeof classifyCensusTitleWith> =>
+  classifyCensusTitleWith(input, deps)
+
+/** `verdict_parse` over the recorded answers. */
+const parseRecorded = (record: unknown) =>
+  replayCli('verdict_parse', { record })
+
+/** A whole `bridge.scan` record: what the app persists, and what Rust's verdict reader accepts. */
+const fullScan = (over: Record<string, unknown> = {}): unknown => ({
+  status: 'clean',
+  arch: 'x64',
+  missingSymbols: [],
+  interfaceVersions: {},
+  stubbedInterfaces: [],
+  shimExportSetVersion: '0123456789ab',
+  scannedAt: '2026-12-01T00:00:00.000Z',
+  ...over
+})
 
 describe('classifyCensusTitle', () => {
   it('an x86 import set fully covered by the shipped shim classifies "bridge"', () => {
@@ -79,8 +132,8 @@ describe('classifyCensusTitle', () => {
   })
 
   it('x64 with an empty SHIM64 export set classifies "win64-no-shim" without evaluating coverage', () => {
-    const resolveRequiredInterfaceVersions = jest.fn()
-    const evaluateShimCoverage = jest.fn()
+    const coverageEvaluate = jest.fn()
+    const partitionManagedImports = jest.fn()
 
     const row = classifyCensusTitle(
       {
@@ -95,15 +148,15 @@ describe('classifyCensusTitle', () => {
         }
       },
       {
-        resolveRequiredInterfaceVersions,
-        evaluateShimCoverage,
-        x64ExportedSymbols: {}
+        coverageEvaluate,
+        partitionManagedImports,
+        x64ShimBuilt: () => false
       }
     )
 
     expect(row.class).toBe('win64-no-shim')
-    expect(resolveRequiredInterfaceVersions).not.toHaveBeenCalled()
-    expect(evaluateShimCoverage).not.toHaveBeenCalled()
+    expect(coverageEvaluate).not.toHaveBeenCalled()
+    expect(partitionManagedImports).not.toHaveBeenCalled()
   })
 
   it('x64 covered by the real shipped SHIM64 set classifies "bridge"', () => {
@@ -518,24 +571,31 @@ describe('quick 261024-f0w: dual-arch exe selection', () => {
         art_cover: '',
         bridge: {
           steamApi: 'both',
-          scan: { status: 'clean', arch: 'x64' }
+          scan: fullScan()
         }
       }
     })
-    expect(readPersistedScanArch(text, '230070')).toBe('x64')
+    expect(readPersistedScanArch(text, '230070', parseRecorded)).toBe('x64')
   })
 
   it('readPersistedScanArch is total over missing and malformed input', () => {
     const noScan = JSON.stringify({ '1': { bridge: { steamApi: 'both' } } })
     const badArch = JSON.stringify({
-      '1': { bridge: { scan: { arch: 'arm' } } }
+      '1': { bridge: { scan: fullScan({ arch: 'arm' }) } }
     })
-    expect(readPersistedScanArch(noScan, '1')).toBeUndefined()
-    expect(readPersistedScanArch(noScan, '2')).toBeUndefined()
-    expect(readPersistedScanArch(badArch, '1')).toBeUndefined()
-    expect(readPersistedScanArch('{not json', '1')).toBeUndefined()
-    expect(readPersistedScanArch('null', '1')).toBeUndefined()
-    expect(readPersistedScanArch(null, '1')).toBeUndefined()
+    // A scan that is not a whole verdict fails Rust's shape: never scanned.
+    const partial = JSON.stringify({
+      '1': { bridge: { scan: { status: 'clean', arch: 'x64' } } }
+    })
+    expect(readPersistedScanArch(noScan, '1', parseRecorded)).toBeUndefined()
+    expect(readPersistedScanArch(noScan, '2', parseRecorded)).toBeUndefined()
+    expect(readPersistedScanArch(badArch, '1', parseRecorded)).toBeUndefined()
+    expect(readPersistedScanArch(partial, '1', parseRecorded)).toBeUndefined()
+    expect(
+      readPersistedScanArch('{not json', '1', parseRecorded)
+    ).toBeUndefined()
+    expect(readPersistedScanArch('null', '1', parseRecorded)).toBeUndefined()
+    expect(readPersistedScanArch(null, '1', parseRecorded)).toBeUndefined()
   })
 
   it('persisted x64 picks AoD64.exe even though AoD.exe is first', () => {
@@ -884,43 +944,47 @@ describe('quick 261024-uir: shim-placed runtime-loaded steam_api', () => {
   it('readPersistedScanVerdict is total and sanitises', () => {
     const wrap = (scan: unknown): string =>
       JSON.stringify({ '1': { bridge: { scan } } })
-    expect(readPersistedScanVerdict(null, '1')).toBeUndefined()
-    expect(readPersistedScanVerdict('{not json', '1')).toBeUndefined()
-    expect(readPersistedScanVerdict('null', '1')).toBeUndefined()
-    expect(readPersistedScanVerdict('{}', '1')).toBeUndefined()
-    expect(readPersistedScanVerdict(wrap({ arch: 'x64' }), '1')).toBeUndefined()
+    const read = (text: string | null) =>
+      readPersistedScanVerdict(text, '1', parseRecorded)
+    expect(read(null)).toBeUndefined()
+    expect(read('{not json')).toBeUndefined()
+    expect(read('null')).toBeUndefined()
+    expect(read('{}')).toBeUndefined()
+    expect(read(wrap({ arch: 'x64' }))).toBeUndefined()
+    expect(read(wrap(fullScan({ status: 'weird' })))).toBeUndefined()
+    expect(read(wrap(fullScan({ arch: 'arm' })))).toBeUndefined()
+    // Rust refuses the whole record for a non-string symbol or version, and for a scan
+    // whose lists are not lists: it reads as never scanned, not as a sanitised half.
     expect(
-      readPersistedScanVerdict(wrap({ status: 'weird', arch: 'x64' }), '1')
+      read(wrap(fullScan({ missingSymbols: ['A', 5], arch: 'x86' })))
     ).toBeUndefined()
     expect(
-      readPersistedScanVerdict(wrap({ status: 'miss', arch: 'arm' }), '1')
+      read(wrap(fullScan({ interfaceVersions: { SteamUser: 7 } })))
     ).toBeUndefined()
-    const v = readPersistedScanVerdict(
-      wrap({
-        status: 'miss',
-        arch: 'x86',
-        missingSymbols: ['A', 5, 'a/b', 'c\\d', 'x'.repeat(129), 'B'],
-        interfaceVersions: { SteamUser: 'SteamUser023', Bad: 7 }
-      }),
-      '1'
-    )
-    expect(v).toEqual({
+    expect(
+      read(
+        wrap(fullScan({ missingSymbols: 'nope', interfaceVersions: 'nope' }))
+      )
+    ).toBeUndefined()
+    // A path-bearing or overlong symbol is dropped before it can reach a row (T-51-39).
+    expect(
+      read(
+        wrap(
+          fullScan({
+            status: 'miss',
+            arch: 'x86',
+            missingSymbols: ['A', 'a/b', 'c\\d', 'x'.repeat(129), 'B'],
+            interfaceVersions: { SteamUser: 'SteamUser023' }
+          })
+        )
+      )
+    ).toEqual({
       status: 'miss',
       arch: 'x86',
       missingSymbols: ['A', 'B'],
       interfaceVersions: { SteamUser: 'SteamUser023' }
     })
-    expect(
-      readPersistedScanVerdict(
-        wrap({
-          status: 'clean',
-          arch: 'x64',
-          missingSymbols: 'nope',
-          interfaceVersions: 'nope'
-        }),
-        '1'
-      )
-    ).toEqual({
+    expect(read(wrap(fullScan()))).toEqual({
       status: 'clean',
       arch: 'x64',
       missingSymbols: [],
@@ -1284,7 +1348,9 @@ describe('D-53-12 census shares the install scan', () => {
         'SteamInternal_FindOrCreateUserInterface'
       ]
     }
-    expect(countX86ModernOrFlatUnexported([amnesia])).toEqual({
+    expect(
+      countX86ModernOrFlatUnexported([amnesia], undefined, replayCli)
+    ).toEqual({
       count: 0,
       appids: []
     })
@@ -1296,15 +1362,19 @@ describe('D-53-12 census shares the install scan', () => {
       arch: 'x86' as const,
       symbols: ['SteamAPI_ISteamClient_GetISteamUser']
     }
-    expect(countX86ModernOrFlatUnexported([amnesia, flat])).toEqual({
+    expect(
+      countX86ModernOrFlatUnexported([amnesia, flat], undefined, replayCli)
+    ).toEqual({
       count: 1,
       appids: ['593280']
     })
     // x64 titles never count; an explicit export table is honoured.
     expect(
-      countX86ModernOrFlatUnexported([
-        { appid: '9', arch: 'x64', symbols: ['SteamInternal_ContextInit'] }
-      ])
+      countX86ModernOrFlatUnexported(
+        [{ appid: '9', arch: 'x64', symbols: ['SteamInternal_ContextInit'] }],
+        undefined,
+        replayCli
+      )
     ).toEqual({ count: 0, appids: [] })
     expect(
       countX86ModernOrFlatUnexported([amnesia], {
@@ -1313,9 +1383,18 @@ describe('D-53-12 census shares the install scan', () => {
     ).toBe(1)
   })
 
-  it('keeps no parallel scan copy: imports bridgeScan, defines no walkUnreal*/findRuntimeSteamApiDll/arch reader', () => {
+  it('keeps no parallel scan copy: reads the walks, readers and coverage through the CLIs, imports none of the TS bridge modules, spawns no objdump', () => {
     const src = readFileSync(join(__dirname, '..', 'bridgeCensus.ts'), 'utf-8')
-    expect(src).toMatch(/storeManagers\/steam\/bridge\/bridgeScan/)
+    const code = src
+      .split('\n')
+      .filter((l) => !/^\s*(\/\/|\/?\*)/.test(l))
+      .join('\n')
+    expect(code).toMatch(/runSteambridgeCliSync/)
+    expect(code).not.toMatch(
+      /bridge\/(importParse|interfaceVersions|shimCoverage|managedImports|bridgeScan)'/
+    )
+    expect(code).not.toMatch(/objdump/i)
+    expect(code).not.toMatch(/spawnSync/)
     expect(src).not.toMatch(/function\s+walkUnreal/)
     expect(src).not.toMatch(/function\s+findRuntimeSteamApiDll/)
     expect(src).not.toMatch(/function\s+readPe(Machine|Effective)?Arch/)
@@ -1729,18 +1808,30 @@ describe('56-05: DRM-mode evidence (D-15/D-16)', () => {
   const anchorFor = (id: string) =>
     `${H}[bridge-drm] appId=${id} mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/Users/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/${id}-1.log`
   const anchor = anchorFor(ID)
-  const ev = (e: Partial<DrmTraceEvent> & Record<string, unknown>): string =>
-    `${H}bridge drm [${ID}]: ${formatDrmTraceLine({
-      appId: ID,
-      pid: 200,
-      role: 'game',
-      event: 'create-interface',
-      iface: 'SteamClient021',
-      ...e
-    } as DrmTraceEvent)}`
+  // The trace line the patched lsteamclient writes and GameLib relogs; the grammar itself is held by the Rust
+  // `drm_trace` golden family, so a line is spelled out here rather than formatted by a second implementation.
+  const ev = (e: {
+    appId?: string
+    pid?: number
+    role?: 'game' | 'helper'
+    event?: 'create-interface' | 'call'
+    iface?: string
+    name?: string
+  }): string => {
+    const {
+      appId = ID,
+      pid = 200,
+      role = 'game',
+      event = 'create-interface'
+    } = e
+    const tail =
+      event === 'create-interface'
+        ? `iface=${e.iface ?? 'SteamClient021'}`
+        : `name=${e.name ?? ''}`
+    return `${H}bridge drm [${ID}]: [drm-trace] appId=${appId} pid=${String(pid)} role=${role} event=${event} ${tail}`
+  }
   const gameCreate = ev({})
-  const gameCall = (name: string, pid = 200) =>
-    ev({ event: 'call', name, pid, iface: undefined })
+  const gameCall = (name: string, pid = 200) => ev({ event: 'call', name, pid })
   const helperCreate = ev({ role: 'helper', pid: 100 })
   const GETID = 'ISteamUser_SteamUser023_GetSteamID'
   const run = (
@@ -1751,12 +1842,13 @@ describe('56-05: DRM-mode evidence (D-15/D-16)', () => {
       drmMode?: boolean
     } = {}
   ) =>
-    classifyBridgeEvidence({
+    classifyBridgeLogs({
       appid: ID,
-      appLogTexts: [lines.join('\n')],
+      files: [diskLog('gamelib.log', 1, lines.join('\n'))],
       gameLogTexts: extra.gameLogTexts ?? [],
       engine: extra.engine,
-      drmMode: extra.drmMode ?? true
+      drmMode: extra.drmMode ?? true,
+      run: replayCliOverFiles
     })
 
   it('verifies anchor + game create-interface + game call beyond init', () => {
@@ -1821,7 +1913,8 @@ describe('56-05: DRM-mode evidence (D-15/D-16)', () => {
   })
 
   it('ignores an over-length trace line', () => {
-    const long = gameCall(GETID) + 'x'.repeat(MAX_DRM_TRACE_LINE_CHARS)
+    // 512 is the grammar's line cap (`MAX_DRM_TRACE_LINE_CHARS`, held by the Rust `drm_trace` family).
+    const long = gameCall(GETID) + 'x'.repeat(512)
     expect(run([anchor, gameCreate, long])).toEqual({
       status: 'unverified',
       detail: 'no game-originated call'
@@ -1885,22 +1978,88 @@ describe('56-05: DRM-mode evidence (D-15/D-16)', () => {
     for (const c of cases) expect(c.detail).not.toContain('/')
   })
 
-  it('drmAppLogSegmentFor slices from the last genuine anchor', () => {
+  it('the DRM segment starts at the last genuine anchor and appends newer files', () => {
     const files = [
-      { name: 'a', mtimeMs: 1, text: `junk\n${anchor}\nold\n${anchor}\nA` },
-      { name: 'b', mtimeMs: 2, text: 'newer' }
+      diskLog('a', 1, `junk\n${anchor}\nold\n${anchor}\nA`),
+      diskLog('b', 2, 'newer')
     ]
-    const seg = drmAppLogSegmentFor(ID, files)!
+    const answer = readDrmEvidence(ID, files, replayCliOverFiles)
+    expect(answer.segment).toEqual({ fileIndex: 0, lineIndex: 3 })
+    const seg = sliceAppLogSegment(files, answer.segment!)
     expect(seg.startsWith(anchor)).toBe(true)
     expect(seg.endsWith('A\nnewer')).toBe(true)
     expect(seg).not.toContain('old')
-    expect(
-      drmAppLogSegmentFor(ID, [{ name: 'c', mtimeMs: 1, text: 'x' }])
-    ).toBeNull()
+    const none = readDrmEvidence(ID, [diskLog('c', 1, 'x')], replayCliOverFiles)
+    expect(none.segment).toBeNull()
+    expect(none.evidence.anchored).toBe(false)
     const forged = `${H}bridge helper [${ID}]: [t] FWD x] ${anchor.slice(H.length)}`
     expect(
-      drmAppLogSegmentFor(ID, [{ name: 'd', mtimeMs: 1, text: forged }])
+      readDrmEvidence(ID, [diskLog('d', 1, forged)], replayCliOverFiles).segment
     ).toBeNull()
+  })
+
+  itBuilt(
+    'drives the real drm_evidence op end to end over a temp log: anchor and relogged role=game events verify',
+    () => {
+      const files = [
+        diskLog(
+          'gamelib.log',
+          1,
+          [anchor, gameCreate, gameCall(GETID), helperCreate].join('\n')
+        )
+      ]
+      // No injected `run`: the census's own CLI path, the real binary.
+      expect(
+        classifyBridgeLogs({
+          appid: ID,
+          files,
+          gameLogTexts: [],
+          drmMode: true
+        })
+      ).toEqual({
+        status: 'verified',
+        detail: 'game call ISteamUser_SteamUser023_GetSteamID'
+      })
+      // The same op, over the same file, carries the multiplayer verdict's evidence.
+      expect(
+        classifyMultiplayerEvidence({
+          appid: ID,
+          drmMode: true,
+          appLogTexts: files
+        })
+      ).toMatchObject({ status: 'unverified', mode: 'drm' })
+    }
+  )
+
+  it('a log held only in memory (no path) is not one the op can read: no anchor', () => {
+    const answer = readDrmEvidence(
+      ID,
+      [{ name: 'm', mtimeMs: 1, text: anchor }],
+      () => {
+        throw new Error('the op must not be called for a file with no path')
+      }
+    )
+    expect(answer.segment).toBeNull()
+    expect(answer.evidence.anchored).toBe(false)
+  })
+
+  it('reads a segment made of text the census read through the op, never through a second grammar', () => {
+    // The HELLO segment arm reads no DRM evidence at all: a HELLO beats an anchor outside DRM mode.
+    const hello = `${H}bridge helper [${ID}]: [2026-10-31T12:00:00Z] HELLO  shim attached appid=${ID} v1`
+    const files = [
+      diskLog('gamelib.log', 1, [hello, anchor, gameCreate].join('\n'))
+    ]
+    expect(
+      classifyBridgeLogs({
+        appid: ID,
+        files,
+        gameLogTexts: [],
+        drmMode: false,
+        run: () => {
+          throw new Error('no DRM op for a HELLO segment')
+        }
+      })
+    ).toEqual({ status: 'unverified', detail: 'no game log found' })
   })
 })
 
@@ -2065,9 +2224,8 @@ describe('58-05: multiplayer evidence (D-08)', () => {
       classifyMultiplayerEvidence({
         appid: ID,
         drmMode: true,
-        appLogTexts: [
-          { name: 'gamelib.log', mtimeMs: 1, text: lines.join('\n') }
-        ]
+        appLogTexts: [diskLog('gamelib.log', 1, lines.join('\n'))],
+        run: replayCliOverFiles
       })
 
     it('verified with 1221 state=3, send and receive', () => {

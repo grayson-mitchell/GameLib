@@ -1,0 +1,134 @@
+{
+  "family": "coverage",
+  "case": "coverage--eval-missing-symbol",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "x86: unexported symbols come back in import order",
+        "arch": "x86",
+        "symbols": [
+          "SteamAPI_Init",
+          "SteamAPI_NoSuchExport",
+          "AnotherUnknown",
+          "SteamAPI_Shutdown"
+        ],
+        "requiredInterfaceVersions": {},
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [
+          "SteamAPI_NoSuchExport",
+          "AnotherUnknown"
+        ],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "x86: an x64-only export is missing on x86",
+        "arch": "x86",
+        "symbols": [
+          "SteamAPI_GetSteamInstallPath"
+        ],
+        "requiredInterfaceVersions": {},
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [
+          "SteamAPI_GetSteamInstallPath"
+        ],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "x64: the same x64-only export is covered on x64",
+        "arch": "x64",
+        "symbols": [
+          "SteamAPI_GetSteamInstallPath"
+        ],
+        "requiredInterfaceVersions": {},
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "inherited object keys are never exports",
+        "arch": "x64",
+        "symbols": [
+          "toString",
+          "constructor",
+          "__proto__",
+          "hasOwnProperty"
+        ],
+        "requiredInterfaceVersions": {},
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [
+          "toString",
+          "constructor",
+          "__proto__",
+          "hasOwnProperty"
+        ],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

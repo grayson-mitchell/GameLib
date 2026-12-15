@@ -1,0 +1,83 @@
+{
+  "family": "walk",
+  "case": "walk--runtime-found-at-depth-0-1-and-4",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "steam_api.dll",
+          "text": "game original"
+        },
+        {
+          "path": "bin/steam_api64.dll",
+          "text": "game original"
+        },
+        {
+          "path": "a/b/c/d/steam_api64.dll",
+          "text": "game original"
+        }
+      ],
+      "scanImports": {}
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "findRuntimeLoadedSteamApiDlls",
+      "input": {
+        "root": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame",
+        "extraRoots": []
+      },
+      "result": [
+        {
+          "name": "steam_api64.dll",
+          "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/a/b/c/d/steam_api64.dll",
+          "isGameLibShim": false
+        },
+        {
+          "name": "steam_api64.dll",
+          "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/bin/steam_api64.dll",
+          "isGameLibShim": false
+        },
+        {
+          "name": "steam_api.dll",
+          "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api.dll",
+          "isGameLibShim": false
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "a/b/c/d/steam_api64.dll",
+          "size": 13,
+          "sha1": "2feaa9777a671f4b6c948b69ca6b97c79a6a31ea"
+        },
+        {
+          "path": "bin/steam_api64.dll",
+          "size": 13,
+          "sha1": "2feaa9777a671f4b6c948b69ca6b97c79a6a31ea"
+        },
+        {
+          "path": "steam_api.dll",
+          "size": 13,
+          "sha1": "2feaa9777a671f4b6c948b69ca6b97c79a6a31ea"
+        }
+      ]
+    }
+  ]
+}

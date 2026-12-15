@@ -218,11 +218,9 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // runs the prefix's registry commands, so it has no limit of its own beyond the shutdown. Not a dialog
     // channel either.
     'RUST_WINE_DXVK_INSTALL_REMOVE',
-    // Phase 87 plan 42: engine_bottle_prepare may download DXVK and engine_bottle_create_fallback runs wineboot and
-    // wineserver -w before it installs DXVK, so neither has a limit of its own beyond a cancel or the shutdown.
-    // Not dialog channels either.
+    // Phase 87 plan 42: engine_bottle_prepare may download DXVK, so it has no limit of its own beyond the shutdown.
+    // Not a dialog channel either. (96.1-09: engine_bottle_create_fallback is no longer a TS-facing channel.)
     'RUST_ENGINE_BOTTLE_PREPARE',
-    'RUST_ENGINE_BOTTLE_CREATE_FALLBACK',
     // Phase 87 plan 52: engine_launch_select is the whole launch-time engine step, which may download the 228 MB
     // pinned engine and run the bottle switch: no limit of its own beyond the shutdown. Not a dialog channel either.
     'RUST_ENGINE_LAUNCH_SELECT',
@@ -282,26 +280,48 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 88.3 plan 06: launch_run is one whole Play through the Rust launch funnel; it answers when the game's process is over, which
     // can be hours (the TS launch it replaces had no timeout). The funnel's registrant and the shutdown end it. Not a dialog channel.
     'RUST_LAUNCH_RUN',
-    // Phase 88.3 plan 11: launch_flight_wait is the joiner half of the one Rust single-flight table; it waits for the whole dispatch of the
-    // leader it joined (a game session can be hours), and ends on the leader's settle, on the release at sidecar EOF or on the shutdown.
-    // launch_flight_begin and launch_flight_end are lookups under one lock and stay bounded. Not dialog channels.
-    'RUST_LAUNCH_FLIGHT_WAIT',
+    // Phase 88.3 plan 11: launch_flight_end is a lookup under one lock and stays bounded. (96.4-06: launch_flight_begin and
+    // launch_flight_wait, the joiner half, retired with no TS sender; the funnel runs them in process.) Not dialog channels.
     // Phase 88.3 plan 13 (WR-08): launch_window_raise runs osascript with no time limit of its own, because a first run waits on the
     // Automation consent prompt for as long as the person takes; the shutdown token ends it. Not a dialog channel.
     'RUST_LAUNCH_WINDOW_RAISE',
     // Phase 90.1 plan 19 (2026-12-04, Headline 11): the long Steam install ops run a whole download, a depot verify, a Steam-side
     // uninstall or verify, a MoveApp or a redist download, as depot_job_run did. Each holds a registrant and a shutdown watch,
-    // steaminstall_cancel ends it and sidecar EOF cancels every one. Not dialog channels.
-    'RUST_STEAMINSTALL_INSTALL',
+    // steaminstall_cancel ends it and sidecar EOF cancels every one. Not dialog channels. (96.4-06: steaminstall_install itself
+    // retired as a channel; its op runs in process under the steamlaunch and steambridge channels below.)
     'RUST_STEAMINSTALL_RESUME',
     'RUST_STEAMINSTALL_UPDATE_NATIVE',
     'RUST_STEAMINSTALL_UNINSTALL_NATIVE',
     'RUST_STEAMINSTALL_VALIDATE',
     'RUST_STEAMINSTALL_HELPER_REQUEST',
-    'RUST_STEAMINSTALL_DOWNLOAD_DEPOTS',
-    'RUST_STEAMINSTALL_VERIFY',
     'RUST_STEAMINSTALL_SELECT_FILES',
-    'RUST_STEAMINSTALL_SHARED_REDIST',
+    // 95.3-20: RUST_STEAMINSTALL_DOWNLOAD_DEPOTS and RUST_STEAMINSTALL_VERIFY are retired; steambridge_update and steambridge_verify run
+    // the depot jobs in process and carry the unbounded ceiling below.
+    // 95.1-20: RUST_STEAMINSTALL_SHARED_REDIST is retired; the bridge runner downloads in process.
+    // 96.4-06: steambridge_redist_install is retired (the bridge install and launch run the pass in process).
+    // 95.2-06: steambridge_install runs the whole bridge install (the in-process depot download, and from 95.2-07 the shim
+    // placement and the redist pass with its 300 s installers), so it outlasts the 10-minute long ceiling. It registers with the
+    // cancel table, holds a shutdown registrant and runs one install per app id. Not a dialog channel.
+    // steambridge_install_finish is not here and not long: a marker write, one frame and one toast hand-off.
+    'RUST_STEAMBRIDGE_INSTALL',
+    // 97.1-11 (listed by 97.2-10): steambridge_drm_prefetch downloads and verifies the Valve components and builds the DRM
+    // clone ahead of the first Play, so it outlasts the 10-minute long ceiling. It holds a shutdown registrant. Not a dialog
+    // channel.
+    'RUST_STEAMBRIDGE_DRM_PREFETCH',
+    // 96.2-11: steambridge_launch runs a bridged Play: the helper's Steam wait (up to 60 s) and READY wait (20 s), then the shared
+    // redist pass with its 300 s installers, before the wine child is spawned and the op answers, so it outlasts the 10-minute long
+    // ceiling. Each wait is bounded in Rust, ends on shutdown, and the op holds a shutdown registrant. Not a dialog channel.
+    // steambridge_session_stop and steambridge_session_phase are not here and not long: a capped bottle stop and a registry read.
+    'RUST_STEAMBRIDGE_LAUNCH',
+    // 95.3-10: steambridge_update and steambridge_verify run the unbounded depot jobs in process (a delta download, a verify that
+    // re-reads and repairs the install), then the shim placement and the redist pass, so both outlast the 10-minute long ceiling. Each
+    // registers with the cancel table, holds a shutdown registrant and runs one op per app id. Not dialog channels.
+    'RUST_STEAMBRIDGE_UPDATE',
+    'RUST_STEAMBRIDGE_VERIFY',
+    // 96.3-12: steambridge_remove_all_copies sweeps every install copy of a title in turn (a guarded recursive delete each, then
+    // the per-game bottle), so the sweep outlasts the 10-minute long ceiling like the uninstalls it joins; a finite one would
+    // answer 'sweep failed' while Rust carried on. It holds a shutdown registrant and the app's uninstall flight. Not a dialog channel.
+    'RUST_STEAMBRIDGE_REMOVE_ALL_COPIES',
     // Phase 90.2 plan 20 (2026-12-05): steamlaunch_play and steamlaunch_launch_without_steam_once lead or join the one Steam
     // flight; a joiner waits the leader's whole dispatch, as launch_flight_wait does. Each holds a registrant on a sidecar
     // session that EOF cancels. Not dialog channels.
@@ -395,12 +415,11 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 90 (P-08): the Steam services' acquire and Refresh share the same finite ceiling.
     const STEAMSVC = ['RUST_STEAMSVC_SESSION_ACQUIRE', 'RUST_STEAMSVC_REFRESH']
     // Phase 90.1 plan 19 (2026-12-04, Headline 11): the bounded Steam install ops that still outlast the generic 60 s cap.
+    // 95.3-20: the update estimate and the bridge update context are retired; the bridge update asks for them in process.
     const STEAMINSTALL = [
       'RUST_STEAMINSTALL_HANDOFF',
       'RUST_STEAMINSTALL_DETECT_UPDATES',
-      'RUST_STEAMINSTALL_PRESCREEN',
-      'RUST_STEAMINSTALL_ESTIMATE_UPDATE',
-      'RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT'
+      'RUST_STEAMINSTALL_PRESCREEN'
     ]
     // Phase 90.2 plan 20 (2026-12-05): the route reads and the direct-launch verdict, each bounded in Rust and outlasting the
     // generic 60 s cap. (The install, uninstall and update routes are unbounded since the code review's CR-01.)
@@ -411,11 +430,29 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       'RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT',
       'RUST_STEAMLAUNCH_ENRICH'
     ]
+    // Phase 95 gap closure (G-95-2, WR-03): resolve_launch_exe can make two 25 s PICS reads plus connect and acquire,
+    // and place_shim walks up to 512 PEs and writes, so both outlast the generic 60 s cap.
+    // 95.3-07: steambridge_uninstall runs the per-game removal (stops the wineserver, the capped cxbottle, deletes the tree, which
+    // can be gigabytes), so it outlasts the generic 60 s cap too. Rust bounds each step; the ceiling only ends a lost reply.
+    // 96.4-06: steambridge_helper_ensure is retired (the launch op ensures the helper in process).
+    // 96.1-07: steambridge_bottle_provision runs a bottle create (the engine's 120 s cap, the built-in engine's wineboot longer);
+    // Rust bounds it and ends it on a cancel or the shutdown token, so it is long and not unbounded.
+    const STEAMBRIDGE = [
+      'RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE',
+      'RUST_STEAMBRIDGE_PLACE_SHIM',
+      'RUST_STEAMBRIDGE_UNINSTALL',
+      'RUST_STEAMBRIDGE_BOTTLE_PROVISION'
+    ]
+    // 95.1-14: a Steam game's per-game bridge bottle removal stops the wineserver, runs the capped cxbottle and deletes
+    // the bottle tree, so it outlasts the generic 60 s cap too.
+    const ENGINE = ['RUST_ENGINE_BOTTLE_REMOVE_BRIDGE']
     for (const channel of [
       ...KNOWNFIX,
       ...STEAMSVC,
       ...STEAMINSTALL,
-      ...STEAMLAUNCH
+      ...STEAMLAUNCH,
+      ...STEAMBRIDGE,
+      ...ENGINE
     ]) {
       expect(members).not.toContain(channel)
     }
@@ -426,7 +463,14 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
       .map((entry) => entry.trim())
       .filter(Boolean)
     expect(new Set(longMembers)).toEqual(
-      new Set([...KNOWNFIX, ...STEAMSVC, ...STEAMINSTALL, ...STEAMLAUNCH])
+      new Set([
+        ...KNOWNFIX,
+        ...STEAMSVC,
+        ...STEAMINSTALL,
+        ...STEAMLAUNCH,
+        ...STEAMBRIDGE,
+        ...ENGINE
+      ])
     )
     expect(code).toMatch(/RUST_LONG_INVOKE_TIMEOUT_MS = 10 \* 60_000/)
   })
@@ -437,13 +481,15 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
   test('every steamlaunch_* channel wrapping an unbounded steaminstall_* op is unbounded and not long', () => {
     const WRAPS: ReadonlyArray<{
       channel: string
-      op: string
+      /** The wrapped op's channel constant, or `null` once that channel retired (the op still runs in process). */
+      op: string | null
       rustFile: string
       call: RegExp
     }> = [
       {
         channel: 'RUST_STEAMLAUNCH_INSTALL',
-        op: 'RUST_STEAMINSTALL_INSTALL',
+        // 96.4-06: steaminstall_install is no channel any more; the route still runs its op in process (checked below).
+        op: null,
         rustFile: 'install_route.rs',
         call: /ctx\s*\.install\s*\.install\(/
       },
@@ -484,8 +530,76 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
         rustFile,
         wraps: true
       })
-      expect(members).toContain(op)
+      if (op !== null) expect(members).toContain(op)
       expect(members).toContain(channel)
+      expect(longMembers).not.toContain(channel)
+    }
+  })
+
+  // 95.2-06: steambridge_install runs steaminstall_install in process (the depot leg), so it is unbounded like the op it wraps and
+  // not long; steambridge_install_finish is a marker write, one frame and one toast, so it is on the default ceiling (in neither
+  // list). The wrapped op is named from the Rust source, so a wrapper that stops wrapping fails here and the class is re-decided.
+  test('steambridge_install wraps the unbounded steaminstall_install and is unbounded and not long; steambridge_install_finish is in neither list', () => {
+    const rust = readFileSync(
+      join(
+        REPO_ROOT,
+        'src-tauri',
+        'crates',
+        'gamelib-steambridge',
+        'src',
+        'prod.rs'
+      ),
+      'utf-8'
+    )
+    const wrapped = /ops::dispatch\(\s*"steaminstall_install"/.test(rust)
+    expect({ file: 'prod.rs (SteaminstallDepot)', wrapped }).toEqual({
+      file: 'prod.rs (SteaminstallDepot)',
+      wrapped: true
+    })
+    expect(members).toContain('RUST_STEAMBRIDGE_INSTALL')
+    const longMatch = code.match(
+      /const LONG_RUST_CHANNELS[^=]*=\s*\[([\s\S]*?)\]/
+    )
+    if (!longMatch) throw new Error('LONG_RUST_CHANNELS array not found')
+    const longMembers = defined(longMatch[1], 'long members')
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+    expect(longMembers).not.toContain('RUST_STEAMBRIDGE_INSTALL')
+    expect(members).not.toContain('RUST_STEAMBRIDGE_INSTALL_FINISH')
+    expect(longMembers).not.toContain('RUST_STEAMBRIDGE_INSTALL_FINISH')
+    // 95.3-07: the uninstall is long (the removal can delete gigabytes) and not unbounded (Rust bounds each step).
+    expect(longMembers).toContain('RUST_STEAMBRIDGE_UNINSTALL')
+    expect(members).not.toContain('RUST_STEAMBRIDGE_UNINSTALL')
+    // 95.3-10: the update and verify wrap the unbounded depot jobs, so both are unbounded members and neither is long.
+    expect(members).toContain('RUST_STEAMBRIDGE_UPDATE')
+    expect(members).toContain('RUST_STEAMBRIDGE_VERIFY')
+    expect(longMembers).not.toContain('RUST_STEAMBRIDGE_UPDATE')
+    expect(longMembers).not.toContain('RUST_STEAMBRIDGE_VERIFY')
+    // 96.3-12: the sweep deletes every install copy of a title in turn, so it is an unbounded member and not long.
+    expect(members).toContain('RUST_STEAMBRIDGE_REMOVE_ALL_COPIES')
+    expect(longMembers).not.toContain('RUST_STEAMBRIDGE_REMOVE_ALL_COPIES')
+    // 96.2-11: the launch runs the helper's Steam wait and the redist installers, so it is an unbounded member and not long.
+    expect(members).toContain('RUST_STEAMBRIDGE_LAUNCH')
+    expect(longMembers).not.toContain('RUST_STEAMBRIDGE_LAUNCH')
+    // 96.1-07: the provision is long and not unbounded; its cancel marks a flag and asks the engine to end its create, and the
+    // discard runs one capped removal, so both stay on the default ceiling.
+    expect(longMembers).toContain('RUST_STEAMBRIDGE_BOTTLE_PROVISION')
+    expect(members).not.toContain('RUST_STEAMBRIDGE_BOTTLE_PROVISION')
+    // 96.1-06: a bottle stop's kill is capped at 15 s plus a 2 s reap grace and a settle cancel waits at most 10 s, so
+    // both bottle channels stay on the default 60 s ceiling: neither unbounded nor long.
+    for (const channel of [
+      'RUST_STEAMBRIDGE_OTHER_SESSION',
+      'RUST_STEAMBRIDGE_PLAY_HERE',
+      'RUST_STEAMBRIDGE_BOTTLE_STOP',
+      'RUST_STEAMBRIDGE_BOTTLE_SETTLE',
+      'RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL',
+      'RUST_STEAMBRIDGE_BOTTLE_DISCARD',
+      // 96.2-11: a session Stop is a capped bottle stop and a helper stop, the phase a registry read.
+      'RUST_STEAMBRIDGE_SESSION_STOP',
+      'RUST_STEAMBRIDGE_SESSION_PHASE'
+    ]) {
+      expect(members).not.toContain(channel)
       expect(longMembers).not.toContain(channel)
     }
   })

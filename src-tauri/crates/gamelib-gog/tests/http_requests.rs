@@ -160,8 +160,6 @@ const TOKEN: &str = "tok-REPLAYED-1";
 
 struct Site {
     name: &'static str,
-    /// The URL prefix the TS template starts with (the scan below checks it is in the TS source).
-    prefix: &'static str,
     matches: fn(&Recorded) -> bool,
     build: fn(&GogCtx, &Recorded) -> Request,
 }
@@ -184,7 +182,6 @@ fn sites() -> Vec<Site> {
     vec![
         Site {
             name: "users",
-            prefix: "https://users.gog.com/users/",
             matches: |r| is(r, "GET", "users.gog.com", &["users", "*"]),
             build: |_, r| {
                 let version = r
@@ -196,7 +193,6 @@ fn sites() -> Vec<Site> {
         },
         Site {
             name: "galaxy_releases",
-            prefix: "https://galaxy-library.gog.com/users/",
             matches: |r| {
                 is(
                     r,
@@ -209,7 +205,6 @@ fn sites() -> Vec<Site> {
         },
         Site {
             name: "gamesdb",
-            prefix: "https://gamesdb.gog.com/platforms/",
             matches: |r| {
                 is(
                     r,
@@ -231,7 +226,6 @@ fn sites() -> Vec<Site> {
         },
         Site {
             name: "remote_config",
-            prefix: "https://remote-config.gog.com/components/galaxy_client/clients/",
             matches: |r| {
                 is(
                     r,
@@ -244,7 +238,6 @@ fn sites() -> Vec<Site> {
         },
         Site {
             name: "builds",
-            prefix: "https://content-system.gog.com/products/",
             matches: |r| {
                 is(
                     r,
@@ -265,13 +258,11 @@ fn sites() -> Vec<Site> {
         },
         Site {
             name: "meta",
-            prefix: "",
             matches: |r| r.method == "GET" && CDN_HOSTS.contains(&r.host.as_str()),
             build: |ctx, r| meta_request(ctx, &r.url, None),
         },
         Site {
             name: "products",
-            prefix: "https://api.gog.com/products/",
             matches: |r| is(r, "GET", "api.gog.com", &["products", "*"]),
             build: |ctx, r| {
                 let expand: Vec<&str> = r
@@ -289,13 +280,11 @@ fn sites() -> Vec<Site> {
         },
         Site {
             name: "games_v2",
-            prefix: "https://api.gog.com/v2/games/",
             matches: |r| is(r, "GET", "api.gog.com", &["v2", "games", "*"]),
             build: |ctx, r| games_v2_request(ctx, r.seg(2), r.param("locale")),
         },
         Site {
             name: "redist_repository",
-            prefix: "https://content-system.gog.com/dependencies/repository",
             matches: |r| {
                 is(
                     r,
@@ -308,7 +297,6 @@ fn sites() -> Vec<Site> {
         },
         Site {
             name: "achievements",
-            prefix: "https://gameplay.gog.com/clients/",
             matches: |r| {
                 is(
                     r,
@@ -321,7 +309,6 @@ fn sites() -> Vec<Site> {
         },
         Site {
             name: "sessions_get",
-            prefix: "https://gameplay.gog.com/games/",
             matches: |r| {
                 is(
                     r,
@@ -334,7 +321,6 @@ fn sites() -> Vec<Site> {
         },
         Site {
             name: "sessions_post",
-            prefix: "https://gameplay.gog.com/games/",
             matches: |r| {
                 is(
                     r,
@@ -360,7 +346,6 @@ fn sites() -> Vec<Site> {
         },
         Site {
             name: "presence_post",
-            prefix: "https://presence.gog.com/users/",
             matches: |r| is(r, "POST", "presence.gog.com", &["users", "*", "status"]),
             build: |ctx, r| {
                 let body: Value = serde_json::from_str(r.body.as_deref().unwrap_or("{}")).unwrap();
@@ -373,7 +358,6 @@ fn sites() -> Vec<Site> {
         },
         Site {
             name: "presence_delete",
-            prefix: "https://presence.gog.com/users/",
             matches: |r| is(r, "DELETE", "presence.gog.com", &["users", "*", "status"]),
             build: |ctx, r| presence_delete_request(ctx, r.seg(1), TOKEN),
         },

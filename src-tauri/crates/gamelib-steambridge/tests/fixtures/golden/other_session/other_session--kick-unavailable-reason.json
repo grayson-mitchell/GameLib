@@ -1,0 +1,61 @@
+{
+  "family": "other_session",
+  "case": "other_session--kick-unavailable-reason",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "kick",
+      "input": {
+        "platform": "darwin",
+        "helperExists": true,
+        "env": {
+          "GAMELIB_STEAM_OTHER_SESSION_CHECK": null
+        }
+      },
+      "result": {
+        "answer": {
+          "ok": false,
+          "reason": "method-unverified"
+        },
+        "logs": [
+          {
+            "level": "warn",
+            "message": "Steam play-here: could not clear the other session (method-unverified)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-kick-other-session",
+            "--wait",
+            "8"
+          ],
+          "timeoutMs": 15000,
+          "reply": {
+            "stdout": "{\"result\":\"unavailable\",\"reason\":\"method-unverified\"}\n",
+            "stderr": "",
+            "code": 0
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

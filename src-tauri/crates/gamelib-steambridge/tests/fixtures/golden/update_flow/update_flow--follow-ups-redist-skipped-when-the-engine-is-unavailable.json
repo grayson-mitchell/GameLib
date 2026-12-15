@@ -1,0 +1,382 @@
+{
+  "family": "update_flow",
+  "case": "update_flow--follow-ups-redist-skipped-when-the-engine-is-unavailable",
+  "tag": "verified-reinstall",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "title": "Synthetic Game",
+      "tree": [
+        {
+          "path": "Game.exe",
+          "text": "MZ"
+        },
+        {
+          "path": "steam_api64.dll",
+          "text": "MZ shim"
+        },
+        {
+          "path": "steam_api64.dll.gamelib-orig",
+          "text": "MZ original"
+        }
+      ],
+      "bottle": true
+    },
+    "library": {
+      "1000000": {
+        "app_name": "1000000",
+        "runner": "steam",
+        "title": "Synthetic Game",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "SyntheticGame"
+        },
+        "canRunOffline": true
+      }
+    },
+    "stores": {
+      "steam_metadata": {
+        "1000000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "scan": {
+              "status": "clean",
+              "arch": "x64",
+              "missingSymbols": [],
+              "interfaceVersions": {
+                "SteamUser": "SteamUser023"
+              },
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z"
+            },
+            "steamApi": "x64",
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "SyntheticGame",
+              "workingdir": ""
+            },
+            "mode": "tcp"
+          }
+        }
+      },
+      "steamUpdateOwner": {
+        "1000000": {
+          "state": {
+            "appId": "1000000",
+            "kind": "bridge",
+            "state": "stale",
+            "installedBuild": "100",
+            "targetBuild": "200",
+            "branch": "public",
+            "checkedAt": 1795953540000
+          },
+          "picsAt": 1795953540000
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "updateBridgeGame",
+      "input": {
+        "appId": "1000000",
+        "running": false,
+        "unattended": false,
+        "optInDlc": null
+      },
+      "result": {
+        "installResult": {
+          "status": "done"
+        },
+        "metadataEntry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "scan": {
+              "status": "clean",
+              "arch": "x64",
+              "missingSymbols": [],
+              "interfaceVersions": {
+                "SteamUser": "SteamUser023"
+              },
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z"
+            },
+            "steamApi": "x64",
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "SyntheticGame",
+              "workingdir": ""
+            },
+            "mode": "tcp"
+          }
+        }
+      },
+      "rust": [
+        {
+          "channel": "steaminstall_bridge_update_context",
+          "args": [
+            {
+              "appId": "1000000"
+            }
+          ],
+          "reply": {
+            "bridgeBottleName": "GameLibSteamBridge-1000000",
+            "steamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps",
+            "installdir": "SyntheticGame",
+            "branch": "public",
+            "oldGidByDepot": [
+              [
+                "1000001",
+                "1111111111111111111"
+              ],
+              [
+                "1000002",
+                "2222222222222222222"
+              ]
+            ]
+          }
+        },
+        {
+          "channel": "steaminstall_estimate_update",
+          "args": [
+            {
+              "appId": "1000000"
+            }
+          ],
+          "reply": {
+            "targetBuild": "200",
+            "downloadBytes": 50000000,
+            "peakBytes": 120000000,
+            "oldManifestAvailable": true,
+            "computedAt": 1795953600000
+          }
+        },
+        {
+          "channel": "disk_free",
+          "args": [
+            {
+              "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps"
+            }
+          ],
+          "reply": {
+            "freeBytes": 10737418240
+          }
+        },
+        {
+          "channel": "steaminstall_download_depots",
+          "args": [
+            {
+              "appId": "1000000",
+              "opts": {
+                "os": "windows",
+                "branch": "public",
+                "targetSteamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps",
+                "installdir": "SyntheticGame",
+                "defaultSteamPath": "<HOME>/Library/Application Support/Steam",
+                "oldGidByDepot": [
+                  [
+                    "1000001",
+                    "1111111111111111111"
+                  ],
+                  [
+                    "1000002",
+                    "2222222222222222222"
+                  ]
+                ]
+              }
+            }
+          ],
+          "reply": {
+            "status": "done",
+            "delta": {
+              "mode": "chunk",
+              "changedFiles": [
+                "Game.exe",
+                "steam_api64.dll"
+              ],
+              "removedFiles": [],
+              "reusedBytes": 900000000,
+              "cdnBytes": 50000000,
+              "peakBytes": 120000000,
+              "committed": true
+            }
+          }
+        },
+        {
+          "channel": "steambridge_resolve_launch_exe",
+          "args": [
+            {
+              "appId": "1000000",
+              "offline": false
+            }
+          ],
+          "reply": {
+            "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe"
+          }
+        },
+        {
+          "channel": "steambridge_place_shim",
+          "args": [
+            {
+              "appId": "1000000",
+              "gameExePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+              "bottleName": "GameLibSteamBridge-1000000",
+              "gameInstallRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+            }
+          ],
+          "reply": {
+            "status": "placed",
+            "shimPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll",
+            "shimPaths": [
+              "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll"
+            ],
+            "verdict": {
+              "status": "clean",
+              "arch": "x64",
+              "missingSymbols": [],
+              "interfaceVersions": {
+                "SteamUser": "SteamUser023"
+              },
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z"
+            },
+            "exeArch": "x64",
+            "drmWrapper": "none",
+            "drm": null
+          }
+        },
+        {
+          "channel": "engine_decide_launch",
+          "args": [
+            {
+              "key": "1000000",
+              "bottleName": "GameLibSteamBridge-1000000",
+              "monitorPhase": null,
+              "hintWineBins": []
+            }
+          ],
+          "reply": {
+            "kind": "unavailable",
+            "override": "automatic",
+            "detail": "CrossOver is not installed"
+          }
+        },
+        {
+          "channel": "scan_contained_real",
+          "args": [
+            {
+              "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+              "rootDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+            }
+          ],
+          "reply": {
+            "real": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+            "reason": null
+          }
+        },
+        {
+          "channel": "scan_steamstub_section",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe"
+            }
+          ],
+          "reply": {
+            "drmWrapper": "none",
+            "readError": null
+          }
+        },
+        {
+          "channel": "steamlib_update_invalidate",
+          "args": [
+            {
+              "appId": "1000000"
+            }
+          ],
+          "reply": {
+            "rev": 1000000,
+            "appId": "1000000",
+            "state": null
+          }
+        }
+      ],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "1000000",
+              "runner": "steam",
+              "status": "updating",
+              "context": "steam-update-planning"
+            }
+          ]
+        },
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "1000000",
+              "runner": "steam",
+              "status": "done"
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "1000000",
+            "runner": "steam",
+            "status": "updating",
+            "context": "steam-update-planning"
+          }
+        },
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "1000000",
+            "runner": "steam",
+            "status": "done"
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "notifies": [
+        {
+          "title": "Synthetic Game",
+          "body": "Update finished"
+        }
+      ]
+    }
+  ]
+}

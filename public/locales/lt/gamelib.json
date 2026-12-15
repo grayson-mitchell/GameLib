@@ -650,6 +650,15 @@
                 "body": "{{step}} Žaidimas paleidžiamas be Steam perdangos.",
                 "title": "Steam perdanga nepasiekiama"
             }
+        },
+        "verify": {
+            "busy": "{{title}} diegiamas arba naujinamas; patikrinkite jį, kai baigsis.",
+            "clean": "Visi failai patikrinti",
+            "failed": "Nepavyko patikrinti {{title}}: {{error}}",
+            "followUpsFailed": "{{title}} patikrintas, bet tilto tolesni veiksmai nepavyko: {{errors}}",
+            "manifestUnreadable": "Nepavyko perskaityti diegimo manifesto",
+            "refusedRunning": "Prieš tikrindami uždarykite {{title}}.",
+            "repaired": "Pažeisti failai pataisyti"
         }
     },
     "steamgriddb": {

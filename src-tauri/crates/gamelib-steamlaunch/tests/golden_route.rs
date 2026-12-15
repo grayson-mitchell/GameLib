@@ -30,6 +30,28 @@
 //! the appId `4294967296` does not fit a u32, so the verdict refuses it before any read. The answer is the
 //! recorded fail-closed answer of `route--bridge-route-read-rejects-signed` and the recorded `steamlib_mac_arch`
 //! call is not owed. Everything else in the step is the recording.
+//!
+//! One more delta (95-07, folding in todo 2026-12-05): `route--row5-x64-scan-miss-carries-symbols`. The
+//! TypeScript's `win64-no-shim` answer carried the whole stored miss list, a covered `SteamAPI_Init` among
+//! it; the Rust answers only what `gamelib_steambridge::coverage::uncovered` says the x64 shim still lacks.
+//! The expected answer's `missingSymbols` is the recorded list through that same function; the stored
+//! `.bridge` scan (the `metadata` half of the result) is the recording, nothing rewrites it.
+//!
+//! D-12 deltas (97-04): the failed-this-session row no longer answers bottled Steam. Its check moved after the
+//! user-forced-bottle and known-bad CEG rows and it now answers the bridge, so the three `route--row2-*` cases each
+//! differ in `answer` only: the bridge route for a plain failed title, and the answer of row 3 or row 4 (taken from
+//! the recorded seed's acknowledgement, never typed) where those rows now come first.
+//!
+//! More D-12, D-16 and D-10(c) deltas (97-04), each derived from its recording and recorded in `deltas.json`:
+//!
+//! - the win64-no-shim row answers the bridge (`route--row5-win64-no-shim`, `route--row5-beats-row6-user-forced-bridge`,
+//!   the 95-07 case `route--row5-x64-scan-miss-carries-symbols` on top of its own derivation, and the install case
+//!   `route--install-prescreen-x64-no-shim-notice`, whose notice names the bridge, derived in `common`);
+//! - a user-forced bridge carries no stale `drm-wrapped` (`route--row4-ceg-user-forced-bridge-falls-to-row6`);
+//! - the eligibility answer of a forced-Windows copy nests the verdict read with that choice
+//!   (`route--bottle-eligible-forced-windows`): the expected `bridgeRoute` is the recorded seed passed through
+//!   `resolve_bridge_route` with the forced-Windows input, as 95-07 passes its list through `uncovered`, and the
+//!   nested read makes one more `steamlib_mac_arch` call, answered as the recording's last was.
 
 mod common;
 
@@ -39,7 +61,11 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use common::{build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, Scripted};
+use common::{
+    build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, GoldenStep, Scripted,
+};
+use gamelib_steambridge::coverage::uncovered;
+use gamelib_steambridge::verdict::{parse_bridge_verdict, ScanArch};
 use gamelib_steamlaunch::direct::{KnownFixDrm, SteamBottle};
 use gamelib_steamlaunch::enrich::{Enricher, KnownFixMacArch, MetadataWrite};
 use gamelib_steamlaunch::ports::{
@@ -76,6 +102,42 @@ const DELTAS: &[Delta] = &[
     Delta {
         id: "route--bridge-route-u32-overflow-windows-only",
         quick: "261206-boy",
+    },
+    Delta {
+        id: "route--row5-x64-scan-miss-carries-symbols",
+        quick: "95-07",
+    },
+    Delta {
+        id: "route--row2-failed-this-session",
+        quick: "97-04",
+    },
+    Delta {
+        id: "route--row2-beats-row3-user-forced-bottle",
+        quick: "97-04",
+    },
+    Delta {
+        id: "route--row2-beats-row4-ceg",
+        quick: "97-04",
+    },
+    Delta {
+        id: "route--row5-win64-no-shim",
+        quick: "97-04",
+    },
+    Delta {
+        id: "route--row5-beats-row6-user-forced-bridge",
+        quick: "97-04",
+    },
+    Delta {
+        id: "route--row4-ceg-user-forced-bridge-falls-to-row6",
+        quick: "97-04",
+    },
+    Delta {
+        id: "route--bottle-eligible-forced-windows",
+        quick: "97-04",
+    },
+    Delta {
+        id: common::INSTALL_PRESCREEN_X64_NOTICE,
+        quick: "97-04",
     },
 ];
 
@@ -268,6 +330,15 @@ impl LaunchStore for WorldStore {
             Some(record) => entry.insert("bridge".to_string(), record),
             None => entry.remove("bridge"),
         };
+        Ok(true)
+    }
+
+    fn set_metadata_subkey(&self, app_id: &str, key: &str, value: Value) -> Result<bool, String> {
+        let mut metadata = locked(&self.0.metadata);
+        let Some(entry) = metadata.get_mut(app_id).and_then(Value::as_object_mut) else {
+            return Ok(false);
+        };
+        entry.insert(key.to_string(), value);
         Ok(true)
     }
 }
@@ -823,6 +894,56 @@ fn rejected_answer() -> Value {
     answer
 }
 
+/// The one recorded step of a `route--row2-*` delta case, after asserting it is the recorded failed-this-session
+/// answer the delta derives from.
+fn row2_step<'a>(case: &'a mut GoldenCase, id: &str) -> &'a mut GoldenStep {
+    assert_eq!(case.steps.len(), 1, "{id}: the steps this delta derives");
+    let step = &mut case.steps[0];
+    assert_eq!(step.op, "bridge-route", "{id}: the recorded op");
+    assert_eq!(
+        step.result["answer"]["reason"], "failed-this-session",
+        "{id}: the recorded reason"
+    );
+    step
+}
+
+/// The route input of `route--bottle-eligible-forced-windows` read from its seed: the entry is eligible by the
+/// forced-Windows choice, so `platforms_bottle_eligible`; the rest is what `assemble_route_input` reads, from the
+/// recorded seed (the stored `.bridge` record, the known-fix layer, the failed set and the 64-bit shim file).
+fn forced_windows_route_input(case: &GoldenCase) -> route::BridgeRouteInput {
+    let id = &case.case;
+    let app_id = case.steps[0].input["appId"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{id}: the recorded appId"));
+    let entry = &case.seed.metadata[app_id];
+    assert_eq!(entry["forcedWindowsViaBottle"], true, "{id}: the seed");
+    assert!(
+        case.seed
+            .files
+            .keys()
+            .all(|path| !path.ends_with("-steam.json")),
+        "{id}: the seed holds a local known fix"
+    );
+    let failed = case.seed.bridge["failedThisSession"]
+        .as_array()
+        .is_some_and(|ids| ids.iter().any(|f| f == app_id));
+    let shim = case.seed.config["paths"]["builtBridgeShim64Path"]
+        .as_str()
+        .and_then(|p| p.strip_prefix("<HOME>/"))
+        .unwrap_or_else(|| panic!("{id}: the recorded shim path"));
+    route::BridgeRouteInput {
+        platforms_bottle_eligible: true,
+        is_seed: route::allowlist_is_seed(app_id),
+        known_fix_ceg: false,
+        verdict: entry
+            .get("bridge")
+            .filter(|b| !b.is_null())
+            .and_then(parse_bridge_verdict),
+        failed_this_session: failed,
+        win64_shim_present: case.seed.files.contains_key(shim),
+    }
+}
+
 /// The case the replay expects: the case itself, except for a [`DELTAS`] case, derived from its recording
 /// (see the module doc).
 fn expected_case(mut case: GoldenCase) -> GoldenCase {
@@ -855,6 +976,122 @@ fn expected_case(mut case: GoldenCase) -> GoldenCase {
             );
             step.result["answer"] = rejected_answer();
             step.rust.clear();
+        }
+        "route--row5-x64-scan-miss-carries-symbols" => {
+            let id = case.case.clone();
+            assert_eq!(case.steps.len(), 1, "{id}: the steps this delta derives");
+            let step = &mut case.steps[0];
+            assert_eq!(step.op, "bridge-route", "{id}: the recorded op");
+            assert_eq!(step.result["answer"]["reason"], "win64-no-shim", "{id}");
+            assert_eq!(step.result["answer"]["route"], "bottle", "{id}");
+            // D-12 (97-04): the row answers the bridge.
+            step.result["answer"]["route"] = json!("bridge");
+            let recorded: Vec<String> =
+                serde_json::from_value(step.result["answer"]["missingSymbols"].clone())
+                    .expect("the recorded missing symbols");
+            let scan_arch = match step.result["metadata"]["bridge"]["scan"]["arch"].as_str() {
+                Some("x64") => ScanArch::X64,
+                other => panic!("{id}: the recorded scan arch is {other:?}"),
+            };
+            let still_missing = uncovered(scan_arch, &recorded);
+            assert!(
+                !still_missing.is_empty() && still_missing.len() < recorded.len(),
+                "{id}: the recording must hold a covered and an uncovered symbol for the delta to mean anything"
+            );
+            step.result["answer"]["missingSymbols"] = json!(still_missing);
+        }
+        "route--row2-failed-this-session" => {
+            let step = row2_step(&mut case, "route--row2-failed-this-session");
+            assert_eq!(step.result["answer"]["userRoute"], Value::Null);
+            assert_eq!(step.result["answer"]["knownBadReason"], Value::Null);
+            // D-12: the failed title retries the bridge; no other member changes.
+            step.result["answer"]["route"] = json!("bridge");
+        }
+        "route--row2-beats-row3-user-forced-bottle" => {
+            let step = row2_step(&mut case, "route--row2-beats-row3-user-forced-bottle");
+            assert_eq!(step.result["answer"]["userRoute"], "bottle");
+            assert_eq!(step.result["answer"]["route"], "bottle");
+            // D-12: row 3 answers first, as its own reason; the route was already the bottle.
+            step.result["answer"]["reason"] = json!("user-forced-bottle");
+        }
+        "route--row2-beats-row4-ceg" => {
+            let ceg_acknowledged = {
+                let id = "route--row2-beats-row4-ceg";
+                let app_id = case.steps[0].input["appId"]
+                    .as_str()
+                    .unwrap_or_else(|| panic!("{id}: the recorded appId"))
+                    .to_string();
+                case.seed.metadata[app_id.as_str()]["bridge"]["noticeAcknowledgedFor"]
+                    == "known-bad"
+            };
+            let step = row2_step(&mut case, "route--row2-beats-row4-ceg");
+            assert_eq!(step.result["metadata"]["bridge"]["drm"], "ceg");
+            assert_eq!(step.result["answer"]["userRoute"], Value::Null);
+            assert_eq!(step.result["answer"]["route"], "bottle");
+            assert_eq!(step.result["answer"]["noticeRequired"], false);
+            // D-12: row 4 (CEG, the bridge not forced) answers first, with its reason and its owed notice.
+            step.result["answer"]["reason"] = json!("known-bad");
+            step.result["answer"]["knownBadReason"] = json!("drm-wrapped");
+            step.result["answer"]["noticeRequired"] = json!(!ceg_acknowledged);
+        }
+        "route--row5-win64-no-shim" | "route--row5-beats-row6-user-forced-bridge" => {
+            let id = case.case.clone();
+            assert_eq!(case.steps.len(), 1, "{id}: the steps this delta derives");
+            let step = &mut case.steps[0];
+            assert_eq!(step.op, "bridge-route", "{id}: the recorded op");
+            assert_eq!(step.result["answer"]["reason"], "win64-no-shim", "{id}");
+            assert_eq!(step.result["answer"]["route"], "bottle", "{id}");
+            assert_eq!(step.result["answer"]["knownBadReason"], Value::Null, "{id}");
+            // D-12 (97-04): the row answers the bridge; no other member changes.
+            step.result["answer"]["route"] = json!("bridge");
+        }
+        "route--row4-ceg-user-forced-bridge-falls-to-row6" => {
+            let id = case.case.clone();
+            assert_eq!(case.steps.len(), 1, "{id}: the steps this delta derives");
+            let step = &mut case.steps[0];
+            assert_eq!(step.op, "bridge-route", "{id}: the recorded op");
+            assert_eq!(
+                step.result["answer"]["reason"], "user-forced-bridge",
+                "{id}"
+            );
+            assert_eq!(step.result["answer"]["userRoute"], "bridge", "{id}");
+            assert_eq!(
+                step.result["answer"]["knownBadReason"], "drm-wrapped",
+                "{id}: the recorded stale reason"
+            );
+            // D-16 (97-04): a user-forced bridge carries no known-bad reason.
+            step.result["answer"]["knownBadReason"] = Value::Null;
+        }
+        "route--bottle-eligible-forced-windows" => {
+            let id = case.case.clone();
+            assert_eq!(case.steps.len(), 1, "{id}: the steps this delta derives");
+            let input = forced_windows_route_input(&case);
+            let nested = route::resolve_bridge_route(&input).to_json();
+            let step = &mut case.steps[0];
+            assert_eq!(step.op, "bottle-eligible", "{id}: the recorded op");
+            assert_eq!(step.result["answer"]["eligible"], true, "{id}");
+            assert_eq!(
+                step.result["answer"]["bridgeRoute"]["route"], "not-eligible",
+                "{id}: the recorded nested route"
+            );
+            assert_ne!(
+                nested["route"], "not-eligible",
+                "{id}: the nested verdict is eligible"
+            );
+            // D-10(c) (97-04): an eligible answer nests the verdict read with the forced-Windows choice.
+            step.result["answer"]["bridgeRoute"] = nested;
+            // The nested read captures the platforms once more (one more `seedKnownFix`), answered as the
+            // recording's last call was.
+            let last = step
+                .rust
+                .last()
+                .unwrap_or_else(|| panic!("{id}: the recorded owner calls"))
+                .clone();
+            assert_eq!(last.channel, "steamlib_mac_arch", "{id}: the owner call");
+            step.rust.push(last);
+        }
+        common::INSTALL_PRESCREEN_X64_NOTICE => {
+            common::derive_install_prescreen_x64_notice(&mut case);
         }
         other => panic!("{other} is in DELTAS but expected_case has no derivation for it"),
     }
@@ -942,7 +1179,7 @@ fn bridge_route_uncovered_scan_miss_routes_to_the_bridge_with_a_notice() {
 /// recorder sees a route that does read.
 #[test]
 fn bridge_route_refuses_a_u32_overflow_app_id_before_any_read() {
-    for delta in DELTAS {
+    for delta in DELTAS.iter().filter(|d| d.quick == "261206-boy") {
         let case = expected_case(load(delta.id));
         let (problems, reads) = replay_case(&case);
         assert!(problems.is_empty(), "{}", problems.join("\n"));

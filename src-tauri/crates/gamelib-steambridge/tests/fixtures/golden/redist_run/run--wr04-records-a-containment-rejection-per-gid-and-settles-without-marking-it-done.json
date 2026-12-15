@@ -1,0 +1,204 @@
+{
+  "family": "redist_run",
+  "case": "run--wr04-records-a-containment-rejection-per-gid-and-settles-without-marking-it-done",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/cxbottle.conf": "[Bottle]\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "installSteamBridgeSharedRedists",
+      "input": {
+        "appId": "1000000",
+        "bottleSettings": {
+          "wineCrossoverBottle": "GameLibSteamBridge-1000000"
+        },
+        "opts": null
+      },
+      "result": {
+        "ledger": "{\n  \"version\": 1,\n  \"done\": {},\n  \"timedOut\": {},\n  \"failures\": {},\n  \"rejected\": {\n    \"hkey_local_machine\\\\software\\\\valve\\\\steam\\\\apps\\\\commonredist\\\\evil\\\\1.0|evil\": \"gid-229999\"\n  },\n  \"markPending\": {},\n  \"settled\": {\n    \"optIn\": [],\n    \"depotIds\": [\n      \"229999\"\n    ],\n    \"skipped\": [],\n    \"rejected\": [\n      \"hkey_local_machine\\\\software\\\\valve\\\\steam\\\\apps\\\\commonredist\\\\evil\\\\1.0|evil\"\n    ],\n    \"at\": \"2026-11-29T12:00:00.000Z\"\n  }\n}"
+      },
+      "rust": [
+        {
+          "channel": "steaminstall_shared_redist",
+          "args": [
+            {
+              "gameAppId": "1000000",
+              "cacheSteamappsDir": "<HOME>/Library/Application Support/GameLib/steam_store/sharedRedist/steamapps",
+              "optInDepotIds": []
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "depots": [
+              {
+                "depotId": "229999",
+                "gid": "gid-229999",
+                "kind": "other",
+                "label": "Evil 1.0",
+                "installDirHost": "/cache/steamapps/common/Steamworks Shared",
+                "entries": [
+                  {
+                    "name": "evil",
+                    "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\Evil\\1.0",
+                    "minimumHasRunValue": 1,
+                    "requirementOs": null,
+                    "processes": [
+                      {
+                        "process": "%INSTALLDIR%\\_CommonRedist\\Evil\\1.0\\ok.exe"
+                      },
+                      {
+                        "process": "%INSTALLDIR%\\_CommonRedist\\Evil\\1.0\\a & evil.exe & b.cmd"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "failed": [],
+            "skipped": []
+          }
+        },
+        {
+          "channel": "wine_run_command",
+          "args": [
+            {
+              "command": {
+                "commandParts": [
+                  "reg",
+                  "query",
+                  "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\Evil\\1.0",
+                  "/v",
+                  "evil",
+                  "/reg:32"
+                ],
+                "gameSettings": {
+                  "wineCrossoverBottle": "GameLibSteamBridge-1000000"
+                },
+                "wait": false,
+                "protonVerb": "run",
+                "skipPrefixCheckIKnowWhatImDoing": true,
+                "resolveOnExit": true
+              },
+              "timeoutMs": 15000
+            }
+          ],
+          "reply": {
+            "code": 1,
+            "stdout": ""
+          }
+        }
+      ],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "1000000",
+              "runner": "steam",
+              "status": "redist",
+              "context": "Evil 1.0"
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "1000000",
+            "runner": "steam",
+            "status": "redist",
+            "context": "Evil 1.0"
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/gamelib-shared-redists.json"
+        ],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "installSteamBridgeSharedRedists",
+      "input": {
+        "appId": "1000000",
+        "bottleSettings": {
+          "wineCrossoverBottle": "GameLibSteamBridge-1000000"
+        },
+        "opts": null,
+        "before": {
+          "Library/Application Support/GameLib/fixes/local/1000000-steam.profile.json": "{\n  \"steamSharedRedists\": [\n    \"229999\"\n  ]\n}\n"
+        }
+      },
+      "result": {
+        "ledger": "{\n  \"version\": 1,\n  \"done\": {},\n  \"timedOut\": {},\n  \"failures\": {},\n  \"rejected\": {\n    \"hkey_local_machine\\\\software\\\\valve\\\\steam\\\\apps\\\\commonredist\\\\evil\\\\1.0|evil\": \"gid-229999\"\n  },\n  \"markPending\": {},\n  \"settled\": {\n    \"optIn\": [\n      \"229999\"\n    ],\n    \"depotIds\": [\n      \"229999\"\n    ],\n    \"skipped\": [],\n    \"rejected\": [\n      \"hkey_local_machine\\\\software\\\\valve\\\\steam\\\\apps\\\\commonredist\\\\evil\\\\1.0|evil\"\n    ],\n    \"at\": \"2026-11-29T12:00:00.000Z\"\n  }\n}"
+      },
+      "rust": [
+        {
+          "channel": "steaminstall_shared_redist",
+          "args": [
+            {
+              "gameAppId": "1000000",
+              "cacheSteamappsDir": "<HOME>/Library/Application Support/GameLib/steam_store/sharedRedist/steamapps",
+              "optInDepotIds": [
+                "229999"
+              ]
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "depots": [
+              {
+                "depotId": "229999",
+                "gid": "gid-229999",
+                "kind": "other",
+                "label": "Evil 1.0",
+                "installDirHost": "/cache/steamapps/common/Steamworks Shared",
+                "entries": [
+                  {
+                    "name": "evil",
+                    "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\Evil\\1.0",
+                    "minimumHasRunValue": 1,
+                    "requirementOs": null,
+                    "processes": [
+                      {
+                        "process": "%INSTALLDIR%\\_CommonRedist\\Evil\\1.0\\ok.exe"
+                      },
+                      {
+                        "process": "%INSTALLDIR%\\_CommonRedist\\Evil\\1.0\\a & evil.exe & b.cmd"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "failed": [],
+            "skipped": []
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "family": "walk",
+  "case": "walk--managed-256-assembly-cap",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "Game.exe",
+          "text": "MZ"
+        },
+        {
+          "template": "Game_Data/Managed/a{i}.dll",
+          "count": 260,
+          "text": "x"
+        }
+      ],
+      "scanImports": {}
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "scanManagedSteamApi",
+      "input": {
+        "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+        "bottleDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+        "arch": "x64"
+      },
+      "result": {
+        "scan": {
+          "kind": "mono",
+          "assemblies": 0,
+          "unparsed": 256,
+          "symbols": [],
+          "versionStrings": []
+        },
+        "warnings": [
+          "managed scan hit the 256-file cap in \"<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game_Data/Managed\" -- remaining assemblies not scanned"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -76,7 +76,12 @@ const DELETED_MODULES = [
   `${STEAM}/validateNative.ts`,
   `${STEAM}/library/resumeBreadcrumbs.ts`,
   // The Node half of the depot callback round trip (90.1-26)
-  'src/backend/sidecar/depotHostRegistration.ts'
+  'src/backend/sidecar/depotHostRegistration.ts',
+  // 95.1-19: the shared-redist lock the install runtime held for the TS runner; it lives in
+  // `gamelib-steaminstall::redist_locks` now.
+  `${STEAM}/bridge/sharedRedistLocks.ts`,
+  // 96.3-15: the bottled setup's installer download, kept as a scheduled straggler by 90.1-26; Rust's setup downloads it.
+  `${STEAM}/setupDownloads.ts`
 ]
 
 /** The oracle world files that drove the deleted TS (90.1-26); the runners are retired, the goldens kept. */
@@ -89,12 +94,21 @@ const DELETED_ORACLE_HELPERS = [
 
 const DELETED = [...DELETED_DIRS, ...DELETED_MODULES, ...DELETED_ORACLE_HELPERS]
 
-/** The four rustInvoke channels 90.1-27 retired with the shell's depot job host. */
+/**
+ * The four rustInvoke channels 90.1-27 retired with the shell's depot job host, `steaminstall_shared_redist`
+ * (95.1-20; the bridge runner downloads in process under the FIFO lock, so no sidecar-reachable channel can start
+ * the download outside the Rust runner's lock and cancel registration), and `store_version_gate` and
+ * `store_backup_file` (95.1-21, Q3; after 95.1-19 no TS file called them, and the Rust ledger asks `gamelib_store`
+ * in process, so no sidecar-reachable channel can write a sidecar-named file into a bottle).
+ */
 const RETIRED_CHANNELS = [
   'depot_finalize',
   'depot_job_cancel',
   'depot_job_run',
-  'depot_manifest_summary'
+  'depot_manifest_summary',
+  'steaminstall_shared_redist',
+  'store_version_gate',
+  'store_backup_file'
 ]
 const RETIRED_CHANNEL_CONSTANTS = RETIRED_CHANNELS.map(
   (c) => `RUST_${c.toUpperCase()}`
@@ -148,6 +162,8 @@ const KEPT = [
     'redist',
     'resume_cancel',
     'uninstall',
+    // 96.3-10: the bottled uninstall recorded from the real uninstallBottleGameDirectly (replayed in 96.3-11).
+    'uninstall_bottle',
     'update_detect',
     'update_estimate',
     'update_native',
@@ -155,8 +171,6 @@ const KEPT = [
   ].map((family) => `${GOLDEN}/${family}/MANIFEST.json`),
   // The depot crate stays for the CLI and the in-process host.
   'src-tauri/crates/gamelib-depot/Cargo.toml',
-  // The shared-redist locks the install runtime still holds.
-  `${STEAM}/bridge/sharedRedistLocks.ts`,
   // The shim layer over the steaminstall channels.
   `${STEAM}/session/installShims.ts`,
   `${STEAM}/session/installReplies.ts`,
@@ -164,17 +178,16 @@ const KEPT = [
   // The route shells' survivors (90.1-22, -24, -25). 90.2-25 deleted the shells themselves (installRouteShell.ts,
   // uninstallRouteShell.ts): the router's members call Rust's route (steamLaunchPortComplete.test.ts owns that gate).
   `${STEAM}/installFlight.ts`,
-  `${STEAM}/uninstallBridge.ts`,
-  `${STEAM}/uninstallBottle.ts`,
+  // 95.3-15: uninstallBridge.ts is deleted (steamBridgeInstallPortComplete.test.ts owns that gate).
+  // 96.3-17: uninstallBottle.ts is deleted (the bottled uninstall is Rust's `uninstall_bottle_directly`).
   // 90.2-16 (ruling 8): moved from launchUpdateGate.ts.
   `${STEAM}/bridge/bridgeLaunchUpdateGate.ts`,
   // The scheduled stragglers 90.1-26 kept for later phases.
   `${STEAM}/safeSteamRemove.ts`,
-  `${STEAM}/setupDownloads.ts`,
   // 90.2-25: installFormIpc.ts is deleted; its two bridge writes moved to bridge/bridgeInstallForm.ts.
   `${STEAM}/bridge/bridgeInstallForm.ts`,
-  `${STEAM}/autoUpdateAttempts.ts`,
-  `${STEAM}/updateBridge.ts`
+  `${STEAM}/autoUpdateAttempts.ts`
+  // 95.3-17: updateBridge.ts is deleted (steamBridgeInstallPortComplete.test.ts owns that gate).
 ]
 
 // This file names every deleted path and forbidden symbol by design.
@@ -182,9 +195,11 @@ const SELF = join(__dirname, 'steamInstallPortComplete.test.ts')
 
 /**
  * Floor on files scanned (D-05): the walk read 1,343 files (1,262 non-test .ts/.tsx/.cjs/.js files under src and meta,
- * and the shell's 81 .rs files) when measured at 90.1-27 (2026-12-04), rounded down to a hundred. Never lower.
+ * and the shell's 81 .rs files) when measured at 90.1-27 (2026-12-04), rounded down to a hundred. Never lower, save to follow a
+ * deletion: re-measured 1,299 at the merge of main into phase/95 (2026-12-11), where the Phase 91.2 Epic TypeScript
+ * deletion and the Phase 95-96.2 bridge deletions met, so 1,200 by the same rounding.
  */
-const SCANNED_FILES_FLOOR = 1300
+const SCANNED_FILES_FLOOR = 1200
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -316,9 +331,9 @@ describe('steam install port complete (Phase 90.1 SC2, SC4)', () => {
     expect(existsSync(join(ROOT, p))).toBe(true)
   })
 
-  it('sixteen golden families carry a MANIFEST.json, and every family directory on disk is one of them', () => {
+  it('seventeen golden families carry a MANIFEST.json, and every family directory on disk is one of them', () => {
     const manifests = KEPT.filter((p) => p.endsWith('/MANIFEST.json'))
-    expect(manifests).toHaveLength(16)
+    expect(manifests).toHaveLength(17)
     const onDisk = readdirSync(join(ROOT, GOLDEN), { withFileTypes: true })
       .filter((e) => e.isDirectory())
       .map((e) => `${GOLDEN}/${e.name}/MANIFEST.json`)
@@ -336,8 +351,8 @@ describe('steam install port complete (Phase 90.1 SC2, SC4)', () => {
       /\bDepot(JobRun|JobCancel|Finalize|ManifestSummary)\b/
     )
     // Anti-vacuity: the file is the contract, with the kept steaminstall channels in it.
-    expect(contract).toContain('"steaminstall_install"')
-    expect(contract).toContain('"steam_api_pin_resolve"')
+    expect(contract).toContain('"steaminstall_handoff"')
+    expect(contract).toContain('"steaminstall_cancel"')
   })
 
   it('anti-vacuity: the walk scanned a real tree, the shell included', () => {

@@ -1,0 +1,110 @@
+{
+  "family": "uninstall_flow",
+  "case": "uninstall_flow--refused-pushes-the-notice-and-keeps-the-bottle",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "title": "Synthetic Game",
+      "tree": [],
+      "bottle": true
+    },
+    "library": {
+      "1000000": {
+        "app_name": "1000000",
+        "runner": "steam",
+        "title": "Synthetic Game",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "SyntheticGame"
+        },
+        "canRunOffline": true
+      }
+    },
+    "stores": {
+      "steam_metadata": {}
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "uninstallBridgeGame",
+      "input": {
+        "appId": "1000000"
+      },
+      "result": {
+        "execResult": {
+          "stdout": "",
+          "stderr": "rust-invoke-failed",
+          "refused": true
+        }
+      },
+      "rust": [
+        {
+          "channel": "engine_bottle_remove_bridge",
+          "args": [
+            {
+              "appId": "1000000",
+              "knownInstalls": [],
+              "selfKey": "steam:1000000",
+              "protectedRoots": [
+                "<HOME>",
+                "<HOME>/appData/GameLib",
+                "<HOME>/Games/GameLib",
+                "<HOME>/Games/GameLib/Prefixes",
+                "<HOME>/Games/GameLib/Prefixes/default",
+                "<HOME>/Games/GameLib/Prefixes/shared",
+                "<HOME>/Desktop",
+                "<HOME>/Documents",
+                "<HOME>/Downloads",
+                "<HOME>/Applications"
+              ],
+              "protectedNames": []
+            }
+          ],
+          "reply": {
+            "outcome": "refused",
+            "reason": "rust-invoke-failed"
+          }
+        }
+      ],
+      "emits": [
+        {
+          "channel": "removalRefusedNotice",
+          "args": [
+            {
+              "kind": "remove-bottle",
+              "outcome": "refused",
+              "reason": "rust-invoke-failed",
+              "title": "Synthetic Game",
+              "appName": "1000000",
+              "runner": "steam"
+            }
+          ]
+        },
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "1000000",
+              "runner": "steam",
+              "status": "done"
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

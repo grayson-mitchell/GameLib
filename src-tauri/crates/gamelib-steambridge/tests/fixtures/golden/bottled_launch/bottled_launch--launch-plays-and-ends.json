@@ -1,0 +1,433 @@
+{
+  "family": "bottled_launch",
+  "case": "bottled_launch--launch-plays-and-ends",
+  "tag": "bottled-relaunch",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "wineVersion": {
+        "bin": "<HOME>/Games/Wine/bin/wine",
+        "name": "Global Wine",
+        "type": "wine"
+      },
+      "winePrefix": "<HOME>/Games/Prefixes/default",
+      "enableEsync": true,
+      "showFps": false
+    },
+    "library": {
+      "runner": "steam",
+      "app_name": "200510",
+      "title": "Launch Fixture Game",
+      "install": {
+        "install_path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game"
+      }
+    },
+    "stores": {
+      "steam_bottle_config": {
+        "wineCrossoverBottle": "GameLibSteam",
+        "wineVersion": {
+          "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+          "name": "CrossOver 25.0",
+          "type": "crossover",
+          "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf": "[Bottle]\n\"WineArch\" = \"win64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steam.exe": "MZ steam",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/Game.exe": "MZ game"
+    }
+  },
+  "steps": [
+    {
+      "op": "play",
+      "input": {
+        "appId": "200510"
+      },
+      "result": {
+        "answer": {
+          "status": "done"
+        },
+        "monitor": "starting",
+        "bottleStore": {
+          "bottleName": null,
+          "wineCrossoverBottle": "GameLibSteam",
+          "provisioned": true
+        },
+        "events": [
+          {
+            "atMs": 0,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "200510",
+                  "runner": "steam",
+                  "status": "launching"
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "wine",
+            "detail": {
+              "commandParts": [
+                "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steam.exe",
+                "-silent",
+                "-applaunch",
+                "200510"
+              ],
+              "wait": false,
+              "protonVerb": "run",
+              "skipPrefixCheckIKnowWhatImDoing": true,
+              "startFolder": null,
+              "gameSettings": {
+                "wineVersion": {
+                  "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+                  "name": "CrossOver 25.0",
+                  "type": "crossover",
+                  "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+                },
+                "winePrefix": "<HOME>/Games/Prefixes/default",
+                "enableEsync": true,
+                "showFps": false,
+                "wineCrossoverBottle": "GameLibSteam"
+              }
+            }
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 1500,
+        "times": 1,
+        "ps": [
+          {
+            "ps": [
+              "   100 /Applications/Safari.app/Contents/MacOS/Safari"
+            ]
+          }
+        ],
+        "osascript": [
+          "none"
+        ]
+      },
+      "result": {
+        "monitor": "starting",
+        "bottleStore": {
+          "bottleName": null,
+          "wineCrossoverBottle": "GameLibSteam",
+          "provisioned": true
+        },
+        "events": [
+          {
+            "atMs": 1500,
+            "kind": "osascript",
+            "detail": {
+              "args": [
+                "-e"
+              ],
+              "script": "tell application \"System Events\"\nset steamNames to {\"steam.exe\", \"steamwebhelper.exe\", \"SteamSetup.exe\", \"GameOverlayUI.exe\"}\nset procs to (every process whose visible is true and name ends with \".exe\")\nrepeat with p in procs\n  if (name of p) is not in steamNames then\n    set frontmost of p to true\n    return (name of p) & \" pid=\" & (unix id of p)\n  end if\nend repeat\nreturn \"none\"\nend tell",
+              "outcome": "answered \"none\""
+            }
+          },
+          {
+            "atMs": 1500,
+            "kind": "ps",
+            "detail": {
+              "command": "ps",
+              "args": [
+                "-axo",
+                "pid=,command="
+              ],
+              "outcome": "answered 1 lines"
+            }
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1500
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 1500,
+        "times": 1,
+        "ps": [
+          {
+            "ps": [
+              "   100 /Applications/Safari.app/Contents/MacOS/Safari",
+              "  4242 C:\\Program Files (x86)\\Steam\\steamapps\\common\\Launch Fixture Game\\Game.exe"
+            ]
+          }
+        ],
+        "osascript": [
+          "Game.exe pid=4242"
+        ]
+      },
+      "result": {
+        "monitor": "running",
+        "bottleStore": {
+          "bottleName": null,
+          "wineCrossoverBottle": "GameLibSteam",
+          "provisioned": true
+        },
+        "events": [
+          {
+            "atMs": 3000,
+            "kind": "osascript",
+            "detail": {
+              "args": [
+                "-e"
+              ],
+              "script": "tell application \"System Events\"\nset steamNames to {\"steam.exe\", \"steamwebhelper.exe\", \"SteamSetup.exe\", \"GameOverlayUI.exe\"}\nset procs to (every process whose visible is true and name ends with \".exe\")\nrepeat with p in procs\n  if (name of p) is not in steamNames then\n    set frontmost of p to true\n    return (name of p) & \" pid=\" & (unix id of p)\n  end if\nend repeat\nreturn \"none\"\nend tell",
+              "outcome": "answered \"Game.exe pid=4242\""
+            }
+          },
+          {
+            "atMs": 3000,
+            "kind": "ps",
+            "detail": {
+              "command": "ps",
+              "args": [
+                "-axo",
+                "pid=,command="
+              ],
+              "outcome": "answered 2 lines"
+            }
+          },
+          {
+            "atMs": 3000,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "200510",
+                  "runner": "steam",
+                  "status": "playing"
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 3000,
+            "kind": "raise",
+            "detail": {
+              "context": "bottled-steam:200510",
+              "pids": [
+                "4242"
+              ],
+              "processNames": [
+                "Game.exe"
+              ]
+            }
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "raiseFrontmostBottledProcess [launch]: raised to front (Game.exe pid=4242)"
+          },
+          {
+            "level": "info",
+            "message": "bottleProcessMonitor [200510]: matched process(es) — game started | 4242 C:\\Program Files (x86)\\Steam\\steamapps\\common\\Launch Fixture Game\\Game.exe"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 3000
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 1500,
+        "times": 1,
+        "ps": [
+          {
+            "ps": [
+              "   100 /Applications/Safari.app/Contents/MacOS/Safari",
+              "  4242 C:\\Program Files (x86)\\Steam\\steamapps\\common\\Launch Fixture Game\\Game.exe"
+            ]
+          }
+        ],
+        "osascript": []
+      },
+      "result": {
+        "monitor": "running",
+        "bottleStore": {
+          "bottleName": null,
+          "wineCrossoverBottle": "GameLibSteam",
+          "provisioned": true
+        },
+        "events": [
+          {
+            "atMs": 4500,
+            "kind": "ps",
+            "detail": {
+              "command": "ps",
+              "args": [
+                "-axo",
+                "pid=,command="
+              ],
+              "outcome": "answered 2 lines"
+            }
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 4500
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 1500,
+        "times": 1,
+        "ps": [
+          {
+            "ps": [
+              "   100 /Applications/Safari.app/Contents/MacOS/Safari"
+            ]
+          }
+        ],
+        "osascript": [
+          "Game.exe pid=4242"
+        ]
+      },
+      "result": {
+        "monitor": null,
+        "bottleStore": {
+          "bottleName": null,
+          "wineCrossoverBottle": "GameLibSteam",
+          "provisioned": true
+        },
+        "events": [
+          {
+            "atMs": 6000,
+            "kind": "osascript",
+            "detail": {
+              "args": [
+                "-e"
+              ],
+              "script": "tell application \"System Events\"\nset steamNames to {\"steam.exe\", \"steamwebhelper.exe\", \"SteamSetup.exe\", \"GameOverlayUI.exe\"}\nset procs to (every process whose visible is true and name ends with \".exe\")\nrepeat with p in procs\n  if (name of p) is not in steamNames then\n    set frontmost of p to true\n    return (name of p) & \" pid=\" & (unix id of p)\n  end if\nend repeat\nreturn \"none\"\nend tell",
+              "outcome": "answered \"Game.exe pid=4242\""
+            }
+          },
+          {
+            "atMs": 6000,
+            "kind": "ps",
+            "detail": {
+              "command": "ps",
+              "args": [
+                "-axo",
+                "pid=,command="
+              ],
+              "outcome": "answered 1 lines"
+            }
+          },
+          {
+            "atMs": 6000,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "200510",
+                  "runner": "steam",
+                  "status": "done"
+                }
+              ]
+            }
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "bottleProcessMonitor [200510]: matched process(es) gone after 3s of play — game stopped"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 6000
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 1500,
+        "times": 1,
+        "ps": [],
+        "osascript": []
+      },
+      "result": {
+        "monitor": null,
+        "bottleStore": {
+          "bottleName": null,
+          "wineCrossoverBottle": "GameLibSteam",
+          "provisioned": true
+        },
+        "events": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 7500
+    }
+  ]
+}

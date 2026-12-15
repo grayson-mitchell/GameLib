@@ -1,0 +1,66 @@
+{
+  "family": "walk",
+  "case": "walk--unreal-engine-folder-is-a-symlink",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "RealEngine/Binaries/ThirdParty/Steamworks/Steamv153/Win64/steam_api64.dll",
+          "text": "game original"
+        },
+        {
+          "path": "Engine",
+          "symlink": "RealEngine"
+        },
+        {
+          "path": "Game/Binaries/Win64/Game-Win64-Shipping.exe",
+          "text": "MZ"
+        }
+      ],
+      "scanImports": {}
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "findUnrealLayout",
+      "input": {
+        "bottleDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+        "ueRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Engine",
+          "size": 0,
+          "link": true
+        },
+        {
+          "path": "Game/Binaries/Win64/Game-Win64-Shipping.exe",
+          "size": 2
+        },
+        {
+          "path": "RealEngine/Binaries/ThirdParty/Steamworks/Steamv153/Win64/steam_api64.dll",
+          "size": 13,
+          "sha1": "2feaa9777a671f4b6c948b69ca6b97c79a6a31ea"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "family": "clone",
+  "case": "clone--verify-overlay-schema-changed",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix/wine": "installed wine loader",
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineloader": "installed wineloader",
+      "Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-unix/wine": "signed wine loader",
+      "Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver/bin/wineloader": "signed wineloader",
+      "Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/gamelib-runner.json": "{\n  \"schema\": \"overlay-2\",\n  \"crossoverBuild\": \"26.3.0.39832\",\n  \"wineLoaderSha256\": \"95e68de84959bdd935230a54c858bcad3a68974c50c4131d97acdcb8b19ee19b\",\n  \"wineloaderSha256\": \"9a09a81e64a2e28a83b65f5b230877f6ece7a8c1c334dc8c037109c96bc96843\",\n  \"sourceWineLoaderSha256\": \"35bdf3d4c31a38ba0f2086709c8f661ba8ddf34def97bff06dcef50854d0d5d4\",\n  \"sourceWineloaderSha256\": \"72dc5dc67a6a83d71c1bfd6166a4072230847f2e7540edb75f0ca21576adf695\",\n  \"cloneMethod\": \"cp -c\",\n  \"createdAt\": \"2026-11-29T12:00:00.000Z\"\n}"
+    }
+  },
+  "steps": [
+    {
+      "op": "verify_runner",
+      "input": {
+        "policy": "overlay",
+        "runnerDir": "<HOME>/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832",
+        "expect": {
+          "crossoverBuild": "26.3.0.39832",
+          "cxRoot": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver"
+        }
+      },
+      "result": {
+        "ok": false,
+        "reason": "marker schema changed"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

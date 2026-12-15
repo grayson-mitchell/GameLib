@@ -1,0 +1,91 @@
+{
+  "family": "launch_exe",
+  "case": "launch_exe--backfill-a-failed-bulk-read-answers-zero",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame"
+    },
+    "library": null,
+    "stores": {
+      "steam_metadata": {
+        "1000000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "backfillBridgeLaunchTargets",
+      "input": {
+        "appIds": [
+          "1000000",
+          "2000001"
+        ],
+        "lease": {
+          "leaseId": 7,
+          "steamId": "76561190000000001",
+          "licenses": []
+        },
+        "scripted": {
+          "product": {
+            "reject": "bulk read failed"
+          }
+        }
+      },
+      "result": {
+        "returned": 0,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\"}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\"\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [
+        {
+          "channel": "steamcm_product_info",
+          "args": [
+            {
+              "leaseId": 7,
+              "apps": [
+                1000000,
+                2000001
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reject": "bulk read failed"
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

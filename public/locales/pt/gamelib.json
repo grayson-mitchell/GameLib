@@ -641,6 +641,15 @@
                 "body": "{{step}} O jogo está a iniciar sem a sobreposição do Steam.",
                 "title": "Sobreposição do Steam indisponível"
             }
+        },
+        "verify": {
+            "busy": "{{title}} está a ser instalado ou atualizado; verifique-o quando terminar.",
+            "clean": "Todos os ficheiros verificados",
+            "failed": "Não foi possível verificar {{title}}: {{error}}",
+            "followUpsFailed": "{{title}} foi verificado, mas os passos seguintes da ponte falharam: {{errors}}",
+            "manifestUnreadable": "Não foi possível ler o manifesto de instalação",
+            "refusedRunning": "Feche {{title}} antes de o verificar.",
+            "repaired": "Ficheiros danificados reparados"
         }
     },
     "steamgriddb": {

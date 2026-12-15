@@ -211,13 +211,14 @@ jest.mock('../../dialog/dialog', () => ({
     .propsOnly(jest.fn())
 }))
 
-// ── backend/utils mock — narrow override (sendGameStatusUpdate only), real
+// ── backend/utils mock — narrow override (sendGameStatusUpdate and sendProgressUpdate), real
 // module spread so every OTHER export (handleExit/openUrlOrFile/writeConfig/
 // axiosClient/...) stays real for the sibling registration modules
 // handlers.ts also wires up ───────────────────────────────────────────────────
 jest.mock('../../utils', () => ({
   ...jest.requireActual('../../utils'),
-  sendGameStatusUpdate: jest.fn()
+  sendGameStatusUpdate: jest.fn(),
+  sendProgressUpdate: jest.fn()
 }))
 
 // ── abort handler mock — narrow override (callAbortController only), real
@@ -334,6 +335,7 @@ let mockedGlobalConfigGet: jest.Mock
 let mockedIsOnline: jest.Mock
 let mockedNotify: jest.Mock
 let mockedSendGameStatusUpdate: jest.Mock
+let mockedSendProgressUpdate: jest.Mock
 
 type ManagerMock = Record<
   | 'addNewApp'
@@ -363,12 +365,13 @@ function freshRegistry(): void {
   const { createGlobalConfig } = require('backend/config')
   const { libraryManagerMap } = require('backend/storeManagers')
   const { notify } = require('../../dialog/dialog')
-  const { sendGameStatusUpdate } = require('../../utils')
+  const { sendGameStatusUpdate, sendProgressUpdate } = require('../../utils')
   /* eslint-enable @typescript-eslint/no-require-imports */
   mockedGlobalConfigGet = createGlobalConfig as jest.Mock
   mockedIsOnline = jest.fn()
   mockedNotify = notify as jest.Mock
   mockedSendGameStatusUpdate = sendGameStatusUpdate as jest.Mock
+  mockedSendProgressUpdate = sendProgressUpdate as jest.Mock
   legendaryManager = libraryManagerMap.legendary as unknown as ManagerMock
   gogManager = libraryManagerMap.gog as unknown as ManagerMock
   steamManager = libraryManagerMap.steam as unknown as ManagerMock
@@ -639,6 +642,43 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
     )
   })
 
+  // 95.3-23 (G-95.3-21-D): a repair zeroes the app's progress once, between `repairing` and
+  // `done`, so the page reads "..." instead of the previous op's stale 100%.
+  it('95.3-23 repair (invoke): sends one zero progressUpdate for the app between repairing and done', async () => {
+    mockedSendProgressUpdate.mockClear()
+    legendaryManager.getGame.mockReturnValue(
+      makeGameHandle({
+        getGameInfo: jest.fn(() => ({ title: 'Repair Game' })),
+        repair: jest.fn(() => Promise.resolve())
+      })
+    )
+
+    const { input, frames } = boot()
+    writeInvoke(input, 'repair-zero-1', 'repair', ['app-1', 'legendary'])
+    await flush()
+
+    expect(findResponse(frames, 'repair-zero-1')?.ok).toBe(true)
+    expect(mockedSendProgressUpdate).toHaveBeenCalledTimes(1)
+    expect(mockedSendProgressUpdate).toHaveBeenCalledWith(expect.anything(), {
+      appName: 'app-1',
+      runner: 'legendary',
+      status: 'repairing',
+      progress: { percent: 0, bytes: '0.00MB', eta: '' }
+    })
+    const statusCalls = mockedSendGameStatusUpdate.mock.calls.map(
+      (c: [unknown, { status: string }]) => c[1].status
+    )
+    const repairingAt = statusCalls.indexOf('repairing')
+    const doneAt = statusCalls.indexOf('done')
+    const order = mockedSendGameStatusUpdate.mock.invocationCallOrder
+    const [progressAt = NaN] = mockedSendProgressUpdate.mock.invocationCallOrder
+    expect(repairingAt).toBeGreaterThanOrEqual(0)
+    expect(doneAt).toBeGreaterThanOrEqual(0)
+    // NaN on a missing call makes the comparisons fail rather than pass vacuously.
+    expect(progressAt).toBeGreaterThan(order[repairingAt] ?? NaN)
+    expect(progressAt).toBeLessThan(order[doneAt] ?? NaN)
+  })
+
   // REQ-34.2-01/REQ-34.2-02 — the end-to-end exercise of plan 34.2-01's D-02
   // i18next bootstrap fix. This assertion is WORTHLESS if i18next is ever
   // mocked in this file (see the module docstring above) — spot-checked live
@@ -660,6 +700,56 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
     const [{ body }] = mockedNotify.mock.calls[0] as [{ body: unknown }]
     expect(typeof body).toBe('string')
     expect((body as string).length).toBeGreaterThan(0)
+  })
+
+  // 95.3-16 (owner decision 2): the bridge verify answers `repaired`, and the finished toast says
+  // clean or repaired with no count. Every other runner keeps the generic `notify.finished.reparing`
+  // copy ("Finished Repairing" in translation.json; this suite loads no translation resource, so the
+  // sidecar's real i18next answers the key itself).
+  it.each([
+    [{ stdout: '', stderr: '', repaired: true }, 'Repaired damaged files'],
+    [{ stdout: '', stderr: '', repaired: false }, 'All files verified'],
+    [{ stdout: '', stderr: '' }, 'notify.finished.reparing']
+  ])(
+    '95.3-16 repair (invoke): a result %j toasts %s',
+    async (result, expectedBody) => {
+      legendaryManager.getGame.mockReturnValue(
+        makeGameHandle({
+          getGameInfo: jest.fn(() => ({ title: 'Repair Game' })),
+          repair: jest.fn(() => Promise.resolve(result))
+        })
+      )
+
+      const { input } = boot()
+      writeInvoke(input, 'repair-copy-1', 'repair', ['app-1', 'legendary'])
+      await flush()
+
+      expect(mockedNotify).toHaveBeenCalledTimes(1)
+      expect(mockedNotify).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Repair Game', body: expectedBody })
+      )
+    }
+  )
+
+  it('95.3-16 repair (invoke): a stopped verify (abort) toasts nothing and still sends done', async () => {
+    legendaryManager.getGame.mockReturnValue(
+      makeGameHandle({
+        getGameInfo: jest.fn(() => ({ title: 'Repair Game' })),
+        repair: jest.fn(() =>
+          Promise.resolve({ stdout: '', stderr: '', abort: true })
+        )
+      })
+    )
+
+    const { input } = boot()
+    writeInvoke(input, 'repair-abort-1', 'repair', ['app-1', 'legendary'])
+    await flush()
+
+    expect(mockedNotify).not.toHaveBeenCalled()
+    expect(mockedSendGameStatusUpdate).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ appName: 'app-1', status: 'done' })
+    )
   })
 
   it('REQ-34.2-01 changeInstallPath (invoke) receives its single {appName, path, runner} OBJECT argument intact', async () => {

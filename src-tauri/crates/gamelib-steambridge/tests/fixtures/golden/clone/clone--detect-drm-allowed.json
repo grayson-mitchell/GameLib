@@ -1,0 +1,72 @@
+{
+  "family": "clone",
+  "case": "clone--detect-drm-allowed",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "standIn": {
+        "sha256": "669c3193d4b1d58897d422f8e6eaa82efce3269028ead959fa96b29a233cf425"
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-windows/ntdll.dll": "synthetic clean ntdll for the 97.1 detect cases"
+    }
+  },
+  "steps": [
+    {
+      "op": "detect_crossover",
+      "input": {
+        "policy": "drm",
+        "binDir": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin",
+        "appFolder": null,
+        "platform": "darwin"
+      },
+      "result": {
+        "status": "ok",
+        "appPath": "<HOME>/Applications/CrossOver.app",
+        "cxRoot": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver",
+        "binDir": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin",
+        "crossoverBuild": "26.3.0.39832",
+        "cleanNtdllSha256": "669c3193d4b1d58897d422f8e6eaa82efce3269028ead959fa96b29a233cf425",
+        "rowBuild": "26.3.0.39832",
+        "patchedSha256": "c0e21a9a5250f0a97c08d3c3e1798566255387213e2553b1e555264fb9ded97e",
+        "supportedBuilds": [
+          "26.3.0.39832"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/usr/bin/plutil",
+            "-extract",
+            "CFBundleVersion",
+            "raw",
+            "-o",
+            "-",
+            "<HOME>/Applications/CrossOver.app/Contents/Info.plist"
+          ],
+          "timeoutMs": 15000,
+          "reply": {
+            "code": 0,
+            "stdout": "26.3.0.39832\n",
+            "stderr": "",
+            "timedOut": false,
+            "aborted": false
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

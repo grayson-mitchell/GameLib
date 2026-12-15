@@ -1,0 +1,95 @@
+{
+  "family": "overlay_pure",
+  "case": "overlay_pure--paths-layout-and-runner-getters",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "build_overlay_paths",
+      "input": {
+        "appFolder": "/g/a b/Library/Application Support/GameLib",
+        "runner": [
+          "26.3.0.39832",
+          "1.2.3",
+          "1.2.3.4.5",
+          "12.34.56.78",
+          "1.2",
+          "1",
+          "1.2.3.4.5.6",
+          "12345.1.2",
+          "1.2.3.",
+          "1..3",
+          "a.b.c",
+          "../x",
+          "..",
+          "a/b",
+          "",
+          " 26.3.0.39832",
+          "26.3.0.39832 ",
+          "26.3.0.39832\n"
+        ]
+      },
+      "result": {
+        "root": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay",
+        "runnersRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/runners",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace",
+        "runnerDirs": [
+          "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832",
+          "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-1.2.3",
+          "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-1.2.3.4.5",
+          "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-12.34.56.78",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "runnerCxRoots": [
+          "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver",
+          "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-1.2.3/CrossOver",
+          "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-1.2.3.4.5/CrossOver",
+          "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-12.34.56.78/CrossOver",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

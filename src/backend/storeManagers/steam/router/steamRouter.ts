@@ -50,17 +50,16 @@ import { getBottleGameSettings } from '../bridge/bottleGameSettings'
 import { launchBridgeRouteInFlight } from '../bridge/bridgeLaunchRoute'
 import { bridgeDirectLaunchVerdict } from '../bridge/directLaunchBridge'
 import { stopBridgeSession } from '../bridge/bridgeStopProbe'
-import { updateBridgeAnswer } from '../bridge/bridgeUpdateRoute'
 import {
   installBottleOrBridge,
+  removeDemotedNativeOrphan,
   settleInstallAnswer
 } from '../bottleInstallRoute'
-import { uninstallBridgeGame } from '../uninstallBridge'
 import {
-  requestBottleSetupForUninstall,
-  uninstallBottleGameDirectly
-} from '../uninstallBottle'
-import { ensureBuiltInEngineForInstall } from '../gameInstallBridge'
+  driveBridgeUninstall,
+  driveBridgeUpdate
+} from '../bridgeMaintenanceDriver'
+import { ensureBuiltInEngineForInstall } from '../engine/pinnedEngine'
 import { moveInstall, repair, syncSaves } from '../gameMaintenance'
 
 export class SteamRouterGame implements Game, SteamGameHandle {
@@ -118,14 +117,18 @@ export class SteamRouterGame implements Game, SteamGameHandle {
   }
 
   /**
-   * The install route in Rust (`steamlaunch_install`, 90.2-18): an install Rust ran or refused (its demoted native
-   * orphan removed here when it flags one, 90.2-19), or the bridge or bottle install the TS half runs with Rust's answer.
+   * The install route in Rust (`steamlaunch_install`, 90.2-18): an install Rust ran or refused, or the bridge install
+   * the TS half runs with Rust's answer. A demoted native orphan is removed FIRST (quick-260821-le0's order, 96.3-13
+   * PD-08): the bottled terminal runs inside `steamlaunch_install` now, so the removal can no longer follow Rust's
+   * answer. It needs the removal facts only the TS holds (90.2-19) and its three gates make it a no-op for almost
+   * every install; `settleInstallAnswer` re-checks the same gates for a finished answer that still flags one.
    */
   async install(args: InstallArgs): Promise<InstallResult> {
+    await removeDemotedNativeOrphan(this)
     const answer = await steamlaunchInstall(this.deps, this.appId, args)
     return 'result' in answer
       ? settleInstallAnswer(this, answer)
-      : installBottleOrBridge(this, args, () => Promise.resolve(answer))
+      : installBottleOrBridge(this, args, answer)
   }
 
   /** The engine switch's pin source: the pinned built-in engine, `null` when it could not be had. */
@@ -206,7 +209,8 @@ export class SteamRouterGame implements Game, SteamGameHandle {
 
   /**
    * The uninstall route in Rust over the removal facts only the TS holds (`steamlaunch_uninstall`, 90.2-18/19): the
-   * uninstall Rust ran or refused, or the bridge, unprovisioned-bottle or bottle removal the TS half runs.
+   * uninstall Rust ran or refused (a native one, a title in the GameLibSteam bottle, and the guided-setup request of an
+   * unprovisioned bottle since 96.3-11), or the bridge removal the TS half runs.
    */
   async uninstall(_args: RemoveArgs): Promise<ExecResult> {
     const answer = await steamlaunchUninstall(
@@ -214,15 +218,7 @@ export class SteamRouterGame implements Game, SteamGameHandle {
       this.appId,
       gatherRemovalFacts(this.deps, this.appId)
     )
-    if ('result' in answer) return answer.result
-    switch (answer.route) {
-      case 'bridge':
-        return uninstallBridgeGame(this)
-      case 'bottle-unprovisioned':
-        return requestBottleSetupForUninstall(this)
-      case 'bottle':
-        return uninstallBottleGameDirectly(this)
-    }
+    return 'result' in answer ? answer.result : driveBridgeUninstall(this)
   }
 
   /**
@@ -240,7 +236,7 @@ export class SteamRouterGame implements Game, SteamGameHandle {
       unattended,
       overwrites?.steamOptInDlc
     )
-    return 'result' in answer ? answer.result : updateBridgeAnswer(this, answer)
+    return 'result' in answer ? answer.result : driveBridgeUpdate(this, answer)
   }
 
   /**

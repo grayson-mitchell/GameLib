@@ -1,0 +1,60 @@
+{
+  "family": "bottled_facts",
+  "case": "bottled_facts--provisioned-follows-the-stored-bottle-name",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "wineVersion": {
+        "bin": "<HOME>/Games/Wine/bin/wine",
+        "name": "Global Wine",
+        "type": "wine"
+      },
+      "winePrefix": "<HOME>/Games/Prefixes/default",
+      "enableEsync": true,
+      "showFps": false
+    },
+    "library": null,
+    "stores": {
+      "steam_bottle_config": {
+        "bottleName": "MySteam"
+      },
+      "scripted_crossover_locator": {
+        "binDir": null,
+        "wineBinaryExists": false
+      }
+    },
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/MySteam/cxbottle.conf": "[Bottle]\n\"WineArch\" = \"win64\"\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "read",
+      "input": {
+        "fn": "isSteamBottleProvisioned"
+      },
+      "result": {
+        "output": true,
+        "storeWrites": [],
+        "crossoverCalls": [],
+        "row": {
+          "bottleName": "MySteam",
+          "wineCrossoverBottle": null,
+          "wineVersion": null,
+          "provisioned": null
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

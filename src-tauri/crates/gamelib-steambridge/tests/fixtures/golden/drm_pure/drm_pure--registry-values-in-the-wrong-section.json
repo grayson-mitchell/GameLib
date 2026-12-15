@@ -1,0 +1,165 @@
+{
+  "family": "drm_pure",
+  "case": "drm_pure--registry-values-in-the-wrong-section",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_registry_mismatches",
+      "input": {
+        "text": "[Software\\\\Wow6432Node\\\\Valve\\\\Steam\\\\ActiveProcess] 1700000000\n#time=1dbf0\n\"SteamClientDll64\"=\"C:\\\\Program Files (x86)\\\\Steam\\\\steamclient64.dll\"\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n\"Universe\"=\"Public\"\n\n[Software\\\\Wow6432Node\\\\Valve\\\\Steam] 1700000001\n#time=1dbf1\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n"
+      },
+      "result": [
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:SteamClientDll64",
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:Universe",
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:SteamPath",
+        "Software\\\\Valve\\\\Steam:SteamPath"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_registry_staged_in_user_reg",
+      "input": {
+        "text": "[Software\\\\Wow6432Node\\\\Valve\\\\Steam\\\\ActiveProcess] 1700000000\n#time=1dbf0\n\"SteamClientDll64\"=\"C:\\\\Program Files (x86)\\\\Steam\\\\steamclient64.dll\"\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n\"Universe\"=\"Public\"\n\n[Software\\\\Wow6432Node\\\\Valve\\\\Steam] 1700000001\n#time=1dbf1\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_registry_mismatches",
+      "input": {
+        "text": "[Machine\\\\Software\\\\Valve\\\\Steam\\\\ActiveProcess] 1700000000\n#time=1dbf0\n\"SteamClientDll64\"=\"C:\\\\Program Files (x86)\\\\Steam\\\\steamclient64.dll\"\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n\"Universe\"=\"Public\"\n\n[Machine\\\\Software\\\\Valve\\\\Steam] 1700000001\n#time=1dbf1\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n"
+      },
+      "result": [
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:SteamClientDll64",
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:Universe",
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:SteamPath",
+        "Software\\\\Valve\\\\Steam:SteamPath"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_registry_staged_in_user_reg",
+      "input": {
+        "text": "[Machine\\\\Software\\\\Valve\\\\Steam\\\\ActiveProcess] 1700000000\n#time=1dbf0\n\"SteamClientDll64\"=\"C:\\\\Program Files (x86)\\\\Steam\\\\steamclient64.dll\"\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n\"Universe\"=\"Public\"\n\n[Machine\\\\Software\\\\Valve\\\\Steam] 1700000001\n#time=1dbf1\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_registry_mismatches",
+      "input": {
+        "text": "\"SteamClientDll64\"=\"C:\\\\Program Files (x86)\\\\Steam\\\\steamclient64.dll\"\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n\"Universe\"=\"Public\""
+      },
+      "result": [
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:SteamClientDll64",
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:Universe",
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:SteamPath",
+        "Software\\\\Valve\\\\Steam:SteamPath"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_registry_staged_in_user_reg",
+      "input": {
+        "text": "\"SteamClientDll64\"=\"C:\\\\Program Files (x86)\\\\Steam\\\\steamclient64.dll\"\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n\"Universe\"=\"Public\""
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_registry_mismatches",
+      "input": {
+        "text": "\"SteamClientDll64\"=\"C:\\\\Program Files (x86)\\\\Steam\\\\steamclient64.dll\"\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n\"Universe\"=\"Public\"\n[Software\\\\Valve\\\\Steam\\\\ActiveProcess] 1700000000\n#time=1dbf0\n\"SteamClientDll64\"=\"C:\\\\Program Files (x86)\\\\Steam\\\\steamclient64.dll\"\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n\"Universe\"=\"Public\"\n\n[Software\\\\Valve\\\\Steam] 1700000001\n#time=1dbf1\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n"
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_registry_staged_in_user_reg",
+      "input": {
+        "text": "\"SteamClientDll64\"=\"C:\\\\Program Files (x86)\\\\Steam\\\\steamclient64.dll\"\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n\"Universe\"=\"Public\"\n[Software\\\\Valve\\\\Steam\\\\ActiveProcess] 1700000000\n#time=1dbf0\n\"SteamClientDll64\"=\"C:\\\\Program Files (x86)\\\\Steam\\\\steamclient64.dll\"\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n\"Universe\"=\"Public\"\n\n[Software\\\\Valve\\\\Steam] 1700000001\n#time=1dbf1\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n"
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

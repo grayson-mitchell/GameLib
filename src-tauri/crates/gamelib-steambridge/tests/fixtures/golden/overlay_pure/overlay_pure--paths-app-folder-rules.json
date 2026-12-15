@@ -1,0 +1,326 @@
+{
+  "family": "overlay_pure",
+  "case": "overlay_pure--paths-app-folder-rules",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "build_overlay_paths",
+      "input": {
+        "appFolder": "/g/a b/Library/Application Support/GameLib",
+        "runner": [
+          "26.3.0.39832",
+          "1.2.3"
+        ]
+      },
+      "result": {
+        "root": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay",
+        "runnersRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/runners",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace",
+        "runnerDirs": [
+          "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832",
+          "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-1.2.3"
+        ],
+        "runnerCxRoots": [
+          "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver",
+          "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-1.2.3/CrossOver"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_paths",
+      "input": {
+        "appFolder": "/g/x/../a//b/./c/",
+        "runner": [
+          "26.3.0.39832",
+          "1.2.3"
+        ]
+      },
+      "result": {
+        "root": "/g/a/b/c/steam-bridge/overlay",
+        "runnersRoot": "/g/a/b/c/steam-bridge/overlay/runners",
+        "traceRoot": "/g/a/b/c/steam-bridge/overlay/trace",
+        "runnerDirs": [
+          "/g/a/b/c/steam-bridge/overlay/runners/crossover-26.3.0.39832",
+          "/g/a/b/c/steam-bridge/overlay/runners/crossover-1.2.3"
+        ],
+        "runnerCxRoots": [
+          "/g/a/b/c/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver",
+          "/g/a/b/c/steam-bridge/overlay/runners/crossover-1.2.3/CrossOver"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_paths",
+      "input": {
+        "appFolder": "/",
+        "runner": [
+          "26.3.0.39832",
+          "1.2.3"
+        ]
+      },
+      "result": {
+        "root": "/steam-bridge/overlay",
+        "runnersRoot": "/steam-bridge/overlay/runners",
+        "traceRoot": "/steam-bridge/overlay/trace",
+        "runnerDirs": [
+          "/steam-bridge/overlay/runners/crossover-26.3.0.39832",
+          "/steam-bridge/overlay/runners/crossover-1.2.3"
+        ],
+        "runnerCxRoots": [
+          "/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver",
+          "/steam-bridge/overlay/runners/crossover-1.2.3/CrossOver"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_paths",
+      "input": {
+        "appFolder": "/g/ab",
+        "runner": [
+          "26.3.0.39832",
+          "1.2.3"
+        ]
+      },
+      "result": {
+        "root": "/g/ab/steam-bridge/overlay",
+        "runnersRoot": "/g/ab/steam-bridge/overlay/runners",
+        "traceRoot": "/g/ab/steam-bridge/overlay/trace",
+        "runnerDirs": [
+          "/g/ab/steam-bridge/overlay/runners/crossover-26.3.0.39832",
+          "/g/ab/steam-bridge/overlay/runners/crossover-1.2.3"
+        ],
+        "runnerCxRoots": [
+          "/g/ab/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver",
+          "/g/ab/steam-bridge/overlay/runners/crossover-1.2.3/CrossOver"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_paths",
+      "input": {
+        "appFolder": "g/a",
+        "runner": [
+          "26.3.0.39832",
+          "1.2.3"
+        ]
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_paths",
+      "input": {
+        "appFolder": "./g",
+        "runner": [
+          "26.3.0.39832",
+          "1.2.3"
+        ]
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_paths",
+      "input": {
+        "appFolder": "",
+        "runner": [
+          "26.3.0.39832",
+          "1.2.3"
+        ]
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_paths",
+      "input": {
+        "appFolder": "/g/a\u0001b",
+        "runner": [
+          "26.3.0.39832",
+          "1.2.3"
+        ]
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_paths",
+      "input": {
+        "appFolder": "/g/a\nb",
+        "runner": [
+          "26.3.0.39832",
+          "1.2.3"
+        ]
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_paths",
+      "input": {
+        "appFolder": "/g/a\tb",
+        "runner": [
+          "26.3.0.39832",
+          "1.2.3"
+        ]
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_paths",
+      "input": {
+        "appFolder": "C:\\Users\\g",
+        "runner": [
+          "26.3.0.39832",
+          "1.2.3"
+        ]
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_paths",
+      "input": {
+        "appFolder": "/..",
+        "runner": [
+          "26.3.0.39832",
+          "1.2.3"
+        ]
+      },
+      "result": {
+        "root": "/steam-bridge/overlay",
+        "runnersRoot": "/steam-bridge/overlay/runners",
+        "traceRoot": "/steam-bridge/overlay/trace",
+        "runnerDirs": [
+          "/steam-bridge/overlay/runners/crossover-26.3.0.39832",
+          "/steam-bridge/overlay/runners/crossover-1.2.3"
+        ],
+        "runnerCxRoots": [
+          "/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver",
+          "/steam-bridge/overlay/runners/crossover-1.2.3/CrossOver"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,0 +1,805 @@
+{
+  "family": "overlay_pure",
+  "case": "overlay_pure--abnormal-exit-window-and-wrapper-code",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000000000,
+        "wrapperCode": 0
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000000000,
+        "wrapperCode": 1
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000000000,
+        "wrapperCode": -1
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000000000,
+        "wrapperCode": 137
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000000000,
+        "wrapperCode": null
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000000000
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000000001,
+        "wrapperCode": 0
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000000001,
+        "wrapperCode": 1
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000000001,
+        "wrapperCode": -1
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000000001,
+        "wrapperCode": 137
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000000001,
+        "wrapperCode": null
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000000001
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000001000,
+        "wrapperCode": 0
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000001000,
+        "wrapperCode": 1
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000001000,
+        "wrapperCode": -1
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000001000,
+        "wrapperCode": 137
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000001000,
+        "wrapperCode": null
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000001000
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000029999,
+        "wrapperCode": 0
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000029999,
+        "wrapperCode": 1
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000029999,
+        "wrapperCode": -1
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000029999,
+        "wrapperCode": 137
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000029999,
+        "wrapperCode": null
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000029999
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000030000,
+        "wrapperCode": 0
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000030000,
+        "wrapperCode": 1
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000030000,
+        "wrapperCode": -1
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000030000,
+        "wrapperCode": 137
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000030000,
+        "wrapperCode": null
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000030000
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000030001,
+        "wrapperCode": 0
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000030001,
+        "wrapperCode": 1
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000030001,
+        "wrapperCode": -1
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000030001,
+        "wrapperCode": 137
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000030001,
+        "wrapperCode": null
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000030001
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000060000,
+        "wrapperCode": 0
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000060000,
+        "wrapperCode": 1
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000060000,
+        "wrapperCode": -1
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000060000,
+        "wrapperCode": 137
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000060000,
+        "wrapperCode": null
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000000,
+        "stoppedAt": 1700000060000
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

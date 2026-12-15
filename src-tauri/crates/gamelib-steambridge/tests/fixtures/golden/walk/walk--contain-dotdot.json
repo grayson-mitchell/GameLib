@@ -1,0 +1,119 @@
+{
+  "family": "walk",
+  "case": "walk--contain-dotdot",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [],
+      "scanImports": {}
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "isContainedWithin",
+      "input": {
+        "name": "dot-dot out of the root",
+        "root": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+        "candidate": "<HOME>/Library/Application Support/CrossOver/Bottles/x"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "isContainedWithin",
+      "input": {
+        "name": "dot-dot only",
+        "root": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+        "candidate": "<HOME>/Library/Application Support/CrossOver/Bottles"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "isContainedWithin",
+      "input": {
+        "name": "dot-dot deep then out",
+        "root": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+        "candidate": "<HOME>/Library/Application Support/CrossOver/Bottles/x"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "isContainedWithin",
+      "input": {
+        "name": "dot-dot as text, never normalised by join",
+        "root": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+        "candidate": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/../x"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "isContainedWithin",
+      "input": {
+        "name": "dot-dot in then back in",
+        "root": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+        "candidate": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/b"
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    }
+  ]
+}

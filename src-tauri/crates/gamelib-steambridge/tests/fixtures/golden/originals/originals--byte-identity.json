@@ -1,0 +1,358 @@
+{
+  "family": "originals",
+  "case": "originals--byte-identity",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "a.bin",
+          "text": "MZ the game original steam_api64.dll bytes"
+        },
+        {
+          "path": "b.bin",
+          "text": "MZ the game original steam_api64.dll bytes"
+        },
+        {
+          "path": "c.bin",
+          "text": "MZ a different game original, same family of file"
+        },
+        {
+          "path": "d.bin",
+          "text": "MZ the game original steam_api64.dll byteX"
+        },
+        {
+          "path": "empty-1.bin",
+          "text": ""
+        },
+        {
+          "path": "empty-2.bin",
+          "text": ""
+        }
+      ]
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "isByteIdentical",
+      "input": {
+        "name": "same bytes",
+        "a": "a.bin",
+        "b": "b.bin"
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "a.bin",
+          "size": 42
+        },
+        {
+          "path": "b.bin",
+          "size": 42
+        },
+        {
+          "path": "c.bin",
+          "size": 49
+        },
+        {
+          "path": "d.bin",
+          "size": 42
+        },
+        {
+          "path": "empty-1.bin",
+          "size": 0
+        },
+        {
+          "path": "empty-2.bin",
+          "size": 0
+        }
+      ]
+    },
+    {
+      "op": "isByteIdentical",
+      "input": {
+        "name": "a file with itself",
+        "a": "a.bin",
+        "b": "a.bin"
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "a.bin",
+          "size": 42
+        },
+        {
+          "path": "b.bin",
+          "size": 42
+        },
+        {
+          "path": "c.bin",
+          "size": 49
+        },
+        {
+          "path": "d.bin",
+          "size": 42
+        },
+        {
+          "path": "empty-1.bin",
+          "size": 0
+        },
+        {
+          "path": "empty-2.bin",
+          "size": 0
+        }
+      ]
+    },
+    {
+      "op": "isByteIdentical",
+      "input": {
+        "name": "different size",
+        "a": "a.bin",
+        "b": "c.bin"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "a.bin",
+          "size": 42
+        },
+        {
+          "path": "b.bin",
+          "size": 42
+        },
+        {
+          "path": "c.bin",
+          "size": 49
+        },
+        {
+          "path": "d.bin",
+          "size": 42
+        },
+        {
+          "path": "empty-1.bin",
+          "size": 0
+        },
+        {
+          "path": "empty-2.bin",
+          "size": 0
+        }
+      ]
+    },
+    {
+      "op": "isByteIdentical",
+      "input": {
+        "name": "same size, one byte apart",
+        "a": "a.bin",
+        "b": "d.bin"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "a.bin",
+          "size": 42
+        },
+        {
+          "path": "b.bin",
+          "size": 42
+        },
+        {
+          "path": "c.bin",
+          "size": 49
+        },
+        {
+          "path": "d.bin",
+          "size": 42
+        },
+        {
+          "path": "empty-1.bin",
+          "size": 0
+        },
+        {
+          "path": "empty-2.bin",
+          "size": 0
+        }
+      ]
+    },
+    {
+      "op": "isByteIdentical",
+      "input": {
+        "name": "two empty files",
+        "a": "empty-1.bin",
+        "b": "empty-2.bin"
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "a.bin",
+          "size": 42
+        },
+        {
+          "path": "b.bin",
+          "size": 42
+        },
+        {
+          "path": "c.bin",
+          "size": 49
+        },
+        {
+          "path": "d.bin",
+          "size": 42
+        },
+        {
+          "path": "empty-1.bin",
+          "size": 0
+        },
+        {
+          "path": "empty-2.bin",
+          "size": 0
+        }
+      ]
+    },
+    {
+      "op": "isByteIdentical",
+      "input": {
+        "name": "the second is missing",
+        "a": "a.bin",
+        "b": "missing.bin"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "a.bin",
+          "size": 42
+        },
+        {
+          "path": "b.bin",
+          "size": 42
+        },
+        {
+          "path": "c.bin",
+          "size": 49
+        },
+        {
+          "path": "d.bin",
+          "size": 42
+        },
+        {
+          "path": "empty-1.bin",
+          "size": 0
+        },
+        {
+          "path": "empty-2.bin",
+          "size": 0
+        }
+      ]
+    },
+    {
+      "op": "isByteIdentical",
+      "input": {
+        "name": "both missing",
+        "a": "missing.bin",
+        "b": "also-missing.bin"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "a.bin",
+          "size": 42
+        },
+        {
+          "path": "b.bin",
+          "size": 42
+        },
+        {
+          "path": "c.bin",
+          "size": 49
+        },
+        {
+          "path": "d.bin",
+          "size": 42
+        },
+        {
+          "path": "empty-1.bin",
+          "size": 0
+        },
+        {
+          "path": "empty-2.bin",
+          "size": 0
+        }
+      ]
+    }
+  ]
+}

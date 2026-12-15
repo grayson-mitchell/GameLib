@@ -1,0 +1,48 @@
+{
+  "family": "direct_bridge_verdict",
+  "case": "direct_bridge_verdict--host-unsupported-linux",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "verdict",
+      "input": {
+        "appId": "206060",
+        "host": "linux",
+        "kind": "bridge",
+        "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "buildid": "1234567"
+      },
+      "result": {
+        "answer": {
+          "applies": false,
+          "reason": "host-unsupported"
+        },
+        "probes": [],
+        "cache": null,
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

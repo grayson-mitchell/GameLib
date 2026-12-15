@@ -1,8 +1,8 @@
 /**
  * The boot-owned Steam bridge runtime (66.4-08, D-05).
  *
- * The bridge's single-flight clone maps, the entitlement plist counter and the shared-redist install
- * map plus ledger tmp sequence live in per-file `createX()` closures. This bundle builds one of each,
+ * The bridge's single-flight clone maps and the entitlement plist counter live in per-file `createX()`
+ * closures. This bundle builds one of each,
  * once per boot, in the 'steam-bridge-runtime' boot step; consumers reach it through `Pick<>` slices
  * on ManagerDeps (D-01).
  *
@@ -16,14 +16,11 @@ import type { RunnerEntitlementSigner } from './drm/runnerEntitlements'
 import { createOverlayRunnerCloneFlights } from './overlay/overlayRunnerClone'
 import type { OverlayRunnerCloneFlights } from './overlay/overlayRunnerClone'
 import type { AbortRegistry } from 'backend/utils/aborthandler/aborthandler'
-import { createSharedRedistInstaller } from './sharedRedistInstall'
-import type { SharedRedistInstaller } from './sharedRedistInstall'
 
 export interface BridgeRuntime {
   signer: RunnerEntitlementSigner
   runnerClone: RunnerCloneFlights
   overlayRunnerClone: OverlayRunnerCloneFlights
-  sharedRedist: SharedRedistInstaller
 }
 
 export function createBridgeRuntime(deps: {
@@ -37,7 +34,6 @@ export function createBridgeRuntime(deps: {
     overlayRunnerClone: createOverlayRunnerCloneFlights({
       signer,
       aborts: deps.aborts
-    }),
-    sharedRedist: createSharedRedistInstaller()
+    })
   }
 }

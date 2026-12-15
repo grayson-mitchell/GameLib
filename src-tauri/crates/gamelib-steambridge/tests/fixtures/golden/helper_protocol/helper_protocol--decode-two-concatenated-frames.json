@@ -1,0 +1,57 @@
+{
+  "family": "helper_protocol",
+  "case": "helper_protocol--decode-two-concatenated-frames",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "decodeRequest",
+      "input": {
+        "frame": "090000000100000001000100aa090000000200000002000200bb"
+      },
+      "result": {
+        "requestId": 1,
+        "ordinal": 1,
+        "slot": 1,
+        "argBlob": "aa"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "decodeResponse",
+      "input": {
+        "frame": "060000000100000000aa060000000200000001bb"
+      },
+      "result": {
+        "requestId": 1,
+        "status": 0,
+        "retBlob": "aa"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

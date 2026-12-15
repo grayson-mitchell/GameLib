@@ -3038,6 +3038,95 @@
       "valid": [["570"], ["570", true], ["570", false], ["570", null]],
       "invalid": [[], ["abc"], [570], ["570", "yes"], ["570", null, null]]
     },
+    "steamBottleProvision": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "options",
+          "type": "{ bottleName?, wineVersion? } | null",
+          "optional": true,
+          "note": "strict: an unknown member is refused; bottleName is 1 to 256 UTF-16 units; wineVersion is a WineInstallation (bin 1 to 4096 units, name up to 1024, type wine | proton | crossover | toolkit, lib, lib32 and wineserver up to 4096 units or null) and arrives rebuilt of those members only; an absent argument is {}"
+        }
+      ],
+      "returns": "{ status: 'done' | 'error', error?: string, errorCode?: 'crossover-missing' }",
+      "valid": [
+        [],
+        [null],
+        [{}],
+        [{ "bottleName": "GameLibSteam" }],
+        [
+          {
+            "bottleName": "MySteam",
+            "wineVersion": {
+              "bin": "/opt/cx/bin/wine",
+              "name": "CrossOver 24",
+              "type": "crossover",
+              "lib": null
+            }
+          }
+        ]
+      ],
+      "invalid": [
+        [1],
+        ["x"],
+        [[]],
+        [{ "unknown": 1 }],
+        [{ "bottleName": "" }],
+        [{ "bottleName": null }],
+        [{ "wineVersion": null }],
+        [{ "wineVersion": { "bin": "", "name": "X", "type": "crossover" } }],
+        [{ "wineVersion": { "bin": "/x", "name": "X", "type": "evil" } }],
+        [{}, {}]
+      ]
+    },
+    "steamBottleStatus": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [],
+      "returns": "{ provisioned: boolean, bottleName: string }",
+      "valid": [[]],
+      "invalid": [["x"], [null], [{}]]
+    },
+    "persistBottleWineVersion": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "wineVersion",
+          "type": "WineInstallation",
+          "note": "bin 1 to 4096 UTF-16 units, name up to 1024, type wine | proton | crossover | toolkit, lib, lib32 and wineserver up to 4096 units or null; a malformed member answers its word (invalid-payload, invalid-bin, invalid-name, invalid-type, invalid-lib, invalid-lib32, invalid-wineserver), a bin that GameLib did not detect answers unknown-bin and writes nothing, and the row stores a fresh object of those members only"
+        }
+      ],
+      "returns": "{ status: 'done' | 'error', error?: string }",
+      "valid": [
+        [
+          {
+            "bin": "/opt/cx/bin/wine",
+            "name": "CrossOver 24",
+            "type": "crossover"
+          }
+        ],
+        [
+          {
+            "bin": "/opt/cx/bin/wine",
+            "name": "CrossOver 24",
+            "type": "crossover",
+            "lib": null,
+            "lib32": null,
+            "wineserver": null,
+            "legacyKey": 1
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [
+          { "bin": "/x", "name": "n", "type": "wine" },
+          { "bin": "/x", "name": "n", "type": "wine" }
+        ]
+      ]
+    },
     "listSteamLibraryTargets": {
       "kind": "invoke",
       "slice": "steamlaunch",

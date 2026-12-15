@@ -1,0 +1,490 @@
+{
+  "family": "launch_head",
+  "case": "launch_head--already-placed-reuses-persisted-versions",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {
+      "steam_metadata": {
+        "206060": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {},
+          "bridge": {
+            "scan": {
+              "status": "clean",
+              "arch": "x86",
+              "missingSymbols": [],
+              "interfaceVersions": {
+                "SteamUser": "SteamUser019"
+              },
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "53858936e3f3",
+              "scannedAt": "2026-11-29T12:00:00.000Z",
+              "originalFingerprints": {
+                "steam_api.dll.gamelib-orig": {
+                  "size": 1024,
+                  "sha1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe": "MZ launch fixture exe\n",
+      "Library/Application Support/GameLib/GamesConfig/206060.json": "{\n  \"206060\": {\n    \"steamOverlayOverride\": \"off\"\n  }\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "play",
+      "input": {
+        "appId": "206060",
+        "offline": false,
+        "opts": null
+      },
+      "result": {
+        "answer": true,
+        "launchInput": {
+          "appId": "206060",
+          "offline": false,
+          "title": "Launch Fixture",
+          "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe",
+          "installRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+          "helper": {
+            "shimPaths": [
+              "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/steam_api.dll"
+            ],
+            "fixLines": [],
+            "interfaceVersions": [
+              {
+                "family": "SteamUser",
+                "version": "SteamUser019"
+              }
+            ]
+          },
+          "settings": {
+            "wineVersion": {
+              "bin": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+              "name": "CrossOver (bridge bottle runtime)",
+              "type": "crossover",
+              "wineserver": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+            },
+            "enviromentOptions": [],
+            "wineCrossoverBottle": "GameLibSteamBridge-206060"
+          },
+          "redistSettings": {
+            "wineVersion": {
+              "bin": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+              "name": "CrossOver (bridge bottle runtime)",
+              "type": "crossover",
+              "wineserver": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+            },
+            "enviromentOptions": [],
+            "wineCrossoverBottle": "GameLibSteamBridge-206060"
+          },
+          "commandParts": [
+            "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+          ],
+          "startFolder": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+          "facts": {
+            "protectedNames": [],
+            "drmRunnerBinDir": null,
+            "registeredWineserverBin": null,
+            "hintWineBins": []
+          },
+          "arms": {
+            "withoutSteam": false,
+            "drm": false,
+            "overlay": false
+          },
+          "wineLog": null,
+          "overlayShimLines": []
+        },
+        "wineCommands": [],
+        "drmSetups": [
+          {
+            "appId": "206060",
+            "appFolder": "<HOME>/Library/Application Support/GameLib",
+            "bottleName": "GameLibSteamBridge-206060",
+            "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe",
+            "installRoot": "",
+            "installdir": "",
+            "drmWrapper": "none",
+            "cegMarkers": [],
+            "drmExe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+          }
+        ],
+        "windowRaises": 0,
+        "bridgeRecord": {
+          "scan": {
+            "status": "clean",
+            "arch": "x86",
+            "missingSymbols": [],
+            "interfaceVersions": {
+              "SteamUser": "SteamUser019"
+            },
+            "stubbedInterfaces": [],
+            "shimExportSetVersion": "53858936e3f3",
+            "scannedAt": "2026-11-29T12:00:00.000Z",
+            "originalFingerprints": {
+              "steam_api.dll.gamelib-orig": {
+                "size": 1024,
+                "sha1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          },
+          "mode": "tcp",
+          "identityFallback": false
+        },
+        "logs": [
+          {
+            "level": "info",
+            "message": "Engine: 206060 uses engine=crossover build=24.0.2 reason=cx-healthy"
+          },
+          {
+            "level": "info",
+            "message": "SteamGame: appId 206060 engine=crossover 24.0.2"
+          },
+          {
+            "level": "info",
+            "message": "SteamGame: appId 206060 overlay=off source=user"
+          },
+          {
+            "level": "info",
+            "message": "SteamGame: launching appId 206060 via the Steam bridge (<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe)"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steambridge_bottle_settle",
+          "args": [
+            {
+              "action": "cancel",
+              "appId": "206060"
+            }
+          ],
+          "reply": {
+            "cancelled": true
+          }
+        },
+        {
+          "channel": "steamlib_bridge_running",
+          "args": [
+            {
+              "appId": "206060",
+              "op": "set"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "steambridge_resolve_launch_exe",
+          "args": [
+            {
+              "appId": "206060",
+              "offline": false
+            }
+          ],
+          "reply": {
+            "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+          }
+        },
+        {
+          "channel": "scan_contained_real",
+          "args": [
+            {
+              "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe",
+              "rootDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game"
+            }
+          ],
+          "reply": {
+            "real": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe",
+            "reason": null
+          }
+        },
+        {
+          "channel": "scan_steamstub_section",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            }
+          ],
+          "reply": {
+            "drmWrapper": "none",
+            "readError": null
+          }
+        },
+        {
+          "channel": "steambridge_session_phase",
+          "args": [
+            {
+              "appId": "206060"
+            }
+          ],
+          "reply": {
+            "phase": null
+          }
+        },
+        {
+          "channel": "engine_decide_launch",
+          "args": [
+            {
+              "key": "206060",
+              "bottleName": "GameLibSteamBridge-206060",
+              "monitorPhase": null,
+              "hintWineBins": []
+            }
+          ],
+          "reply": {
+            "kind": "use",
+            "selection": {
+              "kind": "crossover",
+              "reason": "cx-healthy",
+              "crossoverBuild": "24.0.2",
+              "binDir": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+            },
+            "preflight": {
+              "kind": "healthy",
+              "binDir": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin",
+              "build": "24.0.2",
+              "trialDaysRemaining": null
+            },
+            "pin": null,
+            "needsDownload": false,
+            "override": "automatic",
+            "logLines": [
+              "engine=crossover 24.0.2"
+            ]
+          }
+        },
+        {
+          "channel": "steambridge_session_phase",
+          "args": [
+            {
+              "appId": "206060"
+            }
+          ],
+          "reply": {
+            "phase": null
+          }
+        },
+        {
+          "channel": "engine_bottle_prepare",
+          "args": [
+            {
+              "key": "206060",
+              "bottleName": "GameLibSteamBridge-206060",
+              "next": {
+                "kind": "crossover",
+                "reason": "cx-healthy",
+                "crossoverBuild": "24.0.2",
+                "binDir": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+              },
+              "crossoverHealthy": true,
+              "monitorPhase": null,
+              "ownBottle": {
+                "name": "GameLibSteamBridge-206060"
+              },
+              "crossoverSettings": {
+                "wineVersion": {
+                  "bin": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+                  "name": "CrossOver (bridge bottle runtime)",
+                  "type": "crossover",
+                  "wineserver": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+                },
+                "enviromentOptions": [],
+                "wineCrossoverBottle": "GameLibSteamBridge-206060"
+              },
+              "fallbackSettings": {
+                "wineVersion": {
+                  "bin": "/fixed/crossover/bin/wine",
+                  "name": "CrossOver (fixture)",
+                  "type": "crossover",
+                  "wineserver": "/fixed/crossover/bin/wineserver"
+                },
+                "enviromentOptions": []
+              },
+              "registerSelection": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "changed": false
+          }
+        },
+        {
+          "channel": "engine_state_record_decision",
+          "args": [
+            {
+              "runner": "steam",
+              "appName": "206060",
+              "bottleName": "GameLibSteamBridge-206060",
+              "override": "automatic",
+              "selection": {
+                "kind": "crossover",
+                "reason": "cx-healthy",
+                "crossoverBuild": "24.0.2",
+                "binDir": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+              },
+              "preflight": {
+                "kind": "healthy",
+                "binDir": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin",
+                "build": "24.0.2",
+                "trialDaysRemaining": null
+              },
+              "facts": {
+                "bottle": "GameLibSteamBridge-206060",
+                "overrideEligible": true,
+                "overlayEligible": true,
+                "wineToolsEligible": true,
+                "prefixKind": "bottle",
+                "perGameBottleName": "GameLibSteamBridge-206060"
+              }
+            }
+          ],
+          "reply": true
+        },
+        {
+          "channel": "steambridge_bottle_stop",
+          "args": [
+            {
+              "mode": "end-with",
+              "bottleName": "GameLibSteamBridge-206060",
+              "timeoutMs": 15000,
+              "appId": "206060",
+              "facts": {
+                "protectedNames": [],
+                "drmRunnerBinDir": null,
+                "registeredWineserverBin": null,
+                "hintWineBins": []
+              }
+            }
+          ],
+          "reply": {
+            "killed": true
+          }
+        },
+        {
+          "channel": "steambridge_place_shim",
+          "args": [
+            {
+              "appId": "206060",
+              "gameExePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe",
+              "bottleName": "GameLibSteamBridge-206060",
+              "gameInstallRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+              "persistedInterfaceVersions": {
+                "SteamUser": "SteamUser019"
+              },
+              "persistedOriginalFingerprints": {
+                "steam_api.dll.gamelib-orig": {
+                  "size": 1024,
+                  "sha1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+              }
+            }
+          ],
+          "reply": {
+            "status": "already-placed",
+            "shimPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/steam_api.dll",
+            "drmWrapper": "none",
+            "drm": null,
+            "exeArch": "x86"
+          }
+        },
+        {
+          "channel": "steambridge_launch",
+          "args": [
+            {
+              "appId": "206060",
+              "offline": false,
+              "title": "Launch Fixture",
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe",
+              "installRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+              "helper": {
+                "shimPaths": [
+                  "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/steam_api.dll"
+                ],
+                "fixLines": [],
+                "interfaceVersions": [
+                  {
+                    "family": "SteamUser",
+                    "version": "SteamUser019"
+                  }
+                ]
+              },
+              "settings": {
+                "wineVersion": {
+                  "bin": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+                  "name": "CrossOver (bridge bottle runtime)",
+                  "type": "crossover",
+                  "wineserver": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+                },
+                "enviromentOptions": [],
+                "wineCrossoverBottle": "GameLibSteamBridge-206060"
+              },
+              "redistSettings": {
+                "wineVersion": {
+                  "bin": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+                  "name": "CrossOver (bridge bottle runtime)",
+                  "type": "crossover",
+                  "wineserver": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+                },
+                "enviromentOptions": [],
+                "wineCrossoverBottle": "GameLibSteamBridge-206060"
+              },
+              "commandParts": [
+                "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+              ],
+              "startFolder": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+              "facts": {
+                "protectedNames": [],
+                "drmRunnerBinDir": null,
+                "registeredWineserverBin": null,
+                "hintWineBins": []
+              },
+              "arms": {
+                "withoutSteam": false,
+                "drm": false,
+                "overlay": false
+              },
+              "wineLog": null,
+              "overlayShimLines": []
+            }
+          ],
+          "reply": {
+            "started": true,
+            "generation": 1,
+            "helper": "ready"
+          }
+        },
+        {
+          "channel": "steamlib_bridge_running",
+          "args": [
+            {
+              "appId": "206060",
+              "op": "clear"
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

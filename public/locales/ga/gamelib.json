@@ -659,6 +659,15 @@
                 "body": "{{step}} Tá an cluiche ag tosú gan forleagan Steam.",
                 "title": "Níl forleagan Steam ar fáil"
             }
+        },
+        "verify": {
+            "busy": "Tá {{title}} á shuiteáil nó á nuashonrú; fíoraigh é nuair a bheidh sin críochnaithe.",
+            "clean": "Gach comhad fíoraithe",
+            "failed": "Níorbh fhéidir {{title}} a fhíorú: {{error}}",
+            "followUpsFailed": "Fíoraíodh {{title}}, ach theip ar chéimeanna leantacha an droichid: {{errors}}",
+            "manifestUnreadable": "Níorbh fhéidir an mhainifest suiteála a léamh",
+            "refusedRunning": "Dún {{title}} sula bhfíoraíonn tú é.",
+            "repaired": "Deisíodh comhaid damáistithe"
         }
     },
     "steamgriddb": {

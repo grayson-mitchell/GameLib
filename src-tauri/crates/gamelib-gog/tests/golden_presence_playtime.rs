@@ -308,7 +308,9 @@ impl Roots {
         ] {
             out = out.replace(real.to_string_lossy().as_ref(), placeholder);
         }
+        // A runner folder built with Windows separators names the same folder (`host_form` settles the rest).
         out.replace(&format!("<BIN>/{arch}"), "<BIN>/<ARCH>")
+            .replace(&format!("<BIN>\\{arch}"), "<BIN>/<ARCH>")
     }
 }
 

@@ -1,0 +1,141 @@
+{
+  "family": "walk",
+  "case": "walk--managed-symlinked-and-junk-assemblies",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "Game.exe",
+          "text": "MZ launch exe"
+        },
+        {
+          "path": "Game_Data/Managed/com.rlabrecque.steamworks.net.dll",
+          "managedPe": {
+            "moduleRefs": [
+              "steam_api64",
+              "steam_api"
+            ],
+            "implMaps": [
+              {
+                "name": "SteamAPI_Init",
+                "module": 1
+              },
+              {
+                "name": "SteamAPI_ISteamUser_GetSteamID",
+                "module": 1
+              },
+              {
+                "name": "SteamAPI_ISteamUGC_CreateQueryAllUGCRequestPage",
+                "module": 1
+              },
+              {
+                "name": "SteamAPI_Shutdown",
+                "module": 2
+              }
+            ]
+          },
+          "utf16Tail": "xxSteamUser023\u0000"
+        },
+        {
+          "path": "Game_Data/Managed/Assembly-CSharp.dll",
+          "managedPe": {}
+        },
+        {
+          "base": "home",
+          "path": "outside/evil.dll",
+          "managedPe": {
+            "moduleRefs": [
+              "steam_api64"
+            ],
+            "implMaps": [
+              {
+                "name": "Evil",
+                "module": 1
+              }
+            ]
+          }
+        },
+        {
+          "path": "Game_Data/Managed/evil.dll",
+          "symlink": "<HOME>/outside/evil.dll"
+        },
+        {
+          "path": "Game_Data/Managed/junk.dll",
+          "text": "not a pe"
+        },
+        {
+          "path": "Game_Data/Managed/notes.txt",
+          "text": "not a dll"
+        }
+      ],
+      "scanImports": {}
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "scanManagedSteamApi",
+      "input": {
+        "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+        "bottleDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+        "arch": "x64"
+      },
+      "result": {
+        "kind": "mono",
+        "assemblies": 2,
+        "unparsed": 1,
+        "symbols": [
+          "SteamAPI_ISteamUGC_CreateQueryAllUGCRequestPage",
+          "SteamAPI_ISteamUser_GetSteamID",
+          "SteamAPI_Init"
+        ],
+        "versionStrings": [
+          "SteamUser023"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Game.exe",
+          "size": 13
+        },
+        {
+          "path": "Game_Data/Managed/Assembly-CSharp.dll",
+          "size": 676
+        },
+        {
+          "path": "Game_Data/Managed/com.rlabrecque.steamworks.net.dll",
+          "size": 942
+        },
+        {
+          "path": "Game_Data/Managed/evil.dll",
+          "size": 0,
+          "link": true
+        },
+        {
+          "path": "Game_Data/Managed/junk.dll",
+          "size": 8
+        },
+        {
+          "path": "Game_Data/Managed/notes.txt",
+          "size": 9
+        }
+      ]
+    }
+  ]
+}

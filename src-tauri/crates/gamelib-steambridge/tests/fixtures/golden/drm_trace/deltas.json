@@ -1,0 +1,3 @@
+{
+  "drm_trace--relog-error-the-parent-of-the-trace-file-is-a-file": "97.1-02. The recorded TypeScript detail is `String(error)` of the OS failure (`Error: ENOTDIR: not a directory, lstat '<path>'`), so its log line carries the trace file's path. The Rust detail is the fixed word `stat failed` (`not relogged (error: stat failed)`), so no path or OS message reaches gamelib.log (T-28-04, T-97.1-05). The status (`error`) and the refusal itself (nothing relogged, one line) are identical; only the detail text differs. The oracle for these goldens is recorded by steamBridgeDrmTrace.oracle.test.ts and this case is never hand-edited; this delta is its record."
+}

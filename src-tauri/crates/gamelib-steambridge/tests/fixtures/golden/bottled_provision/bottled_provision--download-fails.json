@@ -1,0 +1,203 @@
+{
+  "family": "bottled_provision",
+  "case": "bottled_provision--download-fails",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "wineVersion": {
+        "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+        "name": "CrossOver 25.0",
+        "type": "crossover",
+        "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+      },
+      "winePrefix": "<HOME>/Games/Prefixes/default",
+      "enableEsync": true,
+      "showFps": false
+    },
+    "library": null,
+    "stores": {
+      "steam_bottle_config": {}
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "provision",
+      "input": {
+        "opts": null,
+        "answers": {
+          "binDir": [
+            "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+          ],
+          "cxbottle": [
+            {
+              "seed": {
+                "Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf": "[Bottle]\n\"WineArch\" = \"win64\"\n"
+              }
+            }
+          ],
+          "downloads": [
+            {
+              "progress": [
+                [
+                  1048576,
+                  524288,
+                  40
+                ]
+              ],
+              "rejects": "network down",
+              "partial": "MZ cut"
+            }
+          ]
+        }
+      },
+      "result": {
+        "answer": {
+          "status": "error",
+          "error": "Failed to download SteamSetup.exe: Error: network down"
+        },
+        "bottleStore": {
+          "bottleName": "GameLibSteam",
+          "wineCrossoverBottle": "GameLibSteam",
+          "provisioned": null,
+          "wineVersion": null
+        },
+        "events": [
+          {
+            "atMs": 0,
+            "kind": "rust",
+            "detail": {
+              "channel": "engine_cx_resolve_bin_dir",
+              "args": [
+                {
+                  "hintWineBins": []
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "row",
+            "detail": {
+              "key": "bottleName",
+              "value": "GameLibSteam"
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "row",
+            "detail": {
+              "key": "wineCrossoverBottle",
+              "value": "GameLibSteam"
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "spawn",
+            "detail": {
+              "command": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/cxbottle",
+              "args": [
+                "--create",
+                "--bottle",
+                "GameLibSteam",
+                "--template",
+                "win10_64"
+              ],
+              "env": null,
+              "timeoutMs": null,
+              "outcome": "answered code 0"
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "frame",
+            "detail": {
+              "channel": "steamSetupDownloadProgress",
+              "args": [
+                {
+                  "kind": "steam-bottle",
+                  "state": "running",
+                  "bytes": 0,
+                  "percent": 0
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "download",
+            "detail": {
+              "url": "https://cdn.cloudflare.steamstatic.com/client/installer/SteamSetup.exe",
+              "dest": "<HOME>/Library/Application Support/GameLib/steam_store/redist/SteamSetup.exe",
+              "options": [
+                "progressCallback"
+              ],
+              "outcome": "rejected: network down"
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "frame",
+            "detail": {
+              "channel": "steamSetupDownloadProgress",
+              "args": [
+                {
+                  "kind": "steam-bottle",
+                  "state": "running",
+                  "bytes": 1048576,
+                  "percent": 40
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "frame",
+            "detail": {
+              "channel": "steamSetupDownloadProgress",
+              "args": [
+                {
+                  "kind": "steam-bottle",
+                  "state": "error",
+                  "bytes": 1048576,
+                  "percent": 40
+                }
+              ]
+            }
+          }
+        ],
+        "logs": [
+          {
+            "level": "error",
+            "message": "provisionBottle: failed to download SteamSetup.exe | Error: network down"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "engine_cx_resolve_bin_dir",
+          "args": [
+            {
+              "hintWineBins": []
+            }
+          ],
+          "reply": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf",
+          "<HOME>/Library/Application Support/GameLib/steam_store/config.json",
+          "<HOME>/Library/Application Support/GameLib/steam_store/redist/SteamSetup.exe"
+        ],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

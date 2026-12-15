@@ -1,0 +1,205 @@
+{
+  "family": "helper_spawn",
+  "case": "helper_spawn--shutdown-all-stops-every-helper",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "spawn",
+      "input": {
+        "appId": "206060",
+        "identityOnly": null,
+        "steamApiDylib": null
+      },
+      "result": {
+        "entry": {
+          "appId": "206060",
+          "port": null,
+          "initOutcome": null,
+          "initError": null,
+          "identityOnly": false,
+          "inMap": true,
+          "portReady": "pending",
+          "initReady": "pending"
+        },
+        "reusedLiveEntry": false,
+        "spawnCount": 1,
+        "mkdirs": [
+          {
+            "path": "<STATE>/206060",
+            "recursive": true,
+            "mode": "0700"
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the Steam client libsteam_api (D-51-01)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "spawn",
+      "input": {
+        "appId": "1245620",
+        "identityOnly": null,
+        "steamApiDylib": null
+      },
+      "result": {
+        "entry": {
+          "appId": "1245620",
+          "port": null,
+          "initOutcome": null,
+          "initError": null,
+          "identityOnly": false,
+          "inMap": true,
+          "portReady": "pending",
+          "initReady": "pending"
+        },
+        "reusedLiveEntry": false,
+        "spawnCount": 2,
+        "mkdirs": [
+          {
+            "path": "<STATE>/1245620",
+            "recursive": true,
+            "mode": "0700"
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 1245620 from <HELPER> with the Steam client libsteam_api (D-51-01)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "1245620",
+            "--port",
+            "0"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-1245620",
+            "cwd": "<STATE>/1245620",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "shutdownAll",
+      "input": {},
+      "result": {
+        "handles": [
+          {
+            "index": 0,
+            "id": "steam-bridge-helper-206060",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          },
+          {
+            "index": 1,
+            "id": "steam-bridge-helper-1245620",
+            "kills": [
+              null
+            ],
+            "unregisters": 1
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 206060"
+          },
+          {
+            "level": "info",
+            "message": "stopBridgeHelper: terminating the bridge helper for appId 1245620"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "hasLive",
+      "input": {},
+      "result": {
+        "value": false
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

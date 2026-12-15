@@ -100,13 +100,15 @@ jest.mock('backend/dialog/dialog', () => ({
   notify: (_deps: unknown, ...args: [unknown]) => notifyMock(...args)
 }))
 
-// ── backend/utils mock (sendGameStatusUpdate only -- this module has many
-// other exports main.ts still needs, but dispatch.ts only imports this
-// one). ──────────────────────────────────────────────────────────────────
+// ── backend/utils mock (sendGameStatusUpdate and sendProgressUpdate only --
+// this module has many other exports main.ts still needs, but dispatch.ts
+// only imports these two). ───────────────────────────────────────────────
 const sendGameStatusUpdateMock = jest.fn()
+const sendProgressUpdateMock = jest.fn()
 jest.mock('backend/utils', () => ({
   sendGameStatusUpdate: (...args: [unknown]) =>
-    sendGameStatusUpdateMock(...args)
+    sendGameStatusUpdateMock(...args),
+  sendProgressUpdate: (...args: [unknown]) => sendProgressUpdateMock(...args)
 }))
 
 // ── abort registry: injected into the dispatch deps (66.4-13) ──────────────
@@ -443,7 +445,39 @@ describe('backend/gamedetails/dispatch.ts (REQ-34.2-01/REQ-34.2-09)', () => {
 
     expect(logWarningMock).toHaveBeenCalled()
     expect(sendGameStatusUpdateMock).not.toHaveBeenCalled()
+    expect(sendProgressUpdateMock).not.toHaveBeenCalled()
     expect(managerMocks.steam.getGame).not.toHaveBeenCalled()
+  })
+
+  // 95.3-23 (G-95.3-21-D): the renderer keeps each app's last percent, so a repair that starts
+  // after an op that ended at 100% would read "Repairing Game, please wait 100%" until the job's
+  // first own frame. One zero frame right after `repairing`, before the runner's repair() runs.
+  it('95.3-23 repair zeroes the app progress once, after "repairing" and before the runner repair()', async () => {
+    isOnlineMock.mockReturnValue(true)
+    const repairMock = jest.fn().mockResolvedValue(undefined)
+    const gameDouble = makeGameDouble({
+      getGameInfo: jest.fn().mockReturnValue({ title: 'Portal 2' }),
+      repair: repairMock
+    })
+    managerMocks.steam.getGame.mockReturnValue(gameDouble)
+
+    await repair(dispatchDeps, '440', 'steam')
+
+    expect(sendProgressUpdateMock).toHaveBeenCalledTimes(1)
+    expect(sendProgressUpdateMock).toHaveBeenCalledWith(expect.anything(), {
+      appName: '440',
+      runner: 'steam',
+      status: 'repairing',
+      progress: { percent: 0, bytes: '0.00MB', eta: '' }
+    })
+    // NaN on a missing call makes every comparison below fail rather than pass vacuously.
+    const [statusRepairing = NaN, statusDone = NaN] =
+      sendGameStatusUpdateMock.mock.invocationCallOrder
+    const [progressZero = NaN] = sendProgressUpdateMock.mock.invocationCallOrder
+    const [repairRan = NaN] = repairMock.mock.invocationCallOrder
+    expect(progressZero).toBeGreaterThan(statusRepairing)
+    expect(progressZero).toBeLessThan(repairRan)
+    expect(progressZero).toBeLessThan(statusDone)
   })
 
   it('REQ-34.2-01 repair on the happy path fires sendGameStatusUpdate with status:"repairing" then "done", and calls notify exactly once', async () => {

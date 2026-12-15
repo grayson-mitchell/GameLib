@@ -18,6 +18,11 @@
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
+use gamelib_steambridge::coverage::{is_scan_verdict_now_covered, uncovered};
+use gamelib_steambridge::verdict::{
+    parse_bridge_verdict, BridgeVerdict, DrmWrapper, ScanArch, ScanStatus, SteamApi, UserRoute,
+    VerdictDrm,
+};
 use gamelib_steaminstall::bridge_facts::{
     bottle_steam_root, bottle_steamapps_dir, bridge_bottle_name_for, find_bridge_install_bottle,
     is_bridge_bottle_ready, sanitize_bottle_name,
@@ -29,7 +34,6 @@ use serde_json::{json, Map, Value};
 use crate::direct::{KnownFixDrm, SteamBottle, DEFAULT_STEAM_BOTTLE};
 use crate::enrich::{depot_signal_captured, Enricher};
 use crate::ports::LaunchCtx;
-use crate::shim_tables;
 
 // ---------------------------------------------------------------------------------------------
 // The host facts the route reads that no port carries
@@ -297,247 +301,6 @@ pub fn check_bottle_eligibility(ctx: &LaunchCtx, enricher: &Enricher, app_id: &s
 // The `.bridge` verdict (`bridge/bridgeVerdict.ts`)
 // ---------------------------------------------------------------------------------------------
 
-/// The scanned arch.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ScanArch {
-    X86,
-    X64,
-}
-
-/// `scan.status`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ScanStatus {
-    Clean,
-    Miss,
-}
-
-/// `scan.managedScan`: a Mono scan's counts, or an il2cpp title the scan did not read.
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[serde(tag = "kind", rename_all = "lowercase")]
-pub enum ManagedScan {
-    Mono {
-        assemblies: f64,
-        #[serde(rename = "unservedFamilyImports")]
-        unserved_family_imports: f64,
-    },
-    Il2cpp {
-        reason: String,
-    },
-}
-
-/// One original file's fingerprint.
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-pub struct Fingerprint {
-    pub size: f64,
-    pub sha1: String,
-}
-
-/// `bridge.scan`: the post-install import scan.
-#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ScanVerdict {
-    pub status: ScanStatus,
-    pub arch: ScanArch,
-    pub missing_symbols: Vec<String>,
-    pub interface_versions: Map<String, Value>,
-    pub stubbed_interfaces: Vec<String>,
-    pub shim_export_set_version: String,
-    pub scanned_at: String,
-    #[serde(default)]
-    pub drm_wrapper: Option<DrmWrapper>,
-    #[serde(default)]
-    pub managed_scan: Option<ManagedScan>,
-    #[serde(default)]
-    pub original_fingerprints: Option<std::collections::BTreeMap<String, Fingerprint>>,
-}
-
-/// `scan.drmWrapper`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum DrmWrapper {
-    Steamstub,
-}
-
-/// `bridge.steamApi`: the prescreen's (or the scan's) steam_api bitness.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum SteamApi {
-    None,
-    X86,
-    X64,
-    Both,
-    Unknown,
-}
-
-impl SteamApi {
-    /// `parsePrescreenReply`: the four answers it knows, else `unknown`.
-    pub fn from_prescreen(reply: &Value) -> SteamApi {
-        match reply.as_str() {
-            Some("none") => SteamApi::None,
-            Some("x86") => SteamApi::X86,
-            Some("x64") => SteamApi::X64,
-            Some("both") => SteamApi::Both,
-            _ => SteamApi::Unknown,
-        }
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            SteamApi::None => "none",
-            SteamApi::X86 => "x86",
-            SteamApi::X64 => "x64",
-            SteamApi::Both => "both",
-            SteamApi::Unknown => "unknown",
-        }
-    }
-}
-
-/// `bridge.userRoute`, and a route verdict's `userRoute`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum UserRoute {
-    Bottle,
-    Bridge,
-}
-
-/// `bridge.drm`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum VerdictDrm {
-    Ceg,
-}
-
-/// `bridge.mode`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum BridgeMode {
-    SteamclientLayer,
-    Tcp,
-}
-
-/// `bridge.launchTarget`.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
-pub struct LaunchTarget {
-    pub executable: String,
-    pub installdir: String,
-    #[serde(default)]
-    pub workingdir: Option<String>,
-}
-
-/// The serde twin of the `.bridge` zod schema (`bridgeVerdictSchema`). As zod's non-strict objects do, an
-/// unknown member is dropped, not refused; a known member of the wrong type, an enum value outside its
-/// set, an explicit `null` where zod takes `optional()`, a `launchTarget` string outside 1..=512 UTF-16
-/// units or a Mono count that is not a non-negative integer refuses the whole record, which then reads as
-/// never scanned. Build it through [`parse_bridge_verdict`], which applies the rules serde does not.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BridgeVerdict {
-    #[serde(default)]
-    pub scan: Option<ScanVerdict>,
-    #[serde(default)]
-    pub steam_api: Option<SteamApi>,
-    #[serde(default)]
-    pub user_route: Option<UserRoute>,
-    #[serde(default)]
-    pub notice_acknowledged_for: Option<String>,
-    #[serde(default)]
-    pub limited_notice_shown: Option<bool>,
-    #[serde(default)]
-    pub identity_fallback: Option<bool>,
-    #[serde(default)]
-    pub launch_target: Option<LaunchTarget>,
-    #[serde(default)]
-    pub drm: Option<VerdictDrm>,
-    #[serde(default)]
-    pub mode: Option<BridgeMode>,
-    #[serde(default)]
-    pub interface_versions: Option<Map<String, Value>>,
-    #[serde(default)]
-    pub original_fingerprints: Option<std::collections::BTreeMap<String, Fingerprint>>,
-}
-
-const VERDICT_OPTIONALS: [&str; 11] = [
-    "scan",
-    "steamApi",
-    "userRoute",
-    "noticeAcknowledgedFor",
-    "limitedNoticeShown",
-    "identityFallback",
-    "launchTarget",
-    "drm",
-    "mode",
-    "interfaceVersions",
-    "originalFingerprints",
-];
-
-const SCAN_OPTIONALS: [&str; 3] = ["drmWrapper", "managedScan", "originalFingerprints"];
-
-/// A present member that is `null` (zod's `optional()` takes `undefined`, never `null`).
-fn has_null(object: &Map<String, Value>, keys: &[&str]) -> bool {
-    keys.iter().any(|k| object.get(*k) == Some(&Value::Null))
-}
-
-/// `z.record(z.string(), z.string())`: an object whose every value is a string.
-fn string_record(value: Option<&Value>) -> bool {
-    value.is_none_or(|v| {
-        v.as_object()
-            .is_some_and(|m| m.values().all(Value::is_string))
-    })
-}
-
-fn utf16_len_ok(s: &str) -> bool {
-    (1..=512).contains(&s.encode_utf16().count())
-}
-
-fn non_negative_int(n: f64) -> bool {
-    n >= 0.0 && n.fract() == 0.0
-}
-
-/// The zod rules serde does not apply (see [`BridgeVerdict`]).
-fn zod_rules_hold(verdict: &BridgeVerdict, raw: &Map<String, Value>) -> bool {
-    if has_null(raw, &VERDICT_OPTIONALS) || !string_record(raw.get("interfaceVersions")) {
-        return false;
-    }
-    if let Some(scan) = raw.get("scan").and_then(Value::as_object) {
-        if has_null(scan, &SCAN_OPTIONALS) || !string_record(scan.get("interfaceVersions")) {
-            return false;
-        }
-    }
-    if let Some(target) = raw.get("launchTarget").and_then(Value::as_object) {
-        if target.get("workingdir") == Some(&Value::Null) {
-            return false;
-        }
-    }
-    if let Some(target) = &verdict.launch_target {
-        if !utf16_len_ok(&target.executable)
-            || !utf16_len_ok(&target.installdir)
-            || target
-                .workingdir
-                .as_deref()
-                .is_some_and(|w| !utf16_len_ok(w))
-        {
-            return false;
-        }
-    }
-    match verdict.scan.as_ref().and_then(|s| s.managed_scan.as_ref()) {
-        Some(ManagedScan::Mono {
-            assemblies,
-            unserved_family_imports,
-        }) => non_negative_int(*assemblies) && non_negative_int(*unserved_family_imports),
-        Some(ManagedScan::Il2cpp { reason }) => reason == "il2cpp: not scanned",
-        None => true,
-    }
-}
-
-/// `bridgeVerdictSchema.safeParse(raw)`: the verdict, or `None` when the record fails the shape (logged).
-pub fn parse_bridge_verdict(raw: &Value) -> Option<BridgeVerdict> {
-    let object = raw.as_object()?;
-    let verdict: BridgeVerdict = serde_json::from_value(raw.clone()).ok()?;
-    zod_rules_hold(&verdict, object).then_some(verdict)
-}
-
 /// `readBridgeVerdict`: `None` for a non-numeric appId, no entry, a falsy `.bridge`, or a record that
 /// fails the shape (logged: it reads as never scanned).
 pub fn read_bridge_verdict(ctx: &LaunchCtx, app_id: &str) -> Option<BridgeVerdict> {
@@ -610,22 +373,6 @@ fn allowlist() -> &'static Allowlist {
 /// `bridgeAllowlist.has(appId)`: a seed id.
 pub fn allowlist_is_seed(app_id: &str) -> bool {
     allowlist().seed.iter().any(|id| id == app_id)
-}
-
-// ---------------------------------------------------------------------------------------------
-// The scan-miss coverage (`bridge/shimCoverage.ts` `isScanVerdictNowCovered`)
-// ---------------------------------------------------------------------------------------------
-
-/// `isScanVerdictNowCovered`: every missing entry is in the SCANNED arch's export set or its served
-/// interface versions (arch-scoped, CR-01: an x86 miss of an x64-only symbol is never covered).
-pub fn is_scan_verdict_now_covered(arch: ScanArch, missing: &[String]) -> bool {
-    let (exports, served) = match arch {
-        ScanArch::X86 => (shim_tables::SHIM86_EXPORTS, shim_tables::SHIM86_SERVED),
-        ScanArch::X64 => (shim_tables::SHIM64_EXPORTS, shim_tables::SHIM64_SERVED),
-    };
-    missing.iter().all(|entry| {
-        exports.contains(&entry.as_str()) || served.iter().any(|(version, _, _)| version == entry)
-    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -743,18 +490,27 @@ fn acknowledged(verdict: Option<&BridgeVerdict>, reason: RouteReason) -> bool {
         .is_some_and(|ack| ack == reason.as_str())
 }
 
-/// `resolveBridgeRoute`: first match wins, in the TS row order (1 not eligible, 2 failed this session,
-/// 3 user-forced bottle, 4 known-bad CEG, 5 win64 without the 64-bit shim, 6 user-forced bridge, 7 an
-/// uncovered scan miss, 8 seed, 9 no steam_api, 10 a clean scan, 11 pending scan).
+/// `resolveBridgeRoute`: first match wins. The rows keep their TS numbers (the golden ids name them): 1 not
+/// eligible, 2 failed this session, 3 user-forced bottle, 4 known-bad CEG, 5 win64 without the 64-bit shim,
+/// 6 user-forced bridge, 7 an uncovered scan miss, 8 seed, 9 no steam_api, 10 a clean scan, 11 pending scan.
+/// D-12 (97-04) changed two things: row 2 answers the bridge (retried, with its own failure notice) and is
+/// checked after rows 3 and 4, so the player's bottle choice and CEG still answer first; row 5 answers the
+/// bridge too. The bottle answers left are 3 (the player's choice) and 4 (CEG). D-16: a user-forced bridge
+/// carries no `known_bad_reason` on any row.
 pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
     let verdict = input.verdict.as_ref();
     let user_route = verdict.and_then(|v| v.user_route);
-    let known_bad_reason =
-        if verdict.and_then(|v| v.drm) == Some(VerdictDrm::Ceg) || input.known_fix_ceg {
-            Some(KnownBadReason::DrmWrapped)
-        } else {
-            None
-        };
+    // D-16 (97-04): a user-forced bridge carries no known-bad reason on any row it reaches. The player chose
+    // explicitly (`notice_required` is already false there) and the launch log still records the forced bridge
+    // (`persistBridgeDrmSignal`), so the stale `drm-wrapped` reason is dropped. Row 4 fires only when the bridge
+    // was not forced, so it keeps `drm-wrapped`.
+    let known_bad_reason = if user_route != Some(UserRoute::Bridge)
+        && (verdict.and_then(|v| v.drm) == Some(VerdictDrm::Ceg) || input.known_fix_ceg)
+    {
+        Some(KnownBadReason::DrmWrapped)
+    } else {
+        None
+    };
     let shared = RouteVerdict {
         stubbed_interfaces: verdict
             .and_then(|v| v.scan.as_ref())
@@ -781,16 +537,6 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
     if !input.platforms_bottle_eligible {
         return shared;
     }
-    // 2.
-    if input.failed_this_session {
-        return to(
-            Route::Bottle,
-            RouteReason::FailedThisSession,
-            None,
-            Vec::new(),
-            false,
-        );
-    }
     // 3.
     if user_route == Some(UserRoute::Bottle) {
         return to(
@@ -802,14 +548,25 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
         );
     }
     // 4.
-    if known_bad_reason == Some(KnownBadReason::DrmWrapped) && user_route != Some(UserRoute::Bridge)
-    {
+    if known_bad_reason == Some(KnownBadReason::DrmWrapped) {
         return to(
             Route::Bottle,
             RouteReason::KnownBad,
             known_bad_reason,
             Vec::new(),
             !acknowledged(verdict, RouteReason::KnownBad),
+        );
+    }
+    // 2, checked here (D-12, 97-04): a title that failed this session goes back to the bridge, which is retried
+    // and shows its own failure notice. It no longer pre-empts rows 3 and 4, so the player's bottle choice and
+    // CEG still answer first, and nothing else reaches bottled Steam.
+    if input.failed_this_session {
+        return to(
+            Route::Bridge,
+            RouteReason::FailedThisSession,
+            None,
+            Vec::new(),
+            false,
         );
     }
     let scan = verdict.and_then(|v| v.scan.as_ref());
@@ -824,11 +581,18 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
     let is_x64 = verdict.and_then(|v| v.steam_api) == Some(SteamApi::X64)
         || scan.is_some_and(|s| s.arch == ScanArch::X64);
     if is_x64 && !input.win64_shim_present {
+        // 95-07 (todo 2026-12-05): the answer names only what the shim still lacks. The TypeScript passed the
+        // whole stored miss list through, covered symbols included; `route--row5-x64-scan-miss-carries-symbols`
+        // is a documented delta (`route/deltas.json`).
+        // D-12 (97-04): the answer is the bridge, not the bottle. The install shows the one-time notice naming
+        // the missing symbols and the launch fails at placement with the head's `win64-no-shim` frame
+        // (`fallbackAvailable: true`), so the player may still choose the bottle; nothing reroutes silently.
+        let still_missing = scan.map_or_else(Vec::new, |s| uncovered(s.arch, &missing));
         return to(
-            Route::Bottle,
+            Route::Bridge,
             RouteReason::Win64NoShim,
             known_bad_reason,
-            missing,
+            still_missing,
             !acknowledged(verdict, RouteReason::Win64NoShim),
         );
     }
@@ -1100,7 +864,13 @@ pub fn bottle_eligibility_verdict(
             .unwrap_or_else(|| DEFAULT_STEAM_BOTTLE.to_string())),
     );
     if eligible {
-        let verdict = bridge_route_verdict(ctx, host, enricher, &json!(app_id), None);
+        // D-10(c) (97-04): an eligible answer must not nest a not-eligible verdict. A copy forced to Windows
+        // through the bottle is eligible by that choice, so the nested verdict is read with the same choice.
+        let forced = json!(true);
+        let windows_build_chosen =
+            is_forced_windows_via_bottle(is_mac(ctx), cached.as_ref()).then_some(&forced);
+        let verdict =
+            bridge_route_verdict(ctx, host, enricher, &json!(app_id), windows_build_chosen);
         out.insert("bridgeRoute".into(), verdict.to_json());
     }
     Value::Object(out)
@@ -1620,6 +1390,108 @@ mod tests {
 
     use super::*;
 
+    /// An input that reaches the rows: bottle-eligible, 32-bit-or-unknown, the 64-bit shim present.
+    fn eligible_input(verdict: Option<BridgeVerdict>) -> BridgeRouteInput {
+        BridgeRouteInput {
+            platforms_bottle_eligible: true,
+            win64_shim_present: true,
+            verdict,
+            ..BridgeRouteInput::default()
+        }
+    }
+
+    fn stored(user_route: Option<UserRoute>, drm: Option<VerdictDrm>) -> BridgeVerdict {
+        BridgeVerdict {
+            user_route,
+            drm,
+            ..BridgeVerdict::default()
+        }
+    }
+
+    /// D-12 (97-04), row 2: a title that failed this session retries the bridge, with no notice owed.
+    #[test]
+    fn route_failed_this_session_retries_the_bridge() {
+        let mut input = eligible_input(None);
+        input.failed_this_session = true;
+        let verdict = resolve_bridge_route(&input);
+        assert_eq!(verdict.route, Route::Bridge);
+        assert_eq!(verdict.reason, Some(RouteReason::FailedThisSession));
+        assert!(!verdict.notice_required);
+        assert_eq!(verdict.known_bad_reason, None);
+    }
+
+    /// D-12 (97-04): the failed-this-session check no longer pre-empts rows 3 and 4. A failed title the
+    /// player forced to the bottle still answers the player's choice, and a failed CEG title answers known-bad.
+    #[test]
+    fn route_failed_this_session_does_not_pre_empt_the_bottle_choice_or_ceg() {
+        let mut forced = eligible_input(Some(stored(Some(UserRoute::Bottle), None)));
+        forced.failed_this_session = true;
+        let verdict = resolve_bridge_route(&forced);
+        assert_eq!(verdict.route, Route::Bottle);
+        assert_eq!(verdict.reason, Some(RouteReason::UserForcedBottle));
+
+        let mut ceg = eligible_input(Some(stored(None, Some(VerdictDrm::Ceg))));
+        ceg.failed_this_session = true;
+        let verdict = resolve_bridge_route(&ceg);
+        assert_eq!(verdict.route, Route::Bottle);
+        assert_eq!(verdict.reason, Some(RouteReason::KnownBad));
+        assert_eq!(verdict.known_bad_reason, Some(KnownBadReason::DrmWrapped));
+        assert!(verdict.notice_required);
+    }
+
+    /// D-12 (97-04), row 5: a 64-bit title without the 64-bit shim goes to the bridge with the missing symbols
+    /// and the one-time notice, not to the bottle.
+    #[test]
+    fn route_win64_without_the_shim_answers_the_bridge() {
+        let mut input = eligible_input(Some(BridgeVerdict {
+            steam_api: Some(SteamApi::X64),
+            ..BridgeVerdict::default()
+        }));
+        input.win64_shim_present = false;
+        let verdict = resolve_bridge_route(&input);
+        assert_eq!(verdict.route, Route::Bridge);
+        assert_eq!(verdict.reason, Some(RouteReason::Win64NoShim));
+        assert!(verdict.notice_required);
+
+        // The notice is owed once: an acknowledged one is not owed again.
+        let mut acknowledged = input.clone();
+        if let Some(stored) = acknowledged.verdict.as_mut() {
+            stored.notice_acknowledged_for = Some("win64-no-shim".to_string());
+        }
+        assert!(!resolve_bridge_route(&acknowledged).notice_required);
+    }
+
+    /// D-16 (97-04): a user-forced bridge carries no known-bad reason, over CEG or over a missing 64-bit shim,
+    /// while an unforced CEG title still answers the bottle with `drm-wrapped`.
+    #[test]
+    fn route_user_forced_bridge_carries_no_known_bad_reason() {
+        let forced_ceg =
+            eligible_input(Some(stored(Some(UserRoute::Bridge), Some(VerdictDrm::Ceg))));
+        let verdict = resolve_bridge_route(&forced_ceg);
+        assert_eq!(verdict.route, Route::Bridge);
+        assert_eq!(verdict.reason, Some(RouteReason::UserForcedBridge));
+        assert_eq!(verdict.known_bad_reason, None);
+        assert!(!verdict.notice_required);
+
+        let mut forced_no_shim = eligible_input(Some(BridgeVerdict {
+            steam_api: Some(SteamApi::X64),
+            ..stored(Some(UserRoute::Bridge), Some(VerdictDrm::Ceg))
+        }));
+        forced_no_shim.win64_shim_present = false;
+        let verdict = resolve_bridge_route(&forced_no_shim);
+        assert_eq!(verdict.reason, Some(RouteReason::Win64NoShim));
+        assert_eq!(verdict.known_bad_reason, None);
+
+        let mut known_fix = eligible_input(Some(stored(Some(UserRoute::Bridge), None)));
+        known_fix.known_fix_ceg = true;
+        assert_eq!(resolve_bridge_route(&known_fix).known_bad_reason, None);
+
+        let unforced = eligible_input(Some(stored(None, Some(VerdictDrm::Ceg))));
+        let verdict = resolve_bridge_route(&unforced);
+        assert_eq!(verdict.route, Route::Bottle);
+        assert_eq!(verdict.known_bad_reason, Some(KnownBadReason::DrmWrapped));
+    }
+
     /// Quick 261206-boy: the crate's one u32 appId predicate.
     #[test]
     fn route_u32_app_id_is_a_u32_in_at_most_ten_digits() {
@@ -1695,38 +1567,6 @@ mod tests {
         assert!(mac(
             json!({ "platformsCaptured": 1, "is_mac_native": false })
         ));
-    }
-
-    #[test]
-    fn route_scan_coverage_is_arch_scoped() {
-        let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert!(is_scan_verdict_now_covered(
-            ScanArch::X86,
-            &names(&["SteamAPI_Init"])
-        ));
-        assert!(is_scan_verdict_now_covered(ScanArch::X86, &[]));
-        assert!(!is_scan_verdict_now_covered(
-            ScanArch::X86,
-            &names(&["SteamAPI_OracleNeverExported"])
-        ));
-    }
-
-    #[test]
-    fn route_verdict_twin_mirrors_zod() {
-        let base = json!({ "steamApi": "x86", "somethingNew": 1 });
-        assert_eq!(
-            parse_bridge_verdict(&base).and_then(|v| v.steam_api),
-            Some(SteamApi::X86),
-            "an unknown member is dropped, not refused"
-        );
-        assert!(parse_bridge_verdict(&json!({ "steamApi": "arm" })).is_none());
-        assert!(parse_bridge_verdict(&json!({ "userRoute": null })).is_none());
-        assert!(parse_bridge_verdict(&json!({ "identityFallback": "true" })).is_none());
-        assert!(parse_bridge_verdict(&json!({
-            "launchTarget": { "executable": "", "installdir": "x" }
-        }))
-        .is_none());
-        assert!(parse_bridge_verdict(&json!([])).is_none());
     }
 
     /// Quick 261204-9n7 (merged in 90.2-28): `isPathContainedIn` compares the first segment, so a folder

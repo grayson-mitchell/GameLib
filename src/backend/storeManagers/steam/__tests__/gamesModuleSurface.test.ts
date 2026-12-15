@@ -33,7 +33,7 @@ const MOVED_OWNERS = [
 const LIFTED_OWNERS = [
   'bridgeInstallState.ts',
   'installFlight.ts',
-  'gameInstallBridge.ts',
+  'bridgeInstallDriver.ts',
   // 90.2-19: the bottle-or-bridge branch of the install route (96).
   'bottleInstallRoute.ts',
   // 90.2-16: gameLaunchOverlay.ts moved to bridge/overlay/launchOverlay.ts.
@@ -43,8 +43,9 @@ const LIFTED_OWNERS = [
   'gameEngineDialogs.ts',
   'gameMaintenance.ts',
   // 90.1-24: the bridge half (95) and the bottle half (96) of the uninstall. The native terminals are Rust's.
-  'uninstallBridge.ts',
-  'uninstallBottle.ts'
+  // 95.3-15: the bridge half is bridgeMaintenanceDriver.ts (the uninstall, verify and update drivers over the Rust ops).
+  // 96.3-17: uninstallBottle.ts (the bottle half) is deleted; the bottled uninstall is Rust's.
+  'bridgeMaintenanceDriver.ts'
 ]
 
 describe('the modules lifted out of steam/games.ts (D-05)', () => {
@@ -68,20 +69,19 @@ describe('the modules lifted out of steam/games.ts (D-05)', () => {
   })
 
   it('lifted modules import siblings forward only, bar the named cycle edges', () => {
-    // installFlight and bridgeInstallState are leaves; gameInstallBridge sits above them and bottleInstallRoute above
+    // installFlight and bridgeInstallState are leaves; bridgeInstallDriver (renamed in 95.2-14) sits above them and bottleInstallRoute above
     // it. gameEngineDialogs (78-05) sits below gameBridgeLaunch, which imports it. The uninstall halves and
     // gameMaintenance sit beside them, and nothing game* imports them.
     const FORWARD: Record<string, number> = {
       bridgeInstallState: 0,
       installFlight: 0,
       gameEngineDialogs: 1,
-      gameInstallBridge: 2,
+      bridgeInstallDriver: 2,
       bottleInstallRoute: 3,
       gameBridgeLaunch: 3,
       gameBridgeLaunchGate: 3,
       gameBridgeWineLaunch: 4,
-      uninstallBridge: 4,
-      uninstallBottle: 4,
+      bridgeMaintenanceDriver: 4,
       gameMaintenance: 4
     }
     // Edges that point against the order above. Every use is inside a function

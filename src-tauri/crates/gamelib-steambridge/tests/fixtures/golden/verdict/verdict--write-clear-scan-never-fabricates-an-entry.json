@@ -1,0 +1,41 @@
+{
+  "family": "verdict",
+  "case": "verdict--write-clear-scan-never-fabricates-an-entry",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000"
+    },
+    "library": null,
+    "stores": {
+      "steam_metadata": {}
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "clearBridgeScanVerdict",
+      "input": {
+        "appId": "1000000"
+      },
+      "result": {
+        "returned": null,
+        "entry": null,
+        "entryText": null,
+        "fileText": null,
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

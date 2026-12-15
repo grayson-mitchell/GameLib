@@ -1,0 +1,189 @@
+{
+  "family": "originals",
+  "case": "originals--shim-bytes-marker-signals",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": []
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "isGameLibShimBytes",
+      "input": {
+        "name": "the marker string",
+        "latin1": "MZ GameLibSteamBridgeShim"
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "isGameLibShimBytes",
+      "input": {
+        "name": "the marker with a version suffix",
+        "latin1": "MZ GameLibSteamBridgeShim/2"
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "isGameLibShimBytes",
+      "input": {
+        "name": "the loopback address only",
+        "latin1": "MZ connect 127.0.0.1 port"
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "isGameLibShimBytes",
+      "input": {
+        "name": "both signals",
+        "latin1": "GameLibSteamBridgeShim 127.0.0.1"
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "isGameLibShimBytes",
+      "input": {
+        "name": "neither signal",
+        "latin1": "MZ a game original with no marker"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "isGameLibShimBytes",
+      "input": {
+        "name": "a near miss of the loopback address",
+        "latin1": "MZ 127.0.0.2 and 127,0,0,1"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "isGameLibShimBytes",
+      "input": {
+        "name": "a near miss of the marker",
+        "latin1": "MZ gamelibsteambridgeshim"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "isGameLibShimBytes",
+      "input": {
+        "name": "the marker as UTF-16 only",
+        "latin1": "\u0000G\u0000a\u0000m\u0000e\u0000L\u0000i\u0000b\u0000S\u0000t\u0000e\u0000a\u0000m"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "isGameLibShimBytes",
+      "input": {
+        "name": "empty bytes",
+        "latin1": ""
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    }
+  ]
+}

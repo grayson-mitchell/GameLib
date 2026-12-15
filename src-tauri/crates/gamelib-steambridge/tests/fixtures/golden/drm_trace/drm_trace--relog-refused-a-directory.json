@@ -1,0 +1,44 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--relog-refused-a-directory",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "relog_drm_trace",
+      "input": {
+        "appId": "219990",
+        "traceFile": "<HOME>/Games/Demo/steam-bridge/drm/trace/219990-7.log",
+        "setup": [
+          {
+            "kind": "dir",
+            "path": "<HOME>/Games/Demo/steam-bridge/drm/trace/219990-7.log"
+          }
+        ]
+      },
+      "result": {
+        "status": "refused",
+        "detail": "not a regular file",
+        "lines": [
+          "SteamGame: DRM trace for appId 219990 not relogged (refused: not a regular file)"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

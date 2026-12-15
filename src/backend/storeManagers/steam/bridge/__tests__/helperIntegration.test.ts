@@ -1,60 +1,30 @@
-const sendFrontendMessage = jest.fn()
 /**
- * D-51-01 tracer acceptance bar (Phase 51 Plan 01, Task 1): the ONE
- * real-compiled-binary proof that the registry conversion actually works
- * end to end -- compiles the REAL `bridge_helper.c` with clang (the exact
- * `buildHelperCompileArgv()` invocation `pnpm build-steam-bridge` runs,
- * redirected to a throwaway output path), spawns it through the REAL
- * (unmocked) `ensureBridgeHelperReady()`, and asserts the three things a
- * mock of either side could never prove:
- *  - the per-appId `steam_appid.txt` the helper writes into ITS OWN cwd
- *    really does carry the game's real AppID, never the old shared "480";
- *  - two concurrently-running helpers for two different appIds really do
- *    bind two DIFFERENT OS-assigned ephemeral ports (D-51-03, no lock);
- *  - a raw CONTROL HELLO round-trip against the real compiled binary
- *    really does answer STATUS_OK.
+ * The C helper's own integration suite (Phase 51 Plan 01 tracer, extended through Phases 53-58 and
+ * quick tasks): the REAL `native/steam-bridge/helper/bridge_helper.c`, compiled with clang (the exact
+ * `buildHelperCompileArgv()` invocation `pnpm build-steam-bridge` runs, redirected to a throwaway output
+ * path), spawned directly by this file and spoken to over its loopback socket. It proves what a mock
+ * of either side never could: the per-appId `steam_appid.txt`, two concurrent helpers on two OS-assigned
+ * ports, the identity-only LISTEN line, the pinned-dylib lines, the connection table and auth, the raw
+ * WHOAMI reason bytes (0x03, 0x04), and a helper ending when its parent dies.
  *
- * Darwin only (Mach-O clang compile + the production code's own
- * macOS-only `resolve_dylib_path()` assumptions) -- skipped elsewhere with
- * an explicit reason in the describe title rather than silently vanishing.
+ * Phase 96-18 (D-02): the suite no longer goes through the production TypeScript helper (deleted in
+ * 96-21). `spawnCompiledHelper` below reproduces the argv, per-app state dir and secret hand-off that
+ * the launch spawn used; the frame codec is the test-only `backend/testUtils/steamBridgeHelperWire`
+ * (held to the recorded `helper_protocol` goldens by its own test). What a WHOAMI reason means for a
+ * launch (hold, wait, "Steam not signed in", offline by choice) is the Rust launch machine's, proven by
+ * `golden_helper_ready` and `helper_real`; this file asserts the raw bytes the C helper answers.
  *
- * Fake-HOME isolation (gamelib-conventions, CLAUDE.md two-profile rule):
- * the CLANG COMPILE below is an in-repo spawn and goes through
- * `createFakeHomeProfile()` per the convention. The LATER real
- * `ensureBridgeHelperReady()` spawn is PRODUCTION code and -- per the
- * project's fakeHomeIsolation gate -- never hand-rolls an env literal of
- * its own.
+ * Darwin only (Mach-O clang compile + the helper's macOS-only `resolve_dylib_path()` assumptions) --
+ * skipped elsewhere with an explicit reason in the describe title rather than silently vanishing.
  *
- * CORRECTED (Phase 51 Plan 01, Task 3 live-tracer divergence follow-up,
- * measured live 2026-10-17): this previously assumed `jest.setupContainment
- * .ts`'s HOME redirection reaches that real spawn because it "has already
- * redirected HOME/APPDATA/etc ... before this file's own imports run." That
- * redirection is real but only for THIS TEST's own sandboxed JS
- * (`process.env` / the mocked `os.homedir()`) -- `node:child_process`'s
- * builtin module is loaded once, outside Jest's per-test-file VM sandbox,
- * and builds a real spawned child's environment from the ACTUAL host
- * `process.env`, never the sandboxed clone. Verified directly: a jest test
- * that prints its own `process.env.HOME` sees the fake contained root, but
- * `execFileSync('/usr/bin/printenv', ['HOME'])` run from inside that SAME
- * test prints the developer's real `$HOME`. So the real
- * `ensureBridgeHelperReady()` spawn below was never actually isolated --
- * on a prior test host with no native Steam.app installed at all, there
- * was simply no real `libsteam_api.dylib` anywhere to find (isolated or
- * not), so `'not-inited'` held for the wrong reason. Once a genuine native
- * Mac Steam.app exists at the real `$HOME`'s canonical
- * `Library/Application Support/Steam/Steam.AppBundle/...` path (as it does
- * on any machine that has run the Task 3 live checkpoint), the real spawn
- * resolves the REAL dylib and `ensureBridgeHelperReady()` reports `'ready'`
- * instead -- a false pass this test could not see. Fixed by explicitly
- * handing the real spawn THIS SAME `createFakeHomeProfile()` instance's
- * env through the registry's `spawnEnv` constructor dep (beside its
- * `helperPath` dep) -- real isolation,
- * not ambient propagation that never happens.
+ * Fake-HOME isolation (gamelib-conventions, CLAUDE.md two-profile rule): the clang compiles and every
+ * helper spawn use `createFakeHomeProfile()`'s env, plus only the per-spawn `GAMELIB_BRIDGE_SECRET`
+ * (and, in the WHOAMI block, the fake libsteam_api's own state variable). `node:child_process` builds a
+ * child's environment from the REAL host `process.env`, never the jest sandbox's, so the profile env
+ * is handed explicitly rather than assumed.
  */
-import { logInfo, logWarning } from 'backend/logger'
-import { at } from '../../__tests__/fixtures/indexed'
-import { execFileSync, spawn } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { randomBytes, createHash } from 'node:crypto'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import {
   chmodSync,
   copyFileSync,
@@ -71,16 +41,6 @@ import {
   createFakeHomeProfile,
   type FakeHomeProfile
 } from 'backend/testUtils/fakeHomeProfile'
-import { createRealRunner } from 'backend/testUtils/realRunner'
-import { createContainedHomeAppPaths } from 'backend/testUtils/testAppPaths'
-
-const { steamBridgeHelperStateDir } = createContainedHomeAppPaths()
-import { ensureBridgeHelperReady } from '../helperProcess'
-import {
-  createBridgeHelperRegistry,
-  DEFAULT_STEAM_WAIT_SCHEDULE,
-  type BridgeHelperRegistry
-} from '../helperRegistry'
 import {
   BRIDGE_SECRET_ENV,
   HELLO_ROLE_PROBE,
@@ -94,20 +54,14 @@ import {
   STATUS_OK,
   WHOAMI_ERR_REASON_NOT_SIGNED_IN,
   WHOAMI_ERR_REASON_NOT_LOGGED_ON
-} from '../protocol'
+} from 'backend/testUtils/steamBridgeHelperWire'
+import { at } from '../../__tests__/fixtures/indexed'
 
 // outside src/'s tsconfig `include`; other real-build suites (e.g. the
 // former lzmaNativeBinding.test.ts, deleted in 73-20) crossed this same
 // boundary with a relative import, so this is the established, reviewed
 // pattern -- not a new exception.
 import { buildHelperCompileArgv } from '../../../../../../meta/buildSteamBridgeShims'
-
-jest.mock('backend/logger', () => ({
-  logError: jest.fn(),
-  logInfo: jest.fn(),
-  logWarning: jest.fn(),
-  LogPrefix: { Steam: 'Steam' }
-}))
 
 const REPO_ROOT = resolve(__dirname, '..', '..', '..', '..', '..', '..')
 const HELPER_SOURCE_PATH = join(
@@ -264,23 +218,191 @@ function sendFrameOnSocket(
   })
 }
 
+/** A helper spawned by `spawnCompiledHelper`: its process, the port its own LISTEN line announced, and what it said. */
+interface CompiledHelper {
+  child: ChildProcess
+  appId: string
+  port: number
+  /** The per-spawn secret handed over env, as the launch spawn did. */
+  secret: string
+  /** Complete stderr lines so far (live: it grows as the helper writes). */
+  stderrLines: string[]
+  /** Everything the helper has written to stderr so far, partial last line included. */
+  stderr: () => string
+  /** The per-app staging directory the helper ran in (holds its `steam_appid.txt`). */
+  stateDir: string
+}
+
+const LISTEN_LINE = /LISTEN 127\.0\.0\.1:(\d+) appid=(\d+)/
+const MIN_EPHEMERAL_PORT = 1024
+const MAX_PORT = 65535
+
+/** Every helper this file spawned that has not exited yet; `afterAll` kills what is left. */
+const liveHelpers = new Set<ChildProcess>()
+
+/**
+ * Spawns the compiled `bridge_helper.c` for `appId` the way the launch spawn did: argv
+ * `--appid <id> --port 0` (or, identity-only, `--appid 480 --port 0 --identity-only --report-appid <id>`)
+ * plus `--steam-api-dylib <path>` when handed a pinned dylib; cwd a per-appId staging dir under the
+ * profile (the identity-only fallback gets its own `identity` subdirectory so its `steam_appid.txt`
+ * never collides); env the fake-HOME profile's plus the per-spawn secret (a fresh 64-hex value, never
+ * argv). Resolves once the helper's OWN LISTEN line arrives -- appid-matched (480 for identity-only) and
+ * with a port in the registered range -- or rejects, bounded, with the stderr so far.
+ */
+async function spawnCompiledHelper(
+  bin: string,
+  profile: FakeHomeProfile,
+  appId: string,
+  options: {
+    identityOnly?: boolean
+    steamApiDylib?: string
+    /** The fake libsteam_api's sign-in state variable (WHOAMI block only). */
+    fakeSteamState?: string
+  } = {}
+): Promise<CompiledHelper> {
+  const identityOnly = options.identityOnly ?? false
+  const stateRoot = join(profile.root, 'steam-bridge-helper-state', appId)
+  const stateDir = identityOnly ? join(stateRoot, 'identity') : stateRoot
+  mkdirSync(stateDir, { recursive: true, mode: 0o700 })
+  const listenAppId = identityOnly ? '480' : appId
+  const secret = randomBytes(32).toString('hex')
+  const args = [
+    ...(identityOnly
+      ? [
+          '--appid',
+          '480',
+          '--port',
+          '0',
+          '--identity-only',
+          '--report-appid',
+          appId
+        ]
+      : ['--appid', appId, '--port', '0']),
+    ...(options.steamApiDylib
+      ? ['--steam-api-dylib', options.steamApiDylib]
+      : [])
+  ]
+  const child = spawn(bin, args, {
+    cwd: stateDir,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: {
+      ...profile.childEnv(),
+      [BRIDGE_SECRET_ENV]: secret,
+      ...(options.fakeSteamState === undefined
+        ? {}
+        : { GL_FAKE_STEAM_STATE: options.fakeSteamState })
+    }
+  })
+  liveHelpers.add(child)
+  child.once('exit', () => liveHelpers.delete(child))
+  // The helper's stdout is not asserted on; drain it so a full pipe never stalls the helper.
+  child.stdout?.resume()
+
+  let text = ''
+  const stderrLines: string[] = []
+  let carry = ''
+  child.stderr?.on('data', (data: Buffer) => {
+    text += data.toString()
+    const parts = (carry + data.toString()).split('\n')
+    carry = parts.pop() ?? ''
+    stderrLines.push(...parts)
+  })
+  child.stderr?.on('close', () => {
+    if (carry !== '') stderrLines.push(carry)
+    carry = ''
+  })
+
+  const port = await new Promise<number>((resolvePromise, rejectPromise) => {
+    const fail = (why: string) => {
+      clearTimeout(timeout)
+      clearInterval(poll)
+      child.kill()
+      rejectPromise(new Error(`${why} -- stderr so far: ${text}`))
+    }
+    const timeout = setTimeout(() => fail('no LISTEN line within 8s'), 8000)
+    const poll = setInterval(() => {
+      for (const line of stderrLines) {
+        const m = LISTEN_LINE.exec(line)
+        if (!m || m[2] !== listenAppId) continue
+        const found = Number(m[1])
+        if (
+          !Number.isInteger(found) ||
+          found < MIN_EPHEMERAL_PORT ||
+          found > MAX_PORT
+        ) {
+          continue
+        }
+        clearTimeout(timeout)
+        clearInterval(poll)
+        resolvePromise(found)
+        return
+      }
+    }, 25)
+    child.once('exit', (code, signal) =>
+      fail(`helper exited before LISTEN (code=${code} signal=${signal})`)
+    )
+  })
+
+  return {
+    child,
+    appId,
+    port,
+    secret,
+    stderrLines,
+    stderr: () => text,
+    stateDir
+  }
+}
+
+/** Stops `helper` and resolves once its process has exited (SIGKILL after a bounded wait). */
+async function stopCompiledHelper(helper: CompiledHelper): Promise<void> {
+  const { child } = helper
+  if (child.exitCode !== null || child.signalCode !== null) return
+  await new Promise<void>((resolvePromise) => {
+    const force = setTimeout(() => child.kill('SIGKILL'), 3000)
+    child.once('exit', () => {
+      clearTimeout(force)
+      resolvePromise()
+    })
+    child.kill()
+  })
+}
+
+/** Resolves with the first stderr line of `helper` matching `pattern`, or rejects after `timeoutMs`. */
+async function waitForStderrLine(
+  helper: CompiledHelper,
+  pattern: RegExp,
+  timeoutMs = 8000
+): Promise<string> {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const found =
+      helper.stderrLines.find((l) => pattern.test(l)) ??
+      pattern.exec(helper.stderr())?.[0]
+    if (found !== undefined) return found
+    if (Date.now() > deadline) {
+      throw new Error(
+        `no stderr line matching ${String(pattern)} within ${timeoutMs}ms -- stderr: ${helper.stderr()}`
+      )
+    }
+    await new Promise((r) => setTimeout(r, 25))
+  }
+}
+
+/** Opens a socket to `helper`'s port. */
+async function connectTo(helper: CompiledHelper): Promise<Socket> {
+  const socket = new Socket()
+  await new Promise<void>((resolvePromise, rejectPromise) => {
+    socket.once('error', rejectPromise)
+    socket.connect(helper.port, '127.0.0.1', () => resolvePromise())
+  })
+  return socket
+}
+
 describeDarwinOnly(
   'helperIntegration (real compiled bridge_helper.c -- darwin only, skipped elsewhere: Mach-O clang compile + macOS-only dylib resolution)',
   () => {
     let profile: FakeHomeProfile
-    // The real process runner: the helper spawn is production code, so it runs
-    // through the same runner (isolated to its own fake profile).
-    const realRunner = createRealRunner()
-    // The registry is built in beforeAll, once the compiled helper path and the fake profile exist.
-    let registry: BridgeHelperRegistry
-    const stopBridgeHelper = (appId: string) => registry.stop(appId)
-    const helperDeps = () => ({
-      sendFrontendMessage,
-      bridgeHelpers: registry,
-      runner: realRunner.runner,
-      openExternal: { openExternal: async () => undefined },
-      paths: { steamBridgeHelperStateDir }
-    })
     let compiledHelperPath: string
 
     beforeAll(() => {
@@ -302,25 +424,6 @@ describeDarwinOnly(
         stdio: 'pipe'
       })
       chmodSync(compiledHelperPath, 0o755)
-
-      // Isolation follow-up (Task 3 live-tracer divergence, measured live
-      // 2026-10-17): jest.setupContainment.ts's HOME redirection is visible
-      // only to this test's OWN sandboxed JS (process.env/os.homedir()) --
-      // node:child_process's builtin is loaded outside that per-test-file
-      // sandbox and builds a real spawned child's env from the REAL host
-      // process.env, so it never actually isolated the real
-      // ensureBridgeHelperReady() spawn below. On a machine with a
-      // genuinely-installed native Steam.app this let the real
-      // libsteam_api.dylib resolve under the developer's real $HOME,
-      // flipping the assertion below from 'not-inited' to 'ready'. The
-      // registry's spawnEnv dep returns THIS SAME createFakeHomeProfile() instance's env explicitly so the
-      // real spawn is isolated for real, per CLAUDE.md's "never a
-      // hand-rolled env literal -- use createFakeHomeProfile()" convention.
-      registry = createBridgeHelperRegistry({
-        steamWaitSchedule: DEFAULT_STEAM_WAIT_SCHEDULE,
-        helperPath: () => compiledHelperPath,
-        spawnEnv: () => profile.childEnv()
-      })
     }, 30000)
 
     // WR-03: spreads the fake-HOME env and adds one non-home var -- not a
@@ -337,103 +440,93 @@ describeDarwinOnly(
     }
 
     afterAll(() => {
-      registry.shutdownAll()
-      realRunner.dispose()
+      for (const child of liveHelpers) child.kill('SIGKILL')
+      liveHelpers.clear()
       profile?.dispose()
     })
 
     test('two per-appId helpers: real AppID file, distinct ephemeral ports, HELLO round-trip, clean teardown (D-51-01/D-51-03)', async () => {
-      const first = await ensureBridgeHelperReady(helperDeps(), AVERNUM_APP_ID)
-      expect(first.status).toBe('not-inited')
-      expect(first.ready).toBe(false)
-      expect(typeof first.port).toBe('number')
+      const first = await spawnCompiledHelper(
+        compiledHelperPath,
+        profile,
+        AVERNUM_APP_ID
+      )
       expect(first.port).not.toBe(FORMER_SHARED_PORT)
 
-      const appIdFile = join(
-        steamBridgeHelperStateDir,
-        AVERNUM_APP_ID,
-        'steam_appid.txt'
-      )
+      // Under the fake HOME there is no Steam dylib: the helper reaches READY
+      // without a live session (never init=ok).
+      expect(
+        await waitForStderrLine(
+          first,
+          new RegExp(
+            `READY {2}init=(failed|dylib-missing) appid=${AVERNUM_APP_ID}`
+          )
+        )
+      ).toContain(`appid=${AVERNUM_APP_ID}`)
+
+      const appIdFile = join(first.stateDir, 'steam_appid.txt')
       expect(readFileSync(appIdFile, 'utf-8')).toBe(AVERNUM_APP_ID)
 
       // D-51-03: a second helper for a different appId, concurrently alive
       // alongside the first -- no lock, no refusal.
-      const second = await ensureBridgeHelperReady(helperDeps(), HOARD_APP_ID)
-      expect(second.status).toBe('not-inited')
-      expect(typeof second.port).toBe('number')
+      const second = await spawnCompiledHelper(
+        compiledHelperPath,
+        profile,
+        HOARD_APP_ID
+      )
       expect(second.port).not.toBe(first.port)
       expect(second.port).not.toBe(FORMER_SHARED_PORT)
+      expect(
+        readFileSync(join(second.stateDir, 'steam_appid.txt'), 'utf-8')
+      ).toBe(HOARD_APP_ID)
 
-      // WR-03: the real-spawn helper holds a backend-generated secret this
-      // test cannot know (a not-inited result carries none), so a HELLO with
-      // a wrong secret is refused. The authenticated round-trip is proved by
-      // the direct-spawn tests below.
-      const helloStatus = await sendControlHello(
-        first.port as number,
-        WRONG_SECRET
-      )
-      expect(helloStatus).toBe(STATUS_ERR)
+      // WR-03: a HELLO with a wrong secret is refused; the helper's own
+      // per-spawn secret authenticates and the HELLO round-trip answers
+      // STATUS_OK, after which WHOAMI is served but not-inited.
+      expect(await sendControlHello(first.port, WRONG_SECRET)).toBe(STATUS_ERR)
+      expect(await sendControlHello(first.port, first.secret)).toBe(STATUS_OK)
+      const socket = await connectTo(first)
+      try {
+        expect(
+          (await sendFrameOnSocket(socket, encodeHello(1, first.secret))).status
+        ).toBe(STATUS_OK)
+        const whoami = await sendFrameOnSocket(
+          socket,
+          encodeControl(2, 'whoami')
+        )
+        expect(whoami.status).toBe(STATUS_ERR)
+        expect(whoami.retBlob).toHaveLength(0)
+      } finally {
+        socket.destroy()
+      }
 
-      stopBridgeHelper(AVERNUM_APP_ID)
-      stopBridgeHelper(HOARD_APP_ID)
+      await stopCompiledHelper(first)
+      await stopCompiledHelper(second)
 
-      await expectPortEventuallyClosed(first.port as number)
-      await expectPortEventuallyClosed(second.port as number)
+      await expectPortEventuallyClosed(first.port)
+      await expectPortEventuallyClosed(second.port)
     }, 30000)
 
-    // 51-10 Task 2, D-51-04: the compiled helper spawned directly (not
-    // through ensureBridgeHelperReady(), which has no argv for this) with
-    // --identity-only --report-appid really does print mode=identity-only
-    // on its own LISTEN line.
+    // 51-10 Task 2, D-51-04: the compiled helper spawned with the
+    // identity-only argv (--identity-only --report-appid) really does print
+    // mode=identity-only on its own LISTEN line, and writes the 480
+    // steam_appid.txt into its own `identity` staging directory.
     test('--identity-only --report-appid prints mode=identity-only on the LISTEN line (D-51-04)', async () => {
-      const stageDir = mkdtempSync(join(profile.root, 'identity-only-'))
-      mkdirSync(stageDir, { recursive: true })
-
-      const child = spawn(
+      const helper = await spawnCompiledHelper(
         compiledHelperPath,
-        [
-          '--appid',
-          '480',
-          '--port',
-          '0',
-          '--identity-only',
-          '--report-appid',
-          AVERNUM_APP_ID
-        ],
-        {
-          cwd: stageDir,
-          stdio: ['ignore', 'pipe', 'pipe'],
-          // Per gamelib-conventions (fake-HOME isolation, two-profile
-          // rule): this is an in-repo direct spawn of the compiled binary,
-          // never a hand-rolled env literal.
-          env: profile.childEnv()
-        }
+        profile,
+        AVERNUM_APP_ID,
+        { identityOnly: true }
       )
-
       try {
-        const listenLine = await new Promise<string>(
-          (resolvePromise, rejectPromise) => {
-            let stderr = ''
-            const timeout = setTimeout(() => {
-              rejectPromise(
-                new Error(
-                  `no LISTEN line within timeout -- stderr so far: ${stderr}`
-                )
-              )
-            }, 5000)
-            child.stderr?.on('data', (data: Buffer) => {
-              stderr += data.toString()
-              const match = /LISTEN .*$/m.exec(stderr)
-              if (match) {
-                clearTimeout(timeout)
-                resolvePromise(match[0])
-              }
-            })
-          }
-        )
+        const listenLine = await waitForStderrLine(helper, /LISTEN .*$/)
         expect(listenLine).toContain('mode=identity-only')
+        expect(listenLine).toContain('appid=480')
+        expect(
+          readFileSync(join(helper.stateDir, 'steam_appid.txt'), 'utf-8')
+        ).toBe('480')
       } finally {
-        child.kill()
+        await stopCompiledHelper(helper)
       }
     }, 10000)
 
@@ -441,19 +534,19 @@ describeDarwinOnly(
     // ordinal no manifest declares -- answers STATUS_ERR, and the SAME
     // persistent connection keeps serving a next frame afterward (R2's own
     // acceptance bar: >=2 sequential requests over one connection, never a
-    // close-on-error).
+    // close-on-error). Asserted unauthenticated (refused before it is even
+    // looked up) and authenticated (refused as unknown).
     test('an unknown ordinal frame answers STATUS_ERR and keeps the connection open for the next frame', async () => {
       const THIRD_APP_ID = '400'
-      const ready = await ensureBridgeHelperReady(helperDeps(), THIRD_APP_ID)
-      expect(typeof ready.port).toBe('number')
-      const port = ready.port as number
+      const helper = await spawnCompiledHelper(
+        compiledHelperPath,
+        profile,
+        THIRD_APP_ID
+      )
+      const { port } = helper
 
       try {
-        const socket = new Socket()
-        await new Promise<void>((resolvePromise, rejectPromise) => {
-          socket.once('error', rejectPromise)
-          socket.connect(port, '127.0.0.1', () => resolvePromise())
-        })
+        const socket = await connectTo(helper)
 
         try {
           const UNKNOWN_ORDINAL = 9999
@@ -469,11 +562,30 @@ describeDarwinOnly(
             encodeControl(2, 'health')
           )
           expect(second.status).toBe(STATUS_OK)
+
+          // The authenticated direct-spawn round trip: HELLO with the
+          // helper's own secret, then the unknown ordinal is still refused
+          // and the connection still serves.
+          expect(
+            (await sendFrameOnSocket(socket, encodeHello(3, helper.secret)))
+              .status
+          ).toBe(STATUS_OK)
+          expect(
+            (
+              await sendFrameOnSocket(
+                socket,
+                encodeRequest(4, UNKNOWN_ORDINAL, 0)
+              )
+            ).status
+          ).toBe(STATUS_ERR)
+          expect(
+            (await sendFrameOnSocket(socket, encodeControl(5, 'health'))).status
+          ).toBe(STATUS_OK)
         } finally {
           socket.destroy()
         }
       } finally {
-        stopBridgeHelper(THIRD_APP_ID)
+        await stopCompiledHelper(helper)
         await expectPortEventuallyClosed(port)
       }
     }, 30000)
@@ -2758,49 +2870,41 @@ describeDarwinOnly(
         expect(line).toContain('source=UNPINNED reason=unsafe-owner-or-mode')
       }, 15000)
 
-      test('through ensureBridgeHelperReady the full helper AND the identity-only 480 fallback both load the pinned dylib', async () => {
+      test('the full helper AND the identity-only 480 fallback both load the pinned dylib when handed it', async () => {
         const PIN_APP_ID = '411300'
-        const pinRegistry = createBridgeHelperRegistry({
-          steamWaitSchedule: DEFAULT_STEAM_WAIT_SCHEDULE,
-          helperPath: () => testPinHelperPath,
-          spawnEnv: () => profile.childEnv(),
-          resolveSteamApiDylib: () => Promise.resolve(testDylibPath)
-        })
-        const infoMock = logInfo as jest.Mock
-        const warnMock = logWarning as jest.Mock
-        infoMock.mockClear()
-        warnMock.mockClear()
+        const full = await spawnCompiledHelper(
+          testPinHelperPath,
+          profile,
+          PIN_APP_ID,
+          { steamApiDylib: testDylibPath }
+        )
+        const identity = await spawnCompiledHelper(
+          testPinHelperPath,
+          profile,
+          PIN_APP_ID,
+          { identityOnly: true, steamApiDylib: testDylibPath }
+        )
         try {
-          const result = await ensureBridgeHelperReady(
-            { ...helperDeps(), bridgeHelpers: pinRegistry },
-            PIN_APP_ID
+          for (const helper of [full, identity]) {
+            const line = await waitForStderrLine(helper, /\] PIN .*$/)
+            expect(line).toContain('PIN    source=pinned')
+            expect(line).toContain(`sha256=${sha256Of(testDylibPath)}`)
+            expect(line).toContain(`dylib=${testDylibPath}`)
+            expect(line).toContain('loaded=1')
+          }
+          // The fake dylib's InitFlat fails, so neither reaches init=ok.
+          const fullReady = await waitForStderrLine(full, /READY {2}init=.*$/)
+          const identityReady = await waitForStderrLine(
+            identity,
+            /READY {2}init=.*$/
           )
-          // The fake dylib's InitFlat fails, so the full helper is not-inited and the 480 fallback
-          // is attempted (and fails the same way): two helpers were spawned.
-          expect(result.ready).toBe(false)
-
-          const pinLines = warnMock.mock.calls
-            .map((call) => String(call[0]))
-            .filter(
-              (line) =>
-                line.includes(`bridge helper [${PIN_APP_ID}]:`) &&
-                line.includes('PIN    source=pinned')
-            )
-          expect(pinLines).toHaveLength(2)
-
-          const spawnLogs = infoMock.mock.calls
-            .map((call) => String(call[0]))
-            .filter((line) => line.includes('ensureHelperSpawned:'))
-          expect(spawnLogs).toHaveLength(2)
-          expect(
-            spawnLogs.some(
-              (line) =>
-                line.includes('identity-only') &&
-                line.includes(`pinned libsteam_api ${testDylibPath}`)
-            )
-          ).toBe(true)
+          expect(fullReady).toContain(`appid=${PIN_APP_ID}`)
+          expect(identityReady).toContain('appid=480')
+          expect(fullReady).not.toContain('init=ok')
+          expect(identityReady).not.toContain('init=ok')
         } finally {
-          pinRegistry.shutdownAll()
+          await stopCompiledHelper(full)
+          await stopCompiledHelper(identity)
         }
       }, 40000)
     })
@@ -2886,72 +2990,39 @@ describeDarwinOnly(
         chmodSync(signInHelperPath, 0o755)
       }, 60000)
 
-      const envFor = (state: string): NodeJS.ProcessEnv => ({
-        ...profile.childEnv(),
-        [BRIDGE_SECRET_ENV]: TEST_SECRET,
-        GL_FAKE_STEAM_STATE: state
-      })
-
       /** Spawns the helper against the fake dylib in `state`, authenticates a probe-role
-       * connection and answers one CONTROL WHOAMI. */
-      const whoamiFor = async (state: string) => {
-        const stageDir = mkdtempSync(join(profile.root, 'signin-run-'))
-        const child = spawn(
+       * connection and answers CONTROL WHOAMI `times` times on it. */
+      const whoamiFor = async (state: string, times = 1) => {
+        const helper = await spawnCompiledHelper(
           signInHelperPath,
-          [
-            '--appid',
-            AVERNUM_APP_ID,
-            '--port',
-            '0',
-            '--steam-api-dylib',
-            signInDylibPath
-          ],
-          {
-            cwd: stageDir,
-            stdio: ['ignore', 'pipe', 'pipe'],
-            env: envFor(state)
-          }
+          profile,
+          AVERNUM_APP_ID,
+          { steamApiDylib: signInDylibPath, fakeSteamState: state }
         )
-        let stderr = ''
-        child.stderr?.on('data', (data: Buffer) => {
-          stderr += data.toString()
-        })
         try {
-          const port = await new Promise<number>((resolvePromise, reject) => {
-            const timeout = setTimeout(
-              () => reject(new Error(`no LISTEN line -- stderr: ${stderr}`)),
-              8000
-            )
-            const poll = setInterval(() => {
-              const m = /LISTEN 127\.0\.0\.1:(\d+)/.exec(stderr)
-              if (m) {
-                clearInterval(poll)
-                clearTimeout(timeout)
-                resolvePromise(Number(m[1]))
-              }
-            }, 25)
-          })
-          const socket = new Socket()
-          await new Promise<void>((res, rej) => {
-            socket.once('error', rej)
-            socket.connect(port, '127.0.0.1', () => res())
-          })
+          const socket = await connectTo(helper)
           try {
             const hello = await sendFrameOnSocket(
               socket,
-              encodeHello(1, TEST_SECRET, HELLO_ROLE_PROBE)
+              encodeHello(1, helper.secret, HELLO_ROLE_PROBE)
             )
             expect(hello.status).toBe(STATUS_OK)
-            const whoami = await sendFrameOnSocket(
-              socket,
-              encodeControl(2, 'whoami')
-            )
-            return { whoami, stderr: () => stderr }
+            const replies: { status: number; retBlob: Buffer }[] = []
+            for (let i = 0; i < times; i++) {
+              replies.push(
+                await sendFrameOnSocket(socket, encodeControl(2 + i, 'whoami'))
+              )
+            }
+            return {
+              whoami: at(replies, 0),
+              replies,
+              stderr: helper.stderr
+            }
           } finally {
             socket.destroy()
           }
         } finally {
-          child.kill()
+          await stopCompiledHelper(helper)
         }
       }
 
@@ -2992,111 +3063,54 @@ describeDarwinOnly(
         expect(stderr()).not.toMatch(/7656119\d{10}/)
       }, 20000)
 
-      describe('through ensureBridgeHelperReady', () => {
-        const SIGNIN_APP_ID = '411300'
+      // What these bytes MEAN for a launch (the hold, the wait budget, the one steam-not-signed-in
+      // setup message, "offline by choice" read from loginusers.vdf) is the Rust launch machine's,
+      // proven by `golden_helper_ready` and `helper_real`. The C helper's side is the raw reply, so
+      // each case asserts the bytes the machine decides from, polled repeatedly the way a hold polls.
+      describe('the raw WHOAMI bytes a launch decides from', () => {
+        const POLLS = 3
+        const readyOk = /READY {2}init=ok appid=206060/
 
-        const registryFor = (state: string, budgetMs: number) =>
-          createBridgeHelperRegistry({
-            steamWaitSchedule: { budgetMs, intervalMs: 100 },
-            helperPath: () => signInHelperPath,
-            spawnEnv: () => ({
-              ...profile.childEnv(),
-              GL_FAKE_STEAM_STATE: state
-            }),
-            resolveSteamApiDylib: () => Promise.resolve(signInDylibPath)
-          })
-
-        test('a signed-out Steam holds the launch, never reports ready, and ends in exactly one steam-not-signed-in setup message', async () => {
-          const signedOutRegistry = registryFor('signedout', 1500)
-          sendFrontendMessage.mockClear()
-          const onWaitingForSteam = jest.fn()
-          try {
-            const result = await ensureBridgeHelperReady(
-              { ...helperDeps(), bridgeHelpers: signedOutRegistry },
-              SIGNIN_APP_ID,
-              { onWaitingForSteam }
-            )
-            expect(result.ready).toBe(false)
-            expect(result.status).toBe('steam-not-signed-in')
-            expect(onWaitingForSteam).toHaveBeenCalledWith(
-              'steam-not-signed-in'
-            )
-            expect(sendFrontendMessage).toHaveBeenCalledTimes(1)
-            expect(sendFrontendMessage).toHaveBeenCalledWith(
-              'steamBridgeSetupRequired',
-              {
-                appName: SIGNIN_APP_ID,
-                reason: 'steam-not-signed-in',
-                fallbackAvailable: false
-              }
-            )
-          } finally {
-            signedOutRegistry.shutdownAll()
+        test('a signed-out Steam holds the launch, never reports ready: WHOAMI stays STATUS_ERR with the not-signed-in byte on every poll, never a SteamID', async () => {
+          const { replies, stderr } = await whoamiFor('signedout', POLLS)
+          expect(replies).toHaveLength(POLLS)
+          for (const reply of replies) {
+            expect(reply.status).toBe(STATUS_ERR)
+            expect([...reply.retBlob]).toEqual([
+              WHOAMI_ERR_REASON_NOT_SIGNED_IN
+            ])
           }
+          // InitFlat connected (a signed-out Steam still lets it), which is why the byte is needed.
+          expect(stderr()).toMatch(readyOk)
         }, 40000)
 
-        test('account kept but not logged on, NOT offline by choice ("Logged In Elsewhere"): holds and ends in steam-not-signed-in', async () => {
-          const kickedRegistry = registryFor('offline', 1500)
-          sendFrontendMessage.mockClear()
-          const onWaitingForSteam = jest.fn()
-          const steamOfflineByChoice = jest.fn(() => Promise.resolve(false))
-          try {
-            const result = await ensureBridgeHelperReady(
-              { ...helperDeps(), bridgeHelpers: kickedRegistry },
-              SIGNIN_APP_ID,
-              { onWaitingForSteam, steamOfflineByChoice }
-            )
-            expect(result.ready).toBe(false)
-            expect(result.status).toBe('steam-not-signed-in')
-            expect(steamOfflineByChoice).toHaveBeenCalled()
-            expect(onWaitingForSteam).toHaveBeenCalledWith(
-              'steam-not-signed-in'
-            )
-            expect(sendFrontendMessage).toHaveBeenCalledTimes(1)
-          } finally {
-            kickedRegistry.shutdownAll()
+        test('account kept but not logged on, NOT offline by choice ("Logged In Elsewhere"): WHOAMI answers the not-logged-on byte on every poll', async () => {
+          const { replies, stderr } = await whoamiFor('offline', POLLS)
+          for (const reply of replies) {
+            expect(reply.status).toBe(STATUS_ERR)
+            expect([...reply.retBlob]).toEqual([
+              WHOAMI_ERR_REASON_NOT_LOGGED_ON
+            ])
           }
+          expect(stderr()).toMatch(readyOk)
         }, 40000)
 
-        test('account kept but not logged on, offline by choice: ready on the first helper, with no wait', async () => {
-          const offlineRegistry = registryFor('offline', 1500)
-          sendFrontendMessage.mockClear()
-          const onWaitingForSteam = jest.fn()
-          try {
-            const result = await ensureBridgeHelperReady(
-              { ...helperDeps(), bridgeHelpers: offlineRegistry },
-              SIGNIN_APP_ID,
-              {
-                onWaitingForSteam,
-                steamOfflineByChoice: () => Promise.resolve(true)
-              }
-            )
-            expect(result.status).toBe('ready')
-            expect(result.ready).toBe(true)
-            expect(onWaitingForSteam).not.toHaveBeenCalled()
-            expect(sendFrontendMessage).not.toHaveBeenCalled()
-          } finally {
-            offlineRegistry.shutdownAll()
-          }
+        test('account kept but not logged on, offline by choice: the helper cannot tell it from a kick and answers the same not-logged-on byte, never the signed-out one', async () => {
+          const { whoami } = await whoamiFor('offline')
+          expect(whoami.status).toBe(STATUS_ERR)
+          expect([...whoami.retBlob]).toEqual([WHOAMI_ERR_REASON_NOT_LOGGED_ON])
+          expect([...whoami.retBlob]).not.toEqual([
+            WHOAMI_ERR_REASON_NOT_SIGNED_IN
+          ])
         }, 40000)
 
-        test('a signed-in Steam is ready on the first helper, with no wait', async () => {
-          const onlineRegistry = registryFor('online', 1500)
-          sendFrontendMessage.mockClear()
-          const onWaitingForSteam = jest.fn()
-          try {
-            const result = await ensureBridgeHelperReady(
-              { ...helperDeps(), bridgeHelpers: onlineRegistry },
-              SIGNIN_APP_ID,
-              { onWaitingForSteam }
-            )
-            expect(result.status).toBe('ready')
-            expect(result.ready).toBe(true)
-            expect(onWaitingForSteam).not.toHaveBeenCalled()
-            expect(sendFrontendMessage).not.toHaveBeenCalled()
-          } finally {
-            onlineRegistry.shutdownAll()
+        test('a signed-in Steam is ready on the first poll: READY init=ok and WHOAMI answers STATUS_OK with the 8 raw SteamID bytes', async () => {
+          const { replies, stderr } = await whoamiFor('online', POLLS)
+          for (const reply of replies) {
+            expect(reply.status).toBe(STATUS_OK)
+            expect(reply.retBlob).toHaveLength(8)
           }
+          expect(stderr()).toMatch(readyOk)
         }, 40000)
       })
     })

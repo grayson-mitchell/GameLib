@@ -256,8 +256,7 @@ describe('sidecar Steam skeleton flows (read + action, end to end)', () => {
       }
     ])
     answer(refreshCall?.id, {
-      exec: { stdout: '1 games synced', stderr: '' },
-      bridgeAppIds: []
+      exec: { stdout: '1 games synced', stderr: '' }
     })
     // 91.2-11: the Epic manager is the Rust router, so its refresh is one Rust call too (empty args), answered with the empty run.
     const epicRefresh = rustFrame('legendary_refresh')

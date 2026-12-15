@@ -1,0 +1,980 @@
+{
+  "family": "overlay_pure",
+  "case": "overlay_pure--env-values-unsafe-shim-or-steam-dir-is-refused",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": ""
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": ""
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "rel/x.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "rel/x.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "rel/x.dylib"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "rel/x.dylib"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "./x.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "./x.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "./x.dylib"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "./x.dylib"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/a'b.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/a'b.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/a'b.dylib"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/a'b.dylib"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/a:b.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/a:b.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/a:b.dylib"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/a:b.dylib"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/a\nb.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/a\nb.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/a\nb.dylib"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/a\nb.dylib"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/a\tb.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/a\tb.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/a\tb.dylib"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/a\tb.dylib"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/a\u0000b.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/a\u0000b.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/a\u0000b.dylib"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/a\u0000b.dylib"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/ab.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/ab.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/ab.dylib"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "/ab.dylib"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "C:\\x.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "C:\\x.dylib",
+        "steamBinDir": "/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "C:\\x.dylib"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/GameLib.app/Resources/overlay/overlay_shim.dylib",
+        "steamBinDir": "C:\\x.dylib"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_env_vars",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/a:b.dylib",
+        "steamBinDir": "/s/a b"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "build_overlay_cx_tokens",
+      "input": {
+        "appId": "620",
+        "shimPath": "/r/a:b.dylib",
+        "steamBinDir": "/s/a b"
+      },
+      "result": {
+        "status": "error",
+        "step": "env",
+        "cause": "unsafe overlay path"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

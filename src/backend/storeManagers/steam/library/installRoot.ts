@@ -84,10 +84,8 @@ export function getBottleSteamappsRoot(deps: BottleSettingsDeps): string {
  * out despite a correctly-written manifest). Mirrors getBottleSteamappsRoot()
  * but is a distinct, never-conflated root (RESEARCH.md Pitfall 2).
  *
- * quick/261016-u1w (D-E): `appId` is now REQUIRED — this resolves that one
- * game's own bridge bottle (per-game if ready, else legacy if it holds this
- * game's manifest, via resolveBridgeBottleName/D-B) rather than defaulting
- * to the shared legacy bottle. Callers that need to scan EVERY ready bridge
+ * quick/261016-u1w (D-E): `appId` is REQUIRED — this resolves that one
+ * game's own per-game bridge bottle. Callers that need to scan EVERY ready bridge
  * bottle (buildBridgeInstalledMap) do not call this — they loop over
  * listReadyBridgeBottleNames() and resolve each name's steamapps dir
  * directly via getBottleSteamappsDir().
@@ -126,8 +124,8 @@ export function installPlatformForSource(source: AcfSource): InstallPlatform {
 }
 
 /** resolve()+relative() containment idiom shared by resolveInstallRoot(deps)
- *  below and uninstallBottleGameDirectly()'s own ACF-installdir guard
- *  (games.ts) — never string-prefix matching ("path.join is not
+ *  below (and, until its deletion in 96.3-17, the bottled uninstall's own
+ *  ACF-installdir guard) — never string-prefix matching ("path.join is not
  *  containment", Phase 18). `root` and `candidate` must already be resolve()'d
  *  by the caller. An EMPTY relative path (candidate === root exactly) does
  *  NOT count as contained — a title's install must occupy a real subpath,
@@ -162,8 +160,8 @@ export function isPathContainedIn(root: string, candidate: string): boolean {
  *
  * Deliberately does NOT model the Phase 24 bridge bottle (GameLibSteamBridge)
  * — a THIRD, separately-provisioned root with its own dedicated
- * uninstallBridgeGame()/resolveBridgeGameInstallRoot() removal path
- * (games.ts), routed independently via isBridgeEligible() BEFORE this
+ * bridge removal path (Rust's `steambridge_uninstall`, 95.3-07),
+ * routed independently via isBridgeEligible() BEFORE this
  * function is ever consulted. Not part of the bottle-vs-native routing bug
  * this function fixes.
  *

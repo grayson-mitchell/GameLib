@@ -1,0 +1,140 @@
+{
+  "family": "walk",
+  "case": "walk--unreal-shipping-exes-capped-at-eight",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "Engine/Binaries/ThirdParty/Steamworks/x.txt",
+          "text": "x"
+        },
+        {
+          "path": "P00/Binaries/Win64/P00-Win64-Shipping.exe",
+          "text": "MZ"
+        },
+        {
+          "path": "P01/Binaries/Win64/P01-Win64-Shipping.exe",
+          "text": "MZ"
+        },
+        {
+          "path": "P02/Binaries/Win64/P02-Win64-Shipping.exe",
+          "text": "MZ"
+        },
+        {
+          "path": "P03/Binaries/Win64/P03-Win64-Shipping.exe",
+          "text": "MZ"
+        },
+        {
+          "path": "P04/Binaries/Win64/P04-Win64-Shipping.exe",
+          "text": "MZ"
+        },
+        {
+          "path": "P05/Binaries/Win64/P05-Win64-Shipping.exe",
+          "text": "MZ"
+        },
+        {
+          "path": "P06/Binaries/Win64/P06-Win64-Shipping.exe",
+          "text": "MZ"
+        },
+        {
+          "path": "P07/Binaries/Win64/P07-Win64-Shipping.exe",
+          "text": "MZ"
+        },
+        {
+          "path": "P08/Binaries/Win64/P08-Win64-Shipping.exe",
+          "text": "MZ"
+        },
+        {
+          "path": "P09/Binaries/Win64/P09-Win64-Shipping.exe",
+          "text": "MZ"
+        }
+      ],
+      "scanImports": {}
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "findUnrealLayout",
+      "input": {
+        "bottleDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+        "ueRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+      },
+      "result": {
+        "steamworksDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Engine/Binaries/ThirdParty/Steamworks",
+        "shippingExes": [
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/P00/Binaries/Win64/P00-Win64-Shipping.exe",
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/P01/Binaries/Win64/P01-Win64-Shipping.exe",
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/P02/Binaries/Win64/P02-Win64-Shipping.exe",
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/P03/Binaries/Win64/P03-Win64-Shipping.exe",
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/P04/Binaries/Win64/P04-Win64-Shipping.exe",
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/P05/Binaries/Win64/P05-Win64-Shipping.exe",
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/P06/Binaries/Win64/P06-Win64-Shipping.exe",
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/P07/Binaries/Win64/P07-Win64-Shipping.exe"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Engine/Binaries/ThirdParty/Steamworks/x.txt",
+          "size": 1
+        },
+        {
+          "path": "P00/Binaries/Win64/P00-Win64-Shipping.exe",
+          "size": 2
+        },
+        {
+          "path": "P01/Binaries/Win64/P01-Win64-Shipping.exe",
+          "size": 2
+        },
+        {
+          "path": "P02/Binaries/Win64/P02-Win64-Shipping.exe",
+          "size": 2
+        },
+        {
+          "path": "P03/Binaries/Win64/P03-Win64-Shipping.exe",
+          "size": 2
+        },
+        {
+          "path": "P04/Binaries/Win64/P04-Win64-Shipping.exe",
+          "size": 2
+        },
+        {
+          "path": "P05/Binaries/Win64/P05-Win64-Shipping.exe",
+          "size": 2
+        },
+        {
+          "path": "P06/Binaries/Win64/P06-Win64-Shipping.exe",
+          "size": 2
+        },
+        {
+          "path": "P07/Binaries/Win64/P07-Win64-Shipping.exe",
+          "size": 2
+        },
+        {
+          "path": "P08/Binaries/Win64/P08-Win64-Shipping.exe",
+          "size": 2
+        },
+        {
+          "path": "P09/Binaries/Win64/P09-Win64-Shipping.exe",
+          "size": 2
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,176 @@
+{
+  "family": "walk",
+  "case": "walk--managed-mono-x64",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "Game.exe",
+          "text": "MZ launch exe"
+        },
+        {
+          "path": "Game_Data/Managed/com.rlabrecque.steamworks.net.dll",
+          "managedPe": {
+            "moduleRefs": [
+              "steam_api64",
+              "steam_api"
+            ],
+            "implMaps": [
+              {
+                "name": "SteamAPI_Init",
+                "module": 1
+              },
+              {
+                "name": "SteamAPI_ISteamUser_GetSteamID",
+                "module": 1
+              },
+              {
+                "name": "SteamAPI_ISteamUGC_CreateQueryAllUGCRequestPage",
+                "module": 1
+              },
+              {
+                "name": "SteamAPI_Shutdown",
+                "module": 2
+              }
+            ]
+          },
+          "utf16Tail": "xxSteamUser023\u0000"
+        },
+        {
+          "path": "Game_Data/Managed/Assembly-CSharp.dll",
+          "managedPe": {}
+        }
+      ],
+      "scanImports": {}
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "scanManagedSteamApi",
+      "input": {
+        "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+        "bottleDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+        "arch": "x64"
+      },
+      "result": {
+        "kind": "mono",
+        "assemblies": 2,
+        "unparsed": 0,
+        "symbols": [
+          "SteamAPI_ISteamUGC_CreateQueryAllUGCRequestPage",
+          "SteamAPI_ISteamUser_GetSteamID",
+          "SteamAPI_Init"
+        ],
+        "versionStrings": [
+          "SteamUser023"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Game.exe",
+          "size": 13
+        },
+        {
+          "path": "Game_Data/Managed/Assembly-CSharp.dll",
+          "size": 676
+        },
+        {
+          "path": "Game_Data/Managed/com.rlabrecque.steamworks.net.dll",
+          "size": 942
+        }
+      ]
+    },
+    {
+      "op": "partitionManagedImports",
+      "input": {
+        "names": [
+          "SteamAPI_ISteamUGC_CreateQueryAllUGCRequestPage",
+          "SteamAPI_ISteamUser_GetSteamID",
+          "SteamAPI_Init"
+        ],
+        "servedFamilies": [
+          "SteamAppList",
+          "SteamApps",
+          "SteamClient",
+          "SteamController",
+          "SteamFriends",
+          "SteamGameSearch",
+          "SteamGameServer",
+          "SteamGameServerStats",
+          "SteamHTMLSurface",
+          "SteamHTTP",
+          "SteamInput",
+          "SteamInventory",
+          "SteamMatchMaking",
+          "SteamMatchMakingServers",
+          "SteamMusic",
+          "SteamMusicRemote",
+          "SteamNetworking",
+          "SteamNetworkingMessages",
+          "SteamNetworkingSockets",
+          "SteamNetworkingUtils",
+          "SteamParentalSettings",
+          "SteamParties",
+          "SteamRemotePlay",
+          "SteamRemoteStorage",
+          "SteamScreenshots",
+          "SteamTimeline",
+          "SteamUGC",
+          "SteamUser",
+          "SteamUserStats",
+          "SteamUtils",
+          "SteamVideo"
+        ]
+      },
+      "result": {
+        "required": [
+          "SteamAPI_ISteamUGC_CreateQueryAllUGCRequestPage",
+          "SteamAPI_ISteamUser_GetSteamID",
+          "SteamAPI_Init"
+        ],
+        "unservedFamilyCount": 0
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Game.exe",
+          "size": 13
+        },
+        {
+          "path": "Game_Data/Managed/Assembly-CSharp.dll",
+          "size": 676
+        },
+        {
+          "path": "Game_Data/Managed/com.rlabrecque.steamworks.net.dll",
+          "size": 942
+        }
+      ]
+    }
+  ]
+}

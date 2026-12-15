@@ -1,0 +1,65 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--payload-strips-level-and-prefix",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "app_log_payload",
+      "input": {
+        "line": "(12:00:00) [INFO]:    [Steam]:        [bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log"
+      },
+      "result": "[bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "app_log_payload",
+      "input": {
+        "line": "(09:05:01) [WARNING]: [Backend]: body text"
+      },
+      "result": "body text",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "app_log_payload",
+      "input": {
+        "line": "(23:59:59) [ERROR]:   [Launcher]:  body text"
+      },
+      "result": "body text",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

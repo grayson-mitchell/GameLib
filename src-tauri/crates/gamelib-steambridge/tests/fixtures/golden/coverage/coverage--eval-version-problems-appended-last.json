@@ -1,0 +1,102 @@
+{
+  "family": "coverage",
+  "case": "coverage--eval-version-problems-appended-last",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "problems follow missing symbols and unserved versions, verbatim",
+        "arch": "x86",
+        "symbols": [
+          "SteamAPI_NoSuchExport",
+          "SteamUser"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamUser": "SteamUser099"
+        },
+        "versionProblems": [
+          "SteamFriends@unknown-version",
+          "SteamUtils@ambiguous(SteamUtils005,SteamUtils008)"
+        ]
+      },
+      "result": {
+        "missingSymbols": [
+          "SteamAPI_NoSuchExport",
+          "SteamUser099",
+          "SteamFriends@unknown-version",
+          "SteamUtils@ambiguous(SteamUtils005,SteamUtils008)"
+        ],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "problems alone",
+        "arch": "x64",
+        "symbols": [
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {},
+        "versionProblems": [
+          "SteamApps@unknown-version"
+        ]
+      },
+      "result": {
+        "missingSymbols": [
+          "SteamApps@unknown-version"
+        ],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "isScanVerdictNowCovered",
+      "input": {
+        "name": "a problem entry is never covered",
+        "arch": "x64",
+        "missingSymbols": [
+          "SteamApps@unknown-version"
+        ]
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

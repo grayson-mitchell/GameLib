@@ -1,0 +1,68 @@
+{
+  "family": "clone",
+  "case": "clone--runner-settings-runner-dir-differs",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_runner_settings",
+      "input": {
+        "appId": "219990",
+        "kind": "drm",
+        "runner": {
+          "crossoverBuild": "26.3.0.39832",
+          "runnerDir": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832x",
+          "cxRoot": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver",
+          "wrapperBin": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/bin/wine",
+          "wineloaderBin": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/bin/wineloader",
+          "wineserverBin": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/bin/wineserver",
+          "windowsDllDir": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-windows",
+          "unixDllDir": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-unix"
+        },
+        "global": {
+          "wineVersion": {
+            "bin": "/g/wine",
+            "name": "Global",
+            "type": "wine",
+            "wineserver": "/g/wineserver"
+          },
+          "winePrefix": "/prefix/global",
+          "wineCrossoverBottle": "",
+          "enviromentOptions": [
+            {
+              "key": "K",
+              "value": "v"
+            }
+          ],
+          "nvidiaPrime": false,
+          "showFps": false
+        },
+        "crossoverWine": {
+          "bin": "/cx/bin/wine",
+          "name": "CrossOver (bridge bottle runtime)",
+          "type": "crossover",
+          "wineserver": "/cx/bin/wineserver"
+        }
+      },
+      "result": {
+        "status": "refused"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

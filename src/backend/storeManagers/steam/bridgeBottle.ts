@@ -47,11 +47,9 @@ export function isBridgeBottleReady(
 }
 
 // ── quick/261016-u1w (D-A/D-B): per-game bridge bottles ─────────────────────
-// Every bridge-routed Steam game now gets its OWN dedicated CrossOver bottle
-// (GameLibSteamBridge-<appId>, Proton-style) instead of sharing the single
-// DEFAULT_BRIDGE_BOTTLE_NAME bottle above. The shared bottle is kept as a
-// LEGACY fallback only — resolveBridgeBottleName() below is the single
-// resolver that decides, per appId, which bottle a caller should use.
+// Every bridge-routed Steam game gets its OWN dedicated CrossOver bottle
+// (GameLibSteamBridge-<appId>, Proton-style). There is no shared bridge
+// bottle: GameLib has no users yet, so nothing is kept for back-compat.
 
 /**
  * D-A: pure, NUMERIC_APP_ID-guarded builder for a per-game bridge bottle
@@ -68,70 +66,13 @@ export function bridgeBottleNameFor(appId: string): string | null {
 }
 
 /**
- * D-B: the SINGLE resolver for "which bridge bottle does this appId use".
- * Every bridge-routed call site that needs to find an EXISTING install
- * (launch, uninstall, library-state reconciliation) must route through
- * this function — never re-derive the per-game/legacy choice locally.
- *
- * Resolution order:
- *  1. The per-game bottle (GameLibSteamBridge-<appId>) wins if it is
- *     already ready (provisioned) AND holds this appId's manifest — the
- *     new, steady-state layout (51-REVIEW WR-09 added the manifest check).
- *  2. Otherwise, the legacy shared bottle (DEFAULT_BRIDGE_BOTTLE_NAME) wins
- *     ONLY if it is ready AND it genuinely holds THIS appId's manifest
- *     (appmanifest_<appId>.acf) — i.e. this game was installed before the
- *     per-game-bottle migration and still lives in the shared bottle.
- *  3. Otherwise the per-game bottle name is returned anyway (even though
- *     not yet provisioned) — a not-yet-installed game resolves to the
- *     bottle its OWN install will create, never to the shared legacy one.
- *
- * New installs never call this resolver — they always target
- * bridgeBottleNameFor(appId) directly (installBridgeGame below), so a
- * fresh install can never accidentally land in the legacy shared bottle.
- */
-export function resolveBridgeBottleName(
-  paths: Pick<AppPaths, 'userHome'>,
-  appId: string
-): string | null {
-  const perGameName = bridgeBottleNameFor(appId)
-  if (!perGameName) {
-    return null
-  }
-
-  // 51-REVIEW WR-09: step 1 used to accept a per-game bottle that was merely
-  // ready, with no manifest. A bridge reinstall whose download failed after
-  // inline provisioning leaves exactly that, beside a legacy shared bottle
-  // that still holds this appId. findBridgeInstallBottle (launch/uninstall's
-  // decision step) then picked the legacy bottle, while every execution step
-  // re-resolving through here picked the empty per-game one: launch failed
-  // the existence gate, and uninstall/removeSteamInstallCopy targeted the
-  // wrong bottle. Steps 1-2 now ARE findBridgeInstallBottle, so the two can
-  // never disagree; step 3 (a not-yet-installed game) is unchanged.
-  return findBridgeInstallBottle(paths, appId) ?? perGameName
-}
-
-/**
  * Phase 51 Plan 09 (D-51-09): "where does an EXISTING bridge install's bits
- * already live", as distinct from `resolveBridgeBottleName` above (step 3 of
- * which answers "where should a NEW install go" and always returns a name,
- * even for a game that has never been installed at all). `launch()` and
- * `uninstall()` need the FIRST question — dispatching a launch/uninstall
- * into a bottle that was never provisioned, or that holds no manifest for
- * this appId, would act against nothing. Returns `null` when neither the
- * per-game nor the legacy shared bridge bottle actually holds this appId's
- * manifest (appmanifest_<appId>.acf) — including the brand-new,
- * not-yet-installed case `resolveBridgeBottleName` falls back to its
- * per-game name for.
- *
- * Resolution order mirrors `resolveBridgeBottleName`'s, with the per-game
- * branch ALSO requiring the manifest check (resolveBridgeBottleName's step 1
- * only requires "ready", since a fresh install target doesn't have a
- * manifest yet by definition):
- *  1. The per-game bottle (GameLibSteamBridge-<appId>), if ready AND it
- *     holds this appId's manifest.
- *  2. The legacy shared bottle (DEFAULT_BRIDGE_BOTTLE_NAME), if ready AND it
- *     holds this appId's manifest.
- *  3. Otherwise `null` — nothing is installed via the bridge for this appId.
+ * already live". `launch()` and `uninstall()` dispatch on it; acting against
+ * a bottle that was never provisioned, or that holds no manifest for this
+ * appId, would act against nothing. Answers the per-game bottle
+ * (GameLibSteamBridge-<appId>) when it is ready and holds this appId's
+ * manifest (appmanifest_<appId>.acf), else `null`. There is no shared bridge
+ * bottle to fall back to.
  */
 export function findBridgeInstallBottle(
   paths: Pick<AppPaths, 'userHome'>,
@@ -154,18 +95,6 @@ export function findBridgeInstallBottle(
     return perGameName
   }
 
-  if (
-    isBridgeBottleReady(paths, DEFAULT_BRIDGE_BOTTLE_NAME) &&
-    existsSync(
-      join(
-        getBottleSteamappsDir(paths, DEFAULT_BRIDGE_BOTTLE_NAME),
-        `appmanifest_${appId}.acf`
-      )
-    )
-  ) {
-    return DEFAULT_BRIDGE_BOTTLE_NAME
-  }
-
   return null
 }
 
@@ -174,18 +103,17 @@ export function findBridgeInstallBottle(
  * getSteamBottleSettings() in shape. quick/261016-u1w (D-E): `appId` is now
  * REQUIRED — every bridge-bottle entry point must name the specific game it
  * means, so `tsc` rejects any caller that forgot which one (the Task 1
- * optional/back-compat branch is gone). `appId` resolves the bottle name via
- * resolveBridgeBottleName (D-B) — per-game bottle if ready, else the legacy
- * shared bottle only if it is ready AND holds this appId's manifest, else
- * the per-game name anyway. No per-install override is read back from
+ * optional/back-compat branch is gone). `appId` names the title's own
+ * per-game bottle (bridgeBottleNameFor), always, whether or not that bottle
+ * is provisioned yet. No per-install override is read back from
  * steamBottleConfigStore; bridge bottle names/engine are not
  * user-configurable.
  *
  * Throws when `appId` fails NUMERIC_APP_ID (e.g. 'abc') — unlike
- * resolveBridgeBottleName, which returns null for the same input, a caller
+ * bridgeBottleNameFor, which returns null for the same input, a caller
  * that bothered to pass an appId at all has a specific game in mind;
- * silently falling back to the shared bottle would resolve settings for the
- * WRONG game rather than surfacing the bad id.
+ * resolving settings for any other bottle would be the WRONG game rather
+ * than surfacing the bad id.
  *
  * D-UAT-24-06: `wineVersion` must resolve the CrossOver runtime that CREATED
  * this bottle via cxbottle (D-08 CrossOver-only lifecycle) — never
@@ -212,7 +140,7 @@ function stockBridgeBottleSettings(
   appId: string
 ): GameSettings {
   const globalSettings = deps.config.getSettings()
-  const resolved = resolveBridgeBottleName(deps.paths, appId)
+  const resolved = bridgeBottleNameFor(appId)
   if (!resolved) {
     throw new Error(
       `getBridgeBottleSettings: invalid appId "${appId}" (must be numeric)`
@@ -450,7 +378,7 @@ function fallbackBridgeBottleSettings(
   appId: string,
   sel: NonCrossoverSelection
 ): GameSettings {
-  const resolved = resolveBridgeBottleName(deps.paths, appId)
+  const resolved = bridgeBottleNameFor(appId)
   if (!resolved) {
     throw new Error(
       `getBridgeBottleSettings: invalid appId "${appId}" (must be numeric)`
@@ -507,25 +435,32 @@ const perGameBridgeBottlePattern = (): RegExp =>
   new RegExp(`^${DEFAULT_BRIDGE_BOTTLE_NAME}-(\\d+)$`)
 
 /**
- * D-C: every bridge bottle that is currently ready — the legacy shared
- * bottle (DEFAULT_BRIDGE_BOTTLE_NAME, first, if ready) followed by every
- * ready per-game bottle (GameLibSteamBridge-<appId>), sorted by ascending
- * numeric appId. Never includes DEFAULT_STEAM_BOTTLE_NAME (Phase 17), a
- * user's own bottle, or a per-game-shaped but non-numeric-suffixed name.
+ * The CrossOver Bottles directory every bottle lives in (the user's own, the
+ * Phase 17/GOG/Epic ones and the per-game bridge ones). It names no bottle
+ * and looks none up: the prefix only spells a child to take the parent of.
+ */
+function crossoverBottlesRoot(paths: Pick<AppPaths, 'userHome'>): string {
+  return dirname(getBottleDir(paths, DEFAULT_BRIDGE_BOTTLE_NAME))
+}
+
+/**
+ * D-C: every per-game bridge bottle that is currently ready
+ * (GameLibSteamBridge-<appId>), sorted by ascending numeric appId. There is
+ * no shared bridge bottle, so none is ever listed. Never includes
+ * DEFAULT_STEAM_BOTTLE_NAME (Phase 17), a user's own bottle, or a
+ * per-game-shaped but non-numeric-suffixed name.
  *
- * The Bottles root is `dirname(getBottleDir(DEFAULT_BRIDGE_BOTTLE_NAME))` —
- * the directory ALL CrossOver bottles live in, shared with the user's own
- * bottles and the Phase 17/GOG/Epic ones. Returns [] without ever calling
- * readdirSync when that root does not exist. A readdirSync throw (e.g.
- * permission denied) is also swallowed and returns [] silently — this is
- * called on every periodic library refresh, so a log line here would repeat
- * every cycle rather than surfacing once (mirrors buildBridgeInstalledMap's
- * own silent catch).
+ * The Bottles root is `crossoverBottlesRoot(paths)`. Returns [] without ever
+ * calling readdirSync when that root does not exist. A readdirSync throw
+ * (e.g. permission denied) is also swallowed and returns [] silently — this
+ * is called on every periodic library refresh, so a log line here would
+ * repeat every cycle rather than surfacing once (mirrors
+ * buildBridgeInstalledMap's own silent catch).
  */
 export function listReadyBridgeBottleNames(
   paths: Pick<AppPaths, 'userHome'>
 ): string[] {
-  const bottlesRoot = dirname(getBottleDir(paths, DEFAULT_BRIDGE_BOTTLE_NAME))
+  const bottlesRoot = crossoverBottlesRoot(paths)
   if (!existsSync(bottlesRoot)) {
     return []
   }
@@ -537,7 +472,7 @@ export function listReadyBridgeBottleNames(
     return []
   }
 
-  const perGame = entries
+  return entries
     .map((entry) => {
       const match = perGameBridgeBottlePattern().exec(entry)
       return match ? { name: entry, appId: Number(match[1]) } : null
@@ -548,10 +483,4 @@ export function listReadyBridgeBottleNames(
     )
     .sort((a, b) => a.appId - b.appId)
     .map((candidate) => candidate.name)
-
-  const legacy = isBridgeBottleReady(paths, DEFAULT_BRIDGE_BOTTLE_NAME)
-    ? [DEFAULT_BRIDGE_BOTTLE_NAME]
-    : []
-
-  return [...legacy, ...perGame]
 }

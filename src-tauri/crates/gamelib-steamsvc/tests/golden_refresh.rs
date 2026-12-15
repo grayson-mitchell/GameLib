@@ -9,7 +9,12 @@
 //! receives, the `steam_metadata` file, the config document and the sign-in verdicts.
 //!
 //! Only `leg: "main"` calls are the Rust's. The recorded `backfill` leg is the TypeScript's own bridge launch-target
-//! backfill (P-03): the Rust returns `bridgeAppIds` for the shim to run it, and the replay asserts the ids.
+//! backfill (P-03, 95-11): the Rust runs it itself, through the [`BridgeBackfill`] port, after the apply and before
+//! the terminal frame. This crate does not depend on the bridge crate, so the replay's port is [`ScriptedBackfill`]:
+//! it records what the Refresh handed it (the lease and the app ids, which the recorded `steamcm_product_info` pins),
+//! and stands in for the bridge crate's own `backfill_launch_targets` (replayed by that crate's `golden_launch_exe`)
+//! by writing the `.bridge` sub-record the recording left. The replay asserts the call, its place in the order, and
+//! that the Refresh's own `steam_metadata` update and the sub-record are both in the file ([`BACKFILL_DELTA`]).
 //!
 //! Three translations, each named where it is made: the oracle's fixed bridge allowlist and its `<HOME>`
 //! spelling are normalised on the Rust's arguments; the two inputs-read cases inject the failing read; and the
@@ -21,7 +26,7 @@
 //! applies the library first, so a refused apply writes no `steam_metadata` entry. The replay expects the case's
 //! seed metadata file by one rule, [`refused_apply_metadata`], stated once and applied to every case, never by
 //! hand. `rustRefresh.ts` was deleted in 90-18, so the case is never re-recorded and `deltas.json` is the record
-//! of how the Rust differs. The older P-03 difference, [`BACKFILL_DELTA`], stays named where the replay applies it.
+//! of how the Rust differs. The P-03 difference, [`BACKFILL_DELTA`] (95-11), is in the same file and is applied where the replay builds its expectation.
 //!
 //! Ten cases are replayed as documented one-shape deltas (quick 261205-402, `refresh/deltas.json`, the table
 //! [`ONE_SHAPE_DELTAS`]). The TypeScript answered a Refresh that did not sync in one of three shapes: `exec: null`,
@@ -52,7 +57,8 @@ use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_steamlib::reconcile::{ReconcileInput, ReconcileMode, ReconcileReply};
 use gamelib_steamlib::refresh::{RefreshInput, RefreshReply};
 use gamelib_steamsvc::ports::{
-    ConfigPort, Outcome, OwnerPort, PortFuture, SignInChange, SignInSink, TokenNotice,
+    BridgeBackfill, ConfigPort, Outcome, OwnerPort, PortFuture, SignInChange, SignInSink,
+    TokenNotice,
 };
 use gamelib_steamsvc::refresh::{refresh, ExecResult, RefreshCall, RefreshDeps, RefreshHost};
 use gamelib_steamsvc::refresh_inputs::{
@@ -76,8 +82,8 @@ const ORACLE_ALLOWLIST: [&str; 2] = ["220", "730"];
 /// record the environment, so the replay's host flag is set by name.
 const MAC_PATH_OFF: [&str; 5] = [
     "refresh--mac-steam-path-off",
-    "refresh--bridge-bottle-backfill",
-    "refresh--bridge-bottle-backfill-fails-soft",
+    BACKFILL_DELTA,
+    BACKFILL_FAILS_SOFT,
     "refresh--bottle-installed-map",
     "refresh--known-fix-mac32",
 ];
@@ -107,9 +113,18 @@ fn origin_of(case: &Case) -> &'static str {
     }
 }
 
-/// The only case where the backfill's write to `steam_metadata` shows in the recorded file (P-03): the TypeScript ran
-/// it before the apply and it made the Refresh's own update for that app stale.
+/// The only case where the backfill's write to `steam_metadata` shows in the recorded file (P-03, 95-11): the
+/// TypeScript ran the backfill before the apply, so its write made the Refresh's own update for that app stale and
+/// the update (`metacritic_score`) was skipped, while the launch target landed. The Rust runs it after the apply, so
+/// the update is applied and the recorded `.bridge.launchTarget` is kept beside it (`refresh/deltas.json`).
 const BACKFILL_DELTA: &str = "refresh--bridge-bottle-backfill";
+
+/// The case whose recorded backfill read failed (`reject`): the Refresh still synced, and no target was written.
+const BACKFILL_FAILS_SOFT: &str = "refresh--bridge-bottle-backfill-fails-soft";
+
+/// The bridge app id the replay forces into a Mac Steam attempt's inputs, to prove that path runs no backfill even
+/// over a library that holds a bridge title (no recorded Mac Steam case holds one).
+const MAC_FORCED_BRIDGE_ID: &str = "10";
 
 /// The cases replayed against a documented difference from the recording (`refresh/deltas.json`): each recorded a
 /// refused `steamlib_apply_refresh` after the TypeScript had already written the Refresh's `steam_metadata`
@@ -616,6 +631,103 @@ impl OwnerPort for ScriptedOwner {
 }
 
 // ---------------------------------------------------------------------------------------------
+// The bridge backfill port
+// ---------------------------------------------------------------------------------------------
+
+/// The scripted [`BridgeBackfill`] (95-11). It records the call into the shared trace (so the replay pins its place
+/// in the order across the CM and the owner), keeps the lease and ids it was handed and a copy of `steam_metadata`
+/// as the call arrived, and applies the recorded outcome of the TypeScript's backfill: the `.bridge` sub-record each
+/// recorded app ended with, written under the app's key and nothing else. A recorded read that failed (`reject`)
+/// leaves nothing to write, which is the fail-soft case.
+struct ScriptedBackfill {
+    trace: CallTrace,
+    metadata: Arc<Store>,
+    emitter: Arc<RecordingEmitter>,
+    calls: Mutex<Vec<(u32, Vec<String>)>>,
+    /// Whether a terminal `steamSyncStatus` frame (`idle` or `failed`) was already out as each call arrived.
+    terminal_at_call: Mutex<Vec<bool>>,
+    /// A copy of `steam_metadata` taken as each call arrived.
+    seen: Mutex<Vec<Value>>,
+    /// The lease and the app ids the recorded TypeScript backfill read PICS for, when the case recorded one.
+    recorded_read: Option<(u32, Vec<String>)>,
+    /// The `.bridge` sub-records the recorded backfill left, by app id.
+    writes: Vec<(String, Value)>,
+}
+
+impl ScriptedBackfill {
+    fn from_recording(
+        step: &Step,
+        trace: CallTrace,
+        metadata: Arc<Store>,
+        emitter: Arc<RecordingEmitter>,
+    ) -> ScriptedBackfill {
+        let leg = step
+            .rust()
+            .into_iter()
+            .find(|e| e["leg"] == "backfill" && e["channel"] == "steamcm_product_info");
+        let recorded_read = leg.as_ref().map(|e| {
+            let lease = e["args"][0]["leaseId"]
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .expect("the recorded backfill read names its lease");
+            let apps: Vec<String> = e["args"][0]["apps"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|n| n.as_u64().map(|n| n.to_string()))
+                .collect();
+            (lease, apps)
+        });
+        let writes = match (&leg, &recorded_read) {
+            (Some(e), Some((_, apps))) if e.get("reject").is_none() => apps
+                .iter()
+                .filter_map(|id| {
+                    step.result()["metadata"][id]
+                        .get("bridge")
+                        .map(|bridge| (id.clone(), bridge.clone()))
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        ScriptedBackfill {
+            trace,
+            metadata,
+            emitter,
+            calls: Mutex::new(Vec::new()),
+            terminal_at_call: Mutex::new(Vec::new()),
+            seen: Mutex::new(Vec::new()),
+            recorded_read,
+            writes,
+        }
+    }
+}
+
+impl BridgeBackfill for ScriptedBackfill {
+    fn backfill(&self, lease_id: u32, app_ids: Vec<String>) -> PortFuture<'_, usize> {
+        locked(&self.trace).push(BACKFILL_CALL.to_string());
+        locked(&self.seen).push(snapshot_metadata(&self.metadata).to_value());
+        let terminal = self.emitter.emits().iter().any(|frame| {
+            matches!(
+                frame["args"][0]["status"].as_str(),
+                Some("idle") | Some("failed")
+            )
+        });
+        locked(&self.terminal_at_call).push(terminal);
+        locked(&self.calls).push((lease_id, app_ids));
+        for (id, bridge) in &self.writes {
+            self.metadata
+                .set(&format!("{id}.bridge"), Json::from(bridge.clone()))
+                .expect("the recorded .bridge sub-record is written");
+        }
+        let recorded = self.writes.len();
+        Box::pin(async move { recorded })
+    }
+}
+
+/// What [`ScriptedBackfill`] puts in the shared trace.
+const BACKFILL_CALL: &str = "bridge_backfill";
+
+// ---------------------------------------------------------------------------------------------
 // The replay
 // ---------------------------------------------------------------------------------------------
 
@@ -790,6 +902,12 @@ async fn replay(case: &Case) -> Vec<String> {
         sink.clone(),
     ));
     let emitter = Arc::new(RecordingEmitter::new());
+    let backfill = Arc::new(ScriptedBackfill::from_recording(
+        step,
+        Arc::clone(&trace),
+        store.clone(),
+        emitter.clone(),
+    ));
 
     let is_mac = case.platform() == "darwin";
     let host = RefreshHost {
@@ -805,11 +923,17 @@ async fn replay(case: &Case) -> Vec<String> {
         cm.clone(),
         owner.clone(),
         emitter.clone(),
+        backfill.clone(),
         store.clone(),
         Arc::new(Fixed(BASE_MS)),
         Shutdown::new(),
         host,
     );
+    // The Mac Steam path holds no lease, so it runs no backfill (95-11, P-03). No recorded Mac Steam case holds a
+    // bridge title, so a case whose last (only) `steamcm_refresh` was a Mac Steam call has one injected into the
+    // inputs the Refresh computed: the call's arguments are untouched, and the check below demands no backfill call.
+    let mac_source = last_refresh_call(&script)
+        .is_some_and(|call| call["args"][0]["source"]["kind"] == "macSteam");
     // Every case reads its inputs through one counting builder (quick 261206-kqw): the count is pinned below.
     let reads = Arc::new(Mutex::new(0usize));
     {
@@ -826,7 +950,12 @@ async fn replay(case: &Case) -> Vec<String> {
                     // Any InputsError stands in for the scripted scan rejection.
                     return Err(InputsError::Allowlist);
                 }
-                build_refresh_inputs(roots, in_flight, metadata, previous, host)
+                let (body, mut bridge_ids) =
+                    build_refresh_inputs(roots, in_flight, metadata, previous, host)?;
+                if mac_source {
+                    bridge_ids = vec![MAC_FORCED_BRIDGE_ID.to_string()];
+                }
+                Ok((body, bridge_ids))
             },
         ));
     }
@@ -889,27 +1018,50 @@ async fn replay(case: &Case) -> Vec<String> {
         }
     }
 
-    // The bridge app ids the shim runs the backfill over (P-03).
+    // The bridge launch-target backfill (95-11, P-03): one call, on the Refresh's own lease, over the keys of the
+    // bridge install map the Refresh sent, and only when the CM path applied the library. The Mac Steam path holds
+    // no lease and makes none, even over a bridge title (`mac_source` injected one).
     let recorded_backfill = step.rust().iter().any(|entry| entry["leg"] == "backfill");
-    {
-        // The backfill runs over the keys of the bridge install map the Refresh sent.
-        let want_ids: Vec<String> = last_refresh_call(&script)
-            .and_then(|call| call["args"][0]["installState"]["bridge"].as_object())
-            .map(|map| map.keys().cloned().collect())
-            .unwrap_or_default();
-        if outcome.bridge_app_ids != want_ids {
-            problems.push(format!(
-                "{at}: bridgeAppIds {:?}, the bridge install map holds {want_ids:?}",
-                outcome.bridge_app_ids
-            ));
-        }
+    let sent = last_refresh_call(&script);
+    let on_cm_lease = sent.is_some_and(|call| call["args"][0]["source"]["kind"] == "cm");
+    let applied = script
+        .iter()
+        .any(|e| e["channel"] == "steamlib_apply_refresh" && e.get("reject").is_none());
+    let sent_ids: Vec<String> = sent
+        .and_then(|call| call["args"][0]["installState"]["bridge"].as_object())
+        .map(|map| map.keys().cloned().collect())
+        .unwrap_or_default();
+    let lease = sent
+        .and_then(|call| call["args"][0]["source"]["leaseId"].as_u64())
+        .and_then(|n| u32::try_from(n).ok());
+    let want_backfill = on_cm_lease && applied && !sent_ids.is_empty();
+    let backfill_calls = locked(&backfill.calls).clone();
+    let want_calls: Vec<(u32, Vec<String>)> = match (want_backfill, lease) {
+        (true, Some(lease)) => vec![(lease, sent_ids.clone())],
+        _ => Vec::new(),
+    };
+    if backfill_calls != want_calls {
+        problems.push(format!(
+            "{at}: the backfill was called with {backfill_calls:?}, expected {want_calls:?}"
+        ));
     }
-    if recorded_backfill
-        != (id == BACKFILL_DELTA || id == "refresh--bridge-bottle-backfill-fails-soft")
-    {
+    if locked(&backfill.terminal_at_call).iter().any(|out| *out) {
+        problems.push(format!(
+            "{at}: the backfill ran after the Refresh's terminal steamSyncStatus frame"
+        ));
+    }
+    if recorded_backfill != (id == BACKFILL_DELTA || id == BACKFILL_FAILS_SOFT) {
         problems.push(format!(
             "{at}: only the two backfill cases hold a backfill leg"
         ));
+    }
+    // The recorded TypeScript read PICS for the same lease and the same apps the Rust handed its port.
+    if let Some(read) = &backfill.recorded_read {
+        if backfill_calls.first() != Some(read) {
+            problems.push(format!(
+                "{at}: the recorded backfill read {read:?}, the Rust handed the port {backfill_calls:?}"
+            ));
+        }
     }
 
     // The `steamSyncStatus` pushes.
@@ -923,17 +1075,32 @@ async fn replay(case: &Case) -> Vec<String> {
     }
 
     // The `steam_metadata` file. A refused apply leaves the seed (the 261204-nnh delta, `refresh/deltas.json`).
-    // The backfill's write is the TypeScript's own and is not made by the Rust: the Refresh's update for that app is
-    // applied instead of skipped (the P-03 delta).
+    // The backfill runs after the apply (the P-03 delta, 95-11): the Refresh's update for that app is applied
+    // instead of skipped, and the recorded `.bridge` sub-record is kept beside it.
     let mut want_metadata =
         refused_apply_metadata(case).unwrap_or_else(|| step.result()["metadata"].clone());
     if id == BACKFILL_DELTA {
         if let Some(call) = last_refresh_call(&script) {
             if let Some(updates) = call["reply"]["result"]["metadataUpdates"].as_object() {
                 for (app, update) in updates {
+                    let bridge = want_metadata[app].get("bridge").cloned();
                     want_metadata[app] = update.clone();
+                    if let Some(bridge) = bridge {
+                        want_metadata[app]["bridge"] = bridge;
+                    }
                 }
             }
+        }
+        // The update was already in the file when the backfill ran, and the backfill added only `.bridge`.
+        let at_call = locked(&backfill.seen)
+            .first()
+            .cloned()
+            .unwrap_or(Value::Null);
+        if at_call["10"]["metacritic_score"] != 99 || !at_call["10"]["bridge"].is_null() {
+            problems.push(format!(
+                "{at}: the backfill ran before the apply (steam_metadata held {} as it was called)",
+                at_call["10"]
+            ));
         }
     }
     if profile.metadata_file() != want_metadata {
@@ -975,10 +1142,18 @@ async fn replay(case: &Case) -> Vec<String> {
     }
 
     // The order of every call, across the CM and the owner.
-    let want_trace: Vec<String> = script
+    let mut want_trace: Vec<String> = script
         .iter()
         .map(|e| e["channel"].as_str().unwrap_or_default().to_string())
         .collect();
+    if want_backfill {
+        // After the apply and any reconcile, and before the lease is released.
+        let at = want_trace
+            .iter()
+            .rposition(|c| c == "steamcm_session_release")
+            .unwrap_or(want_trace.len());
+        want_trace.insert(at, BACKFILL_CALL.to_string());
+    }
     if *locked(&trace) != want_trace {
         problems.push(format!(
             "{at}: the calls were {:?}, the recording says {want_trace:?}",
@@ -1057,7 +1232,7 @@ fn every_named_case_is_in_the_family() {
 }
 
 #[test]
-fn the_documented_deltas_are_exactly_the_cases_the_three_rules_change() {
+fn the_documented_deltas_are_exactly_the_cases_the_rules_change() {
     let text = fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join(GOLDEN_ROOT)
@@ -1073,6 +1248,7 @@ fn the_documented_deltas_are_exactly_the_cases_the_three_rules_change() {
         .iter()
         .chain(ONE_SHAPE_DELTAS)
         .chain(SINGLE_SYNCING_DELTAS)
+        .chain(&[BACKFILL_DELTA])
         .copied()
         .collect();
     all.sort_unstable();
@@ -1261,6 +1437,12 @@ fn fixture(entries: Vec<Value>, shutdown: Shutdown, keyring_reads: usize) -> Fix
         cm.clone(),
         owner.clone(),
         emitter.clone(),
+        Arc::new(ScriptedBackfill::from_recording(
+            step,
+            Arc::clone(&trace),
+            store.clone(),
+            emitter.clone(),
+        )),
         store,
         Arc::new(Fixed(BASE_MS)),
         shutdown,
@@ -1494,8 +1676,99 @@ async fn a_refresh_writes_steam_metadata_after_the_library_apply_and_before_the_
     );
 }
 
+/// A backfill whose worker outlives the shutdown token for `after_cancel` (WR-02): it records when it starts and when
+/// it ends in the shared trace, so a test can pin the lease release against the worker's end. `None` never ends.
+struct LingeringBackfill {
+    trace: CallTrace,
+    shutdown: Shutdown,
+    after_cancel: Option<std::time::Duration>,
+}
+
+impl BridgeBackfill for LingeringBackfill {
+    fn backfill(&self, _lease_id: u32, _app_ids: Vec<String>) -> PortFuture<'_, usize> {
+        locked(&self.trace).push("backfill_worker_start".to_string());
+        let token = self.shutdown.token();
+        let trace = Arc::clone(&self.trace);
+        let after = self.after_cancel;
+        Box::pin(async move {
+            token.cancelled().await;
+            match after {
+                Some(after) => tokio::time::sleep(after).await,
+                None => std::future::pending::<()>().await,
+            }
+            locked(&trace).push("backfill_worker_done".to_string());
+            0
+        })
+    }
+}
+
+/// The tracer's Refresh with one bridge id forced in, so the CM path runs the backfill over [`LingeringBackfill`],
+/// and a shutdown drain landing once the worker has started. Returns the trace and the fixture.
+async fn refresh_cancelled_during_backfill(
+    after_cancel: Option<std::time::Duration>,
+) -> (Vec<String>, Fixture) {
+    let local = Shutdown::new();
+    let mut f = fixture(case_named(TRACER).rust_calls(), local.clone(), 1);
+    f.deps.backfill = Arc::new(LingeringBackfill {
+        trace: Arc::clone(&f.trace),
+        shutdown: local.clone(),
+        after_cancel,
+    });
+    f.deps = f.deps.with_inputs_builder(Arc::new(
+        move |roots, in_flight, metadata, previous, host| {
+            let (body, _) = build_refresh_inputs(roots, in_flight, metadata, previous, host)?;
+            Ok((body, vec![MAC_FORCED_BRIDGE_ID.to_string()]))
+        },
+    ));
+    f.trigger
+        .note_refresh_trigger(None, Some("action-icons-refresh-button"));
+    let run = refresh(&f.deps, f.call.clone());
+    let driver = async {
+        for _ in 0..400 {
+            if locked(&f.trace)
+                .iter()
+                .any(|c| c == "backfill_worker_start")
+            {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        assert!(locked(&f.trace)
+            .iter()
+            .any(|c| c == "backfill_worker_start"));
+        local.drain(std::time::Duration::ZERO);
+    };
+    let (_, ()) = tokio::join!(run, driver);
+    let trace = locked(&f.trace).clone();
+    (trace, f)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_backfill_worker_still_running_at_shutdown_keeps_the_lease_until_it_ends() {
+    // WR-02: the worker stops at the token a moment later. The lease it reads PICS on must not go back before then.
+    let (trace, f) =
+        refresh_cancelled_during_backfill(Some(std::time::Duration::from_millis(50))).await;
+    let at = |name: &str| trace.iter().position(|c| c == name);
+    let done = at("backfill_worker_done").expect("the worker was waited for, not dropped");
+    let release = at("steamcm_session_release").expect("the lease went back");
+    assert!(
+        done < release,
+        "the lease was released before the worker ended: {trace:?}"
+    );
+    f.cm.finish().expect("the recorded calls, with the release");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_backfill_worker_that_never_ends_cannot_hold_the_lease_past_the_grace() {
+    // The wait is bounded: a worker that ignores the token is abandoned, and the lease still goes back.
+    let (trace, f) = refresh_cancelled_during_backfill(None).await;
+    assert!(trace.iter().any(|c| c == "steamcm_session_release"));
+    assert!(!trace.iter().any(|c| c == "backfill_worker_done"));
+    f.cm.finish().expect("the recorded calls, with the release");
+}
+
 #[test]
-fn the_call_rejects_an_unknown_field_and_the_answer_is_exec_and_bridge_app_ids() {
+fn the_call_rejects_an_unknown_field_and_the_answer_is_exec_only() {
     let ok = json!({ "roots": { "steamRoot": "/s" }, "inFlight": ["10"] });
     assert!(serde_json::from_value::<RefreshCall>(ok).is_ok());
     let extra = json!({ "roots": { "steamRoot": "/s" }, "inFlight": [], "helperPath": "/bin/sh" });
@@ -1506,10 +1779,9 @@ fn the_call_rejects_an_unknown_field_and_the_answer_is_exec_and_bridge_app_ids()
             stdout: String::new(),
             stderr: "deferred".to_string(),
         },
-        bridge_app_ids: vec!["10".to_string()],
     };
     assert_eq!(
         serde_json::to_value(outcome).expect("serialises"),
-        json!({ "exec": { "stdout": "", "stderr": "deferred" }, "bridgeAppIds": ["10"] })
+        json!({ "exec": { "stdout": "", "stderr": "deferred" } })
     );
 }

@@ -1,0 +1,60 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--parse-and-format-a-create-interface-line",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "parse_drm_trace_line",
+      "input": {
+        "line": "[drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021"
+      },
+      "result": {
+        "appId": "219990",
+        "pid": 200,
+        "role": "game",
+        "event": "create-interface",
+        "iface": "SteamClient021"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_drm_trace_line",
+      "input": {
+        "event": {
+          "appId": "219990",
+          "pid": 200,
+          "role": "game",
+          "event": "create-interface",
+          "iface": "SteamClient021"
+        }
+      },
+      "result": "[drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient021",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

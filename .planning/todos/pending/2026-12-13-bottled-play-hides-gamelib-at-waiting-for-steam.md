@@ -1,0 +1,37 @@
+---
+created: 2026-12-13T00:00:00.000Z
+title: "Bottled Play hides the GameLib window when the tile turns to 'Waiting for Steam'"
+area: steam
+files:
+  - src-tauri/crates/gamelib-steambridge/src/bottled/raise.rs
+  - src-tauri/crates/gamelib-steambridge/src/bottled/launch.rs
+severity: minor
+platform: macos
+ready: live-gate
+---
+
+## Problem
+
+Seen by the operator on 2026-12-13 during 96.4-17 Task 3 (the live check of the bottled
+leftover-wineserver fix), Play on XCOM: Enemy Unknown (200510) through the `GameLibSteam` bottle:
+
+> clicked play, stayed on 'launching' for a few seconds, then gamelib window disappeared behind
+> windows (it does this when changing to 'waiting for steam' that is a bug to resolve. the waiting
+> for steam lasts for 5+ seconds then game launches.
+
+The operator says it happens every time the tile moves to "Waiting for Steam", not just this run.
+GameLib drops behind other windows 5+ seconds before anything from the game is on screen, so
+during that time neither GameLib nor the game is in front.
+
+## Lead
+
+The bottled raise step can hide the app (`ScriptRaiser::hide_app` in `bottled/raise.rs`; the
+golden case `raise-misses-and-hides`). The hide seems to fire when the raise step starts or misses,
+not once a game or Steam window can be raised. Check when `hide_app` is called against the
+"Waiting for Steam" frame. The expected behavior is that GameLib stays in front (or the Steam
+window is raised) until the game's window can be raised.
+
+## Done when
+
+A bottled Play keeps GameLib visible through "Waiting for Steam" until a game or Steam window is
+raised in front. Checked live on this Mac.

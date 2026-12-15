@@ -2106,6 +2106,7 @@ dependencies = [
  "gamelib-safety",
  "gamelib-scan",
  "gamelib-shortcuts",
+ "gamelib-steambridge",
  "gamelib-steamcm",
  "gamelib-steamfiles",
  "gamelib-steaminstall",
@@ -2208,6 +2209,49 @@ dependencies = [
 ]
 
 [[package]]
+name = "gamelib-steambridge"
+version = "0.1.0"
+dependencies = [
+ "gamelib-core",
+ "gamelib-depot",
+ "gamelib-engine",
+ "gamelib-i18n",
+ "gamelib-knownfix",
+ "gamelib-log",
+ "gamelib-proc",
+ "gamelib-safety",
+ "gamelib-scan",
+ "gamelib-steamfiles",
+ "gamelib-steaminstall",
+ "gamelib-steamlib",
+ "gamelib-steampoll",
+ "gamelib-store",
+ "gamelib-wine",
+ "getrandom 0.2.17",
+ "libc",
+ "log",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha1 0.11.0",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
+name = "gamelib-steambridge-cli"
+version = "0.1.0"
+dependencies = [
+ "gamelib-scan",
+ "gamelib-steambridge",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "gamelib-steamcm"
 version = "0.1.0"
 dependencies = [
@@ -2293,6 +2337,7 @@ dependencies = [
  "gamelib-launch",
  "gamelib-proc",
  "gamelib-safety",
+ "gamelib-steambridge",
  "gamelib-steamcm",
  "gamelib-steamfiles",
  "gamelib-steaminstall",

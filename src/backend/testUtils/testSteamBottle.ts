@@ -13,11 +13,8 @@ import type {
 const METHODS = [
   'configStore',
   'persistedWineBins',
-  'isCrossoverInstalled',
   'isSteamBottleProvisioned',
-  'isBottleReady',
   'getSteamBottleSettings',
-  'persistBottleWineVersion',
   'resolveCrossoverWine'
 ] as const satisfies readonly (keyof SteamBottle)[]
 

@@ -629,6 +629,15 @@
                 "body": "{{step}} Mäng käivitub ilma Steami ülekatteta.",
                 "title": "Steami ülekate pole saadaval"
             }
+        },
+        "verify": {
+            "busy": "{{title}} installitakse või uuendatakse; kontrolli seda pärast lõppemist.",
+            "clean": "Kõik failid on kontrollitud",
+            "failed": "Mängu {{title}} kontrollimine ebaõnnestus: {{error}}",
+            "followUpsFailed": "Mäng {{title}} kontrolliti, kuid silla järeltoimingud ebaõnnestusid: {{errors}}",
+            "manifestUnreadable": "Installi manifesti ei õnnestunud lugeda",
+            "refusedRunning": "Sulge {{title}} enne kontrollimist.",
+            "repaired": "Kahjustatud failid on parandatud"
         }
     },
     "steamgriddb": {

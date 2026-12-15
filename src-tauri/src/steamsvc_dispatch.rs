@@ -25,7 +25,8 @@ use gamelib_steamlib::refresh::{RefreshInput, RefreshReply};
 use gamelib_steamsvc::client_setup::{ClientPlatform, SteamPathSetting};
 use gamelib_steamsvc::cm::SteamCmPort;
 use gamelib_steamsvc::ports::{
-    ConfigPort, HelperExit, OwnerPort, PortFuture, SignInChange, SignInSink, SpawnPort, TokenNotice,
+    BridgeBackfill, ConfigPort, HelperExit, OwnerPort, PortFuture, SignInChange, SignInSink,
+    SpawnPort, TokenNotice,
 };
 use gamelib_steamsvc::redeem::{redeem, RedeemPayload};
 use gamelib_steamsvc::refresh::{RefreshCall, RefreshHost};
@@ -459,7 +460,7 @@ async fn fetch_into(
 
 /// Downloads `url` to `dest` through a temporary name and one rename (D-19, T-90-44). Holds a
 /// `steam-client-download` registrant for as long as it really runs.
-async fn download_to(
+pub(crate) async fn download_to(
     url: &str,
     dest: &Path,
     progress: &(dyn Fn(u64, Option<u64>) + Send + Sync),
@@ -490,6 +491,60 @@ async fn download_whole(
             let _ = std::fs::remove_file(&part);
             Err(error)
         }
+    }
+}
+
+/// The bridge launch-target backfill the Refresh runs on the CM path (95-11, P-03): `backfill_launch_targets` over
+/// the installed bridge context. Zero when the bridge context is not installed.
+///
+/// `backfill_launch_targets` is synchronous and reads PICS through the install crate's CM port, which blocks on the
+/// steamcm runtime (`call_blocking`), and that is never legal from an async task. The Refresh future is one, so the
+/// work runs on a `spawn_blocking` worker, which is. The Refresh stops waiting at the shutdown token; the read
+/// itself is bounded by the PICS bulk timeout, so a worker cannot outlive the exit by more than that.
+pub(crate) struct ShellBridgeBackfill;
+
+/// The backfill over `ctx`, `0` when there is none. A plain function so a test drives it without the process-wide
+/// bridge slot.
+fn run_bridge_backfill(
+    ctx: Option<&gamelib_steambridge::ports::BridgeCtx>,
+    lease_id: u32,
+    app_ids: &[String],
+) -> usize {
+    ctx.map_or(0, |ctx| {
+        gamelib_steambridge::launch_exe::backfill_launch_targets(ctx, lease_id, app_ids)
+    })
+}
+
+/// The registrant a backfill worker holds for exactly as long as it runs (WR-02, the Rust shutdown contract).
+const BACKFILL_REGISTRANT: &str = "steam-bridge-backfill";
+
+/// Starts the backfill on a blocking worker that holds a `shutdown` registrant until it ends, a panic included. The
+/// registrant is taken HERE, before the worker is queued, and moved into it: a Refresh the shutdown cut short stops
+/// awaiting the handle, and the registrant is what makes the exit wait for this worker (or name it at the deadline)
+/// instead of leaving it as unaccounted work using a released lease.
+fn spawn_registered_backfill(
+    shutdown: &gamelib_core::shutdown::Shutdown,
+    ctx: Option<Arc<gamelib_steambridge::ports::BridgeCtx>>,
+    lease_id: u32,
+    app_ids: Vec<String>,
+) -> tauri::async_runtime::JoinHandle<usize> {
+    let registrant = shutdown.register(BACKFILL_REGISTRANT);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _registrant = registrant;
+        run_bridge_backfill(ctx.as_deref(), lease_id, &app_ids)
+    })
+}
+
+impl BridgeBackfill for ShellBridgeBackfill {
+    fn backfill(&self, lease_id: u32, app_ids: Vec<String>) -> PortFuture<'_, usize> {
+        let worker = spawn_registered_backfill(
+            gamelib_core::shutdown::global(),
+            gamelib_steambridge::current(),
+            lease_id,
+            app_ids,
+        );
+        // A panicked worker is a failed backfill, and a backfill never fails the Refresh.
+        Box::pin(async move { worker.await.unwrap_or(0) })
     }
 }
 
@@ -644,6 +699,7 @@ fn build_services(
         )),
         emitter,
         owner: Arc::new(ShellOwnerPort),
+        backfill: Arc::new(ShellBridgeBackfill),
         spawn: Arc::new(ShellSpawnPort {
             host: Arc::new(AppNativeHost(app.clone())),
         }),
@@ -996,7 +1052,7 @@ fn decode_refresh(args: &[Value]) -> Result<RefreshCall, String> {
     }
 }
 
-/// `steamsvc_refresh`: one whole Steam Refresh in Rust. The answer is `{exec, bridgeAppIds}`, with `exec` always an
+/// `steamsvc_refresh`: one whole Steam Refresh in Rust. The answer is `{exec}`, with `exec` always an
 /// object: a Refresh that did not sync names its reason word in `stderr` (quick 261205-402). An `Err` means the call
 /// did not run (bad args, the services not installed, the runtime, an encode failure), never a Refresh that failed.
 /// The log line names `done` or the reason word, a fixed vocabulary, never the detail.
@@ -1453,6 +1509,15 @@ mod tests {
         }
     }
 
+    /// A backfill that records nothing: a test of this file never reaches the bridge context.
+    pub(super) struct NoBackfill;
+
+    impl BridgeBackfill for NoBackfill {
+        fn backfill(&self, _lease_id: u32, _app_ids: Vec<String>) -> PortFuture<'_, usize> {
+            Box::pin(async { 0 })
+        }
+    }
+
     pub(super) struct NoEmit;
 
     impl gamelib_core::emitter::FrontendEmitter for NoEmit {
@@ -1547,6 +1612,7 @@ mod tests {
             sink,
             emitter: Arc::new(NoEmit),
             owner: Arc::new(NoOwner),
+            backfill: Arc::new(NoBackfill),
             spawn: Arc::new(NoSpawn),
             app_folder: user_data.to_string_lossy().into_owned(),
             metadata,
@@ -1858,7 +1924,10 @@ mod tests {
             json!({ "stdout": "", "stderr": "deferred" }),
             "{reply}"
         );
-        assert_eq!(reply["bridgeAppIds"], json!([]));
+        assert_eq!(
+            reply,
+            json!({ "exec": { "stdout": "", "stderr": "deferred" } })
+        );
         services::reset_for_test();
     }
 
@@ -2919,5 +2988,167 @@ mod tests {
             "the region is the refresh args"
         );
         assert!(!region.contains("helper"), "{region}");
+    }
+
+    /// What the backfill's PICS read was asked: the lease, the apps and whether tokens were requested.
+    type PicsCall = (u32, Vec<u32>, bool);
+
+    /// A CM that records every product-info read and answers it as down (so a test never reaches the real Steam
+    /// services, and nothing is written), and holds no session.
+    struct RecordingCm {
+        reads: StdMutex<Vec<PicsCall>>,
+        /// When set, the next read tells `started` and then blocks until `go` is sent (one-shot).
+        gate: StdMutex<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>>,
+    }
+
+    impl gamelib_steaminstall::ports::InstallCm for RecordingCm {
+        fn acquire(&self, _: &str, _: Option<&str>) -> gamelib_steaminstall::ports::Acquired {
+            gamelib_steaminstall::ports::Acquired::Refused {
+                refusal: "not-signed-in".to_string(),
+            }
+        }
+        fn acquire_open(&self, _: &str) -> Option<u32> {
+            None
+        }
+        fn release(&self, _: u32) {}
+        fn licenses(&self, _: u32) -> Result<Value, String> {
+            Err("down".to_string())
+        }
+        fn product_info(
+            &self,
+            lease_id: u32,
+            apps: Vec<u32>,
+            _packages: Vec<u32>,
+            incl_tokens: bool,
+            _timeout: Option<std::time::Duration>,
+        ) -> Result<Value, String> {
+            self.reads.lock().unwrap_or_else(|e| e.into_inner()).push((
+                lease_id,
+                apps,
+                incl_tokens,
+            ));
+            let gate = self.gate.lock().unwrap_or_else(|e| e.into_inner()).take();
+            if let Some((started, go)) = gate {
+                let _ = started.send(());
+                let _ = go.recv();
+            }
+            Err("down".to_string())
+        }
+        fn depot_key(&self, _: u32, _: u32, _: u32) -> Result<Value, String> {
+            Err("down".to_string())
+        }
+        fn manifest_request_code(
+            &self,
+            _: u32,
+            _: u32,
+            _: u32,
+            _: String,
+            _: String,
+        ) -> Result<Value, String> {
+            Err("down".to_string())
+        }
+        fn content_servers(&self, _: u32, _: Option<u32>) -> Result<Value, String> {
+            Err("down".to_string())
+        }
+        fn anon_product_info(
+            &self,
+            _: Vec<u32>,
+            _: Vec<u32>,
+            _: bool,
+            _: Option<std::time::Duration>,
+        ) -> Result<Value, String> {
+            Err("down".to_string())
+        }
+        fn ensure_client_ready(&self, _: &str) -> Value {
+            json!({ "status": "needs-install", "ready": false })
+        }
+        fn persisted_steam_id64(&self) -> Option<String> {
+            None
+        }
+    }
+
+    /// A store that holds no `.bridge` record for any app and refuses every write.
+    struct EmptyBridgeStore;
+
+    impl gamelib_steambridge::ports::BridgeStore for EmptyBridgeStore {
+        fn bridge_record(&self, _app_id: &str) -> Option<Value> {
+            None
+        }
+        fn replace_bridge_record(&self, _a: &str, _r: Option<Value>) -> Result<bool, String> {
+            Ok(false)
+        }
+    }
+
+    fn bridge_ctx_over(cm: Arc<RecordingCm>) -> gamelib_steambridge::ports::BridgeCtx {
+        let home = PathBuf::from("/gamelib-steambackfill-test-home");
+        gamelib_steambridge::ports::BridgeCtx {
+            store: Arc::new(EmptyBridgeStore),
+            paths: gamelib_steambridge::ports::BridgePaths {
+                user_home: home.clone(),
+                built_shim86: home.join("steam_api.dll"),
+                built_shim64: home.join("steam_api64.dll"),
+            },
+            scans: Arc::new(gamelib_steambridge::prod::InProcessScans),
+            cm,
+            shutdown: gamelib_core::shutdown::Shutdown::new(),
+        }
+    }
+
+    /// 95-11: no bridge context installed means nothing to record, and no read of any kind.
+    #[test]
+    fn the_bridge_backfill_without_a_context_records_nothing() {
+        assert_eq!(run_bridge_backfill(None, 3, &["10".to_string()]), 0);
+    }
+
+    /// 95-11: the shell's backfill reaches `backfill_launch_targets` with the Refresh's own lease: one bulk read on
+    /// that lease, for the numeric ids that hold no stored target, with tokens. A read that fails records 0 and never
+    /// fails the caller (P-03). The CM is a recording stand-in, so no test reaches the real Steam.
+    #[test]
+    fn the_bridge_backfill_reads_pics_once_on_the_held_lease_and_fails_soft() {
+        let cm = Arc::new(RecordingCm {
+            reads: StdMutex::new(Vec::new()),
+            gate: StdMutex::new(None),
+        });
+        let ctx = bridge_ctx_over(Arc::clone(&cm));
+        let ids = ["10", "20", "not-an-app"].map(String::from);
+        assert_eq!(run_bridge_backfill(Some(&ctx), 7, &ids), 0);
+        assert_eq!(
+            *cm.reads.lock().unwrap_or_else(|e| e.into_inner()),
+            vec![(7, vec![10, 20], true)]
+        );
+    }
+
+    /// WR-02: the backfill's blocking worker holds a shutdown registrant for exactly as long as it runs, so a Refresh
+    /// the shutdown cut short leaves a worker the exit can see (and name), not unaccounted work on a released lease.
+    #[test]
+    fn the_bridge_backfill_worker_holds_a_shutdown_registrant_until_it_ends() {
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (go_tx, go_rx) = std::sync::mpsc::channel();
+        let cm = Arc::new(RecordingCm {
+            reads: StdMutex::new(Vec::new()),
+            gate: StdMutex::new(Some((started_tx, go_rx))),
+        });
+        let ctx = Arc::new(bridge_ctx_over(Arc::clone(&cm)));
+        let shutdown = gamelib_core::shutdown::Shutdown::new();
+        let worker = spawn_registered_backfill(
+            &shutdown,
+            Some(ctx),
+            7,
+            vec!["10".to_string(), "20".to_string()],
+        );
+        started_rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the worker reached its PICS read");
+        // Drain with no budget: the Refresh side is gone and the worker is still inside its read.
+        assert_eq!(
+            shutdown.drain(std::time::Duration::ZERO),
+            ["steam-bridge-backfill"]
+        );
+        go_tx.send(()).expect("the read is waiting");
+        assert_eq!(tauri::async_runtime::block_on(worker).unwrap_or(99), 0);
+        assert!(
+            shutdown.drain(std::time::Duration::ZERO).is_empty(),
+            "the registrant is released when the worker ends"
+        );
     }
 }

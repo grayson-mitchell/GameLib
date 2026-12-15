@@ -1,0 +1,156 @@
+{
+  "family": "verify_flow",
+  "case": "verify_flow--unreadable-install-throws-without-a-job",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "title": "Synthetic Game",
+      "tree": [
+        {
+          "path": "Game.exe",
+          "text": "MZ"
+        },
+        {
+          "path": "steam_api64.dll",
+          "text": "MZ shim"
+        },
+        {
+          "path": "steam_api64.dll.gamelib-orig",
+          "text": "MZ original"
+        }
+      ],
+      "bottle": true
+    },
+    "library": {
+      "1000000": {
+        "app_name": "1000000",
+        "runner": "steam",
+        "title": "Synthetic Game",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "SyntheticGame"
+        },
+        "canRunOffline": true
+      }
+    },
+    "stores": {
+      "steam_metadata": {
+        "1000000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "scan": {
+              "status": "clean",
+              "arch": "x64",
+              "missingSymbols": [],
+              "interfaceVersions": {
+                "SteamUser": "SteamUser023"
+              },
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z"
+            },
+            "steamApi": "x64",
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "SyntheticGame",
+              "workingdir": ""
+            },
+            "mode": "tcp"
+          }
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "verifyBridgeGame",
+      "input": {
+        "appId": "1000000",
+        "running": false,
+        "busy": false
+      },
+      "result": {
+        "threw": "The install manifest could not be read",
+        "metadataEntry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "scan": {
+              "status": "clean",
+              "arch": "x64",
+              "missingSymbols": [],
+              "interfaceVersions": {
+                "SteamUser": "SteamUser023"
+              },
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z"
+            },
+            "steamApi": "x64",
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "SyntheticGame",
+              "workingdir": ""
+            },
+            "mode": "tcp"
+          }
+        }
+      },
+      "rust": [
+        {
+          "channel": "steaminstall_bridge_update_context",
+          "args": [
+            {
+              "appId": "1000000"
+            }
+          ],
+          "reply": {
+            "bridgeBottleName": "GameLibSteamBridge-1000000",
+            "steamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps",
+            "installdir": "SyntheticGame",
+            "branch": "public",
+            "oldGidByDepot": []
+          }
+        },
+        {
+          "channel": "steaminstall_read_acf_installed_depots",
+          "args": [
+            {
+              "steamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps",
+              "appId": "1000000"
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

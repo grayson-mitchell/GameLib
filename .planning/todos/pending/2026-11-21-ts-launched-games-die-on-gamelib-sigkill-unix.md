@@ -1,6 +1,6 @@
 ---
 created: 2026-11-21
-title: "On macOS and Linux a SIGKILL of GameLib now kills TS-launched games (D-15 interim)"
+title: "A SIGKILL of GameLib leaves a bridged (Steam) game running, against D-07 (bridge arm; non-bridge arm resolved in 88.3-22)"
 area: process-lifetime
 severity: medium
 platform: any
@@ -48,3 +48,34 @@ dev build only (item 3 of the earlier session), not on the signed one.
 
 Still open, so the file stays in `pending/` with its triage keys unchanged: **bridge (Steam) launches** keep the D-15
 interim until Phases 95 to 97, and no bridge title was used in the gate (a Steam bridge title is excluded by design).
+
+## 96.2-13 update, 2026-12-11: D-07 folds the bridge arm as a disposition
+
+Phase 96.2 (D-07) decided that **bridged games stop with GameLib**: a graceful quit now ends every running bridged game, its
+launcher and its wineserver through the `steambridge` exit drain (`session::stop::exit_stop`, 96.2-13), which signals only
+the stamped pids the session recorded, in one pass inside the 5 s exit budget, and spawns nothing. So the bridge arm of this
+todo is no longer "the game should outlive GameLib" but "the game ends with GameLib", and the Rust bridge launcher is a
+`SpawnClass::Helper` child (the reaper's), not a `Game` one.
+
+What a quit does not cover, and why the arm is not closed yet: a **SIGKILL** of GameLib (Force Quit, `kill -9`, a crash)
+skips every exit path, and the reaper reclaims helpers only, so the bridged launcher goes with the reaper but the
+wineserver and the game processes it left behind stay running. The bridge arm closes when 96.4's live gate observes a
+quit during a run (96.2-23, Q8) and records what a SIGKILL leaves.
+
+## 96.4 disposition (bridge arm)
+
+2026-12-12, from 96.4 live gate item 12 (recorded, not judged there). After `kill -9` of the one `gamelib-shell` with Avernum 6
+running (bridged, appId 206060), the **survivors** were the game `Avernum 6.exe`, its wineserver, the bottle's 7 Wine system
+processes (services.exe, 2 x winedevice.exe, explorer.exe, plugplay.exe, svchost.exe, rpcss.exe) and `gameoverlayui`; the game
+stayed open. The **gone** set was the shell, the `--gamelib-reaper` child (not observed at exactly +15 s), the bridge helper and
+its wine launcher. So the surviving game lost its Steam link.
+
+D-07 (96.2) is the intended behaviour: **bridged games stop with GameLib by design** (a SIGKILL is reaped for `Helper`-class
+children). Item 12 contradicts it plainly: a SIGKILL does **not** stop a bridged game today. The same live gate found the
+graceful quit also leaves the bottle's Wine system processes behind (gap 96.4-09-G1, items 8 and 9), so the exit-side reaping
+of a bridged session is incomplete on both paths: the drain signals only the stamped pids, and the reaper only reclaims the
+helper's group, never the wineserver or game.
+
+Not closed: the bridge arm is unresolved, so the file stays in `pending/` (title narrowed to the bridge arm; triage keys
+unchanged). The fix belongs to gap planning (`/gsd-plan-phase 96.4 --gaps`) together with 96.4-09-G1: either make the reaper
+reclaim the bridged session's stamped pids, or amend D-07 to what the build does. That is a decision for the operator.

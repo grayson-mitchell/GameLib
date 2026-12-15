@@ -1,0 +1,68 @@
+{
+  "family": "known_fixes",
+  "case": "known_fixes--tier1-env-not-an-object-ignored",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe": "MZ launch fixture exe\n",
+      "Library/Application Support/GameLib/appData/GameLib/fixes/local/206060-steam.json": "{\n  \"title\": \"Fixture\",\n  \"envVariables\": [\n    \"A=1\"\n  ]\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "apply",
+      "input": {
+        "appId": "206060",
+        "settings": {
+          "wineVersion": {
+            "bin": "/fixed/crossover/bin/wine",
+            "name": "CrossOver (fixture)",
+            "type": "crossover",
+            "wineserver": "/fixed/crossover/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-206060",
+          "enviromentOptions": []
+        },
+        "installRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "exePath": null
+      },
+      "result": {
+        "answer": {
+          "wineVersion": {
+            "bin": "/fixed/crossover/bin/wine",
+            "name": "CrossOver (fixture)",
+            "type": "crossover",
+            "wineserver": "/fixed/crossover/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-206060",
+          "enviromentOptions": []
+        },
+        "wineCommands": [],
+        "logs": [
+          {
+            "level": "warn",
+            "message": "Steam 206060: 'envVariables' must be an object of string values, ignoring a list."
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

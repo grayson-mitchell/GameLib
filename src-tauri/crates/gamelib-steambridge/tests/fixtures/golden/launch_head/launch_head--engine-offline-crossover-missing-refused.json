@@ -1,0 +1,182 @@
+{
+  "family": "launch_head",
+  "case": "launch_head--engine-offline-crossover-missing-refused",
+  "tag": "builtin-engine-selection",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe": "MZ launch fixture exe\n",
+      "Library/Application Support/GameLib/GamesConfig/206060.json": "{\n  \"206060\": {\n    \"steamOverlayOverride\": \"off\"\n  }\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "play",
+      "input": {
+        "appId": "206060",
+        "offline": true,
+        "opts": null
+      },
+      "result": {
+        "answer": false,
+        "launchInput": null,
+        "wineCommands": [],
+        "drmSetups": [],
+        "windowRaises": 1,
+        "bridgeRecord": {
+          "mode": "tcp"
+        },
+        "logs": [
+          {
+            "level": "info",
+            "message": "bridgeVerdict: appId 206060 -- no metadata entry exists yet; creating a minimal one to record a bridge verdict (library.ts:884 precedent)"
+          },
+          {
+            "level": "warn",
+            "message": "SteamGame: appId 206060 launch blocked before pre-flight: offline, CrossOver is missing and the built-in engine wine-staging-11.20 is not installed (crossover-missing)"
+          },
+          {
+            "level": "info",
+            "message": "notify(): \"Launch Fixture\" handed to tauri-plugin-notification (delivery not confirmable)"
+          },
+          {
+            "level": "info",
+            "message": "[engine-notice] appId=206060 tag=engine-download-failed dispatched=in-app-dialog+notify dialog-frame-sent=true display=pending"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steambridge_bottle_settle",
+          "args": [
+            {
+              "action": "cancel",
+              "appId": "206060"
+            }
+          ],
+          "reply": {
+            "cancelled": true
+          }
+        },
+        {
+          "channel": "steamlib_bridge_running",
+          "args": [
+            {
+              "appId": "206060",
+              "op": "set"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "steambridge_resolve_launch_exe",
+          "args": [
+            {
+              "appId": "206060",
+              "offline": true
+            }
+          ],
+          "reply": {
+            "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+          }
+        },
+        {
+          "channel": "scan_contained_real",
+          "args": [
+            {
+              "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe",
+              "rootDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game"
+            }
+          ],
+          "reply": {
+            "real": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe",
+            "reason": null
+          }
+        },
+        {
+          "channel": "scan_steamstub_section",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            }
+          ],
+          "reply": {
+            "drmWrapper": "none",
+            "readError": null
+          }
+        },
+        {
+          "channel": "engine_is_crossover_missing",
+          "args": [
+            {
+              "hintWineBins": []
+            }
+          ],
+          "reply": true
+        },
+        {
+          "channel": "engine_selection_clear",
+          "args": [
+            {
+              "key": "206060"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "steamlib_bridge_running",
+          "args": [
+            {
+              "appId": "206060",
+              "op": "clear"
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [
+        {
+          "channel": "showDialog",
+          "args": [
+            "Launch Fixture",
+            "gamelib:steam.engine.downloadFailed",
+            "MESSAGE",
+            null,
+            "ack-1"
+          ]
+        },
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "206060",
+              "runner": "steam",
+              "status": "done"
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/GameLib/store_cache/steam_metadata.json"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "notifies": [
+        {
+          "title": "Launch Fixture",
+          "body": "gamelib:steam.engine.downloadFailed"
+        }
+      ]
+    }
+  ]
+}

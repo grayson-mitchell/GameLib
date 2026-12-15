@@ -1,0 +1,239 @@
+{
+  "family": "clone",
+  "case": "clone--build-drm-the-cloned-ntdll-differs-from-the-installed-one",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "dirs": [
+        "Library/Application Support/GameLib"
+      ],
+      "modes": {
+        "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wine": 493,
+        "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wineloader": 493,
+        "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wineserver": 493,
+        "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix/wine": 493
+      },
+      "links": {
+        "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin": "CrossOver-Hosted Application"
+      },
+      "mtimes": {
+        "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/share/wine/wine.inf": 1700000000
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/share/wine/wine.inf": "inf",
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wine": "wine wrapper",
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wineloader": "wineloader bytes",
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wineserver": "wineserver bytes",
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix/wine": "loader bytes",
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-windows/ntdll.dll": "clean ntdll bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832/lsteamclient.dll": "lsteamclient dll bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832/lsteamclient.so": "lsteamclient so bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832/detour-cx26.3.0.39832.bin": "detour payload bytes"
+    }
+  },
+  "steps": [
+    {
+      "op": "ensure_runner",
+      "input": {
+        "policy": "drm",
+        "appFolder": "<HOME>/Library/Application Support/GameLib",
+        "crossover": {
+          "appPath": "<HOME>/Applications/CrossOver.app",
+          "cxRoot": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver",
+          "binDir": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin",
+          "crossoverBuild": "26.3.0.39832",
+          "cleanNtdllSha256": "84896038722e8820434d26b26efce19985bb42015378394e6a2fb3f264adcfe9",
+          "patchedSha256": "8cc8a8c268ebd7030c913f1bbbedca38e45d29f8dfedff4ff726382582b72bc2"
+        },
+        "componentDir": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832",
+        "patch": {
+          "status": "patched",
+          "text": "patched ntdll bytes"
+        },
+        "suffixes": [
+          "AbC123"
+        ]
+      },
+      "result": {
+        "status": "error",
+        "step": "runner-clone",
+        "cause": "cloned ntdll differs from the installed one",
+        "patchCall": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/bin/cp",
+            "-c",
+            "-R",
+            "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver",
+            "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/.crossover-26.3.0.39832.partial-AbC123/CrossOver"
+          ],
+          "timeoutMs": 900000,
+          "reply": {
+            "code": 0,
+            "stdout": "",
+            "stderr": "",
+            "timedOut": false,
+            "aborted": false,
+            "effect": "copy"
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Applications",
+          "kind": "dir"
+        },
+        {
+          "path": "Applications/CrossOver.app",
+          "kind": "dir"
+        },
+        {
+          "path": "Applications/CrossOver.app/Contents",
+          "kind": "dir"
+        },
+        {
+          "path": "Applications/CrossOver.app/Contents/SharedSupport",
+          "kind": "dir"
+        },
+        {
+          "path": "Applications/CrossOver.app/Contents/SharedSupport/CrossOver",
+          "kind": "dir"
+        },
+        {
+          "path": "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application",
+          "kind": "dir"
+        },
+        {
+          "path": "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wine",
+          "kind": "file",
+          "size": 12,
+          "sha1": "92ad2452b370020e76eb193203b1fc8c5a2bdfeb"
+        },
+        {
+          "path": "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wineloader",
+          "kind": "file",
+          "size": 16,
+          "sha1": "52dba2ad8f6bce561228fa79655c371ab66a8fce"
+        },
+        {
+          "path": "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/CrossOver-Hosted Application/wineserver",
+          "kind": "file",
+          "size": 16,
+          "sha1": "22e9189eda6b0753bddcdd03df38007dd4f748ac"
+        },
+        {
+          "path": "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin",
+          "kind": "link",
+          "target": "CrossOver-Hosted Application"
+        },
+        {
+          "path": "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib",
+          "kind": "dir"
+        },
+        {
+          "path": "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine",
+          "kind": "dir"
+        },
+        {
+          "path": "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix",
+          "kind": "dir"
+        },
+        {
+          "path": "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix/wine",
+          "kind": "file",
+          "size": 12,
+          "sha1": "f1db53844fd495d31b8ae6a1945a791eaa1737d6"
+        },
+        {
+          "path": "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-windows",
+          "kind": "dir"
+        },
+        {
+          "path": "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-windows/ntdll.dll",
+          "kind": "file",
+          "size": 17,
+          "sha1": "06038c8bf38b8325a8112a302cf31b4cc4a51dc5"
+        },
+        {
+          "path": "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/share",
+          "kind": "dir"
+        },
+        {
+          "path": "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/share/wine",
+          "kind": "dir"
+        },
+        {
+          "path": "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/share/wine/wine.inf",
+          "kind": "file",
+          "size": 3,
+          "sha1": "aa3dfef42e0c22b5d2e5e3638c1b61b47bbb10da"
+        },
+        {
+          "path": "Library",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/component",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832/detour-cx26.3.0.39832.bin",
+          "kind": "file",
+          "size": 20,
+          "sha1": "7669f53a19db81f89ce82224b9584c2d60e1d56e"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832/lsteamclient.dll",
+          "kind": "file",
+          "size": 22,
+          "sha1": "a50c41051bc74f1039decc72887e2e3720b5e783"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832/lsteamclient.so",
+          "kind": "file",
+          "size": 21,
+          "sha1": "c52b53621d7dee0eed5264c811be32a24772334b"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/runners",
+          "kind": "dir"
+        }
+      ]
+    }
+  ]
+}

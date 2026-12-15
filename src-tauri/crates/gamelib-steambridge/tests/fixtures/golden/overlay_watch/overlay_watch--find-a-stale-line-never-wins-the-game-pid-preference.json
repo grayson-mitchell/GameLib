@@ -1,0 +1,37 @@
+{
+  "family": "overlay_watch",
+  "case": "overlay_watch--find-a-stale-line-never-wins-the-game-pid-preference",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "find_overlay_attach",
+      "input": {
+        "tail": "[2026-12-14 08:59:10] GameOverlay: started '/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayui' (pid 1) for game process 222\n[2026-12-14 09:00:10] GameOverlay: started '/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayui' (pid 2) for game process 111",
+        "launchStartedAt": 1797238810000,
+        "gamePid": 222
+      },
+      "result": {
+        "overlayPid": 2,
+        "gamePid": 111,
+        "line": "[2026-12-14 09:00:10] GameOverlay: started '/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayui' (pid 2) for game process 111"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

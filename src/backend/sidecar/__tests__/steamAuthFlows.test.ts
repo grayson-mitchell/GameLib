@@ -111,11 +111,10 @@ jest.mock('../../storeManagers/steam/session/sessionShim', () => ({
   createSteamSessionShim: () => mockSteamUser
 }))
 
-// ── Plan 34.4-02 additions — bottle/clientSetup/games mocked at the module
+// ── Plan 34.4-02 additions — clientSetup/games mocked at the module
 // boundary (their own logic is already covered by
 // storeManagers/steam/__tests__/). This suite proves registration and
-// transport, not bottle or client-setup logic ────────────────────────────────
-jest.mock('../../storeManagers/steam/provisionBottle')
+// transport, not client-setup logic ──────────────────────────────────────────
 jest.mock('../../storeManagers/steam/gameRequirements')
 
 // ── Phase 34.13 Plan 07 addition — the shared install-form seam mocked at
@@ -125,7 +124,6 @@ jest.mock('../../storeManagers/steam/gameRequirements')
 jest.mock('../../storeManagers/steam/bridge/bridgeInstallForm')
 
 // ── Imports (after mocks) ────────────────────────────────────────────────────
-import { defined } from 'backend/testUtils/indexed'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
@@ -144,11 +142,7 @@ let steamConfigStore: ReturnType<
 let steamBottleConfigStore: ReturnType<
   typeof import('../../storeManagers/steam/stores').createSteamStores
 >['steamBottleConfigStore']
-// 66.3-15: the bottle helpers are a boot-owned instance, handed to the boot as a recording fake.
-const isSteamBottleProvisioned = jest.fn()
-let provisionBottle: typeof import('../../storeManagers/steam/provisionBottle').provisionBottle
 let getSteamInstallSize: typeof import('../../storeManagers/steam/gameRequirements').getSteamInstallSize
-let persistInstallFormWineVersion: typeof import('../../storeManagers/steam/bridge/bridgeInstallForm').persistInstallFormWineVersion
 
 function freshRegistry(): void {
   jest.resetModules()
@@ -161,13 +155,9 @@ function freshRegistry(): void {
       registry: createStoreRegistry(),
       root: testRoot
     }))
-  ;({ provisionBottle } = require('../../storeManagers/steam/provisionBottle'))
   ;({
     getSteamInstallSize
   } = require('../../storeManagers/steam/gameRequirements'))
-  ;({
-    persistInstallFormWineVersion
-  } = require('../../storeManagers/steam/bridge/bridgeInstallForm'))
   /* eslint-enable @typescript-eslint/no-require-imports */
 }
 
@@ -175,8 +165,7 @@ const boot = () =>
   bootFresh({
     reuseRegistry: true,
     services: {
-      storeRoot: testRoot,
-      steamBottle: { isSteamBottleProvisioned } as never
+      storeRoot: testRoot
     }
   })
 
@@ -248,166 +237,12 @@ describe('sidecar Steam QR-login flows (Phase 30 Plan 01)', () => {
   // Phase 90 (90-15, SC1, D-06): native `steamsvc` channels now (`steamsvc_dispatch.rs`); the sidecar registers none
   // of them, which the describe at the end of this block proves for all twelve.
 
-  // ── macOS CrossOver bottle trio (Phase 34.4 Plan 02, REQ-34.4-03) ────────────
-  describe('bottle trio', () => {
-    it('REQ-34.4-03 steamBottleProvision invoke delegates to provisionBottle exactly once with the transport arg passed through unchanged', async () => {
-      jest.mocked(provisionBottle).mockResolvedValue({ status: 'done' })
-
-      const { input, frames } = boot()
-      const transportArg = { bottleName: 'GameLibSteam' }
-      writeInvoke(input, 'bottle-provision-1', 'steamBottleProvision', [
-        transportArg
-      ])
-      await flush()
-
-      const response = frames.find((frame) => frame.id === 'bottle-provision-1')
-      expect(response).toMatchObject({
-        id: 'bottle-provision-1',
-        ok: true,
-        result: { status: 'done' }
-      })
-      expect(provisionBottle).toHaveBeenCalledTimes(1)
-      expect(provisionBottle).toHaveBeenCalledWith(
-        expect.anything(),
-        transportArg
-      )
-    })
-
-    it("REQ-34.4-03 isSteamBottleProvisioned invoke round-trips isBottleProvisioned()'s boolean", async () => {
-      jest.mocked(isSteamBottleProvisioned).mockReturnValue(true)
-
-      const { input, frames } = boot()
-      writeInvoke(input, 'is-provisioned-1', 'isSteamBottleProvisioned', [])
-      await flush()
-
-      const response = frames.find((frame) => frame.id === 'is-provisioned-1')
-      expect(response).toMatchObject({
-        id: 'is-provisioned-1',
-        ok: true,
-        result: true
-      })
-      expect(isSteamBottleProvisioned).toHaveBeenCalledTimes(1)
-    })
-
-    it('REQ-34.4-03 steamBottleStatus resolves the exact defaulted object when both store reads return undefined', async () => {
-      const { input, frames } = boot()
-      writeInvoke(input, 'bottle-status-default-1', 'steamBottleStatus', [])
-      await flush()
-
-      const response = frames.find(
-        (frame) => frame.id === 'bottle-status-default-1'
-      )
-      expect(response).toMatchObject({
-        id: 'bottle-status-default-1',
-        ok: true,
-        result: { provisioned: false, bottleName: 'GameLibSteam' }
-      })
-    })
-
-    it('REQ-34.4-03 steamBottleStatus resolves real stored values when present', async () => {
-      steamBottleConfigStore.set('provisioned', true)
-      steamBottleConfigStore.set('bottleName', 'CustomBottle')
-
-      const { input, frames } = boot()
-      writeInvoke(input, 'bottle-status-real-1', 'steamBottleStatus', [])
-      await flush()
-
-      const response = frames.find(
-        (frame) => frame.id === 'bottle-status-real-1'
-      )
-      expect(response).toMatchObject({
-        id: 'bottle-status-real-1',
-        ok: true,
-        result: { provisioned: true, bottleName: 'CustomBottle' }
-      })
-    })
-
-    it('REQ-34.4-03 steamBottleStatus resolved object has no loggedIn property (17-17/WR-02 — the always-false auth signal was deliberately removed)', async () => {
-      const { input, frames } = boot()
-      writeInvoke(input, 'bottle-status-no-loggedin-1', 'steamBottleStatus', [])
-      await flush()
-
-      const response = frames.find(
-        (frame) => frame.id === 'bottle-status-no-loggedin-1'
-      ) as { result?: Record<string, unknown> } | undefined
-      expect(response?.result).not.toHaveProperty('loggedIn')
-    })
-  })
-
-  // ── Phase 34.13 Plan 07 install-form channels (D-09/D-14/D-15) ──────────────
-  describe('Phase 34.13 install-form channels (D-09/D-14/D-15)', () => {
-    // 90.2-22: `isSteamBottleEligible` is a native invoke of the Rust `steamlaunch` slice; its round-trip case moved
-    // to `steamlaunch_dispatch.rs` (`steamlaunch_dispatch_is_steam_bottle_eligible_answers_the_verdict_object`).
-
-    it('persistBottleWineVersion invoke round-trips the status object and delegates the payload unchanged', async () => {
-      jest
-        .mocked(persistInstallFormWineVersion)
-        .mockResolvedValue({ status: 'done' })
-
-      const { input, frames } = boot()
-      const engine = {
-        bin: '/opt/crossover/bin/wine',
-        name: 'CrossOver 24',
-        type: 'crossover'
-      }
-      writeInvoke(input, 'install-form-persist-1', 'persistBottleWineVersion', [
-        engine
-      ])
-      await flush()
-
-      const response = frames.find(
-        (frame) => frame.id === 'install-form-persist-1'
-      )
-      expect(response).toMatchObject({
-        id: 'install-form-persist-1',
-        ok: true,
-        result: { status: 'done' }
-      })
-      expect(persistInstallFormWineVersion).toHaveBeenCalledTimes(1)
-      expect(persistInstallFormWineVersion).toHaveBeenCalledWith(
-        expect.anything(),
-        engine
-      )
-    })
-
-    it('Invariant B guard: persistBottleWineVersion does not resolve the UNPORTED_CHANNEL_MARKER', async () => {
-      jest
-        .mocked(persistInstallFormWineVersion)
-        .mockResolvedValue({ status: 'error', error: 'invalid-payload' })
-
-      const { input, frames } = boot()
-      writeInvoke(input, 'install-form-marker-2', 'persistBottleWineVersion', [
-        {}
-      ])
-      await flush()
-
-      const persistResponse = frames.find(
-        (frame) => frame.id === 'install-form-marker-2'
-      ) as { ok?: boolean; error?: string } | undefined
-      // The marker lands in the response's `error` field (sidecarRpc.ts's
-      // dispatchInvoke, unregistered-channel branch: `ok: false`, `error:
-      // '${UNPORTED_CHANNEL_MARKER} No handler registered...'`), never in
-      // `result` — asserting against `result` would pass vacuously for any
-      // unregistered channel, since `result` is simply absent on that path.
-      // Phase 67: the empty payload is rejected at the boundary (ok:false), not by the seam.
-      expect(persistResponse?.ok).toBe(false)
-      expect(persistResponse?.error ?? '').not.toContain(
-        UNPORTED_CHANNEL_MARKER
-      )
-    })
-
-    // The three `main.ts` source gates (isSteamBottleEligible / persistBottleWineVersion
-    // delegation, and the placement gate ordering isSteamBottleEligible between
-    // steamBottleStatus and steamClientSetupStart) were REMOVED by Phase 35 Plan 14, which
-    // deleted src/backend/main.ts. They read it from disk and would ENOENT.
-    //
-    // They are NOT replaced, and the loss is smaller than it looks: they were the ELECTRON
-    // mirror of the same registrations, and the sidecar side of every one of them is
-    // already covered BEHAVIOURALLY by the live round-trip tests just above, which assert
-    // the handlers actually respond rather than that a source file mentions them. What is
-    // gone is the registration-ORDER pin, which had no behavioural equivalent.
-    // See D-35-14-02.
-  })
+  // ── macOS CrossOver bottle channels (Phase 34.4 Plan 02, REQ-34.4-03) and the install-form engine write (34.13) ──
+  // Phase 96.3 (96.3-09, STM-04): `steamBottleProvision`, `steamBottleStatus` and `persistBottleWineVersion` are native
+  // `steamlaunch` channels (`steamlaunch_dispatch.rs`: `cargo test --bin gamelib-shell steam_bottle persist_bottle`) and
+  // the provisioned-read channel is retired, so the sidecar registers none of them; the describe at the end of this
+  // block proves each is an unported channel. Their round-trip cases moved to the Rust tests, which also hold what
+  // the sidecar's inline status body and the TS seam answered. `isSteamBottleEligible` moved there in 90.2-22.
 
   // ── getSteamInstallSize (Phase 34.4 Plan 02, REQ-34.4-05); redeemSteamKey is native since 90-15 ───
   describe('install size', () => {
@@ -480,140 +315,75 @@ describe('sidecar Steam QR-login flows (Phase 30 Plan 01)', () => {
       }
     )
   })
+
+  // ── Phase 96.3 (96.3-09, STM-04): the bottled-Steam setup's renderer channels have no sidecar owner ────────────────
+  describe('the native bottled-Steam setup channels are not registered in the sidecar', () => {
+    // `isSteamBottleProvisioned` is retired (PD-04), so it too is an unported channel.
+    it.each([
+      'steamBottleProvision',
+      'steamBottleStatus',
+      'persistBottleWineVersion',
+      'isSteamBottleProvisioned'
+    ])(
+      '%s driven as an invoke is an unported channel, never a handler',
+      async (channel) => {
+        const { input, frames } = boot()
+        writeInvoke(input, 'native-bottled-1', channel, [])
+        await flush()
+
+        const response = frames.find(
+          (frame) => frame.id === 'native-bottled-1'
+        ) as { ok?: boolean; error?: string } | undefined
+        expect(response?.ok).toBe(false)
+        expect(response?.error ?? '').toContain(UNPORTED_CHANNEL_MARKER)
+      }
+    )
+  })
 })
 
 // ---------------------------------------------------------------------------
-// 34.13 review A-05 — the uncast-posture claim, pinned to its real scope.
+// 34.13 review A-05 / A-18, closed by 96.3-09 — no sidecar handler casts a payload.
 //
-// The file's block comment used to read as though `steamAuthFlowRegistration`
-// had adopted an uncast posture wholesale. Only 2 of its 7 payload-carrying
-// handlers had. A comment cannot be wrong silently if a gate counts it.
+// The file's block comment once declared the handlers that still cast their
+// payload (`args[0] as ...`) and a gate held the declared list and the code in
+// agreement. 96.3-09 moved the last one, `steamBottleProvision`, to Rust, so the
+// declared list is empty and the block is gone. What stays pinned is the
+// property it was protecting: a handler that starts to cast `args[0]` is red.
 // ---------------------------------------------------------------------------
-describe('A-05: the uncast-payload claim matches the real registrations', () => {
+describe('A-05: no sidecar handler in steamAuthFlowRegistration casts its payload', () => {
   const source = stripSourceComments(
     readFileSync(join(__dirname, '..', 'steamAuthFlowRegistration.ts'), 'utf8')
   )
 
-  // 90.2-22: `isSteamBottleEligible` left this file (native on the Rust `steamlaunch` slice).
-  const ALL_PAYLOAD_CHANNELS = [
-    'persistBottleWineVersion',
-    'getSteamInstallSize',
-    'steamBottleProvision'
-  ]
-
-  function handlerBody(channel: string): string {
-    const start = source.indexOf(`'${channel}'`)
-    if (start === -1) throw new Error(`handler for ${channel} not found`)
-    const end = source.indexOf('deps.ipc.', start + 1)
-    return source.slice(start, end === -1 ? undefined : end)
-  }
-
-  /**
-   * 34.13 review A-18 — the DECLARED casting channels, parsed out of the
-   * "SCOPE OF THAT CLAIM" comment block rather than hardcoded here.
-   *
-   * The previous shape hardcoded a STILL_CAST_CHANNELS list and asserted
-   * `/args\[0\] as /` was PRESENT for each. That required the un-guarded
-   * payload to REMAIN: applying the prescribed fix (push the typeof guard
-   * down into the seam and drop the cast, exactly what WR-10 did for the
-   * other two channels) made five specs FAIL. A ratchet that goes red when a
-   * security gap is CLOSED is a live disincentive to close it, and the next
-   * person to hit it is likelier to revert the hardening than to update the
-   * list. Proven by this very commit: closing `getSteamInstallSize` would
-   * have turned the suite red under the old gate.
-   *
-   * Inverted: the gate now asserts the comment and the code AGREE. Fixing a
-   * channel is green as long as its line leaves the comment; declaring one is
-   * green as long as it really casts; only DRIFT between the two is red.
-   */
-  function parseDeclaredCastingChannels(raw: string): string[] {
-    const blockStart = raw.indexOf('SCOPE OF THAT CLAIM')
-    if (blockStart === -1) {
-      throw new Error(
-        'parseDeclaredCastingChannels: the SCOPE OF THAT CLAIM block is gone'
-      )
-    }
-    const blockEnd = raw.indexOf('The FIX for each is', blockStart)
-    const block = raw.slice(blockStart, blockEnd === -1 ? undefined : blockEnd)
-    return [...block.matchAll(/^\s*\/\/\s{3}(\w+)\s+->/gm)].map((m) =>
-      defined(m[1], 'channel name')
-    )
-  }
-
-  const rawSource = readFileSync(
-    join(__dirname, '..', 'steamAuthFlowRegistration.ts'),
-    'utf8'
-  )
-
-  function actuallyCasts(channel: string): boolean {
-    return /args\[0\] as /.test(handlerBody(channel))
-  }
-
-  it('A-18: the DECLARED casting channels and the ACTUAL ones agree exactly', () => {
-    const declared = parseDeclaredCastingChannels(rawSource).sort()
-    const actual = ALL_PAYLOAD_CHANNELS.filter(actuallyCasts).sort()
-
-    expect(actual).toEqual(declared)
+  it('A-18: every payload-carrying handler passes args[0] on as unknown, never cast', () => {
+    expect(source).toMatch(/args\[0\]/)
+    expect(source).not.toMatch(/args\[0\] as /)
   })
 
-  it('A-18 non-vacuity: the parser really finds channels in the comment block', () => {
-    // A parser that silently returns [] would make the agreement check pass
-    // whenever the code stopped casting entirely, for the wrong reason.
-    const declared = parseDeclaredCastingChannels(rawSource)
-    expect(declared.length).toBeGreaterThan(0)
-    expect(declared.every((c) => ALL_PAYLOAD_CHANNELS.includes(c))).toBe(true)
-  })
-
-  it('A-18 RED: a channel that stops casting WITHOUT leaving the comment is caught as drift', () => {
-    const declared = parseDeclaredCastingChannels(rawSource)
-    expect(declared.length).toBeGreaterThan(0)
-    // Simulate the hardening being applied to a still-declared channel.
-    const actualAfterHardening = ALL_PAYLOAD_CHANNELS.filter(
-      (c) => actuallyCasts(c) && c !== declared[0]
-    ).sort()
-
-    expect(actualAfterHardening).not.toEqual([...declared].sort())
-  })
-
-  it('A-18 RED: a channel that starts casting WITHOUT being declared is caught as drift', () => {
-    const declared = parseDeclaredCastingChannels(rawSource)
-    const undeclared = ALL_PAYLOAD_CHANNELS.find((c) => !declared.includes(c))
-    expect(undeclared).toBeDefined()
-    const actualAfterRegression = [
-      ...ALL_PAYLOAD_CHANNELS.filter(actuallyCasts),
-      undeclared as string
-    ].sort()
-
-    expect(actualAfterRegression).not.toEqual([...declared].sort())
-  })
-
-  it('A-18: closing a gap is a GREEN change — getSteamInstallSize no longer casts and is no longer declared', () => {
-    // The concrete proof that the inversion works: this channel WAS in the
-    // hardcoded STILL_CAST list, was hardened in this same commit, and both
-    // halves moved together.
-    expect(actuallyCasts('getSteamInstallSize')).toBe(false)
-    expect(parseDeclaredCastingChannels(rawSource)).not.toContain(
-      'getSteamInstallSize'
+  it('A-18 non-vacuity: the pattern does catch a cast', () => {
+    expect('return provisionBottle(deps, args[0] as Shape)').toMatch(
+      /args\[0\] as /
     )
   })
 
-  it('A-05: the comment no longer claims a file-wide uncast posture', () => {
+  it('A-05: the comment no longer declares a list of casting channels', () => {
     const raw = readFileSync(
       join(__dirname, '..', 'steamAuthFlowRegistration.ts'),
       'utf8'
     )
-    // The corrected comment must scope its claim and must NAME the gap.
-    expect(raw).toContain('THESE TWO channels')
-    expect(raw).toContain('SCOPE OF THAT CLAIM')
-    // 34.13 review A-18: driven by the channels the comment DECLARES rather
-    // than a hardcoded list, so hardening one no longer requires editing this
-    // spec too (which is what made the old gate resist its own fix).
-    for (const channel of parseDeclaredCastingChannels(raw)) {
-      expect(raw).toContain(channel)
+    expect(raw).not.toContain('SCOPE OF THAT CLAIM')
+  })
+
+  it('96.3-09: the bottled setup left the sidecar (no handler, no import of its module or of the engine write)', () => {
+    for (const channel of [
+      'steamBottleProvision',
+      'steamBottleStatus',
+      'persistBottleWineVersion',
+      'isSteamBottleProvisioned'
+    ]) {
+      expect(source).not.toContain(`'${channel}'`)
     }
-    // ...and the gap must not be empty-by-omission: if every channel were
-    // hardened the block should be REMOVED, not silently emptied while the
-    // "SCOPE OF THAT CLAIM" heading still promises a list.
-    expect(parseDeclaredCastingChannels(raw).length).toBeGreaterThan(0)
+    expect(source).not.toMatch(/provisionBottle/)
+    expect(source).not.toMatch(/persistInstallFormWineVersion/)
   })
 })

@@ -1,0 +1,40 @@
+{
+  "family": "session_monitor",
+  "case": "session_monitor--stop-with-nothing-running-answers-false",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "stop",
+      "input": {},
+      "result": {
+        "answer": false,
+        "deadlines": [],
+        "launchRecord": null,
+        "engineSelection": null,
+        "monitorPhase": null,
+        "effects": [],
+        "translations": [],
+        "callbacks": [],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

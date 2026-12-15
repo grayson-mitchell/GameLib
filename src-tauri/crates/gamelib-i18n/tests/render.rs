@@ -82,6 +82,18 @@ fn every_humble_and_shortcut_key_is_in_the_golden() {
         "notify.finished.remove.steam.corrupt",
         "box.error.add.steam.title",
         "box.error.add.steam.body",
+        "gamelib:steam.update.refusedRunning",
+        "gamelib:steam.update.branchUnknown",
+        "gamelib:steam.update.notEnoughDisk",
+        "gamelib:steam.update.finished",
+        "gamelib:steam.optInDlc.finished",
+        "gamelib:steam.verify.refusedRunning",
+        "gamelib:steam.verify.busy",
+        "gamelib:steam.verify.failed",
+        "gamelib:steam.verify.followUpsFailed",
+        "gamelib:steam.verify.manifestUnreadable",
+        "gamelib:steam.verify.clean",
+        "gamelib:steam.verify.repaired",
     ] {
         assert!(keys.contains(key), "{key} is not in the golden");
     }

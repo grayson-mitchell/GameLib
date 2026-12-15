@@ -1,0 +1,132 @@
+{
+  "family": "drm_setup",
+  "case": "drm_setup--prefetch-runner-clone",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_prefetch_downloads",
+      "input": {
+        "appId": "1234",
+        "appFolder": "/home/tester/GameLib",
+        "drmWrapper": "steamstub",
+        "cegMarkers": [],
+        "script": {
+          "steam": true,
+          "crossover": {
+            "build": "26.3.0.39832"
+          },
+          "component": {
+            "dir": "/home/tester/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832",
+            "source": "download",
+            "fetchStart": true
+          },
+          "runner": {
+            "error": {
+              "step": "runner-clone",
+              "cause": "cp failed"
+            },
+            "cloneStart": true
+          },
+          "valve": {
+            "dir": "/home/tester/GameLib/steam-bridge/drm/valve-client/1761084000",
+            "version": "1761084000",
+            "source": "download",
+            "fetchStart": true
+          },
+          "stage": {
+            "ok": {
+              "steamDirHost": "/home/tester/bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam",
+              "steamDirWin": "C:\\Program Files (x86)\\Steam",
+              "helperHostPath": "/home/tester/bottles/GameLibSteamBridge-1234/drive_c/Program Files (x86)/Steam/steam.exe",
+              "helperWinPath": "C:\\Program Files (x86)\\Steam\\steam.exe",
+              "steamClient64WinPath": "C:\\Program Files (x86)\\Steam\\steamclient64.dll",
+              "restored": [],
+              "removed": [],
+              "foreignSteamClientLeft": [],
+              "staged": [
+                "steamclient64.dll",
+                "tier0_s64.dll",
+                "vstdlib_s64.dll",
+                "lsteamclient.dll",
+                "steam.exe"
+              ],
+              "registryWritten": true
+            }
+          }
+        }
+      },
+      "result": {
+        "setup": {
+          "status": "error",
+          "step": "runner-clone",
+          "cause": "cp failed"
+        }
+      },
+      "rust": [
+        {
+          "channel": "drm_setup_detect_crossover",
+          "args": [
+            "/home/tester/GameLib"
+          ],
+          "reply": {
+            "status": "ok",
+            "crossoverBuild": "26.3.0.39832"
+          }
+        },
+        {
+          "channel": "drm_setup_ensure_component",
+          "args": [
+            "/home/tester/GameLib",
+            "26.3.0.39832"
+          ],
+          "reply": {
+            "status": "ok",
+            "componentDir": "/home/tester/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832",
+            "source": "download"
+          }
+        },
+        {
+          "channel": "drm_setup_ensure_runner",
+          "args": [
+            "/home/tester/GameLib",
+            "26.3.0.39832",
+            "/home/tester/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832"
+          ],
+          "reply": {
+            "status": "error",
+            "step": "runner-clone",
+            "cause": "cp failed"
+          }
+        }
+      ],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "1234",
+              "runner": "steam",
+              "status": "drm-setup",
+              "context": "Compatibility runner"
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

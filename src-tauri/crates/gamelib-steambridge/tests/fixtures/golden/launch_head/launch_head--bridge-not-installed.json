@@ -1,0 +1,113 @@
+{
+  "family": "launch_head",
+  "case": "launch_head--bridge-not-installed",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/GameLib/GamesConfig/206060.json": "{\n  \"206060\": {\n    \"steamOverlayOverride\": \"off\"\n  }\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "play",
+      "input": {
+        "appId": "206060",
+        "offline": false,
+        "opts": null
+      },
+      "result": {
+        "answer": false,
+        "launchInput": null,
+        "wineCommands": [],
+        "drmSetups": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": [
+          {
+            "level": "warn",
+            "message": "SteamGame: appId 206060 is bridge-eligible and marked installed, but the bridge bottle/exe is absent on disk (installed via a non-bridge path) — not firing wine at a non-existent exe (D-UAT-24-02)"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steambridge_bottle_settle",
+          "args": [
+            {
+              "action": "cancel",
+              "appId": "206060"
+            }
+          ],
+          "reply": {
+            "cancelled": true
+          }
+        },
+        {
+          "channel": "steamlib_bridge_running",
+          "args": [
+            {
+              "appId": "206060",
+              "op": "set"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "steambridge_resolve_launch_exe",
+          "args": [
+            {
+              "appId": "206060",
+              "offline": false
+            }
+          ],
+          "reply": {
+            "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+          }
+        },
+        {
+          "channel": "engine_selection_clear",
+          "args": [
+            {
+              "key": "206060"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "steamlib_bridge_running",
+          "args": [
+            {
+              "appId": "206060",
+              "op": "clear"
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamBridgeSetupRequired",
+          "args": [
+            {
+              "appName": "206060",
+              "reason": "bridge-not-installed",
+              "fallbackAvailable": true
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

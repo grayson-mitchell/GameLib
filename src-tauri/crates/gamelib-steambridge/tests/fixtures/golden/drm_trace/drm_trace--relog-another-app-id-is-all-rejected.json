@@ -1,0 +1,42 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--relog-another-app-id-is-all-rejected",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Games/Demo/steam-bridge/drm/trace/219990-4.log": "[drm-trace] appId=1 pid=200 role=game event=create-interface iface=SteamClient021\n[drm-trace] appId=1 pid=200 role=game event=call name=ISteamUser_SteamUser023_GetSteamID"
+    }
+  },
+  "steps": [
+    {
+      "op": "relog_drm_trace",
+      "input": {
+        "appId": "219990",
+        "traceFile": "<HOME>/Games/Demo/steam-bridge/drm/trace/219990-4.log",
+        "setup": []
+      },
+      "result": {
+        "status": "relogged",
+        "events": 0,
+        "rejected": 2,
+        "lines": [
+          "SteamGame: DRM trace for appId 219990 relogged events=0 rejected=2"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

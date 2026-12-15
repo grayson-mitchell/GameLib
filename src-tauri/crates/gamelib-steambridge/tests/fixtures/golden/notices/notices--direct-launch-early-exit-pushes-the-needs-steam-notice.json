@@ -1,0 +1,120 @@
+{
+  "family": "notices",
+  "case": "notices--direct-launch-early-exit-pushes-the-needs-steam-notice",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "earlyExit",
+      "input": {
+        "appId": "206060",
+        "kind": "bridge",
+        "elapsedMs": 4200
+      },
+      "result": {
+        "answer": null,
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": [
+          {
+            "level": "info",
+            "message": "launch without Steam: appId 206060 (kind bridge) ended 4200 ms after start, under the 15000 ms early-exit window; it probably needs the Steam app"
+          },
+          {
+            "level": "info",
+            "message": "launch without Steam notice direct-launch-needs-steam pushed for appId 206060 (surface=in-app)"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steampoll_next_notice_seq",
+          "args": [],
+          "reply": 43
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamRequestNotice",
+          "args": [
+            {
+              "appId": "206060",
+              "title": "Notice Fixture",
+              "kind": "direct-launch-needs-steam",
+              "seq": 43
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "earlyExit",
+      "input": {
+        "appId": "206060",
+        "kind": "mac-native",
+        "elapsedMs": 900
+      },
+      "result": {
+        "answer": null,
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": [
+          {
+            "level": "info",
+            "message": "launch without Steam: appId 206060 (kind mac-native) ended 900 ms after start, under the 15000 ms early-exit window; it probably needs the Steam app"
+          },
+          {
+            "level": "info",
+            "message": "launch without Steam notice direct-launch-needs-steam pushed for appId 206060 (surface=in-app)"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steampoll_next_notice_seq",
+          "args": [],
+          "reply": 43
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamRequestNotice",
+          "args": [
+            {
+              "appId": "206060",
+              "title": "Notice Fixture",
+              "kind": "direct-launch-needs-steam",
+              "seq": 43
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

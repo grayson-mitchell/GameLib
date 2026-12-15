@@ -523,6 +523,15 @@
                 "body": "{{step}} Das Spiel wird ohne das Steam-Overlay gestartet.",
                 "title": "Steam-Overlay nicht verfügbar"
             }
+        },
+        "verify": {
+            "busy": "{{title}} wird installiert oder aktualisiert; überprüfe es, sobald das abgeschlossen ist.",
+            "clean": "Alle Dateien überprüft",
+            "failed": "{{title}} konnte nicht überprüft werden: {{error}}",
+            "followUpsFailed": "{{title}} wurde überprüft, aber die Folgeschritte der Brücke sind fehlgeschlagen: {{errors}}",
+            "manifestUnreadable": "Das Installationsmanifest konnte nicht gelesen werden",
+            "refusedRunning": "Beende {{title}}, bevor du es überprüfst.",
+            "repaired": "Beschädigte Dateien repariert"
         }
     },
     "themeSelector": {

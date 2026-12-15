@@ -12,7 +12,8 @@ import type { IpcRegistry } from 'backend/sidecar/ipcRegistry'
  * Rust install longer than the window is aborted. The listener re-emits the payload, unchanged, on
  * `appRuntime.events`, once per frame.
  *
- * Only `progressUpdate-*` is framed: nothing on the bus consumes `gameStatusUpdate` (90.1-RESEARCH A4).
+ * The shell frames only a progress advance (`sidecar_progress_frame` in `steaminstall_dispatch.rs`, 95.2-18). Nothing on
+ * the bus consumes `gameStatusUpdate` (90.1-RESEARCH A4), and the cancel-delete's settling frame reaches the renderer only.
  *
  * The frame is shell-only (not in the renderer allow-list) and is validated again here with its strict schema: the event
  * is `progressUpdate-<numeric app id>`, the payload is the mapper's bounded progress shape and names the same game. A

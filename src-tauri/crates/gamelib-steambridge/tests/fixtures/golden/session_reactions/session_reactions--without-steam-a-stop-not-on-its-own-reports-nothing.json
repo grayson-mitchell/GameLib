@@ -1,0 +1,63 @@
+{
+  "family": "session_reactions",
+  "case": "session_reactions--without-steam-a-stop-not-on-its-own-reports-nothing",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "reactions",
+      "input": {
+        "appId": "206060",
+        "arms": {
+          "withoutSteam": true
+        },
+        "generation": 3,
+        "push": true,
+        "events": [
+          {
+            "at": 0,
+            "frame": {
+              "event": "spawned",
+              "monitored": true
+            }
+          },
+          {
+            "at": 1000,
+            "frame": {
+              "event": "first-match"
+            }
+          },
+          {
+            "at": 3000,
+            "frame": {
+              "event": "stopped",
+              "reason": "game-gone",
+              "endedOnItsOwn": false
+            }
+          }
+        ],
+        "endAtMs": 9000
+      },
+      "result": {
+        "effects": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 9000
+    }
+  ]
+}

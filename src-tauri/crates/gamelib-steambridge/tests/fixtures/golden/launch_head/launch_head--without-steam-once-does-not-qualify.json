@@ -1,0 +1,76 @@
+{
+  "family": "launch_head",
+  "case": "launch_head--without-steam-once-does-not-qualify",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {
+      "steam_direct_launch_verdict": {
+        "206060": {
+          "v": 4,
+          "kind": "bridge",
+          "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+          "buildid": "1234567",
+          "verdict": {
+            "applies": false,
+            "reason": "steam-drm"
+          },
+          "computedAt": 1795953600000
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe": "MZ launch fixture exe\n",
+      "Library/Application Support/GameLib/GamesConfig/206060.json": "{\n  \"206060\": {\n    \"steamOverlayOverride\": \"off\"\n  }\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "withoutSteamRoute",
+      "input": {
+        "appId": "206060",
+        "route": {
+          "kind": "bridge-without-steam",
+          "input": {
+            "appId": "206060",
+            "host": "darwin",
+            "kind": "bridge",
+            "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+            "buildid": "1234567"
+          },
+          "once": true
+        },
+        "flightId": "f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1"
+      },
+      "result": {
+        "answer": false,
+        "runRouteCalls": [],
+        "launchInput": null,
+        "wineCommands": [],
+        "drmSetups": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": [
+          {
+            "level": "info",
+            "message": "dispatchSteamLaunchWithoutSteamOnce: appId 206060 does not qualify for a direct launch; nothing launched"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

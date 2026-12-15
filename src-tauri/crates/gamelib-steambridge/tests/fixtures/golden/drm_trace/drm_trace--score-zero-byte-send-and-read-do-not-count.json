@@ -1,0 +1,61 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--score-zero-byte-send-and-read-do-not-count",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "score_legacy_p2p_join",
+      "input": {
+        "events": [
+          {
+            "seq": 1,
+            "kind": "request",
+            "peer": "2"
+          },
+          {
+            "seq": 2,
+            "kind": "accept",
+            "peer": "2",
+            "ok": true
+          },
+          {
+            "seq": 3,
+            "kind": "send",
+            "peer": "2",
+            "bytes": 0
+          },
+          {
+            "seq": 4,
+            "kind": "read",
+            "peer": "2",
+            "bytes": 0
+          }
+        ]
+      },
+      "result": {
+        "request": true,
+        "accepted": true,
+        "send": false,
+        "read": false,
+        "complete": false
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+{
+  "family": "walk",
+  "case": "walk--runtime-orig-backup-never-a-candidate",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "steam_api64.dll",
+          "text": "game original"
+        },
+        {
+          "path": "steam_api64.dll.gamelib-orig",
+          "text": "the saved original"
+        },
+        {
+          "path": "bin/steam_api.dll.gamelib-orig",
+          "text": "the saved original"
+        }
+      ],
+      "scanImports": {}
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "findRuntimeLoadedSteamApiDlls",
+      "input": {
+        "root": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame",
+        "extraRoots": []
+      },
+      "result": [
+        {
+          "name": "steam_api64.dll",
+          "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll",
+          "isGameLibShim": false
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "bin/steam_api.dll.gamelib-orig",
+          "size": 18,
+          "sha1": "1ae19e5399804c263aa98cee6d222903fee45da5"
+        },
+        {
+          "path": "steam_api64.dll",
+          "size": 13,
+          "sha1": "2feaa9777a671f4b6c948b69ca6b97c79a6a31ea"
+        },
+        {
+          "path": "steam_api64.dll.gamelib-orig",
+          "size": 18,
+          "sha1": "1ae19e5399804c263aa98cee6d222903fee45da5"
+        }
+      ]
+    }
+  ]
+}

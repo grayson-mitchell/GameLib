@@ -641,6 +641,15 @@
                 "body": "{{step}} Il gioco si avvia senza l'overlay di Steam.",
                 "title": "Overlay di Steam non disponibile"
             }
+        },
+        "verify": {
+            "busy": "{{title}} è in fase di installazione o aggiornamento; verificalo quando ha finito.",
+            "clean": "Tutti i file verificati",
+            "failed": "Impossibile verificare {{title}}: {{error}}",
+            "followUpsFailed": "{{title}} è stato verificato, ma i passaggi successivi del bridge sono falliti: {{errors}}",
+            "manifestUnreadable": "Impossibile leggere il manifest di installazione",
+            "refusedRunning": "Chiudi {{title}} prima di verificarlo.",
+            "repaired": "File danneggiati riparati"
         }
     },
     "steamgriddb": {

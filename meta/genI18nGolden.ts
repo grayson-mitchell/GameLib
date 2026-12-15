@@ -304,6 +304,88 @@ const HUMBLE_SHORTCUT_CASES: Case[] = [
   }
 ]
 
+/**
+ * 95.3-13: the bridge update and verify copies Rust renders (research Pitfall 6, the
+ * `plainTextInterpolationCensus` entry the TS update module carried moved here when that module
+ * was deleted in 95.3-17). The refusals and failures interpolate a game title into a dialog or notification
+ * message, which the TS renders with `escapeValue: false`, so those rows carry the flag and a
+ * hostile title; the finish copies take no params and are plain rows. Each default is the en
+ * catalog string.
+ */
+const MAINTENANCE_CASES: Case[] = [
+  {
+    key: 'gamelib:steam.update.refusedRunning',
+    default: 'Quit {{title}} before updating it.',
+    params: { title: HOSTILE },
+    escapeValue: false
+  },
+  {
+    key: 'gamelib:steam.update.branchUnknown',
+    default:
+      "GameLib can't see the {{branch}} branch of {{title}}, so it can't update it.",
+    params: { branch: 'beta', title: HOSTILE },
+    escapeValue: false
+  },
+  {
+    key: 'gamelib:steam.update.notEnoughDisk',
+    default:
+      'Not enough free space to update {{title}}: needs {{needed}} free, {{available}} available.',
+    params: { title: HOSTILE, needed: '1.95 GiB', available: '512 MiB' },
+    escapeValue: false
+  },
+  {
+    key: 'gamelib:steam.verify.refusedRunning',
+    default: 'Quit {{title}} before verifying it.',
+    params: { title: HOSTILE },
+    escapeValue: false
+  },
+  {
+    key: 'gamelib:steam.verify.busy',
+    default:
+      '{{title}} is installing or updating; verify it when that finishes.',
+    params: { title: HOSTILE },
+    escapeValue: false
+  },
+  {
+    key: 'gamelib:steam.verify.failed',
+    default: 'Could not verify {{title}}: {{error}}',
+    params: { title: HOSTILE, error: 'Steam servers dropped the connection.' },
+    escapeValue: false
+  },
+  {
+    key: 'gamelib:steam.verify.followUpsFailed',
+    default: 'Verified {{title}}, but the bridge follow-ups failed: {{errors}}',
+    params: { title: HOSTILE, errors: 'place-shim: shim-not-built' },
+    escapeValue: false
+  },
+  {
+    key: 'gamelib:steam.verify.manifestUnreadable',
+    default: 'The install manifest could not be read',
+    params: {},
+    escapeValue: false
+  },
+  {
+    key: 'gamelib:steam.update.finished',
+    default: 'Update finished',
+    params: {}
+  },
+  {
+    key: 'gamelib:steam.optInDlc.finished',
+    default: 'Optional content updated',
+    params: {}
+  },
+  {
+    key: 'gamelib:steam.verify.clean',
+    default: 'All files verified',
+    params: {}
+  },
+  {
+    key: 'gamelib:steam.verify.repaired',
+    default: 'Repaired damaged files',
+    params: {}
+  }
+]
+
 /** Language settings beyond the shipped set: not shipped, hyphen variant, empty. */
 const EXTRA_LANGUAGES = ['xx', 'nb-NO', 'pt-BR', 'zh-Hans', '']
 
@@ -332,7 +414,12 @@ export async function generate(): Promise<GoldenRow[]> {
   const languages = [...supportedLanguages, ...EXTRA_LANGUAGES]
   for (const language of languages) {
     const i18n = await instanceFor(language)
-    for (const c of [...POLL_CASES, ...EDGE_CASES, ...HUMBLE_SHORTCUT_CASES]) {
+    for (const c of [
+      ...POLL_CASES,
+      ...EDGE_CASES,
+      ...HUMBLE_SHORTCUT_CASES,
+      ...MAINTENANCE_CASES
+    ]) {
       const unescaped = c.escapeValue === false
       rows.push({
         language,

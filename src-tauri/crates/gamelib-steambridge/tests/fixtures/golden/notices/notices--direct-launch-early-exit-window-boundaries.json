@@ -1,0 +1,160 @@
+{
+  "family": "notices",
+  "case": "notices--direct-launch-early-exit-window-boundaries",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "earlyExitCheck",
+      "input": {
+        "startedAt": "1000",
+        "stoppedAt": "1000"
+      },
+      "result": {
+        "answer": true,
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "earlyExitCheck",
+      "input": {
+        "startedAt": "1000",
+        "stoppedAt": "15999"
+      },
+      "result": {
+        "answer": true,
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "earlyExitCheck",
+      "input": {
+        "startedAt": "1000",
+        "stoppedAt": "16000"
+      },
+      "result": {
+        "answer": false,
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "earlyExitCheck",
+      "input": {
+        "startedAt": "1000",
+        "stoppedAt": "999"
+      },
+      "result": {
+        "answer": false,
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "earlyExitCheck",
+      "input": {
+        "startedAt": "NaN",
+        "stoppedAt": "2000"
+      },
+      "result": {
+        "answer": false,
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "earlyExitCheck",
+      "input": {
+        "startedAt": "1000",
+        "stoppedAt": "Infinity"
+      },
+      "result": {
+        "answer": false,
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

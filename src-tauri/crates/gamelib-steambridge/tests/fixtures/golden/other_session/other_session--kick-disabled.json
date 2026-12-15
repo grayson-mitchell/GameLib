@@ -1,0 +1,46 @@
+{
+  "family": "other_session",
+  "case": "other_session--kick-disabled",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "kick",
+      "input": {
+        "platform": "darwin",
+        "helperExists": true,
+        "env": {
+          "GAMELIB_STEAM_OTHER_SESSION_CHECK": "off"
+        }
+      },
+      "result": {
+        "answer": {
+          "ok": false,
+          "reason": "disabled"
+        },
+        "logs": [
+          {
+            "level": "warn",
+            "message": "Steam play-here: could not clear the other session (disabled)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

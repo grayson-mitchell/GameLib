@@ -29,39 +29,6 @@ describe('parsePlayAnswer', () => {
       },
       flightId: FLIGHT
     },
-    { route: { kind: 'bottled-steam' }, flightId: FLIGHT },
-    {
-      route: {
-        kind: 'crossover-required',
-        preflight: {
-          kind: 'expired',
-          binDir: '/cx/bin',
-          build: null,
-          daysAgo: 3
-        }
-      },
-      flightId: FLIGHT
-    },
-    {
-      route: {
-        kind: 'crossover-required',
-        preflight: {
-          kind: 'broken',
-          binDir: null,
-          build: '24.0',
-          detail: 'no wine',
-          inconclusive: true
-        }
-      },
-      flightId: FLIGHT
-    },
-    {
-      route: {
-        kind: 'crossover-required',
-        preflight: { kind: 'missing', detail: 'x' }
-      },
-      flightId: FLIGHT
-    },
     {
       route: {
         kind: 'bridge-without-steam',
@@ -93,27 +60,62 @@ describe('parsePlayAnswer', () => {
     {},
     // A route Play never hands on (native, a live monitor, setup) is not a hand-off.
     { route: { kind: 'native' }, flightId: FLIGHT },
+    // 96.3-04: bottled Steam and CrossOver required are run by Play in Rust, so the hand-off wire cannot name them.
+    { route: { kind: 'bottled-steam' }, flightId: FLIGHT },
+    {
+      route: {
+        kind: 'crossover-required',
+        preflight: { kind: 'missing', detail: 'x' }
+      },
+      flightId: FLIGHT
+    },
+    {
+      route: {
+        kind: 'crossover-required',
+        preflight: {
+          kind: 'expired',
+          binDir: '/cx/bin',
+          build: null,
+          daysAgo: 3
+        }
+      },
+      flightId: FLIGHT
+    },
     {
       route: { kind: 'bottle-monitor-live', phase: 'running' },
       flightId: FLIGHT
     },
     { route: { kind: 'bottle-setup-required' }, flightId: FLIGHT },
     // A flight id that is not 32 lowercase hex digits.
-    { route: { kind: 'bottled-steam' }, flightId: 7 },
-    { route: { kind: 'bottled-steam' }, flightId: FLIGHT.toUpperCase() },
-    { route: { kind: 'bottled-steam' } },
+    {
+      route: { kind: 'bridge', bottle: 'B', retryAfterFailure: false },
+      flightId: 7
+    },
+    {
+      route: { kind: 'bridge', bottle: 'B', retryAfterFailure: false },
+      flightId: FLIGHT.toUpperCase()
+    },
+    { route: { kind: 'bridge', bottle: 'B', retryAfterFailure: false } },
     // A member of the wrong type, and an unknown member.
     {
       route: { kind: 'bridge', bottle: 'B', retryAfterFailure: 'no' },
       flightId: FLIGHT
     },
-    { route: { kind: 'bottled-steam', extra: 1 }, flightId: FLIGHT },
-    { route: { kind: 'bottled-steam' }, flightId: FLIGHT, extra: 1 },
-    // A pre-flight of an unknown kind, and a without-Steam input that is not the bridge arm's.
     {
-      route: { kind: 'crossover-required', preflight: { kind: 'weird' } },
+      route: {
+        kind: 'bridge',
+        bottle: 'B',
+        retryAfterFailure: false,
+        extra: 1
+      },
       flightId: FLIGHT
     },
+    {
+      route: { kind: 'bridge', bottle: 'B', retryAfterFailure: false },
+      flightId: FLIGHT,
+      extra: 1
+    },
+    // A without-Steam input that is not the bridge arm's.
     {
       route: {
         kind: 'bridge-without-steam',
@@ -245,33 +247,19 @@ parserTable(
   [
     { result: RESULT_DONE, nativeOrphan: false },
     { result: RESULT_FULL, nativeOrphan: true },
-    {
-      route: 'bridge',
-      forceWindowsViaBottle: false,
-      notice: null,
-      nativeOrphan: false
-    },
-    {
-      route: 'bottle',
-      forceWindowsViaBottle: true,
-      notice: { ...NOTICE, forceWindowsViaBottle: true },
-      nativeOrphan: true
-    },
-    {
-      route: 'bottle',
-      forceWindowsViaBottle: false,
-      notice: null,
-      nativeOrphan: false,
-      targetSteamappsDir: '/bottle/steamapps'
-    }
+    { route: 'bridge', forceWindowsViaBottle: false, nativeOrphan: false },
+    { route: 'bridge', forceWindowsViaBottle: true, nativeOrphan: true }
   ],
   [
     { result: RESULT_DONE },
     { result: { status: 'ok' }, nativeOrphan: false },
     { result: { ...RESULT_DONE, extra: 1 }, nativeOrphan: false },
     { result: { status: 'error', errorAction: 'later' }, nativeOrphan: false },
+    { route: 'native', forceWindowsViaBottle: false, nativeOrphan: false },
+    // 96.3-13: the install wire has no bottle route, no notice and no bottle target (they are Rust's terminals now).
+    { route: 'bottle', forceWindowsViaBottle: false, nativeOrphan: false },
     {
-      route: 'native',
+      route: 'bridge',
       forceWindowsViaBottle: false,
       notice: null,
       nativeOrphan: false
@@ -279,10 +267,16 @@ parserTable(
     {
       route: 'bridge',
       forceWindowsViaBottle: false,
-      notice: { ...NOTICE, route: 'not-eligible' },
-      nativeOrphan: false
+      nativeOrphan: false,
+      notice: { ...NOTICE, forceWindowsViaBottle: true }
     },
-    { route: 'bridge', forceWindowsViaBottle: false, notice: null }
+    {
+      route: 'bridge',
+      forceWindowsViaBottle: false,
+      nativeOrphan: false,
+      targetSteamappsDir: '/bottle/steamapps'
+    },
+    { route: 'bridge', forceWindowsViaBottle: false }
   ]
 )
 
@@ -304,15 +298,16 @@ parserTable(
         failed: false
       }
     },
-    { route: 'bridge', bottle: 'GameLibBridge-400' },
-    { route: 'bottle-unprovisioned' },
-    { route: 'bottle' }
+    { route: 'bridge', bottle: 'GameLibBridge-400' }
   ],
   [
     { result: { stdout: '' } },
     { result: { stdout: '', stderr: '', clearPendingAdoption: true } },
     { route: 'bridge' },
-    { route: 'native' }
+    { route: 'native' },
+    // 96.3-11: a bottled uninstall and the unprovisioned setup request run in Rust and answer `{ result }`.
+    { route: 'bottle' },
+    { route: 'bottle-unprovisioned' }
   ]
 )
 

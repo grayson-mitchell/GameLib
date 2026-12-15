@@ -122,6 +122,9 @@ struct World {
     record: PathBuf,
     /// What the stub, run as comet, is told (host env: the case and the file it notes its pid in), when comet is on.
     comet_env: Vec<(String, String)>,
+    /// What the game's settings env carries, which a Windows launch does not apply (the TS skips `setupEnvVars` there): on a
+    /// Windows host the process env carries it instead, and the stub tells comet's run from the game's by its command line.
+    game_env: Vec<(String, String)>,
     comet_spawns: PathBuf,
     game_spawns: PathBuf,
 }
@@ -181,16 +184,33 @@ fn world_with(game: GameCase, comet: bool) -> World {
         .to_string(),
     )
     .unwrap();
+    let mut game_env = vec![
+        (
+            "GAMELIB_GOG_STUB_CASE".to_string(),
+            case.to_string_lossy().into_owned(),
+        ),
+        (
+            "GAMELIB_GOG_STUB_SPAWNS".to_string(),
+            game_spawns.to_string_lossy().into_owned(),
+        ),
+    ];
+    if !comet {
+        // Comet's run would overwrite the one record file.
+        game_env.push((
+            "GAMELIB_GOG_STUB_RECORD".to_string(),
+            record.to_string_lossy().into_owned(),
+        ));
+    }
     let comet_env = if comet {
         vec![
             (
-                "GAMELIB_GOG_STUB_CASE".to_string(),
+                "GAMELIB_GOG_STUB_COMET_CASE".to_string(),
                 held_case(&root, "comet-held")
                     .to_string_lossy()
                     .into_owned(),
             ),
             (
-                "GAMELIB_GOG_STUB_SPAWNS".to_string(),
+                "GAMELIB_GOG_STUB_COMET_SPAWNS".to_string(),
                 comet_spawns.to_string_lossy().into_owned(),
             ),
         ]
@@ -257,6 +277,7 @@ fn world_with(game: GameCase, comet: bool) -> World {
         lines,
         record,
         comet_env,
+        game_env,
         comet_spawns,
         game_spawns,
     };
@@ -352,6 +373,9 @@ impl World {
             }
         }
         env.extend(self.comet_env.iter().cloned());
+        if cfg!(windows) {
+            env.extend(self.game_env.iter().cloned());
+        }
         LaunchRequest {
             app_name: APP.to_string(),
             launch_arguments: None,
@@ -385,7 +409,13 @@ impl World {
     }
 
     fn logged(&self) -> String {
-        self.lines.0.lock().unwrap().join("\n")
+        let failures = common::stub_failures();
+        let lines = self.lines.0.lock().unwrap().join("\n");
+        if failures.is_empty() {
+            lines
+        } else {
+            format!("{lines}\nthe stub failed to start: {failures}")
+        }
     }
 }
 
@@ -537,11 +567,13 @@ impl World {
 async fn tracer_gog_hooks_launch_runs_gogdl_as_a_game_and_answers_launched() {
     let world = world("darwin");
     world.seed_native_game();
-    let reply = world
-        .hooks()
-        .launch(RunnerName::Gog, APP, hook_args(APP))
-        .await
-        .unwrap_or_else(|e| panic!("the hook failed ({}): {}", e.0, world.logged()));
+    let reply = answers_within(
+        &world,
+        "the launch",
+        world.hooks().launch(RunnerName::Gog, APP, hook_args(APP)),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("the hook failed ({}): {}", e.0, world.logged()));
 
     let calls = world.runner.calls.lock().unwrap().clone();
     assert_eq!(calls.len(), 1, "one gogdl call: {}", world.logged());
@@ -586,6 +618,51 @@ async fn a_dash_name_is_failed_before_anything_runs_and_another_runner_is_unavai
 // Comet and the game's end (T-92-136, D-17)
 // ---------------------------------------------------------------------------------------------------------
 
+/// How long a wait on a stub process may take before the test gives up and says what it saw.
+const ANSWER_DEADLINE: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// A launch that has not answered by [`ANSWER_DEADLINE`] fails the test with what is known, instead of holding the CI leg until
+/// its step limit (a Windows leg did, and its log was lost with it). The text goes straight to stderr as well, past libtest's
+/// capture, which prints only once every test has ended. A second thread ends the whole binary after a longer while, so a runtime
+/// that cannot drop (a pipe read that never sees its end) cannot hold the leg either.
+async fn answers_within<T>(
+    world: &World,
+    what: &str,
+    wait: impl std::future::Future<Output = T>,
+) -> T {
+    use std::io::Write;
+    static WATCHDOG: std::sync::Once = std::sync::Once::new();
+    WATCHDOG.call_once(|| {
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(240));
+            let _ = writeln!(
+                std::io::stderr(),
+                "launch_stub: the binary is still running after 240 s; ending it"
+            );
+            std::process::exit(1);
+        });
+    });
+    match tokio::time::timeout(ANSWER_DEADLINE, wait).await {
+        Ok(answer) => answer,
+        Err(_) => {
+            let alive = |file: &std::path::Path| {
+                World::pids(file)
+                    .into_iter()
+                    .map(|pid| (pid, common::pid_alive(pid)))
+                    .collect::<Vec<_>>()
+            };
+            let text = format!(
+                "{what} never answered. comet spawns (pid, alive) {:?}, game spawns {:?}. Log: {}",
+                alive(&world.comet_spawns),
+                alive(&world.game_spawns),
+                world.logged()
+            );
+            let _ = writeln!(std::io::stderr(), "launch_stub: {text}");
+            panic!("{text}");
+        }
+    }
+}
+
 /// Waits for `file` to name `count` pids and answers them.
 async fn wait_for_pids(file: &std::path::Path, count: usize) -> Vec<u32> {
     let waited = std::time::Instant::now();
@@ -596,7 +673,8 @@ async fn wait_for_pids(file: &std::path::Path, count: usize) -> Vec<u32> {
         }
         assert!(
             waited.elapsed() < std::time::Duration::from_secs(30),
-            "the stub never started"
+            "the stub never started; the stub failed to start: {}",
+            common::stub_failures()
         );
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
@@ -628,11 +706,13 @@ async fn wait_gone(pid: u32, what: &str) {
 async fn comet_pid_is_gone_when_the_game_exits() {
     let world = world_with(GameCase::CleanExit, true);
     world.seed_native_game();
-    let reply = world
-        .hooks()
-        .launch(RunnerName::Gog, APP, hook_args(APP))
-        .await
-        .unwrap_or_else(|e| panic!("the hook failed ({}): {}", e.0, world.logged()));
+    let reply = answers_within(
+        &world,
+        "the launch",
+        world.hooks().launch(RunnerName::Gog, APP, hook_args(APP)),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("the hook failed ({}): {}", e.0, world.logged()));
     assert!(reply.launched, "{}", world.logged());
     assert!(
         world.logged().contains("Launching Comet!"),
@@ -652,11 +732,13 @@ async fn comet_pid_is_gone_when_the_game_exits() {
 async fn comet_pid_is_gone_when_the_game_errors() {
     let world = world_with(GameCase::Fails, true);
     world.seed_native_game();
-    let reply = world
-        .hooks()
-        .launch(RunnerName::Gog, APP, hook_args(APP))
-        .await
-        .unwrap_or_else(|e| panic!("the hook failed ({}): {}", e.0, world.logged()));
+    let reply = answers_within(
+        &world,
+        "the launch",
+        world.hooks().launch(RunnerName::Gog, APP, hook_args(APP)),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("the hook failed ({}): {}", e.0, world.logged()));
     assert!(!reply.launched, "a game that errors did not launch");
     let comet = wait_for_pids(&world.comet_spawns, 1).await;
     let game = wait_for_pids(&world.game_spawns, 1).await;
@@ -693,7 +775,10 @@ async fn run_abort_ends_a_held_game_and_the_launch_answers_launched() {
         );
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
-    let reply = launch.await.unwrap().unwrap();
+    let reply = answers_within(&world, "the aborted launch", launch)
+        .await
+        .unwrap()
+        .unwrap();
     assert!(reply.launched, "{}", world.logged());
     wait_gone(game[0], "the held game").await;
     wait_gone(comet[0], "comet").await;

@@ -1,0 +1,80 @@
+{
+  "family": "notices",
+  "case": "notices--drm-cause-is-normalised-and-tokenised",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drmFailed",
+      "input": {
+        "appId": "206060",
+        "step": "runner-patch",
+        "cause": "line one\nline two\t[bridge-drm] forged xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "result": {
+        "answer": null,
+        "acks": [
+          {
+            "ackId": "ack-1",
+            "outcome": "confirmed"
+          }
+        ],
+        "windowRaises": 1,
+        "bridgeRecord": null,
+        "logs": [
+          {
+            "level": "info",
+            "message": "[bridge-notice] appId=206060 reason=drm-runner-patch cause=line-one-line-two-_bridge-drm_-forged-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          {
+            "level": "info",
+            "message": "notify(): \"This game could not start\" handed to tauri-plugin-notification (delivery not confirmable)"
+          },
+          {
+            "level": "info",
+            "message": "[bridge-notice] appId=206060 dispatched=in-app-dialog+notify dialog-frame-sent=true display=pending"
+          },
+          {
+            "level": "info",
+            "message": "[bridge-notice] appId=206060 display=confirmed elapsedMs=120"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [
+        {
+          "channel": "showDialog",
+          "args": [
+            "This game could not start",
+            "GameLib could not prepare its own copy of CrossOver for this game, because CrossOver's files did not match what GameLib expects. Details: line one\nline two\t[bridge-drm] forged xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "MESSAGE",
+            null,
+            "ack-1"
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "notifies": [
+        {
+          "title": "This game could not start",
+          "body": "GameLib could not prepare its own copy of CrossOver for this game, because CrossOver's files did not match what GameLib expects. Details: line one\nline two\t[bridge-drm] forged xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        }
+      ]
+    }
+  ]
+}

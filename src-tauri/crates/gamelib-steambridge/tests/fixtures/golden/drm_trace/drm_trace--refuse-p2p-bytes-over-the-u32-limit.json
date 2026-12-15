@@ -1,0 +1,48 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--refuse-p2p-bytes-over-the-u32-limit",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "parse_drm_trace_line",
+      "input": {
+        "line": "[drm-trace] appId=219990 pid=200 role=game event=p2p op=send peer=2 bytes=4294967296"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parse_drm_trace_line",
+      "input": {
+        "line": "[drm-trace] appId=219990 pid=200 role=game event=p2p op=read peer=2 bytes=99999999999"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

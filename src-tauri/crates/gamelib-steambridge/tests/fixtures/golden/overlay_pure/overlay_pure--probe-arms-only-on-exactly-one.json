@@ -1,0 +1,289 @@
+{
+  "family": "overlay_pure",
+  "case": "overlay_pure--probe-arms-only-on-exactly-one",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "overlay_input_probe_from_env",
+      "input": {
+        "env": {
+          "GAMELIB_OVERLAY_INPUT_PROBE": "1"
+        },
+        "appId": "620",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace",
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "now": 1700000000000
+      },
+      "result": {
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "logPath": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace/input-probe-620-1700000000000.log"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "overlay_input_probe_from_env",
+      "input": {
+        "env": {
+          "GAMELIB_OVERLAY_INPUT_PROBE": "0"
+        },
+        "appId": "620",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace",
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "now": 1700000000000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "overlay_input_probe_from_env",
+      "input": {
+        "env": {
+          "GAMELIB_OVERLAY_INPUT_PROBE": "true"
+        },
+        "appId": "620",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace",
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "now": 1700000000000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "overlay_input_probe_from_env",
+      "input": {
+        "env": {
+          "GAMELIB_OVERLAY_INPUT_PROBE": ""
+        },
+        "appId": "620",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace",
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "now": 1700000000000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "overlay_input_probe_from_env",
+      "input": {
+        "env": {
+          "GAMELIB_OVERLAY_INPUT_PROBE": "2"
+        },
+        "appId": "620",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace",
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "now": 1700000000000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "overlay_input_probe_from_env",
+      "input": {
+        "env": {
+          "GAMELIB_OVERLAY_INPUT_PROBE": " 1"
+        },
+        "appId": "620",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace",
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "now": 1700000000000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "overlay_input_probe_from_env",
+      "input": {
+        "env": {
+          "GAMELIB_OVERLAY_INPUT_PROBE": "1 "
+        },
+        "appId": "620",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace",
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "now": 1700000000000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "overlay_input_probe_from_env",
+      "input": {
+        "env": {
+          "GAMELIB_OVERLAY_INPUT_PROBE": "01"
+        },
+        "appId": "620",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace",
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "now": 1700000000000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "overlay_input_probe_from_env",
+      "input": {
+        "env": {
+          "GAMELIB_OVERLAY_INPUT_PROBE": "yes"
+        },
+        "appId": "620",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace",
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "now": 1700000000000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "overlay_input_probe_from_env",
+      "input": {
+        "env": {},
+        "appId": "620",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace",
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "now": 1700000000000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "overlay_input_probe_from_env",
+      "input": {
+        "env": {},
+        "appId": "620",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace",
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "now": 1700000000000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "overlay_input_probe_from_env",
+      "input": {
+        "env": {
+          "GAMELIB_OVERLAY_RELEASE_EXPERIMENT": "cb:release"
+        },
+        "appId": "620",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/overlay/trace",
+        "dylibPath": "/r/GameLib.app/Resources/overlay/overlay_probe.dylib",
+        "now": 1700000000000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

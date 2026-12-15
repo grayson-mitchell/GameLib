@@ -1,0 +1,48 @@
+{
+  "family": "clone",
+  "case": "clone--in-use-nothing-matches",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "is_path_in_use",
+      "input": {
+        "dir": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/bin/ps",
+            "-axww",
+            "-o",
+            "command="
+          ],
+          "timeoutMs": 15000,
+          "reply": {
+            "code": 0,
+            "stdout": "/sbin/launchd\n/usr/bin/ps\n",
+            "stderr": "",
+            "timedOut": false,
+            "aborted": false
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

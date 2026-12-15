@@ -1,0 +1,40 @@
+{
+  "family": "overlay_files",
+  "case": "overlay_files--wine-log-a-relative-root-is-refused",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "prepare_overlay_wine_log",
+      "input": {
+        "seed": {
+          "root": "missing"
+        },
+        "appId": "206060",
+        "now": 1700000000000,
+        "relativeRoot": true
+      },
+      "result": {
+        "path": null,
+        "rootMode": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    }
+  ]
+}

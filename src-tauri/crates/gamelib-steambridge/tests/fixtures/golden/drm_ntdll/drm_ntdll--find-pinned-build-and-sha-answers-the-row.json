@@ -1,0 +1,45 @@
+{
+  "family": "drm_ntdll",
+  "case": "drm_ntdll--find-pinned-build-and-sha-answers-the-row",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "find_ntdll_patch_row",
+      "input": {
+        "build": "26.3.0.39832",
+        "cleanSha256": "6dff64c00793ce92124f1316985c63783f539f26b392975c70f57637458d2387"
+      },
+      "result": {
+        "crossoverBuild": "26.3.0.39832",
+        "cleanSize": 685648,
+        "cleanSha256": "6dff64c00793ce92124f1316985c63783f539f26b392975c70f57637458d2387",
+        "hookRva": 280946,
+        "stolenBytes": "4883bc24f000000000",
+        "sectionName": ".npdet",
+        "sectionRva": 712704,
+        "sectionVirtualSize": 4096,
+        "sectionRawSize": 4096,
+        "sectionCharacteristics": 1610612768,
+        "payloadSha256": "e35b834408599c45f30b23a6d2bf38acfa5c3df4d15206617c471e23a4a01bfb",
+        "patchedSha256": "c0e21a9a5250f0a97c08d3c3e1798566255387213e2553b1e555264fb9ded97e"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "family": "drm_pure",
+  "case": "drm_pure--anchor-allows-what-the-pattern-allows",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "format_bridge_drm_anchor",
+      "input": {
+        "fields": {
+          "appId": "219990",
+          "crossover": "26.3.0.39832",
+          "client": "1761084000",
+          "trace": "/a b/c=d e// /é/t.log"
+        }
+      },
+      "result": "[bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/a b/c=d e// /é/t.log",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_bridge_drm_anchor",
+      "input": {
+        "fields": {
+          "appId": "219990",
+          "crossover": "26.3.0.39832",
+          "client": "1761084000",
+          "trace": "/trace=/trace=x"
+        }
+      },
+      "result": "[bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/trace=/trace=x",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

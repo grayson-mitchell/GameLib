@@ -187,7 +187,9 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // `logoutSteam` send.
   // Phase 90.2 (90.2-22, 2026-12-05): invoke 9 -> 7 -- isSteamBottleEligible and getSteamBridgeRoute went native (the
   // `steamlaunch` slice).
-  'steamAuthFlowRegistration.ts': { invoke: 7, send: 0 },
+  // Phase 96.3 (96.3-09, 2026-12-12): invoke 7 -> 3 -- steamBottleProvision, steamBottleStatus and
+  // persistBottleWineVersion went native (the `steamlaunch` slice) and the provisioned-read channel was retired.
+  'steamAuthFlowRegistration.ts': { invoke: 3, send: 0 },
   // Quick 260908-ci2 (2026-09-08): send 0 -> 1 -- `shellWindowFocused`, restoring the
   // install-badge reconciliation trigger dropped in the Electron to Tauri cutover
   // (`mainWindow.on('focus', ...)`, `main.ts:272-274`, deleted in `5643c7583`). Shell-originated

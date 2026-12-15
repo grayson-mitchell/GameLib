@@ -202,15 +202,25 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 91: Epic (legendary) runner** — 24/24 plans executed; UAT gap G-91-1 closed on three-OS CI 2026-12-08; UAT 5/5 (live gate on signed v0.15.5, Windows host check); secure 82/82; re-verified 8/8 2026-12-12 (split 2026-11-28, `91-CONTEXT.md` D-09/D-21; 91.1 shares the CONTEXT)
 - [x] **Phase 91.1: Epic sign-in, launch hooks and native channels** — 26/26 plans executed; UAT gaps G-91.1-3 and G-91.1-4 closed by 91.1-25 and 91.1-26; verified 2026-12-09 (split 2026-12-08 at the Rust/TS boundary; 91.2 runs the 91 live gate)
 - [x] **Phase 91.2: Epic stub cut-over, TS deletion and the live gate** — 37/37 plans executed; live gate passed 6/6 on signed v0.15.5; gap round 33-37 closed CR-30; verified 2026-12-12 (runs the 91 live gate)
-- [ ] **Phase 92: GOG runner (Rust side)** — not planned (split 2026-11-27, `92-CONTEXT.md` D-01; re-split 2026-12-11, D-20; 92.1 and 92.2 share the CONTEXT)
-- [ ] **Phase 92.1: GOG cut-over and TS deletion** — not planned (D-20)
+- [x] **Phase 92: GOG runner (Rust side)** — completed 2026-12-15, 36/36 plans (split 2026-11-27, `92-CONTEXT.md` D-01; re-split 2026-12-11, D-20; 92.1 and 92.2 share the CONTEXT)
+- [x] **Phase 92.1: GOG cut-over and TS deletion** — completed 2026-12-15, 18/18 plans (D-20; two pre-92 CI reds carved out, STO-02 stays Pending until the 92.2 gate)
 - [ ] **Phase 92.2: Amazon, sideload and sign-in probe, Rust side** — planned, 22 plans over 10 waves (was 92.1 before D-20)
 - [ ] **Phase 92.3: Amazon and sideload cut-over, ManagerHooks deletion and the gate** — not planned
 - [ ] **Phase 93: Download manager** — not planned
 - [x] **Phase 94: Humble Bundle and shortcuts** — 37/37 plans (32 in 18 waves + 5 gap closure 94-33..37 for CR-01, WR-04/05); completed 2026-12-08, re-verified passed 6/6, UAT item 6 passed live on signed v0.15.3 (SVC-04, SVC-05; D-01, D-02)
-- [ ] **Phase 95: Steam bridge install** — not planned
-- [ ] **Phase 96: Steam bridge launch and bottle lifecycle** — not planned
-- [ ] **Phase 97: Steam bridge DRM mode, overlay and known fixes** — not planned
+- [x] **Phase 95: Steam bridge install** — complete 2026-12-09: 22 plans (15 in 8 waves, plus 7 UAT gap-closure plans); no live gate (D-05)
+- [ ] **Phase 95.1: Shared-redistributable runner and per-game bridge bottle removal in Rust**
+- [x] **Phase 95.2: Bridge install runs in Rust** — complete 2026-12-09: 18 plans (16 in 8 waves, plus 2 UAT gap-closure plans); UAT 6/6, security threats_open 0
+- [x] **Phase 95.3: Bridge update, verify and uninstall in Rust, final deletion and live gate** — complete 2026-12-10: 24 plans (21 in 15 waves, plus 3 live-gate gap-closure plans); live gate passed (Avernum 6 + The Planet Crafter), STM-03 complete, security threats_open 0
+- [x] **Phase 96: Steam bridge launch and bottle lifecycle** — completed 2026-12-10 (split 2026-12-10 into 96 / 96.1 / 96.2 / 96.3 / 96.4, `96-CONTEXT.md` D-01; the sub-phases share the CONTEXT, and 96.4 runs the live gate)
+- [x] **Phase 96.1: Bridge bottle lifecycle in Rust** — completed 2026-12-11
+- [x] **Phase 96.2: Bridge launch session in Rust** — completed 2026-12-11
+- [x] **Phase 96.3: Bottled Steam fallback in Rust** — completed 2026-12-12
+- [x] **Phase 96.4: Bridge launch cutover, TS deletion and live gate** — completed 2026-12-13
+- [x] **Phase 97: Steam bridge DRM mode, overlay and known fixes** — split 2026-12-13 into 97 / 97.1 / 97.2 / 97.3 (`97-CONTEXT.md` D-01; the sub-phases share the CONTEXT, and 97.3 runs the live gate)
+- [x] **Phase 97.1: Steam bridge clone core and DRM mode in Rust**
+- [x] **Phase 97.2: Steam bridge overlay and session reactions in Rust**
+- [ ] **Phase 97.3: Steam bridge cutover, TS deletion and live gate**
 - [ ] **Phase 98: Shell cutover** — not planned
 - [ ] **Phase 99: Sidecar deletion** — not planned
 - [ ] **Phase 100: Game page without the ⋮ menu**
@@ -1792,7 +1802,7 @@ Plans:
   2. Discord rich presence is absent by the recorded operator decision, not by accident: a gate test fails if a Discord client or toggle returns (D-08)
   3. `92.2-HUMAN-UAT.md` (the one operator gate, D-02) is written before any 92 code
 
-**Plans:** 35/36 plans executed (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
+**Plans:** 36/36 plans complete (planned 2026-12-11, 14 waves into 15 after the 92-24/92-26 split; chunked, `92-PLAN-OUTLINE.md`; handoff to 92.1/92.2 is written by 92-25)
 
 Plans:
 - [x] 92-01-PLAN.md (the 92.2 gate contract, written before any 92 code)
@@ -1829,7 +1839,8 @@ Plans:
 - [x] 92-33-PLAN.md (gap closure: `gog_setup` refuses a non-plain app name with `gog_setup:bad-args` before any manifest or support path is built (WR-05), and an aborted `gogdl redist` run answers `abort` instead of `done`, recorded as delta `gog-redist-update-abort-answers-abort` (WR-01); floors held at 18, 25 and 32)
 - [x] 92-34-PLAN.md (gap closure: WR-02, the playtime drain keeps a session queued while it posts (the queue's read-modify-writes are serialised and the final write keeps every entry it did not read) and two drains in one process post each session once (an in-process single flight in front of the persisted lock); recorded as deltas `gog-playtime-drain-keeps-late-sessions` and `gog-playtime-drain-single-flight`; presence_playtime held at 65)
 - [x] 92-35-PLAN.md (gap closure: the local proof of the gap closure and per-task map in 92-VALIDATION.md, every floor held, zero strays; the twelve 92-REVIEW findings each have a disposition and an owner in 92-HANDOFF.md, three todos for IN-03, IN-04, IN-05, and the IN-02 carry-forward in 92.1-18-PLAN.md; two clippy-ratchet warnings and two shell-crate tests red, none 92's)
-- [ ] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
+- [x] 92-36-PLAN.md (gap closure: the gap head pushed fast-forward to phase-92-gog-rust, scan hits 0 on every range; four fix rounds and one operator-authorised fifth round; both workflows ran on `66ef8127dc`: every gamelib-gog and gamelib-gog-cli test binary passes on ubuntu, macOS and Windows and test.yml is green, the last Windows red (`golden_saves` `path--darwin--symlink`) being a verbatim-root artifact of the test rig, cleared in the rig; rust-test.yml keeps a hung leg's log; the carve-out and clippy-ratchet reds are todo-tracked or 92.1-owned)
+- [x] 92-02..92-26 (see `92-PLAN-OUTLINE.md`; 92-24 launch and 92-26 hooks are the split of the original 92-24; 92-25 closes the phase)
 
 ### Phase 92.1: GOG cut-over and TS deletion (INSERTED)
 
@@ -1843,7 +1854,7 @@ Plans:
   2. The gog TypeScript, `save_sync` and their sidecar registrations are deleted by name behind a port-complete gate test
   3. Schedules, ownership and knip follow the deletion; three-OS CI is green
 
-**Plans:** 17/18 plans executed (planned 2026-12-13; 13 waves; shares `92-CONTEXT.md`; every `## 92.1` line of `92-HANDOFF.md` is landed in a plan and closed by 92.1-18)
+**Plans:** 18/18 plans complete (planned 2026-12-13; 13 waves; shares `92-CONTEXT.md`; every `## 92.1` line of `92-HANDOFF.md` is landed in a plan and closed by 92.1-18)
 
 Plans:
 **Wave 1**
@@ -1888,7 +1899,7 @@ Plans:
 - [x] 92.1-17-PLAN.md — (W12) schedules, 82-STATE-OWNERSHIP, DI ceilings and knip follow the deletion
 
 **Wave 13** *(blocked on Wave 12 completion)*
-- [ ] 92.1-18-PLAN.md — (W13) remaining gates, the push (checkpoint) and three-OS CI, the 92.1 handoff ledger
+- [x] 92.1-18-PLAN.md — (W13) remaining gates, the push (checkpoint) and three-OS CI, the 92.1 handoff ledger
 
 ### Phase 92.2: Amazon, sideload and sign-in probe, Rust side (INSERTED)
 
@@ -2078,52 +2089,713 @@ Plans:
 
 ### Phase 95: Steam bridge install
 
-**Goal**: Installing a game through the Steam bridge runs in Rust.
+**Goal**: The bridge crate exists and shim placement and launch-exe resolution run in Rust (first of four sub-phases; installing a game through the Steam bridge runs in Rust by the end of 95.3).
 **Requirements**: STM-03
 **Depends on**: Phase 90.2
-**Research flag**: Needs deeper research (run the bridge spike early; runs in Lane A alongside Lane B's 91-93)
+**Research flag**: Needs deeper research (run the bridge spike early; runs in Lane A alongside Lane B's 91-93). The 95 and 95.1 tracers are the early de-risk.
+**Split (D-05)**: Split at plan time into 95 / 95.1 / 95.2 / 95.3, which run in strict sequence and share `95-CONTEXT.md`; the live gate sits at the end of 95.3. Rows whose callers outlive 95 are rescheduled to their last caller's phase (D-06).
 **Success Criteria** (what must be TRUE):
-  1. A bridge install performs the import scan, shim placement and shared redistributable install and produces the same installed layout as before
-  2. An already bridge-verified title installs and still verifies under the strict bridge-verified criterion
-  3. The bridge install TypeScript and its sidecar registrations are deleted in this phase
+  1. `gamelib-steambridge` and `gamelib-steambridge-cli` exist, are in the workspace and in three-OS CI, and one op runs end to end from a TS shim through the shell dispatch
+  2. The import scan and shim placement run in Rust and produce the same placed layout as the TS goldens (place, originals, coverage, walk, verdict, launch_exe)
+  3. `pnpm bridge-census` runs on the new CLI
+  4. The TS shim-generation, placement and import-scan modules are deleted; files that 96/97 still import shrink to those exports behind thin `rustInvoke` shims with `deletedBy` 96 or 97
 
-**Plans:** 0 plans
+**Plans:** 22/22 plans complete: 15/15 executed in 8 waves, plus 7 UAT gap-closure plans (95-16 to 95-22, G-95-1..3) in 3 waves
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 95 to break down)
+- [x] 95-01-PLAN.md — Tracer: `gamelib-steambridge` and `-cli`, the `.bridge` verdict schema moved out of steamlaunch (A1), `steambridge_resolve_launch_exe` end to end from a TS shim, three-OS CI
+- [x] 95-02-PLAN.md — The TS golden recorder on a fake HOME, bridge fixture trees, the tree manifest and the redaction gate
+- [x] 95-03-PLAN.md — `gamelib-scan` gains the interface-version and managed (Mono) readers, replayed from TS vectors
+- [x] 95-04-PLAN.md — The Phase 95 port-complete gate and crate source rules; the 29 `deletedBy: 95` rows rescheduled (D-05, D-06)
+- [x] 95-05-PLAN.md — Goldens recorded from TS: walk, originals, coverage
+- [x] 95-06-PLAN.md — Goldens recorded from TS: place, verdict (dual-writer included), launch_exe
+- [x] 95-07-PLAN.md — Coverage in Rust, the shim tables moved into the bridge crate, loader and gate tags, scan and PICS ports; win64 route todo folded in
+- [x] 95-08-PLAN.md — The import walks and original-file rules in Rust
+- [x] 95-09-PLAN.md — Launch-exe resolution (all arms), the `.bridge` sub-record write and the backfill in Rust
+- [x] 95-10-PLAN.md — Shim placement and the DRM stamp in Rust; `steambridge_place_shim` with its TS shim
+- [x] 95-11-PLAN.md — The launch-target backfill runs inside the Rust Refresh (todo folded in); the TS shim drops it
+- [x] 95-12-PLAN.md — `pnpm bridge-census` on the new CLI, no objdump
+- [x] 95-13-PLAN.md — Callers re-pointed at the two shims; `shimGenerate.ts`, `shimPlacement.ts` deleted; launchTarget and shimDrmWrapper shrunk
+- [x] 95-14-PLAN.md — bridgeScan, shimOriginals and importScan shrunk; the TS coverage tables retired
+- [x] 95-15-PLAN.md — `importParse.ts`, `interfaceVersions.ts`, `managedImports.ts` deleted; final port-complete lists; full suite
+- [x] 95-16-PLAN.md — Gap G-95-1 (CR-01, CR-02, WR-05): atomic shim, backup and restore writes; the backup is never clobbered by a smaller or broken target; real-parent containment before every write; a per-bottle placement lock; withhold probes every target first
+- [x] 95-17-PLAN.md — Gap G-95-3 (Rust): `find_bridge_install_bottle` per-game only; the pinning test inverted; install_location goldens re-expected (floor 43 kept)
+- [x] 95-18-PLAN.md — Gap G-95-2 (WR-01, WR-03): a `steambridge` shutdown Registrant per op, no write or new PICS read after shutdown; both steambridge channels on the long rustInvoke ceiling
+- [x] 95-19-PLAN.md — Gap G-95-3 (TS resolvers): TS `findBridgeInstallBottle` and `listReadyBridgeBottleNames` per-game only; `resolveBridgeBottleName` deleted with the tests that depend on it; `crossoverBottlesRoot`
+- [x] 95-20-PLAN.md — Gap G-95-3 (TS consumers): the shared-bottle uninstall branch and its dead helpers deleted; copy removal and the lifecycle guard stop naming the shared bottle
+- [x] 95-21-PLAN.md — Gap G-95-3 (final): the uncalled `steamlib_bridge_uninstalled` channel retired (crate op kept); the cross-language shared-bottle gate
+- [x] 95-22-PLAN.md — Gap G-95-3 (sweep): the census and the stop refusal stop treating a bare shared bottle as an install; the docs, the wine-tools test and four inert mock keys stop naming the retired layout or the deleted resolver
+
+### Phase 95.1: Shared-redistributable runner and per-game bridge bottle removal in Rust (INSERTED)
+
+**Goal**: The shared-redistributable runner and per-game bridge bottle removal run in Rust.
+**Requirements**: STM-03
+**Depends on**: Phase 95
+**Success Criteria** (what must be TRUE):
+  1. A shared redistributable install produces the same ledger, cache index and wine steps as the TS goldens, with the per-key FIFO lock (depot before index) replayed on two threads
+  2. A cancelled redist install leaves no child process (gamelib-proc helper plus registrant), checked by `tests/shutdown.rs`
+  3. Per-game bridge bottle removal runs in Rust behind the removal guard (D-02) and never touches a sibling bottle or follows a link
+  4. The TS shared-redist modules and their schedule rows are deleted
+
+**Plans:** 21/21 plans executed in 13 waves
+
+Plans:
+**Wave 1**
+- [x] 95.1-01-PLAN.md — TS recorders: the redist rig with the first redist_run case, and the redist_pure goldens from the real runner; FAMILIES and KEPT
+- [x] 95.1-03-PLAN.md — Rust seams and the shutdown tracer: `WineHost.bound` (OD-2), the production wine runner, RedistCtx and its ports, one-test `tests/shutdown.rs`
+- [x] 95.1-04-PLAN.md — gamelib-steaminstall: the depot-then-index FIFO lock (two-thread replay), `track_op`, transient-skip and abort todos as deltas
+- [x] 95.1-10-PLAN.md — Shared removal core in gamelib-engine (OD-1): the RemovalGuard seam, WR-09 and the survivor reap; the non-Steam removal moved onto it
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 95.1-02-PLAN.md — TS recorder: the rest of redist_run (one case per runner behaviour, the Q6 join cases) and `REDIST_RUN_FLOOR`
+- [x] 95.1-05-PLAN.md — TS recorder: bottle_remove goldens with Bottles-root manifests (WR-09, link-only, siblings)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 95.1-06-PLAN.md — The pure redist helpers and the per-bottle ledger in Rust (gate, backup, contained atomic write)
+- [x] 95.1-11-PLAN.md — Bridge bottle removal on the shared core: bridge rule, real-tree arms with byte-identical siblings, golden replay
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 95.1-07-PLAN.md — `steambridge_redist_install` on the wire: channel, shell arms and pins, op entry (args, platform gate, per-game rule, `track_op`), settled fast path
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 95.1-08-PLAN.md — The redist_run replay rig; single-flight with the allowLogon fix (Q6); display-marker repair and session end
+- [x] 95.1-09-PLAN.md — TS shim `steambridgeRedistInstall` and narrower `parseRedistInstallReply`, scheduled for 96
+- [x] 95.1-14-PLAN.md — `engine_bottle_remove_bridge` on the wire: engine op, channel, shell arms and pins, prefix parity
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 95.1-12-PLAN.md — The redist run body, happy path: download, entries, installers, marks, display window, restore, settle; Mono repair and engine hint (H1/H2)
+- [x] 95.1-15-PLAN.md — `removeBridgeBottle` shim; `removePerGameBridgeBottle` becomes a thin adapter; TS tests reduced; bottle_remove recorder retired
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 95.1-13-PLAN.md — The redist run body, the rest: skip, reject, backoff, mark failure, timeout, the null display window's no-switch arms, the settle rule
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 95.1-16-PLAN.md — Cancel and shutdown: op-level `tests/shutdown.rs`, user cancel, the Q6 delta, the component label
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [x] 95.1-17-PLAN.md — TS cutover: Play, install and update run the shared redists through one adapter and the Rust op
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [x] 95.1-18-PLAN.md — Delete the TS shared-redist runner, its recorders, the shim and narrower with their rows, and its importer-list entries (SC4)
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [x] 95.1-19-PLAN.md — Delete the pure helpers, the TS lock and `bottleVersionGate.ts`; re-measure the floors (SC4, Q3)
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [x] 95.1-20-PLAN.md — Retire `steaminstall_shared_redist`, pinned in RETIRED_CHANNELS
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [x] 95.1-21-PLAN.md — Retire `store_version_gate` and `store_backup_file`; phase gate
+
+### Phase 95.2: Bridge install runs in Rust (INSERTED)
+
+**Goal**: Installing a game through the Steam bridge runs in Rust.
+**Requirements**: STM-03
+**Depends on**: Phase 95.1
+**Success Criteria** (what must be TRUE):
+  1. A bridge install performs the import scan, shim placement and shared redistributable install and produces the same installed layout as before (tree manifest against the TS goldens)
+  2. Install answers `{ result, drmPrefetch }` and `steambridge_install_finish` sends exactly one `done` and one toast around the TS DRM tail (D-03)
+  3. `gameInstallBridge.ts` and its install schedule rows are deleted; bottle provisioning stays TS with `deletedBy: 96` (per D-95.2-A the three sign-in lease rows move with provisioning to `deletedBy: 96` rather than being deleted)
+
+**Plans:** 18/18 plans executed: 16/16 executed in 8 waves, plus 2 UAT gap-closure plans (95.2-17, 95.2-18; G-95.2-3, G-95.2-5) in 2 waves (planning decisions 2026-12-09: D-95.2-A keeps the sign-in lease in the TS driver, so its three lease rows re-date to 96; D-95.2-D runs the depot download inside the Rust op)
+
+Plans:
+**Wave 1**
+- [x] 95.2-01-PLAN.md — Tracer: the install_flow recorder over the real TS install, the optional `notifies` case member in both halves of the contract, the first two cases, FAMILIES and KEPT
+- [x] 95.2-02-PLAN.md — The five install-path `.bridge` writers in Rust off the deferred list (scan, prescreen, userRoute, drm, mode)
+- [x] 95.2-03-PLAN.md — The pure twins `resolve_bridge_game_install_root` and `resolve_bridge_mode`, vectors recorded from the live TS
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 95.2-04-PLAN.md — TS recorder: every remaining branch of the install (depot exits, dead ends, CEG, redist, mode, prefetch) and `INSTALL_FLOW_FLOOR`
+- [x] 95.2-05-PLAN.md — The install ports, `InstallCtx` and its slot, the shell's production fills and boot install, the harness's scripted fills
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 95.2-06-PLAN.md — `steambridge_install` and `steambridge_install_finish` on the wire: strict args, per-game rule, platform gate, `track_op`, single flight, the depot leg, the owed-finish table, pins
+- [x] 95.2-12-PLAN.md — `ensureBuiltInEngineForInstall` moved to `engine/pinnedEngine.ts`; `bridgeRemovalFacts` extracted (behaviour-neutral)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 95.2-07-PLAN.md — The install_flow replay rig; the flow through launch exe, install root, placement, its dead ends and the scan verdict
+- [x] 95.2-11-PLAN.md — TS shims `steambridgeInstall` / `steambridgeInstallFinish` and fail-closed narrowers, scheduled for 96
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 95.2-08-PLAN.md — The flow after placement (CEG, reconcile, flips, redist, mode, `drmPrefetch`, owed finish), the terminal guard; every case replays
+- [x] 95.2-13-PLAN.md — `runJoinedInstallFlight` (the one join and abort scaffold) and `runBridgeDrmPrefetch` (the DRM tail on its own)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 95.2-09-PLAN.md — `install_layout.rs`: the real op over place fixture trees leaves the TS-recorded layout (SC1); `install_log_hygiene.rs`
+- [x] 95.2-10-PLAN.md — The owed finish at exit and sidecar EOF, the supersede rule, `tests/shutdown_install.rs`
+- [x] 95.2-14-PLAN.md — `gameInstallBridge.ts` deleted by `git mv` to `bridgeInstallDriver.ts` (`deletedBy: 96`), behaviour unchanged (the recorder proves it); every path gate follows; lease rows to 96 (D-95.2-A)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 95.2-15-PLAN.md — Cutover: the driver calls the Rust op, the DRM tail and the finish (TS keeps lease, provisioning, settings, facts, join); the recorder retires; Rule I moves; rows follow
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 95.2-16-PLAN.md — Retire `markBridgeGameInstalled`, its shim and the `steamlib_bridge_installed` channel; final port-complete lists and the single-logon crate rule; phase gate
+
+**Wave 9** *(gap closure)*
+- [x] 95.2-17-PLAN.md — Gap G-95.2-3 (WR-01): the bridge's in-process depot port runs on `op_ctx` (the profile-language catalog), shared with the `steaminstall_install` channel; a `de` regression test over the production `depot_port`
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [x] 95.2-18-PLAN.md — Gap G-95.2-5: `ShellFrontend::bus` frames only a progress advance; a Rust corpus test writes the framed and dropped frames and the TS test parses each against the strict `steamInstallProgress` schema
+
+### Phase 95.3: Bridge update, verify and uninstall in Rust, final deletion and live gate (INSERTED)
+
+**Goal**: Bridge update, verify and uninstall run in Rust, the remaining bridge install TypeScript is deleted, and a verified title passes live.
+**Requirements**: STM-03
+**Depends on**: Phase 95.2
+**Success Criteria** (what must be TRUE):
+  1. Bridge update, verify (reporting clean vs repaired) and uninstall run in Rust and match the TS goldens
+  2. An already bridge-verified title installs and still verifies under the strict bridge-verified criterion (live gate, D-04)
+  3. The bridge install TypeScript and its sidecar registrations are deleted, and the port-complete gate's DELETED and FORBIDDEN lists are final
+
+**Plans:** 24/24 plans complete in 15 waves, plus 3 gap-closure plans in 2 waves (planning decisions 2026-12-09: owner decisions 1-4 locked at plan time; record -> port -> delete; the cancel-before-register window stays open; the update deletion split three ways to keep each plan within 15 files and green. Gap closure 2026-12-10 for the 95.3-21 live gate: G-95.3-21-A, -B, -D; G-95.3-21-C resolved by the owner with no plan)
+
+Plans:
+**Wave 1**
+- [x] 95.3-01-PLAN.md — Tracer: the maintenance recorder rig and the first `update_flow` cases from the real `updateBridgeGame`
+- [x] 95.3-02-PLAN.md — `gamelib-steaminstall`: verify carries `repaired`, the native running refusal names the title, `disk_free_bytes` public
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 95.3-03-PLAN.md — Every remaining `update_flow` branch recorded (abort races, committed-delta rule, follow-ups, DRM) and its floor
+- [x] 95.3-04-PLAN.md — The `verify_flow` (clean and repaired) and `uninstall_flow` families recorded
+- [x] 95.3-05-PLAN.md — The maintenance context, its four ports, the shell's per-call production fills and the harness's scripted fills
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 95.3-06-PLAN.md — One kind-aware flight table, the owed finish with a kind, the shared follow-ups over the install's own steps
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 95.3-07-PLAN.md — Tracer: `steambridge_uninstall` on the wire end to end and `golden_uninstall`
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 95.3-08-PLAN.md — The Rust bridge update and `golden_update`
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 95.3-09-PLAN.md — The Rust bridge verify (clean vs repaired, localised copy) and `golden_verify`
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 95.3-10-PLAN.md — `steambridge_update` and `steambridge_verify` on the wire, the profile-language proof, pins
+- [x] 95.3-11-PLAN.md — `shutdown_update` and the maintenance log hygiene test
+- [x] 95.3-12-PLAN.md — Update and verify keep the install's on-disk layout; the gate-tag floor
+- [x] 95.3-13-PLAN.md — The verify copy in 48 locales; the maintenance copies in the rendered i18n golden
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 95.3-14-PLAN.md — TS shims, narrowers and the three thin drivers (`deletedBy: 96`)
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [x] 95.3-15-PLAN.md — Uninstall cutover; `uninstallBridge.ts` deleted; `gatherRemovalFacts` to 98 (OD-E)
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [x] 95.3-16-PLAN.md — Verify cutover with the clean/repaired toast; `verifyBridge.ts` and its recorder deleted; the verify todo closed
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [x] 95.3-17-PLAN.md — Update cutover; `updateBridge.ts`, its route, test and recorder deleted; transitional rows for what it orphans
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [x] 95.3-18-PLAN.md — The update- and verify-path shims and narrowers deleted with their rows
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [x] 95.3-19-PLAN.md — Follow-ups, DRM detect half, shim filename constants and the maintenance rig deleted; Rule I restated
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [x] 95.3-20-PLAN.md — Six sidecar registrations retired; the port-complete lists final; phase gate
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [x] 95.3-21-PLAN.md — D-04 live gate: Avernum 6 and one Unity title reinstall and re-verify with evidence newer than the reinstall (checkpoint)
+
+**Gap closure, wave 1** *(2026-12-10)*
+- [x] 95.3-22-PLAN.md — Gap G-95.3-21-A: a shim-placed bridge game verifies clean; the verify puts the parked genuine `steam_api` DLL back from `.gamelib-orig` before the depot job (root cause proven: the 58432 bytes are the genuine `steam_api.dll`'s one chunk)
+- [x] 95.3-23-PLAN.md — Gap G-95.3-21-D: a repair starts its readout from zero, not the previous op's stale 100%
+
+**Gap closure, wave 2** *(blocked on gap wave 1)*
+- [x] 95.3-24-PLAN.md — Gap G-95.3-21-B (and A, D live): one combined live session (Planet Crafter uninstall, reinstall, verify, play; Avernum 6 clean and damaged Verify); STM-03 on a pass (checkpoint)
 
 ### Phase 96: Steam bridge launch and bottle lifecycle
 
-**Goal**: Launching a bridged game and managing its bottle run in Rust.
+**Goal**: The bridge's native helper runs in Rust, and the launch and bottle flows have goldens recorded from the real TS (first of five sub-phases; launching a bridged game and managing its bottle run in Rust by the end of 96.4).
 **Requirements**: STM-04
-**Depends on**: Phase 95
+**Depends on**: Phase 95.3
 **Research flag**: Needs deeper research
+**Split (D-01, approved 2026-12-10)**: Split at plan time into 96 / 96.1 / 96.2 / 96.3 / 96.4, which run in strict sequence and share `96-CONTEXT.md`; the one live gate sits at the end of 96.4. Rows whose callers outlive a sub-phase carry the sub-phase that deletes them as `deletedBy`.
 **Success Criteria** (what must be TRUE):
-  1. A bridged game launches, runs and stops cleanly, and its bottle is created, reused and removed without touching a sibling
-  2. Every title previously bridge-verified (HELLO plus clean game Steam-init log) is still verified after the port
-  3. The bridge launch and bottle TypeScript and their sidecar registrations are deleted in this phase
+  1. The per-appId native bridge helper (spawn, LISTEN/READY readiness, the other-session-playing guard and Play-here, the one-helper-per-appId registry) runs in Rust as a `gamelib-proc` Helper spawn holding a shutdown Registrant, with LISTEN/READY byte-exact with `bridge_helper.c`
+  2. Each helper line is relayed as `bridge helper [<appId>]: <line>`, so `pnpm bridge-census` still attributes and verifies titles
+  3. The quit dialog's `isBridgeHosting` answer comes from Rust
+  4. The helper TypeScript is deleted or reduced to thin `rustInvoke` shims tagged with a later sub-phase
 
-**Plans:** 0 plans
+**Plans:** 26/26 plans complete in 12 waves (planning decisions 2026-12-10: record -> port -> delete; two lanes, the TS recorders and the Rust helper, joined at the ops; the launch and session recorders run after the helper cutover so their goldens hold the Rust helper calls; bottled-Steam recording is 96.3's; every row still `deletedBy: 96` is re-dated to 96.4 as an upper bound)
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 96 to break down)
+**Wave 1**
+- [x] 96-01-PLAN.md — Tracer: the 96 recording lane, the `helper_protocol` family from the real `protocol.ts`, the eight 96 live-gate tags
+- [x] 96-02-PLAN.md — `gamelib-steambridge` `helper` module: wire codec, LISTEN/READY/INIT grammar, line relay, per-spawn secret, ports and slot
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 96-03-PLAN.md — The `helper_spawn` family: spawn, line rules, relay text and registry recorded from the real TS
+- [x] 96-04-PLAN.md — The Rust registry, spawn and relay over `gamelib-proc` with a Registrant; `golden_helper_protocol`
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 96-05-PLAN.md — `ensureLaunchHelperReady` extracted; the `helper_ready` core arms recorded
+- [x] 96-06-PLAN.md — `golden_helper_spawn`, the census relay contract, the bridge crate's `[Steam]` prefix and INFO lines
+- [x] 96-07-PLAN.md — The Rust loopback probe, readiness machine, Steam wait and wait notice
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 96-08-PLAN.md — The rest of `helper_ready` recorded (Steam wait, offline, guard, reuse, pin, two at once)
+- [x] 96-09-PLAN.md — The `other_session` family: the guard and the Play-here kick recorded
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 96-10-PLAN.md — The Rust other-session guard and kick; `golden_other_session`
+- [x] 96-11-PLAN.md — The `bottle_lifecycle` family, first half (provision, reuse, stop, kills; sibling untouched)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 96-12-PLAN.md — `golden_helper_ready`: every readiness case through the Rust machine and the real guard
+- [x] 96-13-PLAN.md — Tracer: `steambridge_helper_hosting` and `_stop` on the wire, the helper context at boot, the sidecar-EOF stop
+- [x] 96-14-PLAN.md — The `bottle_lifecycle` family, second half (end-session, discard, reap, settle, redist adapter)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 96-15-PLAN.md — `steambridge_helper_ensure`, `steambridge_other_session` and `steambridge_play_here` on the wire
+- [x] 96-16-PLAN.md — `shutdown_helper` (quit drains inside the budget) and `helper_real` (the real compiled helper, macOS)
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 96-17-PLAN.md — TS cutover: five shims (96.4/97/98), the launch, stops, DRM check, Play here and the quit dialog on Rust
+- [x] 96-18-PLAN.md — The C helper's integration suite on a test-only codec and its own spawn
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [x] 96-19-PLAN.md — The TS helper registry out of boot and the service types
+- [x] 96-20-PLAN.md — The `launch_flow` family, first half (the launch body, D-06 inputs recorded as data)
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [x] 96-21-PLAN.md — `helperProcess`, `helperSpawn`, `helperRegistry` and `protocol` TS deleted
+- [x] 96-22-PLAN.md — The `launch_flow` family, second half (the wine launch, monitor callbacks, 87 56b-1)
+- [x] 96-23-PLAN.md — The `session_monitor` family, first half (the bridge monitor and the headless watch)
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [x] 96-24-PLAN.md — The guard, kick, pin, offline, wait-notice and Play-here TS deleted; the orphaned channels as a todo for 96.4
+- [x] 96-25-PLAN.md — The `session_monitor` family, second half (the deadline and its effects, Stop)
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [x] 96-26-PLAN.md — The 96 tag floors, every remaining 96 row re-dated to 96.4 with a census, the phase battery
+
+### Phase 96.1: Bridge bottle lifecycle in Rust (INSERTED)
+
+**Goal**: Provisioning, reuse, stop, end-of-session kill, discard, settle and reap of per-game bridge bottles run in Rust.
+**Requirements**: STM-04
+**Depends on**: Phase 96
+**Success Criteria** (what must be TRUE):
+  1. A per-game `GameLibSteamBridge-<appid>` bottle is created, reused, stopped and removed in Rust without touching a sibling bottle, matching the TS goldens
+  2. Stop and the sweep reuse the shared removal core in `gamelib-engine` (95 D-02, 95.1 OD-1)
+  3. The `enginewine/` bottle, decision and state shims that exist only for the bridge are deleted or reduced to shims tagged with a later sub-phase
+
+**Plans:** 10/10 plans complete in 8 waves (planning decisions 2026-12-10: OD-1 SC2 = same primitives, one shared `bottle::session_end` that redist also calls, no new engine stop op; OD-2 SC3 = the existing 96.4 tag on decision/state is enough, delete the five bridge-only `enginewine/bottles.ts` helpers and `fallbackBottleCall.ts`, retag `requestBottleReap` 96.3 and `killBottleWineServerWith` 98; OD-3 RESEARCH open questions 3-6 as recommended; open question 2 deviates by code evidence: the registered engine is input data, since the TS mirror holds selections Rust's registry never receives)
+
+Plans:
+**Wave 1**
+- [x] 96.1-01-PLAN.md — Re-record `bottle_lifecycle` with the facts that drive behaviour (registered engine, DRM runner dir, protected names, hint bins) and four missing arms; floors 60 -> 64
+- [x] 96.1-02-PLAN.md — Rust `bottle` module core: the per-game guard, one shared session end that redist delegates to, the bottle source rule
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 96.1-03-PLAN.md — Stop, the deadline kill and both session-end kills in Rust; `golden_bottle_lifecycle` replay with step accounting
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 96.1-04-PLAN.md — Provision (CrossOver and built-in engine, cancel) and discard-only-what-was-created in Rust; the engine's CrossOver create takes a cancel id
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 96.1-05-PLAN.md — Typed reap, the 6 s exit settle and the redist step in Rust; the whole family replayed; bottle log hygiene
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 96.1-06-PLAN.md — `steambridge_bottle_stop` and `_settle` on the wire, the bottle context at boot, `shutdown_bottle`
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 96.1-07-PLAN.md — `steambridge_bottle_provision`, `_provision_cancel` and `_discard` on the wire
+- [x] 96.1-08-PLAN.md — TS cutover: stop, kill, session-end and settle adapters; the TS stop logic and the recorder retired
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 96.1-09-PLAN.md — TS cutover: provision and discard adapters; the bridge-only engine shims and five TS channels retired; retags
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 96.1-10-PLAN.md — The 96.1 row census, the full battery, the validation map
+
+### Phase 96.2: Bridge launch session in Rust (INSERTED)
+
+**Goal**: The bridged launch, its session monitor, the 180 s deadline and its effects, Stop and the quit drain run in Rust.
+**Requirements**: STM-04
+**Depends on**: Phase 96.1
+**Success Criteria** (what must be TRUE):
+  1. A bridged game launches in its bottle, runs and stops cleanly through a Rust launch op that takes the 97-prepared inputs as data (D-06)
+  2. The fired bridge deadline's effects (stop the bottle, the helper and the monitor, then the dialog) are Rust's; the TS `bridgeDeadlines` callback map and the `engineDeadlineFired` bridge path are gone
+  3. Two bridged games run at once with no lock (D-51-01, D-51-03), and quitting GameLib stops a running bridged game, its helper and its wineserver inside `ExitBudget::DEFAULT` (D-07)
+
+**Plans:** 23/23 plans complete in 21 waves (planning decisions 2026-12-11: Q1 one non-blocking `steambridge_launch` op, the TS head passes its outputs as data and the known fixes leave the 180 s deadline, recorded as a delta; Q5 sidecar EOF stops helpers only; Q2/Q3 verdict persistence and `selectLaunchEngine` stay in the TS head; Q4 hosting = helpers OR live sessions; Q6 the registered wineserver is op input kept on the session record; Q7 a dedicated session runtime; Q8 the quit observation added to 96.4's gate item; the quit drain signals stamped pids and spawns nothing. Revised 2026-12-11 at plan check: the wire, cutover, Stop/monitor and SC2-deletion plans were each split in two for the per-plan context budget, 19 -> 23 plans)
+
+Plans:
+**Wave 1**
+- [x] 96.2-01-PLAN.md — The `session` core: context slot, per-appId registry with generations and a Registrant per session, the session runtime, hosting = helpers OR sessions (Q4)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 96.2-02-PLAN.md — The `gamelib_bridge.cfg` writer in Rust (byte-equal lines, contained atomic write, the secret as a `Secret`)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 96.2-03-PLAN.md — The bridge process monitor in Rust; `golden_session_monitor` replays its 24 monitor cases
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 96.2-04-PLAN.md — The headless-wineserver watch over the 96.1 reap, the stamped server pid; seven more cases
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 96.2-05-PLAN.md — `DeadlineKind::Effect` and the fired deadline's ordered effects in Rust (SC2); the nine deadline cases
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 96.2-06-PLAN.md — Stop in Rust; the full `session_monitor` replay (45 cases, 200 steps) and its deltas
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 96.2-07-PLAN.md — The launch op's input and first steps (settle cancel, helper ensure, cfg write, refusals); `golden_launch_flow` harness
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 96.2-08-PLAN.md — The launch op to the spawn (deadline arm, redist step, ledger, record, monitor, spawn); the Q1 deltas
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [x] 96.2-09-PLAN.md — After the spawn: exit reactions, launch failures, supersede, the session event frame; the full `launch_flow` replay
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [x] 96.2-10-PLAN.md — The shell's session ports (Helper-class wine launch, engine `Effect` deadline, dialogs, owner session set) and the boot install
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [x] 96.2-11-PLAN.md — `steambridge_launch`, `steambridge_session_stop` and `steambridge_session_phase` on the wire (crate ops, shell, contract, schemas, pins)
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [x] 96.2-12-PLAN.md — The three TS shims and their fail-closed narrowers, scheduled with their real phases
+- [x] 96.2-13-PLAN.md — Two games at once and the no-spawn quit drain (`steambridge` drain, `shutdown_session.rs`); sidecar EOF stops helpers only (Q5)
+- [x] 96.2-14-PLAN.md — The 97 residue's session reactions over the `steamBridgeSessionEvent` frame
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [x] 96.2-15-PLAN.md — The pure op-input builder, every arm parsed by the `steambridge_launch` strict tuple
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [x] 96.2-16-PLAN.md — TS cutover: the 97 head passes its outputs to the Rust op; the launch recorder retires
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [x] 96.2-17-PLAN.md — The secret leaves the ensure reply; the TS ensure path, cfg writer and redist adapter deleted
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [x] 96.2-18-PLAN.md — TS Stop and every live-phase reader on Rust; the session recorder retired
+
+**Wave 17** *(blocked on Wave 16 completion)*
+- [x] 96.2-19-PLAN.md — The TS monitor bottled-only; the TS server watch deleted
+
+**Wave 18** *(blocked on Wave 17 completion)*
+- [x] 96.2-20-PLAN.md — SC2 deletions, TS half: the deadline map, arm, listener and fired callback
+
+**Wave 19** *(blocked on Wave 18 completion)*
+- [x] 96.2-21-PLAN.md — SC2 deletions, Rust half: the two engine deadline channels, `DeadlineKind::Bridge` and the `engineDeadlineFired` frame
+
+**Wave 20** *(blocked on Wave 19 completion)*
+- [x] 96.2-22-PLAN.md — The TS session tables and settle scheduling deleted (the kept cancel stateless and forward-only); every 96.2 row settled; the orphaned channels to 96.4
+
+**Wave 21** *(blocked on Wave 20 completion)*
+- [x] 96.2-23-PLAN.md — The 96.2 row census, the phase battery, the validation map
+
+### Phase 96.3: Bottled Steam fallback in Rust (INSERTED)
+
+**Goal**: The bottled-Steam fallback (the shared `GameLibSteam` bottle) runs in Rust as the narrow CEG-only fallback (D-04).
+**Requirements**: STM-04
+**Depends on**: Phase 96.2
+**Success Criteria** (what must be TRUE):
+  1. The bottled-Steam setup, install route, launch and uninstall run in Rust and match the TS goldens, with no widening of the route
+  2. The bottled-Steam TypeScript scheduled for 96 is deleted or reduced to shims tagged with its last caller's phase
+
+**Plans:** 21/21 plans complete, plus 2 gap-closure plans (2026-12-12: 96.3-20 for UAT gaps G-96.3-1 and G-96.3-2, executed; 96.3-21 for UAT gap G-96.3-4, executed; UAT test 3's route narrowing is a deferred todo, not a gap)
+
+Plans:
+**Wave 1**
+- [x] 96.3-01-PLAN.md — The bottled rig and the `bottled_launch` recorder, led by one Play recorded end to end; the three bottled gate tags
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 96.3-02-PLAN.md — Rust tracer: the registry `Kind`, the `bottled` module, one bottled Play replayed; bridge-only hosting and quit; `shutdown_bottled.rs`
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 96.3-03-PLAN.md — Play runs the bottled and CrossOver-required routes in Rust; the boot-installed context; Game-class bottled wine (PD-02, provisional on 96.4's quit observation); the widening gate and the bottled launch's caller gate
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 96.3-04-PLAN.md — The raise loop and every launch arm; the full `bottled_launch` replay; the TS Play branch bridge-only
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 96.3-05-PLAN.md — The `bottled_monitor` (waiting state, TS Stop) and `bottled_facts` recorders
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 96.3-06-PLAN.md — The waiting-for-Steam state in Rust; Stop per OD-B; the facts replay; one `GameLibSteam` constant
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 96.3-07-PLAN.md — The `bottled_provision` recorder
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 96.3-08-PLAN.md — The bottled setup in Rust over the parameterized payload fetch; the full replay (PD-03, PD-10)
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [x] 96.3-09-PLAN.md — `steamBottleProvision`, `steamBottleStatus`, `persistBottleWineVersion` native; `isSteamBottleProvisioned` retired; the dead funnel hook gone
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [x] 96.3-10-PLAN.md — The `uninstall_bottle` and `remove_all_copies` recorders
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [x] 96.3-11-PLAN.md — The bottled uninstall in Rust (`steaminstall_uninstall_native` mode `bottle`); the router's bottle arms gone
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [x] 96.3-12-PLAN.md — The remove-all-copies sweep in Rust behind a thin facts-gathering handler (PD-06)
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [x] 96.3-13-PLAN.md — The bottle install terminal and the notices in Rust; the orphan removed first; the TS install half bridge-only
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [x] 96.3-14-PLAN.md — Stop and the live phase ask Rust alone; no TS reader of a bottled game's state is left
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [x] 96.3-15-PLAN.md — The bottled setup TypeScript deleted; its three types moved to their last user; `engine_bottle_reap_survivors` handed to 96.4
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [x] 96.3-16-PLAN.md — The bottled launch and monitor TypeScript deleted; 97's two log helpers and the facts rig kept
+
+**Wave 17** *(blocked on Wave 16 completion)*
+- [x] 96.3-17-PLAN.md — The bottled uninstall and install TypeScript deleted; the widening gate pins the bottled install and uninstall entry points; no TS channel can name either
+
+**Wave 18** *(blocked on Wave 17 completion)*
+- [x] 96.3-18-PLAN.md — `bottle.ts` a pure-read twin with no facts delta; rows dated by last caller
+
+**Wave 19** *(blocked on Wave 18 completion)*
+- [x] 96.3-19-PLAN.md — The 96.3 row census, the bottled tag floors, the narrowing todo, the battery and the validation map
+
+**Gap closure, wave 1** *(2026-12-12)*
+- [x] 96.3-20-PLAN.md — Gaps G-96.3-1 (WR-03) and G-96.3-2 (WR-01): `steamBottleStatus` derives `provisioned` from readiness and heals the row; the CR-01 shared-bottle refusal ignores case
+
+**Gap closure 2, wave 1** *(2026-12-12)*
+- [x] 96.3-21-PLAN.md — Gap G-96.3-4 (WR-07): `steamBottleStatus` answers `provisioned` from readiness on disk alone; the stored flag is only the heal marker
+
+### Phase 96.4: Bridge launch cutover, TS deletion and live gate (INSERTED)
+
+**Goal**: The remaining bridge launch and bottle TypeScript and its sidecar registrations are deleted, and the verified titles pass live.
+**Requirements**: STM-04
+**Depends on**: Phase 96.3
+**Success Criteria** (what must be TRUE):
+  1. Every title the census reports as bridge-verified at gate time (HELLO plus clean game Steam-init log) is relaunched live and is still verified, plus a Stop, a quit during a run and two concurrent games (live gate, D-08); the quit during a run observes that no `wineserver`, `winedevice`, game process or helper of the bridged session survives GameLib's exit (the quit drain runs `wineserver -k` in each bridged session's own per-game bottle through `gamelib-proc`, inside the exit budget, then signals the stamped pids: D-964-07, superseding 96.2 plan-time decision Q8 for per-game bridge bottles, never applied to the shared `GameLibSteam` bottle), and after the quit Mac Steam no longer shows the game as running
+  2. The bridge launch and bottle TypeScript with no caller left is deleted with its eleven orphaned rustInvoke channels, every remaining row is dated 97 or 98 by its last caller (D-964-01/02; no row stays dated 96.4), and the port-complete gates' DELETED and FORBIDDEN lists are final; what remains is the 97 launch head and the 98 router layer, each export a schedule row tagged with the phase that deletes it
+  3. The live gate also covers bottled Steam (96.3 OD-C, operator decision 2026-12-11). XCOM (200510, CEG) relaunches through bottled Steam to `playing` and `done`. The Setup short-circuit on the already-provisioned `GameLibSteam` bottle (no reinstall) is evidenced by the 96.4-02 lib test `a_setup_on_a_ready_bottle_logs_already_provisioned_once_and_starts_nothing` in `provision.rs`, not by a live step, because no UI path opens Setup on a provisioned bottle (D-964-08). Stop terminates the bottled game's own pids while `steam.exe` and the wineserver keep running (OD-B). A GameLib quit with a bottled game running is observed and recorded (OD-D) on the gate build (D-964-11 dropped the TS-build observation: that build shares the bottled launch failure 96.4-10-G1); it decides 96.3's provisional PD-02 (bottled wine spawned as `SpawnClass::Game`, so the game and the bottle's `steam.exe` outlive GameLib): if the gate build's quit ended the bottled game or `steam.exe`, or the operator prefers that a quit end them, the bottled spawn flips to `SpawnClass::Helper` (one value in `bottled/launch.rs`) and the quit is re-observed. Uninstalling a real install, or a fresh provision, is an owed item that needs the operator's consent.
+
+**Plans:** 18/18 plans complete (planning decisions 2026-12-12, D-964-01..06: OD-D first on a `dbd87be4ff` worktree, then the PD-02 decision, then the deletions and the re-dating census, one atomic IPC plan for the eleven orphaned channels, the gates final with the battery green, and the live gate on that final tree; the install and maintenance drivers are re-dated to 98, not ported. Gap closure planned 2026-12-12, D-964-07..11: 96.4-12 to 96.4-18 in 6 waves for gaps 96.4-09-G1 and 96.4-10-G1, the five review findings, and the re-gate)
+
+Plans:
+**Wave 1**
+- [x] 96.4-01-PLAN.md — Bottled Steam restored in GameLibSteam (D-964-05); the OD-D quit observed on the TS build `dbd87be4ff`; the gate probe and the 17-item `96.4-UAT.md`
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 96.4-02-PLAN.md — PD-02 decided on the OD-D record and applied (`bottled/launch.rs` and its test); the installer stays Game; the Setup short-circuit logs "already provisioned"
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 96.4-03-PLAN.md — The dead TS deleted after the importer pass: the engine-ledger chain, the raise twin, `steaminstallInstall` and two dead helpers; ten names FORBIDDEN
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 96.4-04-PLAN.md — Launch, library and glue rows re-dated 97/98/92; 96.4 out of the union, the notice default and the glue allow-lists
+- [x] 96.4-05-PLAN.md — Services and enginewine rows re-dated by per-symbol last caller (97/98)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 96.4-06-PLAN.md — Eleven orphaned rustInvoke channels retired end to end (286 -> 275), crate ops kept; the pin resolver in process; the clippy ratchet green
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 96.4-07-PLAN.md — Gates final: the four RETIRED oracle shells deleted, the `PHASE_964_ROW` census with inline forms, SC2 amended, the full battery green (`battery_head`)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 96.4-08-PLAN.md — Live gate, bridge: census baseline and Planet Crafter re-baseline, Avernum 6 and Planet Crafter relaunched verified, a Stop, two games at once
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 96.4-09-PLAN.md — Live gate, quit: one and two games, Stop and quit during the Steam wait, the SIGKILL observation
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [x] 96.4-10-PLAN.md — Live gate, 87 56b-1 under `no-crossover.sb` and bottled Steam: Setup short-circuit, XCOM to playing and done, Stop (OD-B), the OD-D re-observation
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [x] 96.4-11-PLAN.md — Close-out: the UAT record, STM-04, the folded todos and STATE
+
+**Gap closure (planned 2026-12-12)**
+
+**Wave 1**
+- [x] 96.4-12-PLAN.md — Bottled launch observability: a bounded per-app wine log and the launcher's exit consumed (review WR-01, WR-02); IN-01..03 fixed, all five review rows dispositioned
+- [x] 96.4-13-PLAN.md — D-964-07..11 recorded, SC1 and SC3 amended, UAT items 1, 2, 8, 9, 10, 13, 16 re-shaped for the re-gate, the probe sees the overlay and Mac Steam's tracking, the Planet Crafter freeze filed as a todo
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 96.4-14-PLAN.md — `gamelib_proc::spawn::run_exit_helpers`: the one sanctioned exit-drain spawn (Helper class, registered, bounded)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 96.4-15-PLAN.md — The quit's per-bottle `wineserver -k` in the crate (D-964-07): the record's quit kill from the Stop's own chooser, the -k pass before the stamped pass
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 96.4-16-PLAN.md — The shell's production quit port over `run_exit_helpers`; the drain docs and the source gate
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 96.4-17-PLAN.md — Bottled launch (96.4-10-G1): live repro, by-hand bisection, the proven cause fixed in the bottled route only, live confirmation
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 96.4-18-PLAN.md — Re-gate of items 2, 8, 9, 10, 13, 14, 15, 16 on the final tree; PD-02 decided on the observation; STM-04 by the rule
 
 ### Phase 97: Steam bridge DRM mode, overlay and known fixes
 
-**Goal**: DRM mode, the in-game overlay and per-game fixes for bridged games run in Rust.
+**Goal**: The bridge launch head, the route verdict and per-game known fixes run in Rust, built dark behind goldens (first of four sub-phases; DRM mode, the overlay and per-game fixes for bridged games run in Rust by the end of 97.3).
 **Requirements**: STM-05
-**Depends on**: Phase 96
+**Depends on**: Phase 96.4
 **Research flag**: Needs deeper research (DRM boundary rules apply)
+**Split (D-01, approved 2026-12-13)**: Split at plan time into 97 / 97.1 / 97.2 / 97.3, which run in strict sequence and share `97-CONTEXT.md`. Everything before 97.3 is built dark and proven by goldens and Rust integration tests; Play flips to the Rust bridge head once, in 97.3, which also runs the one live gate. Rows whose callers outlive a sub-phase carry the sub-phase that deletes them as `deletedBy`.
 **Success Criteria** (what must be TRUE):
-  1. Grim Dawn, Raft and Ranch Simulator launch and stay bridge-verified
-  2. The Shift+Tab Steam overlay opens in a bridged game
-  3. A DRM-mode launch works with the same lsteamclient game-process trace as before
-  4. Bridge known fixes apply per game, and all remaining bridge TypeScript and its registrations are deleted in this phase
+  1. The four verdict writers with no Rust twin and the D-10/D-12 route and direct-launch changes run in Rust; each changed case is a documented delta (the TS recorders were deleted in 90.2-25), and a user-forced bridge no longer carries a stale `knownBadReason` (D-10(b))
+  2. Bridge known fixes (shim cfg lines, DLL overrides, GameMaker probe, launch args and exe override, per-game env and settings) apply per game in Rust, matching their goldens, proven on a title that ships a bundled fix
+  3. A Rust launch head assembles the launch op's inputs for the TCP, no-steam-api, withheld and without-Steam arms, with the wine log confined (D-11); the pre-launch update gate stays a TS pre-step in the 98 router and its rows are re-dated to 93 (D-14)
 
-**Plans:** 0 plans
+**Plans:** 12/12 plans complete
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 97 to break down)
+**Wave 1**
+- [x] 97-01-PLAN.md — Record the TS launch head (`launch_head` family) over a rebuilt rig, led by one TCP Play
+- [x] 97-03-PLAN.md — The four missing verdict writers in Rust; the verdict family replays with nothing deferred
+- [x] 97-04-PLAN.md — D-12, D-16 and D-10(c) in `route.rs` as documented deltas, with `bottled_no_widening.rs` narrowed
+- [x] 97-05-PLAN.md — D-11: Rust-built, confined, O_NOFOLLOW wine logs and the own-bottle check; the `head` module
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 97-02-PLAN.md — Record the known fixes (bundled-fix proof), the head notices and the direct-launch bridge arm
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 97-06-PLAN.md — The direct-launch bridge arm in Rust (dark) and the D-10(a) game-folder `installPath`
+- [x] 97-07-PLAN.md — The per-game known-fix applier in Rust, held to `known_fixes`
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 97-08-PLAN.md — The head notices and the G25 fresh connectivity check in Rust
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 97-09-PLAN.md — TCP engine selection, the bridge bottle settings and the per-app RunnerRegistry in Rust
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 97-10-PLAN.md — The dark `head::run` for the TCP-plain, no-steam-api, withheld and without-Steam arms
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 97-11-PLAN.md — Shutdown and log-hygiene tests, D-14 re-dating to 93, the row census, the validation map
+
+**Gap closure** *(CR-01 from `97-VERIFICATION.md`)*
+- [x] 97-12-PLAN.md — D-11 prefix check scoped to wines that read the prefix (the CrossOver global-prefix Play starts again), WR-01 in the Rust head, a live macOS Play, WR-02/WR-03 carried to 97.3
+
+### Phase 97.1: Steam bridge clone core and DRM mode in Rust (INSERTED)
+
+**Goal**: The shared runner clone core and DRM mode run in Rust, dark behind goldens.
+**Requirements**: STM-05
+**Depends on**: Phase 97
+**Success Criteria** (what must be TRUE):
+  1. One clone core with a DRM and an overlay policy (ntdll patch, entitlements, signing) replaces the TS clone builders
+  2. DRM setup (Valve client fetch within the DRM boundary, `lsteamclient` component, stage, restore, registry, DRM env, anchor and trace) runs in Rust and writes the same `[bridge-drm]` and `bridge drm [<appid>]:` lines, and the census reads them through a Rust `drm_evidence` op
+  3. A dedicated `steambridge_drm_prefetch` op replaces `runBridgeDrmPrefetch` for the 98 install and maintenance drivers (D-15)
+
+**Plans:** 13/13 plans complete
+
+Plans:
+- [x] 97.1-13-PLAN.md
+
+*(strict sequence: each plan adds a golden family to `gate_tags.rs` `FAMILIES` or edits the shared `drm/`/`clone/` module roots and `drmRig.ts`, so no two plans share a wave)*
+- [x] 97.1-01-PLAN.md — Tracer: the ntdll patch recorded from the TS, replayed byte for byte, proven on this Mac's CrossOver; `GAMELIB_REQUIRE_REAL_CROSSOVER`
+- [x] 97.1-02-PLAN.md — The DRM trace grammar, writer and relog in Rust; the `drm_evidence` CLI op over paths; the census re-pointed
+- [x] 97.1-03-PLAN.md — Pure DRM vectors (env, anchor, registry argvs, layout, `C:\` path) and the component catalogue as one JSON
+- [x] 97.1-04-PLAN.md — Clone core read side: detect, verify (the operator's real clones), entitlements, the policy table (D-07, D-08)
+- [x] 97.1-05-PLAN.md — Clone core write side: one `ensure_runner` for both policies, fallback, prune, single-flight, quit mid-clone
+- [x] 97.1-06-PLAN.md — The Valve client within the DRM boundary: three hosts, bounded streamer, in-process zip listing (D-09)
+- [x] 97.1-07-PLAN.md — The `lsteamclient` component: catalogue-pinned, strict tar, re-hash every use, fail closed (D-09)
+- [x] 97.1-08-PLAN.md — Bottle stage, restore (backup or depot), registry, stage wine log
+- [x] 97.1-09-PLAN.md — The DRM setup orchestrator, `ensure_downloads`, the Mac Steam Helper probe, the setup's Registrant
+- [x] 97.1-10-PLAN.md — Two-phase `DrmSeam`, the DRM preflight and launch arms, the fire step's DRM branch, `ProdDrmSeam` (dark)
+- [x] 97.1-11-PLAN.md — The `steambridge_drm_prefetch` op through its wiring points; DRM log hygiene; the warm-cache run on this Mac
+- [x] 97.1-12-PLAN.md — The two 98 drivers on the op, `liveLaunchPhase` callers on the Rust shim, `runBridgeDrmPrefetch` deleted, the A5 todo for 97.3
+
+### Phase 97.2: Steam bridge overlay and session reactions in Rust (INSERTED)
+
+**Goal**: The Shift+Tab Steam overlay preparation and the bridge session reactions run in Rust, dark behind goldens.
+**Requirements**: STM-05
+**Depends on**: Phase 97.1
+**Success Criteria** (what must be TRUE):
+  1. Overlay policy, paths, tokens, notice, attach watch and wine log sink run in Rust, for the TCP clone and the DRM clone
+  2. Session reactions move into the Rust session effects, matching their goldens
+
+**Plans:** 10/10 plans complete
+
+*(strict sequence: each plan adds a golden family to `gate_tags.rs` `FAMILIES`, a gate tag, or edits the shared `overlay/`, `head/ports.rs`, `head/run.rs` or `session/` roots, so no two plans share a wave)*
+
+Plans:
+- [x] 97.2-01-PLAN.md — Tracer: the overlay's pure vectors (policy, paths, notice, CX_ENV tokens, env merge, the ported probe) recorded from the TS and replayed; one CX_ENV merge for the DRM env too
+- [x] 97.2-02-PLAN.md — The overlay's file effects: input checks (stat/lstat split), the wine-log root, retention and path; the real Steam-install arm
+- [x] 97.2-03-PLAN.md — The attach watch: hand-parsed attach line, bounded registered poll, quit test, the real console-log arm, Open Question 3 verified
+- [x] 97.2-04-PLAN.md — The TCP preparation over ports: clone route through 97.1's core, stops in order, registration, env route, input fix and probe, notices; gate tag `overlay-launch`
+- [x] 97.2-05-PLAN.md — `ProdOverlaySeam`, its production steps, the widened `TcpOverlayRequest`, overlay-on `launch_head` cases, Open Question 5 verified, the real clone arm
+- [x] 97.2-06-PLAN.md — The DRM clone's overlay: `DrmReady.overlay_tokens`, the `drm_fire` overlay-arm fix, overlay-on `drm_launch` cases
+- [x] 97.2-07-PLAN.md — The session reactions state machine, its registered grace timer and its production effects; gate tag `overlay-exit-notice`
+- [x] 97.2-08-PLAN.md — The reactions hooked into the session effects for an in-process plan (`#[serde(skip)]`), the late-settle fix, the in-process `launch_flow` mode
+- [x] 97.2-09-PLAN.md — Log hygiene over every overlay and reaction line, and the two remaining quit tests
+- [x] 97.2-10-PLAN.md — Close-out: the phase gate and real set, the bound VALIDATION map, the 97.3 carry-forwards in ROADMAP
+
+### Phase 97.3: Steam bridge cutover, TS deletion and live gate (INSERTED)
+
+**Goal**: Play launches bridged games through the Rust head, the remaining bridge TypeScript and its registrations are deleted, and the DRM titles pass live.
+**Requirements**: STM-05
+**Depends on**: Phase 97.2
+**Success Criteria** (what must be TRUE):
+  1. Grim Dawn, Raft and Ranch Simulator launch and stay bridge-verified (live gate)
+  2. The Shift+Tab Steam overlay opens in a bridged game
+  3. A DRM-mode launch works with the same lsteamclient game-process trace as before
+  4. Play calls the bridge in process (`PlayTerminals::bridge_launch`); `Handoff`, the flight id, `launch_flight_end`, the `steamBridgeSessionEvent` frame and their registrations are retired; all remaining bridge TypeScript dated 97 is deleted, except the update-gate rows re-dated to 93 and the router-layer rows dated 98 (D-14, D-03)
+
+**Carried forward from 97** (97-11, 2026-12-13; none of it is built, and the head is dark until this sub-phase):
+- Schedule rows: 97-11 re-dated 17 rows to 97.3 and left 15 at 97 (11 whose gates refuse 97.3, 4 awaiting 97.1 or 97.2 or a verified deleter); the list and the three gates are in `.planning/todos/pending/2026-12-13-eleven-known-fix-and-glue-rows-await-a-97-3-date-three-gates-refuse-it.md` and `97-11-SUMMARY.md`
+- `engine_set_online` feeds one boolean, so `ProdConnectivity` answers only Online or Unknown and the monitor short-circuit of the fresh check is lost (G25): a three-state wire change (`2026-12-13-prod-connectivity-answers-only-online-or-unknown-the-monitor-short-circuit-is-lost.md`)
+- `ProdSettingsSource::global_settings` reads `config.json` `defaultSettings`, not the TS merged `getSettings()`: the live gate compares a real profile's composed settings against the TS (`2026-12-13-prod-settings-source-reads-default-settings-not-the-merged-get-settings.md`)
+- `HeadNoticeHost` owns no 15 s display-ack timer (the shell starts it and calls `expire`), and `bottle_facts_of`'s `protectedNames` is empty (`2026-12-13-head-notice-host-owns-no-ack-timer-and-bottle-facts-protected-names-is-empty.md`)
+- The head's engine log lines still format port error text (`2026-12-13-head-engine-log-lines-format-port-error-text-which-may-carry-a-path.md`)
+- `97-REVIEW.md` WR-02: `head/prod.rs` `read_interfaces` ignores `IFF_UP`/`IFF_RUNNING`, so a down interface that keeps an address counts as routable and the G25 `no-interface` refusal is skipped; check both flags before the family match, with a pure-helper test, before the head goes live (carried by 97-12)
+- `97-REVIEW.md` WR-03: `head/prod.rs` `on_fresh_offline` writes the engine's shared online flag from a point-in-time probe with no re-probe, so one false finding makes winetricks, save sync and Epic prepare act offline for the session; make it log-only or trigger the monitor's own re-probe, with a test that a fresh finding leaves `is_online()` unchanged (carried by 97-12)
+
+**Carried forward from 97.2** (97.2-10, 2026-12-14; built dark, nothing wired live, STM-05 stays Pending for this sub-phase's live gate):
+- (a) Inline `parseOverlayOverride` and `readStoredOverlayOverride` into the 98 file `bridge/bottleGameSettings.ts` before `overlayPolicy.ts` is deleted (97-RESEARCH Pitfall 11); the Rust `parse_overlay_override` is already ported (97.2-01 SUMMARY, 97.2-05 SUMMARY `q5`)
+- (b) Delete `bridgeSessionReactions.ts`, `registerBridgeSessionEvents` and its registration, the `bridgeSessionReactions` table in `gameSessionState.ts`, `sidecarInternalSendArgs.steamBridgeSessionEvent` and its zod schema, `SESSION_EVENT_CHANNEL`, the wire branch of each of the five reaction hooks in `session/effects.rs` (the `else` arm that calls `send_event`, then `send_event` and the sidecar frame sink), the `Option` on `LaunchInput::plan` (plan becomes required) with the `reactions.is_none() &&` guard on the launcher-settled frame in `on_wine_exit`, and the wire mode of `golden_launch_flow.rs` (`Mode::Wire`, `strip_residue`, `residue_notices`, `take_events`/`hold_events`, `EVENT_MEMBERS`, and the launch_flow `deltas.json` translation) (97.2-08 SUMMARY `deletes_in_97_3`)
+- (c) The shell builds `ProdOverlaySeam` from `ProdOverlaySeamParts` (`OverlayDylibs::under` the built `public/bin/<arch>/darwin` directory it already resolves for `built_shim86`/`built_shim64`, `OverlayEnv::from_process()`, the head's `RunnerRegistry` and `ProdNoticePorts`, a `ProdOverlaySteps` over `OverlayStepsParts`, a `ProdOverlayStatePort`), hands the same `Arc` to `HeadCtx.overlay` and `ProdDrmSeamParts.overlay`, builds `ProdReactionEffects` over the head's own `ProdNoticePorts`, `ProdOverlayStatePort` and `ProdAttachWatchPorts` with `ShellLocalZone` (so the DRM latch and the notice counter are shared with the head), sets `SessionCtx::with_reaction_effects`, and the in-process hand-off fills `LaunchInput.plan` from `LaunchParts::reaction_plan(launch_started_ms)` with wall time taken just before the session launch (97.2-RESEARCH A6) (97.2-05 SUMMARY `how_97_3_builds_it`, 97.2-06 SUMMARY `ProdDrmSeamParts_overlay`, 97.2-07 SUMMARY `ProdReactionEffects`, 97.2-08 SUMMARY)
+- (d) The 97.3 census dates the five `launchOverlay.ts` relocated schedule rows, the three `bridgeSessionReactions.ts` residue rows, the two `bottleLaunchSignals` rows and the overlay file rows; the TypeScript overlay files (`overlay/*.ts` except `overlayRunnerClone.ts`, already ported in 97.1) and `bottleLaunchSignals.ts` are deleted by 97.3 after a fresh importer pass (97.2 deleted no TypeScript file and dated no schedule row; 97.2-10 only named `testUtils/steamBridgeOracle/overlayRig.ts` as a user in `steamLaunchShimSchedule.test.ts` (`overlayInputArg`, `prepareTcpOverlay`, `SteamGameHandle`) and a caller in `engineWineShimSchedule.test.ts` (`engineSelectionView`), so 97.3 deletes `overlayRig.ts` with the TypeScript it records and drops those three entries)
+- (e) Open Question 3, a live check at the gate: compare the game process pid the session monitor matched (`ps`, the `PidKind::Game` pid) with the `game pid=` of the `overlay attach: attached` line; equal means the reactions pass the session's game pid as `game_pid` to `AttachWatchRequest` (a one-argument change, `find_overlay_attach` already takes it); different means keep `None` and the first-line-wins rule and record which pid Steam names (97.2-03 SUMMARY `q3`; 34 of 291 historical attach lines have another game's attach within 60 s before them)
+- (f) The D-05 overlay gate items map to the `overlay-launch` and `overlay-exit-notice` gate tags; record `vmmap <pid>`, the `overlay attach: attached` line and the shim's stderr trace, plus the operator's own sight (pixel captures are unreliable, spike 062); the proof is Shift+Tab on a TCP-mode and a DRM-mode game, and until it passes nothing claims STM-05
+- (g) The three named golden deltas 97.2-09 added for the clone failure cause stay until the TypeScript oracle is retired: two in the `clone` family (`golden_clone.rs` DELTAS plus `clone/deltas.json`: `clone--build-drm-both-copies-fail`, `clone--build-overlay-both-copies-fail`) and one in `overlay_prepare` (the `cp-stderr` kind in `golden_overlay_prepare.rs` plus its `deltas.json`: `overlay_prepare--step-clone-both-copies-fail`); a re-record of those goldens would silently drop the protection (97.2-09 SUMMARY)
+- (h) Other 97.2 hand-offs: the Rust reactions table (the one behind the `overlay-exit-notice` tag's cases) keeps an earlier launch's entry until `settled()` or a quit drops it (a later launch of the same app does not drop it as the TypeScript did; 97.2-07 SUMMARY `structural_differences`); the Rust watch logs `overlay attach: attached` without the raw console line (RESEARCH delta 1, T-28-04), so a gate UAT item reads only `attached` and `not attached within` (97.2-03 SUMMARY `deltas`); `OverlayEnv::from_process()` reads the three overlay environment variables once per process where the TypeScript read them per launch (97.2-05 SUMMARY)
+- (i) Fix the four open 97.2 review warnings before 97.3 turns the code on (`97.2-REVIEW.md`; dispositions open in `97.2-REVIEW-DISPOSITION.md`): WR-01 `ReactionsTable::insert` never prunes, so a Stop, deadline or superseded session's entry leaks (prune older generations in `insert`, remove the entry in `stop_session` and `on_deadline`); WR-02 `on_launcher_settled` can run before `on_spawned`, skipping the unmonitored DRM relog (relog in `on_spawned` when `wrapper_settled && !monitored`); WR-03 `crossover_bin_dir` and `detect_crossover` run before `PREPARE_REGISTRANT` is taken and without the cancel token (`overlay/prepare.rs`); WR-04 `ProdOverlaySteps::end_session_with` runs `wineserver -k` on a bare `spawn_blocking` with no Registrant, a 15 s bound against the 5 s exit budget (`overlay/steps.rs`). IN-01 to IN-06 are advisory.
+
+**Plans:** 22 plans
+
+*(strict sequence except Wave 1: plans that compile the same crate or edit the schedule tests never share a wave; 97.3-02 is TS-only and runs beside 97.3-01)*
+
+Plans:
+**Wave 1**
+- [ ] 97.3-01-PLAN.md — 97.2 review fixes before the head runs: reactions table pruning, relog order, overlay Registrants, FIFO-safe console read; dispositions closed (carry-forward (i))
+- [ ] 97.3-02-PLAN.md — The update gate as a TS pre-step before steamlaunch_play (`prepareBridgeLaunch`, dated 93; D-14, Open Question 1)
+
+**Waves 2 to 6** *(the head made live-ready, still dark)*
+- [ ] 97.3-03-PLAN.md — Merged settings, protected bottle names, path-free engine log lines, the settings parity report
+- [ ] 97.3-04-PLAN.md — Three-state connectivity end to end; 97 WR-02 (`iface_usable`) and WR-03 (log-only fresh offline)
+- [ ] 97.3-05-PLAN.md — The head dialog ack: `head:` ids, the registered 15 s timer, the `steambridge_dialog_displayed` route
+- [ ] 97.3-06-PLAN.md — `head::install`/`bridge_play` on the session runtime, the start line, the reaction plan, lazy reaction effects, the production smoke
+- [ ] 97.3-07-PLAN.md — The shell builds and installs the head's port graph at boot (carry-forward (c)), pure at install
+
+**Wave 7** *(the flip)*
+- [ ] 97.3-08-PLAN.md — Play, Launch without Steam and the direct verdict run the Rust head in process (`PlayTerminals::bridge_launch`), no wire change
+
+**Waves 8 to 17** *(retirement and deletion, each plan ending green)*
+- [ ] 97.3-09-PLAN.md — The router stops reaching the TS head; the head and direct-launch closure deleted
+- [ ] 97.3-10-PLAN.md — Handoff, the flight id and `launch_flight_end` retired end to end; retired-names gates
+- [ ] 97.3-11-PLAN.md — The 98 drivers' DRM runner and engine facts come from Rust (todo drm-wineserver-bin-dir)
+- [ ] 97.3-12-PLAN.md — One Rust op for the live bridge bottle settings; wine tools and engine deps on it
+- [ ] 97.3-13-PLAN.md — The reactions wire retired: plan required, `steamBridgeSessionEvent` and its registrations gone (carry-forward (b))
+- [ ] 97.3-14-PLAN.md — Overlay override re-homed (a); the TS DRM, overlay and runtime closure deleted (d)
+- [ ] 97.3-15-PLAN.md — Archive helpers moved to `meta/`; the eleven-plus-four known-fix rows resolved, no gate widened
+- [ ] 97.3-16-PLAN.md — Remaining dead exports deleted, rows re-dated by last caller; the runner adapter decided
+- [ ] 97.3-17-PLAN.md — Orphaned rustInvoke channels retired, `steambridge_launch` first (Open Question 2)
+- [ ] 97.3-18-PLAN.md — The TS bridge oracle retired, gate tags in Rust, the PHASE_97 census, final floors and ceilings
+
+**Waves 18 to 21** *(evidence)*
+- [ ] 97.3-19-PLAN.md — Full battery recorded as `battery_head`; `97.3-UAT.md` and the gate-97.3 probe
+- [ ] 97.3-20-PLAN.md — Live gate part 1: TCP and DRM relaunches, Shift+Tab on both paths, the attach pid check (SC1 to SC3)
+- [ ] 97.3-21-PLAN.md — Live gate part 2: Stop and quits, Launch without Steam, the update gate, settings parity, offline refusal
+- [ ] 97.3-22-PLAN.md — Close-out: STM-05 by the gate record, todo sweep, validation statuses
 
 ### Phase 98: Shell cutover
 

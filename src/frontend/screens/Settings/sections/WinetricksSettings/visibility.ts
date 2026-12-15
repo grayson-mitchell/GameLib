@@ -14,8 +14,8 @@
  * quick 261110-vi4: a Mac Steam title shows the tools only for a per-game bridge
  * bottle (backend `isSteamWineToolsEligible`, surfaced as
  * `EngineState.wineToolsEligible`). Unknown or still loading counts as not
- * eligible so nothing flashes; the legacy shared bridge bottle and bottled
- * Steam stay hidden because those bottles are shared (Pitfall 5).
+ * eligible so nothing flashes; bottled Steam stays hidden because that
+ * bottle is shared (Pitfall 5).
  */
 export function wineToolsHidden(args: {
   isCrossover: boolean

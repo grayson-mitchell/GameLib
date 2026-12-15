@@ -1,0 +1,51 @@
+{
+  "family": "drm_component",
+  "case": "drm_component--no-catalogue-entry-for-the-build",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "ensure_component",
+      "input": {
+        "appFolder": "<HOME>/Library/Application Support/GameLib",
+        "crossoverBuild": "26.3.0.39832",
+        "entry": null
+      },
+      "result": {
+        "status": "error",
+        "step": "component-missing",
+        "cause": "no steamclient-layer component for CrossOver 26.3.0.39832"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Library",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib",
+          "kind": "dir"
+        }
+      ]
+    }
+  ]
+}

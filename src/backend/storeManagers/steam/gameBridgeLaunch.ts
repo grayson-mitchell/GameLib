@@ -12,26 +12,26 @@ import { existsSync } from 'graceful-fs'
 import { basename } from 'node:path'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { checkConnectivityNow } from 'backend/connectivityNow'
-import { readSteamWantsOfflineMode } from './bridge/steamOfflineMode'
 import { sendGameStatusUpdate } from 'backend/utils'
 import { isBridgeBottleReady, getBridgeBottleSettings } from './bridgeBottle'
 import { getBottleDir } from 'backend/enginewine/twin'
 // Phase 60: Steam overlay in bridged games (macOS).
 import { type OverlayLaunchPayload } from './bridge/overlay/overlayLaunch'
-import { placeShimForGame } from './bridge/shimGenerate'
 import { detectLaunchDrmWrapper } from './bridge/drm/drmScanExe'
 import {
   resolveBridgeMode,
   drmStepError
 } from './bridge/drm/steamclientLayerMode'
-import { resolveBridgeLaunchExe } from './bridge/launchTarget'
-import { ensureBridgeHelperReady } from './bridge/helperProcess'
 import {
-  createOtherSessionGuard,
-  createSteamInstallAppRun
-} from './bridge/otherSessionPlaying'
-import { createBridgeWaitNotice } from './bridgeWaitNotice'
-import { writeBridgeConfig } from './bridge/bridgeConfig'
+  steambridgeOtherSession,
+  steambridgePlaceShim,
+  steambridgeResolveLaunchExe
+} from './session/bridgeShims'
+import {
+  parseOtherSessionReply,
+  parsePlaceShimReply,
+  parseResolveLaunchExeReply
+} from './session/bridgeReplies'
 import {
   readBridgeVerdict,
   writeBridgeScanVerdict,
@@ -44,7 +44,6 @@ import {
   resolveBridgeGameInstallRoot
 } from './bridgeInstallState'
 import {
-  maybeNotifyBridgeLimited,
   maybeNotifyDrmModeFailed,
   notifyCrossoverRequired,
   selectLaunchEngine,
@@ -70,27 +69,20 @@ export interface BridgeLaunchOptions {
 }
 
 /**
- * Debug bridged-launch-kicks-other-session: one guard per launch (it remembers a signed-out
- * reading, see createOtherSessionGuard). It asks the helper's `--steam-playing-session`, which
- * registers nothing, so asking is always safe.
- */
-function createLaunchOtherSessionGuard(steamGame: SteamGameHandle) {
-  return createOtherSessionGuard({
-    appId: steamGame.appId,
-    paths: steamGame.deps.paths,
-    run: createSteamInstallAppRun({ runner: steamGame.deps.runner })
-  })
-}
-
-/**
  * The DRM-mode launch has no helper spawn to guard: its game process registers "playing" through
- * lsteamclient. Same rule, same message, asked once right before the wine launch. True means the
- * launch must not go ahead; the dialog is already sent.
+ * lsteamclient. Same rule, same message, asked once right before the wine launch: one
+ * `steambridge_other_session` call (96-17). True means the launch must not go ahead; the dialog is already
+ * sent. Only a positive `playing` reading blocks: an unreadable or failed reading answers false, as the
+ * TypeScript guard did.
+ *
+ * @public consumed by bridgeHelperStops.test.ts
  */
-async function otherSessionBlocksDrmLaunch(
+export async function otherSessionBlocksDrmLaunch(
   steamGame: SteamGameHandle
 ): Promise<boolean> {
-  const verdict = await createLaunchOtherSessionGuard(steamGame)()
+  const verdict = await steambridgeOtherSession(steamGame.deps, {
+    appId: steamGame.appId
+  }).then(parseOtherSessionReply, parseOtherSessionReply)
   if (verdict.kind !== 'playing') return false
   steamGame.deps.sendFrontendMessage('steamBridgeSetupRequired', {
     appName: steamGame.appId,
@@ -110,13 +102,11 @@ export async function launchBridgeGameBody(
     `launch ${steamGame.appId}`,
     steamGame.deps.onlineMonitor
   )
-  const exePath = await resolveBridgeLaunchExe(
-    steamGame.deps,
-    steamGame.appId,
-    {
-      offline: connectivity.offline
-    }
-  )
+  // A rejection narrows like any other bad reply (no exe), so the resolve never throws into the launch.
+  const exePath = await steambridgeResolveLaunchExe(steamGame.deps, {
+    appId: steamGame.appId,
+    offline: connectivity.offline
+  }).then(parseResolveLaunchExeReply, parseResolveLaunchExeReply)
   if (!exePath) {
     logWarning(
       `SteamGame: could not resolve a Windows launch executable for appId ${steamGame.appId} — not launching a bare/undefined path`,
@@ -143,10 +133,8 @@ export async function launchBridgeGameBody(
   // bridge failure — do NOT markBridgeFailedThisSession here, since that
   // would poison the session against the very bridge install the
   // resulting dialog steers the user toward.
-  // quick/261016-u1w (D-B threading): resolve THIS game's bottle once —
-  // per-game bottle if ready, else the legacy shared bottle if that's
-  // actually where this appId's manifest lives — and reuse it for the
-  // existence gate, the shim refresh, the readiness gate, the config
+  // quick/261016-u1w (D-B threading): resolve THIS game's own per-game
+  // bottle once and reuse it for the existence gate, the shim refresh, the readiness gate, the config
   // handoff, AND the runWineCommand() gameSettings below, so the game
   // launches from the SAME bottle its exe was resolved against.
   let bridgeBottleSettings = getBridgeBottleSettings(
@@ -266,12 +254,11 @@ export async function launchBridgeGameBody(
     }
     const { preflightCrossover } = await import('backend/enginewine/decision')
     const { preflightFrom } = await import('./engine/engineDecisionReply')
-    const { steamEngineFacts } = await import('./engine/steamEngineDeps')
+    const { steamWineBinHints } = await import('./engine/steamEngineDeps')
     const pre = preflightFrom(
       await preflightCrossover(steamGame.deps, {
         bottleName: bridgeBottleSettings.wineCrossoverBottle,
-        hintWineBins: steamEngineFacts(steamGame.deps, steamGame.appId)
-          .hintWineBins
+        hintWineBins: steamWineBinHints(steamGame.deps)
       })
     )
     if (pre.kind !== 'healthy') {
@@ -351,7 +338,7 @@ export async function launchBridgeGameBody(
         bridgeBottleSettings,
         undefined,
         undefined,
-        { withoutSteam: opts.withoutSteam }
+        { withoutSteam: opts.withoutSteam, offline: connectivity.offline }
       )
     }
   } else if (drm.status === 'error') {
@@ -365,8 +352,8 @@ export async function launchBridgeGameBody(
   } else {
     // WR-01 (quick 261029-m68): 'done' is sent on every non-launch (a false
     // return or a throw). Success is excluded so the launching/playing set
-    // by startBottleProcessMonitor is not clobbered. fireBridgeWineLaunch's
-    // known-fixes / shared-redist steps send winetricks/redist before
+    // by the Rust session's process monitor is not clobbered. fireBridgeWineLaunch's
+    // known-fixes step sends winetricks before
     // DRM-only exits, progressSent is usually false since quick 261029-e2t
     // prefetches at install, and dispatchSteamLaunch bypasses launcher.ts's
     // 'done'. 'done' is idempotent in GlobalState.handleGameStatus. No catch:
@@ -422,31 +409,26 @@ export async function launchBridgeGameBody(
   const persistedOriginalFingerprints =
     persistedScan?.originalFingerprints ??
     persistedVerdict?.originalFingerprints
-  const shimResult = await placeShimForGame(
-    steamGame.deps,
-    steamGame.deps.paths,
-    steamGame.appId,
-    exePath,
-    {
-      bottleName: bridgeBottleSettings.wineCrossoverBottle,
-      gameInstallRoot:
-        resolveBridgeGameInstallRoot(
-          steamGame,
-          exePath,
-          bridgeBottleSettings.wineCrossoverBottle
-        ) ?? undefined,
-      ...(persistedInterfaceVersions ? { persistedInterfaceVersions } : {}),
-      // quick 261026-lif: lets placement notice a new or changed
-      // `.gamelib-orig` and rescan instead of trusting this verdict.
-      // quick 261026-u1a: after an auto-clear the fingerprints
-      // `clearBridgeScanVerdict` kept at the top level are the fallback. A
-      // stale top-level copy cannot shadow a fresher scan: scan wins, and
-      // every new scan write re-persists into scan.
-      ...(persistedOriginalFingerprints
-        ? { persistedOriginalFingerprints }
-        : {})
-    }
-  )
+  // A rejection narrows to the `error` status, a placement that did not happen.
+  const shimResult = await steambridgePlaceShim(steamGame.deps, {
+    appId: steamGame.appId,
+    gameExePath: exePath,
+    bottleName: bridgeBottleSettings.wineCrossoverBottle,
+    gameInstallRoot:
+      resolveBridgeGameInstallRoot(
+        steamGame,
+        exePath,
+        bridgeBottleSettings.wineCrossoverBottle
+      ) ?? undefined,
+    ...(persistedInterfaceVersions ? { persistedInterfaceVersions } : {}),
+    // quick 261026-lif: lets placement notice a new or changed
+    // `.gamelib-orig` and rescan instead of trusting this verdict.
+    // quick 261026-u1a: after an auto-clear the fingerprints
+    // `clearBridgeScanVerdict` kept at the top level are the fallback. A
+    // stale top-level copy cannot shadow a fresher scan: scan wins, and
+    // every new scan write re-persists into scan.
+    ...(persistedOriginalFingerprints ? { persistedOriginalFingerprints } : {})
+  }).then(parsePlaceShimReply, parsePlaceShimReply)
 
   if (shimResult.status === 'shim-not-built' || shimResult.status === 'error') {
     logWarning(
@@ -532,7 +514,7 @@ export async function launchBridgeGameBody(
 
   // D-51-09 (Task 2): a title that imports nothing from
   // steam_api(64)?.dll at all has nothing for the bridge helper to
-  // interpose on -- skip ensureBridgeHelperReady/writeBridgeConfig
+  // interpose on -- skip the helper ensure and writeBridgeConfig
   // entirely and launch directly (mirrors there being no helper to spawn
   // for a no-steam-api install in the first place).
   if (
@@ -550,86 +532,10 @@ export async function launchBridgeGameBody(
       exePath,
       bridgeBottleSettings,
       undefined,
-      overlayLaunch
+      overlayLaunch,
+      { offline: connectivity.offline }
     )
   }
-
-  // 261027-aue: InitFlat fails fast while Steam is quit or signing in, so the
-  // helper layer waits (bounded) for it -- tell the user, who would
-  // otherwise see up to a minute of silence after pressing Play. The notice
-  // is in-app (a system notification was never seen) and is retracted the
-  // moment the hold ends, whether the game launches or the Steam dialog takes
-  // over. A launch that never waits pushes nothing.
-  const waitNotice = createBridgeWaitNotice(steamGame)
-  let helperReady: Awaited<ReturnType<typeof ensureBridgeHelperReady>>
-  try {
-    helperReady = await ensureBridgeHelperReady(
-      steamGame.deps,
-      steamGame.appId,
-      {
-        onWaitingForSteam: (cause) => waitNotice.begin(cause),
-        // Round 3: Steam holds the account but is not logged on. Offline mode
-        // by choice (loginusers.vdf WantsOfflineMode) and a launch with no
-        // network go ahead; otherwise Steam was signed out ("Logged In
-        // Elsewhere") and the launch holds. An unreadable file keeps the old
-        // rule and launches.
-        steamOfflineByChoice: async () =>
-          connectivity.offline ||
-          (await readSteamWantsOfflineMode(
-            steamGame.deps,
-            steamGame.deps.paths.userHome
-          )) !== false,
-        // Before every real-AppID helper spawn: its InitFlat registers "playing" past Mac Steam's
-        // own prompt, and with another session playing the CM logs one session off.
-        checkOtherSessionPlaying: createLaunchOtherSessionGuard(steamGame)
-      }
-    )
-  } finally {
-    // Not awaited: the launch must not wait on a notice. `end` never rejects.
-    void waitNotice.end()
-  }
-  if (
-    !helperReady.ready ||
-    helperReady.port === undefined ||
-    helperReady.secret === undefined
-  ) {
-    logWarning(
-      `SteamGame: bridge helper not ready for appId ${steamGame.appId} (status=${helperReady.status}) — not launching (no no-identity launch, D-05/D-06)`,
-      LogPrefix.Steam
-    )
-    // 261027-aue: a Steam-state cause is about Steam, not this game's bridge:
-    // do not poison the session (the next Play retries the bridge) and do
-    // not offer the bottled-Steam fallback. The setup message itself was
-    // already sent by ensureBridgeHelperReady for these statuses.
-    // 'other-session-playing' is the same kind of cause (about the account, not
-    // the bridge); nothing was spawned, and the message below is its only dialog.
-    const steamStateCause =
-      helperReady.status === 'steam-not-running' ||
-      helperReady.status === 'steam-not-signed-in' ||
-      helperReady.status === 'other-session-playing'
-    if (!steamStateCause) {
-      await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
-    }
-    steamGame.deps.sendFrontendMessage('steamBridgeSetupRequired', {
-      appName: steamGame.appId,
-      reason: helperReady.status,
-      fallbackAvailable: !steamStateCause
-    })
-    return false
-  }
-
-  // D-51-02/D-51-04 (Phase 51 Plan 12): the helper is ready (status
-  // 'ready') or has fallen back to identity-only (status
-  // 'fallback-identity') -- either way the game IS about to launch, so
-  // this is the right point to log/notify about any limited
-  // functionality BEFORE runWineCommand fires. Re-reads the verdict
-  // fresh (not the `persistedScan` captured before placeShimForGame
-  // ran) so a 'placed'/'no-steam-api' write above is reflected.
-  maybeNotifyBridgeLimited(
-    steamGame,
-    readBridgeVerdict(steamGame.deps, steamGame.appId),
-    helperReady.status === 'fallback-identity'
-  )
 
   // D-51-09 (Task 2): hand the shim's required interface-version pool to
   // the cfg -- the FRESH verdict's own pool when this call just (re)placed
@@ -640,7 +546,7 @@ export async function launchBridgeGameBody(
   const interfaceVersionsForConfig =
     shimResult.verdict?.interfaceVersions ?? persistedInterfaceVersions
   // quick 261023-ue0: the shim reads the cfg beside ITS OWN module, so
-  // hand writeBridgeConfig every shim path (rewritten on every launch,
+  // the op writes the cfg beside every shim path (rewritten on every launch,
   // including 'already-placed').
   const shimPaths =
     shimResult.status === 'placed-miss'
@@ -648,36 +554,11 @@ export async function launchBridgeGameBody(
       : (shimResult.shimPaths ?? [shimResult.shimPath])
   // Spike 034: the tier-2 profile's shimFeatures ride in the same cfg.
   const { steamShimFeatureCfgLines } = await import('./bridgeKnownFixes')
-  const configResult = writeBridgeConfig({
-    paths: steamGame.deps.paths,
-    exePath,
-    bottleName: bridgeBottleSettings.wineCrossoverBottle,
-    appId: steamGame.appId,
-    port: helperReady.port,
-    // WR-03: the secret of the exact helper entry whose port this is.
-    secret: helperReady.secret,
-    shimPaths,
-    fixLines: steamShimFeatureCfgLines(steamGame.deps, steamGame.appId),
-    ...(interfaceVersionsForConfig
-      ? { interfaceVersions: interfaceVersionsForConfig }
-      : {})
-  })
-  if (configResult.status === 'error') {
-    logWarning(
-      `SteamGame: launchBridgeGame failed to write gamelib_bridge.cfg for appId ${steamGame.appId}: ${configResult.error}`,
-      LogPrefix.Steam
-    )
-    await markBridgeFailedThisSession(steamGame.deps, steamGame.appId)
-    steamGame.deps.sendFrontendMessage('steamBridgeSetupRequired', {
-      appName: steamGame.appId,
-      reason: 'bridge-config-write-failed',
-      fallbackAvailable: true
-    })
-    return false
-  }
 
+  // The helper wait, its refusals and their dialogs, the cfg write and the limited-functionality notice are one Rust op
+  // now (96.2-16, Q1): the head hands over the data the cfg is made of.
   logInfo(
-    `SteamGame: launching appId ${steamGame.appId} via the Steam bridge (${exePath}, helper port=${helperReady.port}, cfg copies=${1 + (configResult.extraPaths?.length ?? 0)})`,
+    `SteamGame: launching appId ${steamGame.appId} via the Steam bridge (${exePath})`,
     LogPrefix.Steam
   )
   return fireBridgeWineLaunch(
@@ -685,6 +566,14 @@ export async function launchBridgeGameBody(
     exePath,
     bridgeBottleSettings,
     undefined,
-    overlayLaunch
+    overlayLaunch,
+    {
+      offline: connectivity.offline,
+      helper: {
+        shimPaths,
+        fixLines: steamShimFeatureCfgLines(steamGame.deps, steamGame.appId),
+        interfaceVersions: interfaceVersionsForConfig ?? {}
+      }
+    }
   )
 }

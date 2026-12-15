@@ -1323,7 +1323,14 @@
             "refusedRunning": "Quit {{title}} before updating it."
         },
         "verify": {
-            "helperFailed": "GameLib's Steam helper failed while verifying {{game}}, so Steam was asked to verify it instead."
+            "busy": "{{title}} is installing or updating; verify it when that finishes.",
+            "clean": "All files verified",
+            "failed": "Could not verify {{title}}: {{error}}",
+            "followUpsFailed": "Verified {{title}}, but the bridge follow-ups failed: {{errors}}",
+            "helperFailed": "GameLib's Steam helper failed while verifying {{game}}, so Steam was asked to verify it instead.",
+            "manifestUnreadable": "The install manifest could not be read",
+            "refusedRunning": "Quit {{title}} before verifying it.",
+            "repaired": "Repaired damaged files"
         }
     },
     "steamgriddb": {

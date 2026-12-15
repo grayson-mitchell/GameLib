@@ -1,0 +1,319 @@
+{
+  "family": "verdict",
+  "case": "verdict--write-launch-target-a-changed-field-rewrites",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000"
+    },
+    "library": null,
+    "stores": {
+      "steam_metadata": {
+        "1000000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "setBridgeLaunchTarget",
+      "input": {
+        "appId": "1000000",
+        "name": "the first target",
+        "target": {
+          "executable": "Game.exe",
+          "installdir": "SyntheticGame",
+          "workingdir": "Bin"
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "SyntheticGame",
+              "workingdir": "Bin"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\"SyntheticGame\",\"workingdir\":\"Bin\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \"SyntheticGame\",\n\t\t\t\t\"workingdir\": \"Bin\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "setBridgeLaunchTarget",
+      "input": {
+        "appId": "1000000",
+        "name": "a changed executable",
+        "target": {
+          "executable": "Other.exe",
+          "installdir": "SyntheticGame",
+          "workingdir": "Bin"
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "launchTarget": {
+              "executable": "Other.exe",
+              "installdir": "SyntheticGame",
+              "workingdir": "Bin"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"launchTarget\":{\"executable\":\"Other.exe\",\"installdir\":\"SyntheticGame\",\"workingdir\":\"Bin\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Other.exe\",\n\t\t\t\t\"installdir\": \"SyntheticGame\",\n\t\t\t\t\"workingdir\": \"Bin\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "setBridgeLaunchTarget",
+      "input": {
+        "appId": "1000000",
+        "name": "a changed installdir",
+        "target": {
+          "executable": "Game.exe",
+          "installdir": "Other",
+          "workingdir": "Bin"
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "Other",
+              "workingdir": "Bin"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\"Other\",\"workingdir\":\"Bin\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \"Other\",\n\t\t\t\t\"workingdir\": \"Bin\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "setBridgeLaunchTarget",
+      "input": {
+        "appId": "1000000",
+        "name": "a changed working dir",
+        "target": {
+          "executable": "Game.exe",
+          "installdir": "SyntheticGame",
+          "workingdir": "Bin2"
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "SyntheticGame",
+              "workingdir": "Bin2"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\"SyntheticGame\",\"workingdir\":\"Bin2\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \"SyntheticGame\",\n\t\t\t\t\"workingdir\": \"Bin2\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "setBridgeLaunchTarget",
+      "input": {
+        "appId": "1000000",
+        "name": "the working dir dropped",
+        "target": {
+          "executable": "Game.exe",
+          "installdir": "SyntheticGame"
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "SyntheticGame"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\"SyntheticGame\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \"SyntheticGame\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

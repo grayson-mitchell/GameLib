@@ -119,12 +119,14 @@ const CONVERTED_FILES = [
   'src/backend/storeManagers/steam/installFlight.ts',
   'src/backend/storeManagers/steam/library/uninstallPolling.ts',
   'src/backend/storeManagers/steam/bridgeInstallState.ts',
-  'src/backend/storeManagers/steam/gameInstallBridge.ts',
+  'src/backend/storeManagers/steam/bridgeInstallDriver.ts',
   // 90.1-24 (2026-12-04): gameUninstall.ts and removeAllCopies.ts are deleted (the native uninstall terminals are Rust's);
   // their survivors, the route shell and the bridge and bottle halves (the remove-all sweep is in the bottle half), write
   // no library either.
-  'src/backend/storeManagers/steam/uninstallBridge.ts',
-  'src/backend/storeManagers/steam/uninstallBottle.ts',
+  // 95.3-15 (2026-12-10): uninstallBridge.ts is deleted; the bridge uninstall is bridgeMaintenanceDriver.ts over Rust's
+  // `steambridge_uninstall` (which observes and settles the tile), and it writes no library either.
+  'src/backend/storeManagers/steam/bridgeMaintenanceDriver.ts',
+  // 96.3-17: uninstallBottle.ts is deleted (the bottled uninstall and the remove-all sweep are Rust's).
   'src/backend/storeManagers/steam/mirror/libraryShims.ts',
   // 89-17: the enrichment, the focus and boot reconcile, restore-local and the map fill (the Refresh apply left in 90-18).
   'src/backend/storeManagers/steam/library/installReconcile.ts',
@@ -135,7 +137,7 @@ const CONVERTED_FILES = [
   // 89-19: the Mac arch writers and the update-state cache's readers and writers are shims over the owner.
   'src/backend/storeManagers/steam/library/macArch.ts',
   'src/backend/storeManagers/steam/macArchKnownFix.ts',
-  'src/backend/storeManagers/steam/updateBridge.ts',
+  // 95.3-17 (2026-12-10): updateBridge.ts is deleted; the bridge update is bridgeMaintenanceDriver.ts (above) over Rust's op.
   // 90.1-22 (2026-12-03): updateNative.ts is deleted (the native update hand-off is steaminstall_update_native).
   // 90.1-26 (2026-12-04): depotRust/updateEstimate.ts is deleted with depotRust/ (the estimate is Rust's).
   'src/backend/storeManagers/steam/mirror/updateShims.ts'
@@ -559,12 +561,7 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
   // D-26 join tables: which installs and launches are in flight in this process.
   [`${STEAM}/gameSessionState.ts`]: {
     disposition: 'survivor',
-    rows: [
-      'nativeInstallsInFlight',
-      'bridgeLaunchesInFlight',
-      'bridgeLaunchBottles',
-      'bottleSettles'
-    ]
+    rows: ['nativeInstallsInFlight', 'bridgeLaunchesInFlight', 'bottleSettles']
   },
   // Non-state helpers kept for Phase 90's Steam services. None holds a module-level collection.
   [`${LIB}/acfState.ts`]: {
@@ -636,7 +633,7 @@ const CENSUS_DIRS = [LIB, `${STEAM}/pollRust`]
  * `startUninstallPolling` (90.1) is deleted with its last caller (90.1-24, 2026-12-04). 90.2-14's census (D-07)
  * re-checked the rest: `startInstallPolling` stays 90.2 (its one caller, installRouteShell.ts, dies in 90.2; 90.2-25
  * deleted both); `isDelegatedInstallPolling` is split into its own row at 98 (gamedetails/dispatch.ts kill()); `readRunningAppId`
- * moves to 101 (moveNative.ts, ruling 7); `invokeSteamPoll` stays 95 (gameInstallBridge.ts).
+ * moves to 101 (moveNative.ts, ruling 7); `invokeSteamPoll` moves to 101 (95-04, D-06: runningPoll.ts and installReconcile.ts, never retired early).
  */
 const D30_POLL_CONTROLS: Readonly<
   Record<string, { file: string; deletedBy: number }>
@@ -648,7 +645,7 @@ const D30_POLL_CONTROLS: Readonly<
   readRunningAppId: { file: `${LIB}/runningPoll.ts`, deletedBy: 101 },
   invokeSteamPoll: {
     file: `${STEAM}/pollRust/rustSteamPoll.ts`,
-    deletedBy: 95
+    deletedBy: 101
   }
 }
 
@@ -914,8 +911,13 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
     // anti-vacuity: the reader found the real schedule (26 rows at 89-21; 25 since 90-18 deleted the `steamlibApplyRefresh`
     // row with its one caller). Never lower except by deleting a row with its last caller. 25 -> 21 at 90.1-26
     // (2026-12-04): steamlibResume, steamlibUpdateNeedsPics, steamlibUpdateObserve and steamlibUpdateSetEstimate left with
-    // their last callers (library/resumeBreadcrumbs.ts, updateDetection.ts).
-    expect(facts.length).toBeGreaterThanOrEqual(21)
+    // their last callers (library/resumeBreadcrumbs.ts, updateDetection.ts). 21 -> 20 at 95-20 (2026-12-08):
+    // steamlibBridgeUninstalled left with its last caller (uninstallBridge.ts's retired shared-bottle branch, G-95-3).
+    // 20 -> 19 at 95.2-16 (2026-12-09): steamlibBridgeInstalled left with its last caller (markBridgeGameInstalled, deleted
+    // with the install cutover). 19 -> 18 at 95.3-18 (2026-12-10): steamlibUpdateInvalidate left with its last caller
+    // (updateBridge.ts, deleted in 95.3-17). 18 -> 17 at 96.2-22 (2026-12-11): the `bridgeLaunchBottles` member left with its
+    // last reader and writer (the Rust session registry replaced it).
+    expect(facts.length).toBeGreaterThanOrEqual(17)
   })
 
   it('the state-owner detector can fail: a module-level Map or Set is caught, a closure one and a type are not', () => {

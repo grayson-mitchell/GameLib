@@ -400,9 +400,10 @@ describe('bottlesPortComplete', () => {
  * `storeTable.json` row stays for the Rust host, `storeRowKeys`) and the "engine runtime builds no launch deadlines"
  * check (its subject is gone) went in the same plan. `noIntraPhaseRowsLeft(SCHEDULE)` is called below over the
  * schedule `engineWineShimSchedule.test.ts` exports (importing that file registers its own tests here too). The identifiers
- * below are the ones the deleted files owned and no scheduled shim or Steam caller reuses (`armEngineLaunchDeadline`,
- * `bindDeadlineToMonitor` and `showEngineDialog` are names the launch shims and the Steam files carry too, so they
- * cannot be forbidden).
+ * below are the ones the deleted files owned and no scheduled shim or Steam caller reuses (`armEngineLaunchDeadline` and
+ * `showEngineDialog` are names the launch shims and the Steam files carry too, so they cannot be forbidden). 96.2-20 deleted
+ * the TS bridge deadline (`enginewine/deadline.ts`, which held the shims, the callback map and the fired-frame listener, and the
+ * Steam arm over it), so `bindDeadlineToMonitor` is forbidden now too.
  */
 const ENGINE: SliceSpec = {
   deleted: [
@@ -473,7 +474,16 @@ const ENGINE: SliceSpec = {
     'src/backend/services/engineServices.ts',
     'src/backend/testUtils/testEngineRuntime.ts',
     'src/backend/testUtils/testEngineState.ts',
-    'src/backend/enginewine/intraPhase.ts'
+    'src/backend/enginewine/intraPhase.ts',
+    // 96.1-09 (OD-2): the cancellable fallback creation existed only for the TS bridge provision, which is Rust's now.
+    'src/backend/storeManagers/steam/engine/fallbackBottleCall.ts',
+    'src/backend/storeManagers/steam/__tests__/fallbackBottleCall.test.ts',
+    // 96.2-20 (SC2): the TS bridge deadline. Rust's session owns the deadline and its effects (96.2-05); nothing in TS arms,
+    // cancels, stores or receives one. The channels and the frame stay for 96.2-21.
+    'src/backend/enginewine/deadline.ts',
+    'src/backend/enginewine/__tests__/deadline.test.ts',
+    'src/backend/storeManagers/steam/engine/bridgeDeadline.ts',
+    'src/backend/storeManagers/steam/__tests__/bridgeDeadline.test.ts'
   ],
   kept: [
     'src-tauri/crates/gamelib-engine/tests/fixtures/golden/launch',
@@ -491,7 +501,6 @@ const ENGINE: SliceSpec = {
     'src/backend/storeManagers/steam/engine/prepareBottle.ts',
     'src/backend/storeManagers/steam/engine/engineSync.ts',
     'src/backend/storeManagers/steam/engine/offlineRefusal.ts',
-    'src/backend/storeManagers/steam/engine/fallbackBottleCall.ts',
     'src/backend/__tests__/launcherOverlayCensus.test.ts',
     'src/backend/__tests__/managerOverlayCensus.test.ts'
   ],
@@ -523,7 +532,16 @@ const ENGINE: SliceSpec = {
     'requireEngineRuntime',
     'createTestEngineRuntime',
     'createTestEngineState',
-    'EngineStateService'
+    'EngineStateService',
+    // 96.2-20 (SC2): the TS bridge deadline's shims, callback map, fired-frame listener and Steam arm. Word-bounded by the
+    // slice's own scan; no surviving name contains any of them.
+    'armBridgeDeadline',
+    'cancelBridgeDeadline',
+    'bridgeDeadlines',
+    'registerEngineDeadlineFired',
+    'BridgeDeadlineCancelReason',
+    'armBridgeLaunchDeadline',
+    'bindDeadlineToMonitor'
   ],
   // 87-56c: the Rust host still opens `steam_engine_notices`; only its TS registration goes.
   storeRowKeys: ['store_cache/steam_engine_notices'],
@@ -655,7 +673,7 @@ describe('noRollbackFlag', () => {
  * shape, wiring); `deletedBy` is held to 88..98 for every row but is not part of the key, because a later plan may move a
  * deleting phase to the latest phase among a row's callers without changing what survives.
  *
- * 67 rows (78 until 88.1-15, 73 until 88.1-17, 69 until 88.1-19, 68 until 88.2-24) and three wiring helpers. The plan's table named 70; the 87-56a and 87-56b splits added five rows the plan was
+ * 59 rows (78 until 88.1-15, 73 until 88.1-17, 69 until 88.1-19, 68 until 88.2-24, 63 from 96.1-09, 60 from 96.2-20, 59 from 96.3-15, 57 from 96.4-03) and two wiring helpers. The plan's table named 70; the 87-56a and 87-56b splits added five rows the plan was
  * written before (`resolveEngineToolSettings`, `resolveNonCrossoverEngine`, `ensureFallbackEngine`, `crossoverBinDirSync`,
  * `parseEngineOverride`), and two rows were created by plans 87-42 (`cancelFallbackBottle`, a bottles shim) and 87-54
  * (`bridgeDeadlines`, the D-24 view over the bridge deadline callbacks) that the plan's table did not list. Plan 87-70
@@ -665,7 +683,13 @@ describe('noRollbackFlag', () => {
  * manager shims `downloadDefaultWine` called (`installWineVersion`, `listWineReleases`), 73 to 69. Plan 88.1-19 deleted `updateWineVersionInfos`, a wine manager shim
  * with no TS caller left, with its channel, 69 to 68. Plan 88.2-24 deleted the last two rows 88.2 owned, the `validWine`
  * shim (`enginewine/wineCore.ts`) and the `createCommandRunner` twin (`commandRunner.ts`), 68 to 66. Debug
- * orphan-winedevice-stale-claim (2026-12-06) added `requestBottleReap`, the one-call shim of the bottle reap op, 66 to 67.
+ * orphan-winedevice-stale-claim (2026-12-06) added `requestBottleReap`, the one-call shim of the bottle reap op, 66 to 67. Plan 95.1-15 added
+ * `removeBridgeBottle`, the one-call shim of the bridge bottle removal op (`deletedBy: 96`), 67 to 68. Plan 96.1-09 (OD-2)
+ * deleted the five bottle shims that existed only for the TS bridge provision (the fallback creation and its cancel, the
+ * created-bottle removal and the two creation markers), 68 to 63. Plan 96.3-15 deleted `requestBottleReap` with its last
+ * caller (`bridgeBottleReap.ts`), 60 to 59. Plan 96.4-03 deleted `markGameRunning` and `markGameStopped`, the dead engine-ledger
+ * recorders (their only caller was `recordGameRunning` and `recordGameStopped`, which had none; the crate op stays for the
+ * launch op's in-process ledger mark), 59 to 57.
  */
 type ScheduleShape = (typeof SCHEDULE)[number]['shape']
 
@@ -736,20 +760,13 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
   ...rowsOf(`${ENGINEWINE}/bottles.ts`, 'shim', [
     'prepareBottleForEngine',
     'killBottleWineServerWith',
-    // Debug orphan-winedevice-stale-claim (2026-12-06): the one-call shim of the bottle reap; its never-rejecting
-    // caller is `steam/bridgeBottleReap.ts`.
-    'requestBottleReap',
-    'removeCreatedBottleDir',
     // 87-70 (F5): the per-game bottle removal. The user's 2026-11-24 gap decision 5 is the authority that extends the
     // D-22/D-23/D-24 survivor list by this one row: `utils/uninstaller.ts` `removePrefix` is its only caller.
     'removeGameBottle',
-    'createFallbackBottle',
-    'cancelFallbackBottle',
+    // 95.1-15: the one-call shim of the bridge bottle removal op (`RUST_ENGINE_BOTTLE_REMOVE_BRIDGE`); its caller is
+    // `steam/bridgeBottleLifecycle.ts`. Scheduled with `deletedBy: 96`.
+    'removeBridgeBottle',
     'reconcileBottleEngineMarker',
-    'recordPinnedBottleEngine',
-    'recordCrossoverBottleEngine',
-    'markGameRunning',
-    'markGameStopped',
     'clearEngineSelection'
   ]),
   {
@@ -775,14 +792,6 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
     'rustRunTool',
     'cancelRunTool'
   ]),
-  {
-    file: `${ENGINEWINE}/deadline.ts`,
-    name: 'armBridgeDeadline',
-    shape: 'shim',
-    wiring: ['registerEngineDeadlineFired']
-  },
-  ...rowsOf(`${ENGINEWINE}/deadline.ts`, 'shim', ['cancelBridgeDeadline']),
-  ...rowsOf(`${ENGINEWINE}/deadline.ts`, 'view', ['bridgeDeadlines']),
   ...rowsOf(`${ENGINEWINE}/state.ts`, 'shim', [
     'publishOverlayNotice',
     'publishOverlayExitNotice',
@@ -826,8 +835,8 @@ const D24_BRIDGE_HELPERS: readonly string[] = [
   'pinById'
 ]
 
-/** D-24: the write-through views (the selection read and the bridge deadline callbacks). */
-const D24_VIEWS: readonly string[] = ['engineSelectionView', 'bridgeDeadlines']
+/** D-24: the write-through view (the selection read; the bridge deadline callbacks view left in 96.2-20). */
+const D24_VIEWS: readonly string[] = ['engineSelectionView']
 
 /** D-24 extensions, each flagged by the plan that added it (87-28, 87-55, 87-56a, 87-56b). */
 const D24_EXTENSIONS: readonly string[] = [
@@ -915,16 +924,16 @@ describe('engineWineSurvivors', () => {
       !f.path.startsWith('src/backend/testUtils/')
   )
 
-  it('the table holds 67 rows, three of them naming a wiring helper (anti-vacuity)', () => {
+  it('the table holds 57 rows, two of them naming a wiring helper (anti-vacuity)', () => {
     assertAtOrAboveFloor(
       'EXPECTED_SURVIVORS rows',
       EXPECTED_SURVIVORS.length,
-      67
+      57
     )
-    expect(EXPECTED_SURVIVORS).toHaveLength(67)
+    expect(EXPECTED_SURVIVORS).toHaveLength(57)
     expect(
       EXPECTED_SURVIVORS.filter((r) => r.wiring).map((r) => r.name)
-    ).toEqual(['toggleDXVK', 'engineSelectionView', 'armBridgeDeadline'])
+    ).toEqual(['toggleDXVK', 'engineSelectionView'])
   })
 
   it('SCHEDULE equals EXPECTED_SURVIVORS by (file, name, shape, wiring), in both directions', () => {
@@ -963,7 +972,7 @@ describe('engineWineSurvivors', () => {
     expect(names(outside)).toEqual(sorted(D22_TWINS))
   })
 
-  it('D-24: the twin.ts rows and the view rows are exactly the bridge helpers, the two views and the flagged extensions', () => {
+  it('D-24: the twin.ts rows and the view rows are exactly the bridge helpers, the one view and the flagged extensions', () => {
     const d24 = actual.filter(
       (r) => r.file === `${ENGINEWINE}/twin.ts` || r.shape === 'view'
     )
@@ -1011,10 +1020,13 @@ describe('engineWineSurvivors', () => {
 
   it('every requestRustInvoke call on a RUST_ENGINE_ or RUST_WINE_ channel sits in a survivor file', () => {
     const calls = findRustCalls(productionBackend, CHANNEL_PREFIXES)
+    // 40 until 96.3-15 deleted `requestBottleReap`, whose one call this walk counted (39 measured then). A floor follows a
+    // deletion, never a gate that would pass without it. 37 from 96.4-03, which deleted `markGameRunning` and
+    // `markGameStopped`, one call each (37 measured then).
     assertAtOrAboveFloor(
       'engineWineSurvivors engine and wine channel calls',
       calls.length,
-      40
+      37
     )
     expect(
       calls.filter((c) => !survivorFiles.includes(c.path)).map((c) => c.path)

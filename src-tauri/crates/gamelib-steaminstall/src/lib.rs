@@ -43,6 +43,8 @@
 
 // The beta branch read (90.1-09).
 pub mod beta;
+// The bottled uninstall (96.3-11).
+pub mod bottle_delete;
 // Bridge-bottle facts (90.1-09).
 pub mod bridge_facts;
 // Bridge follow-up ops (90.1-18).
@@ -83,6 +85,8 @@ pub mod progress;
 pub mod queue_head;
 // Redistributables (90.1-18).
 pub mod redist;
+// The shared redistributable cache's FIFO lock table (95.1-04).
+pub mod redist_locks;
 // Resume (90.1-16).
 pub mod resume;
 // Depot retirement (90.1-09).

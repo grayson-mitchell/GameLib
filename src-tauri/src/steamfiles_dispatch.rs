@@ -33,11 +33,6 @@ pub(crate) fn rpc_steamfiles_read_localconfig_beta_key(args: &[Value]) -> Result
     gamelib_steamfiles::dispatch("steamfiles_read_localconfig_beta_key", args)
 }
 
-pub(crate) fn rpc_steamfiles_read_loginusers_offline_mode(args: &[Value]) -> Result<Value, String> {
-    SteamfilesReadLoginusersOfflineModeArgs::from_args(args)?;
-    gamelib_steamfiles::dispatch("steamfiles_read_loginusers_offline_mode", args)
-}
-
 pub(crate) fn rpc_steamfiles_read_running_app_id(args: &[Value]) -> Result<Value, String> {
     SteamfilesReadRunningAppIdArgs::from_args(args)?;
     gamelib_steamfiles::dispatch("steamfiles_read_running_app_id", args)

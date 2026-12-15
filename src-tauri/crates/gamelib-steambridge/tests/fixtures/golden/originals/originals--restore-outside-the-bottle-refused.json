@@ -1,0 +1,47 @@
+{
+  "family": "originals",
+  "case": "originals--restore-outside-the-bottle-refused",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "base": "home",
+          "path": "outside/steam_api64.dll",
+          "text": "MZ\u0000\u0000GameLibSteamBridgeShim/2 fake shim bytes\u0000"
+        },
+        {
+          "base": "home",
+          "path": "outside/steam_api64.dll.gamelib-orig",
+          "text": "MZ the game original steam_api64.dll bytes"
+        }
+      ]
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "restoreOriginalIfBackedUp",
+      "input": {
+        "target": "<HOME>/outside/steam_api64.dll"
+      },
+      "result": "refused",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    }
+  ]
+}

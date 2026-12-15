@@ -1,0 +1,108 @@
+{
+  "family": "overlay_pure",
+  "case": "overlay_pure--abnormal-exit-stopped-before-first-match",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000500,
+        "stoppedAt": 1700000000000
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 1700000000500,
+        "stoppedAt": 1700000000000,
+        "wrapperCode": 0
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 0,
+        "stoppedAt": 0,
+        "wrapperCode": 0
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 0,
+        "stoppedAt": 30000,
+        "wrapperCode": 2
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "is_abnormal_overlay_exit",
+      "input": {
+        "firstMatchAt": 0,
+        "stoppedAt": 30001,
+        "wrapperCode": 2
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

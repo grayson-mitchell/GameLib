@@ -1,0 +1,130 @@
+{
+  "family": "launch_head",
+  "case": "launch_head--exe-not-resolved-when-the-resolver-rejects",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/GameLib/GamesConfig/206060.json": "{\n  \"206060\": {\n    \"steamOverlayOverride\": \"off\"\n  }\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "play",
+      "input": {
+        "appId": "206060",
+        "offline": false,
+        "opts": null
+      },
+      "result": {
+        "answer": false,
+        "launchInput": null,
+        "wineCommands": [],
+        "drmSetups": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": [
+          {
+            "level": "warn",
+            "message": "steambridge_resolve_launch_exe: no launch executable in the reply"
+          },
+          {
+            "level": "warn",
+            "message": "SteamGame: could not resolve a Windows launch executable for appId 206060 — not launching a bare/undefined path"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steambridge_bottle_settle",
+          "args": [
+            {
+              "action": "cancel",
+              "appId": "206060"
+            }
+          ],
+          "reply": {
+            "cancelled": true
+          }
+        },
+        {
+          "channel": "steamlib_bridge_running",
+          "args": [
+            {
+              "appId": "206060",
+              "op": "set"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "steambridge_resolve_launch_exe",
+          "args": [
+            {
+              "appId": "206060",
+              "offline": false
+            }
+          ],
+          "reject": "steambridge:not-ready scripted"
+        },
+        {
+          "channel": "steamlib_bridge_failed",
+          "args": [
+            {
+              "appId": "206060",
+              "op": "mark"
+            }
+          ],
+          "reply": {
+            "rev": 1,
+            "inFlight": false,
+            "aborted": false,
+            "bridgeFailed": true
+          }
+        },
+        {
+          "channel": "engine_selection_clear",
+          "args": [
+            {
+              "key": "206060"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "steamlib_bridge_running",
+          "args": [
+            {
+              "appId": "206060",
+              "op": "clear"
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamBridgeSetupRequired",
+          "args": [
+            {
+              "appName": "206060",
+              "reason": "launch-exe-not-resolved",
+              "fallbackAvailable": true
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

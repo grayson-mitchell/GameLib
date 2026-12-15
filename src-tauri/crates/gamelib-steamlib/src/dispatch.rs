@@ -44,9 +44,9 @@ pub const OPS: &[&str] = &[
     "steamlib_apply_enrichment",
     "steamlib_apply_refresh",
     "steamlib_bridge_failed",
-    "steamlib_bridge_installed",
+    "steamlib_bridge_installed", // retired as a rustInvoke channel (95.2-16), kept for in-process callers: the bridge install op's `OwnerInstallLibrary`; see RETIRED_OPS in steamLibChannelParity.test.ts
     "steamlib_bridge_running",
-    "steamlib_bridge_uninstalled",
+    "steamlib_bridge_uninstalled", // retired as a rustInvoke channel (95-21), kept for in-process callers: see RETIRED_OPS in steamLibChannelParity.test.ts
     "steamlib_install_clear",
     "steamlib_install_set",
     "steamlib_mac_arch",
@@ -55,7 +55,7 @@ pub const OPS: &[&str] = &[
     "steamlib_session_native",
     "steamlib_snapshot",
     "steamlib_uninstall_observe",
-    "steamlib_update_invalidate",
+    "steamlib_update_invalidate", // retired as a rustInvoke channel (95.3-20), kept for in-process callers: the bridge update's `MaintenanceLibrary` and its finish; see RETIRED_OPS in steamLibChannelParity.test.ts
     "steamlib_update_needs_pics",
     "steamlib_update_observe",
     "steamlib_update_set_estimate",

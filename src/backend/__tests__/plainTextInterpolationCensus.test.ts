@@ -14,7 +14,11 @@
  * - inert: no interpolated value can hold an escapable character (a number, `\n`, a defaultValue or `ns` only),
  *   so the option would change nothing; neither is asserted.
  *
- * What this covers: the 12 files in CENSUS, whose options-carrying calls must be exactly the classified keys, and
+ * 95.3-17: the bridge update module's three plain copies (refused while running, branch unknown, not enough disk) are
+ * rendered by `gamelib-steambridge` through `Copies::t_unescaped` and are rows of `gamelib-i18n`'s rendered golden
+ * (95.3-13); the module and its entry are gone.
+ *
+ * What this covers: the files in CENSUS, whose options-carrying calls must be exactly the classified keys, and
  * every file under `src/backend/storeManagers/steam/`, which must be in CENSUS once it has an options-carrying call.
  * What it does not: other backend files, the renderer's `t()` (its init sets `escapeValue: false`) and Rust (see
  * gamelib-i18n's `t` / `t_unescaped` docs). `gog/setup.ts` is left out on purpose: batch neighbour 261204-bjw edits
@@ -22,7 +26,7 @@
  *
  * Merged into Phase 90.2 (plan 90.2-28), where four of the original files had moved: `gameLaunch.ts` to
  * `bridge/bridgeLaunchNotices.ts` (90.2-16), `gameLaunchOverlay.ts` to `bridge/overlay/launchOverlay.ts`, and
- * `gameInstall.ts`'s engine download to `gameInstallBridge.ts`; `updateLaunchPrompt.ts` (five plain calls) and
+ * `gameInstall.ts`'s engine download to `bridgeInstallDriver.ts` (then `gameInstallBridge.ts`); `updateLaunchPrompt.ts` (five plain calls) and
  * `depotErrors.ts` (one inert call) went to Rust in Phase 90.1, where gamelib-steaminstall `update.rs` renders the
  * five prompts through `t_unescaped` and `errors.rs` keeps the escaping `t`.
  */
@@ -49,8 +53,7 @@ const CENSUS: CensusFile[] = [
       'gamelib:steam.engine.restoreFailed',
       'gamelib:steam.engine.sharedBottle',
       'gamelib:steam.engine.markerNewer',
-      'gamelib:steam.engine.drmSwitchRefused',
-      'gamelib:steam.engine.exitedBeforeStart'
+      'gamelib:steam.engine.drmSwitchRefused'
     ],
     escaped: [],
     inert: []
@@ -66,14 +69,13 @@ const CENSUS: CensusFile[] = [
       'gamelib:steam.engine.selectionRejected',
       'gamelib:steam.engine.restoreFailed',
       'gamelib:steam.engine.sharedBottle',
-      'gamelib:steam.engine.markerNewer',
-      'gamelib:steam.engine.didntStart.body'
+      'gamelib:steam.engine.markerNewer'
     ],
     escaped: [],
     inert: []
   },
   {
-    file: 'src/backend/storeManagers/steam/gameInstallBridge.ts',
+    file: 'src/backend/storeManagers/steam/engine/pinnedEngine.ts',
     plain: ['gamelib:steam.engine.downloadFailed'],
     escaped: [],
     inert: []
@@ -81,16 +83,6 @@ const CENSUS: CensusFile[] = [
   {
     file: 'src/backend/storeManagers/steam/bridge/overlay/launchOverlay.ts',
     plain: ['gamelib:steam.overlay.toast.body'],
-    escaped: [],
-    inert: []
-  },
-  {
-    file: 'src/backend/storeManagers/steam/updateBridge.ts',
-    plain: [
-      'gamelib:steam.update.refusedRunning',
-      'gamelib:steam.update.branchUnknown',
-      'gamelib:steam.update.notEnoughDisk'
-    ],
     escaped: [],
     inert: []
   },
@@ -249,7 +241,7 @@ function walkSteam(dir: string, out: string[]): void {
 }
 
 describe('plain-text interpolation census (quick 261204-bjt)', () => {
-  it('the table holds 22 plain, 2 escaped and 4 inert calls', () => {
+  it('the table holds 17 plain, 2 escaped and 4 inert calls', () => {
     const count = (pick: (f: CensusFile) => string[]) =>
       CENSUS.reduce((sum, f) => sum + pick(f).length, 0)
     expect({
@@ -258,8 +250,12 @@ describe('plain-text interpolation census (quick 261204-bjt)', () => {
       escaped: count((f) => f.escaped),
       inert: count((f) => f.inert)
       // 94-30: 12 files and 26 plain calls before expirationAlerts.ts (4 plain) was deleted with src/backend/humble/.
-      // 91.2-14: 11 files and 5 escaped calls before launchFailure.ts (3 escaped) was deleted.
-    }).toEqual({ files: 10, plain: 22, escaped: 2, inert: 4 })
+      // 95.3-17: 11 files and 22 plain calls before the bridge update module (3 plain) was deleted.
+      // 96.2-22: 19 plain calls before 96.2-20 deleted the didntStart.body call with the TS deadline callback.
+      // 91.2-14 (main): 11 files and 5 escaped calls before launchFailure.ts (3 escaped) was deleted.
+      // Merge of main into phase/95 (2026-12-11): both deletions apply, 9 files, 18 plain, 2 escaped.
+      // 96.4-03: 17 plain; `exitedBeforeStartText` (1 plain) was deleted, Rust renders the notice.
+    }).toEqual({ files: 9, plain: 17, escaped: 2, inert: 4 })
   })
 
   it('every steam file with an options-carrying translate call is classified', () => {

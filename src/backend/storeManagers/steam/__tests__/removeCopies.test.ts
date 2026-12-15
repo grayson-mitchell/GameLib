@@ -31,14 +31,11 @@ import { rmSync } from 'node:fs'
 import { readFileSync as readSourceFile } from 'fs'
 import { join } from 'path'
 import { getSteamLibraries } from 'backend/utils'
-import * as uninstallPollingModule from '../library/uninstallPolling'
 import * as acfState from '../library/acfState'
-import type { AcfSource } from '../library/installRoot'
 import { settleInstallAnswer } from '../bottleInstallRoute'
 import { SteamRouterGame } from '../router/steamRouter'
 import { createMockSteamUser } from 'backend/testUtils/testSteamUser'
 const steamUser = createMockSteamUser()
-import { removeAllSteamInstallCopies } from '../uninstallBottle'
 import type { Stores } from 'backend/services/types'
 
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
@@ -49,8 +46,6 @@ import { fakeSafetyRustInvoke } from 'backend/testUtils/fakeSafetyRust'
 // quick 261024-cjq: plain function (survives resetMocks) — CrossOver present.
 const getSteamBottleSettings = jest.fn()
 const steamBottle = {
-  isCrossoverInstalled: () => Promise.resolve(true),
-  isBottleReady: jest.fn(),
   getSteamBottleSettings,
   isSteamBottleProvisioned: jest.fn(),
   resolveCrossoverWine: jest.fn()
@@ -160,11 +155,10 @@ jest.mock('../stores', () => ({
 }))
 
 // ── bottle mock — union of what library.ts AND games.ts import from it ──────
-// resolveBridgeBottleName/removePerGameBridgeBottle/DEFAULT_BRIDGE_BOTTLE_NAME
-// added for D-51-12 (phase 51 plan 05) — library.ts's removeSteamInstallCopy
-// now calls through this seam for the 'bridge' source. DEFAULT_BRIDGE_BOTTLE_NAME
-// is a plain string (not a jest.fn()) so the real `!==` comparison inside
-// removeSteamInstallCopy behaves identically to the real module's constant.
+// removePerGameBridgeBottle/DEFAULT_BRIDGE_BOTTLE_NAME added for D-51-12
+// (phase 51 plan 05) — library.ts's removeSteamInstallCopy calls through this
+// seam for the 'bridge' source. DEFAULT_BRIDGE_BOTTLE_NAME is a plain string
+// (not a jest.fn()) so it matches the real module's constant.
 jest.mock('../bottle', () => ({
   CROSSOVER_MISSING: 'crossover-missing',
   getBottleSteamappsDir: jest.fn(),
@@ -178,12 +172,8 @@ jest.mock('../bridgeBottle', () => ({
   createDrmBridgeRunners: () => ({}),
   isBridgeBottleReady: jest.fn(),
   getBridgeBottleSettings: jest.fn(),
-  resolveBridgeBottleName: jest.fn()
-}))
-jest.mock('../bottledSteam', () => ({
-  createBottledSteamRaiser: () => ({}),
-  tellBottledSteamToLaunch: jest.fn(),
-  tellBottledSteamToUninstall: jest.fn()
+  // The real per-game naming, which acfState's own-bottle consistency check calls.
+  bridgeBottleNameFor: (appId: string) => `GameLibSteamBridge-${appId}`
 }))
 
 // ── backend/launcher mock ─────────────────────────────────────────────────────
@@ -192,13 +182,12 @@ jest.mock('../bottledSteam', () => ({
 jest.mock('../bridge/allowlist', () => ({
   bridgeAllowlist: { has: jest.fn(), knownBadReason: jest.fn() }
 }))
-jest.mock('../bridge/shimGenerate', () => ({ placeShimForGame: jest.fn() }))
 jest.mock('../bridge/launchTarget', () => ({
-  resolveBridgeLaunchExe: jest.fn(),
   resolveBridgeLaunchWorkingDir: jest.fn()
 }))
-jest.mock('../bridge/helperProcess', () => ({
-  ensureBridgeHelperReady: jest.fn()
+jest.mock('../session/bridgeShims', () => ({
+  steambridgeResolveLaunchExe: jest.fn(),
+  steambridgePlaceShim: jest.fn()
 }))
 // ── platformCapture mock ──────────────────────────────────────────────────────
 jest.mock('../platformCapture', () => ({
@@ -460,14 +449,16 @@ describe('removeSteamInstallCopy', () => {
 // Closes LD-5 (folded todo 2026-10-16-bridge-bottle-cleanup-gaps-after-per-game-bottles.md):
 // "Remove all copies" on a per-game bridge install must also delete the
 // emptied GameLibSteamBridge-<appId> bottle, via the existing
-// removePerGameBridgeBottle guard chain — never for the legacy shared
-// bottle, and never for 'native'/'bottle' sources.
+// removePerGameBridgeBottle (95.1-15: a thin adapter over Rust's
+// engine_bottle_remove_bridge, stubbed here; its own contract is in
+// bridgeBottleLifecycle.test.ts) — never for the legacy shared bottle, and
+// never for 'native'/'bottle' sources.
 describe('removeSteamInstallCopy — bridge bottle cleanup (D-51-12)', () => {
   const APP_ID = '206040'
   const BRIDGE_STEAMAPPS = '/bridge/steamapps'
   const BOTTLE_STEAMAPPS = '/bottle/steamapps'
   const PER_GAME_BOTTLE = 'GameLibSteamBridge-206040'
-  const LEGACY_BOTTLE = 'GameLibSteamBridge'
+  const OTHER_APPS_BOTTLE = 'GameLibSteamBridge-999'
 
   function bottleMock() {
     return {
@@ -479,7 +470,6 @@ describe('removeSteamInstallCopy — bridge bottle cleanup (D-51-12)', () => {
       }>('../bridgeBottleLifecycle'),
       ...jest.requireMock<{
         getBridgeBottleSettings: jest.Mock
-        resolveBridgeBottleName: jest.Mock
       }>('../bridgeBottle')
     }
   }
@@ -537,9 +527,9 @@ describe('removeSteamInstallCopy — bridge bottle cleanup (D-51-12)', () => {
     )
   })
 
-  it('resolved bottle is the legacy GameLibSteamBridge -> removePerGameBridgeBottle NOT called, bottleRemoved absent', async () => {
+  it("a bridgeBottle Rust names that is not this app's own per-game bottle never removes a bottle", async () => {
     const mock = bottleMock()
-    removeCopyReplies(LEGACY_BOTTLE)
+    removeCopyReplies(OTHER_APPS_BOTTLE)
 
     const result = await acfState.removeSteamInstallCopy(
       steamTestDeps,
@@ -651,7 +641,6 @@ describe('route-time auto-cleanup (Task 2)', () => {
         bridgeAllowlist: { has: jest.Mock }
       }>('../bridge/allowlist')
       .bridgeAllowlist.has.mockReturnValue(false)
-    steamBottle.isBottleReady.mockReturnValue(false)
   })
 
   const nativeInstalledReplies = () =>
@@ -785,236 +774,6 @@ describe('route-time auto-cleanup (Task 2)', () => {
   })
 })
 
-// ── Task 3: removeAllSteamInstallCopies ──────────────────────────────────────
-describe('removeAllSteamInstallCopies (Task 3)', () => {
-  const APP_ID = '63000'
-
-  function mockCopy(source: AcfSource): acfState.SteamInstallCopy {
-    return {
-      source,
-      installPath: `/${source}/steamapps/common/HOARD`,
-      sizeOnDisk: '1'
-    }
-  }
-
-  it('non-numeric-string appName -> {removed:0, refused:0, error} without enumerating or removing anything', async () => {
-    const enumerateSpy = jest.spyOn(acfState, 'enumerateSteamInstallCopies')
-    const removeSpy = jest.spyOn(acfState, 'removeSteamInstallCopy')
-
-    const result = await removeAllSteamInstallCopies(steamTestDeps, '../evil')
-
-    expect(result).toEqual({
-      removed: 0,
-      refused: 0,
-      error: expect.stringMatching(/invalid/i)
-    })
-    expect(enumerateSpy).not.toHaveBeenCalled()
-    expect(removeSpy).not.toHaveBeenCalled()
-
-    enumerateSpy.mockRestore()
-    removeSpy.mockRestore()
-  })
-
-  it('non-string appName (e.g. a raw number from a malformed IPC payload) -> rejected the same way', async () => {
-    const result = await removeAllSteamInstallCopies(
-      steamTestDeps,
-      63000 as unknown
-    )
-
-    expect(result).toEqual({
-      removed: 0,
-      refused: 0,
-      error: expect.stringMatching(/invalid/i)
-    })
-  })
-
-  it('three installed roots -> removeSteamInstallCopy called once per root in enumerate order, {removed:3, refused:0}', async () => {
-    const enumerateSpy = jest
-      .spyOn(acfState, 'enumerateSteamInstallCopies')
-      .mockResolvedValue([
-        mockCopy('native'),
-        mockCopy('bottle'),
-        mockCopy('bridge')
-      ])
-    const removeSpy = jest
-      .spyOn(acfState, 'removeSteamInstallCopy')
-      .mockImplementation((_deps, appId, source) =>
-        Promise.resolve({
-          status: 'removed',
-          source,
-          manifestOnly: false
-        })
-      )
-    const pollSpy = jest
-      .spyOn(uninstallPollingModule, 'pollUninstallOnce')
-      .mockResolvedValue(undefined)
-
-    const result = await removeAllSteamInstallCopies(steamTestDeps, APP_ID)
-
-    expect(removeSpy).toHaveBeenCalledTimes(3)
-    expect(removeSpy).toHaveBeenNthCalledWith(
-      1,
-      steamTestDeps,
-      APP_ID,
-      'native'
-    )
-    expect(removeSpy).toHaveBeenNthCalledWith(
-      2,
-      steamTestDeps,
-      APP_ID,
-      'bottle'
-    )
-    expect(removeSpy).toHaveBeenNthCalledWith(
-      3,
-      steamTestDeps,
-      APP_ID,
-      'bridge'
-    )
-    expect(result).toEqual({ removed: 3, refused: 0 })
-
-    enumerateSpy.mockRestore()
-    removeSpy.mockRestore()
-    pollSpy.mockRestore()
-  })
-
-  it('one root refuses (mid-download) + two remove -> {removed:2, refused:1}, the refusal does not abort the sweep', async () => {
-    const enumerateSpy = jest
-      .spyOn(acfState, 'enumerateSteamInstallCopies')
-      .mockResolvedValue([
-        mockCopy('native'),
-        mockCopy('bottle'),
-        mockCopy('bridge')
-      ])
-    const removeSpy = jest
-      .spyOn(acfState, 'removeSteamInstallCopy')
-      .mockImplementation((_deps, appId, source) => {
-        if (source === 'bottle') {
-          return Promise.resolve({
-            status: 'refused',
-            source,
-            reason: 'uninstall already in progress'
-          })
-        }
-        return Promise.resolve({
-          status: 'removed',
-          source,
-          manifestOnly: false
-        })
-      })
-    const pollSpy = jest
-      .spyOn(uninstallPollingModule, 'pollUninstallOnce')
-      .mockResolvedValue(undefined)
-
-    const result = await removeAllSteamInstallCopies(steamTestDeps, APP_ID)
-
-    expect(removeSpy).toHaveBeenCalledTimes(3)
-    expect(result).toEqual({ removed: 2, refused: 1 })
-
-    enumerateSpy.mockRestore()
-    removeSpy.mockRestore()
-    pollSpy.mockRestore()
-  })
-
-  it('a root throwing mid-sweep is tallied as refused and does not abort the remaining roots (T-LE0-06)', async () => {
-    const enumerateSpy = jest
-      .spyOn(acfState, 'enumerateSteamInstallCopies')
-      .mockResolvedValue([mockCopy('native'), mockCopy('bridge')])
-    const removeSpy = jest
-      .spyOn(acfState, 'removeSteamInstallCopy')
-      .mockImplementation((_deps, appId, source) => {
-        if (source === 'native') return Promise.reject(new Error('disk error'))
-        return Promise.resolve({
-          status: 'removed',
-          source,
-          manifestOnly: false
-        })
-      })
-    const pollSpy = jest
-      .spyOn(uninstallPollingModule, 'pollUninstallOnce')
-      .mockResolvedValue(undefined)
-    const { logWarning } = jest.requireMock<{ logWarning: jest.Mock }>(
-      'backend/logger'
-    )
-
-    const result = await removeAllSteamInstallCopies(steamTestDeps, APP_ID)
-
-    expect(result).toEqual({ removed: 1, refused: 1 })
-    expect(logWarning).toHaveBeenCalled()
-
-    enumerateSpy.mockRestore()
-    removeSpy.mockRestore()
-    pollSpy.mockRestore()
-  })
-
-  it('zero copies -> {removed:0, refused:0}, no throw, removeSteamInstallCopy never called', async () => {
-    const enumerateSpy = jest
-      .spyOn(acfState, 'enumerateSteamInstallCopies')
-      .mockResolvedValue([])
-    const removeSpy = jest.spyOn(acfState, 'removeSteamInstallCopy')
-    const pollSpy = jest
-      .spyOn(uninstallPollingModule, 'pollUninstallOnce')
-      .mockResolvedValue(undefined)
-
-    const result = await removeAllSteamInstallCopies(steamTestDeps, APP_ID)
-
-    expect(removeSpy).not.toHaveBeenCalled()
-    expect(result).toEqual({ removed: 0, refused: 0 })
-
-    enumerateSpy.mockRestore()
-    removeSpy.mockRestore()
-    pollSpy.mockRestore()
-  })
-
-  it("finishes with exactly one pollUninstallOnce(appId, 'native') call AFTER the sweep, never per-root", async () => {
-    const enumerateSpy = jest
-      .spyOn(acfState, 'enumerateSteamInstallCopies')
-      .mockResolvedValue([mockCopy('native'), mockCopy('bottle')])
-    const removeSpy = jest
-      .spyOn(acfState, 'removeSteamInstallCopy')
-      .mockImplementation((_deps, appId, source) =>
-        Promise.resolve({
-          status: 'removed',
-          source,
-          manifestOnly: false
-        })
-      )
-    const pollSpy = jest
-      .spyOn(uninstallPollingModule, 'pollUninstallOnce')
-      .mockResolvedValue(undefined)
-
-    await removeAllSteamInstallCopies(steamTestDeps, APP_ID)
-
-    expect(pollSpy).toHaveBeenCalledTimes(1)
-    expect(pollSpy).toHaveBeenCalledWith(steamTestDeps, APP_ID, 'native')
-
-    enumerateSpy.mockRestore()
-    removeSpy.mockRestore()
-    pollSpy.mockRestore()
-  })
-
-  it('enumerateSteamInstallCopies itself throwing -> swallowed, {removed:0, refused:0, error}, pollUninstallOnce never reached', async () => {
-    const enumerateSpy = jest
-      .spyOn(acfState, 'enumerateSteamInstallCopies')
-      .mockRejectedValue(new Error('fs error'))
-    const pollSpy = jest
-      .spyOn(uninstallPollingModule, 'pollUninstallOnce')
-      .mockResolvedValue(undefined)
-
-    const result = await removeAllSteamInstallCopies(steamTestDeps, APP_ID)
-
-    expect(result).toEqual({
-      removed: 0,
-      refused: 0,
-      error: expect.stringMatching(/sweep failed/i)
-    })
-    expect(pollSpy).not.toHaveBeenCalled()
-
-    enumerateSpy.mockRestore()
-    pollSpy.mockRestore()
-  })
-})
-
-// ── Task 3: steamRemoveAllCopies IPC seam census ─────────────────────────────
 // A source-level assertion (not just a passing behavioral test) that the
 // channel string is wired into all THREE surviving seam files this repo requires for
 // any IPC handler (installFormIpc.ts's own persistBottleWineVersion is the

@@ -1,0 +1,84 @@
+{
+  "family": "bottle_lifecycle",
+  "case": "bottle_lifecycle--provision-refuses-a-non-crossover-wine-version",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1284190/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1284190/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1284190.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"1284190\"\n\t\"installdir\"\t\t\"Game1284190\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1284190/drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/game.bin": "game data of 1284190\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "provision",
+      "input": {
+        "appId": "206060",
+        "bottleName": "GameLibSteamBridge-206060",
+        "wineVersion": {
+          "bin": "/fixed/gptk/bin/wine64",
+          "name": "Game Porting Toolkit",
+          "type": "toolkit"
+        },
+        "facts": {
+          "hintWineBins": [],
+          "fallbackSettings": {}
+        }
+      },
+      "result": {
+        "answer": {
+          "status": "error",
+          "error": "The bridge bottle requires a CrossOver engine, got \"toolkit\""
+        },
+        "bottlesNamed": [],
+        "wineprefixes": [],
+        "logs": [
+          {
+            "level": "error",
+            "message": "provisionBridgeBottle: rejected non-CrossOver engine \"toolkit\" for bottle \"GameLibSteamBridge-206060\" (D-08)"
+          }
+        ],
+        "siblingDigestBefore": {
+          "GameLibSteamBridge-1284190": [
+            "cxbottle.conf 9",
+            "drive_c/",
+            "drive_c/Program Files (x86)/",
+            "drive_c/Program Files (x86)/Steam/",
+            "drive_c/Program Files (x86)/Steam/steamapps/",
+            "drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1284190.acf 83",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/game.bin 21"
+          ]
+        },
+        "siblingDigestAfter": {
+          "GameLibSteamBridge-1284190": [
+            "cxbottle.conf 9",
+            "drive_c/",
+            "drive_c/Program Files (x86)/",
+            "drive_c/Program Files (x86)/Steam/",
+            "drive_c/Program Files (x86)/Steam/steamapps/",
+            "drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1284190.acf 83",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/game.bin 21"
+          ]
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

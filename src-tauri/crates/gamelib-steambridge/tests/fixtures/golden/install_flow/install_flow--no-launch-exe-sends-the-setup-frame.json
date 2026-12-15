@@ -1,0 +1,201 @@
+{
+  "family": "install_flow",
+  "case": "install_flow--no-launch-exe-sends-the-setup-frame",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "Game.exe",
+          "text": "MZ"
+        },
+        {
+          "path": "steam_api64.dll",
+          "text": "MZ original"
+        }
+      ]
+    },
+    "library": null,
+    "stores": {
+      "steam_metadata": {
+        "1000000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "installBridgeGame",
+      "input": {
+        "appId": "1000000",
+        "installArgs": {
+          "path": "<HOME>/Games",
+          "platformToInstall": "Windows",
+          "steamForceWindowsViaBottle": true
+        }
+      },
+      "result": {
+        "installResult": {
+          "status": "error",
+          "error": "Could not resolve a Windows launch executable for appId 1000000"
+        },
+        "metadataEntry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        }
+      },
+      "rust": [
+        {
+          "channel": "steamsvc_session_acquire",
+          "args": [
+            {
+              "reason": "user-install",
+              "appName": "1000000"
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "leaseId": 1,
+            "steamId": "76561190000000001",
+            "licenses": []
+          }
+        },
+        {
+          "channel": "steampoll_bridge_finalized",
+          "args": [
+            {
+              "appId": "1000000",
+              "finalized": false
+            }
+          ],
+          "reply": {}
+        },
+        {
+          "channel": "steaminstall_install",
+          "args": [
+            {
+              "appId": "1000000",
+              "os": "windows",
+              "targetSteamappsDirOverride": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps",
+              "pollerSource": "bridge",
+              "installArgs": {
+                "path": "<HOME>/Games",
+                "platformToInstall": "Windows",
+                "steamForceWindowsViaBottle": true
+              }
+            }
+          ],
+          "reply": {
+            "result": {
+              "status": "done"
+            }
+          }
+        },
+        {
+          "channel": "steambridge_resolve_launch_exe",
+          "args": [
+            {
+              "appId": "1000000",
+              "offline": false
+            }
+          ],
+          "reply": {
+            "exe": null
+          }
+        },
+        {
+          "channel": "steamlib_bridge_failed",
+          "args": [
+            {
+              "appId": "1000000",
+              "op": "mark"
+            }
+          ],
+          "reply": {
+            "rev": 2,
+            "inFlight": false,
+            "aborted": false,
+            "bridgeFailed": false
+          }
+        },
+        {
+          "channel": "steampoll_bridge_finalized",
+          "args": [
+            {
+              "appId": "1000000",
+              "finalized": true
+            }
+          ],
+          "reply": {}
+        },
+        {
+          "channel": "steamcm_session_release",
+          "args": [
+            {
+              "leaseId": 1
+            }
+          ],
+          "reply": {}
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamBridgeSetupRequired",
+          "args": [
+            {
+              "appName": "1000000",
+              "reason": "launch-exe-not-resolved",
+              "fallbackAvailable": true,
+              "forceWindowsViaBottle": true
+            }
+          ]
+        },
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "1000000",
+              "runner": "steam",
+              "status": "done"
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "1000000",
+            "runner": "steam",
+            "status": "done"
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

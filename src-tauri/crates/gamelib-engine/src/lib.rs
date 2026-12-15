@@ -55,13 +55,12 @@ pub const OPS: &[&str] = &[
     "engine_bottle_reconcile_marker",
     "engine_bottle_record_crossover",
     "engine_bottle_record_pinned",
+    "engine_bottle_remove_bridge",
     "engine_bottle_remove_created",
     "engine_bottle_remove_per_game",
     "engine_cancel",
     "engine_cx_demo_status",
     "engine_cx_resolve_bin_dir",
-    "engine_deadline_arm",
-    "engine_deadline_cancel",
     "engine_decide_creation",
     "engine_decide_launch",
     "engine_default_engine",
@@ -156,16 +155,24 @@ async fn route(op: &str, args: &[Value], ctx: &EngineCtx) -> Result<Value, Strin
             Ok(Value::Bool(recorded))
         }
         // `cxbottle --create` for a per-game bottle, capped; on a failure what this call made is cleaned.
-        // The answer is the sidecar's `CreateBottleResult`. Only an app shutdown cancels it early.
+        // The answer is the sidecar's `CreateBottleResult`. An app shutdown or the caller's `cancelId` (ended by
+        // `engine_bottle_cancel_create`) cancels it early.
         "engine_bottle_create_crossover" => {
             let request: CreateCrossoverRequest = decode(op, args)?;
             if !Path::new(&request.bin_dir).is_absolute() {
                 return Err(format!("{op}:bad-args"));
             }
+            // The caller's `cancelId` names this creation, as the built-in engine's creation does (96.1-04).
+            let cancel = match request.cancel_id.as_deref() {
+                None => None,
+                Some(id) if is_cancel_id(id) => Some(register_create_cancel(id)),
+                Some(_) => return Err(format!("{op}:bad-args")),
+            };
             let mut opts = bottles::lifecycle::CreateOptions::default();
             if let Some(ms) = request.create_timeout_ms {
                 opts.create_timeout = Duration::from_millis(ms.min(MAX_SPAWN_CAP_MS));
             }
+            opts.cancel = cancel.as_ref().map(|(token, _)| token.clone());
             let result = bottles::lifecycle::create_crossover_bottle(
                 ctx,
                 &request.bottle_name,
@@ -173,6 +180,7 @@ async fn route(op: &str, args: &[Value], ctx: &EngineCtx) -> Result<Value, Strin
                 &opts,
             )
             .await;
+            drop(cancel);
             Ok(result.to_value())
         }
         // `wineboot -i` and `wineserver -w` with the built-in engine, its DXVK, then the conf, for a bottle
@@ -201,7 +209,8 @@ async fn route(op: &str, args: &[Value], ctx: &EngineCtx) -> Result<Value, Strin
             drop(cancel);
             Ok(result.to_value())
         }
-        // Cancels the fallback creation that registered `cancelId`; `true` when one was in flight.
+        // Cancels the creation (CrossOver's or the built-in engine's) that registered `cancelId`; `true` when one
+        // was in flight.
         "engine_bottle_cancel_create" => {
             let request: CancelCreateRequest = decode(op, args)?;
             if !is_cancel_id(&request.cancel_id) {
@@ -284,6 +293,14 @@ async fn route(op: &str, args: &[Value], ctx: &EngineCtx) -> Result<Value, Strin
         "engine_bottle_remove_per_game" => {
             let request: bottles::remove_per_game::RemovePerGameRequest = decode(op, args)?;
             let outcome = bottles::remove_per_game::remove_per_game_bottle(ctx, &request).await;
+            Ok(outcome.to_value())
+        }
+        // The guarded removal of a Steam game's own per-game bridge bottle (95.1-11, 95.1-14). The request
+        // carries the numeric appId and no name or path: the engine derives `GameLibSteamBridge-<appId>`
+        // and refuses anything protected. The answer is `{outcome, reason?}`.
+        "engine_bottle_remove_bridge" => {
+            let request: bottles::remove_bridge::RemoveBridgeRequest = decode(op, args)?;
+            let outcome = bottles::remove_bridge::remove_bridge_bottle(ctx, &request).await;
             Ok(outcome.to_value())
         }
         // The running-games ledger the switch reads (D-16): `true` when the game was recorded (an unsafe
@@ -651,27 +668,6 @@ async fn route(op: &str, args: &[Value], ctx: &EngineCtx) -> Result<Value, Strin
             launch::step::end_engine_launch(ctx, &request.key);
             Ok(Value::Null)
         }
-        // Arms the launch deadline of a Steam bridge launch: no process watch (the bridge's own monitor
-        // cancels it through `engine_deadline_cancel`), and when it fires the sidecar is sent
-        // `engineDeadlineFired {key, reason}` instead of a notice.
-        "engine_deadline_arm" => {
-            let request: SelectionClearRequest = decode(op, args)?;
-            launch::deadline::arm(ctx, &request.key, launch::deadline::DeadlineKind::Bridge)
-                .map_err(|e| format!("{op}:{}", e.as_str()))?;
-            Ok(Value::Null)
-        }
-        // Cancels the deadline of a key (`cancelLaunchDeadline`); `true` when one was armed.
-        "engine_deadline_cancel" => {
-            let request: DeadlineCancelRequest = decode(op, args)?;
-            let reason = launch::deadline::CancelReason::parse(&request.reason)
-                .filter(|_| key::is_engine_key(&request.key))
-                .ok_or_else(|| format!("{op}:bad-args"))?;
-            Ok(Value::Bool(launch::deadline::cancel(
-                ctx,
-                &request.key,
-                reason,
-            )))
-        }
         // `getLaunchSettings`: the stored settings with the running launch's engine overlaid (`null` key:
         // the input comes back unchanged). The input is never changed.
         "engine_launch_settings_get" => {
@@ -781,7 +777,7 @@ fn is_cancel_id(id: &str) -> bool {
 type CreateCancels =
     std::sync::Mutex<std::collections::HashMap<String, (u64, tokio_util::sync::CancellationToken)>>;
 
-/// The fallback creations in flight by cancel id. The entry ends with its creation.
+/// The creations in flight by cancel id, CrossOver's and the built-in engine's. The entry ends with its creation.
 fn create_cancels() -> &'static CreateCancels {
     static CANCELS: OnceLock<CreateCancels> = OnceLock::new();
     CANCELS.get_or_init(Default::default)
@@ -849,6 +845,9 @@ struct CreateCrossoverRequest {
     bin_dir: String,
     #[serde(default)]
     create_timeout_ms: Option<u64>,
+    /// Names the creation so `engine_bottle_cancel_create` can end it: 1 to 64 of `[A-Za-z0-9_-]`.
+    #[serde(default)]
+    cancel_id: Option<String>,
 }
 
 /// The argument of `engine_bottle_kill_wineserver`.
@@ -1155,14 +1154,6 @@ impl LaunchArmDeadlineRequest {
                 )
             })
     }
-}
-
-/// The argument of `engine_deadline_cancel`.
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct DeadlineCancelRequest {
-    key: String,
-    reason: String,
 }
 
 /// The argument of `engine_launch_settings_get`.
@@ -1543,13 +1534,12 @@ mod tests {
             "engine_bottle_reconcile_marker",
             "engine_bottle_record_crossover",
             "engine_bottle_record_pinned",
+            "engine_bottle_remove_bridge",
             "engine_bottle_remove_created",
             "engine_bottle_remove_per_game",
             "engine_cancel",
             "engine_cx_demo_status",
             "engine_cx_resolve_bin_dir",
-            "engine_deadline_arm",
-            "engine_deadline_cancel",
             "engine_decide_creation",
             "engine_decide_launch",
             "engine_default_engine",
@@ -1621,52 +1611,20 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_deadline_ops_arm_a_bridge_deadline_cancel_it_by_a_closed_reason_and_need_a_shared_context(
-    ) {
+    async fn the_retired_bridge_deadline_ops_answer_unknown_op() {
+        // 96.2-21: the TS bridge shim was the only caller of the two ops; a bridge deadline is the session's own effect.
         let home = FakeHome::new("engine-lib-");
-        let unshared = ctx(&home);
-        assert_eq!(
-            dispatch("engine_deadline_arm", &[json!({"key": "620"})], &unshared).await,
-            Err("engine_deadline_arm:not-shared".to_string())
-        );
         let shared = ctx(&home).share();
-        let ctx = &*shared;
-        for bad in [
-            json!({}),
-            json!({"key": "not a key"}),
-            json!({"key": "620", "x": 1}),
-        ] {
-            assert!(
-                dispatch("engine_deadline_arm", &[bad], ctx).await.is_err(),
-                "arm"
-            );
-        }
-        assert_eq!(
-            dispatch("engine_deadline_arm", &[json!({"key": "620"})], ctx).await,
-            Ok(Value::Null)
-        );
-        assert!(ctx.launch_state.deadline_armed("620"));
-        for bad in [
-            json!({"key": "620"}),
-            json!({"key": "620", "reason": "because"}),
-            json!({"key": "not a key", "reason": "first-match"}),
-            json!({"key": "620", "reason": "first-match", "x": 1}),
-        ] {
+        for suffix in ["arm", "cancel"] {
+            let op = format!("engine_deadline_{suffix}");
+            let op = op.as_str();
+            assert!(!OPS.contains(&op), "{op}");
             assert_eq!(
-                dispatch("engine_deadline_cancel", &[bad], ctx).await,
-                Err("engine_deadline_cancel:bad-args".to_string())
+                dispatch(op, &[json!({"key": "620"})], &shared).await,
+                Err(format!("unknown op: {op}"))
             );
         }
-        let cancel = json!({"key": "620", "reason": "first-match"});
-        assert_eq!(
-            dispatch("engine_deadline_cancel", std::slice::from_ref(&cancel), ctx).await,
-            Ok(Value::Bool(true))
-        );
-        assert_eq!(
-            dispatch("engine_deadline_cancel", &[cancel], ctx).await,
-            Ok(Value::Bool(false))
-        );
-        assert!(!ctx.launch_state.deadline_armed("620"));
+        assert!(!shared.launch_state.deadline_armed("620"));
     }
 
     #[tokio::test]
@@ -2152,6 +2110,66 @@ mod tests {
             .unwrap_err();
             assert_eq!(err, "engine_bottle_cancel_create:bad-args", "{bad}");
         }
+    }
+
+    /// 96.1-04 (OD-3): the CrossOver create takes the same `cancelId` the built-in engine's create takes, and the one
+    /// cancel op ends either. A bad id is refused before anything runs; without an id nothing is registered.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_crossover_create_registers_its_cancel_id_and_the_cancel_op_ends_it() {
+        let home = FakeHome::new("engine-lib-");
+        let ctx = ctx(&home);
+        let bin = home.root().join("cx/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        for bad in ["", "a b", "../x", &"x".repeat(65)] {
+            let err = dispatch(
+                "engine_bottle_create_crossover",
+                &[json!({"bottleName": "GameLibSteamBridge-1", "binDir": bin, "cancelId": bad})],
+                &ctx,
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(err, "engine_bottle_create_crossover:bad-args", "{bad}");
+            assert!(
+                !create_cancels().lock().unwrap().contains_key(bad),
+                "a refused id registers nothing"
+            );
+        }
+
+        // A `cxbottle` that never ends on its own and a `wineserver` that does.
+        for (name, body) in [("cxbottle", "exec sleep 30"), ("wineserver", "exit 0")] {
+            let path = bin.join(name);
+            std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .unwrap();
+        }
+        let args = [
+            json!({"bottleName": "GameLibSteamBridge-1", "binDir": bin, "cancelId": "cx-cancel-1"}),
+        ];
+        let create = dispatch("engine_bottle_create_crossover", &args, &ctx);
+        let cancel = async {
+            for _ in 0..500 {
+                if create_cancels().lock().unwrap().contains_key("cx-cancel-1") {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            dispatch(
+                "engine_bottle_cancel_create",
+                &[json!({"cancelId": "cx-cancel-1"})],
+                &ctx,
+            )
+            .await
+        };
+        let (made, cancelled) = tokio::join!(create, cancel);
+        assert_eq!(cancelled.unwrap(), json!(true), "the create was in flight");
+        let made = made.unwrap();
+        assert_eq!(made["status"], json!("error"));
+        assert_eq!(made["errorCode"], json!("provision-aborted"));
+        assert!(
+            !create_cancels().lock().unwrap().contains_key("cx-cancel-1"),
+            "the registration ends with its creation"
+        );
     }
 
     #[tokio::test]

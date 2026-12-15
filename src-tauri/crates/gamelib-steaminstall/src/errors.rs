@@ -660,6 +660,11 @@ pub struct DepotOutcome {
     pub skipped_depots: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delta: Option<DeltaReport>,
+    /// Set only by the bridge verify (95.3-02, owner decision 2): `true` when the verify job fetched any
+    /// chunk or byte (it repaired something), `false` when every file already matched. Absent on every
+    /// other op and on a verify that ended `error` or `cancelled`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repaired: Option<bool>,
     /// The classification behind `error` (its key is what the download-failed log line names).
     #[serde(skip)]
     pub classified: Option<ClassifiedError>,
@@ -682,6 +687,7 @@ pub fn rust_outcome_to_depot_outcome(
         error_action: None,
         skipped_depots,
         delta: o.delta.clone(),
+        repaired: None,
         classified: None,
         marked_incomplete: false,
     };

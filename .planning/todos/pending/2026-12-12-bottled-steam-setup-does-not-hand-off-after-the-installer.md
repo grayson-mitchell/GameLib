@@ -1,0 +1,47 @@
+---
+created: 2026-12-12T00:00:00.000Z
+title: "Bottled Steam Setup does not hand off after SteamSetup.exe: weak ready signal, stuck button, manual installer"
+area: steam-launch
+files:
+  - src/frontend/screens/Game/GamePage/components/SteamBottleSetup.tsx
+  - src/frontend/state/SteamBottleSetup.ts
+  - src/frontend/screens/Game/GamePage/components/MainButton.tsx
+  - src-tauri/crates/gamelib-steambridge/src/bottled/provision.rs
+  - src-tauri/crates/gamelib-steamlaunch/src/install_route.rs
+severity: medium
+platform: macos
+ready: live-gate
+---
+
+## Problem
+
+Found in 96.3 UAT (tests 8 and 9, deferred by the operator 2026-12-12) while running a
+first-time bottled Steam Setup from XCOM: Enemy Unknown (200510). Readiness detection itself
+works (96.3-20/21, UAT tests 6 and 7 pass); everything around it is weak.
+
+1. **Weak ready signal.** When `steamBottleStatus` reports provisioned, the banner only swaps
+   its top line to "Steam is installed in the bottle." while the body still shows the install
+   instructions (untick "Run Steam", log in to Steam in the window that opens). The title states
+   something the rest of the banner contradicts. Operator: "statement is false and not describing
+   what the text is for."
+2. **Banner does not stack** with the other bottom-right toasts (sketch-findings toast/notice
+   stack).
+3. **Stuck game page.** The page button shows a spinner and "Setting up Steam…"
+   (`isSteamBottleSetupActiveFor` = the banner's `isOpen`) until the operator clicks **Done**.
+   After the install the page and button should update by themselves.
+4. **No hand-off.** Nothing starts bottled Steam after the installer (the banner tells the user to
+   untick "Run Steam" and promises GameLib will start it, but nothing does), so Steam's first-run
+   client update (hundreds of MB) and login never begin and show no progress. The install that
+   triggered Setup was dropped ("Installation of 200510 deferred to setup — nothing was installed")
+   and does not resume. The operator read the idle wait as a slow download and asked for a
+   download bar.
+5. **Manual installer.** Ideally Setup installs Steam without the operator clicking through
+   SteamSetup.exe at all. Operator: "might need to spike something here".
+
+## Solution
+
+Not decided. Minimum: on provisioned, close or replace the banner with an accurate "Steam is
+ready" state, update the game page without Done, and resume the deferred install/launch. Then
+start bottled Steam for its first-run update + login with visible progress. Spike first whether
+SteamSetup.exe (NSIS) can run silently (`/S`) in the CrossOver bottle and whether the first-run
+self-update's progress can be read (e.g. bootstrap log under the bottle's `Steam/logs`).

@@ -8,7 +8,6 @@
  *    re-established in each test
  *  - graceful-fs mocked (existsSync) — no real filesystem access
  */
-import { createFakeBottleRust } from 'backend/testUtils/fakeBottleRust'
 import {
   existsSync,
   mkdirSync,
@@ -27,15 +26,9 @@ import { downloadFile } from 'backend/utils'
 import { createTestStores } from 'backend/testUtils/testServices'
 import { createSteamBottle, DEFAULT_BRIDGE_BOTTLE_NAME } from '../bottle'
 import {
-  stopPerGameBridgeBottle,
-  endPerGameBridgeBottleSession,
-  endPerGameBridgeBottleSessionWith
-} from '../bridgeBottleLifecycle'
-import {
   isBridgeBottleReady,
   getBridgeBottleSettings,
   bridgeBottleNameFor,
-  resolveBridgeBottleName,
   listReadyBridgeBottleNames,
   findBridgeInstallBottle,
   DRM_LAUNCH_FORM,
@@ -45,11 +38,9 @@ import {
 import { getBottleDir } from 'backend/enginewine/twin'
 import type { DrmBridgeRunner } from '../bridgeBottle'
 import { createTestSteamLaunchRuntime } from 'backend/testUtils/testSteamLaunchRuntime'
-import { createGlobalTimerClock } from 'backend/testUtils/globalTimerClock'
 import { DEFAULT_STEAM_BOTTLE_NAME } from '../constants'
 import type { WineInstallation, GameSettings } from 'common/types'
 import type { Stores } from 'backend/services/types'
-import { createScriptedRunner } from 'backend/testUtils/scriptedRunner'
 
 const { steamBottleConfigStore } =
   jest.requireMock<Stores['steam']>('../stores')
@@ -102,18 +93,10 @@ const cxState: { binDir: string | undefined } = { binDir: CX_BIN_DIR }
 // 66.4-05: the locator is a plain fake over that state, handed to the code under test through
 // the engine-runtime slice (a fresh selection registry per suite).
 const crossover = {
-  resolveCrossoverBinDir: () => cxState.binDir,
-  resolveCrossoverBinDirAsync: () => Promise.resolve(cxState.binDir)
+  resolveCrossoverBinDir: () => cxState.binDir
 }
-// 87-42: the selections the bridge reads are the process-wide view, and the bottle kill is Rust's, answered by the TS
-// reference over this file's spawn fake (`fakeBottleRust`).
-const rustTransport = {
-  requestRustInvoke: createFakeBottleRust().requestRustInvoke
-}
-// One per-boot Steam launch runtime for this suite, on the global-timer clock so jest fake timers drive it (66.4-06).
-const steamLaunchRuntime = createTestSteamLaunchRuntime({
-  clock: createGlobalTimerClock()
-})
+// One per-boot Steam launch runtime for this suite (66.4-06).
+const steamLaunchRuntime = createTestSteamLaunchRuntime()
 const {
   setDrmBridgeRunner,
   setOverlayBridgeRunner,
@@ -148,17 +131,8 @@ const bridgeDeps = {
   paths,
   steamLaunchRuntime
 }
-// Recording fake handed to the code under test through its deps slice (66.1 R5).
+// Recording fake the bottle tests below script (66.1 R5).
 const mockedSpawnAsync = jest.fn()
-const spawnDeps = {
-  config: bridgeDeps.config,
-  steamBottle,
-  paths,
-  ...rustTransport,
-  steamLaunchRuntime,
-  spawnAsync: mockedSpawnAsync,
-  runner: createScriptedRunner([])
-}
 const mockedDownloadFile = downloadFile as jest.Mock
 // The legacy launcher runWineCommand is gone (66.1-24); the bottle code reaches the command runner.
 const mockedRunWineCommand = jest.fn()
@@ -198,14 +172,8 @@ describe('bottle.ts', () => {
     mockedReadFileSync.mockReturnValue('"WineArch" = "win64"')
   })
 
-  // GAP C (17-16): several tests fire `void raiseInstallerWindow(...)` /
-  // `void raiseBottledGameWindow(...)` indirectly (provisionBottle step 7,
-  // the install/launch dispatch). Cancel any in-flight raise loop after every
-  // test so its ~18s poll cannot survive teardown, keep the worker alive, or
-  // fire a dynamic import post-teardown. Restore real timers for the fake-timer
-  // leak test.
+  // Restore real timers for the fake-timer leak test.
   afterEach(() => {
-    steamLaunchRuntime.raiser.cancelRaiseLoops()
     jest.useRealTimers()
   })
 
@@ -221,110 +189,6 @@ describe('bottle.ts', () => {
         expect(bridgeBottleNameFor('not-numeric')).toBeNull()
         expect(bridgeBottleNameFor('123abc')).toBeNull()
         expect(bridgeBottleNameFor('')).toBeNull()
-      })
-    })
-
-    describe('resolveBridgeBottleName (D-B)', () => {
-      test('returns null for a non-numeric appId', () => {
-        expect(resolveBridgeBottleName(paths, 'not-numeric')).toBeNull()
-      })
-
-      test('resolves to the per-game bottle name when it is ready', () => {
-        mockedExistsSync.mockImplementation(
-          (path: string) =>
-            path.includes('GameLibSteamBridge-206040') &&
-            path.includes('cxbottle.conf')
-        )
-
-        expect(resolveBridgeBottleName(paths, '206040')).toBe(
-          'GameLibSteamBridge-206040'
-        )
-      })
-
-      test('falls back to the legacy bridge bottle when it is ready AND holds this appId manifest, and the per-game bottle is NOT ready', () => {
-        mockedExistsSync.mockImplementation((path: string) => {
-          if (path.includes('GameLibSteamBridge-206040')) return false
-          if (
-            path.includes('GameLibSteamBridge') &&
-            path.includes('cxbottle.conf')
-          ) {
-            return true
-          }
-          if (path.includes('appmanifest_206040.acf')) return true
-          return false
-        })
-
-        expect(resolveBridgeBottleName(paths, '206040')).toBe(
-          DEFAULT_BRIDGE_BOTTLE_NAME
-        )
-      })
-
-      test('resolves to the per-game bottle name when the legacy bottle is ready but does NOT hold this appId manifest', () => {
-        mockedExistsSync.mockImplementation((path: string) => {
-          if (path.includes('GameLibSteamBridge-206040')) return false
-          if (
-            path.includes('GameLibSteamBridge') &&
-            path.includes('cxbottle.conf')
-          ) {
-            return true
-          }
-          return false
-        })
-
-        expect(resolveBridgeBottleName(paths, '206040')).toBe(
-          'GameLibSteamBridge-206040'
-        )
-      })
-
-      test('resolves to the per-game bottle name (even though not yet provisioned) when neither bottle is ready', () => {
-        mockedExistsSync.mockReturnValue(false)
-
-        expect(resolveBridgeBottleName(paths, '206040')).toBe(
-          'GameLibSteamBridge-206040'
-        )
-      })
-
-      test('the per-game bottle wins even when the legacy bottle is ready and holds this appId manifest, if the per-game bottle is ALSO ready', () => {
-        mockedExistsSync.mockImplementation(
-          (path: string) =>
-            path.includes('cxbottle.conf') ||
-            path.includes('appmanifest_206040.acf')
-        )
-
-        expect(resolveBridgeBottleName(paths, '206040')).toBe(
-          'GameLibSteamBridge-206040'
-        )
-      })
-
-      // 51-REVIEW WR-09: a ready per-game bottle with NO manifest (a bridge
-      // reinstall whose download failed after provisioning) must not beat a
-      // legacy bottle that holds this appId -- the resolver has to agree with
-      // findBridgeInstallBottle, which launch/uninstall decide on.
-      test('WR-09: a ready but manifest-less per-game bottle loses to a legacy bottle holding this appId manifest, agreeing with findBridgeInstallBottle', () => {
-        mockedExistsSync.mockImplementation((path: string) => {
-          if (path.includes('cxbottle.conf')) return true
-          return (
-            path.includes('appmanifest_206040.acf') &&
-            !path.includes('GameLibSteamBridge-206040')
-          )
-        })
-
-        expect(findBridgeInstallBottle(paths, '206040')).toBe(
-          DEFAULT_BRIDGE_BOTTLE_NAME
-        )
-        expect(resolveBridgeBottleName(paths, '206040')).toBe(
-          DEFAULT_BRIDGE_BOTTLE_NAME
-        )
-      })
-
-      test('WR-09: a ready but manifest-less per-game bottle still resolves to itself when no legacy bottle holds this appId (fresh install target)', () => {
-        mockedExistsSync.mockImplementation((path: string) =>
-          path.includes('cxbottle.conf')
-        )
-
-        expect(resolveBridgeBottleName(paths, '206040')).toBe(
-          'GameLibSteamBridge-206040'
-        )
       })
     })
 
@@ -383,11 +247,9 @@ describe('bottle.ts', () => {
 
     // Phase 51 Plan 09 (D-51-09): LOCATION, not eligibility -- answers "where
     // does an EXISTING install's bits already live", for launch()/uninstall()
-    // to dispatch on. Deliberately NOT the same question resolveBridgeBottleName
-    // answers (D-B, "where should THIS be probed/provisioned next") -- a
-    // never-scanned title can resolve a per-game bottle NAME via D-B while
-    // findBridgeInstallBottle correctly returns null for it, because nothing
-    // has actually been placed there yet.
+    // to dispatch on. A never-scanned title has a per-game bottle NAME
+    // (bridgeBottleNameFor) while findBridgeInstallBottle correctly returns
+    // null for it, because nothing has actually been placed there yet.
     describe('findBridgeInstallBottle (D-51-09)', () => {
       test('returns null for a non-numeric appId (never calls bridgeBottleNameFor past the guard)', () => {
         expect(findBridgeInstallBottle(paths, 'not-numeric')).toBeNull()
@@ -426,7 +288,7 @@ describe('bottle.ts', () => {
         expect(findBridgeInstallBottle(paths, '206040')).toBeNull()
       })
 
-      test('falls back to the legacy bridge bottle when it is ready AND holds this appId manifest, and the per-game bottle is not ready', () => {
+      test('never answers the shared GameLibSteamBridge bottle, even when it is ready and holds this appId manifest', () => {
         mockedExistsSync.mockImplementation((path: string) => {
           if (path.includes('GameLibSteamBridge-206040')) return false
           if (
@@ -437,17 +299,14 @@ describe('bottle.ts', () => {
           }
           if (
             path.includes(DEFAULT_BRIDGE_BOTTLE_NAME) &&
-            path.includes('appmanifest_206040.acf') &&
-            !path.includes('GameLibSteamBridge-206040')
+            path.includes('appmanifest_206040.acf')
           ) {
             return true
           }
           return false
         })
 
-        expect(findBridgeInstallBottle(paths, '206040')).toBe(
-          DEFAULT_BRIDGE_BOTTLE_NAME
-        )
+        expect(findBridgeInstallBottle(paths, '206040')).toBeNull()
       })
 
       test('returns null when the legacy bottle is ready but holds no manifest for this appId, and the per-game bottle is not ready either (existing GameLibSteam-only install)', () => {
@@ -467,7 +326,7 @@ describe('bottle.ts', () => {
         expect(findBridgeInstallBottle(paths, '206040')).toBeNull()
       })
 
-      test('the per-game bottle wins even when the legacy bottle is ALSO ready and holds this appId manifest', () => {
+      test('the per-game bottle wins even when the shared bottle is ALSO ready and holds this appId manifest', () => {
         mockedExistsSync.mockImplementation(
           (path: string) =>
             path.includes('cxbottle.conf') ||
@@ -482,8 +341,8 @@ describe('bottle.ts', () => {
 
     describe('getBridgeBottleSettings', () => {
       // quick/261016-u1w (D-E): appId is now REQUIRED. With no bridge bottle
-      // ready (mockedExistsSync default-false), resolveBridgeBottleName
-      // falls through to the per-game name — never the Phase 17 bottle.
+      // ready (mockedExistsSync default-false), the settings still name the
+      // per-game bottle — never the Phase 17 bottle.
       test('resolves the per-game bridge bottle name, not GameLibSteam', () => {
         mockedGlobalConfigGet.mockReturnValue({
           getSettings: () => ({ wineVersion: defaultWine }) as GameSettings
@@ -493,6 +352,45 @@ describe('bottle.ts', () => {
 
         expect(settings.wineCrossoverBottle).toBe('GameLibSteamBridge-206040')
         expect(settings.wineCrossoverBottle).not.toBe(DEFAULT_STEAM_BOTTLE_NAME)
+      })
+
+      test('resolves the per-game bottle name whether or not any bottle is ready', () => {
+        mockedGlobalConfigGet.mockReturnValue({
+          getSettings: () => ({ wineVersion: defaultWine }) as GameSettings
+        })
+        mockedExistsSync.mockImplementation((path: string) =>
+          path.includes('cxbottle.conf')
+        )
+
+        expect(
+          getBridgeBottleSettings(bridgeDeps, '206040').wineCrossoverBottle
+        ).toBe('GameLibSteamBridge-206040')
+      })
+
+      test('throws for a non-numeric appId', () => {
+        mockedGlobalConfigGet.mockReturnValue({
+          getSettings: () => ({ wineVersion: defaultWine }) as GameSettings
+        })
+
+        expect(() =>
+          getBridgeBottleSettings(bridgeDeps, 'not-numeric')
+        ).toThrow(/invalid appId/)
+      })
+
+      test('the shared GameLibSteamBridge bottle holding this appId manifest does not change the answer', () => {
+        mockedGlobalConfigGet.mockReturnValue({
+          getSettings: () => ({ wineVersion: defaultWine }) as GameSettings
+        })
+        mockedExistsSync.mockImplementation(
+          (path: string) =>
+            !path.includes('GameLibSteamBridge-206040') &&
+            (path.includes('cxbottle.conf') ||
+              path.includes('appmanifest_206040.acf'))
+        )
+
+        expect(
+          getBridgeBottleSettings(bridgeDeps, '206040').wineCrossoverBottle
+        ).toBe('GameLibSteamBridge-206040')
       })
 
       test('never reads the stored steamBottleConfigStore bottle-name override', () => {
@@ -769,45 +667,6 @@ describe('bottle.ts', () => {
         expect(getDrmBridgeRunner('abc')).toBeUndefined()
       })
 
-      test('H2: a registered DRM runner wins over an engine hint', async () => {
-        const dir = getBottleDir(paths, 'GameLibSteamBridge-219990')
-        mockedExistsSync.mockImplementation(
-          (path: string) => path === dir || path === '/abs/hint/wineserver'
-        )
-        setDrmBridgeRunner('219990', R)
-        await endPerGameBridgeBottleSession(
-          spawnDeps,
-          '219990',
-          'GameLibSteamBridge-219990',
-          5000,
-          { wineserverBin: '/abs/hint/wineserver' }
-        )
-        const call = mockedSpawnAsync.mock.calls.at(-1)!
-        expect(call[0]).toBe(CX_ROOT + '/bin/wineserver')
-      })
-
-      test('stop and end-session run the clone wineserver', async () => {
-        const dir = getBottleDir(paths, 'GameLibSteamBridge-219990')
-        mockedExistsSync.mockImplementation((path: string) => path === dir)
-        setDrmBridgeRunner('219990', R)
-        await stopPerGameBridgeBottle(spawnDeps, '219990')
-        let call = mockedSpawnAsync.mock.calls.at(-1)!
-        expect(call[0]).toBe(CX_ROOT + '/bin/wineserver')
-        expect(call[1]).toEqual(['-k'])
-        expect(call[2]?.env?.WINEPREFIX).toBe(dir)
-        expect(call[2]?.env?.CX_ROOT).toBe(CX_ROOT)
-        mockedSpawnAsync.mockClear()
-        await endPerGameBridgeBottleSession(
-          spawnDeps,
-          '219990',
-          'GameLibSteamBridge-219990',
-          5000
-        )
-        call = mockedSpawnAsync.mock.calls.at(-1)!
-        expect(call[0]).toBe(CX_ROOT + '/bin/wineserver')
-        expect(call[2]?.timeout).toBe(5000)
-      })
-
       describe('Phase 60 overlay runner (60-07)', () => {
         const OV_ROOT =
           '/Users/a b/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver'
@@ -843,54 +702,6 @@ describe('bottle.ts', () => {
           expect(setDrmBridgeRunner('620', OV)).toBe(false)
           expect(setOverlayBridgeRunner('abc', OV)).toBe(false)
         })
-
-        test('stop uses the overlay clone wineserver', async () => {
-          const dir = getBottleDir(paths, 'GameLibSteamBridge-620')
-          mockedExistsSync.mockImplementation((path: string) => path === dir)
-          setOverlayBridgeRunner('620', OV)
-          await stopPerGameBridgeBottle(spawnDeps, '620')
-          const call = mockedSpawnAsync.mock.calls.at(-1)!
-          expect(call[0]).toBe(OV_ROOT + '/bin/wineserver')
-        })
-
-        test('endPerGameBridgeBottleSessionWith uses the given bin dir', async () => {
-          const dir = getBottleDir(paths, 'GameLibSteamBridge-620')
-          mockedExistsSync.mockImplementation((path: string) => path === dir)
-          await endPerGameBridgeBottleSessionWith(
-            spawnDeps,
-            '620',
-            'GameLibSteamBridge-620',
-            OV_ROOT + '/bin',
-            15000
-          )
-          const call = mockedSpawnAsync.mock.calls.at(-1)!
-          expect(call[0]).toBe(OV_ROOT + '/bin/wineserver')
-          expect(call[2]?.timeout).toBe(15000)
-        })
-
-        test('endPerGameBridgeBottleSessionWith refuses bad names', async () => {
-          mockedExistsSync.mockReturnValue(true)
-          mockedSpawnAsync.mockClear()
-          expect(
-            await endPerGameBridgeBottleSessionWith(
-              spawnDeps,
-              '620',
-              'GameLibSteamBridge-621',
-              undefined,
-              1000
-            )
-          ).toBe(false)
-          expect(
-            await endPerGameBridgeBottleSessionWith(
-              spawnDeps,
-              '620',
-              'GameLibSteamBridge',
-              undefined,
-              1000
-            )
-          ).toBe(false)
-          expect(mockedSpawnAsync).not.toHaveBeenCalled()
-        })
       })
     })
 
@@ -911,7 +722,7 @@ describe('bottle.ts', () => {
         expect(mockedReaddirSync).not.toHaveBeenCalled()
       })
 
-      test('lists the legacy bottle first, then per-game bottles sorted by ascending numeric appId', () => {
+      test('lists only per-game bottles, sorted by ascending appId, and never the shared GameLibSteamBridge bottle even when it is ready', () => {
         mockedExistsSync.mockImplementation((path: string) => {
           if (path === bottlesRoot) return true
           // every candidate bottle's cxbottle.conf is "ready"
@@ -941,7 +752,6 @@ describe('bottle.ts', () => {
         const result = listReadyBridgeBottleNames(paths)
 
         expect(result).toEqual([
-          'GameLibSteamBridge',
           'GameLibSteamBridge-206040',
           'GameLibSteamBridge-206060'
         ])
@@ -955,26 +765,6 @@ describe('bottle.ts', () => {
 
         expect(() => listReadyBridgeBottleNames(paths)).not.toThrow()
         expect(listReadyBridgeBottleNames(paths)).toEqual([])
-      })
-
-      test('when the legacy bottle is not ready, only the ready per-game names are returned', () => {
-        mockedExistsSync.mockImplementation((path: string) => {
-          if (path === bottlesRoot) return true
-          if (path.includes('cxbottle.conf')) {
-            return path.includes('GameLibSteamBridge-206040')
-          }
-          return false
-        })
-        mockedReaddirSync.mockImplementation((path: string) => {
-          if (path === bottlesRoot) {
-            return ['GameLibSteamBridge', 'GameLibSteamBridge-206040']
-          }
-          return []
-        })
-
-        const result = listReadyBridgeBottleNames(paths)
-
-        expect(result).toEqual(['GameLibSteamBridge-206040'])
       })
     })
   })

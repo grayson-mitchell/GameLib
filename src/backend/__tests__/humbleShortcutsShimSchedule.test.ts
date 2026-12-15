@@ -134,6 +134,8 @@ const LOGIN_SEAM_CALLERS: readonly string[] = [
   'src/backend/sidecar/oauthLoginCapture.ts',
   'src/backend/sidecar/oauthLoginFlowRegistration.ts',
   'src/backend/storeManagers/nile/user.ts',
+  // 92.2-04: the nile oracle's scripted runner seeds the login-window seam slot for the auth goldens (goes with nile in 92.3).
+  'src/backend/testUtils/nileOracle/scriptedRunner.ts',
   'src/backend/testUtils/testServices.ts'
 ]
 

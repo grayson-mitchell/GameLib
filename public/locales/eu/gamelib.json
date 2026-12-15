@@ -632,6 +632,15 @@
                 "body": "{{step}} Jokoa Steam overlay gabe abiarazten ari da.",
                 "title": "Steam overlay ez dago erabilgarri"
             }
+        },
+        "verify": {
+            "busy": "{{title}} instalatzen edo eguneratzen ari da; egiaztatu amaitzen denean.",
+            "clean": "Fitxategi guztiak egiaztatu dira",
+            "failed": "Ezin izan da {{title}} egiaztatu: {{error}}",
+            "followUpsFailed": "{{title}} egiaztatu da, baina zubiaren ondorengo urratsek huts egin dute: {{errors}}",
+            "manifestUnreadable": "Ezin izan da instalazioaren manifestua irakurri",
+            "refusedRunning": "Itxi {{title}} egiaztatu aurretik.",
+            "repaired": "Kaltetutako fitxategiak konpondu dira"
         }
     },
     "steamgriddb": {

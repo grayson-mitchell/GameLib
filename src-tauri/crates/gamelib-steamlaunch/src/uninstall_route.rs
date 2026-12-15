@@ -12,12 +12,15 @@
 //! | native, off, a GameLib install the running Steam never adopted | mode `direct` |
 //! | native, off, otherwise | mode `delegate` (`steam://uninstall` and the uninstall poll, in the install crate) |
 //! | refused (no known root, a non-numeric appId) | `{ stdout: '', stderr, refused: true }` |
-//! | bridge, bottle unprovisioned, bottle | nothing: [`UninstallAnswer`] names the route |
+//! | bottle (`install_path` inside the `GameLibSteam` bottle's `steamapps/common`) | mode `bottle` (96.3-11, `gamelib-steaminstall`'s `bottle_delete`) |
+//! | bottle unprovisioned | the `steamBottleSetupRequired` frame, `{ stdout: '', stderr: '', refused: true }` (96.3-11) |
+//! | bridge | nothing: [`UninstallAnswer`] names the route |
 //!
 //! Each native reply is narrowed as `parseExecReply` did; where it carries `clearPendingAdoption` the
 //! pending record is deleted, its signed-in note dropped and the page status pushed (the install crate
-//! already stopped the adoption watch). The bridge and the bottle stay bridge TS until 95/96 (D-04): the
-//! guided-setup frame of the unprovisioned bottle is the TS half's too.
+//! already stopped the adoption watch). The bottled uninstall runs here since 96.3-11, through the same
+//! in-process install op in mode `bottle` (no rustInvoke channel, D-17), and so does the guided-setup request
+//! of the unprovisioned bottle (the frame goes out from here). Only the bridge route is answered to the TS.
 //!
 //! The removal facts (H8). What bounds a delete is read in the TS alone: the native poll roots, whether
 //! the bridge copy decides `is_installed`, every other store's installs with their titles and the
@@ -95,26 +98,19 @@ impl RemovalFacts {
 /// What [`uninstall`] answers.
 #[derive(Clone, Debug, PartialEq)]
 pub enum UninstallAnswer {
-    /// The uninstall ran (or was refused) here: the TS `ExecResult`.
+    /// The uninstall ran (or was refused) here: the TS `ExecResult`. Since 96.3-11 that includes a title in the
+    /// `GameLibSteam` bottle and the unprovisioned bottle's guided-setup request.
     Done(Value),
     /// `uninstallBridgeGame`: the copy sits in this bridge bottle.
     Bridge { bottle: String },
-    /// Bottle-eligible and the Steam bottle is not provisioned: the TS sends `steamBottleSetupRequired`
-    /// with `{ appName }` and answers `{ stdout: '', stderr: '', refused: true }`.
-    BottleUnprovisioned,
-    /// `uninstallBottleGameDirectly`: `install_path` is inside the Steam bottle's `steamapps/common`.
-    Bottle,
 }
 
 impl UninstallAnswer {
-    /// The wire answer: `{ result }`, or `{ route: 'bridge', bottle }`, `{ route: 'bottle-unprovisioned' }`,
-    /// `{ route: 'bottle' }`.
+    /// The wire answer: `{ result }`, or `{ route: 'bridge', bottle }`.
     pub fn to_json(&self) -> Value {
         match self {
             UninstallAnswer::Done(result) => json!({ "result": result }),
             UninstallAnswer::Bridge { bottle } => json!({ "route": "bridge", "bottle": bottle }),
-            UninstallAnswer::BottleUnprovisioned => json!({ "route": "bottle-unprovisioned" }),
-            UninstallAnswer::Bottle => json!({ "route": "bottle" }),
         }
     }
 }
@@ -130,8 +126,16 @@ pub fn uninstall(
     let _work = ctx.register("steam-uninstall");
     match route::uninstall_route(ctx, &host.route, &host.enricher, app_id) {
         UninstallRoute::Bridge { bottle } => UninstallAnswer::Bridge { bottle },
-        UninstallRoute::BottleSetupRequired => UninstallAnswer::BottleUnprovisioned,
-        UninstallRoute::Bottle => UninstallAnswer::Bottle,
+        UninstallRoute::BottleSetupRequired => {
+            UninstallAnswer::Done(request_bottle_setup(ctx, app_id))
+        }
+        UninstallRoute::Bottle => UninstallAnswer::Done(adoption::uninstall_native(
+            ctx,
+            &host.adoption,
+            app_id,
+            "bottle",
+            facts.to_inputs(),
+        )),
         UninstallRoute::Refused { stderr } => UninstallAnswer::Done(json!({
             "stdout": "",
             "stderr": stderr,
@@ -141,6 +145,18 @@ pub fn uninstall(
             UninstallAnswer::Done(uninstall_native(ctx, host, app_id, gamelib_delete, facts))
         }
     }
+}
+
+/// `requestBottleSetupForUninstall`: a bottle-eligible title whose CrossOver bottle was never provisioned has
+/// nothing installed there to remove, so the guided setup is requested instead of a generic refusal (D-10/D-11):
+/// the `steamBottleSetupRequired` frame with `{ appName }`, answered as `{ stdout: '', stderr: '', refused: true }`.
+fn request_bottle_setup(ctx: &LaunchCtx, app_id: &str) -> Value {
+    log::info!(
+        "SteamGame: appId {app_id} is bottle-eligible but the bottle is not yet provisioned \u{2014} requesting guided setup instead of uninstalling"
+    );
+    ctx.frontend
+        .emit(route::SETUP_CHANNEL, json!({ "appName": app_id }));
+    json!({ "stdout": "", "stderr": "", "refused": true })
 }
 
 /// The native terminal: mode `gamelib` with the setting on; else the unadopted direct removal when it
@@ -183,6 +199,22 @@ mod tests {
             "knownInstalls": [{ "key": "gog:1", "path": "/g/one", "title": "One" }],
             "protectedRoots": ["/home/u"],
         })
+    }
+
+    #[test]
+    fn uninstall_route_answers_a_result_or_the_bridge_route_and_nothing_else() {
+        let exec = json!({ "stdout": "", "stderr": "delete-failed", "failed": true });
+        assert_eq!(
+            UninstallAnswer::Done(exec.clone()).to_json(),
+            json!({ "result": exec })
+        );
+        assert_eq!(
+            UninstallAnswer::Bridge {
+                bottle: "GameLibSteamBridge-70".to_string()
+            }
+            .to_json(),
+            json!({ "route": "bridge", "bottle": "GameLibSteamBridge-70" })
+        );
     }
 
     #[test]

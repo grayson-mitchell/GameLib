@@ -11,15 +11,19 @@
 //!   nothing is stopped and the registry entry, overlay context and ledger entry stay until the launch
 //!   ends. The notice is a system notification plus an in-app toast; it never raises the main window or
 //!   opens a modal (61-27 WR-02), because the game is very likely running and fullscreen.
-//! - **a Steam bridge launch** ([`DeadlineKind::Bridge`]): the TS owner of the bridge decides (it stops the
-//!   bottle and shows its own dialog), so the deadline sends it the `engineDeadlineFired {key, reason}`
-//!   frame through `EngineUi::send_to_sidecar`. Rust sends it; the renderer has no way to.
+//! - **a Steam bridge launch** ([`DeadlineKind::Effect`], 96.2-05): the deadline is an effect the bridge session
+//!   supplies, a callback the timer runs once, when its generation claim wins. Nothing is sent to the sidecar
+//!   (the TS-owned `engineDeadlineFired` path was deleted in 96.2-21); what the effect does (stop the bottle, the helper, the monitor, then the dialog) is the bridge
+//!   session's, in `gamelib-steambridge`.
 //!
 //! The shutdown contract: a deadline is one tokio task holding an `engine-deadline` registrant for as long
-//! as it is armed, ending with the shutdown token (no notice fires while the app quits), cancelled by
+//! as it is armed, ending with the shutdown token (no notice fires and no effect runs while the app quits), cancelled by
 //! [`cancel`] and bounded by its own timer. The timer is `tokio::time`, so a test runs it on a paused
 //! clock; `ctx.clock` only reads the elapsed time the log line reports.
 
+use std::fmt;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{json, Map, Value};
@@ -34,11 +38,6 @@ use crate::state::publish::publish_launch_deadline_notice;
 /// because it is cancelled at the first process match.
 pub const LAUNCH_DEADLINE_MS: u64 = 180_000;
 
-/// The frame a fired bridge deadline sends the sidecar.
-pub const BRIDGE_DEADLINE_CHANNEL: &str = "engineDeadlineFired";
-/// The `reason` of that frame: the deadline passed with no game process seen.
-pub const BRIDGE_DEADLINE_REASON: &str = "no-game-process";
-
 /// The tag the notice carries in the log (`[engine-notice] key=... tag=...`).
 const NOTICE_TAG: &str = "launch-deadline-unconfirmed";
 
@@ -51,6 +50,9 @@ pub enum CancelReason {
     LaunchError,
     Superseded,
     MonitorUnavailable,
+    /// The user stopped the session before the deadline fired (96.2 WR-01): a cancelled launch must not later show
+    /// "didn't start" or kill the bottle.
+    Stopped,
 }
 
 impl CancelReason {
@@ -61,6 +63,7 @@ impl CancelReason {
             CancelReason::LaunchError => "launch-error",
             CancelReason::Superseded => "superseded",
             CancelReason::MonitorUnavailable => "monitor-unavailable",
+            CancelReason::Stopped => "stopped",
         }
     }
 
@@ -72,6 +75,7 @@ impl CancelReason {
             CancelReason::LaunchError,
             CancelReason::Superseded,
             CancelReason::MonitorUnavailable,
+            CancelReason::Stopped,
         ]
         .into_iter()
         .find(|reason| reason.as_str() == word)
@@ -88,13 +92,44 @@ pub struct NoticeTarget {
     pub armed_selection: Option<EngineSelection>,
 }
 
+/// What a Rust-owned deadline runs when it fires (96.2-05): a callback the arming side supplies.
+///
+/// The engine runs it once, on the engine's deadline task, after the generation claim is won and never after a
+/// cancel, a supersede or the quit. **It must not block that task**: it hands its work to the arming side's own
+/// runtime and returns (the bridge session spawns `on_deadline` on its session runtime). A panic is caught and
+/// logged, so a bad effect cannot end the deadline task's cleanup.
+#[derive(Clone)]
+pub struct DeadlineEffect(Arc<dyn Fn() + Send + Sync>);
+
+impl DeadlineEffect {
+    /// An effect running `run`.
+    pub fn new(run: impl Fn() + Send + Sync + 'static) -> DeadlineEffect {
+        DeadlineEffect(Arc::new(run))
+    }
+
+    /// An effect over an already boxed callback.
+    pub fn from_boxed(run: Box<dyn Fn() + Send + Sync>) -> DeadlineEffect {
+        DeadlineEffect(Arc::from(run))
+    }
+
+    fn run(&self) -> bool {
+        catch_unwind(AssertUnwindSafe(|| (self.0)())).is_ok()
+    }
+}
+
+impl fmt::Debug for DeadlineEffect {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("DeadlineEffect(..)")
+    }
+}
+
 /// What a fired deadline does.
 #[derive(Debug, Clone)]
 pub enum DeadlineKind {
     /// A non-Steam launch: the no-kill notice.
     Notice(Box<NoticeTarget>),
-    /// A Steam bridge launch: the `engineDeadlineFired` frame for the sidecar.
-    Bridge,
+    /// A Steam bridge launch Rust owns (96.2-05): runs the session's callback. Nothing goes to the sidecar.
+    Effect(DeadlineEffect),
 }
 
 /// Why a deadline could not be armed.
@@ -172,8 +207,9 @@ pub fn arm_for(
                 let Some(ctx) = me.upgrade() else {
                     return;
                 };
-                // A cancel that raced the timer already removed the entry: then nothing fires.
-                if ctx.launch_state.claim_deadline(&key, generation) {
+                // A cancel that raced the timer already removed the entry: then nothing fires. A quit that began as
+                // the timer ran wins too: the claim is released and nothing fires.
+                if ctx.launch_state.claim_deadline(&key, generation) && !quit.is_cancelled() {
                     fire(&ctx, &key, &kind, started);
                 }
             }
@@ -225,11 +261,11 @@ fn fire(ctx: &EngineCtx, key: &str, kind: &DeadlineKind, started_ms: u64) {
     );
     match kind {
         DeadlineKind::Notice(target) => fire_notice(ctx, key, target),
-        DeadlineKind::Bridge => {
-            if let Some(ui) = ctx.ui.as_deref() {
-                ui.send_to_sidecar(
-                    BRIDGE_DEADLINE_CHANNEL,
-                    vec![json!({"key": key, "reason": BRIDGE_DEADLINE_REASON})],
+        DeadlineKind::Effect(effect) => {
+            if !effect.run() {
+                log_warn(
+                    ctx,
+                    &format!("Engine: launch deadline effect for key {key} panicked"),
                 );
             }
         }
@@ -415,26 +451,164 @@ mod tests {
         );
     }
 
+    fn counting_effect() -> (DeadlineEffect, Arc<std::sync::atomic::AtomicU32>) {
+        let runs = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let seen = runs.clone();
+        (
+            DeadlineEffect::new(move || {
+                seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }),
+            runs,
+        )
+    }
+
+    fn runs_of(runs: &std::sync::atomic::AtomicU32) -> u32 {
+        runs.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     #[tokio::test(start_paused = true)]
-    async fn a_bridge_deadline_sends_the_sidecar_its_frame_instead_of_a_notice() {
+    async fn an_effect_deadline_runs_the_arming_sides_callback_once_and_sends_the_sidecar_nothing()
+    {
         let f = fixture();
+        let (effect, runs) = counting_effect();
+        arm(&f.ctx, "206060", DeadlineKind::Effect(effect)).unwrap();
+        settle().await;
+        assert!(f.ctx.launch_state.deadline_armed("206060"));
+        pass(LAUNCH_DEADLINE_MS - 1).await;
+        assert_eq!(runs_of(&runs), 0, "not before 180 s");
+        pass(2).await;
+        assert_eq!(runs_of(&runs), 1);
+        assert!(!f.ctx.launch_state.deadline_armed("206060"));
+        // Nothing went to the sidecar and nothing was notified: the effect is the whole of what a fire does.
+        assert!(f.ui.events().is_empty(), "{:?}", f.ui.events());
+        // The registrant went with the task.
+        assert!(f.ctx.shutdown.drain(Duration::ZERO).is_empty());
+        pass(LAUNCH_DEADLINE_MS).await;
+        assert_eq!(runs_of(&runs), 1, "once");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_effect_deadline_cancelled_before_its_time_never_runs() {
+        let f = fixture();
+        let (effect, runs) = counting_effect();
+        arm(&f.ctx, "206060", DeadlineKind::Effect(effect)).unwrap();
+        settle().await;
+        pass(1_000).await;
+        assert!(cancel(&f.ctx, "206060", CancelReason::FirstMatch));
+        settle().await;
+        pass(LAUNCH_DEADLINE_MS).await;
+        assert_eq!(runs_of(&runs), 0);
+        assert!(f.ctx.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_effect_deadline_never_runs_once_the_quit_began_and_releases_its_registrant() {
+        let f = fixture();
+        let (effect, runs) = counting_effect();
         arm_for(
             &f.ctx,
-            "620",
-            DeadlineKind::Bridge,
+            "206060",
+            DeadlineKind::Effect(effect),
+            Duration::from_millis(500),
+        )
+        .unwrap();
+        settle().await;
+        // The exit drain names the armed deadline and cancels the token.
+        assert_eq!(f.ctx.shutdown.drain(Duration::ZERO), ["engine-deadline"]);
+        settle().await;
+        assert!(f.ctx.shutdown.drain(Duration::ZERO).is_empty());
+        assert_eq!(f.ctx.launch_state.active_deadlines(), 0);
+        pass(5_000).await;
+        assert_eq!(runs_of(&runs), 0);
+        assert!(!f.log.lines().iter().any(|(_, l)| l.contains("fired")));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_effect_deadline_armed_again_supersedes_the_first_so_only_the_second_runs() {
+        let f = fixture();
+        let (first, first_runs) = counting_effect();
+        let (second, second_runs) = counting_effect();
+        arm_for(
+            &f.ctx,
+            "206060",
+            DeadlineKind::Effect(first),
+            Duration::from_millis(500),
+        )
+        .unwrap();
+        settle().await;
+        pass(300).await;
+        arm_for(
+            &f.ctx,
+            "206060",
+            DeadlineKind::Effect(second),
+            Duration::from_millis(500),
+        )
+        .unwrap();
+        settle().await;
+        assert_eq!(f.ctx.launch_state.active_deadlines(), 1);
+        // The first would have fired at 500 ms.
+        pass(300).await;
+        assert_eq!(runs_of(&first_runs), 0);
+        assert_eq!(runs_of(&second_runs), 0);
+        pass(300).await;
+        assert_eq!(runs_of(&first_runs), 0, "never");
+        assert_eq!(runs_of(&second_runs), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_effect_deadline_raced_by_a_cancel_runs_its_effect_at_most_once() {
+        let f = fixture();
+        // A cancel just before the timer: the cancel wins, the effect never runs.
+        let (effect, runs) = counting_effect();
+        arm_for(
+            &f.ctx,
+            "206060",
+            DeadlineKind::Effect(effect),
+            Duration::from_millis(500),
+        )
+        .unwrap();
+        settle().await;
+        pass(499).await;
+        assert!(cancel(&f.ctx, "206060", CancelReason::FirstMatch));
+        pass(10).await;
+        assert_eq!(runs_of(&runs), 0);
+
+        // A cancel just after the timer: the fire won the claim, the effect ran once, and the cancel finds nothing.
+        let (effect, runs) = counting_effect();
+        arm_for(
+            &f.ctx,
+            "206060",
+            DeadlineKind::Effect(effect),
             Duration::from_millis(500),
         )
         .unwrap();
         settle().await;
         pass(501).await;
-        assert_eq!(
-            f.ui.events(),
-            vec![UiEvent::SendToSidecar {
-                channel: "engineDeadlineFired".to_string(),
-                args: vec![json!({"key": "620", "reason": "no-game-process"})],
-            }]
-        );
-        assert!(!f.ctx.launch_state.deadline_armed("620"));
+        assert_eq!(runs_of(&runs), 1);
+        assert!(!cancel(&f.ctx, "206060", CancelReason::FirstMatch));
+        pass(5_000).await;
+        assert_eq!(runs_of(&runs), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_effect_deadline_whose_effect_panics_is_logged_and_ends_the_task_cleanly() {
+        let f = fixture();
+        arm_for(
+            &f.ctx,
+            "206060",
+            DeadlineKind::Effect(DeadlineEffect::new(|| panic!("an effect that fails"))),
+            Duration::from_millis(500),
+        )
+        .unwrap();
+        settle().await;
+        pass(501).await;
+        assert!(f
+            .log
+            .lines()
+            .iter()
+            .any(|(_, l)| l.contains("launch deadline effect for key 206060 panicked")));
+        assert!(!f.ctx.launch_state.deadline_armed("206060"));
+        assert!(f.ctx.shutdown.drain(Duration::ZERO).is_empty());
     }
 
     #[tokio::test(start_paused = true)]
@@ -447,10 +621,11 @@ mod tests {
             Duration::from_millis(500),
         )
         .unwrap();
+        let (effect, runs) = counting_effect();
         arm_for(
             &f.ctx,
             "620",
-            DeadlineKind::Bridge,
+            DeadlineKind::Effect(effect),
             Duration::from_millis(500),
         )
         .unwrap();
@@ -463,9 +638,10 @@ mod tests {
         settle().await;
         assert!(f.ctx.shutdown.drain(Duration::ZERO).is_empty());
         assert_eq!(f.ctx.launch_state.active_deadlines(), 0);
-        // The time passes after the quit: nothing fires, not even the frame.
+        // The time passes after the quit: nothing fires, not even the effect.
         pass(5_000).await;
         assert!(f.ui.events().is_empty());
+        assert_eq!(runs_of(&runs), 0);
         assert!(!f.log.lines().iter().any(|(_, l)| l.contains("fired")));
     }
 
@@ -502,7 +678,7 @@ mod tests {
     async fn a_deadline_is_refused_for_a_bad_key_and_for_a_context_that_was_never_shared() {
         let f = fixture();
         assert_eq!(
-            arm(&f.ctx, "not a key", DeadlineKind::Bridge),
+            arm(&f.ctx, "not a key", target()),
             Err(ArmError::InvalidKey)
         );
         assert_eq!(f.ctx.launch_state.active_deadlines(), 0);
@@ -521,10 +697,7 @@ mod tests {
             },
             Shutdown::new(),
         );
-        assert_eq!(
-            arm(&unshared, "620", DeadlineKind::Bridge),
-            Err(ArmError::NotShared)
-        );
+        assert_eq!(arm(&unshared, "620", target()), Err(ArmError::NotShared));
     }
 
     #[test]
@@ -535,6 +708,7 @@ mod tests {
             CancelReason::LaunchError,
             CancelReason::Superseded,
             CancelReason::MonitorUnavailable,
+            CancelReason::Stopped,
         ] {
             assert_eq!(CancelReason::parse(reason.as_str()), Some(reason));
         }

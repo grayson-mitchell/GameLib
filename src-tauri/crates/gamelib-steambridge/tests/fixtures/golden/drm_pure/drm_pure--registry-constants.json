@@ -1,0 +1,49 @@
+{
+  "family": "drm_pure",
+  "case": "drm_pure--registry-constants",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_registry_constants",
+      "input": {},
+      "result": {
+        "steamDirSegments": [
+          "Program Files (x86)",
+          "Steam"
+        ],
+        "steamDirWin": "C:\\Program Files (x86)\\Steam",
+        "steamclient64Win": "C:\\Program Files (x86)\\Steam\\steamclient64.dll",
+        "helperWin": "C:\\Program Files (x86)\\Steam\\steam.exe",
+        "valveFiles": [
+          "steamclient64.dll",
+          "tier0_s64.dll",
+          "vstdlib_s64.dll"
+        ],
+        "componentFiles": [
+          "lsteamclient.dll",
+          "steam.exe"
+        ],
+        "regAddTimeoutMs": 15000,
+        "regAddRetries": 1,
+        "maxUserRegBytes": 67108864
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

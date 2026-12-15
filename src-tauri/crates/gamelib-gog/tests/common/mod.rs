@@ -29,6 +29,12 @@ use tokio_util::sync::CancellationToken;
 
 pub const STUB: &str = env!("CARGO_BIN_EXE_gamelib-gog-stub");
 
+/// What the stub wrote when it failed to start (see `fail` in the stub), empty when it never did.
+#[allow(dead_code)]
+pub fn stub_failures() -> String {
+    std::fs::read_to_string(format!("{STUB}.failure.txt")).unwrap_or_default()
+}
+
 /// Every gamelib.log line and every per-target batch a run writes, as text a test can search.
 #[derive(Default)]
 pub struct RecordingLog {

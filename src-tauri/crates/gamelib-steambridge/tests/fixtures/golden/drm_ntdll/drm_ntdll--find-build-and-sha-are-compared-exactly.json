@@ -1,0 +1,86 @@
+{
+  "family": "drm_ntdll",
+  "case": "drm_ntdll--find-build-and-sha-are-compared-exactly",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "find_ntdll_patch_row",
+      "input": {
+        "build": " 26.3.0.39832",
+        "cleanSha256": "6dff64c00793ce92124f1316985c63783f539f26b392975c70f57637458d2387"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "find_ntdll_patch_row",
+      "input": {
+        "build": "26.3.0.39832\n",
+        "cleanSha256": "6dff64c00793ce92124f1316985c63783f539f26b392975c70f57637458d2387"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "find_ntdll_patch_row",
+      "input": {
+        "build": "26.3.0.39832",
+        "cleanSha256": "6DFF64C00793CE92124F1316985C63783F539F26B392975C70F57637458D2387"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "find_ntdll_patch_row",
+      "input": {
+        "build": "26.3.0.39832",
+        "cleanSha256": ""
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

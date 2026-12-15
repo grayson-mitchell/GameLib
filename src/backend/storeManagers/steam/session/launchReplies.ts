@@ -61,13 +61,18 @@ const crossoverPreflight = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('missing'), detail: z.string() })
 ])
 
-/** The routes Play hands the TS bridge branch (`play.rs` `route_json`: bridge, bottled Steam, CrossOver required). */
-const handedRoute = [
-  z.strictObject({
-    kind: z.literal('bridge'),
-    bottle: z.string(),
-    retryAfterFailure: z.boolean()
-  }),
+/** The bridge route, the one route Play hands the TS bridge branch (`play.rs` `Handoff::Bridge`, 96.3-04). */
+const handedBridgeRoute = z.strictObject({
+  kind: z.literal('bridge'),
+  bottle: z.string(),
+  retryAfterFailure: z.boolean()
+})
+
+/**
+ * The routes the launch-route read answers that Play does not hand on (`play.rs` `launch_route_json` over every
+ * `LaunchRoute`): bottled Steam and CrossOver required, which Play itself runs in Rust since 96.3.
+ */
+const readOnlyRoutes = [
   z.strictObject({ kind: z.literal('bottled-steam') }),
   z.strictObject({
     kind: z.literal('crossover-required'),
@@ -86,7 +91,7 @@ const bridgeLaunchInput = z.strictObject({
 
 /** A Play hand-off (`play.rs` `Handoff::to_json`). */
 const playHandoff = z.discriminatedUnion('kind', [
-  ...handedRoute,
+  handedBridgeRoute,
   z.strictObject({
     kind: z.literal('bridge-without-steam'),
     input: bridgeLaunchInput,
@@ -200,19 +205,19 @@ const routeNotice = z.strictObject({
 }) satisfies z.ZodType<BridgeRouteNotice>
 
 /**
- * What an install answers (`install_route.rs` `InstallAnswer::to_json`): the install ran (or was refused) here, or a
- * bridge or bottle route the TS half runs (`installBottleOrBridge`, which takes the route answer as is). Either way
- * `nativeOrphan`: a demoted native copy for the TS to remove (`removeDemotedNativeOrphan`).
+ * What an install answers (`install_route.rs` `InstallAnswer::to_json`): the install ran (or was refused) here, which
+ * since 96.3-13 includes the bottled depot install, the route notice and the bottle setup request, or the bridge install
+ * the TS half runs (`installBottleOrBridge`, which takes the route answer as is). Either way `nativeOrphan`: a demoted
+ * native copy (`removeDemotedNativeOrphan`). The install wire has no `bottle` route, no `notice` and no
+ * `targetSteamappsDir`; the route READ union below still does (`route.rs` answers every kind).
  */
 const installAnswer = z.union([
   z.strictObject({ result: installResult, nativeOrphan: z.boolean() }),
   z.strictObject({
-    route: z.enum(['bridge', 'bottle']),
+    route: z.literal('bridge'),
     forceWindowsViaBottle: z.boolean(),
-    notice: routeNotice.nullable(),
-    nativeOrphan: z.boolean(),
-    targetSteamappsDir: z.string().optional()
-  }) satisfies z.ZodType<BottleOrBridgeRoute>
+    nativeOrphan: z.boolean()
+  }) satisfies z.ZodType<BottleOrBridgeRoute & { nativeOrphan: boolean }>
 ])
 
 /** Parses `steamlaunch_install`. */
@@ -223,14 +228,13 @@ export function parseInstallAnswer(
 }
 
 /**
- * What an uninstall answers (`uninstall_route.rs` `UninstallAnswer::to_json`): the uninstall ran (or was refused) here,
- * or the bridge bottle, the unprovisioned bottle or the bottle the TS half removes from.
+ * What an uninstall answers (`uninstall_route.rs` `UninstallAnswer::to_json`): the uninstall ran (or was refused) in
+ * Rust, which since 96.3-11 includes a title in the GameLibSteam bottle and the unprovisioned bottle's setup request,
+ * or the bridge bottle the TS half removes from.
  */
 const uninstallAnswer = z.union([
   z.strictObject({ result: execResult }),
-  z.strictObject({ route: z.literal('bridge'), bottle: z.string() }),
-  z.strictObject({ route: z.literal('bottle-unprovisioned') }),
-  z.strictObject({ route: z.literal('bottle') })
+  z.strictObject({ route: z.literal('bridge'), bottle: z.string() })
 ])
 
 /** Parses `steamlaunch_uninstall`. */
@@ -242,7 +246,7 @@ export function parseUninstallAnswer(
 
 /**
  * What an update answers (`update_route.rs` `UpdateAnswer::to_json`): the update ran (or was refused) here, or a bridge
- * update the TS runs (`updateBridgeGame`), unattended or with the opt-in DLC ids (strings, or null when none).
+ * update the TS hands back to Rust (`driveBridgeUpdate`, `bridgeMaintenanceDriver.ts`), unattended or with the opt-in DLC ids (strings, or null when none).
  */
 const updateAnswer = z.union([
   z.strictObject({ result: installResult }),
@@ -285,7 +289,8 @@ const launchRoute = z.discriminatedUnion('kind', [
     phase: z.enum(['starting', 'running'])
   }),
   z.strictObject({ kind: z.literal('bottle-setup-required') }),
-  ...handedRoute
+  handedBridgeRoute,
+  ...readOnlyRoutes
 ])
 
 /** The install route (`ops.rs` `install_route_json`). */

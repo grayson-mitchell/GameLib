@@ -29,4 +29,9 @@ Window 1 (an abort during `getDiskInfo` in `updateBridge.ts`) was closed in `c04
   a cancel for an unknown id and the op checks it at registration. No spurious cancels, but it changes the zod schema,
   `ipc_contract.rs` and every op.
 
-`ready: blocked` until the owner picks A or B.
+- **Option C, TS holds the cancel until Rust confirms the op started** (raised in 95.3 planning, 2026-12-09). No
+  spurious cancels and no schema change, but it needs a "registered/started" signal from Rust back to TS; whether one
+  already exists (e.g. the first progress event) is unchecked.
+
+`ready: blocked` until the owner picks A, B or C. Phase 95.3 kept the window open by the owner's choice (2026-12-09),
+repeating 95.2's stance.

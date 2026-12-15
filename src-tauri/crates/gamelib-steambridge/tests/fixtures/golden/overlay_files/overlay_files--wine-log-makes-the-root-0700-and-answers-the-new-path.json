@@ -1,0 +1,110 @@
+{
+  "family": "overlay_files",
+  "case": "overlay_files--wine-log-makes-the-root-0700-and-answers-the-new-path",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "prepare_overlay_wine_log",
+      "input": {
+        "seed": {
+          "root": "missing"
+        },
+        "appId": "206060",
+        "now": 1700000000000
+      },
+      "result": {
+        "path": "206060-1700000000000.overlay.wine.log",
+        "rootMode": "700"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/overlay-files/s0/app/steam-bridge/overlay/trace/206060-1700000000000.overlay.wine.log"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "app/steam-bridge/overlay/trace/206060-1700000000000.overlay.wine.log",
+          "size": 0
+        }
+      ]
+    },
+    {
+      "op": "prepare_overlay_wine_log",
+      "input": {
+        "seed": {
+          "root": "missing"
+        },
+        "appId": "1",
+        "now": 1700000000000
+      },
+      "result": {
+        "path": "1-1700000000000.overlay.wine.log",
+        "rootMode": "700"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/overlay-files/s1/app/steam-bridge/overlay/trace/1-1700000000000.overlay.wine.log"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "app/steam-bridge/overlay/trace/1-1700000000000.overlay.wine.log",
+          "size": 0
+        }
+      ]
+    },
+    {
+      "op": "prepare_overlay_wine_log",
+      "input": {
+        "seed": {
+          "root": "missing"
+        },
+        "appId": "1234567890",
+        "now": 1700000000000
+      },
+      "result": {
+        "path": "1234567890-1700000000000.overlay.wine.log",
+        "rootMode": "700"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/overlay-files/s2/app/steam-bridge/overlay/trace/1234567890-1700000000000.overlay.wine.log"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "app/steam-bridge/overlay/trace/1234567890-1700000000000.overlay.wine.log",
+          "size": 0
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,274 @@
+{
+  "family": "helper_protocol",
+  "case": "helper_protocol--encode-control-every-slot",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "encodeControl",
+      "input": {
+        "requestId": 1,
+        "slot": "health"
+      },
+      "result": {
+        "frame": "0800000001000000ffff0000"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeControl",
+      "input": {
+        "requestId": 1,
+        "slot": "whoami"
+      },
+      "result": {
+        "frame": "0800000001000000ffff0100"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeControl",
+      "input": {
+        "requestId": 1,
+        "slot": "hello"
+      },
+      "result": {
+        "frame": "0800000001000000ffff0200"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeControl",
+      "input": {
+        "requestId": 1,
+        "slot": "reportVersion"
+      },
+      "result": {
+        "frame": "0800000001000000ffff0400"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeControl",
+      "input": {
+        "requestId": 1,
+        "slot": "reportInit"
+      },
+      "result": {
+        "frame": "0800000001000000ffff0500"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeControl",
+      "input": {
+        "requestId": 1,
+        "slot": "drainCallbacks"
+      },
+      "result": {
+        "frame": "0800000001000000ffff0600"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeControl",
+      "input": {
+        "requestId": 1,
+        "slot": "reportNullSret"
+      },
+      "result": {
+        "frame": "0800000001000000ffff0700"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeControl",
+      "input": {
+        "requestId": 1,
+        "slot": "reportStubCall"
+      },
+      "result": {
+        "frame": "0800000001000000ffff0800"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeControl",
+      "input": {
+        "requestId": 1,
+        "slot": "requestCurrentStats"
+      },
+      "result": {
+        "frame": "0800000001000000ffff0900"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeControl",
+      "input": {
+        "requestId": 1,
+        "slot": "reportCbDispatch"
+      },
+      "result": {
+        "frame": "0800000001000000ffff0a00"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeControl",
+      "input": {
+        "requestId": 1,
+        "slot": "drainCallResults"
+      },
+      "result": {
+        "frame": "0800000001000000ffff0b00"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeControl",
+      "input": {
+        "requestId": 1,
+        "slot": "drainServerEvents"
+      },
+      "result": {
+        "frame": "0800000001000000ffff0c00"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeControl",
+      "input": {
+        "requestId": 1,
+        "slot": "reportCbRegister"
+      },
+      "result": {
+        "frame": "0800000001000000ffff0f00"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

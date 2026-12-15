@@ -1,0 +1,869 @@
+{
+  "family": "verdict",
+  "case": "verdict--read-mono-count-must-be-a-non-negative-integer",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000"
+    },
+    "library": null,
+    "stores": {
+      "steam_metadata": {
+        "1000000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "readBridgeVerdict",
+      "input": {
+        "name": "zero and zero",
+        "appId": "1000000",
+        "bridge": {
+          "scan": {
+            "status": "clean",
+            "arch": "x86",
+            "missingSymbols": [],
+            "interfaceVersions": {},
+            "stubbedInterfaces": [],
+            "shimExportSetVersion": "3",
+            "scannedAt": "2026-11-29T12:00:00.000Z",
+            "managedScan": {
+              "kind": "mono",
+              "assemblies": 0,
+              "unservedFamilyImports": 0
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": {
+          "scan": {
+            "status": "clean",
+            "arch": "x86",
+            "missingSymbols": [],
+            "interfaceVersions": {},
+            "stubbedInterfaces": [],
+            "shimExportSetVersion": "3",
+            "scannedAt": "2026-11-29T12:00:00.000Z",
+            "managedScan": {
+              "kind": "mono",
+              "assemblies": 0,
+              "unservedFamilyImports": 0
+            }
+          }
+        },
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "scan": {
+              "status": "clean",
+              "arch": "x86",
+              "missingSymbols": [],
+              "interfaceVersions": {},
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z",
+              "managedScan": {
+                "kind": "mono",
+                "assemblies": 0,
+                "unservedFamilyImports": 0
+              }
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"scan\":{\"status\":\"clean\",\"arch\":\"x86\",\"missingSymbols\":[],\"interfaceVersions\":{},\"stubbedInterfaces\":[],\"shimExportSetVersion\":\"3\",\"scannedAt\":\"2026-11-29T12:00:00.000Z\",\"managedScan\":{\"kind\":\"mono\",\"assemblies\":0,\"unservedFamilyImports\":0}}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"scan\": {\n\t\t\t\t\"status\": \"clean\",\n\t\t\t\t\"arch\": \"x86\",\n\t\t\t\t\"missingSymbols\": [],\n\t\t\t\t\"interfaceVersions\": {},\n\t\t\t\t\"stubbedInterfaces\": [],\n\t\t\t\t\"shimExportSetVersion\": \"3\",\n\t\t\t\t\"scannedAt\": \"2026-11-29T12:00:00.000Z\",\n\t\t\t\t\"managedScan\": {\n\t\t\t\t\t\"kind\": \"mono\",\n\t\t\t\t\t\"assemblies\": 0,\n\t\t\t\t\t\"unservedFamilyImports\": 0\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "readBridgeVerdict",
+      "input": {
+        "name": "three and one",
+        "appId": "1000000",
+        "bridge": {
+          "scan": {
+            "status": "clean",
+            "arch": "x86",
+            "missingSymbols": [],
+            "interfaceVersions": {},
+            "stubbedInterfaces": [],
+            "shimExportSetVersion": "3",
+            "scannedAt": "2026-11-29T12:00:00.000Z",
+            "managedScan": {
+              "kind": "mono",
+              "assemblies": 3,
+              "unservedFamilyImports": 1
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": {
+          "scan": {
+            "status": "clean",
+            "arch": "x86",
+            "missingSymbols": [],
+            "interfaceVersions": {},
+            "stubbedInterfaces": [],
+            "shimExportSetVersion": "3",
+            "scannedAt": "2026-11-29T12:00:00.000Z",
+            "managedScan": {
+              "kind": "mono",
+              "assemblies": 3,
+              "unservedFamilyImports": 1
+            }
+          }
+        },
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "scan": {
+              "status": "clean",
+              "arch": "x86",
+              "missingSymbols": [],
+              "interfaceVersions": {},
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z",
+              "managedScan": {
+                "kind": "mono",
+                "assemblies": 3,
+                "unservedFamilyImports": 1
+              }
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"scan\":{\"status\":\"clean\",\"arch\":\"x86\",\"missingSymbols\":[],\"interfaceVersions\":{},\"stubbedInterfaces\":[],\"shimExportSetVersion\":\"3\",\"scannedAt\":\"2026-11-29T12:00:00.000Z\",\"managedScan\":{\"kind\":\"mono\",\"assemblies\":3,\"unservedFamilyImports\":1}}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"scan\": {\n\t\t\t\t\"status\": \"clean\",\n\t\t\t\t\"arch\": \"x86\",\n\t\t\t\t\"missingSymbols\": [],\n\t\t\t\t\"interfaceVersions\": {},\n\t\t\t\t\"stubbedInterfaces\": [],\n\t\t\t\t\"shimExportSetVersion\": \"3\",\n\t\t\t\t\"scannedAt\": \"2026-11-29T12:00:00.000Z\",\n\t\t\t\t\"managedScan\": {\n\t\t\t\t\t\"kind\": \"mono\",\n\t\t\t\t\t\"assemblies\": 3,\n\t\t\t\t\t\"unservedFamilyImports\": 1\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "readBridgeVerdict",
+      "input": {
+        "name": "assemblies negative",
+        "appId": "1000000",
+        "bridge": {
+          "scan": {
+            "status": "clean",
+            "arch": "x86",
+            "missingSymbols": [],
+            "interfaceVersions": {},
+            "stubbedInterfaces": [],
+            "shimExportSetVersion": "3",
+            "scannedAt": "2026-11-29T12:00:00.000Z",
+            "managedScan": {
+              "kind": "mono",
+              "assemblies": -1,
+              "unservedFamilyImports": 0
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "scan": {
+              "status": "clean",
+              "arch": "x86",
+              "missingSymbols": [],
+              "interfaceVersions": {},
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z",
+              "managedScan": {
+                "kind": "mono",
+                "assemblies": -1,
+                "unservedFamilyImports": 0
+              }
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"scan\":{\"status\":\"clean\",\"arch\":\"x86\",\"missingSymbols\":[],\"interfaceVersions\":{},\"stubbedInterfaces\":[],\"shimExportSetVersion\":\"3\",\"scannedAt\":\"2026-11-29T12:00:00.000Z\",\"managedScan\":{\"kind\":\"mono\",\"assemblies\":-1,\"unservedFamilyImports\":0}}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"scan\": {\n\t\t\t\t\"status\": \"clean\",\n\t\t\t\t\"arch\": \"x86\",\n\t\t\t\t\"missingSymbols\": [],\n\t\t\t\t\"interfaceVersions\": {},\n\t\t\t\t\"stubbedInterfaces\": [],\n\t\t\t\t\"shimExportSetVersion\": \"3\",\n\t\t\t\t\"scannedAt\": \"2026-11-29T12:00:00.000Z\",\n\t\t\t\t\"managedScan\": {\n\t\t\t\t\t\"kind\": \"mono\",\n\t\t\t\t\t\"assemblies\": -1,\n\t\t\t\t\t\"unservedFamilyImports\": 0\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "readBridgeVerdict",
+      "input": {
+        "name": "assemblies fractional",
+        "appId": "1000000",
+        "bridge": {
+          "scan": {
+            "status": "clean",
+            "arch": "x86",
+            "missingSymbols": [],
+            "interfaceVersions": {},
+            "stubbedInterfaces": [],
+            "shimExportSetVersion": "3",
+            "scannedAt": "2026-11-29T12:00:00.000Z",
+            "managedScan": {
+              "kind": "mono",
+              "assemblies": 1.5,
+              "unservedFamilyImports": 0
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "scan": {
+              "status": "clean",
+              "arch": "x86",
+              "missingSymbols": [],
+              "interfaceVersions": {},
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z",
+              "managedScan": {
+                "kind": "mono",
+                "assemblies": 1.5,
+                "unservedFamilyImports": 0
+              }
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"scan\":{\"status\":\"clean\",\"arch\":\"x86\",\"missingSymbols\":[],\"interfaceVersions\":{},\"stubbedInterfaces\":[],\"shimExportSetVersion\":\"3\",\"scannedAt\":\"2026-11-29T12:00:00.000Z\",\"managedScan\":{\"kind\":\"mono\",\"assemblies\":1.5,\"unservedFamilyImports\":0}}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"scan\": {\n\t\t\t\t\"status\": \"clean\",\n\t\t\t\t\"arch\": \"x86\",\n\t\t\t\t\"missingSymbols\": [],\n\t\t\t\t\"interfaceVersions\": {},\n\t\t\t\t\"stubbedInterfaces\": [],\n\t\t\t\t\"shimExportSetVersion\": \"3\",\n\t\t\t\t\"scannedAt\": \"2026-11-29T12:00:00.000Z\",\n\t\t\t\t\"managedScan\": {\n\t\t\t\t\t\"kind\": \"mono\",\n\t\t\t\t\t\"assemblies\": 1.5,\n\t\t\t\t\t\"unservedFamilyImports\": 0\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "readBridgeVerdict",
+      "input": {
+        "name": "assemblies a string",
+        "appId": "1000000",
+        "bridge": {
+          "scan": {
+            "status": "clean",
+            "arch": "x86",
+            "missingSymbols": [],
+            "interfaceVersions": {},
+            "stubbedInterfaces": [],
+            "shimExportSetVersion": "3",
+            "scannedAt": "2026-11-29T12:00:00.000Z",
+            "managedScan": {
+              "kind": "mono",
+              "assemblies": "3",
+              "unservedFamilyImports": 0
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "scan": {
+              "status": "clean",
+              "arch": "x86",
+              "missingSymbols": [],
+              "interfaceVersions": {},
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z",
+              "managedScan": {
+                "kind": "mono",
+                "assemblies": "3",
+                "unservedFamilyImports": 0
+              }
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"scan\":{\"status\":\"clean\",\"arch\":\"x86\",\"missingSymbols\":[],\"interfaceVersions\":{},\"stubbedInterfaces\":[],\"shimExportSetVersion\":\"3\",\"scannedAt\":\"2026-11-29T12:00:00.000Z\",\"managedScan\":{\"kind\":\"mono\",\"assemblies\":\"3\",\"unservedFamilyImports\":0}}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"scan\": {\n\t\t\t\t\"status\": \"clean\",\n\t\t\t\t\"arch\": \"x86\",\n\t\t\t\t\"missingSymbols\": [],\n\t\t\t\t\"interfaceVersions\": {},\n\t\t\t\t\"stubbedInterfaces\": [],\n\t\t\t\t\"shimExportSetVersion\": \"3\",\n\t\t\t\t\"scannedAt\": \"2026-11-29T12:00:00.000Z\",\n\t\t\t\t\"managedScan\": {\n\t\t\t\t\t\"kind\": \"mono\",\n\t\t\t\t\t\"assemblies\": \"3\",\n\t\t\t\t\t\"unservedFamilyImports\": 0\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "readBridgeVerdict",
+      "input": {
+        "name": "assemblies null",
+        "appId": "1000000",
+        "bridge": {
+          "scan": {
+            "status": "clean",
+            "arch": "x86",
+            "missingSymbols": [],
+            "interfaceVersions": {},
+            "stubbedInterfaces": [],
+            "shimExportSetVersion": "3",
+            "scannedAt": "2026-11-29T12:00:00.000Z",
+            "managedScan": {
+              "kind": "mono",
+              "assemblies": null,
+              "unservedFamilyImports": 0
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "scan": {
+              "status": "clean",
+              "arch": "x86",
+              "missingSymbols": [],
+              "interfaceVersions": {},
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z",
+              "managedScan": {
+                "kind": "mono",
+                "assemblies": null,
+                "unservedFamilyImports": 0
+              }
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"scan\":{\"status\":\"clean\",\"arch\":\"x86\",\"missingSymbols\":[],\"interfaceVersions\":{},\"stubbedInterfaces\":[],\"shimExportSetVersion\":\"3\",\"scannedAt\":\"2026-11-29T12:00:00.000Z\",\"managedScan\":{\"kind\":\"mono\",\"assemblies\":null,\"unservedFamilyImports\":0}}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"scan\": {\n\t\t\t\t\"status\": \"clean\",\n\t\t\t\t\"arch\": \"x86\",\n\t\t\t\t\"missingSymbols\": [],\n\t\t\t\t\"interfaceVersions\": {},\n\t\t\t\t\"stubbedInterfaces\": [],\n\t\t\t\t\"shimExportSetVersion\": \"3\",\n\t\t\t\t\"scannedAt\": \"2026-11-29T12:00:00.000Z\",\n\t\t\t\t\"managedScan\": {\n\t\t\t\t\t\"kind\": \"mono\",\n\t\t\t\t\t\"assemblies\": null,\n\t\t\t\t\t\"unservedFamilyImports\": 0\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "readBridgeVerdict",
+      "input": {
+        "name": "unserved negative",
+        "appId": "1000000",
+        "bridge": {
+          "scan": {
+            "status": "clean",
+            "arch": "x86",
+            "missingSymbols": [],
+            "interfaceVersions": {},
+            "stubbedInterfaces": [],
+            "shimExportSetVersion": "3",
+            "scannedAt": "2026-11-29T12:00:00.000Z",
+            "managedScan": {
+              "kind": "mono",
+              "assemblies": 1,
+              "unservedFamilyImports": -1
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "scan": {
+              "status": "clean",
+              "arch": "x86",
+              "missingSymbols": [],
+              "interfaceVersions": {},
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z",
+              "managedScan": {
+                "kind": "mono",
+                "assemblies": 1,
+                "unservedFamilyImports": -1
+              }
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"scan\":{\"status\":\"clean\",\"arch\":\"x86\",\"missingSymbols\":[],\"interfaceVersions\":{},\"stubbedInterfaces\":[],\"shimExportSetVersion\":\"3\",\"scannedAt\":\"2026-11-29T12:00:00.000Z\",\"managedScan\":{\"kind\":\"mono\",\"assemblies\":1,\"unservedFamilyImports\":-1}}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"scan\": {\n\t\t\t\t\"status\": \"clean\",\n\t\t\t\t\"arch\": \"x86\",\n\t\t\t\t\"missingSymbols\": [],\n\t\t\t\t\"interfaceVersions\": {},\n\t\t\t\t\"stubbedInterfaces\": [],\n\t\t\t\t\"shimExportSetVersion\": \"3\",\n\t\t\t\t\"scannedAt\": \"2026-11-29T12:00:00.000Z\",\n\t\t\t\t\"managedScan\": {\n\t\t\t\t\t\"kind\": \"mono\",\n\t\t\t\t\t\"assemblies\": 1,\n\t\t\t\t\t\"unservedFamilyImports\": -1\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "readBridgeVerdict",
+      "input": {
+        "name": "unserved fractional",
+        "appId": "1000000",
+        "bridge": {
+          "scan": {
+            "status": "clean",
+            "arch": "x86",
+            "missingSymbols": [],
+            "interfaceVersions": {},
+            "stubbedInterfaces": [],
+            "shimExportSetVersion": "3",
+            "scannedAt": "2026-11-29T12:00:00.000Z",
+            "managedScan": {
+              "kind": "mono",
+              "assemblies": 1,
+              "unservedFamilyImports": 2.5
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "scan": {
+              "status": "clean",
+              "arch": "x86",
+              "missingSymbols": [],
+              "interfaceVersions": {},
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z",
+              "managedScan": {
+                "kind": "mono",
+                "assemblies": 1,
+                "unservedFamilyImports": 2.5
+              }
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"scan\":{\"status\":\"clean\",\"arch\":\"x86\",\"missingSymbols\":[],\"interfaceVersions\":{},\"stubbedInterfaces\":[],\"shimExportSetVersion\":\"3\",\"scannedAt\":\"2026-11-29T12:00:00.000Z\",\"managedScan\":{\"kind\":\"mono\",\"assemblies\":1,\"unservedFamilyImports\":2.5}}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"scan\": {\n\t\t\t\t\"status\": \"clean\",\n\t\t\t\t\"arch\": \"x86\",\n\t\t\t\t\"missingSymbols\": [],\n\t\t\t\t\"interfaceVersions\": {},\n\t\t\t\t\"stubbedInterfaces\": [],\n\t\t\t\t\"shimExportSetVersion\": \"3\",\n\t\t\t\t\"scannedAt\": \"2026-11-29T12:00:00.000Z\",\n\t\t\t\t\"managedScan\": {\n\t\t\t\t\t\"kind\": \"mono\",\n\t\t\t\t\t\"assemblies\": 1,\n\t\t\t\t\t\"unservedFamilyImports\": 2.5\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "readBridgeVerdict",
+      "input": {
+        "name": "unserved missing",
+        "appId": "1000000",
+        "bridge": {
+          "scan": {
+            "status": "clean",
+            "arch": "x86",
+            "missingSymbols": [],
+            "interfaceVersions": {},
+            "stubbedInterfaces": [],
+            "shimExportSetVersion": "3",
+            "scannedAt": "2026-11-29T12:00:00.000Z",
+            "managedScan": {
+              "kind": "mono",
+              "assemblies": 1
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "scan": {
+              "status": "clean",
+              "arch": "x86",
+              "missingSymbols": [],
+              "interfaceVersions": {},
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z",
+              "managedScan": {
+                "kind": "mono",
+                "assemblies": 1
+              }
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"scan\":{\"status\":\"clean\",\"arch\":\"x86\",\"missingSymbols\":[],\"interfaceVersions\":{},\"stubbedInterfaces\":[],\"shimExportSetVersion\":\"3\",\"scannedAt\":\"2026-11-29T12:00:00.000Z\",\"managedScan\":{\"kind\":\"mono\",\"assemblies\":1}}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"scan\": {\n\t\t\t\t\"status\": \"clean\",\n\t\t\t\t\"arch\": \"x86\",\n\t\t\t\t\"missingSymbols\": [],\n\t\t\t\t\"interfaceVersions\": {},\n\t\t\t\t\"stubbedInterfaces\": [],\n\t\t\t\t\"shimExportSetVersion\": \"3\",\n\t\t\t\t\"scannedAt\": \"2026-11-29T12:00:00.000Z\",\n\t\t\t\t\"managedScan\": {\n\t\t\t\t\t\"kind\": \"mono\",\n\t\t\t\t\t\"assemblies\": 1\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "readBridgeVerdict",
+      "input": {
+        "name": "il2cpp with the one reason literal",
+        "appId": "1000000",
+        "bridge": {
+          "scan": {
+            "status": "clean",
+            "arch": "x86",
+            "missingSymbols": [],
+            "interfaceVersions": {},
+            "stubbedInterfaces": [],
+            "shimExportSetVersion": "3",
+            "scannedAt": "2026-11-29T12:00:00.000Z",
+            "managedScan": {
+              "kind": "il2cpp",
+              "reason": "il2cpp: not scanned"
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": {
+          "scan": {
+            "status": "clean",
+            "arch": "x86",
+            "missingSymbols": [],
+            "interfaceVersions": {},
+            "stubbedInterfaces": [],
+            "shimExportSetVersion": "3",
+            "scannedAt": "2026-11-29T12:00:00.000Z",
+            "managedScan": {
+              "kind": "il2cpp",
+              "reason": "il2cpp: not scanned"
+            }
+          }
+        },
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "scan": {
+              "status": "clean",
+              "arch": "x86",
+              "missingSymbols": [],
+              "interfaceVersions": {},
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z",
+              "managedScan": {
+                "kind": "il2cpp",
+                "reason": "il2cpp: not scanned"
+              }
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"scan\":{\"status\":\"clean\",\"arch\":\"x86\",\"missingSymbols\":[],\"interfaceVersions\":{},\"stubbedInterfaces\":[],\"shimExportSetVersion\":\"3\",\"scannedAt\":\"2026-11-29T12:00:00.000Z\",\"managedScan\":{\"kind\":\"il2cpp\",\"reason\":\"il2cpp: not scanned\"}}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"scan\": {\n\t\t\t\t\"status\": \"clean\",\n\t\t\t\t\"arch\": \"x86\",\n\t\t\t\t\"missingSymbols\": [],\n\t\t\t\t\"interfaceVersions\": {},\n\t\t\t\t\"stubbedInterfaces\": [],\n\t\t\t\t\"shimExportSetVersion\": \"3\",\n\t\t\t\t\"scannedAt\": \"2026-11-29T12:00:00.000Z\",\n\t\t\t\t\"managedScan\": {\n\t\t\t\t\t\"kind\": \"il2cpp\",\n\t\t\t\t\t\"reason\": \"il2cpp: not scanned\"\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "readBridgeVerdict",
+      "input": {
+        "name": "il2cpp with another reason",
+        "appId": "1000000",
+        "bridge": {
+          "scan": {
+            "status": "clean",
+            "arch": "x86",
+            "missingSymbols": [],
+            "interfaceVersions": {},
+            "stubbedInterfaces": [],
+            "shimExportSetVersion": "3",
+            "scannedAt": "2026-11-29T12:00:00.000Z",
+            "managedScan": {
+              "kind": "il2cpp",
+              "reason": "not scanned"
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "scan": {
+              "status": "clean",
+              "arch": "x86",
+              "missingSymbols": [],
+              "interfaceVersions": {},
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z",
+              "managedScan": {
+                "kind": "il2cpp",
+                "reason": "not scanned"
+              }
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"scan\":{\"status\":\"clean\",\"arch\":\"x86\",\"missingSymbols\":[],\"interfaceVersions\":{},\"stubbedInterfaces\":[],\"shimExportSetVersion\":\"3\",\"scannedAt\":\"2026-11-29T12:00:00.000Z\",\"managedScan\":{\"kind\":\"il2cpp\",\"reason\":\"not scanned\"}}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"scan\": {\n\t\t\t\t\"status\": \"clean\",\n\t\t\t\t\"arch\": \"x86\",\n\t\t\t\t\"missingSymbols\": [],\n\t\t\t\t\"interfaceVersions\": {},\n\t\t\t\t\"stubbedInterfaces\": [],\n\t\t\t\t\"shimExportSetVersion\": \"3\",\n\t\t\t\t\"scannedAt\": \"2026-11-29T12:00:00.000Z\",\n\t\t\t\t\"managedScan\": {\n\t\t\t\t\t\"kind\": \"il2cpp\",\n\t\t\t\t\t\"reason\": \"not scanned\"\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "readBridgeVerdict",
+      "input": {
+        "name": "il2cpp with no reason",
+        "appId": "1000000",
+        "bridge": {
+          "scan": {
+            "status": "clean",
+            "arch": "x86",
+            "missingSymbols": [],
+            "interfaceVersions": {},
+            "stubbedInterfaces": [],
+            "shimExportSetVersion": "3",
+            "scannedAt": "2026-11-29T12:00:00.000Z",
+            "managedScan": {
+              "kind": "il2cpp"
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "scan": {
+              "status": "clean",
+              "arch": "x86",
+              "missingSymbols": [],
+              "interfaceVersions": {},
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z",
+              "managedScan": {
+                "kind": "il2cpp"
+              }
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"scan\":{\"status\":\"clean\",\"arch\":\"x86\",\"missingSymbols\":[],\"interfaceVersions\":{},\"stubbedInterfaces\":[],\"shimExportSetVersion\":\"3\",\"scannedAt\":\"2026-11-29T12:00:00.000Z\",\"managedScan\":{\"kind\":\"il2cpp\"}}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"scan\": {\n\t\t\t\t\"status\": \"clean\",\n\t\t\t\t\"arch\": \"x86\",\n\t\t\t\t\"missingSymbols\": [],\n\t\t\t\t\"interfaceVersions\": {},\n\t\t\t\t\"stubbedInterfaces\": [],\n\t\t\t\t\"shimExportSetVersion\": \"3\",\n\t\t\t\t\"scannedAt\": \"2026-11-29T12:00:00.000Z\",\n\t\t\t\t\"managedScan\": {\n\t\t\t\t\t\"kind\": \"il2cpp\"\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

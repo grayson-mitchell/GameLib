@@ -75,8 +75,6 @@ pub(crate) enum RustInvokeChannel {
     ScanWinemacMetalExports,
     SafetyCheckRemoval,
     SafetyRemoveTree,
-    StoreVersionGate,
-    StoreBackupFile,
     StoreReadOnlyNotice,
     SteamfilesFindAcf,
     SteamfilesParseValveManifest,
@@ -84,7 +82,6 @@ pub(crate) enum RustInvokeChannel {
     SteamfilesReadInstallscript,
     SteamfilesReadLibraryFolders,
     SteamfilesReadLocalconfigBetaKey,
-    SteamfilesReadLoginusersOfflineMode,
     SteamfilesReadRunningAppId,
     SteamfilesScanAcfs,
     SteamfilesShortcutsApply,
@@ -97,7 +94,6 @@ pub(crate) enum RustInvokeChannel {
     SteamcmSessionRelease,
     SteamcmStoreAppdetails,
     SteamcmStoreEnrich,
-    SteamApiPinResolve,
     SteampollAcfEnumerateCopies,
     SteampollAcfFindOtherManifests,
     SteampollAcfReadState,
@@ -129,23 +125,19 @@ pub(crate) enum RustInvokeChannel {
     SteamlibInstallSet,
     SteamlibApplyEnrichment,
     SteamlibBridgeFailed,
-    SteamlibBridgeInstalled,
     SteamlibBridgeRunning,
-    SteamlibBridgeUninstalled,
     SteamlibInstallClear,
     SteamlibMacArch,
     SteamlibReconcile,
     SteamlibSessionNative,
     SteamlibSnapshot,
     SteamlibUninstallObserve,
-    SteamlibUpdateInvalidate,
     SteamsvcProbeCredential,
     SteamsvcSessionAcquire,
     SteamsvcSessionAcquireOpen,
     SteamsvcNoteAuthTrigger,
     SteamsvcNoteRefreshTrigger,
     SteamsvcRefresh,
-    SteaminstallInstall,
     SteaminstallHandoff,
     SteaminstallCancel,
     SteaminstallResume,
@@ -160,14 +152,8 @@ pub(crate) enum RustInvokeChannel {
     SteaminstallHelperRequest,
     SteaminstallLibraryTargets,
     SteaminstallReadAcfInstalldir,
-    SteaminstallReadAcfInstalledDepots,
-    SteaminstallDownloadDepots,
-    SteaminstallVerify,
     SteaminstallSelectFiles,
     SteaminstallPrescreen,
-    SteaminstallSharedRedist,
-    SteaminstallEstimateUpdate,
-    SteaminstallBridgeUpdateContext,
     SteamlaunchPlay,
     SteamlaunchLaunchWithoutSteamOnce,
     SteamlaunchStop,
@@ -177,6 +163,26 @@ pub(crate) enum RustInvokeChannel {
     SteamlaunchRoute,
     SteamlaunchDirectLaunchVerdict,
     SteamlaunchEnrich,
+    SteambridgeBottleDiscard,
+    SteambridgeBottleProvision,
+    SteambridgeBottleProvisionCancel,
+    SteambridgeBottleSettle,
+    SteambridgeBottleStop,
+    SteambridgeDrmPrefetch,
+    SteambridgeHelperHosting,
+    SteambridgeInstall,
+    SteambridgeInstallFinish,
+    SteambridgeLaunch,
+    SteambridgeOtherSession,
+    SteambridgePlaceShim,
+    SteambridgePlayHere,
+    SteambridgeRemoveAllCopies,
+    SteambridgeResolveLaunchExe,
+    SteambridgeSessionPhase,
+    SteambridgeSessionStop,
+    SteambridgeUninstall,
+    SteambridgeUpdate,
+    SteambridgeVerify,
     InfoRecentAdd,
     InfoRecentRemove,
     InfoOverridesGet,
@@ -205,17 +211,10 @@ pub(crate) enum RustInvokeChannel {
     WineToolCall,
     EngineSetOnline,
     EngineBottlePrepare,
-    EngineBottleCreateFallback,
-    EngineBottleCancelCreate,
     EngineBottleKillWineserver,
-    EngineBottleReapSurvivors,
-    EngineBottleRemoveCreated,
+    EngineBottleRemoveBridge,
     EngineBottleRemovePerGame,
     EngineBottleReconcileMarker,
-    EngineBottleRecordPinned,
-    EngineBottleRecordCrossover,
-    EngineLedgerMarkRunning,
-    EngineLedgerMarkStopped,
     EngineSelectionClear,
     EngineLaunchSelect,
     EngineLaunchEnd,
@@ -230,8 +229,6 @@ pub(crate) enum RustInvokeChannel {
     EngineStateRecordDecision,
     EngineStatePublishOverlayNotice,
     EngineStatePublishOverlayExitNotice,
-    EngineDeadlineArm,
-    EngineDeadlineCancel,
     EngineRunTool,
     EngineCancel,
     EngineResolveToolSettings,
@@ -265,8 +262,6 @@ pub(crate) enum RustInvokeChannel {
     LaunchGamesList,
     LaunchAskForceUninstall,
     LaunchRun,
-    LaunchFlightBegin,
-    LaunchFlightWait,
     LaunchFlightEnd,
     LaunchReadoptedAnnounce,
     LaunchWindowRaise,
@@ -388,8 +383,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::ScanWinemacMetalExports,
         RustInvokeChannel::SafetyCheckRemoval,
         RustInvokeChannel::SafetyRemoveTree,
-        RustInvokeChannel::StoreVersionGate,
-        RustInvokeChannel::StoreBackupFile,
         RustInvokeChannel::StoreReadOnlyNotice,
         RustInvokeChannel::SteamfilesFindAcf,
         RustInvokeChannel::SteamfilesParseValveManifest,
@@ -397,7 +390,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamfilesReadInstallscript,
         RustInvokeChannel::SteamfilesReadLibraryFolders,
         RustInvokeChannel::SteamfilesReadLocalconfigBetaKey,
-        RustInvokeChannel::SteamfilesReadLoginusersOfflineMode,
         RustInvokeChannel::SteamfilesReadRunningAppId,
         RustInvokeChannel::SteamfilesScanAcfs,
         RustInvokeChannel::SteamfilesShortcutsApply,
@@ -410,7 +402,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamcmSessionRelease,
         RustInvokeChannel::SteamcmStoreAppdetails,
         RustInvokeChannel::SteamcmStoreEnrich,
-        RustInvokeChannel::SteamApiPinResolve,
         RustInvokeChannel::SteampollAcfEnumerateCopies,
         RustInvokeChannel::SteampollAcfFindOtherManifests,
         RustInvokeChannel::SteampollAcfReadState,
@@ -442,23 +433,19 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlibInstallSet,
         RustInvokeChannel::SteamlibApplyEnrichment,
         RustInvokeChannel::SteamlibBridgeFailed,
-        RustInvokeChannel::SteamlibBridgeInstalled,
         RustInvokeChannel::SteamlibBridgeRunning,
-        RustInvokeChannel::SteamlibBridgeUninstalled,
         RustInvokeChannel::SteamlibInstallClear,
         RustInvokeChannel::SteamlibMacArch,
         RustInvokeChannel::SteamlibReconcile,
         RustInvokeChannel::SteamlibSessionNative,
         RustInvokeChannel::SteamlibSnapshot,
         RustInvokeChannel::SteamlibUninstallObserve,
-        RustInvokeChannel::SteamlibUpdateInvalidate,
         RustInvokeChannel::SteamsvcProbeCredential,
         RustInvokeChannel::SteamsvcSessionAcquire,
         RustInvokeChannel::SteamsvcSessionAcquireOpen,
         RustInvokeChannel::SteamsvcNoteAuthTrigger,
         RustInvokeChannel::SteamsvcNoteRefreshTrigger,
         RustInvokeChannel::SteamsvcRefresh,
-        RustInvokeChannel::SteaminstallInstall,
         RustInvokeChannel::SteaminstallHandoff,
         RustInvokeChannel::SteaminstallCancel,
         RustInvokeChannel::SteaminstallResume,
@@ -473,14 +460,8 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteaminstallHelperRequest,
         RustInvokeChannel::SteaminstallLibraryTargets,
         RustInvokeChannel::SteaminstallReadAcfInstalldir,
-        RustInvokeChannel::SteaminstallReadAcfInstalledDepots,
-        RustInvokeChannel::SteaminstallDownloadDepots,
-        RustInvokeChannel::SteaminstallVerify,
         RustInvokeChannel::SteaminstallSelectFiles,
         RustInvokeChannel::SteaminstallPrescreen,
-        RustInvokeChannel::SteaminstallSharedRedist,
-        RustInvokeChannel::SteaminstallEstimateUpdate,
-        RustInvokeChannel::SteaminstallBridgeUpdateContext,
         RustInvokeChannel::SteamlaunchPlay,
         RustInvokeChannel::SteamlaunchLaunchWithoutSteamOnce,
         RustInvokeChannel::SteamlaunchStop,
@@ -490,6 +471,26 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteamlaunchRoute,
         RustInvokeChannel::SteamlaunchDirectLaunchVerdict,
         RustInvokeChannel::SteamlaunchEnrich,
+        RustInvokeChannel::SteambridgeBottleDiscard,
+        RustInvokeChannel::SteambridgeBottleProvision,
+        RustInvokeChannel::SteambridgeBottleProvisionCancel,
+        RustInvokeChannel::SteambridgeBottleSettle,
+        RustInvokeChannel::SteambridgeBottleStop,
+        RustInvokeChannel::SteambridgeDrmPrefetch,
+        RustInvokeChannel::SteambridgeHelperHosting,
+        RustInvokeChannel::SteambridgeInstall,
+        RustInvokeChannel::SteambridgeInstallFinish,
+        RustInvokeChannel::SteambridgeLaunch,
+        RustInvokeChannel::SteambridgeOtherSession,
+        RustInvokeChannel::SteambridgePlaceShim,
+        RustInvokeChannel::SteambridgePlayHere,
+        RustInvokeChannel::SteambridgeRemoveAllCopies,
+        RustInvokeChannel::SteambridgeResolveLaunchExe,
+        RustInvokeChannel::SteambridgeSessionPhase,
+        RustInvokeChannel::SteambridgeSessionStop,
+        RustInvokeChannel::SteambridgeUninstall,
+        RustInvokeChannel::SteambridgeUpdate,
+        RustInvokeChannel::SteambridgeVerify,
         RustInvokeChannel::InfoRecentAdd,
         RustInvokeChannel::InfoRecentRemove,
         RustInvokeChannel::InfoOverridesGet,
@@ -518,17 +519,10 @@ impl RustInvokeChannel {
         RustInvokeChannel::WineToolCall,
         RustInvokeChannel::EngineSetOnline,
         RustInvokeChannel::EngineBottlePrepare,
-        RustInvokeChannel::EngineBottleCreateFallback,
-        RustInvokeChannel::EngineBottleCancelCreate,
         RustInvokeChannel::EngineBottleKillWineserver,
-        RustInvokeChannel::EngineBottleReapSurvivors,
-        RustInvokeChannel::EngineBottleRemoveCreated,
+        RustInvokeChannel::EngineBottleRemoveBridge,
         RustInvokeChannel::EngineBottleRemovePerGame,
         RustInvokeChannel::EngineBottleReconcileMarker,
-        RustInvokeChannel::EngineBottleRecordPinned,
-        RustInvokeChannel::EngineBottleRecordCrossover,
-        RustInvokeChannel::EngineLedgerMarkRunning,
-        RustInvokeChannel::EngineLedgerMarkStopped,
         RustInvokeChannel::EngineSelectionClear,
         RustInvokeChannel::EngineLaunchSelect,
         RustInvokeChannel::EngineLaunchEnd,
@@ -543,8 +537,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::EngineStateRecordDecision,
         RustInvokeChannel::EngineStatePublishOverlayNotice,
         RustInvokeChannel::EngineStatePublishOverlayExitNotice,
-        RustInvokeChannel::EngineDeadlineArm,
-        RustInvokeChannel::EngineDeadlineCancel,
         RustInvokeChannel::EngineRunTool,
         RustInvokeChannel::EngineCancel,
         RustInvokeChannel::EngineResolveToolSettings,
@@ -578,8 +570,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::LaunchGamesList,
         RustInvokeChannel::LaunchAskForceUninstall,
         RustInvokeChannel::LaunchRun,
-        RustInvokeChannel::LaunchFlightBegin,
-        RustInvokeChannel::LaunchFlightWait,
         RustInvokeChannel::LaunchFlightEnd,
         RustInvokeChannel::LaunchReadoptedAnnounce,
         RustInvokeChannel::LaunchWindowRaise,
@@ -701,8 +691,6 @@ impl RustInvokeChannel {
             "scan_winemac_metal_exports" => Some(RustInvokeChannel::ScanWinemacMetalExports),
             "safety_check_removal" => Some(RustInvokeChannel::SafetyCheckRemoval),
             "safety_remove_tree" => Some(RustInvokeChannel::SafetyRemoveTree),
-            "store_version_gate" => Some(RustInvokeChannel::StoreVersionGate),
-            "store_backup_file" => Some(RustInvokeChannel::StoreBackupFile),
             "store_read_only_notice" => Some(RustInvokeChannel::StoreReadOnlyNotice),
             "steamfiles_find_acf" => Some(RustInvokeChannel::SteamfilesFindAcf),
             "steamfiles_parse_valve_manifest" => Some(RustInvokeChannel::SteamfilesParseValveManifest),
@@ -710,7 +698,6 @@ impl RustInvokeChannel {
             "steamfiles_read_installscript" => Some(RustInvokeChannel::SteamfilesReadInstallscript),
             "steamfiles_read_library_folders" => Some(RustInvokeChannel::SteamfilesReadLibraryFolders),
             "steamfiles_read_localconfig_beta_key" => Some(RustInvokeChannel::SteamfilesReadLocalconfigBetaKey),
-            "steamfiles_read_loginusers_offline_mode" => Some(RustInvokeChannel::SteamfilesReadLoginusersOfflineMode),
             "steamfiles_read_running_app_id" => Some(RustInvokeChannel::SteamfilesReadRunningAppId),
             "steamfiles_scan_acfs" => Some(RustInvokeChannel::SteamfilesScanAcfs),
             "steamfiles_shortcuts_apply" => Some(RustInvokeChannel::SteamfilesShortcutsApply),
@@ -723,7 +710,6 @@ impl RustInvokeChannel {
             "steamcm_session_release" => Some(RustInvokeChannel::SteamcmSessionRelease),
             "steamcm_store_appdetails" => Some(RustInvokeChannel::SteamcmStoreAppdetails),
             "steamcm_store_enrich" => Some(RustInvokeChannel::SteamcmStoreEnrich),
-            "steam_api_pin_resolve" => Some(RustInvokeChannel::SteamApiPinResolve),
             "steampoll_acf_enumerate_copies" => Some(RustInvokeChannel::SteampollAcfEnumerateCopies),
             "steampoll_acf_find_other_manifests" => Some(RustInvokeChannel::SteampollAcfFindOtherManifests),
             "steampoll_acf_read_state" => Some(RustInvokeChannel::SteampollAcfReadState),
@@ -755,23 +741,19 @@ impl RustInvokeChannel {
             "steamlib_install_set" => Some(RustInvokeChannel::SteamlibInstallSet),
             "steamlib_apply_enrichment" => Some(RustInvokeChannel::SteamlibApplyEnrichment),
             "steamlib_bridge_failed" => Some(RustInvokeChannel::SteamlibBridgeFailed),
-            "steamlib_bridge_installed" => Some(RustInvokeChannel::SteamlibBridgeInstalled),
             "steamlib_bridge_running" => Some(RustInvokeChannel::SteamlibBridgeRunning),
-            "steamlib_bridge_uninstalled" => Some(RustInvokeChannel::SteamlibBridgeUninstalled),
             "steamlib_install_clear" => Some(RustInvokeChannel::SteamlibInstallClear),
             "steamlib_mac_arch" => Some(RustInvokeChannel::SteamlibMacArch),
             "steamlib_reconcile" => Some(RustInvokeChannel::SteamlibReconcile),
             "steamlib_session_native" => Some(RustInvokeChannel::SteamlibSessionNative),
             "steamlib_snapshot" => Some(RustInvokeChannel::SteamlibSnapshot),
             "steamlib_uninstall_observe" => Some(RustInvokeChannel::SteamlibUninstallObserve),
-            "steamlib_update_invalidate" => Some(RustInvokeChannel::SteamlibUpdateInvalidate),
             "steamsvc_probe_credential" => Some(RustInvokeChannel::SteamsvcProbeCredential),
             "steamsvc_session_acquire" => Some(RustInvokeChannel::SteamsvcSessionAcquire),
             "steamsvc_session_acquire_open" => Some(RustInvokeChannel::SteamsvcSessionAcquireOpen),
             "steamsvc_note_auth_trigger" => Some(RustInvokeChannel::SteamsvcNoteAuthTrigger),
             "steamsvc_note_refresh_trigger" => Some(RustInvokeChannel::SteamsvcNoteRefreshTrigger),
             "steamsvc_refresh" => Some(RustInvokeChannel::SteamsvcRefresh),
-            "steaminstall_install" => Some(RustInvokeChannel::SteaminstallInstall),
             "steaminstall_handoff" => Some(RustInvokeChannel::SteaminstallHandoff),
             "steaminstall_cancel" => Some(RustInvokeChannel::SteaminstallCancel),
             "steaminstall_resume" => Some(RustInvokeChannel::SteaminstallResume),
@@ -786,14 +768,8 @@ impl RustInvokeChannel {
             "steaminstall_helper_request" => Some(RustInvokeChannel::SteaminstallHelperRequest),
             "steaminstall_library_targets" => Some(RustInvokeChannel::SteaminstallLibraryTargets),
             "steaminstall_read_acf_installdir" => Some(RustInvokeChannel::SteaminstallReadAcfInstalldir),
-            "steaminstall_read_acf_installed_depots" => Some(RustInvokeChannel::SteaminstallReadAcfInstalledDepots),
-            "steaminstall_download_depots" => Some(RustInvokeChannel::SteaminstallDownloadDepots),
-            "steaminstall_verify" => Some(RustInvokeChannel::SteaminstallVerify),
             "steaminstall_select_files" => Some(RustInvokeChannel::SteaminstallSelectFiles),
             "steaminstall_prescreen" => Some(RustInvokeChannel::SteaminstallPrescreen),
-            "steaminstall_shared_redist" => Some(RustInvokeChannel::SteaminstallSharedRedist),
-            "steaminstall_estimate_update" => Some(RustInvokeChannel::SteaminstallEstimateUpdate),
-            "steaminstall_bridge_update_context" => Some(RustInvokeChannel::SteaminstallBridgeUpdateContext),
             "steamlaunch_play" => Some(RustInvokeChannel::SteamlaunchPlay),
             "steamlaunch_launch_without_steam_once" => Some(RustInvokeChannel::SteamlaunchLaunchWithoutSteamOnce),
             "steamlaunch_stop" => Some(RustInvokeChannel::SteamlaunchStop),
@@ -803,6 +779,26 @@ impl RustInvokeChannel {
             "steamlaunch_route" => Some(RustInvokeChannel::SteamlaunchRoute),
             "steamlaunch_direct_launch_verdict" => Some(RustInvokeChannel::SteamlaunchDirectLaunchVerdict),
             "steamlaunch_enrich" => Some(RustInvokeChannel::SteamlaunchEnrich),
+            "steambridge_bottle_discard" => Some(RustInvokeChannel::SteambridgeBottleDiscard),
+            "steambridge_bottle_provision" => Some(RustInvokeChannel::SteambridgeBottleProvision),
+            "steambridge_bottle_provision_cancel" => Some(RustInvokeChannel::SteambridgeBottleProvisionCancel),
+            "steambridge_bottle_settle" => Some(RustInvokeChannel::SteambridgeBottleSettle),
+            "steambridge_bottle_stop" => Some(RustInvokeChannel::SteambridgeBottleStop),
+            "steambridge_drm_prefetch" => Some(RustInvokeChannel::SteambridgeDrmPrefetch),
+            "steambridge_helper_hosting" => Some(RustInvokeChannel::SteambridgeHelperHosting),
+            "steambridge_install" => Some(RustInvokeChannel::SteambridgeInstall),
+            "steambridge_install_finish" => Some(RustInvokeChannel::SteambridgeInstallFinish),
+            "steambridge_launch" => Some(RustInvokeChannel::SteambridgeLaunch),
+            "steambridge_other_session" => Some(RustInvokeChannel::SteambridgeOtherSession),
+            "steambridge_place_shim" => Some(RustInvokeChannel::SteambridgePlaceShim),
+            "steambridge_play_here" => Some(RustInvokeChannel::SteambridgePlayHere),
+            "steambridge_remove_all_copies" => Some(RustInvokeChannel::SteambridgeRemoveAllCopies),
+            "steambridge_resolve_launch_exe" => Some(RustInvokeChannel::SteambridgeResolveLaunchExe),
+            "steambridge_session_phase" => Some(RustInvokeChannel::SteambridgeSessionPhase),
+            "steambridge_session_stop" => Some(RustInvokeChannel::SteambridgeSessionStop),
+            "steambridge_uninstall" => Some(RustInvokeChannel::SteambridgeUninstall),
+            "steambridge_update" => Some(RustInvokeChannel::SteambridgeUpdate),
+            "steambridge_verify" => Some(RustInvokeChannel::SteambridgeVerify),
             "info_recent_add" => Some(RustInvokeChannel::InfoRecentAdd),
             "info_recent_remove" => Some(RustInvokeChannel::InfoRecentRemove),
             "info_overrides_get" => Some(RustInvokeChannel::InfoOverridesGet),
@@ -831,17 +827,10 @@ impl RustInvokeChannel {
             "wine_tool_call" => Some(RustInvokeChannel::WineToolCall),
             "engine_set_online" => Some(RustInvokeChannel::EngineSetOnline),
             "engine_bottle_prepare" => Some(RustInvokeChannel::EngineBottlePrepare),
-            "engine_bottle_create_fallback" => Some(RustInvokeChannel::EngineBottleCreateFallback),
-            "engine_bottle_cancel_create" => Some(RustInvokeChannel::EngineBottleCancelCreate),
             "engine_bottle_kill_wineserver" => Some(RustInvokeChannel::EngineBottleKillWineserver),
-            "engine_bottle_reap_survivors" => Some(RustInvokeChannel::EngineBottleReapSurvivors),
-            "engine_bottle_remove_created" => Some(RustInvokeChannel::EngineBottleRemoveCreated),
+            "engine_bottle_remove_bridge" => Some(RustInvokeChannel::EngineBottleRemoveBridge),
             "engine_bottle_remove_per_game" => Some(RustInvokeChannel::EngineBottleRemovePerGame),
             "engine_bottle_reconcile_marker" => Some(RustInvokeChannel::EngineBottleReconcileMarker),
-            "engine_bottle_record_pinned" => Some(RustInvokeChannel::EngineBottleRecordPinned),
-            "engine_bottle_record_crossover" => Some(RustInvokeChannel::EngineBottleRecordCrossover),
-            "engine_ledger_mark_running" => Some(RustInvokeChannel::EngineLedgerMarkRunning),
-            "engine_ledger_mark_stopped" => Some(RustInvokeChannel::EngineLedgerMarkStopped),
             "engine_selection_clear" => Some(RustInvokeChannel::EngineSelectionClear),
             "engine_launch_select" => Some(RustInvokeChannel::EngineLaunchSelect),
             "engine_launch_end" => Some(RustInvokeChannel::EngineLaunchEnd),
@@ -856,8 +845,6 @@ impl RustInvokeChannel {
             "engine_state_record_decision" => Some(RustInvokeChannel::EngineStateRecordDecision),
             "engine_state_publish_overlay_notice" => Some(RustInvokeChannel::EngineStatePublishOverlayNotice),
             "engine_state_publish_overlay_exit_notice" => Some(RustInvokeChannel::EngineStatePublishOverlayExitNotice),
-            "engine_deadline_arm" => Some(RustInvokeChannel::EngineDeadlineArm),
-            "engine_deadline_cancel" => Some(RustInvokeChannel::EngineDeadlineCancel),
             "engine_run_tool" => Some(RustInvokeChannel::EngineRunTool),
             "engine_cancel" => Some(RustInvokeChannel::EngineCancel),
             "engine_resolve_tool_settings" => Some(RustInvokeChannel::EngineResolveToolSettings),
@@ -891,8 +878,6 @@ impl RustInvokeChannel {
             "launch_games_list" => Some(RustInvokeChannel::LaunchGamesList),
             "launch_ask_force_uninstall" => Some(RustInvokeChannel::LaunchAskForceUninstall),
             "launch_run" => Some(RustInvokeChannel::LaunchRun),
-            "launch_flight_begin" => Some(RustInvokeChannel::LaunchFlightBegin),
-            "launch_flight_wait" => Some(RustInvokeChannel::LaunchFlightWait),
             "launch_flight_end" => Some(RustInvokeChannel::LaunchFlightEnd),
             "launch_readopted_announce" => Some(RustInvokeChannel::LaunchReadoptedAnnounce),
             "launch_window_raise" => Some(RustInvokeChannel::LaunchWindowRaise),
@@ -1016,8 +1001,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::ScanWinemacMetalExports => "scan_winemac_metal_exports",
             RustInvokeChannel::SafetyCheckRemoval => "safety_check_removal",
             RustInvokeChannel::SafetyRemoveTree => "safety_remove_tree",
-            RustInvokeChannel::StoreVersionGate => "store_version_gate",
-            RustInvokeChannel::StoreBackupFile => "store_backup_file",
             RustInvokeChannel::StoreReadOnlyNotice => "store_read_only_notice",
             RustInvokeChannel::SteamfilesFindAcf => "steamfiles_find_acf",
             RustInvokeChannel::SteamfilesParseValveManifest => "steamfiles_parse_valve_manifest",
@@ -1025,7 +1008,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamfilesReadInstallscript => "steamfiles_read_installscript",
             RustInvokeChannel::SteamfilesReadLibraryFolders => "steamfiles_read_library_folders",
             RustInvokeChannel::SteamfilesReadLocalconfigBetaKey => "steamfiles_read_localconfig_beta_key",
-            RustInvokeChannel::SteamfilesReadLoginusersOfflineMode => "steamfiles_read_loginusers_offline_mode",
             RustInvokeChannel::SteamfilesReadRunningAppId => "steamfiles_read_running_app_id",
             RustInvokeChannel::SteamfilesScanAcfs => "steamfiles_scan_acfs",
             RustInvokeChannel::SteamfilesShortcutsApply => "steamfiles_shortcuts_apply",
@@ -1038,7 +1020,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamcmSessionRelease => "steamcm_session_release",
             RustInvokeChannel::SteamcmStoreAppdetails => "steamcm_store_appdetails",
             RustInvokeChannel::SteamcmStoreEnrich => "steamcm_store_enrich",
-            RustInvokeChannel::SteamApiPinResolve => "steam_api_pin_resolve",
             RustInvokeChannel::SteampollAcfEnumerateCopies => "steampoll_acf_enumerate_copies",
             RustInvokeChannel::SteampollAcfFindOtherManifests => "steampoll_acf_find_other_manifests",
             RustInvokeChannel::SteampollAcfReadState => "steampoll_acf_read_state",
@@ -1070,23 +1051,19 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlibInstallSet => "steamlib_install_set",
             RustInvokeChannel::SteamlibApplyEnrichment => "steamlib_apply_enrichment",
             RustInvokeChannel::SteamlibBridgeFailed => "steamlib_bridge_failed",
-            RustInvokeChannel::SteamlibBridgeInstalled => "steamlib_bridge_installed",
             RustInvokeChannel::SteamlibBridgeRunning => "steamlib_bridge_running",
-            RustInvokeChannel::SteamlibBridgeUninstalled => "steamlib_bridge_uninstalled",
             RustInvokeChannel::SteamlibInstallClear => "steamlib_install_clear",
             RustInvokeChannel::SteamlibMacArch => "steamlib_mac_arch",
             RustInvokeChannel::SteamlibReconcile => "steamlib_reconcile",
             RustInvokeChannel::SteamlibSessionNative => "steamlib_session_native",
             RustInvokeChannel::SteamlibSnapshot => "steamlib_snapshot",
             RustInvokeChannel::SteamlibUninstallObserve => "steamlib_uninstall_observe",
-            RustInvokeChannel::SteamlibUpdateInvalidate => "steamlib_update_invalidate",
             RustInvokeChannel::SteamsvcProbeCredential => "steamsvc_probe_credential",
             RustInvokeChannel::SteamsvcSessionAcquire => "steamsvc_session_acquire",
             RustInvokeChannel::SteamsvcSessionAcquireOpen => "steamsvc_session_acquire_open",
             RustInvokeChannel::SteamsvcNoteAuthTrigger => "steamsvc_note_auth_trigger",
             RustInvokeChannel::SteamsvcNoteRefreshTrigger => "steamsvc_note_refresh_trigger",
             RustInvokeChannel::SteamsvcRefresh => "steamsvc_refresh",
-            RustInvokeChannel::SteaminstallInstall => "steaminstall_install",
             RustInvokeChannel::SteaminstallHandoff => "steaminstall_handoff",
             RustInvokeChannel::SteaminstallCancel => "steaminstall_cancel",
             RustInvokeChannel::SteaminstallResume => "steaminstall_resume",
@@ -1101,14 +1078,8 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteaminstallHelperRequest => "steaminstall_helper_request",
             RustInvokeChannel::SteaminstallLibraryTargets => "steaminstall_library_targets",
             RustInvokeChannel::SteaminstallReadAcfInstalldir => "steaminstall_read_acf_installdir",
-            RustInvokeChannel::SteaminstallReadAcfInstalledDepots => "steaminstall_read_acf_installed_depots",
-            RustInvokeChannel::SteaminstallDownloadDepots => "steaminstall_download_depots",
-            RustInvokeChannel::SteaminstallVerify => "steaminstall_verify",
             RustInvokeChannel::SteaminstallSelectFiles => "steaminstall_select_files",
             RustInvokeChannel::SteaminstallPrescreen => "steaminstall_prescreen",
-            RustInvokeChannel::SteaminstallSharedRedist => "steaminstall_shared_redist",
-            RustInvokeChannel::SteaminstallEstimateUpdate => "steaminstall_estimate_update",
-            RustInvokeChannel::SteaminstallBridgeUpdateContext => "steaminstall_bridge_update_context",
             RustInvokeChannel::SteamlaunchPlay => "steamlaunch_play",
             RustInvokeChannel::SteamlaunchLaunchWithoutSteamOnce => "steamlaunch_launch_without_steam_once",
             RustInvokeChannel::SteamlaunchStop => "steamlaunch_stop",
@@ -1118,6 +1089,26 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteamlaunchRoute => "steamlaunch_route",
             RustInvokeChannel::SteamlaunchDirectLaunchVerdict => "steamlaunch_direct_launch_verdict",
             RustInvokeChannel::SteamlaunchEnrich => "steamlaunch_enrich",
+            RustInvokeChannel::SteambridgeBottleDiscard => "steambridge_bottle_discard",
+            RustInvokeChannel::SteambridgeBottleProvision => "steambridge_bottle_provision",
+            RustInvokeChannel::SteambridgeBottleProvisionCancel => "steambridge_bottle_provision_cancel",
+            RustInvokeChannel::SteambridgeBottleSettle => "steambridge_bottle_settle",
+            RustInvokeChannel::SteambridgeBottleStop => "steambridge_bottle_stop",
+            RustInvokeChannel::SteambridgeDrmPrefetch => "steambridge_drm_prefetch",
+            RustInvokeChannel::SteambridgeHelperHosting => "steambridge_helper_hosting",
+            RustInvokeChannel::SteambridgeInstall => "steambridge_install",
+            RustInvokeChannel::SteambridgeInstallFinish => "steambridge_install_finish",
+            RustInvokeChannel::SteambridgeLaunch => "steambridge_launch",
+            RustInvokeChannel::SteambridgeOtherSession => "steambridge_other_session",
+            RustInvokeChannel::SteambridgePlaceShim => "steambridge_place_shim",
+            RustInvokeChannel::SteambridgePlayHere => "steambridge_play_here",
+            RustInvokeChannel::SteambridgeRemoveAllCopies => "steambridge_remove_all_copies",
+            RustInvokeChannel::SteambridgeResolveLaunchExe => "steambridge_resolve_launch_exe",
+            RustInvokeChannel::SteambridgeSessionPhase => "steambridge_session_phase",
+            RustInvokeChannel::SteambridgeSessionStop => "steambridge_session_stop",
+            RustInvokeChannel::SteambridgeUninstall => "steambridge_uninstall",
+            RustInvokeChannel::SteambridgeUpdate => "steambridge_update",
+            RustInvokeChannel::SteambridgeVerify => "steambridge_verify",
             RustInvokeChannel::InfoRecentAdd => "info_recent_add",
             RustInvokeChannel::InfoRecentRemove => "info_recent_remove",
             RustInvokeChannel::InfoOverridesGet => "info_overrides_get",
@@ -1146,17 +1137,10 @@ impl RustInvokeChannel {
             RustInvokeChannel::WineToolCall => "wine_tool_call",
             RustInvokeChannel::EngineSetOnline => "engine_set_online",
             RustInvokeChannel::EngineBottlePrepare => "engine_bottle_prepare",
-            RustInvokeChannel::EngineBottleCreateFallback => "engine_bottle_create_fallback",
-            RustInvokeChannel::EngineBottleCancelCreate => "engine_bottle_cancel_create",
             RustInvokeChannel::EngineBottleKillWineserver => "engine_bottle_kill_wineserver",
-            RustInvokeChannel::EngineBottleReapSurvivors => "engine_bottle_reap_survivors",
-            RustInvokeChannel::EngineBottleRemoveCreated => "engine_bottle_remove_created",
+            RustInvokeChannel::EngineBottleRemoveBridge => "engine_bottle_remove_bridge",
             RustInvokeChannel::EngineBottleRemovePerGame => "engine_bottle_remove_per_game",
             RustInvokeChannel::EngineBottleReconcileMarker => "engine_bottle_reconcile_marker",
-            RustInvokeChannel::EngineBottleRecordPinned => "engine_bottle_record_pinned",
-            RustInvokeChannel::EngineBottleRecordCrossover => "engine_bottle_record_crossover",
-            RustInvokeChannel::EngineLedgerMarkRunning => "engine_ledger_mark_running",
-            RustInvokeChannel::EngineLedgerMarkStopped => "engine_ledger_mark_stopped",
             RustInvokeChannel::EngineSelectionClear => "engine_selection_clear",
             RustInvokeChannel::EngineLaunchSelect => "engine_launch_select",
             RustInvokeChannel::EngineLaunchEnd => "engine_launch_end",
@@ -1171,8 +1155,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::EngineStateRecordDecision => "engine_state_record_decision",
             RustInvokeChannel::EngineStatePublishOverlayNotice => "engine_state_publish_overlay_notice",
             RustInvokeChannel::EngineStatePublishOverlayExitNotice => "engine_state_publish_overlay_exit_notice",
-            RustInvokeChannel::EngineDeadlineArm => "engine_deadline_arm",
-            RustInvokeChannel::EngineDeadlineCancel => "engine_deadline_cancel",
             RustInvokeChannel::EngineRunTool => "engine_run_tool",
             RustInvokeChannel::EngineCancel => "engine_cancel",
             RustInvokeChannel::EngineResolveToolSettings => "engine_resolve_tool_settings",
@@ -1206,8 +1188,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::LaunchGamesList => "launch_games_list",
             RustInvokeChannel::LaunchAskForceUninstall => "launch_ask_force_uninstall",
             RustInvokeChannel::LaunchRun => "launch_run",
-            RustInvokeChannel::LaunchFlightBegin => "launch_flight_begin",
-            RustInvokeChannel::LaunchFlightWait => "launch_flight_wait",
             RustInvokeChannel::LaunchFlightEnd => "launch_flight_end",
             RustInvokeChannel::LaunchReadoptedAnnounce => "launch_readopted_announce",
             RustInvokeChannel::LaunchWindowRaise => "launch_window_raise",
@@ -1403,7 +1383,6 @@ pub(crate) const RENDERER_CHANNELS: &[&str] = &[
     "isNative",
     "isRuntimeInstalled",
     "isSteamBottleEligible",
-    "isSteamBottleProvisioned",
     "itad.getKeyStatus",
     "itad.setApiKey",
     "kill",
@@ -1597,6 +1576,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "itad.setApiKey",
     "listEngineOptions",
     "listSteamLibraryTargets",
+    "persistBottleWineVersion",
     "readConfig",
     "redeemSteamKey",
     "refreshWineVersionInfo",
@@ -1611,6 +1591,8 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "steamAdoptionOpenSteam",
     "steamAdoptionRestartNow",
     "steamAdoptionStatus",
+    "steamBottleProvision",
+    "steamBottleStatus",
     "steamClientSetupRecheck",
     "steamClientSetupStart",
     "steamPollCredential",
@@ -2479,33 +2461,6 @@ impl SafetyRemoveTreeArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct StoreVersionGateArgs {
-    pub(crate) path: String,
-    pub(crate) chain: String,
-}
-
-impl StoreVersionGateArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "store_version_gate:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "store_version_gate:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct StoreBackupFileArgs {
-    pub(crate) path: String,
-    #[serde(rename = "fromVersion")]
-    pub(crate) from_version: i64,
-}
-
-impl StoreBackupFileArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "store_backup_file:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "store_backup_file:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct StoreReadOnlyNoticeArgs {
     #[serde(rename = "tsEntries")]
     pub(crate) ts_entries: Vec<StoreReadOnlyNoticeArgsTsEntriesItem>,
@@ -2607,18 +2562,6 @@ impl SteamfilesReadLocalconfigBetaKeyArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamfiles_read_localconfig_beta_key:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamfiles_read_localconfig_beta_key:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamfilesReadLoginusersOfflineModeArgs {
-    pub(crate) path: String,
-}
-
-impl SteamfilesReadLoginusersOfflineModeArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamfiles_read_loginusers_offline_mode:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamfiles_read_loginusers_offline_mode:bad-args".to_string())
     }
 }
 
@@ -2797,15 +2740,6 @@ impl SteamcmStoreEnrichArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamcm_store_enrich:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamcm_store_enrich:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct SteamApiPinResolveArgs;
-
-impl SteamApiPinResolveArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
     }
 }
 
@@ -3387,21 +3321,6 @@ impl SteamlibBridgeFailedArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlibBridgeInstalledArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    #[serde(rename = "installPath")]
-    pub(crate) install_path: String,
-}
-
-impl SteamlibBridgeInstalledArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamlib_bridge_installed:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamlib_bridge_installed:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SteamlibBridgeRunningArgs {
     #[serde(rename = "appId")]
     pub(crate) app_id: String,
@@ -3420,19 +3339,6 @@ impl SteamlibBridgeRunningArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamlib_bridge_running:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamlib_bridge_running:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlibBridgeUninstalledArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-}
-
-impl SteamlibBridgeUninstalledArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamlib_bridge_uninstalled:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamlib_bridge_uninstalled:bad-args".to_string())
     }
 }
 
@@ -3618,19 +3524,6 @@ impl SteamlibUninstallObserveArgs {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteamlibUpdateInvalidateArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-}
-
-impl SteamlibUpdateInvalidateArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steamlib_update_invalidate:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steamlib_update_invalidate:bad-args".to_string())
-    }
-}
-
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct SteamsvcProbeCredentialArgs;
 
@@ -3782,59 +3675,6 @@ impl SteamsvcRefreshArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamsvc_refresh:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamsvc_refresh:bad-args".to_string())
-    }
-}
-
-#[derive(Clone, Deserialize)]
-pub(crate) struct SteaminstallInstallArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) os: SteaminstallInstallArgsOs,
-    #[serde(rename = "targetSteamappsDirOverride")]
-    #[serde(default)]
-    pub(crate) target_steamapps_dir_override: Option<String>,
-    #[serde(rename = "pollerSource")]
-    #[serde(default)]
-    pub(crate) poller_source: Option<SteaminstallInstallArgsPollerSource>,
-    #[serde(rename = "installArgs")]
-    #[serde(default)]
-    pub(crate) install_args: Option<Value>,
-}
-
-impl std::fmt::Debug for SteaminstallInstallArgs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteaminstallInstallArgs")
-            .field("app_id", &self.app_id)
-            .field("os", &self.os)
-            .field("target_steamapps_dir_override", &"<redacted>")
-            .field("poller_source", &self.poller_source)
-            .field("install_args", &"<redacted>")
-            .finish()
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteaminstallInstallArgsOs {
-    #[serde(rename = "macos")]
-    Macos,
-    #[serde(rename = "windows")]
-    Windows,
-    #[serde(rename = "linux")]
-    Linux,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteaminstallInstallArgsPollerSource {
-    #[serde(rename = "bottle")]
-    Bottle,
-    #[serde(rename = "bridge")]
-    Bridge,
-}
-
-impl SteaminstallInstallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steaminstall_install:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_install:bad-args".to_string())
     }
 }
 
@@ -4219,219 +4059,6 @@ impl SteaminstallReadAcfInstalldirArgs {
 }
 
 #[derive(Clone, Deserialize)]
-pub(crate) struct SteaminstallReadAcfInstalledDepotsArgs {
-    #[serde(rename = "steamappsDir")]
-    pub(crate) steamapps_dir: String,
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-}
-
-impl std::fmt::Debug for SteaminstallReadAcfInstalledDepotsArgs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteaminstallReadAcfInstalledDepotsArgs")
-            .field("steamapps_dir", &"<redacted>")
-            .field("app_id", &self.app_id)
-            .finish()
-    }
-}
-
-impl SteaminstallReadAcfInstalledDepotsArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steaminstall_read_acf_installed_depots:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_read_acf_installed_depots:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteaminstallDownloadDepotsArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) opts: SteaminstallDownloadDepotsArgsOpts,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteaminstallDownloadDepotsArgsOptsOs {
-    #[serde(rename = "macos")]
-    Macos,
-    #[serde(rename = "windows")]
-    Windows,
-    #[serde(rename = "linux")]
-    Linux,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteaminstallDownloadDepotsArgsOptsSessionReason {
-    #[serde(rename = "user-refresh")]
-    UserRefresh,
-    #[serde(rename = "login")]
-    Login,
-    #[serde(rename = "user-install")]
-    UserInstall,
-    #[serde(rename = "prescreen")]
-    Prescreen,
-    #[serde(rename = "redeem")]
-    Redeem,
-    #[serde(rename = "shared-redist")]
-    SharedRedist,
-    #[serde(rename = "plan-retry")]
-    PlanRetry,
-    #[serde(rename = "original-restore")]
-    OriginalRestore,
-}
-
-#[derive(Clone, Deserialize)]
-pub(crate) struct SteaminstallDownloadDepotsArgsOpts {
-    pub(crate) os: SteaminstallDownloadDepotsArgsOptsOs,
-    #[serde(default)]
-    pub(crate) language: Option<String>,
-    #[serde(default)]
-    pub(crate) branch: Option<String>,
-    #[serde(rename = "targetSteamappsDir")]
-    pub(crate) target_steamapps_dir: String,
-    pub(crate) installdir: String,
-    #[serde(rename = "defaultSteamPath")]
-    #[serde(default)]
-    pub(crate) default_steam_path: Option<String>,
-    #[serde(rename = "sessionReason")]
-    #[serde(default)]
-    pub(crate) session_reason: Option<SteaminstallDownloadDepotsArgsOptsSessionReason>,
-    #[serde(rename = "oldGidByDepot")]
-    #[serde(default)]
-    pub(crate) old_gid_by_depot: Option<Value>,
-    #[serde(rename = "chosenOptInDlc")]
-    #[serde(default)]
-    pub(crate) chosen_opt_in_dlc: Option<Vec<String>>,
-}
-
-impl std::fmt::Debug for SteaminstallDownloadDepotsArgsOpts {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteaminstallDownloadDepotsArgsOpts")
-            .field("os", &self.os)
-            .field("language", &self.language)
-            .field("branch", &self.branch)
-            .field("target_steamapps_dir", &"<redacted>")
-            .field("installdir", &self.installdir)
-            .field("default_steam_path", &"<redacted>")
-            .field("session_reason", &self.session_reason)
-            .field("old_gid_by_depot", &self.old_gid_by_depot)
-            .field("chosen_opt_in_dlc", &self.chosen_opt_in_dlc)
-            .finish()
-    }
-}
-
-impl SteaminstallDownloadDepotsArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steaminstall_download_depots:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_download_depots:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteaminstallVerifyArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) opts: SteaminstallVerifyArgsOpts,
-    pub(crate) installed: SteaminstallVerifyArgsInstalled,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteaminstallVerifyArgsOptsOs {
-    #[serde(rename = "macos")]
-    Macos,
-    #[serde(rename = "windows")]
-    Windows,
-    #[serde(rename = "linux")]
-    Linux,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteaminstallVerifyArgsOptsSessionReason {
-    #[serde(rename = "user-refresh")]
-    UserRefresh,
-    #[serde(rename = "login")]
-    Login,
-    #[serde(rename = "user-install")]
-    UserInstall,
-    #[serde(rename = "prescreen")]
-    Prescreen,
-    #[serde(rename = "redeem")]
-    Redeem,
-    #[serde(rename = "shared-redist")]
-    SharedRedist,
-    #[serde(rename = "plan-retry")]
-    PlanRetry,
-    #[serde(rename = "original-restore")]
-    OriginalRestore,
-}
-
-#[derive(Clone, Deserialize)]
-pub(crate) struct SteaminstallVerifyArgsOpts {
-    pub(crate) os: SteaminstallVerifyArgsOptsOs,
-    #[serde(default)]
-    pub(crate) language: Option<String>,
-    #[serde(default)]
-    pub(crate) branch: Option<String>,
-    #[serde(rename = "targetSteamappsDir")]
-    pub(crate) target_steamapps_dir: String,
-    pub(crate) installdir: String,
-    #[serde(rename = "defaultSteamPath")]
-    #[serde(default)]
-    pub(crate) default_steam_path: Option<String>,
-    #[serde(rename = "sessionReason")]
-    #[serde(default)]
-    pub(crate) session_reason: Option<SteaminstallVerifyArgsOptsSessionReason>,
-    #[serde(rename = "oldGidByDepot")]
-    #[serde(default)]
-    pub(crate) old_gid_by_depot: Option<Value>,
-    #[serde(rename = "chosenOptInDlc")]
-    #[serde(default)]
-    pub(crate) chosen_opt_in_dlc: Option<Vec<String>>,
-}
-
-impl std::fmt::Debug for SteaminstallVerifyArgsOpts {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteaminstallVerifyArgsOpts")
-            .field("os", &self.os)
-            .field("language", &self.language)
-            .field("branch", &self.branch)
-            .field("target_steamapps_dir", &"<redacted>")
-            .field("installdir", &self.installdir)
-            .field("default_steam_path", &"<redacted>")
-            .field("session_reason", &self.session_reason)
-            .field("old_gid_by_depot", &self.old_gid_by_depot)
-            .field("chosen_opt_in_dlc", &self.chosen_opt_in_dlc)
-            .finish()
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteaminstallVerifyArgsInstalledDepotsItem {
-    #[serde(rename = "depotId")]
-    pub(crate) depot_id: String,
-    pub(crate) manifest: String,
-    #[serde(default)]
-    pub(crate) size: Option<String>,
-    #[serde(rename = "dlcAppId")]
-    #[serde(default)]
-    pub(crate) dlc_app_id: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteaminstallVerifyArgsInstalled {
-    #[serde(default)]
-    pub(crate) buildid: Option<String>,
-    #[serde(default)]
-    pub(crate) depots: Option<Vec<SteaminstallVerifyArgsInstalledDepotsItem>>,
-}
-
-impl SteaminstallVerifyArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steaminstall_verify:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_verify:bad-args".to_string())
-    }
-}
-
-#[derive(Clone, Deserialize)]
 pub(crate) struct SteaminstallSelectFilesArgs {
     #[serde(rename = "appId")]
     pub(crate) app_id: String,
@@ -4611,70 +4238,6 @@ impl SteaminstallPrescreenArgs {
     }
 }
 
-#[derive(Clone, Deserialize)]
-pub(crate) struct SteaminstallSharedRedistArgs {
-    #[serde(rename = "gameAppId")]
-    pub(crate) game_app_id: String,
-    #[serde(rename = "cacheSteamappsDir")]
-    pub(crate) cache_steamapps_dir: String,
-    #[serde(rename = "optInDepotIds")]
-    #[serde(default)]
-    pub(crate) opt_in_depot_ids: Option<Vec<String>>,
-    #[serde(rename = "allowLogon")]
-    #[serde(default)]
-    pub(crate) allow_logon: Option<bool>,
-}
-
-impl std::fmt::Debug for SteaminstallSharedRedistArgs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteaminstallSharedRedistArgs")
-            .field("game_app_id", &self.game_app_id)
-            .field("cache_steamapps_dir", &"<redacted>")
-            .field("opt_in_depot_ids", &self.opt_in_depot_ids)
-            .field("allow_logon", &self.allow_logon)
-            .finish()
-    }
-}
-
-impl SteaminstallSharedRedistArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steaminstall_shared_redist:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_shared_redist:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteaminstallEstimateUpdateArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    #[serde(rename = "timeoutMs")]
-    #[serde(default)]
-    pub(crate) timeout_ms: Option<i64>,
-    #[serde(rename = "chosenOptInDlc")]
-    #[serde(default)]
-    pub(crate) chosen_opt_in_dlc: Option<Vec<String>>,
-}
-
-impl SteaminstallEstimateUpdateArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steaminstall_estimate_update:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_estimate_update:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SteaminstallBridgeUpdateContextArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-}
-
-impl SteaminstallBridgeUpdateContextArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steaminstall_bridge_update_context:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steaminstall_bridge_update_context:bad-args".to_string())
-    }
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SteamlaunchPlayArgs {
     #[serde(rename = "appId")]
@@ -4851,6 +4414,668 @@ impl SteamlaunchEnrichArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steamlaunch_enrich:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steamlaunch_enrich:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeBottleDiscardArgs {
+    #[serde(rename = "bottleName")]
+    pub(crate) bottle_name: String,
+}
+
+impl SteambridgeBottleDiscardArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_bottle_discard:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_bottle_discard:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeBottleProvisionArgs {
+    #[serde(rename = "bottleName")]
+    pub(crate) bottle_name: String,
+    #[serde(rename = "wineVersionType")]
+    #[serde(default)]
+    pub(crate) wine_version_type: Option<String>,
+    #[serde(rename = "fallbackEngine")]
+    #[serde(default)]
+    pub(crate) fallback_engine: Option<Value>,
+    #[serde(rename = "fallbackPinId")]
+    #[serde(default)]
+    pub(crate) fallback_pin_id: Option<String>,
+    #[serde(rename = "fallbackSettings")]
+    #[serde(default)]
+    pub(crate) fallback_settings: Option<Value>,
+    #[serde(rename = "createTimeoutMs")]
+    #[serde(default)]
+    pub(crate) create_timeout_ms: Option<i64>,
+    #[serde(rename = "hintWineBins")]
+    pub(crate) hint_wine_bins: Vec<String>,
+    #[serde(rename = "cancelId")]
+    #[serde(default)]
+    pub(crate) cancel_id: Option<String>,
+    #[serde(default)]
+    pub(crate) aborted: Option<bool>,
+}
+
+impl std::fmt::Debug for SteambridgeBottleProvisionArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeBottleProvisionArgs")
+            .field("bottle_name", &self.bottle_name)
+            .field("wine_version_type", &self.wine_version_type)
+            .field("fallback_engine", &self.fallback_engine)
+            .field("fallback_pin_id", &self.fallback_pin_id)
+            .field("fallback_settings", &"<redacted>")
+            .field("create_timeout_ms", &self.create_timeout_ms)
+            .field("hint_wine_bins", &self.hint_wine_bins)
+            .field("cancel_id", &self.cancel_id)
+            .field("aborted", &self.aborted)
+            .finish()
+    }
+}
+
+impl SteambridgeBottleProvisionArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_bottle_provision:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_bottle_provision:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeBottleProvisionCancelArgs {
+    #[serde(rename = "cancelId")]
+    pub(crate) cancel_id: String,
+}
+
+impl SteambridgeBottleProvisionCancelArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_bottle_provision_cancel:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_bottle_provision_cancel:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeBottleSettleArgs {
+    pub(crate) action: SteambridgeBottleSettleArgsAction,
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    #[serde(rename = "bottleName")]
+    #[serde(default)]
+    pub(crate) bottle_name: Option<String>,
+    #[serde(rename = "delayMs")]
+    #[serde(default)]
+    pub(crate) delay_ms: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteambridgeBottleSettleArgsAction {
+    #[serde(rename = "schedule")]
+    Schedule,
+    #[serde(rename = "cancel")]
+    Cancel,
+}
+
+impl SteambridgeBottleSettleArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_bottle_settle:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_bottle_settle:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeBottleStopArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) mode: SteambridgeBottleStopArgsMode,
+    #[serde(rename = "bottleName")]
+    #[serde(default)]
+    pub(crate) bottle_name: Option<String>,
+    #[serde(rename = "timeoutMs")]
+    #[serde(default)]
+    pub(crate) timeout_ms: Option<i64>,
+    #[serde(rename = "engineHint")]
+    #[serde(default)]
+    pub(crate) engine_hint: Option<String>,
+    #[serde(rename = "runnerBinDir")]
+    #[serde(default)]
+    pub(crate) runner_bin_dir: Option<String>,
+    pub(crate) facts: SteambridgeBottleStopArgsFacts,
+}
+
+impl std::fmt::Debug for SteambridgeBottleStopArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeBottleStopArgs")
+            .field("app_id", &self.app_id)
+            .field("mode", &self.mode)
+            .field("bottle_name", &self.bottle_name)
+            .field("timeout_ms", &self.timeout_ms)
+            .field("engine_hint", &"<redacted>")
+            .field("runner_bin_dir", &"<redacted>")
+            .field("facts", &self.facts)
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteambridgeBottleStopArgsMode {
+    #[serde(rename = "stop")]
+    Stop,
+    #[serde(rename = "kill")]
+    Kill,
+    #[serde(rename = "end")]
+    End,
+    #[serde(rename = "end-with")]
+    EndWith,
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeBottleStopArgsFacts {
+    #[serde(rename = "protectedNames")]
+    pub(crate) protected_names: Vec<String>,
+    #[serde(rename = "drmRunnerBinDir")]
+    pub(crate) drm_runner_bin_dir: Option<String>,
+    #[serde(rename = "registeredWineserverBin")]
+    pub(crate) registered_wineserver_bin: Option<String>,
+    #[serde(rename = "hintWineBins")]
+    pub(crate) hint_wine_bins: Vec<String>,
+}
+
+impl std::fmt::Debug for SteambridgeBottleStopArgsFacts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeBottleStopArgsFacts")
+            .field("protected_names", &self.protected_names)
+            .field("drm_runner_bin_dir", &"<redacted>")
+            .field("registered_wineserver_bin", &"<redacted>")
+            .field("hint_wine_bins", &"<redacted>")
+            .finish()
+    }
+}
+
+impl SteambridgeBottleStopArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_bottle_stop:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_bottle_stop:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeDrmPrefetchArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    #[serde(rename = "drmWrapper")]
+    #[serde(default)]
+    pub(crate) drm_wrapper: Option<SteambridgeDrmPrefetchArgsDrmWrapper>,
+    #[serde(rename = "cegMarkers")]
+    pub(crate) ceg_markers: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteambridgeDrmPrefetchArgsDrmWrapper {
+    #[serde(rename = "steamstub")]
+    Steamstub,
+    #[serde(rename = "none")]
+    None,
+}
+
+impl SteambridgeDrmPrefetchArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_drm_prefetch:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_drm_prefetch:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SteambridgeHelperHostingArgs;
+
+impl SteambridgeHelperHostingArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeInstallArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    #[serde(rename = "installArgs")]
+    pub(crate) install_args: Value,
+    #[serde(rename = "bottleSettings")]
+    #[serde(default)]
+    pub(crate) bottle_settings: Option<Value>,
+    #[serde(rename = "wineserverBinDir")]
+    #[serde(default)]
+    pub(crate) wineserver_bin_dir: Option<String>,
+    #[serde(rename = "redistSkipped")]
+    #[serde(default)]
+    pub(crate) redist_skipped: Option<String>,
+    pub(crate) removal: Value,
+}
+
+impl std::fmt::Debug for SteambridgeInstallArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeInstallArgs")
+            .field("app_id", &self.app_id)
+            .field("install_args", &"<redacted>")
+            .field("bottle_settings", &"<redacted>")
+            .field("wineserver_bin_dir", &"<redacted>")
+            .field("redist_skipped", &self.redist_skipped)
+            .field("removal", &"<redacted>")
+            .finish()
+    }
+}
+
+impl SteambridgeInstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_install:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_install:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeInstallFinishArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl SteambridgeInstallFinishArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_install_finish:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_install_finish:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeLaunchArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) offline: bool,
+    pub(crate) title: String,
+    #[serde(rename = "exePath")]
+    pub(crate) exe_path: String,
+    #[serde(rename = "installRoot")]
+    pub(crate) install_root: Option<String>,
+    pub(crate) helper: Option<SteambridgeLaunchArgsHelper>,
+    pub(crate) settings: Value,
+    #[serde(rename = "redistSettings")]
+    pub(crate) redist_settings: Value,
+    #[serde(rename = "commandParts")]
+    pub(crate) command_parts: Vec<String>,
+    #[serde(rename = "startFolder")]
+    pub(crate) start_folder: String,
+    pub(crate) facts: SteambridgeLaunchArgsFacts,
+    pub(crate) arms: SteambridgeLaunchArgsArms,
+    #[serde(rename = "wineLog")]
+    pub(crate) wine_log: Option<SteambridgeLaunchArgsWineLog>,
+    #[serde(rename = "overlayShimLines")]
+    pub(crate) overlay_shim_lines: Vec<String>,
+}
+
+impl std::fmt::Debug for SteambridgeLaunchArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeLaunchArgs")
+            .field("app_id", &self.app_id)
+            .field("offline", &self.offline)
+            .field("title", &self.title)
+            .field("exe_path", &"<redacted>")
+            .field("install_root", &"<redacted>")
+            .field("helper", &self.helper)
+            .field("settings", &"<redacted>")
+            .field("redist_settings", &"<redacted>")
+            .field("command_parts", &"<redacted>")
+            .field("start_folder", &"<redacted>")
+            .field("facts", &self.facts)
+            .field("arms", &self.arms)
+            .field("wine_log", &self.wine_log)
+            .field("overlay_shim_lines", &"<redacted>")
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeLaunchArgsHelperInterfaceVersionsItem {
+    pub(crate) family: String,
+    pub(crate) version: String,
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeLaunchArgsHelper {
+    #[serde(rename = "shimPaths")]
+    pub(crate) shim_paths: Vec<String>,
+    #[serde(rename = "fixLines")]
+    pub(crate) fix_lines: Vec<String>,
+    #[serde(rename = "interfaceVersions")]
+    pub(crate) interface_versions: Vec<SteambridgeLaunchArgsHelperInterfaceVersionsItem>,
+}
+
+impl std::fmt::Debug for SteambridgeLaunchArgsHelper {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeLaunchArgsHelper")
+            .field("shim_paths", &"<redacted>")
+            .field("fix_lines", &self.fix_lines)
+            .field("interface_versions", &self.interface_versions)
+            .finish()
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeLaunchArgsFacts {
+    #[serde(rename = "protectedNames")]
+    pub(crate) protected_names: Vec<String>,
+    #[serde(rename = "drmRunnerBinDir")]
+    pub(crate) drm_runner_bin_dir: Option<String>,
+    #[serde(rename = "registeredWineserverBin")]
+    pub(crate) registered_wineserver_bin: Option<String>,
+    #[serde(rename = "hintWineBins")]
+    pub(crate) hint_wine_bins: Vec<String>,
+}
+
+impl std::fmt::Debug for SteambridgeLaunchArgsFacts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeLaunchArgsFacts")
+            .field("protected_names", &self.protected_names)
+            .field("drm_runner_bin_dir", &"<redacted>")
+            .field("registered_wineserver_bin", &"<redacted>")
+            .field("hint_wine_bins", &"<redacted>")
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeLaunchArgsArms {
+    #[serde(rename = "withoutSteam")]
+    pub(crate) without_steam: bool,
+    pub(crate) drm: bool,
+    pub(crate) overlay: bool,
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeLaunchArgsWineLog {
+    pub(crate) path: String,
+}
+
+impl std::fmt::Debug for SteambridgeLaunchArgsWineLog {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeLaunchArgsWineLog")
+            .field("path", &"<redacted>")
+            .finish()
+    }
+}
+
+impl SteambridgeLaunchArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_launch:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_launch:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeOtherSessionArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl SteambridgeOtherSessionArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_other_session:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_other_session:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgePlaceShimArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    #[serde(rename = "gameExePath")]
+    pub(crate) game_exe_path: String,
+    #[serde(rename = "bottleName")]
+    #[serde(default)]
+    pub(crate) bottle_name: Option<String>,
+    #[serde(rename = "persistedInterfaceVersions")]
+    #[serde(default)]
+    pub(crate) persisted_interface_versions: Option<Value>,
+    #[serde(rename = "persistedOriginalFingerprints")]
+    #[serde(default)]
+    pub(crate) persisted_original_fingerprints: Option<Value>,
+    #[serde(rename = "gameInstallRoot")]
+    #[serde(default)]
+    pub(crate) game_install_root: Option<String>,
+}
+
+impl std::fmt::Debug for SteambridgePlaceShimArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgePlaceShimArgs")
+            .field("app_id", &self.app_id)
+            .field("game_exe_path", &"<redacted>")
+            .field("bottle_name", &self.bottle_name)
+            .field("persisted_interface_versions", &self.persisted_interface_versions)
+            .field("persisted_original_fingerprints", &self.persisted_original_fingerprints)
+            .field("game_install_root", &"<redacted>")
+            .finish()
+    }
+}
+
+impl SteambridgePlaceShimArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_place_shim:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_place_shim:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgePlayHereArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl SteambridgePlayHereArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_play_here:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_play_here:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeRemoveAllCopiesArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    pub(crate) removal: Value,
+    pub(crate) observe: SteambridgeRemoveAllCopiesArgsObserve,
+}
+
+impl std::fmt::Debug for SteambridgeRemoveAllCopiesArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeRemoveAllCopiesArgs")
+            .field("app_name", &self.app_name)
+            .field("removal", &"<redacted>")
+            .field("observe", &"<redacted>")
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeRemoveAllCopiesArgsObserveRoots {
+    #[serde(rename = "steamRoot")]
+    pub(crate) steam_root: String,
+    #[serde(rename = "bottleSteamappsRoot")]
+    #[serde(default)]
+    pub(crate) bottle_steamapps_root: Option<String>,
+    #[serde(rename = "bridgeSteamappsRoot")]
+    #[serde(default)]
+    pub(crate) bridge_steamapps_root: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeRemoveAllCopiesArgsObserve {
+    pub(crate) roots: SteambridgeRemoveAllCopiesArgsObserveRoots,
+    #[serde(rename = "bridgeAuthoritative")]
+    pub(crate) bridge_authoritative: bool,
+}
+
+impl SteambridgeRemoveAllCopiesArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_remove_all_copies:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_remove_all_copies:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeResolveLaunchExeArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) offline: bool,
+}
+
+impl SteambridgeResolveLaunchExeArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_resolve_launch_exe:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_resolve_launch_exe:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeSessionPhaseArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl SteambridgeSessionPhaseArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_session_phase:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_session_phase:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeSessionStopArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+}
+
+impl SteambridgeSessionStopArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_session_stop:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_session_stop:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeUninstallArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) removal: Value,
+    pub(crate) observe: SteambridgeUninstallArgsObserve,
+}
+
+impl std::fmt::Debug for SteambridgeUninstallArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeUninstallArgs")
+            .field("app_id", &self.app_id)
+            .field("removal", &"<redacted>")
+            .field("observe", &"<redacted>")
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeUninstallArgsObserveRoots {
+    #[serde(rename = "steamRoot")]
+    pub(crate) steam_root: String,
+    #[serde(rename = "bottleSteamappsRoot")]
+    #[serde(default)]
+    pub(crate) bottle_steamapps_root: Option<String>,
+    #[serde(rename = "bridgeSteamappsRoot")]
+    #[serde(default)]
+    pub(crate) bridge_steamapps_root: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteambridgeUninstallArgsObserve {
+    pub(crate) roots: SteambridgeUninstallArgsObserveRoots,
+    #[serde(rename = "bridgeAuthoritative")]
+    pub(crate) bridge_authoritative: bool,
+}
+
+impl SteambridgeUninstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_uninstall:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_uninstall:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeUpdateArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) running: bool,
+    pub(crate) unattended: bool,
+    #[serde(rename = "optInDlc")]
+    pub(crate) opt_in_dlc: Option<Vec<String>>,
+    #[serde(rename = "bottleSettings")]
+    #[serde(default)]
+    pub(crate) bottle_settings: Option<Value>,
+    #[serde(rename = "wineserverBinDir")]
+    #[serde(default)]
+    pub(crate) wineserver_bin_dir: Option<String>,
+    #[serde(rename = "redistSkipped")]
+    #[serde(default)]
+    pub(crate) redist_skipped: Option<String>,
+}
+
+impl std::fmt::Debug for SteambridgeUpdateArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeUpdateArgs")
+            .field("app_id", &self.app_id)
+            .field("running", &self.running)
+            .field("unattended", &self.unattended)
+            .field("opt_in_dlc", &self.opt_in_dlc)
+            .field("bottle_settings", &"<redacted>")
+            .field("wineserver_bin_dir", &"<redacted>")
+            .field("redist_skipped", &self.redist_skipped)
+            .finish()
+    }
+}
+
+impl SteambridgeUpdateArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_update:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_update:bad-args".to_string())
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct SteambridgeVerifyArgs {
+    #[serde(rename = "appId")]
+    pub(crate) app_id: String,
+    pub(crate) running: bool,
+    pub(crate) busy: bool,
+    #[serde(rename = "bottleSettings")]
+    #[serde(default)]
+    pub(crate) bottle_settings: Option<Value>,
+    #[serde(rename = "wineserverBinDir")]
+    #[serde(default)]
+    pub(crate) wineserver_bin_dir: Option<String>,
+    #[serde(rename = "redistSkipped")]
+    #[serde(default)]
+    pub(crate) redist_skipped: Option<String>,
+}
+
+impl std::fmt::Debug for SteambridgeVerifyArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteambridgeVerifyArgs")
+            .field("app_id", &self.app_id)
+            .field("running", &self.running)
+            .field("busy", &self.busy)
+            .field("bottle_settings", &"<redacted>")
+            .field("wineserver_bin_dir", &"<redacted>")
+            .field("redist_skipped", &self.redist_skipped)
+            .finish()
+    }
+}
+
+impl SteambridgeVerifyArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "steambridge_verify:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "steambridge_verify:bad-args".to_string())
     }
 }
 
@@ -5266,30 +5491,6 @@ impl EngineBottlePrepareArgs {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct EngineBottleCreateFallbackArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineBottleCreateFallbackArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_create_fallback:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_create_fallback:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineBottleCancelCreateArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineBottleCancelCreateArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_cancel_create:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_cancel_create:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
 pub(crate) struct EngineBottleKillWineserverArgs {
     pub(crate) request: Value,
 }
@@ -5302,25 +5503,13 @@ impl EngineBottleKillWineserverArgs {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct EngineBottleReapSurvivorsArgs {
+pub(crate) struct EngineBottleRemoveBridgeArgs {
     pub(crate) request: Value,
 }
 
-impl EngineBottleReapSurvivorsArgs {
+impl EngineBottleRemoveBridgeArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_reap_survivors:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_reap_survivors:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineBottleRemoveCreatedArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineBottleRemoveCreatedArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_remove_created:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_remove_created:bad-args".to_string())?;
+        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_remove_bridge:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_remove_bridge:bad-args".to_string())?;
         Ok(Self { request })
     }
 }
@@ -5345,54 +5534,6 @@ pub(crate) struct EngineBottleReconcileMarkerArgs {
 impl EngineBottleReconcileMarkerArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_reconcile_marker:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_reconcile_marker:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineBottleRecordPinnedArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineBottleRecordPinnedArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_record_pinned:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_record_pinned:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineBottleRecordCrossoverArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineBottleRecordCrossoverArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_bottle_record_crossover:bad-args".to_string())?.clone()).map_err(|_| "engine_bottle_record_crossover:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineLedgerMarkRunningArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineLedgerMarkRunningArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_ledger_mark_running:bad-args".to_string())?.clone()).map_err(|_| "engine_ledger_mark_running:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineLedgerMarkStoppedArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineLedgerMarkStoppedArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_ledger_mark_stopped:bad-args".to_string())?.clone()).map_err(|_| "engine_ledger_mark_stopped:bad-args".to_string())?;
         Ok(Self { request })
     }
 }
@@ -5561,30 +5702,6 @@ pub(crate) struct EngineStatePublishOverlayExitNoticeArgs {
 impl EngineStatePublishOverlayExitNoticeArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let request = serde_json::from_value(args.first().ok_or_else(|| "engine_state_publish_overlay_exit_notice:bad-args".to_string())?.clone()).map_err(|_| "engine_state_publish_overlay_exit_notice:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineDeadlineArmArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineDeadlineArmArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_deadline_arm:bad-args".to_string())?.clone()).map_err(|_| "engine_deadline_arm:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineDeadlineCancelArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineDeadlineCancelArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_deadline_cancel:bad-args".to_string())?.clone()).map_err(|_| "engine_deadline_cancel:bad-args".to_string())?;
         Ok(Self { request })
     }
 }
@@ -6525,33 +6642,6 @@ impl LaunchRunArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "launch_run:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "launch_run:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LaunchFlightBeginArgs {
-    pub(crate) runner: String,
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-}
-
-impl LaunchFlightBeginArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "launch_flight_begin:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "launch_flight_begin:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LaunchFlightWaitArgs {
-    #[serde(rename = "joinId")]
-    pub(crate) join_id: String,
-}
-
-impl LaunchFlightWaitArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "launch_flight_wait:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "launch_flight_wait:bad-args".to_string())
     }
 }
 

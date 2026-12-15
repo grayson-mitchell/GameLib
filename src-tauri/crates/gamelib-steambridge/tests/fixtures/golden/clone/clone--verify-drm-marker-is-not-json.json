@@ -1,0 +1,71 @@
+{
+  "family": "clone",
+  "case": "clone--verify-drm-marker-is-not-json",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "modes": {
+        "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/CrossOver-Hosted Application/wine": 493,
+        "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/CrossOver-Hosted Application/wineloader": 493,
+        "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/CrossOver-Hosted Application/wineserver": 493
+      },
+      "links": {
+        "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/bin": "CrossOver-Hosted Application"
+      },
+      "mtimes": {
+        "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/share/wine/wine.inf": 1700000000,
+        "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/share/wine/wine.inf": 1700000000
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/share/wine/wine.inf": "inf",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/share/wine/wine.inf": "inf",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/CrossOver-Hosted Application/wine": "wine wrapper",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/CrossOver-Hosted Application/wineloader": "wineloader bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/CrossOver-Hosted Application/wineserver": "wineserver bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-windows/ntdll.dll": "patched ntdll bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-windows/ntdll.dll.gamelib-orig": "clean ntdll bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-windows/lsteamclient.dll": "lsteamclient dll bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-unix/lsteamclient.so": "lsteamclient so bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-unix/wine": "loader bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832/lsteamclient.dll": "lsteamclient dll bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832/lsteamclient.so": "lsteamclient so bytes",
+      "Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/gamelib-runner.json": "not json at all"
+    }
+  },
+  "steps": [
+    {
+      "op": "verify_runner",
+      "input": {
+        "policy": "drm",
+        "runnerDir": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832",
+        "expect": {
+          "crossoverBuild": "26.3.0.39832",
+          "cleanNtdllSha256": "fe0c66cf36ed1c3a07e53ebbae627cb8b85029ceea92d7948d192320492f6734",
+          "patchedNtdllSha256": "8cc8a8c268ebd7030c913f1bbbedca38e45d29f8dfedff4ff726382582b72bc2",
+          "cxRoot": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver",
+          "componentId": "steamclient-layer-cx26.3.0.39832",
+          "lsteamclientDll": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832/lsteamclient.dll",
+          "lsteamclientSo": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832/lsteamclient.so"
+        }
+      },
+      "result": {
+        "ok": false,
+        "reason": "marker unreadable"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

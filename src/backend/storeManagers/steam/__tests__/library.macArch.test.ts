@@ -31,7 +31,6 @@ import { getSteamLibraries, getFileSize } from 'backend/utils'
 import { reportDetectedFix } from 'backend/launchrust/knownFixes'
 const sendFrontendMessage = jest.fn()
 import { t as i18nextT } from 'i18next'
-import { backfillBridgeLaunchTargets } from '../bridge/launchTarget'
 import { listReadyBridgeBottleNames } from '../bridgeBottle'
 import { join } from 'path'
 import type { ManagerDeps, Stores } from 'backend/services/types'
@@ -207,7 +206,7 @@ jest.mock('../bridgeBottle', () => ({
   createDrmBridgeRunners: () => ({}),
   getBridgeBottleSettings: jest.fn(),
   listReadyBridgeBottleNames: jest.fn(),
-  resolveBridgeBottleName: jest.fn()
+  bridgeBottleNameFor: (appId: string) => `GameLibSteamBridge-${appId}`
 }))
 
 // ── backend/launcher mock — runWineCommand (D-05 no-auto-drive regression) ────
@@ -227,9 +226,6 @@ jest.mock('../bridge/allowlist', () => ({
 }))
 
 // ── platformCapture mock — only the queue factory survives (79-41) ─────────
-jest.mock('../bridge/launchTarget', () => ({
-  backfillBridgeLaunchTargets: jest.fn()
-}))
 jest.mock('../platformCapture', () => ({
   createPlatformCaptureQueue: () => ({})
 }))
@@ -254,7 +250,6 @@ beforeEach(() => {
   // isBridgeBottleReady()-returns-undefined default gave it, rather than a
   // TypeError from calling .length on an un-mocked return value.
   jest.mocked(listReadyBridgeBottleNames).mockReturnValue([])
-  jest.mocked(backfillBridgeLaunchTargets).mockResolvedValue(0)
   // The detected-fix report is a promise the call site catches; an unset mock answers undefined and would throw there.
   jest.mocked(reportDetectedFix).mockResolvedValue('disabled')
 })

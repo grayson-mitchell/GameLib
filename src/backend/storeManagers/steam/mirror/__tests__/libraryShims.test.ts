@@ -5,8 +5,6 @@
  */
 import type { SteamGameInfo } from 'common/types/steam'
 import {
-  RUST_STEAMLIB_BRIDGE_INSTALLED,
-  RUST_STEAMLIB_BRIDGE_UNINSTALLED,
   RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_UNINSTALL_OBSERVE
 } from 'common/types/sidecarTransport'
@@ -14,12 +12,7 @@ import { steamGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
 import { nextSteamLibraryTestRev } from 'backend/testUtils/steamLibrarySeed'
 import { createSteamLibShimFake } from 'backend/testUtils/steamLibShimFake'
 import { createSteamLibraryState } from '../../state'
-import {
-  steamlibBridgeInstalled,
-  steamlibBridgeUninstalled,
-  steamlibInstallClear,
-  steamlibUninstallObserve
-} from '../libraryShims'
+import { steamlibInstallClear, steamlibUninstallObserve } from '../libraryShims'
 import * as logger from 'backend/logger'
 
 beforeEach(() => {
@@ -56,37 +49,6 @@ describe('the install-group shims', () => {
       { channel: RUST_STEAMLIB_INSTALL_CLEAR, args: [{ appId: '10' }] }
     ])
     expect(mirror.get('10')).toEqual(entry)
-  })
-
-  test('steamlibBridgeInstalled sends the install path and applies the reply', async () => {
-    const { fake, mirror, deps } = setup()
-    const entry = game('10', { is_installed: true })
-    fake.reply(RUST_STEAMLIB_BRIDGE_INSTALLED, () => ({
-      rev: nextSteamLibraryTestRev(),
-      entry
-    }))
-    await steamlibBridgeInstalled(deps, '10', '/b/common/Game')
-    expect(fake.calls).toEqual([
-      {
-        channel: RUST_STEAMLIB_BRIDGE_INSTALLED,
-        args: [{ appId: '10', installPath: '/b/common/Game' }]
-      }
-    ])
-    expect(mirror.get('10')?.is_installed).toBe(true)
-  })
-
-  test('steamlibBridgeUninstalled sends the appId and applies the reply', async () => {
-    const { fake, mirror, deps } = setup()
-    const entry = game('10', { is_installed: false, install: {} })
-    fake.reply(RUST_STEAMLIB_BRIDGE_UNINSTALLED, () => ({
-      rev: nextSteamLibraryTestRev(),
-      entry
-    }))
-    await steamlibBridgeUninstalled(deps, '10')
-    expect(fake.calls).toEqual([
-      { channel: RUST_STEAMLIB_BRIDGE_UNINSTALLED, args: [{ appId: '10' }] }
-    ])
-    expect(mirror.get('10')?.is_installed).toBe(false)
   })
 })
 

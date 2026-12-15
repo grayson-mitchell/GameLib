@@ -73,8 +73,6 @@ pub mod procscan;
 pub mod prod;
 // The route verdict (90.2-15).
 pub mod route;
-// The bridge shim export tables (90.2-08).
-pub mod shim_tables;
 // Stop for Steam-launched games (90.2-11).
 pub mod stop;
 // The uninstall route (90.2-18).

@@ -1,0 +1,318 @@
+{
+  "family": "session_monitor",
+  "case": "session_monitor--deadline-cancelled-by-first-match",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "holdRecord",
+      "input": {
+        "bottle": "GameLibSteamBridge-206060"
+      },
+      "result": {
+        "bottle": "GameLibSteamBridge-206060",
+        "deadlines": [],
+        "launchRecord": "GameLibSteamBridge-206060",
+        "engineSelection": null,
+        "monitorPhase": null,
+        "effects": [
+          "rust steamlib_bridge_running"
+        ],
+        "translations": [],
+        "callbacks": [],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [
+        {
+          "channel": "steamlib_bridge_running",
+          "args": [
+            {
+              "appId": "206060",
+              "op": "set"
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "select",
+      "input": {
+        "selection": true
+      },
+      "result": {
+        "deadlines": [],
+        "launchRecord": "GameLibSteamBridge-206060",
+        "engineSelection": "crossover",
+        "monitorPhase": null,
+        "effects": [],
+        "translations": [],
+        "callbacks": [],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "arm",
+      "input": {},
+      "result": {
+        "deadlines": [
+          {
+            "key": "206060",
+            "state": "armed"
+          }
+        ],
+        "launchRecord": "GameLibSteamBridge-206060",
+        "engineSelection": "crossover",
+        "monitorPhase": null,
+        "effects": [
+          "rust engine_deadline_arm"
+        ],
+        "translations": [],
+        "callbacks": [],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [
+        {
+          "channel": "engine_deadline_arm",
+          "args": [
+            {
+              "key": "206060"
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "startMonitor",
+      "input": {
+        "appId": "206060",
+        "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "bottleDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060",
+        "kind": "bridge",
+        "hasServerWatch": false
+      },
+      "result": {
+        "started": true,
+        "deadlines": [
+          {
+            "key": "206060",
+            "state": "armed"
+          }
+        ],
+        "launchRecord": "GameLibSteamBridge-206060",
+        "engineSelection": "crossover",
+        "monitorPhase": "starting",
+        "effects": [],
+        "translations": [],
+        "callbacks": [
+          {
+            "atMs": 0,
+            "session": 1,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "206060",
+                  "runner": "steam",
+                  "status": "launching"
+                }
+              ]
+            }
+          }
+        ],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "tick",
+      "input": {
+        "listings": [
+          {
+            "ps": [
+              "   100 /Applications/Safari.app/Contents/MacOS/Safari",
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          }
+        ],
+        "ms": 1500
+      },
+      "result": {
+        "deadlines": [
+          {
+            "key": "206060",
+            "state": "cancelled"
+          }
+        ],
+        "launchRecord": "GameLibSteamBridge-206060",
+        "engineSelection": "crossover",
+        "monitorPhase": "running",
+        "effects": [
+          "rust engine_deadline_cancel"
+        ],
+        "translations": [],
+        "callbacks": [
+          {
+            "atMs": 1500,
+            "session": 1,
+            "kind": "onFirstMatch",
+            "detail": null
+          },
+          {
+            "atMs": 1500,
+            "session": 1,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "206060",
+                  "runner": "steam",
+                  "status": "playing"
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 1500,
+            "session": 1,
+            "kind": "raise",
+            "detail": {
+              "context": "bridge:206060",
+              "pids": [
+                "4242"
+              ],
+              "processNames": [
+                "LaunchFixture.exe"
+              ]
+            }
+          }
+        ],
+        "listing": [
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 2 lines"
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "Engine: launch deadline for key 206060 cancelled (first-match)"
+          },
+          {
+            "level": "info",
+            "message": "bottleProcessMonitor [206060]: matched process(es) — game started,4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "engine_deadline_cancel",
+          "args": [
+            {
+              "key": "206060",
+              "reason": "first-match"
+            }
+          ],
+          "reply": true
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1500
+    },
+    {
+      "op": "fire",
+      "input": {
+        "key": "206060",
+        "reason": "no-game-process"
+      },
+      "result": {
+        "delivered": true,
+        "deadlines": [
+          {
+            "key": "206060",
+            "state": "cancelled"
+          }
+        ],
+        "launchRecord": "GameLibSteamBridge-206060",
+        "engineSelection": "crossover",
+        "monitorPhase": "running",
+        "effects": [],
+        "translations": [],
+        "callbacks": [],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1500
+    }
+  ]
+}

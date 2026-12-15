@@ -1,0 +1,66 @@
+{
+  "family": "direct_bridge_verdict",
+  "case": "direct_bridge_verdict--known-fix-ceg-steam-drm",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/GameLib/appData/GameLib/fixes/local/206060-steam.json": "{\n  \"drm\": \"ceg\"\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "verdict",
+      "input": {
+        "appId": "206060",
+        "host": "darwin",
+        "kind": "bridge",
+        "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "buildid": "1234567"
+      },
+      "result": {
+        "answer": {
+          "applies": false,
+          "reason": "steam-drm"
+        },
+        "probes": [],
+        "cache": {
+          "v": 4,
+          "kind": "bridge",
+          "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+          "buildid": "1234567",
+          "verdict": {
+            "applies": false,
+            "reason": "steam-drm"
+          },
+          "computedAt": 1795953600000
+        },
+        "logs": [
+          {
+            "level": "info",
+            "message": "direct-launch verdict for appId 206060 recomputed (bridge, buildid 1234567): steam-drm"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/GameLib/store_cache/steam_direct_launch_verdict.json"
+        ],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

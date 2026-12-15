@@ -37,10 +37,6 @@ const SANCTIONED: Readonly<Record<string, number>> = Object.freeze({
   // import it directly, so it is one process-lifetime Map (a sidecar boot is a process); it holds only what Rust
   // answered. Deleted with the Steam bridge callers in Phase 96.
   'src/backend/enginewine/selectionView.ts': 1,
-  // 87-54 (D-17, D-24): the Steam bridge's deadline callbacks, keyed by the engine key it armed. Rust owns the timer and
-  // sends `engineDeadlineFired`; this Map holds only what the bridge told it to run (state kept in TS until the bridge
-  // moves into Rust). One process-lifetime Map (a sidecar boot is a process), no timer, no handle. Deleted in Phase 96.
-  'src/backend/enginewine/deadline.ts': 1,
   // 94-29 (D-24): the Humble signed-in view, a write-through mirror of Rust's sign-in flag so the synchronous
   // `isLoggedIn` read of the sign-in probe pass stays synchronous (the `selectionView.ts` precedent above). It is one
   // process-lifetime boolean (a sidecar boot is a process) holding only what Rust sent (the boot seed, then the
@@ -76,11 +72,18 @@ function violations(
  * Floor on backend files scanned (D-05). Lowered only with a deletion that shrank the tree, never to turn a run green:
  * 445 -> 407 at Phase 90.1 plan 90.1-26 (2026-12-04), which deleted exactly 38 non-test backend files (depot/, depotRust/,
  * depotHostRegistration.ts and 16 named install/update/uninstall files), leaving 437. Kept equal to
- * `DEFAULT_MIN_BACKEND_FILES` in meta/backendDiCeilings.cjs. 407 -> 406 at Phase 91.2 plan 91.2-14 (2026-12-10), which
- * deleted the Epic TypeScript, leaving the scan 406 files. 406 -> 405 at Phase 92.1 plan 92.1-17 (2026-12-14), which moved the
- * shared floor after the GOG TypeScript deletion (92.1-16) left the scan 405 files.
+ * `DEFAULT_MIN_BACKEND_FILES` in meta/backendDiCeilings.cjs. 407 -> 402 at Phase 96 plan 96-24 (2026-12-10), which
+ * deleted exactly 5 non-test backend files (the other-session guard, the offline-mode read, the pin resolver, the wait
+ * notice and the Play-here handler), leaving 402. 402 -> 401 at Phase 96.1 plan 96.1-09 (2026-12-10), which deleted exactly
+ * 1 non-test backend file (`steam/engine/fallbackBottleCall.ts`), leaving 401. On main, 407 -> 406 at Phase 91.2 plan
+ * 91.2-14 (2026-12-10), which deleted the Epic TypeScript. Both apply after the merge of main into phase/95
+ * (2026-12-11), measured on the merged tree: the census walk reads 384 and the 66.1/66.3 walk 383, so 383.
+ * 383 -> 378 at Phase 96.3 (2026-12-12): plans 96.3-15/16/17 deleted the bottled-Steam TypeScript (bottleProcessMonitor,
+ * bottledSteam, bridgeBottleReap, provisionBottle, setupDownloads, setupPayloadMemory, uninstallBottle); measured, the
+ * census walk reads 378.
  */
-const BACKEND_FILES_FLOOR = 405
+// 378 -> 377 at the merge of main into phase/95 (2026-12-15): main's Phase 92.1 GOG deletion applies too; measured.
+const BACKEND_FILES_FLOOR = 377
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()
@@ -91,7 +94,7 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
       current.backendFiles,
       BACKEND_FILES_FLOOR
     )
-    expect(current.backendFiles).toBeGreaterThanOrEqual(405)
+    expect(current.backendFiles).toBeGreaterThanOrEqual(377)
   })
 
   describe('cannot pass vacuously (D-05)', () => {
@@ -145,7 +148,6 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
       throw new Error(`${bad.join('\n')}\nsites:\n${rows.join('\n')}`)
     }
     expect(current.moduleState).toEqual({
-      'src/backend/enginewine/deadline.ts': 1,
       'src/backend/enginewine/selectionView.ts': 1,
       'src/backend/humbleshortcuts/humbleSignIn.ts': 1,
       'src/backend/logger/index.ts': 2,
@@ -171,9 +173,6 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
         'src/backend/x.ts: 1 site(s), not a sanctioned file'
       ),
       expect.stringContaining(
-        'src/backend/enginewine/deadline.ts: 0 sites < sanctioned 1'
-      ),
-      expect.stringContaining(
         'src/backend/enginewine/selectionView.ts: 0 sites < sanctioned 1'
       ),
       expect.stringContaining(
@@ -188,7 +187,6 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
         {
           'src/backend/logger/index.ts': 2,
           'src/backend/sidecar/bootstrap.ts': 1,
-          'src/backend/enginewine/deadline.ts': 1,
           'src/backend/enginewine/selectionView.ts': 1,
           'src/backend/humbleshortcuts/humbleSignIn.ts': 1
         },

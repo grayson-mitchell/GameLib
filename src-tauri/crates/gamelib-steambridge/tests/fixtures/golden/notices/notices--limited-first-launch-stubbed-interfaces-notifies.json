@@ -1,0 +1,72 @@
+{
+  "family": "notices",
+  "case": "notices--limited-first-launch-stubbed-interfaces-notifies",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "limited",
+      "input": {
+        "appId": "206060",
+        "verdict": {
+          "scan": {
+            "stubbedInterfaces": [
+              "SteamFriends",
+              "SteamUtils"
+            ]
+          }
+        },
+        "identityFallback": false
+      },
+      "result": {
+        "answer": null,
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": {
+          "identityFallback": false,
+          "limitedNoticeShown": true
+        },
+        "logs": [
+          {
+            "level": "info",
+            "message": "bridgeVerdict: appId 206060 -- no metadata entry exists yet; creating a minimal one to record a bridge verdict (library.ts:884 precedent)"
+          },
+          {
+            "level": "info",
+            "message": "[bridge-notice] appId=206060 reason=stubbed:SteamFriends,SteamUtils"
+          },
+          {
+            "level": "info",
+            "message": "notify(): \"Some Steam features are limited\" handed to tauri-plugin-notification (delivery not confirmable)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/GameLib/store_cache/steam_metadata.json"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "notifies": [
+        {
+          "title": "Some Steam features are limited",
+          "body": "Achievements and cloud saves do not sync for this game via the bridge."
+        }
+      ]
+    }
+  ]
+}

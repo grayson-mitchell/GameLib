@@ -1,0 +1,83 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--segment-an-anchor-for-another-app-is-ignored",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_app_log_segment_for",
+      "input": {
+        "appId": "219990",
+        "files": [
+          {
+            "name": "a",
+            "mtimeMs": 1,
+            "text": "(12:00:00) [INFO]:    [Steam]:        [bridge-drm] appId=1 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log\nx"
+          }
+        ]
+      },
+      "result": {
+        "location": null,
+        "segment": null,
+        "evidence": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_app_log_segment_for",
+      "input": {
+        "appId": "1",
+        "files": [
+          {
+            "name": "a",
+            "mtimeMs": 1,
+            "text": "(12:00:00) [INFO]:    [Steam]:        [bridge-drm] appId=1 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log\nx"
+          }
+        ]
+      },
+      "result": {
+        "location": {
+          "fileIndex": 0,
+          "lineIndex": 0
+        },
+        "segment": "(12:00:00) [INFO]:    [Steam]:        [bridge-drm] appId=1 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log\nx",
+        "evidence": {
+          "anchored": true,
+          "gameInterfaces": [],
+          "gameCalls": [],
+          "gameCallbacks": [],
+          "gameLobbyEnterOk": false,
+          "gameConnStates": [],
+          "gameP2p": [],
+          "helperEvents": 0,
+          "pidConflict": false
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

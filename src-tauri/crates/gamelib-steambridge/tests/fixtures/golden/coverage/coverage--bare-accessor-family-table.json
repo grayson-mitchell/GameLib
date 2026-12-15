@@ -1,0 +1,146 @@
+{
+  "family": "coverage",
+  "case": "coverage--bare-accessor-family-table",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "BARE_ACCESSOR_FAMILY",
+      "input": {},
+      "result": [
+        [
+          "SteamAppList",
+          "SteamAppList"
+        ],
+        [
+          "SteamApps",
+          "SteamApps"
+        ],
+        [
+          "SteamClient",
+          "SteamClient"
+        ],
+        [
+          "SteamController",
+          "SteamController"
+        ],
+        [
+          "SteamFriends",
+          "SteamFriends"
+        ],
+        [
+          "SteamGameSearch",
+          "SteamGameSearch"
+        ],
+        [
+          "SteamHTMLSurface",
+          "SteamHTMLSurface"
+        ],
+        [
+          "SteamHTTP",
+          "SteamHTTP"
+        ],
+        [
+          "SteamInput",
+          "SteamInput"
+        ],
+        [
+          "SteamInventory",
+          "SteamInventory"
+        ],
+        [
+          "SteamMatchmaking",
+          "SteamMatchMaking"
+        ],
+        [
+          "SteamMatchmakingServers",
+          "SteamMatchMakingServers"
+        ],
+        [
+          "SteamMusic",
+          "SteamMusic"
+        ],
+        [
+          "SteamMusicRemote",
+          "SteamMusicRemote"
+        ],
+        [
+          "SteamNetworking",
+          "SteamNetworking"
+        ],
+        [
+          "SteamNetworkingMessages",
+          "SteamNetworkingMessages"
+        ],
+        [
+          "SteamNetworkingSockets",
+          "SteamNetworkingSockets"
+        ],
+        [
+          "SteamNetworkingUtils",
+          "SteamNetworkingUtils"
+        ],
+        [
+          "SteamParentalSettings",
+          "SteamParentalSettings"
+        ],
+        [
+          "SteamParties",
+          "SteamParties"
+        ],
+        [
+          "SteamRemotePlay",
+          "SteamRemotePlay"
+        ],
+        [
+          "SteamRemoteStorage",
+          "SteamRemoteStorage"
+        ],
+        [
+          "SteamScreenshots",
+          "SteamScreenshots"
+        ],
+        [
+          "SteamTimeline",
+          "SteamTimeline"
+        ],
+        [
+          "SteamUGC",
+          "SteamUGC"
+        ],
+        [
+          "SteamUser",
+          "SteamUser"
+        ],
+        [
+          "SteamUserStats",
+          "SteamUserStats"
+        ],
+        [
+          "SteamUtils",
+          "SteamUtils"
+        ],
+        [
+          "SteamVideo",
+          "SteamVideo"
+        ]
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,0 +1,167 @@
+{
+  "family": "drm_pure",
+  "case": "drm_pure--notice-reason-for-every-step",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_notice_reason",
+      "input": {
+        "step": "steam-not-running"
+      },
+      "result": "drm-steam-not-running",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_notice_reason",
+      "input": {
+        "step": "unsupported-crossover"
+      },
+      "result": "drm-unsupported-crossover",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_notice_reason",
+      "input": {
+        "step": "component-missing"
+      },
+      "result": "drm-component-missing",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_notice_reason",
+      "input": {
+        "step": "component-verify"
+      },
+      "result": "drm-component-verify",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_notice_reason",
+      "input": {
+        "step": "runner-clone"
+      },
+      "result": "drm-runner-clone",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_notice_reason",
+      "input": {
+        "step": "runner-patch"
+      },
+      "result": "drm-runner-patch",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_notice_reason",
+      "input": {
+        "step": "valve-fetch"
+      },
+      "result": "drm-valve-fetch",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_notice_reason",
+      "input": {
+        "step": "valve-verify"
+      },
+      "result": "drm-valve-verify",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_notice_reason",
+      "input": {
+        "step": "bottle-stage"
+      },
+      "result": "drm-bottle-stage",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

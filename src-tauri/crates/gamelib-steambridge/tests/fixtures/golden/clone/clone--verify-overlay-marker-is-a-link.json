@@ -1,0 +1,49 @@
+{
+  "family": "clone",
+  "case": "clone--verify-overlay-marker-is-a-link",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "links": {
+        "Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/gamelib-runner.json": "other.json"
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-unix/wine": "installed wine loader",
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineloader": "installed wineloader",
+      "Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-unix/wine": "signed wine loader",
+      "Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/CrossOver/bin/wineloader": "signed wineloader",
+      "Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832/other.json": "{}"
+    }
+  },
+  "steps": [
+    {
+      "op": "verify_runner",
+      "input": {
+        "policy": "overlay",
+        "runnerDir": "<HOME>/Library/Application Support/GameLib/steam-bridge/overlay/runners/crossover-26.3.0.39832",
+        "expect": {
+          "crossoverBuild": "26.3.0.39832",
+          "cxRoot": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver"
+        }
+      },
+      "result": {
+        "ok": false,
+        "reason": "gamelib-runner.json is not a regular file"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

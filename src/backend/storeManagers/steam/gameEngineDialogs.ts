@@ -51,34 +51,6 @@ export function showEngineDialog(
 }
 
 /**
- * The notice text for a bridge launch that exited before any game process
- * appeared (261206-cqj). Pure and plain text (OS notification plus MESSAGE
- * frame), per quick 261204-bjt; the title is the launch deadline's own.
- */
-export function exitedBeforeStartText(title: string): {
-  title: string
-  body: string
-} {
-  return {
-    title: i18next.t(
-      'gamelib:steam.engine.didntStart.title',
-      "Game didn't start"
-    ),
-    body: i18next.t(
-      'gamelib:steam.engine.exitedBeforeStart',
-      '{{title}} exited before it started. Check the launch log (Settings > Logs).',
-      { title, interpolation: { escapeValue: false } }
-    )
-  }
-}
-
-/** Shows the exited-before-start notice, copying the launch deadline's surface (`onBridgeLaunchDeadline`). */
-export function notifyExitedBeforeStart(steamGame: SteamGameHandle): void {
-  const text = exitedBeforeStartText(steamGame.getGameInfo().title)
-  showEngineDialog(steamGame, text.title, text.body, 'exited-before-start')
-}
-
-/**
  * Phase 76 (audit S9, D-02/D-04): the TCP path's offline up-front refusal for a
  * DRM-mode launch. DRM mode is CrossOver-only, so the override is hard-coded to
  * 'crossover' (the per-game override is ineffective here). Runs before
@@ -92,7 +64,7 @@ export async function drmOfflinePrecheck(
   if (!connectivity.offline) return { ok: true }
   const twin = await import('backend/enginewine/twin')
   const { isCrossoverMissing } = await import('backend/enginewine/decision')
-  const { steamEngineFacts } = await import('./engine/steamEngineDeps')
+  const { steamWineBinHints } = await import('./engine/steamEngineDeps')
   const fallback = pinnedEngineReader(steamGame.deps.paths)
   const { isPinnedEngineInstalled } = fallback
   const switchCtx = { paths: steamGame.deps.paths, fallback }
@@ -105,8 +77,7 @@ export async function drmOfflinePrecheck(
     // An error in the lookup is "unknown", which never refuses (G25), so only `true` counts.
     crossoverMissing:
       (await isCrossoverMissing(steamGame.deps, {
-        hintWineBins: steamEngineFacts(steamGame.deps, steamGame.appId)
-          .hintWineBins
+        hintWineBins: steamWineBinHints(steamGame.deps)
       })) === true,
     markerKind: twin.readBottleEngineMarkerKind(switchCtx, bottleName),
     currentPinInstalled: isPinnedEngineInstalled(ENGINE_PINS.current),
@@ -205,7 +176,7 @@ export async function prepareDrmBottleForCrossover(
       key: steamGame.appId,
       bottleName,
       next,
-      ...steamPrepareFacts(steamGame.deps, steamGame.appId, next),
+      ...(await steamPrepareFacts(steamGame.deps, steamGame.appId, next)),
       ensurePinEngine: steamGame.restorePinEngine,
       onSwitching: () =>
         sendGameStatusUpdate(steamGame.deps, {

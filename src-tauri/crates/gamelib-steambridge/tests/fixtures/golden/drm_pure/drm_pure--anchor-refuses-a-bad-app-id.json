@@ -1,0 +1,190 @@
+{
+  "family": "drm_pure",
+  "case": "drm_pure--anchor-refuses-a-bad-app-id",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "format_bridge_drm_anchor",
+      "input": {
+        "fields": {
+          "appId": "",
+          "crossover": "26.3.0.39832",
+          "client": "1761084000",
+          "trace": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1700000000000.log"
+        }
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_bridge_drm_anchor",
+      "input": {
+        "fields": {
+          "appId": "12345678901",
+          "crossover": "26.3.0.39832",
+          "client": "1761084000",
+          "trace": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1700000000000.log"
+        }
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_bridge_drm_anchor",
+      "input": {
+        "fields": {
+          "appId": "abc",
+          "crossover": "26.3.0.39832",
+          "client": "1761084000",
+          "trace": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1700000000000.log"
+        }
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_bridge_drm_anchor",
+      "input": {
+        "fields": {
+          "appId": "12 3",
+          "crossover": "26.3.0.39832",
+          "client": "1761084000",
+          "trace": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1700000000000.log"
+        }
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_bridge_drm_anchor",
+      "input": {
+        "fields": {
+          "appId": "1\n",
+          "crossover": "26.3.0.39832",
+          "client": "1761084000",
+          "trace": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1700000000000.log"
+        }
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_bridge_drm_anchor",
+      "input": {
+        "fields": {
+          "appId": " 1",
+          "crossover": "26.3.0.39832",
+          "client": "1761084000",
+          "trace": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1700000000000.log"
+        }
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_bridge_drm_anchor",
+      "input": {
+        "fields": {
+          "appId": "٣",
+          "crossover": "26.3.0.39832",
+          "client": "1761084000",
+          "trace": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1700000000000.log"
+        }
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_bridge_drm_anchor",
+      "input": {
+        "fields": {
+          "appId": "-1",
+          "crossover": "26.3.0.39832",
+          "client": "1761084000",
+          "trace": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1700000000000.log"
+        }
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "family": "session_reactions",
+  "case": "session_reactions--drm-a-launch-failure-relogs-and-notifies-the-bottle-stage-once",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "reactions",
+      "input": {
+        "appId": "206060",
+        "arms": {
+          "drm": {
+            "traceFile": "/t/trace"
+          }
+        },
+        "generation": 3,
+        "push": true,
+        "events": [
+          {
+            "at": 0,
+            "frame": {
+              "event": "spawned",
+              "monitored": true
+            }
+          },
+          {
+            "at": 2000,
+            "frame": {
+              "event": "launch-failed",
+              "failure": "wine-launch-failed"
+            }
+          },
+          {
+            "at": 2500,
+            "frame": {
+              "event": "launch-failed",
+              "failure": "wine-spawn-failed"
+            }
+          },
+          {
+            "at": 3000,
+            "frame": {
+              "event": "stopped",
+              "reason": "game-gone",
+              "endedOnItsOwn": true
+            }
+          }
+        ],
+        "endAtMs": 9000
+      },
+      "result": {
+        "effects": [
+          {
+            "at": 2000,
+            "kind": "relog",
+            "appId": "206060",
+            "traceFile": "/t/trace"
+          },
+          {
+            "at": 2000,
+            "kind": "drm-notice",
+            "appId": "206060",
+            "step": "bottle-stage",
+            "cause": "wine launch failed: wine-launch-failed"
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 9000
+    }
+  ]
+}

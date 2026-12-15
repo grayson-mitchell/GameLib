@@ -532,6 +532,64 @@ pub fn unzip_entry_named(buf: &[u8], name: &str, cap: u64) -> Result<Vec<u8>, De
     Err(DecodeError::failed(format!("zip: no entry named {name}")))
 }
 
+/// One central-directory record of a zip, as [`zip_listing`] reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ZipEntryInfo {
+    /// The entry's name exactly as the archive spells it (no path is resolved or refused here).
+    pub name: String,
+    /// The Unix `st_mode` the archive carries (`external attributes >> 16`), `Some` only when the archive was made on
+    /// Unix (the "version made by" host byte is 3). A Windows-made archive has none.
+    pub unix_mode: Option<u32>,
+    /// The declared uncompressed size.
+    pub uncompressed_size: u64,
+}
+
+impl ZipEntryInfo {
+    /// Whether the entry is a regular file by its mode: no Unix mode (a Windows-made archive, plain files) or a mode whose
+    /// file type bits say regular. A symlink, directory or device is not.
+    pub fn is_regular_file(&self) -> bool {
+        self.unix_mode
+            .is_none_or(|mode| mode & 0o170_000 == 0o100_000)
+    }
+}
+
+/// Every central-directory record of a zip, in archive order: the name, the Unix mode and the declared size. Nothing is
+/// extracted and no entry body is read, so a hostile archive costs only its central directory (a record count of at most
+/// 65535, each bounded by the buffer). The archive's own duplicate names are listed as they stand, for the caller to
+/// refuse. No zip64.
+///
+/// This is the in-process stand-in for `unzip -Z`: the Valve client check reads each name's mode from here, where the
+/// TypeScript read it from `zipinfo`'s text.
+pub fn zip_listing(buf: &[u8]) -> Result<Vec<ZipEntryInfo>, DecodeError> {
+    let eocd = find_eocd(buf)?;
+    let count = usize::from(u16_at(buf, eocd + 10)?);
+    let mut pos = usize::try_from(u32_at(buf, eocd + 16)?)
+        .map_err(|_| DecodeError::failed("zip: bad central directory offset"))?;
+    let mut out = Vec::with_capacity(count);
+    for _ in 0..count {
+        if buf.get(pos..pos + 4) != Some(b"PK\x01\x02") {
+            return Err(DecodeError::failed("zip: bad central directory entry"));
+        }
+        let made_by = u16_at(buf, pos + 4)?;
+        let usize_ = u32_at(buf, pos + 24)?;
+        let name_len = usize::from(u16_at(buf, pos + 28)?);
+        let extra_len = usize::from(u16_at(buf, pos + 30)?);
+        let comment_len = usize::from(u16_at(buf, pos + 32)?);
+        let external = u32_at(buf, pos + 38)?;
+        let name_start = pos + 46;
+        let name = buf
+            .get(name_start..name_start + name_len)
+            .ok_or_else(|| DecodeError::failed("zip: central directory name outside buffer"))?;
+        out.push(ZipEntryInfo {
+            name: String::from_utf8_lossy(name).into_owned(),
+            unix_mode: (made_by >> 8 == 3).then_some(external >> 16),
+            uncompressed_size: u64::from(usize_),
+        });
+        pos = name_start + name_len + extra_len + comment_len;
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -550,5 +608,141 @@ mod tests {
     fn short_ciphertext_is_decode_failed() {
         let e = steam_decrypt(&[0u8; 31], &[0u8; 32]).unwrap_err();
         assert_eq!(e.code, "decode_failed");
+    }
+
+    /// A stored zip of `entries` (name, "version made by" host byte, external attributes, body): enough central directory
+    /// for [`zip_listing`], with real local headers so [`unzip_entry_named`] reads it too.
+    fn build_zip(entries: &[(&str, u8, u32, &[u8])]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut central = Vec::new();
+        for (name, host, external, body) in entries {
+            let local = out.len() as u32;
+            out.extend_from_slice(b"PK\x03\x04");
+            out.extend_from_slice(&[20, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            out.extend_from_slice(&0u32.to_le_bytes());
+            out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(name.as_bytes());
+            out.extend_from_slice(body);
+            central.extend_from_slice(b"PK\x01\x02");
+            central.extend_from_slice(&[20, *host, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            central.extend_from_slice(&0u32.to_le_bytes());
+            central.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            central.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            central.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            central.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0]);
+            central.extend_from_slice(&external.to_le_bytes());
+            central.extend_from_slice(&local.to_le_bytes());
+            central.extend_from_slice(name.as_bytes());
+        }
+        let cd_offset = out.len() as u32;
+        out.extend_from_slice(&central);
+        out.extend_from_slice(b"PK\x05\x06");
+        out.extend_from_slice(&[0, 0, 0, 0]);
+        out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(central.len() as u32).to_le_bytes());
+        out.extend_from_slice(&cd_offset.to_le_bytes());
+        out.extend_from_slice(&[0, 0]);
+        out
+    }
+
+    fn valve_fixture(name: &str) -> Vec<u8> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../gamelib-steambridge/tests/fixtures/valve")
+            .join(name);
+        std::fs::read(&path).unwrap_or_else(|e| panic!("{name}: {e}"))
+    }
+
+    #[test]
+    fn zip_listing_reads_the_unix_modes_and_sizes_of_the_regular_fixture() {
+        let list = zip_listing(&valve_fixture("bins_win64.fixture.zip")).expect("a zip");
+        let seen: Vec<(&str, Option<u32>, u64)> = list
+            .iter()
+            .map(|e| (e.name.as_str(), e.unix_mode, e.uncompressed_size))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("steamclient64.dll", Some(0o100_644), 47),
+                ("tier0_s64.dll", Some(0o100_644), 43),
+                ("vstdlib_s64.dll", Some(0o100_644), 45),
+            ]
+        );
+        assert!(list.iter().all(ZipEntryInfo::is_regular_file));
+    }
+
+    #[test]
+    fn zip_listing_without_a_central_directory_is_an_error() {
+        assert_eq!(zip_listing(&[0u8; 64]).unwrap_err().code, "decode_failed");
+        assert_eq!(zip_listing(b"").unwrap_err().code, "decode_failed");
+    }
+
+    #[test]
+    fn zip_listing_tells_a_symlink_a_directory_and_a_windows_entry_apart() {
+        let zip = build_zip(&[
+            ("link", 3, 0o120_777 << 16, b"target"),
+            ("dir/", 3, 0o040_755 << 16, b""),
+            ("plain", 3, 0o100_600 << 16, b"x"),
+            ("dos.dll", 0, 0x20, b"y"),
+        ]);
+        let list = zip_listing(&zip).expect("a zip");
+        let regular: Vec<(&str, bool)> = list
+            .iter()
+            .map(|e| (e.name.as_str(), e.is_regular_file()))
+            .collect();
+        assert_eq!(
+            regular,
+            [
+                ("link", false),
+                ("dir/", false),
+                ("plain", true),
+                ("dos.dll", true)
+            ]
+        );
+        assert_eq!(list[3].unix_mode, None, "a Windows-made entry has no mode");
+        assert_eq!(unzip_entry_named(&zip, "plain", 10).unwrap(), b"x");
+    }
+
+    #[test]
+    fn zip_listing_reads_the_symlink_fixture_as_a_symlink() {
+        let list = zip_listing(&valve_fixture("bins_win64.symlink.fixture.zip")).expect("a zip");
+        let link = &list[0];
+        assert_eq!(link.name, "steamclient64.dll");
+        assert_eq!(link.unix_mode.map(|m| m & 0o170_000), Some(0o120_000));
+        assert!(!link.is_regular_file());
+        assert!(list[1..].iter().all(ZipEntryInfo::is_regular_file));
+    }
+
+    #[test]
+    fn zip_listing_names_the_hostile_fixtures_entries_without_extracting_them() {
+        let list = zip_listing(&valve_fixture("bins_win64.hostile.fixture.zip")).expect("a zip");
+        let names: Vec<&str> = list.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "steamclient64.dll",
+                "tier0_s64.dll",
+                "vstdlib_s64.dll",
+                "../escape.txt",
+                "sub/steamclient64.dll"
+            ]
+        );
+    }
+
+    #[test]
+    fn zip_listing_lists_a_duplicate_name_twice() {
+        let zip = build_zip(&[
+            ("a", 3, 0o100_644 << 16, b"1"),
+            ("a", 3, 0o100_644 << 16, b"2"),
+        ]);
+        let names: Vec<String> = zip_listing(&zip)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        assert_eq!(names, ["a", "a"]);
     }
 }

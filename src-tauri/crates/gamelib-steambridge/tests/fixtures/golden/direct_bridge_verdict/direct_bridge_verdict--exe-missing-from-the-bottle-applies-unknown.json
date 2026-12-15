@@ -1,0 +1,118 @@
+{
+  "family": "direct_bridge_verdict",
+  "case": "direct_bridge_verdict--exe-missing-from-the-bottle-applies-unknown",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "verdict",
+      "input": {
+        "appId": "206060",
+        "host": "darwin",
+        "kind": "bridge",
+        "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "buildid": "1234567"
+      },
+      "result": {
+        "answer": {
+          "applies": true,
+          "kind": "bridge",
+          "warning": "unknown",
+          "launch": {
+            "args": []
+          }
+        },
+        "probes": [
+          {
+            "probe": "detectLaunchDrmWrapper",
+            "args": {
+              "bottleDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060",
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            },
+            "answer": {
+              "drmWrapper": "<undefined>",
+              "drmExe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            }
+          }
+        ],
+        "cache": null,
+        "logs": [
+          {
+            "level": "warn",
+            "message": "detectLaunchDrmWrapper: skipped LaunchFixture.exe (realpath failed)"
+          },
+          {
+            "level": "info",
+            "message": "direct-launch verdict for appId 206060 recomputed (bridge, buildid 1234567): applies (warning unknown)"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                206060
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {},
+              "unknownApps": []
+            }
+          }
+        },
+        {
+          "channel": "steambridge_resolve_launch_exe",
+          "args": [
+            {
+              "appId": "206060",
+              "offline": false
+            }
+          ],
+          "reply": {
+            "exe": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+          }
+        },
+        {
+          "channel": "scan_contained_real",
+          "args": [
+            {
+              "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe",
+              "rootDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game"
+            }
+          ],
+          "reply": {
+            "real": null,
+            "reason": "realpath-failed"
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

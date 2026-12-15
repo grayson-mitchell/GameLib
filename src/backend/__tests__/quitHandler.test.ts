@@ -37,7 +37,7 @@ function setup(
     killTrackedRust: async () => (calls.push('rust.kill'), 0),
     isLocked: () => false,
     isRunning: () => false,
-    isBridgeHosting: () => false,
+    isBridgeHosting: () => Promise.resolve(false),
     showMessageBox: async (opts) => {
       dialogs.push(opts as unknown as Record<string, unknown>)
       calls.push('dialog')
@@ -85,9 +85,47 @@ describe('createQuitHandler', () => {
   })
 
   test('bridge hosting only: bridge-hosting message', async () => {
-    const { dialogs, deps } = setup({ isBridgeHosting: () => true }, 0)
+    const { dialogs, deps } = setup(
+      { isBridgeHosting: () => Promise.resolve(true) },
+      0
+    )
     await createQuitHandler(deps).handleExit()
     expect(String(dialogs[0]!.message)).toMatch(/Steam bridge/)
+  })
+
+  test('a rejected hosting read asks, with the bridge text (fail closed, T-96-41)', async () => {
+    const { dialogs, deps } = setup(
+      {
+        isBridgeHosting: () =>
+          Promise.reject(new Error('steambridge:not-ready'))
+      },
+      0
+    )
+    await createQuitHandler(deps).handleExit()
+    expect(dialogs).toHaveLength(1)
+    expect(String(dialogs[0]!.message)).toMatch(/Steam bridge/)
+  })
+
+  test('a hosting read that throws before it returns a promise asks too', async () => {
+    const { dialogs, deps } = setup(
+      {
+        isBridgeHosting: () => {
+          throw new Error('host not ready')
+        }
+      },
+      0
+    )
+    await createQuitHandler(deps).handleExit()
+    expect(dialogs).toHaveLength(1)
+  })
+
+  test('a hosting read that answers false with nothing else running quits without asking', async () => {
+    const { dialogs, deps } = setup(
+      { isBridgeHosting: () => Promise.resolve(false) },
+      0
+    )
+    await createQuitHandler(deps).handleExit()
+    expect(dialogs).toHaveLength(0)
   })
 
   const GAME = 'A game is running. Quitting GameLib closes it.'
@@ -96,7 +134,10 @@ describe('createQuitHandler', () => {
     'A game is running through the Steam bridge. Quitting GameLib ends any multiplayer session it is hosting. Quit anyway?'
 
   test('bridge hosting only: the bridge text, byte for byte', async () => {
-    const { dialogs, deps } = setup({ isBridgeHosting: () => true }, 0)
+    const { dialogs, deps } = setup(
+      { isBridgeHosting: () => Promise.resolve(true) },
+      0
+    )
     await createQuitHandler(deps).handleExit()
     expect(dialogs[0]!.message).toBe(BRIDGE)
   })
@@ -115,7 +156,7 @@ describe('createQuitHandler', () => {
 
   test('bridge hosting with a lock: the download message alone', async () => {
     const { dialogs, deps } = setup(
-      { isBridgeHosting: () => true, isLocked: () => true },
+      { isBridgeHosting: () => Promise.resolve(true), isLocked: () => true },
       0
     )
     await createQuitHandler(deps).handleExit()
@@ -212,7 +253,7 @@ describe('createQuitHandler', () => {
     const { dialogs, deps } = setup(
       {
         isGameRunning: () => Promise.resolve(true),
-        isBridgeHosting: () => true
+        isBridgeHosting: () => Promise.resolve(true)
       },
       0
     )
@@ -394,7 +435,7 @@ describe('createQuitHandler', () => {
       const { dialogs, deps } = gameRun(
         [{ runner: 'gog', key: 'g1' }],
         () => 'SOMA',
-        { isBridgeHosting: () => true }
+        { isBridgeHosting: () => Promise.resolve(true) }
       )
       await createQuitHandler(deps).handleExit()
       expectSafeButtons(dialogs[0])

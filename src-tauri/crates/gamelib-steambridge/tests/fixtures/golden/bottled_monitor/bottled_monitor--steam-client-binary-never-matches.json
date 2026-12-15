@@ -1,0 +1,176 @@
+{
+  "family": "bottled_monitor",
+  "case": "bottled_monitor--steam-client-binary-never-matches",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "wineVersion": {
+        "bin": "<HOME>/Games/Wine/bin/wine",
+        "name": "Global Wine",
+        "type": "wine"
+      },
+      "winePrefix": "<HOME>/Games/Prefixes/default",
+      "enableEsync": true,
+      "showFps": false
+    },
+    "library": {
+      "runner": "steam",
+      "app_name": "200510",
+      "title": "Launch Fixture Game",
+      "install": {
+        "install_path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game"
+      }
+    },
+    "stores": {
+      "steam_bottle_config": {
+        "wineCrossoverBottle": "GameLibSteam",
+        "wineVersion": {
+          "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+          "name": "CrossOver 25.0",
+          "type": "crossover",
+          "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf": "[Bottle]\n\"WineArch\" = \"win64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steam.exe": "MZ steam",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/Game.exe": "MZ game"
+    }
+  },
+  "steps": [
+    {
+      "op": "start",
+      "input": {
+        "appId": "200510",
+        "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "bottleName": "GameLibSteam"
+      },
+      "result": {
+        "started": true,
+        "monitor": "starting",
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 0,
+          "total": 0
+        },
+        "events": [
+          {
+            "atMs": 0,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "200510",
+                  "runner": "steam",
+                  "status": "launching"
+                }
+              ]
+            }
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 1500,
+        "times": 2,
+        "psEach": {
+          "ps": [
+            "  310 C:\\Program Files (x86)\\Steam\\steam.exe",
+            "  311 C:\\Program Files (x86)\\Steam\\steamapps\\common\\Launch Fixture Game\\steamwebhelper.exe",
+            "  312 C:\\Program Files (x86)\\Steam\\steamapps\\common\\Launch Fixture Game\\SteamSetup.exe",
+            "  313 C:\\Program Files (x86)\\Steam\\steamapps\\common\\Launch Fixture Game\\GameOverlayUI.exe",
+            "  314 C:\\Program Files (x86)\\Steam\\steamapps\\common\\Launch Fixture Game\\STEAM.EXE"
+          ]
+        }
+      },
+      "result": {
+        "monitor": "starting",
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 2,
+          "total": 2
+        },
+        "events": [
+          {
+            "atMs": 1500,
+            "kind": "ps",
+            "detail": {
+              "command": "ps",
+              "args": [
+                "-axo",
+                "pid=,command="
+              ],
+              "outcome": "answered 5 lines"
+            }
+          },
+          {
+            "atMs": 3000,
+            "kind": "ps",
+            "detail": {
+              "command": "ps",
+              "args": [
+                "-axo",
+                "pid=,command="
+              ],
+              "outcome": "answered 5 lines"
+            }
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 3000
+    },
+    {
+      "op": "phase",
+      "input": {
+        "appId": "200510"
+      },
+      "result": {
+        "probe": "starting",
+        "monitor": "starting",
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 0,
+          "total": 2
+        },
+        "events": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 3000
+    }
+  ]
+}

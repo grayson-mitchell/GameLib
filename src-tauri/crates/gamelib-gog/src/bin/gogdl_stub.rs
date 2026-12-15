@@ -14,6 +14,8 @@
 //!   `{ "argv": [...], "gogdlConfigPath": string | null }`: the arguments after the program name and the
 //!   `GOGDL_CONFIG_PATH` the stub was given.
 //!
+//! - `GAMELIB_GOG_STUB_COMET_CASE`, `_COMET_SPAWNS`, `_COMET_RECORD`: what the same three mean when the stub is run as comet (its
+//!   first argument is `--access-token`); each falls back to the plain variable.
 //! - `GAMELIB_GOG_STUB_SPAWNS`: when set, a file the stub appends one line to, its own process id, before it
 //!   replays anything. Unlike the record (one object, overwritten by every run) it counts spawns, and it names the
 //!   pid a shutdown test checks is gone afterwards.
@@ -38,6 +40,25 @@ const MAX_DELAY_MS: u64 = 5;
 
 fn fail(message: &str) -> ! {
     eprintln!("gamelib-gog-stub: {message}");
+    // A game's stderr goes to a launch log nobody reads, so a launch test that finds its game never started needs the reason
+    // somewhere it can look: beside the stub binary, with the names (never the values) of the stub variables it was given.
+    if let Ok(exe) = std::env::current_exe() {
+        let mut path = exe.into_os_string();
+        path.push(".failure.txt");
+        let given: Vec<&str> = [
+            "GAMELIB_GOG_STUB_CASE",
+            "GAMELIB_GOG_STUB_RECORD",
+            "GAMELIB_GOG_STUB_SPAWNS",
+        ]
+        .into_iter()
+        .filter(|name| std::env::var_os(name).is_some())
+        .collect();
+        let _ = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .and_then(|mut file| writeln!(file, "{message} (given: {given:?})"));
+    }
     exit(70)
 }
 
@@ -128,14 +149,27 @@ fn raise(_signal: &str) -> ! {
     exit(1)
 }
 
+/// A stub variable. Run as comet (its command line opens with `--access-token`), a `GAMELIB_GOG_STUB_COMET_<NAME>` wins over the
+/// plain `GAMELIB_GOG_STUB_<NAME>`, so one process env can name both comet's case and the game's: a Windows launch applies no
+/// game-settings env (the TS skips `setupEnvVars` there), which is what otherwise tells the two runs apart.
+fn stub_var(name: &str) -> Option<std::ffi::OsString> {
+    let comet = std::env::args_os()
+        .nth(1)
+        .is_some_and(|first| first == "--access-token");
+    comet
+        .then(|| std::env::var_os(format!("GAMELIB_GOG_STUB_COMET_{name}")))
+        .flatten()
+        .or_else(|| std::env::var_os(format!("GAMELIB_GOG_STUB_{name}")))
+}
+
 fn main() {
-    let case = std::env::var_os("GAMELIB_GOG_STUB_CASE")
+    let case = stub_var("CASE")
         .map(PathBuf::from)
         .unwrap_or_else(|| fail("GAMELIB_GOG_STUB_CASE names no case directory"));
-    if let Some(path) = std::env::var_os("GAMELIB_GOG_STUB_SPAWNS") {
+    if let Some(path) = stub_var("SPAWNS") {
         note_spawn(Path::new(&path));
     }
-    if let Some(path) = std::env::var_os("GAMELIB_GOG_STUB_RECORD") {
+    if let Some(path) = stub_var("RECORD") {
         record(Path::new(&path));
     }
     let chunks = read_json(&case.join("chunks.json"));

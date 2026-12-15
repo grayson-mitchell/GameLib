@@ -122,7 +122,12 @@ describe('census floors cannot pass vacuously (D-05)', () => {
 
 describe('66.1 end state: removed collaborators', () => {
   it('scans a full backend tree', () => {
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 400)
+    // 400 -> 383 at the merge of main into phase/95 (2026-12-11): the Phase 95-96.2 and 91.2 deletions together, measured.
+    // 383 -> 380 by 96.3-15, which deleted four non-test sources (provisionBottle, setupDownloads, setupPayloadMemory,
+    // bridgeBottleReap); the floor follows the deletion.
+    // 380 -> 378 by 96.3-16, which deleted two non-test sources (bottledSteam, bottleProcessMonitor); 378 -> 377 by 96.3-17,
+    // which deleted uninstallBottle.ts.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 376)
   })
 
   const FORBIDDEN = [
@@ -369,8 +374,6 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     'src/backend/sidecar/processGuards.ts',
     'src/backend/storeManagers/steam/gameSessionState.ts',
     'src/backend/storeManagers/steam/state.ts',
-    'src/backend/storeManagers/steam/bridge/helperRegistry.ts',
-    'src/backend/storeManagers/steam/bridge/shimCoverage.ts',
     'src/backend/signInProbe/pass.ts',
     'src/backend/signInProbe/outcomes.ts',
     'src/backend/signInProbe/sessionEpoch.ts',
@@ -379,7 +382,12 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
   ] as const
 
   it('scans a full backend tree', () => {
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 400)
+    // 400 -> 383 at the merge of main into phase/95 (2026-12-11): the Phase 95-96.2 and 91.2 deletions together, measured.
+    // 383 -> 380 by 96.3-15, which deleted four non-test sources (provisionBottle, setupDownloads, setupPayloadMemory,
+    // bridgeBottleReap); the floor follows the deletion.
+    // 380 -> 378 by 96.3-16, which deleted two non-test sources (bottledSteam, bottleProcessMonitor); 378 -> 377 by 96.3-17,
+    // which deleted uninstallBottle.ts.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 376)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {
@@ -412,7 +420,7 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     expect(callsStaticConfigGet('gameConfigs.get(appName)')).toBe(false)
   })
 
-  it('OWNED_66_3 lists the 14 files 66.3 owns, all existing (but the deleted platform delegate) and none sanctioned', () => {
+  it('OWNED_66_3 lists the 12 files 66.3 owns, all existing (but the deleted platform delegate) and none sanctioned', () => {
     // 66.3-17 deleted humble/humbleStores.ts outright (its holder had no remaining reader), so it
     // leaves the owned list: the file went away, it did not move.
     // Phase 86 plan 86-15 (2026-11-23): 28 -> 26. The SteamGridDB secret store and its sidecar
@@ -426,7 +434,9 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // the slot is session/authTriggerShim.ts, which holds no state).
     // Phase 94 Plan 30: 19 -> 14. humble/classify.ts, library.ts, secretStore.ts, syncFence.ts and user.ts were deleted
     // with src/backend/humble/ (the Humble library, session and secret are Rust's); loginWindowSeam.ts stays (92.2).
-    expect(OWNED_66_3).toHaveLength(14)
+    // Phase 95 Plan 14: 14 -> 13. bridge/shimCoverage.ts was deleted (the coverage tables are gamelib-steambridge's).
+    // Phase 96 Plan 21: 13 -> 12. bridge/helperRegistry.ts was deleted (the helper registry is gamelib-steambridge's).
+    expect(OWNED_66_3).toHaveLength(12)
     const root = join(BACKEND, '..', '..')
     const sanctioned = [
       'src/backend/logger/index.ts',
@@ -670,16 +680,12 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     'src/backend/sidecar/storeWriteHandlers.ts',
     'src/backend/store/storeEmbedSeam.ts',
     'src/backend/storeManagers/nile/user.ts',
-    'src/backend/storeManagers/steam/bottleProcessMonitor.ts',
-    'src/backend/storeManagers/steam/bottledSteam.ts',
     'src/backend/storeManagers/steam/bridge/allowlist.ts',
     'src/backend/storeManagers/steam/bridge/bridgeRoute.ts',
     'src/backend/storeManagers/steam/bridge/drm/runnerClone.ts',
     'src/backend/storeManagers/steam/bridge/drm/runnerEntitlements.ts',
-    'src/backend/storeManagers/steam/bridge/interfaceVersions.ts',
     'src/backend/storeManagers/steam/bridge/overlay/overlayLaunch.ts',
     'src/backend/storeManagers/steam/bridge/overlay/overlayRunnerClone.ts',
-    'src/backend/storeManagers/steam/bridge/sharedRedistInstall.ts',
     'src/backend/storeManagers/steam/bridgeBottle.ts',
     'src/backend/storeManagers/steam/gameDrmLaunch.ts',
     'src/backend/storeManagers/steam/gameLaunchOverlay.ts',
@@ -757,10 +763,15 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     // Phase 90.1 Plan 26 (2026-12-04) deleted depot/appinfoOrder.ts, depot/sharedRedist.ts and depotRust/jobRegistry.ts
     // with depot/ and depotRust/ (D-08, SC4): 47 -> 44. The same plan deleted depotDecodeErrors.ts and depotErrors.ts by
     // name (D-08, SC4): 44 -> 42.
+    // Phase 95 Plan 15 deleted bridge/interfaceVersions.ts with the TS interface-version module (SC4): 42 -> 41.
+    // Phase 95.1 Plan 19 dropped the shared-redist runner path (deleted by 95.1-18 with the TS shared-redist runner, SC4): 41 -> 40.
     // Phase 91.2 Plan 14 (292424bafc) deleted sidecar/installedJsonWatcher.ts and storeManagers/legendary/library.ts with
     // the Epic TypeScript (D-42); 91.2-29 took their entries out of the list: 42 -> 40.
+    // Both after the merge of main into phase/95 (2026-12-11): 42 - 2 - 2 = 38.
+    // Phase 96.3 Plan 16 deleted storeManagers/steam/bottleProcessMonitor.ts and bottledSteam.ts with the bottled launch
+    // and monitor TypeScript (SC4), and took their entries out of the list: 38 -> 36.
     // Phase 92.1 Plan 16 deleted storeManagers/gog/{library,presence,resumeProgress,user}.ts with the GOG TypeScript (D-19): 40 -> 36.
-    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 36)
+    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 32)
   })
 
   it.each(OWNED_66_4)('%s is absent from the census', (file) => {

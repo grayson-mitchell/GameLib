@@ -1,0 +1,73 @@
+{
+  "family": "session_reactions",
+  "case": "session_reactions--drm-relog-from-the-settle-when-no-monitor-runs",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "reactions",
+      "input": {
+        "appId": "206060",
+        "arms": {
+          "drm": {
+            "traceFile": "/t/trace"
+          }
+        },
+        "generation": 3,
+        "push": true,
+        "events": [
+          {
+            "at": 0,
+            "frame": {
+              "event": "spawned",
+              "monitored": false
+            }
+          },
+          {
+            "at": 3000,
+            "frame": {
+              "event": "launcher-settled",
+              "wrapperCode": 0
+            }
+          },
+          {
+            "at": 5000,
+            "frame": {
+              "event": "stopped",
+              "reason": "game-gone",
+              "endedOnItsOwn": true
+            }
+          }
+        ],
+        "endAtMs": 11000
+      },
+      "result": {
+        "effects": [
+          {
+            "at": 3000,
+            "kind": "relog",
+            "appId": "206060",
+            "traceFile": "/t/trace"
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 11000
+    }
+  ]
+}

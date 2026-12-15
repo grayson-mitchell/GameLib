@@ -1,0 +1,147 @@
+{
+  "family": "launch_exe",
+  "case": "launch_exe--offline-without-a-stored-target-falls-to-the-anonymous-read",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame"
+    },
+    "library": null,
+    "stores": {
+      "steam_metadata": {
+        "1000000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "resolveBridgeLaunchExe",
+      "input": {
+        "appId": "1000000",
+        "opts": {
+          "offline": true
+        },
+        "scripted": {
+          "anon": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "SyntheticGame",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "SyntheticGame"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\"SyntheticGame\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \"SyntheticGame\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                1000000
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "SyntheticGame",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -611,7 +611,7 @@
     {
       "number": "91",
       "name": "Epic (legendary) runner",
-      "status": "complete"
+      "status": "pending"
     },
     {
       "number": "91.1",
@@ -621,7 +621,7 @@
     {
       "number": "91.2",
       "name": "Epic stub cut-over, TS deletion and the live gate",
-      "status": "complete"
+      "status": "pending"
     },
     {
       "number": "92",
@@ -631,7 +631,7 @@
     {
       "number": "92.1",
       "name": "GOG cut-over and TS deletion",
-      "status": "in_progress"
+      "status": "pending"
     },
     {
       "number": "92.2",
@@ -651,16 +651,66 @@
     {
       "number": "95",
       "name": "Steam bridge install",
+      "status": "complete"
+    },
+    {
+      "number": "95.1",
+      "name": "Shared-redistributable runner and per-game bridge bottle removal in Rust",
       "status": "pending"
+    },
+    {
+      "number": "95.2",
+      "name": "Bridge install runs in Rust",
+      "status": "complete"
+    },
+    {
+      "number": "95.3",
+      "name": "Bridge update, verify and uninstall in Rust, final deletion and live gate",
+      "status": "complete"
     },
     {
       "number": "96",
       "name": "Steam bridge launch and bottle lifecycle",
-      "status": "pending"
+      "status": "complete"
+    },
+    {
+      "number": "96.1",
+      "name": "Bridge bottle lifecycle in Rust",
+      "status": "complete"
+    },
+    {
+      "number": "96.2",
+      "name": "Bridge launch session in Rust",
+      "status": "complete"
+    },
+    {
+      "number": "96.3",
+      "name": "Bottled Steam fallback in Rust",
+      "status": "complete"
+    },
+    {
+      "number": "96.4",
+      "name": "Bridge launch cutover, TS deletion and live gate",
+      "status": "complete"
     },
     {
       "number": "97",
       "name": "Steam bridge DRM mode, overlay and known fixes",
+      "status": "complete"
+    },
+    {
+      "number": "97.1",
+      "name": "Steam bridge clone core and DRM mode in Rust",
+      "status": "complete"
+    },
+    {
+      "number": "97.2",
+      "name": "Steam bridge overlay and session reactions in Rust",
+      "status": "in_progress"
+    },
+    {
+      "number": "97.3",
+      "name": "Steam bridge cutover, TS deletion and live gate",
       "status": "pending"
     },
     {
@@ -686,8 +736,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 46 of 56 · 81% · executing"
+    "label": "Advance to the next step (verify)",
+    "reason": "Phase 61 of 66 · 73% · ready to verify"
   },
-  "updated_at": "2026-12-13T20:12:24.874Z"
+  "updated_at": "2026-12-14T12:05:32.382Z"
 }

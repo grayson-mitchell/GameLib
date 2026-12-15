@@ -632,6 +632,15 @@
                 "body": "{{step}} Peli käynnistyy ilman Steamin päällistä.",
                 "title": "Steamin päällinen ei ole käytettävissä"
             }
+        },
+        "verify": {
+            "busy": "{{title}} asennetaan tai päivitetään; tarkista se, kun se on valmis.",
+            "clean": "Kaikki tiedostot tarkistettu",
+            "failed": "Pelin {{title}} tarkistus epäonnistui: {{error}}",
+            "followUpsFailed": "{{title}} tarkistettiin, mutta sillan jatkotoimet epäonnistuivat: {{errors}}",
+            "manifestUnreadable": "Asennusmanifestia ei voitu lukea",
+            "refusedRunning": "Sulje {{title}} ennen tarkistamista.",
+            "repaired": "Vaurioituneet tiedostot korjattu"
         }
     },
     "steamgriddb": {

@@ -1,0 +1,66 @@
+{
+  "family": "clone",
+  "case": "clone--detect-overlay-needs-no-ntdll",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "standIn": {
+        "sha256": "669c3193d4b1d58897d422f8e6eaa82efce3269028ead959fa96b29a233cf425"
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/share/wine/wine.inf": "inf"
+    }
+  },
+  "steps": [
+    {
+      "op": "detect_crossover",
+      "input": {
+        "policy": "overlay",
+        "binDir": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin",
+        "appFolder": null,
+        "platform": "darwin"
+      },
+      "result": {
+        "status": "ok",
+        "appPath": "<HOME>/Applications/CrossOver.app",
+        "cxRoot": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver",
+        "binDir": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin",
+        "crossoverBuild": "26.3.0.39832"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/usr/bin/plutil",
+            "-extract",
+            "CFBundleVersion",
+            "raw",
+            "-o",
+            "-",
+            "<HOME>/Applications/CrossOver.app/Contents/Info.plist"
+          ],
+          "timeoutMs": 15000,
+          "reply": {
+            "code": 0,
+            "stdout": "26.3.0.39832\n",
+            "stderr": "",
+            "timedOut": false,
+            "aborted": false
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

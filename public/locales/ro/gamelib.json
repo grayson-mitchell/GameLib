@@ -641,6 +641,15 @@
                 "body": "{{step}} Jocul pornește fără overlay-ul Steam.",
                 "title": "Overlay-ul Steam nu este disponibil"
             }
+        },
+        "verify": {
+            "busy": "{{title}} se instalează sau se actualizează; verifică-l după ce se termină.",
+            "clean": "Toate fișierele au fost verificate",
+            "failed": "Nu s-a putut verifica {{title}}: {{error}}",
+            "followUpsFailed": "{{title}} a fost verificat, dar pașii următori ai podului au eșuat: {{errors}}",
+            "manifestUnreadable": "Manifestul de instalare nu a putut fi citit",
+            "refusedRunning": "Închide {{title}} înainte de a-l verifica.",
+            "repaired": "Fișierele deteriorate au fost reparate"
         }
     },
     "steamgriddb": {

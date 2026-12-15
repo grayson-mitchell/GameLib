@@ -1,0 +1,351 @@
+{
+  "family": "verdict",
+  "case": "verdict--write-clear-scan-retains-the-version-pool-and-fingerprints",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000"
+    },
+    "library": null,
+    "stores": {
+      "steam_metadata": {
+        "1000000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "userRoute": "bridge",
+            "steamApi": "x64",
+            "scan": {
+              "status": "miss",
+              "arch": "x64",
+              "missingSymbols": [
+                "SteamAPI_Bogus"
+              ],
+              "interfaceVersions": {
+                "SteamUser": "SteamUser023"
+              },
+              "stubbedInterfaces": [
+                "SteamController"
+              ],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z",
+              "drmWrapper": "steamstub",
+              "managedScan": {
+                "kind": "mono",
+                "assemblies": 2,
+                "unservedFamilyImports": 1
+              },
+              "originalFingerprints": {
+                "drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll": {
+                  "size": 1234,
+                  "sha1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "clearBridgeScanVerdict",
+      "input": {
+        "appId": "1000000"
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "userRoute": "bridge",
+            "steamApi": "x64",
+            "interfaceVersions": {
+              "SteamUser": "SteamUser023"
+            },
+            "originalFingerprints": {
+              "drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll": {
+                "size": 1234,
+                "sha1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"userRoute\":\"bridge\",\"steamApi\":\"x64\",\"interfaceVersions\":{\"SteamUser\":\"SteamUser023\"},\"originalFingerprints\":{\"drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll\":{\"size\":1234,\"sha1\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"userRoute\": \"bridge\",\n\t\t\t\"steamApi\": \"x64\",\n\t\t\t\"interfaceVersions\": {\n\t\t\t\t\"SteamUser\": \"SteamUser023\"\n\t\t\t},\n\t\t\t\"originalFingerprints\": {\n\t\t\t\t\"drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll\": {\n\t\t\t\t\t\"size\": 1234,\n\t\t\t\t\t\"sha1\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "clearBridgeScanVerdict",
+      "input": {
+        "appId": "1000000",
+        "name": "nothing left to clear: no write"
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "userRoute": "bridge",
+            "steamApi": "x64",
+            "interfaceVersions": {
+              "SteamUser": "SteamUser023"
+            },
+            "originalFingerprints": {
+              "drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll": {
+                "size": 1234,
+                "sha1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"userRoute\":\"bridge\",\"steamApi\":\"x64\",\"interfaceVersions\":{\"SteamUser\":\"SteamUser023\"},\"originalFingerprints\":{\"drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll\":{\"size\":1234,\"sha1\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"userRoute\": \"bridge\",\n\t\t\t\"steamApi\": \"x64\",\n\t\t\t\"interfaceVersions\": {\n\t\t\t\t\"SteamUser\": \"SteamUser023\"\n\t\t\t},\n\t\t\t\"originalFingerprints\": {\n\t\t\t\t\"drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll\": {\n\t\t\t\t\t\"size\": 1234,\n\t\t\t\t\t\"sha1\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "writeBridgeScanVerdict",
+      "input": {
+        "appId": "1000000",
+        "name": "a scan with an empty pool",
+        "scan": {
+          "status": "clean",
+          "arch": "x86",
+          "missingSymbols": [],
+          "interfaceVersions": {},
+          "stubbedInterfaces": [],
+          "shimExportSetVersion": "3",
+          "scannedAt": "2026-11-29T12:00:00.000Z"
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "userRoute": "bridge",
+            "steamApi": "x64",
+            "interfaceVersions": {
+              "SteamUser": "SteamUser023"
+            },
+            "originalFingerprints": {
+              "drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll": {
+                "size": 1234,
+                "sha1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            },
+            "scan": {
+              "status": "clean",
+              "arch": "x86",
+              "missingSymbols": [],
+              "interfaceVersions": {},
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"userRoute\":\"bridge\",\"steamApi\":\"x64\",\"interfaceVersions\":{\"SteamUser\":\"SteamUser023\"},\"originalFingerprints\":{\"drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll\":{\"size\":1234,\"sha1\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}},\"scan\":{\"status\":\"clean\",\"arch\":\"x86\",\"missingSymbols\":[],\"interfaceVersions\":{},\"stubbedInterfaces\":[],\"shimExportSetVersion\":\"3\",\"scannedAt\":\"2026-11-29T12:00:00.000Z\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"userRoute\": \"bridge\",\n\t\t\t\"steamApi\": \"x64\",\n\t\t\t\"interfaceVersions\": {\n\t\t\t\t\"SteamUser\": \"SteamUser023\"\n\t\t\t},\n\t\t\t\"originalFingerprints\": {\n\t\t\t\t\"drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll\": {\n\t\t\t\t\t\"size\": 1234,\n\t\t\t\t\t\"sha1\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n\t\t\t\t}\n\t\t\t},\n\t\t\t\"scan\": {\n\t\t\t\t\"status\": \"clean\",\n\t\t\t\t\"arch\": \"x86\",\n\t\t\t\t\"missingSymbols\": [],\n\t\t\t\t\"interfaceVersions\": {},\n\t\t\t\t\"stubbedInterfaces\": [],\n\t\t\t\t\"shimExportSetVersion\": \"3\",\n\t\t\t\t\"scannedAt\": \"2026-11-29T12:00:00.000Z\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "clearBridgeScanVerdict",
+      "input": {
+        "appId": "1000000",
+        "name": "an empty pool leaves the retained one in place"
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "userRoute": "bridge",
+            "steamApi": "x64",
+            "interfaceVersions": {
+              "SteamUser": "SteamUser023"
+            },
+            "originalFingerprints": {
+              "drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll": {
+                "size": 1234,
+                "sha1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"userRoute\":\"bridge\",\"steamApi\":\"x64\",\"interfaceVersions\":{\"SteamUser\":\"SteamUser023\"},\"originalFingerprints\":{\"drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll\":{\"size\":1234,\"sha1\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"userRoute\": \"bridge\",\n\t\t\t\"steamApi\": \"x64\",\n\t\t\t\"interfaceVersions\": {\n\t\t\t\t\"SteamUser\": \"SteamUser023\"\n\t\t\t},\n\t\t\t\"originalFingerprints\": {\n\t\t\t\t\"drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll\": {\n\t\t\t\t\t\"size\": 1234,\n\t\t\t\t\t\"sha1\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "clearBridgeScanVerdict",
+      "input": {
+        "appId": "not-numeric"
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "userRoute": "bridge",
+            "steamApi": "x64",
+            "interfaceVersions": {
+              "SteamUser": "SteamUser023"
+            },
+            "originalFingerprints": {
+              "drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll": {
+                "size": 1234,
+                "sha1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"userRoute\":\"bridge\",\"steamApi\":\"x64\",\"interfaceVersions\":{\"SteamUser\":\"SteamUser023\"},\"originalFingerprints\":{\"drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll\":{\"size\":1234,\"sha1\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"userRoute\": \"bridge\",\n\t\t\t\"steamApi\": \"x64\",\n\t\t\t\"interfaceVersions\": {\n\t\t\t\t\"SteamUser\": \"SteamUser023\"\n\t\t\t},\n\t\t\t\"originalFingerprints\": {\n\t\t\t\t\"drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll\": {\n\t\t\t\t\t\"size\": 1234,\n\t\t\t\t\t\"sha1\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

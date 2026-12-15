@@ -1,0 +1,46 @@
+{
+  "family": "clone",
+  "case": "clone--runner-installation-layout-deeper-in-the-path",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_runner_wine_installation",
+      "input": {
+        "runner": {
+          "crossoverBuild": "26.3.0.39832",
+          "runnerDir": "/x/steam-bridge/drm/runners/crossover-26.3.0.39832",
+          "cxRoot": "/x/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver",
+          "wrapperBin": "/x/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/bin/wine",
+          "wineloaderBin": "/x/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/bin/wineloader",
+          "wineserverBin": "/x/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/bin/wineserver",
+          "windowsDllDir": "/x/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-windows",
+          "unixDllDir": "/x/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/lib/wine/x86_64-unix"
+        },
+        "kind": "drm"
+      },
+      "result": {
+        "bin": "/x/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/bin/wine",
+        "wineserver": "/x/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver/bin/wineserver",
+        "type": "crossover",
+        "name": "CrossOver 26.3.0.39832 (GameLib DRM runner)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

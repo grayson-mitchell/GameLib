@@ -1,0 +1,110 @@
+{
+  "family": "notices",
+  "case": "notices--drm-step-component-verify",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drmFailed",
+      "input": {
+        "appId": "206060",
+        "step": "component-verify",
+        "cause": "component-verify failed (scripted)"
+      },
+      "result": {
+        "answer": null,
+        "acks": [
+          {
+            "ackId": "ack-1",
+            "outcome": "confirmed"
+          }
+        ],
+        "windowRaises": 1,
+        "bridgeRecord": null,
+        "logs": [
+          {
+            "level": "info",
+            "message": "[bridge-notice] appId=206060 reason=drm-component-verify cause=component-verify-failed-_scripted_"
+          },
+          {
+            "level": "info",
+            "message": "notify(): \"This game could not start\" handed to tauri-plugin-notification (delivery not confirmable)"
+          },
+          {
+            "level": "info",
+            "message": "[bridge-notice] appId=206060 dispatched=in-app-dialog+notify dialog-frame-sent=true display=pending"
+          },
+          {
+            "level": "info",
+            "message": "[bridge-notice] appId=206060 display=confirmed elapsedMs=120"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [
+        {
+          "channel": "showDialog",
+          "args": [
+            "This game could not start",
+            "The compatibility component GameLib downloaded failed its integrity check, so GameLib did not use it. Details: component-verify failed (scripted)",
+            "MESSAGE",
+            null,
+            "ack-1"
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "notifies": [
+        {
+          "title": "This game could not start",
+          "body": "The compatibility component GameLib downloaded failed its integrity check, so GameLib did not use it. Details: component-verify failed (scripted)"
+        }
+      ]
+    },
+    {
+      "op": "drmFailed",
+      "input": {
+        "appId": "206060",
+        "step": "component-verify",
+        "cause": "component-verify failed again (scripted)"
+      },
+      "result": {
+        "answer": null,
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": [
+          {
+            "level": "info",
+            "message": "[bridge-notice] appId=206060 reason=drm-component-verify cause=component-verify-failed-again-_scripted_"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 /**
- * Phase 80/82: the shape of a Steam manifest's untrusted `installdir`, shared by the bottle-direct
- * uninstall (gameUninstall.ts) and the copy-removal pre-check (library/acfState.ts). Pure; no
- * state, timers or handles.
+ * Phase 80/82: the shape of a Steam manifest's untrusted `installdir`, shared by the copy-removal
+ * pre-check (library/acfState.ts). Pure; no state, timers or handles. `rawInstalldirFromInstallPath` went in 96.3-17 with
+ * its one caller, the bottle-direct uninstall TS (Rust's `uninstall_bottle_directly` replaced it).
  *
  * 90.1-23 (87 D-24): `sanitizeInstalldir`, `fallbackInstalldirFor` and `UnsafeInstalldirError` below are the sync pure
  * TS twin of `gamelib-steaminstall::location::sanitize_installdir` (and `fallback_installdir_for`), relocated verbatim
@@ -42,26 +42,6 @@ export function installdirShape(
   return segments.length === 1
     ? { kind: 'single', segment }
     : { kind: 'nested' }
-}
-
-/**
- * 80-REVIEW C/EXTRA-01: the raw `installdir` behind a Rust `readAcfState` installPath. Rust
- * builds it as `Path::new(steamappsDir).join("common").join(installdir)` with no
- * normalization, so the installdir is the verbatim tail after `<steamappsDir>/common/`. An
- * installPath without that prefix (an absolute installdir replaces the whole path) yields
- * `undefined`, which the caller refuses.
- *
- * Exported for unit testing.
- */
-export function rawInstalldirFromInstallPath(
-  steamappsDir: string,
-  installPath: string
-): string | undefined {
-  const withSep = (p: string) => (p.endsWith(sep) ? p : p + sep)
-  const prefix = withSep(withSep(steamappsDir) + 'common')
-  return installPath.startsWith(prefix)
-    ? installPath.slice(prefix.length)
-    : undefined
 }
 
 /** Safe fallback installdir prefix used when PICS returns nothing usable, or

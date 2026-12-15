@@ -641,6 +641,15 @@
                 "body": "{{step}} El juego se está iniciando sin el overlay de Steam.",
                 "title": "Overlay de Steam no disponible"
             }
+        },
+        "verify": {
+            "busy": "{{title}} se está instalando o actualizando; verifícalo cuando termine.",
+            "clean": "Todos los archivos verificados",
+            "failed": "No se pudo verificar {{title}}: {{error}}",
+            "followUpsFailed": "Se verificó {{title}}, pero fallaron los pasos posteriores del puente: {{errors}}",
+            "manifestUnreadable": "No se pudo leer el manifiesto de instalación",
+            "refusedRunning": "Cierra {{title}} antes de verificarlo.",
+            "repaired": "Archivos dañados reparados"
         }
     },
     "steamgriddb": {

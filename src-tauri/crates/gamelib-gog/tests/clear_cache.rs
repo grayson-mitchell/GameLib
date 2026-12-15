@@ -12,7 +12,7 @@ use common::{launch_ctx_timed, RecordingLog};
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::testing::FixedClock;
 use gamelib_gog::ctx::{GogCtx, GogPaths, Platform};
-use gamelib_gog::library::clear_cache::{clear_cache, FAILED, FAILED_LOG};
+use gamelib_gog::library::clear_cache::clear_cache;
 use gamelib_gog::stores::{cache, store, GogCache, GogStore};
 use gamelib_launch::runner::stream::LaunchLogSink;
 use gamelib_store::json::Json;
@@ -23,6 +23,8 @@ use serde_json::{json, Value};
 const START_MS: u64 = 1_796_947_200_000;
 
 struct Fixture {
+    /// Held so the sandbox lives as long as the fixture; read only by the unix permission test below.
+    #[cfg_attr(not(unix), allow(dead_code))]
     home: FakeHome,
     log: Arc<RecordingLog>,
     ctx: GogCtx,
@@ -219,6 +221,8 @@ fn the_op_is_strict_in_its_argument() {
 #[test]
 fn a_cache_that_cannot_be_emptied_is_the_fixed_failure_logged_once_with_no_path() {
     use std::os::unix::fs::PermissionsExt;
+
+    use gamelib_gog::library::clear_cache::{FAILED, FAILED_LOG};
 
     let fx = fixture();
     seed(&fx.ctx, &["A", "B"], &["A"]);

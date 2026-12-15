@@ -1,0 +1,398 @@
+{
+  "family": "bottled_provision",
+  "case": "bottled_provision--stale-win32-recreate",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "wineVersion": {
+        "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+        "name": "CrossOver 25.0",
+        "type": "crossover",
+        "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+      },
+      "winePrefix": "<HOME>/Games/Prefixes/default",
+      "enableEsync": true,
+      "showFps": false
+    },
+    "library": null,
+    "stores": {
+      "steam_bottle_config": {
+        "bottleName": "GameLibSteam",
+        "wineCrossoverBottle": "GameLibSteam",
+        "wineVersion": {
+          "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+          "name": "CrossOver 25.0",
+          "type": "crossover",
+          "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+        },
+        "provisioned": true
+      }
+    },
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf": "[Bottle]\n\"WineArch\" = \"win32\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files/Steam/steam.exe": "MZ steam"
+    }
+  },
+  "steps": [
+    {
+      "op": "provision",
+      "input": {
+        "opts": null,
+        "answers": {
+          "binDir": [
+            "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+          ],
+          "wineserver": [
+            {}
+          ],
+          "reaps": [
+            {
+              "found": [],
+              "terminated": 0,
+              "killed": 0,
+              "kept": []
+            }
+          ],
+          "cxbottle": [
+            {},
+            {
+              "seed": {
+                "Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf": "[Bottle]\n\"WineArch\" = \"win64\"\n"
+              }
+            }
+          ],
+          "downloads": [
+            {
+              "progress": [
+                [
+                  1048576,
+                  524288,
+                  50
+                ],
+                [
+                  2097152,
+                  1048576,
+                  100
+                ]
+              ]
+            }
+          ],
+          "wineChecks": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      },
+      "result": {
+        "answer": {
+          "status": "done"
+        },
+        "bottleStore": {
+          "bottleName": "GameLibSteam",
+          "wineCrossoverBottle": "GameLibSteam",
+          "provisioned": false,
+          "wineVersion": {
+            "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+            "name": "CrossOver 25.0",
+            "type": "crossover",
+            "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+          }
+        },
+        "events": [
+          {
+            "atMs": 0,
+            "kind": "rust",
+            "detail": {
+              "channel": "engine_cx_resolve_bin_dir",
+              "args": [
+                {
+                  "hintWineBins": [
+                    "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "row",
+            "detail": {
+              "key": "bottleName",
+              "value": "GameLibSteam"
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "row",
+            "detail": {
+              "key": "wineCrossoverBottle",
+              "value": "GameLibSteam"
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "spawn",
+            "detail": {
+              "command": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver",
+              "args": [
+                "-k"
+              ],
+              "env": {
+                "WINEPREFIX": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam",
+                "CX_ROOT": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver"
+              },
+              "timeoutMs": null,
+              "outcome": "answered code 0"
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "rust",
+            "detail": {
+              "channel": "engine_bottle_reap_survivors",
+              "args": [
+                {
+                  "bottleName": "GameLibSteam",
+                  "scope": "all"
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "spawn",
+            "detail": {
+              "command": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/cxbottle",
+              "args": [
+                "--bottle",
+                "GameLibSteam",
+                "--delete",
+                "--force"
+              ],
+              "env": null,
+              "timeoutMs": null,
+              "outcome": "answered code 0"
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "row",
+            "detail": {
+              "key": "provisioned",
+              "value": false
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "spawn",
+            "detail": {
+              "command": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/cxbottle",
+              "args": [
+                "--create",
+                "--bottle",
+                "GameLibSteam",
+                "--template",
+                "win10_64"
+              ],
+              "env": null,
+              "timeoutMs": null,
+              "outcome": "answered code 0"
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "frame",
+            "detail": {
+              "channel": "steamSetupDownloadProgress",
+              "args": [
+                {
+                  "kind": "steam-bottle",
+                  "state": "running",
+                  "bytes": 0,
+                  "percent": 0
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "download",
+            "detail": {
+              "url": "https://cdn.cloudflare.steamstatic.com/client/installer/SteamSetup.exe",
+              "dest": "<HOME>/Library/Application Support/GameLib/steam_store/redist/SteamSetup.exe",
+              "options": [
+                "progressCallback"
+              ],
+              "outcome": "wrote file"
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "frame",
+            "detail": {
+              "channel": "steamSetupDownloadProgress",
+              "args": [
+                {
+                  "kind": "steam-bottle",
+                  "state": "running",
+                  "bytes": 1048576,
+                  "percent": 50
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "frame",
+            "detail": {
+              "channel": "steamSetupDownloadProgress",
+              "args": [
+                {
+                  "kind": "steam-bottle",
+                  "state": "running",
+                  "bytes": 2097152,
+                  "percent": 100
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "frame",
+            "detail": {
+              "channel": "steamSetupDownloadProgress",
+              "args": [
+                {
+                  "kind": "steam-bottle",
+                  "state": "done",
+                  "bytes": 2097152,
+                  "percent": 100
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "winecheck",
+            "detail": {
+              "gameInfo": {
+                "runner": "steam",
+                "app_name": "__gamelib_steam_bottle__",
+                "art_cover": "",
+                "art_square": "",
+                "install": {},
+                "is_installed": false,
+                "title": "GameLib Steam Bottle",
+                "canRunOffline": true
+              },
+              "gameSettings": {
+                "wineVersion": {
+                  "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+                  "name": "CrossOver 25.0",
+                  "type": "crossover",
+                  "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+                },
+                "winePrefix": "<HOME>/Games/Prefixes/default",
+                "enableEsync": true,
+                "showFps": false,
+                "wineCrossoverBottle": "GameLibSteam"
+              },
+              "outcome": "ok"
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "row",
+            "detail": {
+              "key": "wineVersion",
+              "value": {
+                "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+                "name": "CrossOver 25.0",
+                "type": "crossover",
+                "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+              }
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "wine",
+            "detail": {
+              "commandParts": [
+                "<HOME>/Library/Application Support/GameLib/steam_store/redist/SteamSetup.exe"
+              ],
+              "wait": false,
+              "protonVerb": "run",
+              "skipPrefixCheckIKnowWhatImDoing": true,
+              "startFolder": "<HOME>/Library/Application Support/GameLib/steam_store/redist",
+              "gameSettings": {
+                "wineVersion": {
+                  "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+                  "name": "CrossOver 25.0",
+                  "type": "crossover",
+                  "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+                },
+                "winePrefix": "<HOME>/Games/Prefixes/default",
+                "enableEsync": true,
+                "showFps": false,
+                "wineCrossoverBottle": "GameLibSteam"
+              }
+            }
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "provisionBottle: bottle \"GameLibSteam\" is a stale 32-bit (win32) prefix — recreating as win10_64 (GAP-17-CEF-RENDER)"
+          },
+          {
+            "level": "info",
+            "message": "provisionBottle: bottle \"GameLibSteam\" created; SteamSetup.exe launched non-silently (steamExeReady=false; provisioned flag left untouched while steam.exe is absent)"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "engine_cx_resolve_bin_dir",
+          "args": [
+            {
+              "hintWineBins": [
+                "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine"
+              ]
+            }
+          ],
+          "reply": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+        },
+        {
+          "channel": "engine_bottle_reap_survivors",
+          "args": [
+            {
+              "bottleName": "GameLibSteam",
+              "scope": "all"
+            }
+          ],
+          "reply": {
+            "found": [],
+            "terminated": 0,
+            "killed": 0,
+            "kept": []
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/GameLib/steam_store/redist/SteamSetup.exe"
+        ],
+        "removed": [
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files/Steam/steam.exe"
+        ]
+      },
+      "atMs": 0
+    }
+  ]
+}

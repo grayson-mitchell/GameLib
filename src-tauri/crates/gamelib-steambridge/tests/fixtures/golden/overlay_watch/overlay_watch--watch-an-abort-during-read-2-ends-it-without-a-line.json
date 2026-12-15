@@ -1,0 +1,91 @@
+{
+  "family": "overlay_watch",
+  "case": "overlay_watch--watch-an-abort-during-read-2-ends-it-without-a-line",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "watch_overlay_attach",
+      "input": {
+        "appId": "620",
+        "launchStartedAt": 1797238810000,
+        "rest": "",
+        "tails": [],
+        "abortAfterRead": 2
+      },
+      "result": {
+        "outcome": {
+          "attached": false,
+          "aborted": true
+        },
+        "readsAtMs": [
+          0,
+          1000
+        ],
+        "maxBytes": [
+          65536,
+          65536
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "watch_overlay_attach",
+      "input": {
+        "appId": "620",
+        "launchStartedAt": 1797238810000,
+        "rest": "",
+        "tails": [],
+        "timeoutMs": 30000,
+        "abortAfterRead": 5
+      },
+      "result": {
+        "outcome": {
+          "attached": false,
+          "aborted": true
+        },
+        "readsAtMs": [
+          0,
+          1000,
+          2000,
+          3000,
+          4000
+        ],
+        "maxBytes": [
+          65536,
+          65536,
+          65536,
+          65536,
+          65536
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

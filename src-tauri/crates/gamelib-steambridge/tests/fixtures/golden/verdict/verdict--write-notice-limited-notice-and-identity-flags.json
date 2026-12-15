@@ -1,0 +1,270 @@
+{
+  "family": "verdict",
+  "case": "verdict--write-notice-limited-notice-and-identity-flags",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000"
+    },
+    "library": null,
+    "stores": {
+      "steam_metadata": {
+        "1000000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "setBridgeNoticeAcknowledged",
+      "input": {
+        "appId": "1000000",
+        "reason": "coverage-miss"
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "noticeAcknowledgedFor": "coverage-miss"
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"noticeAcknowledgedFor\":\"coverage-miss\"}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"noticeAcknowledgedFor\": \"coverage-miss\"\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "markBridgeLimitedNoticeShown",
+      "input": {
+        "appId": "1000000"
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "noticeAcknowledgedFor": "coverage-miss",
+            "limitedNoticeShown": true
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"noticeAcknowledgedFor\":\"coverage-miss\",\"limitedNoticeShown\":true}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"noticeAcknowledgedFor\": \"coverage-miss\",\n\t\t\t\"limitedNoticeShown\": true\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "markBridgeLimitedNoticeShown",
+      "input": {
+        "appId": "1000000",
+        "name": "already shown: no write"
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "noticeAcknowledgedFor": "coverage-miss",
+            "limitedNoticeShown": true
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"noticeAcknowledgedFor\":\"coverage-miss\",\"limitedNoticeShown\":true}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"noticeAcknowledgedFor\": \"coverage-miss\",\n\t\t\t\"limitedNoticeShown\": true\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "setBridgeIdentityFallback",
+      "input": {
+        "appId": "1000000",
+        "identityFallback": true
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "noticeAcknowledgedFor": "coverage-miss",
+            "limitedNoticeShown": true,
+            "identityFallback": true
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"noticeAcknowledgedFor\":\"coverage-miss\",\"limitedNoticeShown\":true,\"identityFallback\":true}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"noticeAcknowledgedFor\": \"coverage-miss\",\n\t\t\t\"limitedNoticeShown\": true,\n\t\t\t\"identityFallback\": true\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "setBridgeIdentityFallback",
+      "input": {
+        "appId": "1000000",
+        "identityFallback": false
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "metacritic_score": 88,
+          "metacriticCaptured": true,
+          "bridge": {
+            "noticeAcknowledgedFor": "coverage-miss",
+            "limitedNoticeShown": true,
+            "identityFallback": false
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"metacritic_score\":88,\"metacriticCaptured\":true,\"bridge\":{\"noticeAcknowledgedFor\":\"coverage-miss\",\"limitedNoticeShown\":true,\"identityFallback\":false}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"metacritic_score\": 88,\n\t\t\"metacriticCaptured\": true,\n\t\t\"bridge\": {\n\t\t\t\"noticeAcknowledgedFor\": \"coverage-miss\",\n\t\t\t\"limitedNoticeShown\": true,\n\t\t\t\"identityFallback\": false\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

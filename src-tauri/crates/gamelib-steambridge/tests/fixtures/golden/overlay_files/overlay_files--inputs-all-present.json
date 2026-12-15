@@ -1,0 +1,55 @@
+{
+  "family": "overlay_files",
+  "case": "overlay_files--inputs-all-present",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "check_overlay_inputs",
+      "input": {
+        "seed": {
+          "loader": "file",
+          "renderer": "file",
+          "shim": "file"
+        }
+      },
+      "result": {
+        "status": "ok"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/overlay-files/s0/shim/overlay_shim.dylib",
+          "<HOME>/overlay-files/s0/steam-dir/gameoverlayrenderer.dylib",
+          "<HOME>/overlay-files/s0/steam-dir/steamloader.dylib"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "shim/overlay_shim.dylib",
+          "size": 19
+        },
+        {
+          "path": "steam-dir/gameoverlayrenderer.dylib",
+          "size": 26
+        },
+        {
+          "path": "steam-dir/steamloader.dylib",
+          "size": 18
+        }
+      ]
+    }
+  ]
+}

@@ -114,7 +114,7 @@ export async function steamsvcNoteRefreshTrigger(
 }
 
 /**
- * One whole Steam Refresh in Rust. Answers `{ exec, bridgeAppIds }`, and `exec` is always an object, with the reason
+ * One whole Steam Refresh in Rust. Answers `{ exec }`, and `exec` is always an object, with the reason
  * word in `stderr` when the Refresh did not sync (quick 261205-402).
  */
 export async function steamsvcRefresh(

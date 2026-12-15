@@ -49,11 +49,14 @@ const stripComments = (src: string): string =>
     .filter((l) => !/^\s*(\/\/|\/?\*)/.test(l))
     .join('\n')
 
+/** An objdump binary named in code (a path, a constant or a bare spawn); a comment does not count. */
+const hasObjdump = (src: string): boolean => /objdump/i.test(stripComments(src))
+
 describe('scanner port complete (D-13)', () => {
   const files: string[] = []
   walk(join(ROOT, 'src'), files)
   for (const f of readdirSync(join(ROOT, 'meta'))) {
-    if (f.endsWith('.ts') && f !== 'bridgeCensus.ts') {
+    if (f.endsWith('.ts')) {
       files.push(join(ROOT, 'meta', f))
     }
   }
@@ -73,14 +76,26 @@ describe('scanner port complete (D-13)', () => {
     expect(hits).toEqual([])
   })
 
-  it('keeps the census objdump arm (the exemption is real)', () => {
+  it('the census is held to the same rule: its source holds no objdump binary path', () => {
+    const census = files.filter((f) => /bridgeCensus\.ts$/.test(f))
+    expect(census).toHaveLength(1)
+    const [path] = census
+    if (path === undefined) throw new Error('bridgeCensus is not in the walk')
+    expect(hasObjdump(readFileSync(path, 'utf8'))).toBe(false)
+  })
+
+  it('the objdump needle catches a planted spawn and ignores a comment', () => {
     expect(
-      existsSync(
-        join(ROOT, 'src/backend/storeManagers/steam/bridge/importParse.ts')
+      hasObjdump(
+        "const BIN = '/usr/bin/objdump'\nspawnSync(BIN, ['--private-headers', exe])"
       )
     ).toBe(true)
-    expect(readFileSync(join(ROOT, 'meta/bridgeCensus.ts'), 'utf8')).toContain(
-      '/usr/bin/objdump'
+    expect(hasObjdump("spawnSync('objdump', ['-p', exe])")).toBe(true)
+    expect(hasObjdump('// the census spawns no objdump\nconst x = 1')).toBe(
+      false
+    )
+    expect(hasObjdump('/**\n * objdump was retired\n */\nconst x = 1')).toBe(
+      false
     )
   })
 

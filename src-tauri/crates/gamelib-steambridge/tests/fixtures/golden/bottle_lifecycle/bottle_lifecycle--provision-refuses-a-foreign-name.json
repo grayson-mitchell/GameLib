@@ -1,0 +1,79 @@
+{
+  "family": "bottle_lifecycle",
+  "case": "bottle_lifecycle--provision-refuses-a-foreign-name",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1284190/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1284190/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1284190.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"1284190\"\n\t\"installdir\"\t\t\"Game1284190\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1284190/drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/game.bin": "game data of 1284190\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "provision",
+      "input": {
+        "appId": "206060",
+        "bottleName": "a/../b",
+        "facts": {
+          "hintWineBins": [],
+          "fallbackSettings": {}
+        }
+      },
+      "result": {
+        "answer": {
+          "status": "error",
+          "error": "Invalid bottle name: \"a/../b\""
+        },
+        "bottlesNamed": [],
+        "wineprefixes": [],
+        "logs": [
+          {
+            "level": "error",
+            "message": "provisionBridgeBottle: rejected unsafe bottle name \"a/../b\" (T-24-06)"
+          }
+        ],
+        "siblingDigestBefore": {
+          "GameLibSteamBridge-1284190": [
+            "cxbottle.conf 9",
+            "drive_c/",
+            "drive_c/Program Files (x86)/",
+            "drive_c/Program Files (x86)/Steam/",
+            "drive_c/Program Files (x86)/Steam/steamapps/",
+            "drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1284190.acf 83",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/game.bin 21"
+          ]
+        },
+        "siblingDigestAfter": {
+          "GameLibSteamBridge-1284190": [
+            "cxbottle.conf 9",
+            "drive_c/",
+            "drive_c/Program Files (x86)/",
+            "drive_c/Program Files (x86)/Steam/",
+            "drive_c/Program Files (x86)/Steam/steamapps/",
+            "drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1284190.acf 83",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/game.bin 21"
+          ]
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

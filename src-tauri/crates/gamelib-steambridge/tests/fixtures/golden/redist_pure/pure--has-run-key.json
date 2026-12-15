@@ -1,0 +1,1097 @@
+{
+  "family": "redist_pure",
+  "case": "pure--has-run-key",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "buildHasRunKeyAddParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "x64 14.51.36247.0"
+      },
+      "result": [
+        "reg",
+        "add",
+        "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "/v",
+        "x64 14.51.36247.0",
+        "/t",
+        "REG_DWORD",
+        "/d",
+        "1",
+        "/reg:32",
+        "/f"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyQueryParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "x64 14.51.36247.0"
+      },
+      "result": [
+        "reg",
+        "query",
+        "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "/v",
+        "x64 14.51.36247.0",
+        "/reg:32"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyAddParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "DXSetup"
+      },
+      "result": [
+        "reg",
+        "add",
+        "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "/v",
+        "dxsetup",
+        "/t",
+        "REG_DWORD",
+        "/d",
+        "1",
+        "/reg:32",
+        "/f"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyQueryParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "DXSetup"
+      },
+      "result": [
+        "reg",
+        "query",
+        "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "/v",
+        "dxsetup",
+        "/reg:32"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyAddParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "X64"
+      },
+      "result": [
+        "reg",
+        "add",
+        "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "/v",
+        "x64",
+        "/t",
+        "REG_DWORD",
+        "/d",
+        "1",
+        "/reg:32",
+        "/f"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyQueryParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "X64"
+      },
+      "result": [
+        "reg",
+        "query",
+        "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "/v",
+        "x64",
+        "/reg:32"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyAddParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "x86 Update 3 14.0.24215.0"
+      },
+      "result": [
+        "reg",
+        "add",
+        "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "/v",
+        "x86 update 3 14.0.24215.0",
+        "/t",
+        "REG_DWORD",
+        "/d",
+        "1",
+        "/reg:32",
+        "/f"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyQueryParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "x86 Update 3 14.0.24215.0"
+      },
+      "result": [
+        "reg",
+        "query",
+        "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "/v",
+        "x86 update 3 14.0.24215.0",
+        "/reg:32"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyAddParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": ""
+      },
+      "result": [
+        "reg",
+        "add",
+        "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "/v",
+        "",
+        "/t",
+        "REG_DWORD",
+        "/d",
+        "1",
+        "/reg:32",
+        "/f"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyQueryParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": ""
+      },
+      "result": [
+        "reg",
+        "query",
+        "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "/v",
+        "",
+        "/reg:32"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyAddParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "name with spaces and . dots"
+      },
+      "result": [
+        "reg",
+        "add",
+        "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "/v",
+        "name with spaces and . dots",
+        "/t",
+        "REG_DWORD",
+        "/d",
+        "1",
+        "/reg:32",
+        "/f"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyQueryParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "name with spaces and . dots"
+      },
+      "result": [
+        "reg",
+        "query",
+        "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "/v",
+        "name with spaces and . dots",
+        "/reg:32"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyAddParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "ÉTÉ"
+      },
+      "result": [
+        "reg",
+        "add",
+        "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "/v",
+        "été",
+        "/t",
+        "REG_DWORD",
+        "/d",
+        "1",
+        "/reg:32",
+        "/f"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyQueryParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "ÉTÉ"
+      },
+      "result": [
+        "reg",
+        "query",
+        "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "/v",
+        "été",
+        "/reg:32"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyAddParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "UPPERİ"
+      },
+      "result": [
+        "reg",
+        "add",
+        "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "/v",
+        "upperi̇",
+        "/t",
+        "REG_DWORD",
+        "/d",
+        "1",
+        "/reg:32",
+        "/f"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyQueryParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "UPPERİ"
+      },
+      "result": [
+        "reg",
+        "query",
+        "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "/v",
+        "upperi̇",
+        "/reg:32"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyAddParts",
+      "input": {
+        "key": "",
+        "name": "a"
+      },
+      "result": [
+        "reg",
+        "add",
+        "",
+        "/v",
+        "a",
+        "/t",
+        "REG_DWORD",
+        "/d",
+        "1",
+        "/reg:32",
+        "/f"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyQueryParts",
+      "input": {
+        "key": "",
+        "name": "a"
+      },
+      "result": [
+        "reg",
+        "query",
+        "",
+        "/v",
+        "a",
+        "/reg:32"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyAddParts",
+      "input": {
+        "key": "HKCU\\a & b|c",
+        "name": "a"
+      },
+      "result": [
+        "reg",
+        "add",
+        "HKCU\\a & b|c",
+        "/v",
+        "a",
+        "/t",
+        "REG_DWORD",
+        "/d",
+        "1",
+        "/reg:32",
+        "/f"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyAddParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022\"",
+        "name": "a"
+      },
+      "result": {
+        "throws": "HasRunKey contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyAddParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "a\""
+      },
+      "result": {
+        "throws": "entry name contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyQueryParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022\"",
+        "name": "a"
+      },
+      "result": {
+        "throws": "HasRunKey contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyQueryParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "a\""
+      },
+      "result": {
+        "throws": "entry name contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyAddParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022\r",
+        "name": "a"
+      },
+      "result": {
+        "throws": "HasRunKey contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyAddParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "a\r"
+      },
+      "result": {
+        "throws": "entry name contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyQueryParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022\r",
+        "name": "a"
+      },
+      "result": {
+        "throws": "HasRunKey contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyQueryParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "a\r"
+      },
+      "result": {
+        "throws": "entry name contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyAddParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022\n",
+        "name": "a"
+      },
+      "result": {
+        "throws": "HasRunKey contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyAddParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "a\n"
+      },
+      "result": {
+        "throws": "entry name contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyQueryParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022\n",
+        "name": "a"
+      },
+      "result": {
+        "throws": "HasRunKey contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyQueryParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "a\n"
+      },
+      "result": {
+        "throws": "entry name contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyAddParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022\u0000",
+        "name": "a"
+      },
+      "result": {
+        "throws": "HasRunKey contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyAddParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "a\u0000"
+      },
+      "result": {
+        "throws": "entry name contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyQueryParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022\u0000",
+        "name": "a"
+      },
+      "result": {
+        "throws": "HasRunKey contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildHasRunKeyQueryParts",
+      "input": {
+        "key": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2022",
+        "name": "a\u0000"
+      },
+      "result": {
+        "throws": "entry name contains a forbidden character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryDword",
+      "input": {
+        "stdout": "    x64    REG_DWORD    0x1\r\n"
+      },
+      "result": 1,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryDword",
+      "input": {
+        "stdout": "    x64    REG_DWORD    0x0"
+      },
+      "result": 0,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryDword",
+      "input": {
+        "stdout": "    x64    REG_DWORD    0xFFFFFFFF"
+      },
+      "result": 4294967295,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryDword",
+      "input": {
+        "stdout": "    x64    REG_DWORD    0X1F"
+      },
+      "result": 31,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryDword",
+      "input": {
+        "stdout": "    x64    reg_dword    0xa"
+      },
+      "result": 10,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryDword",
+      "input": {
+        "stdout": "    x64    REG_DWORD\t0x2\n"
+      },
+      "result": 2,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryDword",
+      "input": {
+        "stdout": "ERROR: The system was unable to find"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryDword",
+      "input": {
+        "stdout": ""
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryDword",
+      "input": {
+        "stdout": "    x64    REG_SZ    0x1"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryDword",
+      "input": {
+        "stdout": "    x64    REG_DWORD    1"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryDword",
+      "input": {
+        "stdout": "    x64    REG_DWORD0x1"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryDword",
+      "input": {
+        "stdout": "    x64    REG_DWORD    0x"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryDword",
+      "input": {
+        "stdout": "    a    REG_DWORD    0x1\r\n    b    REG_DWORD    0x2\r\n"
+      },
+      "result": 1,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parseRegQueryDword",
+      "input": {
+        "stdout": "    x64    REG_DWORD    0x00000001 (1)\r\n"
+      },
+      "result": 1,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

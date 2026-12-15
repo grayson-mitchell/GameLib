@@ -1,0 +1,125 @@
+{
+  "family": "bottle_lifecycle",
+  "case": "bottle_lifecycle--end-session-no-registered-engine",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1284190/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1284190/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1284190.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"1284190\"\n\t\"installdir\"\t\t\"Game1284190\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1284190/drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/game.bin": "game data of 1284190\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Game206060\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Game206060/game.bin": "game data of 206060\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "endSession",
+      "input": {
+        "appId": "206060",
+        "bottleName": "GameLibSteamBridge-206060",
+        "engineHint": null,
+        "timeoutMs": 10000,
+        "facts": {
+          "protectedNames": [],
+          "drmRunnerBinDir": null,
+          "registeredWineserverBin": null,
+          "hintWineBins": []
+        }
+      },
+      "result": {
+        "answer": true,
+        "bottlesNamed": [
+          "GameLibSteamBridge-206060"
+        ],
+        "wineprefixes": [
+          "GameLibSteamBridge-206060"
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "endPerGameBridgeBottleSession: wineserver -k for bottle \"GameLibSteamBridge-206060\" (appId 206060)"
+          }
+        ],
+        "siblingDigestBefore": {
+          "GameLibSteamBridge-1284190": [
+            "cxbottle.conf 9",
+            "drive_c/",
+            "drive_c/Program Files (x86)/",
+            "drive_c/Program Files (x86)/Steam/",
+            "drive_c/Program Files (x86)/Steam/steamapps/",
+            "drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1284190.acf 83",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/game.bin 21"
+          ]
+        },
+        "siblingDigestAfter": {
+          "GameLibSteamBridge-1284190": [
+            "cxbottle.conf 9",
+            "drive_c/",
+            "drive_c/Program Files (x86)/",
+            "drive_c/Program Files (x86)/Steam/",
+            "drive_c/Program Files (x86)/Steam/steamapps/",
+            "drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1284190.acf 83",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/game.bin 21"
+          ]
+        }
+      },
+      "rust": [
+        {
+          "channel": "engine_cx_resolve_bin_dir",
+          "args": [
+            {
+              "hintWineBins": []
+            }
+          ],
+          "reply": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+        },
+        {
+          "channel": "engine_bottle_reap_survivors",
+          "args": [
+            {
+              "bottleName": "GameLibSteamBridge-206060",
+              "scope": "all"
+            }
+          ],
+          "reply": {
+            "found": [],
+            "terminated": 0,
+            "killed": 0,
+            "kept": []
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver",
+            "-k"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

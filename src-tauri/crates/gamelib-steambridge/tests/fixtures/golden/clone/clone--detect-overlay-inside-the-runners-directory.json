@@ -1,0 +1,44 @@
+{
+  "family": "clone",
+  "case": "clone--detect-overlay-inside-the-runners-directory",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "standIn": {
+        "sha256": "669c3193d4b1d58897d422f8e6eaa82efce3269028ead959fa96b29a233cf425"
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-windows/ntdll.dll": "synthetic clean ntdll for the 97.1 detect cases"
+    }
+  },
+  "steps": [
+    {
+      "op": "detect_crossover",
+      "input": {
+        "policy": "overlay",
+        "binDir": "<HOME>/Library/Application Support/GameLib/steam-bridge/overlay/runners/CrossOver.app/Contents/SharedSupport/CrossOver/bin",
+        "appFolder": "<HOME>/Library/Application Support/GameLib",
+        "platform": "darwin"
+      },
+      "result": {
+        "status": "error",
+        "step": "crossover-detect",
+        "cause": "CrossOver path is inside the overlay runners directory"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

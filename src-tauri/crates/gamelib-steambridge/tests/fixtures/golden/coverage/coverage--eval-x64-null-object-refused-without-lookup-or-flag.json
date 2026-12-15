@@ -1,0 +1,123 @@
+{
+  "family": "coverage",
+  "case": "coverage--eval-x64-null-object-refused-without-lookup-or-flag",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "x64: no runtime lookup import is a miss",
+        "arch": "x64",
+        "symbols": [
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION099"
+        },
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [
+          "STEAMHTTP_INTERFACE_VERSION099"
+        ],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "evaluateShimCoverageWith",
+      "input": {
+        "name": "x64 null-object fallback flag true",
+        "arch": "x64",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION099"
+        },
+        "versionProblems": [],
+        "x64NullObjectFallback": true
+      },
+      "result": {
+        "missingSymbols": [],
+        "stubbedInterfaces": [
+          "SteamHTTP"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "evaluateShimCoverageWith",
+      "input": {
+        "name": "x64 null-object fallback flag false",
+        "arch": "x64",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION099"
+        },
+        "versionProblems": [],
+        "x64NullObjectFallback": false
+      },
+      "result": {
+        "missingSymbols": [
+          "STEAMHTTP_INTERFACE_VERSION099"
+        ],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "SHIM_X64_NULL_OBJECT_FALLBACK",
+      "input": {},
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

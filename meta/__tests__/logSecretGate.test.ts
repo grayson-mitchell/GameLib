@@ -434,14 +434,19 @@ describe('logSecretGate', () => {
     // loosened gate.
     // Down to 11 by Phase 90 Plan 17 (D-08): the stderr of the Steam installer launch in steam/clientSetup.ts was deleted
     // with that module (Rust's client setup launches the installer now). A deletion, not a loosened gate.
-    // Down to 9 by Phase 91.2 Plan 14 (D-42): the two stdout/stderr exemptions in storeManagers/legendary/library.ts were
-    // deleted with that file (Rust's Epic library runs legendary now). A deletion, not a loosened gate.
-    // Down to 8 by Phase 92.1 Plan 16 (D-19): the REDmod deploy stdout exemption in storeManagers/gog/games.ts was deleted
-    // with that file (Rust's GOG launch runs the deploy now). A deletion, not a loosened gate.
-    it('carries exactly 8 exemptions — adding a 9th must be a conscious act', () => {
+    // Down to 10 by Phase 96.1 Plan 09: the stderr of `cxbottle --create` in steam/bridgeBottleLifecycle.ts was deleted with
+    // the TS provision (Rust creates the bridge bottle now). A deletion, not a loosened gate.
+    // Down to 9 on main by Phase 91.2 Plan 14 (D-42): the two stdout/stderr exemptions in storeManagers/legendary/library.ts
+    // were deleted with that file (Rust's Epic library runs legendary now). A deletion, not a loosened gate.
+    // 8 after the merge of main into phase/95 (2026-12-11): both deletions apply, 11 - 1 - 2 = 8.
+    // Down to 7 by Phase 96.3 Plan 15: the stderr of `cxbottle --create` in steam/provisionBottle.ts was deleted with that
+    // module (Rust's bottled setup creates the bottle now). A deletion, not a loosened gate.
+    // Down to 6 after the merge of main (2026-12-15): main's Phase 92.1 Plan 16 (D-19) deleted the REDmod deploy stdout exemption in
+    // storeManagers/gog/games.ts; 7 - 1 = 6. A deletion, not a loosened gate.
+    it('carries exactly 6 exemptions — adding a 7th must be a conscious act', () => {
       const report = auditReport()
 
-      expect(report.exemptions).toHaveLength(8)
+      expect(report.exemptions).toHaveLength(6)
     })
 
     it('pins WHICH files hold them, so a silent swap at the same count still fails', () => {
@@ -450,8 +455,6 @@ describe('logSecretGate', () => {
 
       expect(files).toEqual([
         'src/backend/storeManagers/steam/bridge/bottleDllOverrides.ts',
-        'src/backend/storeManagers/steam/bridgeBottleLifecycle.ts',
-        'src/backend/storeManagers/steam/provisionBottle.ts',
         'src/backend/utils.ts'
       ])
     })

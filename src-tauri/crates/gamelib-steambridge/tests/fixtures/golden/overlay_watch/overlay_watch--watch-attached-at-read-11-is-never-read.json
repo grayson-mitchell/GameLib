@@ -1,0 +1,77 @@
+{
+  "family": "overlay_watch",
+  "case": "overlay_watch--watch-attached-at-read-11-is-never-read",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "watch_overlay_attach",
+      "input": {
+        "appId": "620",
+        "launchStartedAt": 1797238810000,
+        "rest": "",
+        "tails": [
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "[2026-12-14 09:00:12] GameOverlay: started '/h/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/gameoverlayui' (pid 41644) for game process 41590"
+        ]
+      },
+      "result": {
+        "outcome": {
+          "attached": false
+        },
+        "readsAtMs": [
+          0,
+          1000,
+          2000,
+          3000,
+          4000,
+          5000,
+          6000,
+          7000,
+          8000,
+          9000
+        ],
+        "maxBytes": [
+          65536,
+          65536,
+          65536,
+          65536,
+          65536,
+          65536,
+          65536,
+          65536,
+          65536,
+          65536
+        ],
+        "logs": [
+          "SteamGame: appId 620 overlay attach: not attached within 10s"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

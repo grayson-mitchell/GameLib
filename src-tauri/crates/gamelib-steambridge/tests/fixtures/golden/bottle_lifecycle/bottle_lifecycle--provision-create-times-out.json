@@ -1,0 +1,149 @@
+{
+  "family": "bottle_lifecycle",
+  "case": "bottle_lifecycle--provision-create-times-out",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1284190/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1284190/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1284190.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"1284190\"\n\t\"installdir\"\t\t\"Game1284190\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1284190/drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/game.bin": "game data of 1284190\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "provision",
+      "input": {
+        "appId": "206060",
+        "bottleName": "GameLibSteamBridge-206060",
+        "createTimeoutMs": 120000,
+        "facts": {
+          "hintWineBins": [],
+          "fallbackSettings": {}
+        }
+      },
+      "result": {
+        "answer": {
+          "status": "error",
+          "errorCode": "crossover-create-timeout",
+          "error": "CrossOver did not finish creating the bottle"
+        },
+        "bottlesNamed": [
+          "GameLibSteamBridge-206060"
+        ],
+        "wineprefixes": [
+          "GameLibSteamBridge-206060"
+        ],
+        "logs": [
+          {
+            "level": "error",
+            "message": "provisionBridgeBottle: cxbottle create for \"GameLibSteamBridge-206060\" hit its 120000 ms cap (D-12)"
+          }
+        ],
+        "siblingDigestBefore": {
+          "GameLibSteamBridge-1284190": [
+            "cxbottle.conf 9",
+            "drive_c/",
+            "drive_c/Program Files (x86)/",
+            "drive_c/Program Files (x86)/Steam/",
+            "drive_c/Program Files (x86)/Steam/steamapps/",
+            "drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1284190.acf 83",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/game.bin 21"
+          ]
+        },
+        "siblingDigestAfter": {
+          "GameLibSteamBridge-1284190": [
+            "cxbottle.conf 9",
+            "drive_c/",
+            "drive_c/Program Files (x86)/",
+            "drive_c/Program Files (x86)/Steam/",
+            "drive_c/Program Files (x86)/Steam/steamapps/",
+            "drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1284190.acf 83",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/",
+            "drive_c/Program Files (x86)/Steam/steamapps/common/Game1284190/game.bin 21"
+          ]
+        }
+      },
+      "rust": [
+        {
+          "channel": "engine_cx_resolve_bin_dir",
+          "args": [
+            {
+              "hintWineBins": []
+            }
+          ],
+          "reply": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+        },
+        {
+          "channel": "engine_bottle_reap_survivors",
+          "args": [
+            {
+              "bottleName": "GameLibSteamBridge-206060",
+              "scope": "all"
+            }
+          ],
+          "reply": {
+            "found": [],
+            "terminated": 0,
+            "killed": 0,
+            "kept": []
+          }
+        },
+        {
+          "channel": "engine_bottle_remove_created",
+          "args": [
+            {
+              "bottleName": "GameLibSteamBridge-206060"
+            }
+          ],
+          "reply": true
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/cxbottle",
+            "--create",
+            "--bottle",
+            "GameLibSteamBridge-206060",
+            "--template",
+            "win10_64"
+          ],
+          "timeoutMs": 120000,
+          "reply": {
+            "code": null,
+            "stdout": "",
+            "stderr": "",
+            "timedOut": true
+          }
+        },
+        {
+          "argv": [
+            "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver",
+            "-k"
+          ],
+          "timeoutMs": 15000,
+          "reply": {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

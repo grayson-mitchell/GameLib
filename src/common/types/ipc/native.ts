@@ -511,6 +511,36 @@ export interface NativeAsync {
     appId: string,
     windowsBuildChosen?: boolean | null
   ) => Promise<SteamBridgeRouteVerdict>
+  // Phase 96.3 (96.3-09, STM-04): the bottled-Steam setup, answered by the Rust `steamlaunch` slice over the bottled
+  // context (the setup runs on the session runtime and can outlast a minute). `options` is absent, `null` or strictly
+  // `{ bottleName?, wineVersion? }` (the zod tuple it replaced); a failure is a `status: 'error'` answer, never a
+  // rejection, and `errorCode` is set only for the one failure the setup screen reacts to.
+  steamBottleProvision: (
+    options?: {
+      bottleName?: string
+      wineVersion?: WineInstallation
+    } | null
+  ) => Promise<{
+    status: 'done' | 'error'
+    error?: string
+    errorCode?: 'crossover-missing'
+  }>
+  // The setup screen's progress poll, the same slice: the Steam bottle's row, `{ provisioned: row.provisioned ?? false,
+  // bottleName: row.bottleName ?? 'GameLibSteam' }`, byte-equal to the sidecar's inline body it replaced, with no
+  // `loggedIn` (17-17/WR-02) and no write. It takes no argument.
+  steamBottleStatus: () => Promise<{
+    provisioned: boolean
+    bottleName: string
+  }>
+  // The install form's chosen Wine engine (D-14), the same slice: the TypeScript seam's shape checks and words
+  // (`invalid-payload`, `invalid-bin`, `invalid-name`, `invalid-type`, `invalid-lib`, `invalid-lib32`,
+  // `invalid-wineserver`), the provenance check against the engines GameLib detected (`unknown-bin`, nothing written),
+  // then a fresh object of the known members stored as the Steam bottle's `wineVersion`. A non-CrossOver engine is
+  // accepted, as the seam stayed permissive.
+  persistBottleWineVersion: (wineVersion: WineInstallation) => Promise<{
+    status: 'done' | 'error'
+    error?: string
+  }>
   // The install form's Steam targets and the delete route, the same slice (replies byte-equal to the TypeScript's).
   // `appName` is absent, `null` or at most 64 UTF-16 units; one that is not all digits answers the closed reply
   // (`[]`, `{ installAppRoute: false, libraries: [] }`, `{ gamelibDelete: false, delegated: false }`), and so does

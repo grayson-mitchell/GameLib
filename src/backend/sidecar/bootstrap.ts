@@ -63,10 +63,7 @@ import type { ProtocolDeps } from '../protocol'
 import type { ProcessGuards } from './processGuards'
 import { createSidecarRpc, type SidecarRpc } from './sidecarRpc'
 import { createSteamBottle } from '../storeManagers/steam/bottle'
-import {
-  crossoverBinDir,
-  crossoverHintWineBins
-} from '../storeManagers/steam/engine/crossoverBinDir'
+import { crossoverHintWineBins } from '../storeManagers/steam/engine/crossoverBinDir'
 import { createLoginWindowSeamSlot } from '../login/loginWindowSeam'
 // 34.5 gap cycle 4 plan 36 (developer-scoped Routing addition): the dev-only plaintext vault
 // that this branch installs INSTEAD OF the two keyring stores below, when opted into. Import
@@ -181,12 +178,9 @@ import { createSpawnAsync } from '../spawnAsync'
 import { createQuitHandler } from '../quitHandler'
 import { tOrFallback } from '../i18nFallback'
 import { createDownloadQueue } from '../downloadmanager/downloadqueue'
-import {
-  createBridgeHelperRegistry,
-  DEFAULT_STEAM_WAIT_SCHEDULE
-} from '../storeManagers/steam/bridge/helperRegistry'
-import { createSteamApiPinResolver } from '../storeManagers/steam/bridge/steamApiPin'
 import { createSteamSessionShim } from '../storeManagers/steam/session/sessionShim'
+import { steambridgeHelperHosting } from '../storeManagers/steam/session/bridgeShims'
+import { parseHelperHostingReply } from '../storeManagers/steam/session/bridgeReplies'
 // The quit handler reads the Rust running-game registry and ends its trees on Yes (D-07, D-27).
 import {
   gamesList,
@@ -241,7 +235,6 @@ export const BOOT_STEP_NAMES = [
   'sign-in-probe-state',
   'steam-session-state',
   'steam-anonymous-client',
-  'bridge-helper-registry',
   'stores',
   'config',
   'secret-vault',
@@ -364,12 +357,6 @@ function requireSteamProcesses(state: BootState): SteamProcesses {
   return steamProcesses
 }
 
-function requireBridgeHelpers(state: BootState): BootServices['bridgeHelpers'] {
-  const { bridgeHelpers } = state.services
-  if (!bridgeHelpers) throw new Error('bridge-helper-registry step has not run')
-  return bridgeHelpers
-}
-
 function requireHost(state: BootState): HostServices {
   const { host } = state.services
   if (!host) throw new Error('host-services step has not run')
@@ -447,7 +434,6 @@ function requireServices(state: BootState): BootServices {
     signInProbe,
     steamSession,
     anonymousClient,
-    bridgeHelpers,
     steamBottle,
     steamUser,
     loginWindowSeam
@@ -486,7 +472,6 @@ function requireServices(state: BootState): BootServices {
     !signInProbe ||
     !steamSession ||
     !anonymousClient ||
-    !bridgeHelpers ||
     !steamBottle ||
     !steamUser ||
     !loginWindowSeam
@@ -526,7 +511,6 @@ function requireServices(state: BootState): BootServices {
         'signInProbe',
         'steamSession',
         'anonymousClient',
-        'bridgeHelpers',
         'steamBottle',
         'steamUser',
         'loginWindowSeam'
@@ -568,7 +552,6 @@ function requireServices(state: BootState): BootServices {
     signInProbe,
     steamSession,
     anonymousClient,
-    bridgeHelpers,
     steamBottle,
     steamUser,
     loginWindowSeam
@@ -1126,28 +1109,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       }
     },
     {
-      name: 'bridge-helper-registry',
-      // Builds the one bridge-helper registry of this boot (D-05, D-66.3-14): the per-appId helper
-      // map and the exit teardown. Construction spawns nothing and installs no listener (the
-      // process 'exit' teardown is added on the first spawn). The wait schedule, helper path and
-      // spawn env are the production values; a test hands the boot a prebuilt registry. Quick
-      // 261117-ubb: the pinned-dylib resolver is still inert here -- the first rustInvoke is issued
-      // only from a bridge launch, bounded at 10 s, never at boot (exit contract).
-      run: (ctx, _io, state) => {
-        state.services.bridgeHelpers =
-          prebuilt.bridgeHelpers ??
-          createBridgeHelperRegistry({
-            steamWaitSchedule: DEFAULT_STEAM_WAIT_SCHEDULE,
-            helperPath: () => ctx.paths.steamBridgeHelperPath,
-            spawnEnv: () => process.env,
-            resolveSteamApiDylib: createSteamApiPinResolver({
-              requestRustInvoke: requireHost(state).requestRustInvoke,
-              isMac
-            })
-          })
-      }
-    },
-    {
       name: 'stores',
       // Builds every store family against ONE per-boot registry (66.1 plan 25, A3); that registry
       // is what the name-keyed store RPC handlers resolve through. Store construction opens no
@@ -1263,10 +1224,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
                 crossoverBinDirSync(
                   ctx.paths.userHome,
                   crossoverHintWineBins(opts ?? {})
-                ) ?? undefined,
-              // Rust finds CrossOver (87-55, D-04): the host's transport carries the call.
-              resolveCrossoverBinDirAsync: (_d, opts) =>
-                crossoverBinDir(requireHost(state), opts)
+                ) ?? undefined
             }
           })
       }
@@ -1400,7 +1358,13 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
             isLocked: () => existsSync(join(ctx.paths.gamesConfigPath, 'lock')),
             // Read lazily: this handler is built before 'download-queue' and only fires after boot.
             isRunning: () => requireServices(state).downloadQueue.isRunning(),
-            isBridgeHosting: () => requireBridgeHelpers(state).hasLive(),
+            // Rust answers whether a native helper hosts a bridged game (96-17); the host is read lazily like its
+            // siblings, and the narrower reads anything but `{ hosting: false }` as hosting.
+            isBridgeHosting: () =>
+              steambridgeHelperHosting(requireHost(state)).then(
+                parseHelperHostingReply,
+                parseHelperHostingReply
+              ),
             // Read the host lazily like the other deps. Only a boolean true is a running game; a rejected read
             // is the handler's to treat as running.
             isGameRunning: () =>
@@ -1495,16 +1459,14 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     },
     {
       name: 'steam-launch-runtime',
-      // Builds the one Steam launch-path runtime of this boot (D-05, 66.4-06): bottle process monitors,
-      // the bottled-Steam raise loop, the DRM / overlay runner registry, the DRM-mode notice latch and
-      // the platform-capture chain. Construction allocates empty collections only: no I/O and no timer;
-      // the monitor and raise-loop timers a launch arms later run on ctx.clock, whose timers are
-      // unref'd, so nothing here can hold the sidecar open at stdin EOF. After 'online-monitor-owner' and
-      // before 'store-managers' so ManagerDeps carries it.
-      run: (ctx, _io, state) => {
+      // Builds the one Steam launch-path runtime of this boot (D-05, 66.4-06): the DRM / overlay runner
+      // registry, the DRM-mode notice latch and the platform-capture chain (the bottle process monitors and
+      // the bottled-Steam raise loop are Rust's since 96.3). Construction allocates empty collections only:
+      // no I/O, no timer, no handle, so nothing here can hold the sidecar open at stdin EOF. After
+      // 'online-monitor-owner' and before 'store-managers' so ManagerDeps carries it.
+      run: (_ctx, _io, state) => {
         state.services.steamLaunchRuntime =
-          prebuilt.steamLaunchRuntime ??
-          createSteamLaunchRuntime({ clock: ctx.clock })
+          prebuilt.steamLaunchRuntime ?? createSteamLaunchRuntime()
       }
     },
     {
@@ -1595,7 +1557,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           signInProbe,
           steamSession,
           anonymousClient,
-          bridgeHelpers,
           steamBottle,
           steamUser,
           loginWindowSeam
@@ -1625,7 +1586,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           !signInProbe ||
           !steamSession ||
           !anonymousClient ||
-          !bridgeHelpers ||
           !steamBottle ||
           !steamUser ||
           !loginWindowSeam
@@ -1678,7 +1638,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           signIn: signInProbe,
           steamSession,
           anonymousClient,
-          bridgeHelpers,
           steamBottle,
           steamUser,
           loginWindowSeam

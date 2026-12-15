@@ -1,0 +1,46 @@
+{
+  "family": "bottled_monitor",
+  "case": "bottled_monitor--classify-logon-failure-no-connection-is-not-login",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classify",
+      "input": {
+        "bootstrapTail": "",
+        "consoleTail": "[2026-11-29 11:59:59] LogonFailure No Connection\n",
+        "loginTail": "",
+        "appId": "200510",
+        "launchStartedAt": 1795953600000,
+        "launchStartedAtOffsetMs": 0
+      },
+      "result": {
+        "cause": null,
+        "monitor": null,
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 0,
+          "total": 0
+        },
+        "events": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

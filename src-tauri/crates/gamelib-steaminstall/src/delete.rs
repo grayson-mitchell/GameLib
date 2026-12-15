@@ -487,7 +487,7 @@ pub(crate) fn safety_request(
 /// `checkRemoval`: the verdict, with an unreachable guard as `rust-invoke-failed` and a reply that does
 /// not parse or does not answer every target as `bad-reply` (both `unknown`). `Ok(())` is an overall
 /// `yes`; `Err` is the first blocking item.
-fn check_removal(ctx: &InstallCtx, request: Value) -> Result<(), SafetyRefusal> {
+pub(crate) fn check_removal(ctx: &InstallCtx, request: Value) -> Result<(), SafetyRefusal> {
     let ids: Vec<String> = request["targets"]
         .as_array()
         .map(|t| {
@@ -700,12 +700,22 @@ pub fn uninstall_observe(
     app_id: &str,
     inputs: &RemovalInputs,
 ) -> Result<(), String> {
+    uninstall_observe_from(ctx, app_id, inputs, "native")
+}
+
+/// [`uninstall_observe`] for the copy in `source` (`native` or `bottle`, the owner's own words).
+pub(crate) fn uninstall_observe_from(
+    ctx: &InstallCtx,
+    app_id: &str,
+    inputs: &RemovalInputs,
+    source: &str,
+) -> Result<(), String> {
     ctx.owner
         .op(
             "steamlib_uninstall_observe",
             json!({
                 "appId": app_id,
-                "source": "native",
+                "source": source,
                 "roots": inputs.roots,
                 "bridgeAuthoritative": inputs.bridge_authoritative,
             }),
@@ -736,7 +746,17 @@ fn observe_with_one_retry(
     app_id: &str,
     inputs: &RemovalInputs,
 ) -> Result<(), String> {
-    match uninstall_observe(ctx, app_id, inputs) {
+    observe_with_one_retry_from(ctx, app_id, inputs, "native")
+}
+
+/// [`observe_with_one_retry`] for the copy in `source`; the bottled uninstall (96.3-11) shares it.
+pub(crate) fn observe_with_one_retry_from(
+    ctx: &InstallCtx,
+    app_id: &str,
+    inputs: &RemovalInputs,
+    source: &str,
+) -> Result<(), String> {
+    match uninstall_observe_from(ctx, app_id, inputs, source) {
         Ok(()) => Ok(()),
         Err(first) => {
             log::info!(
@@ -744,7 +764,7 @@ fn observe_with_one_retry(
                 OBSERVE_RETRY_DELAY.as_millis()
             );
             ctx.sleeper.sleep(OBSERVE_RETRY_DELAY);
-            uninstall_observe(ctx, app_id, inputs)
+            uninstall_observe_from(ctx, app_id, inputs, source)
         }
     }
 }

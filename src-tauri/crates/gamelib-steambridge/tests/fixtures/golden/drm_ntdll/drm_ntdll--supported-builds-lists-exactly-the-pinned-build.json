@@ -1,0 +1,31 @@
+{
+  "family": "drm_ntdll",
+  "case": "drm_ntdll--supported-builds-lists-exactly-the-pinned-build",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "supported_crossover_builds",
+      "input": {},
+      "result": [
+        "26.3.0.39832"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -632,6 +632,15 @@
                 "body": "{{step}} O xogo está a iniciarse sen a superposición de Steam.",
                 "title": "A superposición de Steam non está dispoñible"
             }
+        },
+        "verify": {
+            "busy": "{{title}} está a instalarse ou actualizarse; verifícao cando remate.",
+            "clean": "Todos os ficheiros verificados",
+            "failed": "Non se puido verificar {{title}}: {{error}}",
+            "followUpsFailed": "Verificouse {{title}}, pero fallaron os pasos posteriores da ponte: {{errors}}",
+            "manifestUnreadable": "Non se puido ler o manifesto de instalación",
+            "refusedRunning": "Pecha {{title}} antes de verificalo.",
+            "repaired": "Ficheiros danados reparados"
         }
     },
     "steamgriddb": {

@@ -1,0 +1,125 @@
+{
+  "family": "helper_ready",
+  "case": "helper_ready--unreachable-no-listen",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "ensure",
+      "input": {
+        "appId": "206060",
+        "offline": false
+      },
+      "result": {
+        "answer": {
+          "status": "unreachable",
+          "ready": false,
+          "error": "Bridge helper unreachable within the poll budget"
+        },
+        "frames": [],
+        "helpers": [
+          {
+            "appId": "206060",
+            "identityOnly": false,
+            "port": null,
+            "initOutcome": null,
+            "initError": null
+          }
+        ],
+        "handles": [
+          {
+            "index": 0,
+            "id": "steam-bridge-helper-206060",
+            "kills": [],
+            "unregisters": 0
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "steam api pin: source=cached path=/fixed/pin/libsteam_api.dylib elapsedMs=0"
+          },
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the pinned libsteam_api /fixed/pin/libsteam_api.dylib (D-51-01)"
+          },
+          {
+            "level": "warn",
+            "message": "ensureBridgeHelperReady: bridge helper for appId 206060 never reported a LISTEN port within the poll budget"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steam_api_pin_resolve",
+          "args": [],
+          "reply": {
+            "source": "cached",
+            "path": "/fixed/pin/libsteam_api.dylib"
+          }
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamBridgeSetupRequired",
+          "args": [
+            {
+              "appName": "206060",
+              "reason": "unreachable"
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":0}\n",
+            "stderr": "",
+            "code": 0
+          }
+        },
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0",
+            "--steam-api-dylib",
+            "/fixed/pin/libsteam_api.dylib"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true,
+            "spawnedAtMs": 0,
+            "timeline": []
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1500
+    }
+  ]
+}

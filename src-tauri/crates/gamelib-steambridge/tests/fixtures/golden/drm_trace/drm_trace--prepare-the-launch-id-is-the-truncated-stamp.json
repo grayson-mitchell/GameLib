@@ -1,0 +1,66 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--prepare-the-launch-id-is-the-truncated-stamp",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "prepare_drm_trace_file",
+      "input": {
+        "appFolder": "<HOME>/Games/Demo",
+        "appId": "219990",
+        "now": 1795953600123.9,
+        "setup": []
+      },
+      "result": {
+        "status": "ok",
+        "traceFile": "<HOME>/Games/Demo/steam-bridge/drm/trace/219990-1795953600123.log",
+        "traceRoot": "<HOME>/Games/Demo/steam-bridge/drm/trace",
+        "traceRootMode": "700"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "prepare_drm_trace_file",
+      "input": {
+        "appFolder": "<HOME>/Games/Demo",
+        "appId": "219990",
+        "now": 0,
+        "setup": []
+      },
+      "result": {
+        "status": "ok",
+        "traceFile": "<HOME>/Games/Demo/steam-bridge/drm/trace/219990-0.log",
+        "traceRoot": "<HOME>/Games/Demo/steam-bridge/drm/trace",
+        "traceRootMode": "700"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    }
+  ]
+}

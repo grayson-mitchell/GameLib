@@ -1,0 +1,129 @@
+{
+  "family": "bottled_provision",
+  "case": "bottled_provision--create-throws",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "wineVersion": {
+        "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+        "name": "CrossOver 25.0",
+        "type": "crossover",
+        "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+      },
+      "winePrefix": "<HOME>/Games/Prefixes/default",
+      "enableEsync": true,
+      "showFps": false
+    },
+    "library": null,
+    "stores": {
+      "steam_bottle_config": {}
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "provision",
+      "input": {
+        "opts": null,
+        "answers": {
+          "binDir": [
+            "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+          ],
+          "cxbottle": [
+            {
+              "rejects": "spawn cxbottle ENOENT"
+            }
+          ]
+        }
+      },
+      "result": {
+        "answer": {
+          "status": "error",
+          "error": "Failed to create CrossOver bottle \"GameLibSteam\": Error: spawn cxbottle ENOENT"
+        },
+        "bottleStore": {
+          "bottleName": "GameLibSteam",
+          "wineCrossoverBottle": "GameLibSteam",
+          "provisioned": null,
+          "wineVersion": null
+        },
+        "events": [
+          {
+            "atMs": 0,
+            "kind": "rust",
+            "detail": {
+              "channel": "engine_cx_resolve_bin_dir",
+              "args": [
+                {
+                  "hintWineBins": []
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "row",
+            "detail": {
+              "key": "bottleName",
+              "value": "GameLibSteam"
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "row",
+            "detail": {
+              "key": "wineCrossoverBottle",
+              "value": "GameLibSteam"
+            }
+          },
+          {
+            "atMs": 0,
+            "kind": "spawn",
+            "detail": {
+              "command": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/cxbottle",
+              "args": [
+                "--create",
+                "--bottle",
+                "GameLibSteam",
+                "--template",
+                "win10_64"
+              ],
+              "env": null,
+              "timeoutMs": null,
+              "outcome": "rejected: spawn cxbottle ENOENT"
+            }
+          }
+        ],
+        "logs": [
+          {
+            "level": "error",
+            "message": "provisionBottle: cxbottle create threw | Error: spawn cxbottle ENOENT"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "engine_cx_resolve_bin_dir",
+          "args": [
+            {
+              "hintWineBins": []
+            }
+          ],
+          "reply": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/GameLib/steam_store/config.json"
+        ],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

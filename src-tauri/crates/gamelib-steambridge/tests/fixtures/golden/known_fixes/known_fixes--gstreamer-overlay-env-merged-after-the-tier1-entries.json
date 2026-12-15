@@ -1,0 +1,104 @@
+{
+  "family": "known_fixes",
+  "case": "known_fixes--gstreamer-overlay-env-merged-after-the-tier1-entries",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe": "MZ launch fixture exe\n",
+      "Library/Application Support/GameLib/appData/GameLib/fixes/local/206060-steam.json": "{\n  \"envVariables\": {\n    \"FROM_FIX\": \"1\"\n  }\n}\n",
+      "Library/Application Support/GameLib/appData/GameLib/fixes/local/206060-steam.profile.json": "{\n  \"overlays\": [\n    {\n      \"id\": \"gst-libav-1.24.13\",\n      \"target\": \"gstreamer-plugin-path\"\n    }\n  ]\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "apply",
+      "input": {
+        "appId": "206060",
+        "settings": {
+          "wineVersion": {
+            "bin": "/fixed/crossover/bin/wine",
+            "name": "CrossOver (fixture)",
+            "type": "crossover",
+            "wineserver": "/fixed/crossover/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-206060",
+          "enviromentOptions": [
+            {
+              "key": "GST_PLUGIN_PATH",
+              "value": "/user/gst"
+            }
+          ]
+        },
+        "installRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "exePath": null
+      },
+      "result": {
+        "answer": {
+          "wineVersion": {
+            "bin": "/fixed/crossover/bin/wine",
+            "name": "CrossOver (fixture)",
+            "type": "crossover",
+            "wineserver": "/fixed/crossover/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-206060",
+          "enviromentOptions": [
+            {
+              "key": "GST_PLUGIN_PATH",
+              "value": "/user/gst"
+            },
+            {
+              "key": "FROM_FIX",
+              "value": "1"
+            },
+            {
+              "key": "GST_PLUGIN_PATH",
+              "value": "/user/gst:/fixture/overlay/gst-libav-1.24.13"
+            }
+          ]
+        },
+        "wineCommands": [],
+        "logs": [
+          {
+            "level": "info",
+            "message": "Steam 206060: known-fix env applied: FROM_FIX=1 (tier-1); GST_PLUGIN_PATH=/user/gst:/fixture/overlay/gst-libav-1.24.13 (overlay)"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "knownfix_resolve_overlay_env",
+          "args": [
+            {
+              "appId": "206060",
+              "label": "Steam 206060",
+              "wineType": "crossover",
+              "baseValues": {
+                "GST_PLUGIN_PATH": "/user/gst"
+              }
+            }
+          ],
+          "reply": {
+            "GST_PLUGIN_PATH": "/user/gst:/fixture/overlay/gst-libav-1.24.13"
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

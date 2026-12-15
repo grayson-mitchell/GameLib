@@ -3,6 +3,7 @@
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
@@ -37,6 +38,10 @@ pub const DEFAULT_MAX_BUFFER: usize = 1024 * 1024;
 /// slices to its sink, so this is also the largest chunk the sink sees.
 pub const DEFAULT_READ_CHUNK: usize = 8 * 1024;
 
+/// Told the child's pid right after it started ([`ProcSpec::on_spawn`]). Runs on the thread that started the child, so it
+/// must be quick and never block.
+pub type SpawnHook = Arc<dyn Fn(u32) + Send + Sync>;
+
 /// How long a run keeps reading a child's pipes after the child itself has exited (a descendant that
 /// inherited a pipe, a wineserver or a daemonised helper, keeps it open long after).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -54,7 +59,11 @@ pub enum PostExit {
 /// Everything one engine or wine helper spawn needs that [`ProcessRunner::run`] cannot say: an
 /// environment (added to, or replacing, the inherited one), a working directory, stdin text, an
 /// output cap, a cancellation token and a stable label for the child registry (D-17).
-#[derive(Debug, Clone)]
+///
+/// `Debug` is written by hand and redacts `env` and `stdin`: an environment is where a per-spawn secret rides (the
+/// bridge helper's launch secret, T-28-04), and stdin is where a spawn hands a child a credential. A `{:?}` of a spec,
+/// from a diagnostic line, an error path or a failed assertion, names the env's keys and says nothing of any value.
+#[derive(Clone)]
 pub struct ProcSpec {
     pub program: String,
     pub argv: Vec<String>,
@@ -85,6 +94,39 @@ pub struct ProcSpec {
     /// What a run does about a pipe a descendant still holds after the child has exited
     /// ([`PostExit::Drain`] unless a spec asks otherwise).
     pub post_exit: PostExit,
+    /// Told the child's pid once it has started (96.2-13): how a caller learns the pid of a child it cannot reach, so
+    /// it can stamp it and signal exactly that process later. Never called for a child that did not start. `None` for
+    /// every spec that does not ask.
+    pub on_spawn: Option<SpawnHook>,
+}
+
+/// The placeholder `Debug` prints in place of an env value or the stdin text of a [`ProcSpec`].
+const REDACTED: &str = "<redacted>";
+
+impl std::fmt::Debug for ProcSpec {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let env: Vec<(&str, &str)> = self
+            .env
+            .iter()
+            .map(|(k, _)| (k.as_str(), REDACTED))
+            .collect();
+        f.debug_struct("ProcSpec")
+            .field("program", &self.program)
+            .field("argv", &self.argv)
+            .field("env", &env)
+            .field("replace_env", &self.replace_env)
+            .field("cwd", &self.cwd)
+            .field("stdin", &self.stdin.as_ref().map(|_| REDACTED))
+            .field("timeout", &self.timeout)
+            .field("max_buffer", &self.max_buffer)
+            .field("cancel", &self.cancel)
+            .field("label", &self.label)
+            .field("hide_window", &self.hide_window)
+            .field("read_chunk", &self.read_chunk)
+            .field("post_exit", &self.post_exit)
+            .field("on_spawn", &self.on_spawn.as_ref().map(|_| "<hook>"))
+            .finish()
+    }
 }
 
 impl ProcSpec {
@@ -105,6 +147,7 @@ impl ProcSpec {
             hide_window: false,
             read_chunk: DEFAULT_READ_CHUNK,
             post_exit: PostExit::Drain,
+            on_spawn: None,
         }
     }
 }
@@ -182,6 +225,28 @@ mod tests {
     #[test]
     fn a_new_spec_does_not_hide_its_window() {
         assert!(!ProcSpec::new("process-test", "program").hide_window);
+    }
+
+    #[test]
+    fn debug_of_a_spec_names_the_env_keys_and_never_a_value_or_the_stdin_text() {
+        // A 64-hex launch secret, the shape the bridge helper's per-spawn secret takes.
+        let secret = "9f".repeat(32);
+        let mut spec = ProcSpec::new("process-test", "/bin/helper");
+        spec.argv = vec!["--appid".to_string(), "206060".to_string()];
+        spec.env = vec![("GAMELIB_BRIDGE_SECRET".to_string(), secret.clone())];
+        spec.stdin = Some(format!("password={secret}"));
+        let shown = format!("{spec:?}");
+        assert!(!shown.contains(&secret), "the secret leaked: {shown}");
+        assert!(
+            !format!("{:#?}", spec).contains(&secret),
+            "the pretty form leaked"
+        );
+        assert!(shown.contains("GAMELIB_BRIDGE_SECRET"), "{shown}");
+        assert!(shown.contains("/bin/helper") && shown.contains("206060"));
+        assert!(shown.contains("process-test"));
+        assert!(shown.contains("<redacted>"));
+        // The values are still there for the run itself.
+        assert_eq!(spec.env[0].1, secret);
     }
 
     #[test]

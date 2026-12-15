@@ -73,17 +73,18 @@ describe('depot channel parity (D-03, SC2)', () => {
       expect(RUST_INVOKE_CHANNELS as readonly string[]).not.toContain(op)
     }
     expect(exported).not.toContain('RUST_DEPOT_CHANNELS')
-    // The positive control: a kept neighbour IS found by the same reads.
-    expect(exported).toContain('RUST_STEAM_API_PIN_RESOLVE')
+    // The positive control: a kept neighbour IS found by the same reads (96.4-06: the pin resolver's own channel retired, so
+    // the kept steaminstall hand-off stands in).
+    expect(exported).toContain('RUST_STEAMINSTALL_HANDOFF')
     expect(RUST_INVOKE_CHANNELS as readonly string[]).toContain(
-      'steam_api_pin_resolve'
+      'steaminstall_handoff'
     )
   })
 
   it('no retired op has a zod schema', () => {
     const keys = Object.keys(rustInvokeArgs)
     for (const op of RETIRED_OPS) expect(keys).not.toContain(op)
-    expect(keys).toContain('steam_api_pin_resolve')
+    expect(keys).toContain('steaminstall_handoff')
   })
 
   it('the generated contract names no retired op (90 P-11: proven from the contract)', () => {
@@ -95,7 +96,7 @@ describe('depot channel parity (D-03, SC2)', () => {
       expect(contractRs).not.toContain(`${snakeToPascal(op)}Args`)
     }
     // Positive control over the same file: the kept neighbour is in it.
-    expect(contractRs).toContain('"steam_api_pin_resolve"')
+    expect(contractRs).toContain('"steaminstall_handoff"')
   })
 
   it('no retired op has a shell arm or an rpc handler, and the shell has no depot job host', () => {
@@ -112,7 +113,7 @@ describe('depot channel parity (D-03, SC2)', () => {
     // The kept arm, through the same reader.
     expect(
       shellSource.match(
-        /^ {8}RustInvokeChannel::SteamApiPinResolve => rpc_steam_api_pin_resolve\(args\),$/gm
+        /^ {8}RustInvokeChannel::SteaminstallHandoff => rpc_steaminstall_handoff\(args\),$/gm
       ) ?? []
     ).toHaveLength(1)
   })

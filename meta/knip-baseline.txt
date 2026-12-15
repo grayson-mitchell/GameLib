@@ -241,7 +241,6 @@ exports	src/preload/api/steam.ts	Steam.handleSteamMetadataSyncing
 exports	src/preload/api/steam.ts	Steam.handleSteamRequestNotice
 exports	src/preload/api/steam.ts	Steam.handleSteamSetupDownloadProgress
 exports	src/preload/api/steam.ts	Steam.handleSteamSyncStatus
-exports	src/preload/api/steam.ts	Steam.isSteamBottleProvisioned
 exports	src/preload/api/steam.ts	Steam.listSteamLibraryTargets
 exports	src/preload/api/steam.ts	Steam.logoutSteam
 exports	src/preload/api/steam.ts	Steam.redeemSteamKey

@@ -1,0 +1,67 @@
+{
+  "family": "originals",
+  "case": "originals--backup-existing-symlink-backup-refused",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "steam_api64.dll",
+          "text": "MZ the game original steam_api64.dll bytes"
+        },
+        {
+          "path": "keep/real.bin",
+          "text": "MZ a different game original, same family of file"
+        },
+        {
+          "path": "steam_api64.dll.gamelib-orig",
+          "symlink": "keep/real.bin"
+        }
+      ]
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "backupOriginalBeforeOverwrite",
+      "input": {
+        "target": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api64.dll"
+      },
+      "result": {
+        "ok": false,
+        "error": "Error: backup path exists and is not a regular file"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "keep/real.bin",
+          "size": 49
+        },
+        {
+          "path": "steam_api64.dll",
+          "size": 42,
+          "sha1": "4bef674f423e8de27f1e2afa3207c4df04339b45"
+        },
+        {
+          "path": "steam_api64.dll.gamelib-orig",
+          "size": 0,
+          "link": true
+        }
+      ]
+    }
+  ]
+}

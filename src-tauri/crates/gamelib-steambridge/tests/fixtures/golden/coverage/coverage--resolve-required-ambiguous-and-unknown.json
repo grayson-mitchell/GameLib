@@ -1,0 +1,169 @@
+{
+  "family": "coverage",
+  "case": "coverage--resolve-required-ambiguous-and-unknown",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "resolveRequiredInterfaceVersions",
+      "input": {
+        "name": "two distinct versions of one family are ambiguous, sorted",
+        "importedSymbols": [
+          "SteamUser"
+        ],
+        "dllVersions": [
+          "SteamUser020",
+          "SteamUser016"
+        ],
+        "exeVersions": []
+      },
+      "result": {
+        "required": {},
+        "problems": [
+          "SteamUser@ambiguous(SteamUser016,SteamUser020)"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveRequiredInterfaceVersions",
+      "input": {
+        "name": "distinct versions split across the two pools are ambiguous",
+        "importedSymbols": [
+          "SteamUser"
+        ],
+        "dllVersions": [
+          "SteamUser016"
+        ],
+        "exeVersions": [
+          "SteamUser020"
+        ]
+      },
+      "result": {
+        "required": {},
+        "problems": [
+          "SteamUser@ambiguous(SteamUser016,SteamUser020)"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveRequiredInterfaceVersions",
+      "input": {
+        "name": "no version string for the imported family is unknown-version",
+        "importedSymbols": [
+          "SteamFriends"
+        ],
+        "dllVersions": [
+          "SteamUser016"
+        ],
+        "exeVersions": []
+      },
+      "result": {
+        "required": {},
+        "problems": [
+          "SteamFriends@unknown-version"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveRequiredInterfaceVersions",
+      "input": {
+        "name": "an empty pool names every imported family",
+        "importedSymbols": [
+          "SteamUser",
+          "SteamUtils"
+        ],
+        "dllVersions": [],
+        "exeVersions": []
+      },
+      "result": {
+        "required": {},
+        "problems": [
+          "SteamUser@unknown-version",
+          "SteamUtils@unknown-version"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveRequiredInterfaceVersions",
+      "input": {
+        "name": "one resolved, one ambiguous, one unknown",
+        "importedSymbols": [
+          "SteamUser",
+          "SteamUtils",
+          "SteamApps"
+        ],
+        "dllVersions": [
+          "SteamUser016",
+          "SteamUtils005",
+          "SteamUtils008"
+        ],
+        "exeVersions": []
+      },
+      "result": {
+        "required": {
+          "SteamUser": "SteamUser016"
+        },
+        "problems": [
+          "SteamUtils@ambiguous(SteamUtils005,SteamUtils008)",
+          "SteamApps@unknown-version"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

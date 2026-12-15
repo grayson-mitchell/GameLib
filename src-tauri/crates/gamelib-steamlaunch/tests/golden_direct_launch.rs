@@ -37,7 +37,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use common::{build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, Scripted};
+use common::{
+    build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, GoldenStep, Scripted,
+};
 use gamelib_steamlaunch::direct::{
     self, DirectExit, DirectGames, DirectHost, DirectLaunchOutcome, DirectLaunchVerdict, DirectRun,
     FollowHost, KnownFixDrm, LaunchPics, NoticeSeq, OnDirectExit, SteamBottle,
@@ -241,6 +243,70 @@ fn materialise(case: &GoldenCase, home: &FakeHome) {
     }
 }
 
+/// A case replayed against a documented difference from the recording (`direct_launch/deltas.json`). The
+/// recording stays as the TypeScript wrote it; [`expected_result`] derives what the replay expects from it.
+struct Delta {
+    id: &'static str,
+}
+
+/// 97-06 (D-10(a)): the cases whose recorded hand-off carries the bridge bottle's `steamapps/common` as its
+/// `installPath`, where the Rust carries the game's own folder.
+const DELTAS: &[Delta] = &[
+    Delta {
+        id: "dl--bridge-install-handoff",
+    },
+    Delta {
+        id: "dl--launch-bridge-handoff",
+    },
+];
+
+/// The `installdir` of the case's bridge appmanifest, read from the case's seeded files, never typed.
+fn seeded_bridge_installdir(case: &GoldenCase) -> String {
+    let (path, text) = case
+        .seed
+        .files
+        .iter()
+        .find(|(path, _)| {
+            path.contains("/GameLibSteamBridge-")
+                && path.ends_with(&format!("appmanifest_{APP}.acf"))
+        })
+        .unwrap_or_else(|| panic!("{}: no seeded bridge appmanifest", case.case));
+    gamelib_steamfiles::acf::read_acf_bytes(text.as_bytes())
+        .record
+        .and_then(|record| record.installdir)
+        .unwrap_or_else(|| panic!("{}: {path} names no installdir", case.case))
+}
+
+/// What the replay expects of a step: the recording, except for a [`DELTAS`] case's hand-off. D-10(a): the
+/// recorded `bridge-verdict` terminal's `installPath` is the bridge bottle's `steamapps/common` (asserted),
+/// and the Rust's is that folder plus the seeded manifest's `installdir`. Nothing else differs.
+fn expected_result(case: &GoldenCase, step: &GoldenStep) -> Value {
+    let mut want = step.result.clone();
+    if !DELTAS.iter().any(|delta| delta.id == case.case) {
+        return want;
+    }
+    let installdir = seeded_bridge_installdir(case);
+    let Some(terminals) = want["terminals"].as_array_mut() else {
+        return want;
+    };
+    for terminal in terminals
+        .iter_mut()
+        .filter(|t| t["name"] == json!("bridge-verdict"))
+    {
+        let recorded = terminal["args"]["installPath"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{}: the recorded hand-off has no installPath", case.case))
+            .to_string();
+        assert!(
+            recorded.ends_with("/steamapps/common"),
+            "{}: the recorded installPath is not a steamapps/common ({recorded})",
+            case.case
+        );
+        terminal["args"]["installPath"] = json!(format!("{recorded}/{installdir}"));
+    }
+    want
+}
+
 /// `toView` of a recorded TS verdict.
 fn view_of(verdict: &Value) -> Value {
     if verdict["applies"] == json!(true) {
@@ -366,10 +432,10 @@ fn replay(case: &GoldenCase) -> Vec<String> {
                 .unwrap_or(Value::Null);
         }
         let got = home.normalise(&result);
-        if got != step.result {
+        let want = expected_result(case, step);
+        if got != want {
             problems.push(format!(
-                "{at}: result recorded {}, the Rust answered {got}",
-                step.result
+                "{at}: result recorded {want}, the Rust answered {got}"
             ));
         }
         if let Err(lines) = scripted.finish() {
@@ -377,6 +443,114 @@ fn replay(case: &GoldenCase) -> Vec<String> {
         }
     }
     problems
+}
+
+/// `direct_launch/deltas.json` names exactly the cases [`DELTAS`] replays differently (the 97-06 entries; the
+/// 90.2 entries before them describe amended recordings), each with a reason that names D-10(a), the plan
+/// and that the recording is not re-recorded, and every one is a recorded case.
+#[test]
+fn the_documented_bridge_hand_off_deltas_are_exactly_those_this_replay_treats_differently() {
+    let path = golden_root().join("direct_launch").join("deltas.json");
+    let text = fs::read_to_string(&path).expect("direct_launch/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let mut keys: Vec<&str> = deltas
+        .iter()
+        .filter(|(_, why)| why.as_str().is_some_and(|why| why.contains("97-06")))
+        .map(|(id, _)| id.as_str())
+        .collect();
+    keys.sort_unstable();
+    let mut wanted: Vec<&str> = DELTAS.iter().map(|delta| delta.id).collect();
+    wanted.sort_unstable();
+    assert_eq!(keys, wanted, "deltas.json names the replay's delta cases");
+    let (cases, _) = load_family_in(&golden_root(), "direct_launch");
+    for delta in DELTAS {
+        let why = deltas[delta.id].as_str().unwrap_or_default();
+        assert!(
+            why.contains("D-10(a)"),
+            "{}: the reason names no D-10(a)",
+            delta.id
+        );
+        assert!(
+            why.contains("installPath"),
+            "{}: the reason names no installPath",
+            delta.id
+        );
+        assert!(
+            cases.iter().any(|c| c.case == delta.id),
+            "{}: no recorded direct_launch case has this id",
+            delta.id
+        );
+    }
+}
+
+/// D-10(a): a bridge title whose manifest names no usable `installdir` has no game folder, so it is
+/// `not-installed` (never `steamapps/common` itself, which is what the TypeScript's hand-off named). A name
+/// that is not one plain folder (`..`, a separator) is refused the same way.
+#[test]
+fn a_bridge_manifest_without_a_usable_installdir_is_not_installed() {
+    let (cases, _) = load_family_in(&golden_root(), "direct_launch");
+    let recorded = cases
+        .iter()
+        .find(|c| c.case == "dl--bridge-install-handoff")
+        .expect("the bridge hand-off case");
+    let acf = recorded
+        .seed
+        .files
+        .keys()
+        .find(|path| {
+            path.ends_with(&format!("appmanifest_{APP}.acf"))
+                && path.contains("GameLibSteamBridge-")
+        })
+        .expect("the seeded bridge manifest")
+        .clone();
+    for (name, manifest) in [
+        (
+            "none",
+            "\"AppState\"\n{\n\t\"appid\"\t\t\"900500\"\n}\n".to_string(),
+        ),
+        (
+            "blank",
+            "\"AppState\"\n{\n\t\"installdir\"\t\t\" \"\n}\n".to_string(),
+        ),
+        (
+            "traversal",
+            "\"AppState\"\n{\n\t\"installdir\"\t\t\"..\"\n}\n".to_string(),
+        ),
+        (
+            "separator",
+            "\"AppState\"\n{\n\t\"installdir\"\t\t\"a/b\"\n}\n".to_string(),
+        ),
+        ("not a manifest", "not a manifest".to_string()),
+    ] {
+        let mut case = recorded.clone();
+        case.seed.files.insert(acf.clone(), manifest);
+        let home = FakeHome::for_case(&case);
+        let scripted = Scripted::new(&case, &home);
+        let ctx = build_ctx(&case, &scripted, &home);
+        let world = Arc::new(World {
+            scripted: scripted.clone(),
+            local_fixes: ctx.paths.local_fixes.clone(),
+            terminals: Mutex::new(Vec::new()),
+            runs: Mutex::new(Vec::new()),
+            exits: Mutex::new(Vec::new()),
+        });
+        let host = DirectHost {
+            pics: Arc::new(Pics(world.clone())),
+            known_fix: Arc::new(LocalFixes(world.clone())),
+            steam_bottle: Arc::new(NoStoredBottle),
+            games: Arc::new(Games(world)),
+            notice_seq: Arc::new(NoticeSeq::new()),
+            follow: None,
+        };
+        scripted.begin(&case.steps[0]);
+        let verdict = direct::direct_launch_verdict(&ctx, &host, APP);
+        assert_eq!(
+            verdict,
+            DirectLaunchVerdict::Answered(direct::Verdict::No(direct::Reason::NotInstalled)),
+            "{name}: a bridge manifest with no usable installdir"
+        );
+    }
 }
 
 fn one(case_id: &str) {

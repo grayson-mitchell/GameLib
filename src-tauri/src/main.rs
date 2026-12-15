@@ -158,6 +158,7 @@ mod single_instance;
 #[allow(dead_code)]
 mod steam_secrets;
 mod steam_window;
+mod steambridge_dispatch;
 mod steamcm_dispatch;
 mod steamfiles_dispatch;
 mod steaminstall_dispatch;
@@ -168,7 +169,6 @@ mod steamsvc_dispatch;
 mod store_boot;
 mod store_dispatch;
 mod store_embed;
-mod store_gate_dispatch;
 mod store_native;
 mod store_policy;
 mod terminate_veto;
@@ -193,6 +193,7 @@ use shell_state::*;
 use sidecar::*;
 use single_instance::*;
 use steam_window::*;
+use steambridge_dispatch::*;
 use steamcm_dispatch::*;
 use steamfiles_dispatch::*;
 use steaminstall_dispatch::*;
@@ -201,7 +202,6 @@ use steamlib_dispatch::*;
 use steampoll_dispatch::*;
 use steamsvc_dispatch::*;
 use store_embed::*;
-use store_gate_dispatch::*;
 use terminate_veto::*;
 use tray::*;
 use wake_lock::*;
@@ -1019,6 +1019,20 @@ fn handle_exit(
             "steamlaunch",
             Box::new(|bound| {
                 if steamlaunch_exit_drain(bound) {
+                    hold_exit_drain_open();
+                }
+            }),
+        ),
+        // Phase 96.2 (96.2-13, D-07, SC3, T-96.2-28/29; 96.4 D-964-07): a quit stops every running bridged game with it.
+        // The drain ends the sessions, runs `wineserver -k` in each bridged session's own per-game bottle through
+        // `gamelib-proc`'s exit run (never the shared `GameLibSteam` bottle), then signals the stamped pids the sessions
+        // recorded (the wine launcher, the wineserver, the game's processes), all inside the bound. The drain closure
+        // starts nothing itself (the token is already cancelled; the one spawn is the quit port's exit run). An overrun
+        // holds the drain open so the deadline line names `steambridge`.
+        (
+            "steambridge",
+            Box::new(|bound| {
+                if steambridge_exit_drain(bound) {
                     hold_exit_drain_open();
                 }
             }),
@@ -2046,6 +2060,12 @@ fn run_setup(
             // waiting on Steam; setup does not wait for it.
             steamlaunch_dispatch::start_steamlaunch_boot_pass();
         }
+        // Phase 95 (95-01): the one Steam bridge context. Two paths and the user home, no file, no process, no wait; a
+        // `steambridge_*` channel before this answers `steambridge:not-ready`.
+        steambridge_dispatch::install_steambridge(
+            app.handle(),
+            std::path::Path::new(&paths.user_data),
+        );
     }
     // Phase 94 (SVC-05, D-20): the one shortcuts context, built right after the host opened. Nothing here
     // spawns a process or waits; an op before this answers not-ready.
@@ -2583,6 +2603,7 @@ mod tests {
         "safety_dispatch.rs",
         "depot_dispatch.rs",
         "scan_dispatch.rs",
+        "steambridge_dispatch.rs",
         "steamfiles_dispatch.rs",
         "steaminstall_dispatch.rs",
         "steamlaunch_dispatch.rs",
@@ -2592,7 +2613,6 @@ mod tests {
         "steamsvc_dispatch.rs",
         "store_boot.rs",
         "store_dispatch.rs",
-        "store_gate_dispatch.rs",
         "store_native.rs",
         "store_policy.rs",
         "steamcm_dispatch.rs",
@@ -2667,6 +2687,7 @@ mod tests {
         include_str!("safety_dispatch.rs"),
         include_str!("depot_dispatch.rs"),
         include_str!("scan_dispatch.rs"),
+        include_str!("steambridge_dispatch.rs"),
         include_str!("steamfiles_dispatch.rs"),
         include_str!("steaminstall_dispatch.rs"),
         include_str!("steamlaunch_dispatch.rs"),
@@ -2676,7 +2697,6 @@ mod tests {
         include_str!("steamsvc_dispatch.rs"),
         include_str!("store_boot.rs"),
         include_str!("store_dispatch.rs"),
-        include_str!("store_gate_dispatch.rs"),
         include_str!("store_native.rs"),
         include_str!("store_policy.rs"),
         include_str!("steamcm_dispatch.rs"),
@@ -5396,7 +5416,6 @@ mod tests {
             "steamfiles_read_installscript",
             "steamfiles_read_library_folders",
             "steamfiles_read_localconfig_beta_key",
-            "steamfiles_read_loginusers_offline_mode",
             "steamfiles_read_running_app_id",
             "steamfiles_scan_acfs",
             "steamfiles_shortcuts_apply",

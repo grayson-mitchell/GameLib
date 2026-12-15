@@ -1,0 +1,327 @@
+{
+  "family": "bottled_monitor",
+  "case": "bottled_monitor--supersede-cancels-the-first",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "wineVersion": {
+        "bin": "<HOME>/Games/Wine/bin/wine",
+        "name": "Global Wine",
+        "type": "wine"
+      },
+      "winePrefix": "<HOME>/Games/Prefixes/default",
+      "enableEsync": true,
+      "showFps": false
+    },
+    "library": {
+      "runner": "steam",
+      "app_name": "200510",
+      "title": "Launch Fixture Game",
+      "install": {
+        "install_path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game"
+      }
+    },
+    "stores": {
+      "steam_bottle_config": {
+        "wineCrossoverBottle": "GameLibSteam",
+        "wineVersion": {
+          "bin": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+          "name": "CrossOver 25.0",
+          "type": "crossover",
+          "wineserver": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver"
+        }
+      }
+    },
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf": "[Bottle]\n\"WineArch\" = \"win64\"\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steam.exe": "MZ steam",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/Game.exe": "MZ game"
+    }
+  },
+  "steps": [
+    {
+      "op": "start",
+      "input": {
+        "appId": "200510",
+        "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "bottleName": "GameLibSteam"
+      },
+      "result": {
+        "started": true,
+        "monitor": "starting",
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 0,
+          "total": 0
+        },
+        "events": [
+          {
+            "atMs": 0,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "200510",
+                  "runner": "steam",
+                  "status": "launching"
+                }
+              ]
+            }
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 1500,
+        "times": 1,
+        "psEach": {
+          "ps": [
+            "   100 /Applications/Safari.app/Contents/MacOS/Safari"
+          ]
+        }
+      },
+      "result": {
+        "monitor": "starting",
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 1,
+          "total": 1
+        },
+        "events": [
+          {
+            "atMs": 1500,
+            "kind": "ps",
+            "detail": {
+              "command": "ps",
+              "args": [
+                "-axo",
+                "pid=,command="
+              ],
+              "outcome": "answered 1 lines"
+            }
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1500
+    },
+    {
+      "op": "start",
+      "input": {
+        "appId": "200510",
+        "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps/common/Other Game",
+        "bottleName": "GameLibSteam"
+      },
+      "result": {
+        "started": true,
+        "monitor": "starting",
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 0,
+          "total": 1
+        },
+        "events": [
+          {
+            "atMs": 1500,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "200510",
+                  "runner": "steam",
+                  "status": "launching"
+                }
+              ]
+            }
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1500
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 1500,
+        "times": 1,
+        "psEach": {
+          "ps": [
+            "   100 /Applications/Safari.app/Contents/MacOS/Safari",
+            "  4242 C:\\Program Files (x86)\\Steam\\steamapps\\common\\Launch Fixture Game\\Game.exe"
+          ]
+        }
+      },
+      "result": {
+        "monitor": "starting",
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 1,
+          "total": 2
+        },
+        "events": [
+          {
+            "atMs": 3000,
+            "kind": "ps",
+            "detail": {
+              "command": "ps",
+              "args": [
+                "-axo",
+                "pid=,command="
+              ],
+              "outcome": "answered 2 lines"
+            }
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 3000
+    },
+    {
+      "op": "tick",
+      "input": {
+        "ms": 1500,
+        "times": 1,
+        "psEach": {
+          "ps": [
+            "  4300 C:\\Program Files (x86)\\Steam\\steamapps\\common\\Other Game\\Game.exe"
+          ]
+        }
+      },
+      "result": {
+        "monitor": "running",
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 1,
+          "total": 3
+        },
+        "events": [
+          {
+            "atMs": 4500,
+            "kind": "ps",
+            "detail": {
+              "command": "ps",
+              "args": [
+                "-axo",
+                "pid=,command="
+              ],
+              "outcome": "answered 1 lines"
+            }
+          },
+          {
+            "atMs": 4500,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "200510",
+                  "runner": "steam",
+                  "status": "playing"
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 4500,
+            "kind": "raise",
+            "detail": {
+              "context": "bottled-steam:200510",
+              "pids": [
+                "4300"
+              ],
+              "processNames": [
+                "Game.exe"
+              ]
+            }
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "bottleProcessMonitor [200510]: matched process(es) — game started | 4300 C:\\Program Files (x86)\\Steam\\steamapps\\common\\Other Game\\Game.exe"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 4500
+    },
+    {
+      "op": "phase",
+      "input": {
+        "appId": "200510"
+      },
+      "result": {
+        "probe": "running",
+        "monitor": "running",
+        "runsForMe": {},
+        "polls": {
+          "thisStep": 0,
+          "total": 3
+        },
+        "events": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 4500
+    }
+  ]
+}

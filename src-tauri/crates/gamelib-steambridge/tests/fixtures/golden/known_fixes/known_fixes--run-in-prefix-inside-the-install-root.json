@@ -1,0 +1,126 @@
+{
+  "family": "known_fixes",
+  "case": "known_fixes--run-in-prefix-inside-the-install-root",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe": "MZ launch fixture exe\n",
+      "Library/Application Support/GameLib/appData/GameLib/fixes/local/206060-steam.json": "{\n  \"runInPrefix\": [\n    \"redist/vcredist_x86.exe\",\n    \"Support/dxsetup.exe\"\n  ]\n}\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "apply",
+      "input": {
+        "appId": "206060",
+        "settings": {
+          "wineVersion": {
+            "bin": "/fixed/crossover/bin/wine",
+            "name": "CrossOver (fixture)",
+            "type": "crossover",
+            "wineserver": "/fixed/crossover/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-206060",
+          "enviromentOptions": []
+        },
+        "installRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "exePath": null
+      },
+      "result": {
+        "answer": {
+          "wineVersion": {
+            "bin": "/fixed/crossover/bin/wine",
+            "name": "CrossOver (fixture)",
+            "type": "crossover",
+            "wineserver": "/fixed/crossover/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-206060",
+          "enviromentOptions": []
+        },
+        "wineCommands": [
+          {
+            "commandParts": [
+              "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/redist/vcredist_x86.exe"
+            ],
+            "startFolder": null,
+            "wait": true,
+            "protonVerb": "run",
+            "skipPrefixCheckIKnowWhatImDoing": true,
+            "gameSettings": {
+              "wineVersion": {
+                "bin": "/fixed/crossover/bin/wine",
+                "name": "CrossOver (fixture)",
+                "type": "crossover",
+                "wineserver": "/fixed/crossover/bin/wineserver"
+              },
+              "wineCrossoverBottle": "GameLibSteamBridge-206060",
+              "winePrefix": null,
+              "env": []
+            }
+          },
+          {
+            "commandParts": [
+              "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/Support/dxsetup.exe"
+            ],
+            "startFolder": null,
+            "wait": true,
+            "protonVerb": "run",
+            "skipPrefixCheckIKnowWhatImDoing": true,
+            "gameSettings": {
+              "wineVersion": {
+                "bin": "/fixed/crossover/bin/wine",
+                "name": "CrossOver (fixture)",
+                "type": "crossover",
+                "wineserver": "/fixed/crossover/bin/wineserver"
+              },
+              "wineCrossoverBottle": "GameLibSteamBridge-206060",
+              "winePrefix": null,
+              "env": []
+            }
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "206060",
+              "runner": "steam",
+              "status": "redist",
+              "context": "FIXES"
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "206060",
+            "runner": "steam",
+            "status": "redist",
+            "context": "FIXES"
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

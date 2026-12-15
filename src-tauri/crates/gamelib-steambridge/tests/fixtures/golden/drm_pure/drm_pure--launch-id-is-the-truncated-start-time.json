@@ -1,0 +1,133 @@
+{
+  "family": "drm_pure",
+  "case": "drm_pure--launch-id-is-the-truncated-start-time",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "new_drm_launch_id",
+      "input": {
+        "now": 0
+      },
+      "result": "0",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "new_drm_launch_id",
+      "input": {
+        "now": 1
+      },
+      "result": "1",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "new_drm_launch_id",
+      "input": {
+        "now": 1700000000000
+      },
+      "result": "1700000000000",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "new_drm_launch_id",
+      "input": {
+        "now": 1700000000123.9
+      },
+      "result": "1700000000123",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "new_drm_launch_id",
+      "input": {
+        "now": 0.4
+      },
+      "result": "0",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "new_drm_launch_id",
+      "input": {
+        "now": -5
+      },
+      "result": "0",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "new_drm_launch_id",
+      "input": {
+        "now": 9007199254740991
+      },
+      "result": "9007199254740991",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

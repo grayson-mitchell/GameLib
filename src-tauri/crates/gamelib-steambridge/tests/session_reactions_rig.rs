@@ -1,0 +1,414 @@
+//! The session reactions on the session rig (97.2-08, SC2): the Rust reactions run from the session effects for an in-process
+//! launch (a [`ReactionPlan`] on the input), over stand-in ports the test steers (`session_rig`) on a paused clock, and every
+//! effect they make is one line `<ms> <effect>` of a recorder.
+//!
+//! What each test pins, and what would be wrong without it:
+//!
+//! - **Pitfall 1, the late settle.** The CrossOver wrapper can exit a moment after the game's stop has ended the session
+//!   record. A settle that reached only the record's `Copy` notes was dropped by `on_wine_exit`'s superseded-or-ended guard,
+//!   so the 3 s grace decided with no wrapper code and a clean exit was reported as abnormal.
+//!   `a_late_wrapper_settle_inside_the_grace_is_honoured` fails against that guard and
+//!   `a_wrapper_settle_after_the_grace_changes_nothing` pins that the grace is final.
+//! - **A superseded session's late settle** reaches only the reactions of its own generation, and no record effect of either
+//!   session runs for it.
+//! - **The DRM relog** happens once, at the stop with a monitor and at the settle with none.
+//! - **The attach watch** starts once, at the first match with a monitor and at the spawn with none; a DRM clone waits longer.
+//! - **Pitfall 3, the wire.** A launch with no plan keeps sending the `steamBridgeSessionEvent` frames and runs no reaction;
+//!   one with a plan sends no frame.
+#![cfg(unix)]
+
+mod session_rig;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use gamelib_core::shutdown::Shutdown;
+use gamelib_steambridge::session::effects::SessionEvents;
+use gamelib_steambridge::session::launch::{launch, LaunchAnswer, LaunchInput};
+use gamelib_steambridge::session::monitor::{stop_all_monitors, MonitorEvents, StopReason};
+use gamelib_steambridge::session::reactions::ReactionPlan;
+use gamelib_steambridge::session::registry::Generation;
+use gamelib_steambridge::session::SessionCtx;
+use session_rig::{launch_input_with, make_game, Launcher, RecordingEffects, Rig};
+
+const APP: &str = "206060";
+
+/// The attach watch's two timeouts (`OVERLAY_ATTACH_TIMEOUT_MS`, `OVERLAY_ATTACH_DRM_TIMEOUT_MS`).
+const WATCH: &str = "watch 10000";
+const WATCH_DRM: &str = "watch 30000";
+
+struct World {
+    rig: Arc<Rig>,
+    effects: Arc<RecordingEffects>,
+    ctx: Arc<SessionCtx>,
+    root: PathBuf,
+    exe: PathBuf,
+    _home: tempfile::TempDir,
+}
+
+/// A rig whose wine launcher ends only when the test says so, over a fixture game folder, with the recording effects as the
+/// context's reaction effects. Built inside the test's runtime.
+fn world() -> World {
+    let home = tempfile::tempdir().expect("temp dir");
+    let shutdown = Shutdown::new();
+    let rig = Rig::new(shutdown.clone(), Launcher::Steered);
+    let effects = RecordingEffects::new();
+    let ctx = Arc::new(
+        rig.ctx(
+            shutdown,
+            home.path(),
+            Some(tokio::runtime::Handle::current()),
+        )
+        .with_reaction_effects(effects.clone()),
+    );
+    let (root, exe) = make_game(home.path(), APP);
+    World {
+        rig,
+        effects,
+        ctx,
+        root,
+        exe,
+        _home: home,
+    }
+}
+
+impl World {
+    fn input(
+        &self,
+        arms: (bool, bool, bool),
+        monitored: bool,
+        plan: Option<ReactionPlan>,
+    ) -> LaunchInput {
+        launch_input_with(APP, &self.exe, &self.root, arms, monitored, plan)
+    }
+
+    /// A launch that started: its generation.
+    async fn started(&self, input: LaunchInput) -> Generation {
+        let answer: LaunchAnswer = launch(&self.ctx, input).await;
+        assert!(answer.started, "the launch started a game");
+        answer.generation.expect("a session")
+    }
+
+    fn events(&self, generation: Generation) -> Arc<SessionEvents> {
+        SessionEvents::new(self.ctx.clone(), APP, generation)
+    }
+}
+
+fn overlay_plan() -> ReactionPlan {
+    ReactionPlan {
+        drm_trace: None,
+        overlay: true,
+        without_steam: false,
+        launch_started_ms: 0,
+    }
+}
+
+fn drm_plan(trace: &str, overlay: bool) -> ReactionPlan {
+    ReactionPlan {
+        drm_trace: Some(PathBuf::from(trace)),
+        overlay,
+        without_steam: false,
+        launch_started_ms: 0,
+    }
+}
+
+/// Lets the session tasks run.
+async fn settle() {
+    for _ in 0..64 {
+        tokio::task::yield_now().await;
+    }
+}
+
+/// Moves the paused clock on by `ms` in steps of 100 ms, letting what became due run at each, so a timer that fires inside
+/// the span reads its own due time off the clock and not the span's end.
+async fn tick(ms: u64) {
+    for _ in 0..ms / 100 {
+        tokio::time::advance(Duration::from_millis(100)).await;
+        settle().await;
+    }
+}
+
+/// `true` while nothing of the session's ports was called after `mark` calls.
+fn no_port_called_since(w: &World, mark: usize) -> bool {
+    w.rig.calls().len() == mark
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_late_wrapper_settle_inside_the_grace_is_honoured() {
+    let w = world();
+    let generation = w
+        .started(w.input((false, false, true), true, Some(overlay_plan())))
+        .await;
+    w.effects.zero();
+    let events = w.events(generation);
+
+    tick(1000).await;
+    events.on_first_match();
+    tick(3000).await;
+    // The monitor's stop at t = 4 s ends the session record; the wrapper has not exited.
+    events.on_stopped(StopReason::GameGone);
+    settle().await;
+    assert!(
+        !w.ctx.registry.is_current(APP, generation),
+        "the stop ended the record"
+    );
+    let mark = w.rig.calls().len();
+
+    // The wrapper exits cleanly at t + 2 s, inside the 3 s grace: the settle reaches the reactions although the record is
+    // gone, and a clean exit is no abnormal exit. (Before the fix the settle was dropped, the grace decided at t + 3 s with
+    // no code, and the notice went out.)
+    tick(2000).await;
+    assert!(w.rig.settle_wrapper(APP, 0, Some(0)));
+    settle().await;
+    tick(6000).await;
+
+    assert_eq!(w.effects.lines(), vec![format!("1000 {WATCH}")]);
+    assert!(
+        no_port_called_since(&w, mark),
+        "the late settle ran a record effect: {:?}",
+        w.rig.calls().split_off(mark)
+    );
+    assert!(w.ctx.registry.live_app_ids().is_empty());
+    assert!(
+        w.ctx.shutdown.drain(Duration::ZERO).is_empty(),
+        "the grace timer let go of its name"
+    );
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_wrapper_settle_after_the_grace_changes_nothing() {
+    let w = world();
+    let generation = w
+        .started(w.input((false, false, true), true, Some(overlay_plan())))
+        .await;
+    w.effects.zero();
+    let events = w.events(generation);
+
+    tick(1000).await;
+    events.on_first_match();
+    tick(3000).await;
+    events.on_stopped(StopReason::GameGone);
+    settle().await;
+
+    // No settle inside the grace: at t + 3 s (7 s) the grace decides on the game's lifetime alone (3 s, no code), which is
+    // abnormal, and reports it once.
+    tick(3000).await;
+    assert_eq!(
+        w.effects.lines(),
+        vec![format!("1000 {WATCH}"), "7000 exit".to_string()]
+    );
+    let mark = w.rig.calls().len();
+
+    // The wrapper exits at t + 4 s with a clean code: too late, the decision is made and nothing is reported again.
+    tick(1000).await;
+    assert!(w.rig.settle_wrapper(APP, 0, Some(0)));
+    settle().await;
+    tick(5000).await;
+
+    assert_eq!(
+        w.effects.lines(),
+        vec![format!("1000 {WATCH}"), "7000 exit".to_string()]
+    );
+    assert!(no_port_called_since(&w, mark));
+    assert!(w.ctx.shutdown.drain(Duration::ZERO).is_empty());
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_superseded_sessions_late_settle_reaches_only_its_own_reactions() {
+    let w = world();
+    // Two unmonitored DRM launches of one app, told apart by their trace files.
+    let first = w
+        .started(w.input(
+            (false, true, false),
+            false,
+            Some(drm_plan("/t/first", false)),
+        ))
+        .await;
+    let second = w
+        .started(w.input(
+            (false, true, false),
+            false,
+            Some(drm_plan("/t/second", false)),
+        ))
+        .await;
+    assert_ne!(first, second);
+    assert!(w.ctx.registry.is_current(APP, second));
+    assert!(!w.ctx.registry.is_current(APP, first));
+    assert_eq!(w.effects.names(), Vec::<String>::new());
+    let mark = w.rig.calls().len();
+
+    // The first session's wrapper exits late, after the second launch superseded it.
+    assert!(w.rig.settle_wrapper(APP, 0, Some(0)));
+    settle().await;
+
+    assert_eq!(
+        w.effects.names(),
+        vec!["relog /t/first".to_string()],
+        "only the first session's reactions saw its settle"
+    );
+    assert!(
+        no_port_called_since(&w, mark),
+        "a record effect ran for the superseded settle: {:?}",
+        w.rig.calls().split_off(mark)
+    );
+    assert!(w.ctx.registry.is_current(APP, second));
+    assert!(w.ctx.registry.launch_bottle(APP).is_some());
+    assert!(
+        w.ctx
+            .registry
+            .notes_of(APP, second)
+            .expect("the second session's notes")
+            .wrapper
+            .is_none(),
+        "the second session never heard of the first's wrapper"
+    );
+
+    // The second session's own wrapper settles into its own reactions.
+    assert!(w.rig.settle_wrapper(APP, 1, Some(0)));
+    settle().await;
+    assert_eq!(
+        w.effects.names(),
+        vec!["relog /t/first".to_string(), "relog /t/second".to_string()]
+    );
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_drm_trace_is_relogged_once_at_the_stop_with_a_monitor() {
+    let w = world();
+    let generation = w
+        .started(w.input(
+            (false, true, false),
+            true,
+            Some(drm_plan("/t/trace", false)),
+        ))
+        .await;
+    w.effects.zero();
+    let events = w.events(generation);
+
+    tick(1000).await;
+    events.on_first_match();
+    tick(2000).await;
+    events.on_stopped(StopReason::GameGone);
+    settle().await;
+    assert_eq!(w.effects.lines(), vec!["3000 relog /t/trace".to_string()]);
+
+    // The wrapper's later exit relogs nothing a second time.
+    tick(1000).await;
+    assert!(w.rig.settle_wrapper(APP, 0, Some(0)));
+    settle().await;
+    tick(1000).await;
+    assert_eq!(w.effects.lines(), vec!["3000 relog /t/trace".to_string()]);
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unmonitored_drm_session_relogs_once_at_the_settle() {
+    let w = world();
+    w.started(w.input(
+        (false, true, false),
+        false,
+        Some(drm_plan("/t/trace", false)),
+    ))
+    .await;
+    w.effects.zero();
+
+    tick(2000).await;
+    assert!(w.effects.lines().is_empty(), "nothing before the settle");
+    assert!(w.rig.settle_wrapper(APP, 0, Some(0)));
+    settle().await;
+    tick(1000).await;
+
+    assert_eq!(w.effects.lines(), vec!["2000 relog /t/trace".to_string()]);
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_attach_watch_starts_once_at_the_first_match_with_a_monitor() {
+    let w = world();
+    let generation = w
+        .started(w.input((false, false, true), true, Some(overlay_plan())))
+        .await;
+    w.effects.zero();
+    let events = w.events(generation);
+
+    tick(1000).await;
+    assert!(
+        w.effects.lines().is_empty(),
+        "a monitored launch waits for the first match"
+    );
+    events.on_first_match();
+    settle().await;
+    // A second sighting is no first match.
+    events.on_first_match();
+    settle().await;
+
+    assert_eq!(w.effects.lines(), vec![format!("1000 {WATCH}")]);
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_attach_watch_starts_at_the_spawn_for_an_unmonitored_launch() {
+    let w = world();
+    w.started(w.input((false, false, true), false, Some(overlay_plan())))
+        .await;
+    assert_eq!(w.effects.names(), vec![WATCH.to_string()]);
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_drm_launch_with_the_overlay_waits_longer_for_the_attach() {
+    let w = world();
+    let generation = w
+        .started(w.input((false, true, true), true, Some(drm_plan("/t/trace", true))))
+        .await;
+    w.events(generation).on_first_match();
+    settle().await;
+    assert_eq!(w.effects.names(), vec![WATCH_DRM.to_string()]);
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_launch_with_no_plan_keeps_sending_the_frames_and_runs_no_reaction() {
+    let w = world();
+    let generation = w.started(w.input((false, false, true), true, None)).await;
+    let events = w.events(generation);
+    events.on_first_match();
+    tick(1000).await;
+    events.on_stopped(StopReason::GameGone);
+    settle().await;
+
+    assert_eq!(
+        w.rig
+            .calls_starting("sidecar steamBridgeSessionEvent")
+            .len(),
+        3,
+        "spawned, first-match and stopped: {:?}",
+        w.rig.calls_starting("sidecar")
+    );
+    assert!(w.effects.lines().is_empty(), "no reaction ran");
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_launch_with_a_plan_sends_no_frame() {
+    let w = world();
+    let generation = w
+        .started(w.input((false, false, true), true, Some(overlay_plan())))
+        .await;
+    let events = w.events(generation);
+    events.on_first_match();
+    tick(1000).await;
+    events.on_stopped(StopReason::GameGone);
+    settle().await;
+
+    assert!(
+        w.rig.calls_starting("sidecar").is_empty(),
+        "an in-process session told the sidecar something: {:?}",
+        w.rig.calls_starting("sidecar")
+    );
+    stop_all_monitors(&w.ctx);
+}

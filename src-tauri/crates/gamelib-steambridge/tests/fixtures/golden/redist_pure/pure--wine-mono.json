@@ -1,0 +1,475 @@
+{
+  "family": "redist_pure",
+  "case": "pure--wine-mono",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "buildMonoSupportMsiParts",
+      "input": {
+        "msiUnixPath": "/a b/mono/support.msi"
+      },
+      "result": [
+        "msiexec",
+        "/i",
+        "Z:\\a b\\mono\\support.msi"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildMonoSupportMsiParts",
+      "input": {
+        "msiUnixPath": "/cache/engine/share/wine/mono/wine-mono-9.4.0/support/winemono-support.msi"
+      },
+      "result": [
+        "msiexec",
+        "/i",
+        "Z:\\cache\\engine\\share\\wine\\mono\\wine-mono-9.4.0\\support\\winemono-support.msi"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildMonoSupportMsiParts",
+      "input": {
+        "msiUnixPath": "/"
+      },
+      "result": [
+        "msiexec",
+        "/i",
+        "Z:\\"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildMonoSupportMsiParts",
+      "input": {
+        "msiUnixPath": "/x"
+      },
+      "result": [
+        "msiexec",
+        "/i",
+        "Z:\\x"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildMonoSupportMsiParts",
+      "input": {
+        "msiUnixPath": "/a/b/"
+      },
+      "result": [
+        "msiexec",
+        "/i",
+        "Z:\\a\\b\\"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildMonoSupportMsiParts",
+      "input": {
+        "msiUnixPath": "rel/x.msi"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildMonoSupportMsiParts",
+      "input": {
+        "msiUnixPath": ""
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildMonoSupportMsiParts",
+      "input": {
+        "msiUnixPath": "Z:/x.msi"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildMonoSupportMsiParts",
+      "input": {
+        "msiUnixPath": "/a\"b.msi"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildMonoSupportMsiParts",
+      "input": {
+        "msiUnixPath": "/a\nb.msi"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildMonoSupportMsiParts",
+      "input": {
+        "msiUnixPath": "/a\rb.msi"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildMonoSupportMsiParts",
+      "input": {
+        "msiUnixPath": "/a\u0000b.msi"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildMonoSupportMsiParts",
+      "input": {
+        "msiUnixPath": "/a\\b.msi"
+      },
+      "result": [
+        "msiexec",
+        "/i",
+        "Z:\\a\\b.msi"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildMonoSupportMsiParts",
+      "input": {
+        "msiUnixPath": "/a%b&c|d.msi"
+      },
+      "result": [
+        "msiexec",
+        "/i",
+        "Z:\\a%b&c|d.msi"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildMonoSupportMsiParts",
+      "input": {
+        "msiUnixPath": "/unicode/é/中.msi"
+      },
+      "result": [
+        "msiexec",
+        "/i",
+        "Z:\\unicode\\é\\中.msi"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "buildMonoSupportMsiParts",
+      "input": {
+        "msiUnixPath": "//double//slash.msi"
+      },
+      "result": [
+        "msiexec",
+        "/i",
+        "Z:\\\\double\\\\slash.msi"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "systemRegHasWineMono",
+      "input": {
+        "systemReg": "\"x\"=\"mono\\\\wine-mono-11.3.0\""
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "systemRegHasWineMono",
+      "input": {
+        "systemReg": "WINE REGISTRY Version 2"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "systemRegHasWineMono",
+      "input": {
+        "systemReg": ""
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "systemRegHasWineMono",
+      "input": {
+        "systemReg": "WINE-MONO"
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "systemRegHasWineMono",
+      "input": {
+        "systemReg": "wine mono"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "systemRegHasWineMono",
+      "input": {
+        "systemReg": "wine_mono"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "systemRegHasWineMono",
+      "input": {
+        "systemReg": "prefix wine-mono suffix"
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "systemRegHasWineMono",
+      "input": {
+        "systemReg": "[Software\\\\Wine\\\\Mono] 1\n\"RuntimeVersion\"=\"9.4.0\""
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "systemRegHasWineMono",
+      "input": {
+        "systemReg": "\u0000wine-mono"
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -21,6 +21,12 @@
  * never lower it.
  *
  * Modelled on `engineWinePortComplete` (87-03) and loggerPortComplete (82 D-05).
+ *
+ * 96-26 (2026-12-10): rows still scheduled for 96 moved to 96.4, the 96 family's final-deletion sub-phase
+ * (D-05), as an upper bound; 96.1 to 96.3 pull a row forward when they delete it (the ROADMAP split rule).
+ *
+ * 96.4-04 (2026-12-12): the last 96.4 glue rows re-dated by last caller (D-964-01): `checkWineBeforeLaunch` 92 (the GOG
+ * and Nile setups), `createRustWindowRaiser` 98 (96.4-03); both glue allow-lists dropped 96.4.
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import {
@@ -479,21 +485,29 @@ const INTERIM_GLUE: readonly SurvivorRow[] = [
   {
     file: 'src/backend/launchAdapters.ts',
     name: 'checkWineBeforeLaunch',
-    deletedBy: 96
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 92. The importer pass finds storeManagers/gog/setup.ts and nile/setup.ts, the GOG and
+    // Nile setups, whose launchers (92) are its last callers; no Steam caller is left.
+    deletedBy: 92
   },
   {
     file: 'src/backend/knownFixLaunchReply.ts',
     name: 'settleKnownFixLaunchOverrides',
+    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds knownFixLaunchReply.ts (its own file), gog/games.ts and nile/games.ts (92.1 and 92.2 delete those first, so the last caller is the head); 97-07 ported the Steam bridge's read to `head::known_fixes::apply`, in process.
+    // The date 97.3 is refused here (buildersSurvivors admits 92 or 97 for an interim glue row, and launchSurvivors holds the glue row to the same phase as the schedule row); the gate is not widened, so the 97.3 census dates it.
     deletedBy: 97
   },
   {
     file: 'src/backend/knownFixLaunchReply.ts',
     name: 'settleKnownFixRegistry',
+    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds knownFixLaunchReply.ts (its own file) and bridgeKnownFixes.ts; 97-07 ported it to `head::known_fixes::apply`.
+    // The date 97.3 is refused here (buildersSurvivors admits 92 or 97 for an interim glue row, and launchSurvivors holds the glue row to the same phase as the schedule row); the gate is not widened, so the 97.3 census dates it.
     deletedBy: 97
   },
   {
     file: 'src/backend/knownFixLaunchReply.ts',
     name: 'settleKnownFixOverlayEnv',
+    // 97-11 (D-01, D-03): stays 97. Its deleter is 97.3: the importer pass finds knownFixLaunchReply.ts (its own file) and bridgeKnownFixes.ts; 97-07 ported it to `KnownFixPorts::resolve_overlay_env` behind `head::known_fixes::apply`.
+    // The date 97.3 is refused here (buildersSurvivors admits 92 or 97 for an interim glue row, and launchSurvivors holds the glue row to the same phase as the schedule row); the gate is not widened, so the 97.3 census dates it.
     deletedBy: 97
   }
 ]
@@ -504,9 +518,12 @@ const INTERIM_GLUE_FILES = [
   'src/backend/knownFixLaunchReply.ts'
 ] as const
 
-/** The phases that may delete an interim glue name: the launchers (92, or its sub-phases 92.1, 92.2 and 92.3), the Steam bottle provisioning (96), the bridge (97). */
+/**
+ * The phases that may delete an interim glue name: the launchers (92, or its sub-phases 92.1, 92.2 and 92.3) and the bridge (97).
+ * 96.4-04: 96.4 left the list with its last glue row (`checkWineBeforeLaunch`, re-dated to 92), so a planted 96.4 is reported.
+ */
 const INTERIM_GLUE_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
-  [92, 96, 97],
+  [92, 97],
   roadmapText()
 )
 
@@ -548,7 +565,7 @@ describe('buildersSurvivors', () => {
     ).toEqual({ unscheduled: [], orphaned: [] })
   })
 
-  it('every interim glue row names a deletion phase of 92, 96 or 97, and none is also a schedule row', () => {
+  it('every interim glue row names a deletion phase of 92 or 97, and none is also a schedule row', () => {
     expect(
       INTERIM_GLUE.filter((r) => !INTERIM_GLUE_DELETED_BY.has(r.deletedBy)).map(
         (r) => `${r.file}#${r.name}: ${String(r.deletedBy)}`
@@ -610,7 +627,7 @@ describe('buildersSurvivors', () => {
       ).toEqual({ unscheduled: [], orphaned: [`${reply}#gone`] })
     })
 
-    it('self-test: a planted row due in 88.1 is found, and a glue phase outside 92, 96 and 97 is found', () => {
+    it('self-test: a planted row due in 88.1 is found, and a glue phase outside 92 and 97 (96.4 included) is found', () => {
       const due = [glue(adapters, 'a', 88.1), glue(reply, 'b', 97)]
       expect(rowsDueIn(due, 88.1).map((r) => r.name)).toEqual(['a'])
       expect(
@@ -618,6 +635,12 @@ describe('buildersSurvivors', () => {
           .filter((r) => !INTERIM_GLUE_DELETED_BY.has(r.deletedBy))
           .map((r) => r.name)
       ).toEqual(['a'])
+      // 96.4-04: 96.4 is no longer an allowed phase, so a planted 96.4 glue row is reported.
+      expect(
+        [glue(adapters, 'c', 96.4), glue(reply, 'b', 97)]
+          .filter((r) => !INTERIM_GLUE_DELETED_BY.has(r.deletedBy))
+          .map((r) => r.name)
+      ).toEqual(['c'])
     })
   })
 })
@@ -931,9 +954,9 @@ describe('singleFlightPortComplete', () => {
  * it, and the golden and its Rust replay (`gamelib-launch/tests/golden_window_raise.rs`) stay on purpose: they are what the
  * Rust raise is held to.
  *
- * `windowsExeNameFromCommand`, which the Steam bottle monitor still calls, is not deleted: it moved to `launchrust/raise.ts` as a
- * scheduled twin (`deletedBy: 96`) pinned by the golden's name vectors in `raise.shims.test.ts`, and the `WineWindowRaiser` type
- * comes from the same file everywhere.
+ * `windowsExeNameFromCommand`, which the Steam bottle monitor called, moved to `launchrust/raise.ts` as a scheduled twin; it had no
+ * caller left once the monitor was deleted (96.3-16) and 96.4-03 deleted it (the Rust `windows_exe_name_from_command` and the
+ * golden's name vectors are the contract). The `WineWindowRaiser` type comes from `raise.ts` everywhere.
  *
  * `forbiddenIdentifiers` is `createWineWindowRaiser`, checked with `git grep -w` on 2026-11-28: only the deleted files and
  * `testAbortRegistry.ts` (rewritten here as a recording fake) named it. `WindowRaiseDeps` is not listed: `launchrust/raise.ts`
@@ -1210,9 +1233,10 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
   {
     file: 'src/backend/launchrust/raise.ts',
     exports: ['createRustWindowRaiser'],
-    deletedBy: 96,
+    // 96.4-03 (D-03): 96.4 -> 98, with its schedule row. The importer pass finds sidecar/bootstrap.ts only.
+    deletedBy: 98,
     reason:
-      'The boot window raiser the bottle monitor, the bottled-Steam launch and the common launch call through services.windowRaiser; they move with the bottle lifecycle in 96.'
+      'The boot window raiser that sidecar/bootstrap.ts builds; the bottle monitor and the bottled-Steam launch that called it through services.windowRaiser are gone (96.3-16), so it leaves with the sidecar boot in 98.'
   },
   {
     file: 'src/backend/launchAdapters.ts',
@@ -1224,9 +1248,11 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
   {
     file: 'src/backend/launchAdapters.ts',
     exports: ['checkWineBeforeLaunch'],
-    deletedBy: 96,
+    // 96.4-04 (D-03, D-964-01): 96.4 -> 92, with its interim glue row. The importer pass finds storeManagers/gog/setup.ts and
+    // nile/setup.ts only.
+    deletedBy: 92,
     reason:
-      'The check-wine adapter over checkWineBeforeLaunchRust; the Steam bottle provisioning behind it moves in 96.'
+      'The check-wine adapter over checkWineBeforeLaunchRust; the GOG and Nile setups call it until their launchers move (92), and no Steam caller is left.'
   },
   {
     file: 'src/backend/launchBuilderReply.ts',
@@ -1287,11 +1313,11 @@ const LAUNCH_GLUE_ONLY_FILES: readonly string[] = LAUNCH_GLUE_FILES.filter(
 )
 
 /**
- * The phases that may delete launch glue: the managers (92, or its sub-phases 92.1, 92.2 and 92.3), the bottle lifecycle (96), the bridge (97), the deep link and
- * `frontendReady` (98). 90.2-25: 90.2 left the set with its one glue row, the Steam dispatch's flights glue.
+ * The phases that may delete launch glue: the managers (92, or its sub-phases 92.1, 92.2 and 92.3), the bridge (97), the deep link and `frontendReady` (98).
+ * 96.4-04: 96.4 left the list with its last glue rows (`checkWineBeforeLaunch` to 92, `createRustWindowRaiser` to 98). 90.2-25: 90.2 left the set with its one glue row, the Steam dispatch's flights glue.
  */
 const LAUNCH_GLUE_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
-  [92, 96, 97, 98],
+  [92, 97, 98],
   roadmapText()
 )
 
@@ -1366,12 +1392,13 @@ describe('launchSurvivors', () => {
   const shimRows = SCHEDULE.filter((r) => shimFiles.includes(r.file))
   const glueExports = flattenGlue(LAUNCH_GLUE)
 
-  it('anti-vacuity: 12 shim files are read, 46 rows are scheduled in them, and the glue table names 17 exports in 7 files', () => {
+  it('anti-vacuity: 12 shim files are read, 44 rows are scheduled in them, and the glue table names 17 exports in 7 files', () => {
     // 11 files under launchrust/ plus enginewine/launch.ts; 51 schedule rows in them and 18 glue exports, measured on 2026-11-28.
     // 90.2-25: 48 rows and 17 glue exports (launchFlightBegin, launchFlightWait and createRustLaunchFlights are deleted).
     assertAtOrAboveFloor('launch shim files', shimFiles.length, 12)
-    // 92.1-17: 46 rows, `setupWineEnvVars`, `winePathGet` and `askForceUninstall` are deleted with the GOG TypeScript (measured 2026-12-13).
-    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 46)
+    // 92.1-17 (merge of main, 2026-12-15): 44 rows, `setupWineEnvVars`, `winePathGet` and `askForceUninstall` are deleted with the GOG TypeScript (47 - 3; verify by measuring).
+    // 96.4-03: 47 rows (`raiseWineWindow` and `windowsExeNameFromCommand` are deleted; `createRustWindowRaiser` is re-dated to 98).
+    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 44)
     assertAtOrAboveFloor('launch glue exports', glueExports.length, 17)
     assertAtOrAboveFloor(
       'launch glue files',
@@ -1390,7 +1417,7 @@ describe('launchSurvivors', () => {
     })
   })
 
-  it('every glue row is in a listed file, gives a reason and names a deletion phase from 92, 96, 97 or 98', () => {
+  it('every glue row is in a listed file, gives a reason and names a deletion phase from 92, 97 or 98', () => {
     expect(
       strayGlueFiles(LAUNCH_GLUE, LAUNCH_GLUE_FILES).map((g) => g.file)
     ).toEqual([])

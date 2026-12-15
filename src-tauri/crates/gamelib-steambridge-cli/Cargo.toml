@@ -1,0 +1,26 @@
+[package]
+name = "gamelib-steambridge-cli"
+version = "0.1.0"
+edition = "2021"
+# Exception to the README rule (1.77.2), same as gamelib-steambridge: it depends on that crate, which
+# depends on gamelib-steaminstall (gamelib-steamcm's steam-vent and gamelib-depot's aes 0.9 need 1.89).
+rust-version = "1.89"
+publish = false
+
+[[bin]]
+name = "gamelib-steambridge-cli"
+path = "src/main.rs"
+
+[dependencies]
+gamelib-steambridge = { path = "../gamelib-steambridge" }
+# The managed-assembly interface-version reader (`interface_versions` with `managed`): a path dependency
+# already in the tree, behind gamelib-steambridge.
+gamelib-scan = { path = "../gamelib-scan" }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"

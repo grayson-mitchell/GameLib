@@ -1,0 +1,65 @@
+{
+  "family": "helper_spawn",
+  "case": "helper_spawn--classify-init-flat-error-vectors",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classifyInitFlatError",
+      "input": {
+        "vectors": [
+          null,
+          "",
+          "Could not determine Steam client install directory",
+          "ConnectToGlobalUser failed",
+          "Something else entirely",
+          "Could not determine Steam client install directory and ConnectToGlobalUser failed"
+        ]
+      },
+      "result": {
+        "outcomes": [
+          {
+            "input": null,
+            "answer": "other"
+          },
+          {
+            "input": "",
+            "answer": "other"
+          },
+          {
+            "input": "Could not determine Steam client install directory",
+            "answer": "steam-not-running"
+          },
+          {
+            "input": "ConnectToGlobalUser failed",
+            "answer": "steam-not-signed-in"
+          },
+          {
+            "input": "Something else entirely",
+            "answer": "other"
+          },
+          {
+            "input": "Could not determine Steam client install directory and ConnectToGlobalUser failed",
+            "answer": "steam-not-running"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

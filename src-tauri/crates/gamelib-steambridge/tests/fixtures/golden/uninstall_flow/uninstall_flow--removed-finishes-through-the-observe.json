@@ -1,0 +1,119 @@
+{
+  "family": "uninstall_flow",
+  "case": "uninstall_flow--removed-finishes-through-the-observe",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "title": "Synthetic Game",
+      "tree": [],
+      "bottle": true
+    },
+    "library": {
+      "1000000": {
+        "app_name": "1000000",
+        "runner": "steam",
+        "title": "Synthetic Game",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "SyntheticGame"
+        },
+        "canRunOffline": true
+      }
+    },
+    "stores": {
+      "steam_metadata": {}
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "uninstallBridgeGame",
+      "input": {
+        "appId": "1000000"
+      },
+      "result": {
+        "execResult": {
+          "stdout": "",
+          "stderr": ""
+        }
+      },
+      "rust": [
+        {
+          "channel": "engine_bottle_remove_bridge",
+          "args": [
+            {
+              "appId": "1000000",
+              "knownInstalls": [
+                {
+                  "key": "gog:synthetic-other",
+                  "path": "<HOME>/Games/GameLib/Synthetic Other Game"
+                }
+              ],
+              "selfKey": "steam:1000000",
+              "protectedRoots": [
+                "<HOME>",
+                "<HOME>/appData/GameLib",
+                "<HOME>/Games/GameLib",
+                "<HOME>/Games/GameLib/Prefixes",
+                "<HOME>/Games/GameLib/Prefixes/default",
+                "<HOME>/Games/GameLib/Prefixes/shared",
+                "<HOME>/Desktop",
+                "<HOME>/Documents",
+                "<HOME>/Downloads",
+                "<HOME>/Applications"
+              ],
+              "protectedNames": []
+            }
+          ],
+          "reply": {
+            "outcome": "removed"
+          }
+        },
+        {
+          "channel": "steamlib_uninstall_observe",
+          "args": [
+            {
+              "appId": "1000000",
+              "source": "bridge",
+              "roots": {
+                "steamRoot": "<HOME>/Library/Application Support/Steam",
+                "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+                "bridgeSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps"
+              },
+              "bridgeAuthoritative": false
+            }
+          ],
+          "reply": {
+            "rev": 1000000,
+            "entry": {
+              "app_name": "1000000",
+              "runner": "steam",
+              "title": "Synthetic Game",
+              "art_cover": "",
+              "art_square": "",
+              "is_installed": false,
+              "install": {},
+              "canRunOffline": true
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/GameLib/steam_store/config.json"
+        ],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

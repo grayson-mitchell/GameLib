@@ -1,0 +1,286 @@
+{
+  "family": "coverage",
+  "case": "coverage--unservable-classify",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "classifyUnservableInterfaceVersions",
+      "input": {
+        "name": "a core family skewed is blocking even when a null object would answer",
+        "arch": "x64",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamFriends": "SteamFriends099"
+        }
+      },
+      "result": {
+        "blocking": [
+          "SteamFriends099"
+        ],
+        "nonCore": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyUnservableInterfaceVersions",
+      "input": {
+        "name": "a non-core family skewed on x64 through runtime lookup is non-core",
+        "arch": "x64",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamRemoteStorage": "STEAMREMOTESTORAGE_INTERFACE_VERSION099"
+        }
+      },
+      "result": {
+        "blocking": [],
+        "nonCore": [
+          "STEAMREMOTESTORAGE_INTERFACE_VERSION099"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyUnservableInterfaceVersions",
+      "input": {
+        "name": "a version answered NULL is blocking whatever its family",
+        "arch": "x64",
+        "symbols": [
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamRemoteStorage": "STEAMREMOTESTORAGE_INTERFACE_VERSION099"
+        }
+      },
+      "result": {
+        "blocking": [
+          "STEAMREMOTESTORAGE_INTERFACE_VERSION099"
+        ],
+        "nonCore": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyUnservableInterfaceVersions",
+      "input": {
+        "name": "x86 with no manifest is blocking",
+        "arch": "x86",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamRemoteStorage": "STEAMREMOTESTORAGE_INTERFACE_VERSION099"
+        }
+      },
+      "result": {
+        "blocking": [
+          "STEAMREMOTESTORAGE_INTERFACE_VERSION099"
+        ],
+        "nonCore": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyUnservableInterfaceVersions",
+      "input": {
+        "name": "an unknown family the shim serves no version of is answered by the null object, so it is in neither list",
+        "arch": "x64",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamNoSuchFamily": "SteamNoSuchFamily001",
+          "SteamFriends": "SteamFriends099"
+        }
+      },
+      "result": {
+        "blocking": [
+          "SteamFriends099"
+        ],
+        "nonCore": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyUnservableInterfaceVersions",
+      "input": {
+        "name": "a family the shim serves no version of is in neither list",
+        "arch": "x64",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamUnifiedMessages": "STEAMUNIFIEDMESSAGES_INTERFACE_VERSION001"
+        }
+      },
+      "result": {
+        "blocking": [],
+        "nonCore": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyUnservableInterfaceVersions",
+      "input": {
+        "name": "blocking and non-core lists keep entry order",
+        "arch": "x64",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamRemoteStorage": "STEAMREMOTESTORAGE_INTERFACE_VERSION098",
+          "SteamUser": "SteamUser099",
+          "SteamNetworking": "SteamNetworking099",
+          "SteamFriends": "SteamFriends099"
+        }
+      },
+      "result": {
+        "blocking": [
+          "SteamUser099",
+          "SteamFriends099"
+        ],
+        "nonCore": [
+          "STEAMREMOTESTORAGE_INTERFACE_VERSION098",
+          "SteamNetworking099"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyUnservableInterfaceVersions",
+      "input": {
+        "name": "two families sharing one version string list it once",
+        "arch": "x64",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamRemoteStorage": "SharedVersion098",
+          "SteamNetworking": "SharedVersion098"
+        }
+      },
+      "result": {
+        "blocking": [],
+        "nonCore": [
+          "SharedVersion098"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "classifyUnservableInterfaceVersions",
+      "input": {
+        "name": "nothing required",
+        "arch": "x86",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {}
+      },
+      "result": {
+        "blocking": [],
+        "nonCore": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

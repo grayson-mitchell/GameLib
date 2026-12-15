@@ -81,9 +81,19 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // 445 -> 407 at Phase 90.1 plan 90.1-26 (2026-12-04): the plan deleted exactly 38 non-test backend files this walk reads
 // (depot/, depotRust/, depotHostRegistration.ts and 16 named install/update/uninstall files), leaving 437. The floor
 // tracks the tree that plan shrank; it is not lowered to turn a run green.
+// 407 -> 402 at Phase 96 plan 96-24 (2026-12-10): the plan deleted exactly 5 non-test backend files this walk reads
+// (bridge/otherSessionPlaying.ts, bridge/steamOfflineMode.ts, bridge/steamApiPin.ts, bridgeWaitNotice.ts, playHere.ts),
+// leaving 402.
+// 402 -> 401 at Phase 96.1 plan 96.1-09 (2026-12-10): the plan deleted exactly 1 non-test backend file this walk reads
+// (steam/engine/fallbackBottleCall.ts, the cancellable fallback creation the TS bridge provision used), leaving 401.
 // 407 -> 406 at Phase 91.2 plan 91.2-14 (2026-12-10): the Epic TypeScript deletion (about 20 non-test files under storeManagers/legendary and sidecar) left the walk reading 406; the floor tracks the tree that plan shrank.
-// 406 -> 405 at Phase 92.1 plan 92.1-17 (2026-12-14): the GOG TypeScript deletion (92.1-16) left the walk reading 405; the floor tracks the tree that plan shrank.
-const DEFAULT_MIN_BACKEND_FILES = 405
+// -> 383 at the merge of main into phase/95 (2026-12-11): both sides' deletions apply. Measured on the merged tree: the
+// census walk reads 384 and the 66.1/66.3 nonTestSources walk 383 (91.2-14 deleted more than the 1 its note above
+// counts). The floor tracks the tree the deletions shrank; it is not lowered to turn a run green.
+// 383 -> 378 at Phase 96.3 (2026-12-12): plans 96.3-15/16/17 deleted 7 non-test backend files (the bottled-Steam
+// TypeScript Rust replaced); measured, the census walk reads 378.
+// 378 -> 377 at the merge of main into phase/95 (2026-12-15): main's Phase 92.1 GOG TypeScript deletion applies too; measured, the census walk reads 377.
+const DEFAULT_MIN_BACKEND_FILES = 377
 const DEFAULT_MIN_SRC_FILES = 1765
 
 const SECTIONS = ['childProcess', 'jestMock']

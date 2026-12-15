@@ -1,0 +1,1755 @@
+{
+  "family": "launch_exe",
+  "case": "launch_exe--installdir-denylist-never-yields-a-path",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame"
+    },
+    "library": null,
+    "stores": {
+      "steam_metadata": {
+        "1000000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho"
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "resolveBridgeLaunchExe",
+      "input": {
+        "appId": "1000000",
+        "opts": null,
+        "scripted": {
+          "anon": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "..",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": ".."
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\"..\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \"..\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                1000000
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "..",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveBridgeLaunchExe",
+      "input": {
+        "appId": "1000000",
+        "opts": null,
+        "scripted": {
+          "anon": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "../escape",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "../escape"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\"../escape\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \"../escape\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                1000000
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "../escape",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveBridgeLaunchExe",
+      "input": {
+        "appId": "1000000",
+        "opts": null,
+        "scripted": {
+          "anon": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "a/b",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "a/b"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\"a/b\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \"a/b\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                1000000
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "a/b",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveBridgeLaunchExe",
+      "input": {
+        "appId": "1000000",
+        "opts": null,
+        "scripted": {
+          "anon": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "a\\b",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "a\\b"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\"a\\\\b\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \"a\\\\b\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                1000000
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "a\\b",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveBridgeLaunchExe",
+      "input": {
+        "appId": "1000000",
+        "opts": null,
+        "scripted": {
+          "anon": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": ".hidden",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": ".hidden"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\".hidden\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \".hidden\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                1000000
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": ".hidden",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveBridgeLaunchExe",
+      "input": {
+        "appId": "1000000",
+        "opts": null,
+        "scripted": {
+          "anon": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "trailing.",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "trailing."
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\"trailing.\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \"trailing.\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                1000000
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "trailing.",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveBridgeLaunchExe",
+      "input": {
+        "appId": "1000000",
+        "opts": null,
+        "scripted": {
+          "anon": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "a:b",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "a:b"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\"a:b\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \"a:b\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                1000000
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "a:b",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveBridgeLaunchExe",
+      "input": {
+        "appId": "1000000",
+        "opts": null,
+        "scripted": {
+          "anon": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "with\"quote",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "with\"quote"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\"with\\\"quote\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \"with\\\"quote\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                1000000
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "with\"quote",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveBridgeLaunchExe",
+      "input": {
+        "appId": "1000000",
+        "opts": null,
+        "scripted": {
+          "anon": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "ctl\u0001char",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "ctl\u0001char"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\"ctl\\u0001char\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \"ctl\\u0001char\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                1000000
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "ctl\u0001char",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveBridgeLaunchExe",
+      "input": {
+        "appId": "1000000",
+        "opts": null,
+        "scripted": {
+          "anon": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "delchar",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "delchar"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\"delchar\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \"delchar\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                1000000
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "delchar",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveBridgeLaunchExe",
+      "input": {
+        "appId": "1000000",
+        "opts": null,
+        "scripted": {
+          "anon": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "CON",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "CON"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\"CON\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \"CON\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                1000000
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "CON",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveBridgeLaunchExe",
+      "input": {
+        "appId": "1000000",
+        "opts": null,
+        "scripted": {
+          "anon": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "nul.txt",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "nul.txt"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\"nul.txt\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \"nul.txt\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                1000000
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "nul.txt",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveBridgeLaunchExe",
+      "input": {
+        "appId": "1000000",
+        "opts": null,
+        "scripted": {
+          "anon": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "COM1",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "COM1"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\"COM1\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \"COM1\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                1000000
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "COM1",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveBridgeLaunchExe",
+      "input": {
+        "appId": "1000000",
+        "opts": null,
+        "scripted": {
+          "anon": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "lpt9 .log",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "lpt9 .log"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\"lpt9 .log\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \"lpt9 .log\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                1000000
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "lpt9 .log",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "resolveBridgeLaunchExe",
+      "input": {
+        "appId": "1000000",
+        "opts": null,
+        "scripted": {
+          "anon": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "/absolute",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": null,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "/absolute"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"bridge\":{\"launchTarget\":{\"executable\":\"Game.exe\",\"installdir\":\"/absolute\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Game.exe\",\n\t\t\t\t\"installdir\": \"/absolute\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "1000000"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.1000000"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_anon_product_info",
+          "args": [
+            {
+              "apps": [
+                1000000
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "1000000": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "/absolute",
+                      "launch": {
+                        "0": {
+                          "executable": "Game.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "family": "helper_protocol",
+  "case": "helper_protocol--control-health-frame",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "encodeControl",
+      "input": {
+        "requestId": 1,
+        "slot": "health"
+      },
+      "result": {
+        "frame": "0800000001000000ffff0000"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "decodeRequest",
+      "input": {
+        "frame": "0800000001000000ffff0000"
+      },
+      "result": {
+        "requestId": 1,
+        "ordinal": 65535,
+        "slot": 0,
+        "argBlob": ""
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

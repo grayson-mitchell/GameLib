@@ -1,0 +1,337 @@
+{
+  "family": "redist_pure",
+  "case": "pure--ledger-key",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "sharedRedistLedgerKey",
+      "input": {
+        "hasRunKey": "HKEY\\A",
+        "name": "X64 1.0",
+        "depotId": "1"
+      },
+      "result": "hkey\\a|x64 1.0",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sharedRedistLedgerKey",
+      "input": {
+        "hasRunKey": null,
+        "name": "N",
+        "depotId": "229004"
+      },
+      "result": "|229004|n",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sharedRedistLedgerKey",
+      "input": {
+        "hasRunKey": null,
+        "name": "N",
+        "depotId": "229007"
+      },
+      "result": "|229007|n",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sharedRedistLedgerKey",
+      "input": {
+        "hasRunKey": "K",
+        "name": "N",
+        "depotId": "1"
+      },
+      "result": "k|n",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sharedRedistLedgerKey",
+      "input": {
+        "hasRunKey": "K",
+        "name": "N",
+        "depotId": "2"
+      },
+      "result": "k|n",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sharedRedistLedgerKey",
+      "input": {
+        "hasRunKey": "a|b",
+        "name": "c",
+        "depotId": "1"
+      },
+      "result": "a%7Cb|c",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sharedRedistLedgerKey",
+      "input": {
+        "hasRunKey": "a",
+        "name": "b|c",
+        "depotId": "1"
+      },
+      "result": "a|b%7Cc",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sharedRedistLedgerKey",
+      "input": {
+        "hasRunKey": "",
+        "name": "1|n",
+        "depotId": "9"
+      },
+      "result": "|1%7Cn",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sharedRedistLedgerKey",
+      "input": {
+        "hasRunKey": null,
+        "name": "n",
+        "depotId": "1"
+      },
+      "result": "|1|n",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sharedRedistLedgerKey",
+      "input": {
+        "hasRunKey": "a%7Cb",
+        "name": "c",
+        "depotId": "1"
+      },
+      "result": "a%257cb|c",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sharedRedistLedgerKey",
+      "input": {
+        "hasRunKey": "a%b",
+        "name": "c%d",
+        "depotId": "1%2"
+      },
+      "result": "a%25b|c%25d",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sharedRedistLedgerKey",
+      "input": {
+        "hasRunKey": null,
+        "name": "a|b",
+        "depotId": "c|d"
+      },
+      "result": "|c%7Cd|a%7Cb",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sharedRedistLedgerKey",
+      "input": {
+        "hasRunKey": "",
+        "name": "",
+        "depotId": ""
+      },
+      "result": "|",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sharedRedistLedgerKey",
+      "input": {
+        "hasRunKey": null,
+        "name": "",
+        "depotId": ""
+      },
+      "result": "||",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sharedRedistLedgerKey",
+      "input": {
+        "hasRunKey": "UPPER",
+        "name": "ÉTÉ",
+        "depotId": "1"
+      },
+      "result": "upper|été",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sharedRedistLedgerKey",
+      "input": {
+        "hasRunKey": "İ",
+        "name": "İ",
+        "depotId": "1"
+      },
+      "result": "i̇|i̇",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "sharedRedistLedgerKey",
+      "input": {
+        "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\vcredist\\2010",
+        "name": "x86",
+        "depotId": "228983"
+      },
+      "result": "hkey_local_machine\\software\\valve\\steam\\apps\\commonredist\\vcredist\\2010|x86",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

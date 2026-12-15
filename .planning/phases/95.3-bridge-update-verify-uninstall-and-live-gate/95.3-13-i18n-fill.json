@@ -1,0 +1,1682 @@
+[
+  {
+    "locale": "ar",
+    "key": "steam.verify.busy",
+    "value": "{{title}} قيد التثبيت أو التحديث؛ تحقق منها بعد انتهاء ذلك."
+  },
+  {
+    "locale": "ar",
+    "key": "steam.verify.clean",
+    "value": "تم التحقق من جميع الملفات"
+  },
+  {
+    "locale": "ar",
+    "key": "steam.verify.failed",
+    "value": "تعذر التحقق من {{title}}: {{error}}"
+  },
+  {
+    "locale": "ar",
+    "key": "steam.verify.followUpsFailed",
+    "value": "تم التحقق من {{title}}، لكن خطوات المتابعة الخاصة بالجسر فشلت: {{errors}}"
+  },
+  {
+    "locale": "ar",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "تعذرت قراءة بيان التثبيت"
+  },
+  {
+    "locale": "ar",
+    "key": "steam.verify.refusedRunning",
+    "value": "أغلق {{title}} قبل التحقق منها."
+  },
+  {
+    "locale": "ar",
+    "key": "steam.verify.repaired",
+    "value": "تم إصلاح الملفات التالفة"
+  },
+  {
+    "locale": "az",
+    "key": "steam.verify.busy",
+    "value": "{{title}} quraşdırılır və ya yenilənir; bu bitəndən sonra yoxlayın."
+  },
+  {
+    "locale": "az",
+    "key": "steam.verify.clean",
+    "value": "Bütün fayllar yoxlanıldı"
+  },
+  {
+    "locale": "az",
+    "key": "steam.verify.failed",
+    "value": "{{title}} yoxlanıla bilmədi: {{error}}"
+  },
+  {
+    "locale": "az",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} yoxlanıldı, lakin körpünün sonrakı addımları uğursuz oldu: {{errors}}"
+  },
+  {
+    "locale": "az",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Quraşdırma manifesti oxuna bilmədi"
+  },
+  {
+    "locale": "az",
+    "key": "steam.verify.refusedRunning",
+    "value": "Yoxlamazdan əvvəl {{title}} oyununu bağlayın."
+  },
+  {
+    "locale": "az",
+    "key": "steam.verify.repaired",
+    "value": "Zədələnmiş fayllar təmir edildi"
+  },
+  {
+    "locale": "be",
+    "key": "steam.verify.busy",
+    "value": "Ідзе ўсталёўка або абнаўленне {{title}}; праверце пасля завяршэння."
+  },
+  {
+    "locale": "be",
+    "key": "steam.verify.clean",
+    "value": "Усе файлы правераны"
+  },
+  {
+    "locale": "be",
+    "key": "steam.verify.failed",
+    "value": "Не ўдалося праверыць {{title}}: {{error}}"
+  },
+  {
+    "locale": "be",
+    "key": "steam.verify.followUpsFailed",
+    "value": "Праверка {{title}} завершана, але наступныя крокі моста не ўдаліся: {{errors}}"
+  },
+  {
+    "locale": "be",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Не ўдалося прачытаць маніфест усталёўкі"
+  },
+  {
+    "locale": "be",
+    "key": "steam.verify.refusedRunning",
+    "value": "Закрыйце {{title}}, перш чым правяраць."
+  },
+  {
+    "locale": "be",
+    "key": "steam.verify.repaired",
+    "value": "Пашкоджаныя файлы адноўлены"
+  },
+  {
+    "locale": "bg",
+    "key": "steam.verify.busy",
+    "value": "Инсталира се или се актуализира {{title}}; проверете след като приключи."
+  },
+  {
+    "locale": "bg",
+    "key": "steam.verify.clean",
+    "value": "Всички файлове са проверени"
+  },
+  {
+    "locale": "bg",
+    "key": "steam.verify.failed",
+    "value": "Проверката на {{title}} не успя: {{error}}"
+  },
+  {
+    "locale": "bg",
+    "key": "steam.verify.followUpsFailed",
+    "value": "Проверката на {{title}} приключи, но следващите стъпки на моста се провалиха: {{errors}}"
+  },
+  {
+    "locale": "bg",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Манифестът на инсталацията не можа да бъде прочетен"
+  },
+  {
+    "locale": "bg",
+    "key": "steam.verify.refusedRunning",
+    "value": "Затворете {{title}} преди проверката."
+  },
+  {
+    "locale": "bg",
+    "key": "steam.verify.repaired",
+    "value": "Повредените файлове са поправени"
+  },
+  {
+    "locale": "br",
+    "key": "steam.verify.busy",
+    "value": "Oc'h staliañ pe oc'h hizivaat emañ {{title}}; gwiriit anezhañ pa vo echu."
+  },
+  {
+    "locale": "br",
+    "key": "steam.verify.clean",
+    "value": "Gwiriet eo bet an holl restroù"
+  },
+  {
+    "locale": "br",
+    "key": "steam.verify.failed",
+    "value": "Ne c'haller ket gwiriañ {{title}}: {{error}}"
+  },
+  {
+    "locale": "br",
+    "key": "steam.verify.followUpsFailed",
+    "value": "Gwiriet eo bet {{title}}, met c'hwitet eo an ober-heuliañ eus ar pont: {{errors}}"
+  },
+  {
+    "locale": "br",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "N'eo ket bet posupl lenn manifest ar staliadur"
+  },
+  {
+    "locale": "br",
+    "key": "steam.verify.refusedRunning",
+    "value": "Serrit {{title}} a-raok e wiriañ."
+  },
+  {
+    "locale": "br",
+    "key": "steam.verify.repaired",
+    "value": "Adkempennet eo bet ar restroù gwastet"
+  },
+  {
+    "locale": "bs",
+    "key": "steam.verify.busy",
+    "value": "Instalacija ili ažuriranje {{title}} je u toku; provjerite nakon što završi."
+  },
+  {
+    "locale": "bs",
+    "key": "steam.verify.clean",
+    "value": "Sve datoteke su provjerene"
+  },
+  {
+    "locale": "bs",
+    "key": "steam.verify.failed",
+    "value": "Nije moguće provjeriti {{title}}: {{error}}"
+  },
+  {
+    "locale": "bs",
+    "key": "steam.verify.followUpsFailed",
+    "value": "Provjera {{title}} je završena, ali sljedeći koraci mosta nisu uspjeli: {{errors}}"
+  },
+  {
+    "locale": "bs",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Manifest instalacije nije moguće pročitati"
+  },
+  {
+    "locale": "bs",
+    "key": "steam.verify.refusedRunning",
+    "value": "Zatvorite {{title}} prije provjere."
+  },
+  {
+    "locale": "bs",
+    "key": "steam.verify.repaired",
+    "value": "Oštećene datoteke su popravljene"
+  },
+  {
+    "locale": "ca",
+    "key": "steam.verify.busy",
+    "value": "{{title}} s'està instal·lant o actualitzant; verifica'l quan acabi."
+  },
+  {
+    "locale": "ca",
+    "key": "steam.verify.clean",
+    "value": "Tots els fitxers verificats"
+  },
+  {
+    "locale": "ca",
+    "key": "steam.verify.failed",
+    "value": "No s'ha pogut verificar {{title}}: {{error}}"
+  },
+  {
+    "locale": "ca",
+    "key": "steam.verify.followUpsFailed",
+    "value": "S'ha verificat {{title}}, però els passos posteriors del pont han fallat: {{errors}}"
+  },
+  {
+    "locale": "ca",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "No s'ha pogut llegir el manifest d'instal·lació"
+  },
+  {
+    "locale": "ca",
+    "key": "steam.verify.refusedRunning",
+    "value": "Tanca {{title}} abans de verificar-lo."
+  },
+  {
+    "locale": "ca",
+    "key": "steam.verify.repaired",
+    "value": "S'han reparat els fitxers danyats"
+  },
+  {
+    "locale": "cs",
+    "key": "steam.verify.busy",
+    "value": "{{title}} se instaluje nebo aktualizuje; ověřte ji, až to skončí."
+  },
+  {
+    "locale": "cs",
+    "key": "steam.verify.clean",
+    "value": "Všechny soubory ověřeny"
+  },
+  {
+    "locale": "cs",
+    "key": "steam.verify.failed",
+    "value": "Nepodařilo se ověřit {{title}}: {{error}}"
+  },
+  {
+    "locale": "cs",
+    "key": "steam.verify.followUpsFailed",
+    "value": "Hra {{title}} byla ověřena, ale navazující kroky mostu selhaly: {{errors}}"
+  },
+  {
+    "locale": "cs",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Manifest instalace se nepodařilo přečíst"
+  },
+  {
+    "locale": "cs",
+    "key": "steam.verify.refusedRunning",
+    "value": "Před ověřením ukončete {{title}}."
+  },
+  {
+    "locale": "cs",
+    "key": "steam.verify.repaired",
+    "value": "Poškozené soubory opraveny"
+  },
+  {
+    "locale": "da",
+    "key": "steam.verify.busy",
+    "value": "{{title}} bliver installeret eller opdateret; verificér det, når det er færdigt."
+  },
+  {
+    "locale": "da",
+    "key": "steam.verify.clean",
+    "value": "Alle filer er verificeret"
+  },
+  {
+    "locale": "da",
+    "key": "steam.verify.failed",
+    "value": "Kunne ikke verificere {{title}}: {{error}}"
+  },
+  {
+    "locale": "da",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} er verificeret, men de efterfølgende trin for broen fejlede: {{errors}}"
+  },
+  {
+    "locale": "da",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Installationsmanifestet kunne ikke læses"
+  },
+  {
+    "locale": "da",
+    "key": "steam.verify.refusedRunning",
+    "value": "Luk {{title}}, før du verificerer det."
+  },
+  {
+    "locale": "da",
+    "key": "steam.verify.repaired",
+    "value": "Beskadigede filer er repareret"
+  },
+  {
+    "locale": "de",
+    "key": "steam.verify.busy",
+    "value": "{{title}} wird installiert oder aktualisiert; überprüfe es, sobald das abgeschlossen ist."
+  },
+  {
+    "locale": "de",
+    "key": "steam.verify.clean",
+    "value": "Alle Dateien überprüft"
+  },
+  {
+    "locale": "de",
+    "key": "steam.verify.failed",
+    "value": "{{title}} konnte nicht überprüft werden: {{error}}"
+  },
+  {
+    "locale": "de",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} wurde überprüft, aber die Folgeschritte der Brücke sind fehlgeschlagen: {{errors}}"
+  },
+  {
+    "locale": "de",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Das Installationsmanifest konnte nicht gelesen werden"
+  },
+  {
+    "locale": "de",
+    "key": "steam.verify.refusedRunning",
+    "value": "Beende {{title}}, bevor du es überprüfst."
+  },
+  {
+    "locale": "de",
+    "key": "steam.verify.repaired",
+    "value": "Beschädigte Dateien repariert"
+  },
+  {
+    "locale": "el",
+    "key": "steam.verify.busy",
+    "value": "Το {{title}} εγκαθίσταται ή ενημερώνεται· επαληθεύστε το όταν ολοκληρωθεί."
+  },
+  {
+    "locale": "el",
+    "key": "steam.verify.clean",
+    "value": "Όλα τα αρχεία επαληθεύτηκαν"
+  },
+  {
+    "locale": "el",
+    "key": "steam.verify.failed",
+    "value": "Δεν ήταν δυνατή η επαλήθευση του {{title}}: {{error}}"
+  },
+  {
+    "locale": "el",
+    "key": "steam.verify.followUpsFailed",
+    "value": "Το {{title}} επαληθεύτηκε, αλλά τα επόμενα βήματα της γέφυρας απέτυχαν: {{errors}}"
+  },
+  {
+    "locale": "el",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Δεν ήταν δυνατή η ανάγνωση του μανιφέστου εγκατάστασης"
+  },
+  {
+    "locale": "el",
+    "key": "steam.verify.refusedRunning",
+    "value": "Κλείστε το {{title}} πριν το επαληθεύσετε."
+  },
+  {
+    "locale": "el",
+    "key": "steam.verify.repaired",
+    "value": "Τα κατεστραμμένα αρχεία επιδιορθώθηκαν"
+  },
+  {
+    "locale": "es",
+    "key": "steam.verify.busy",
+    "value": "{{title}} se está instalando o actualizando; verifícalo cuando termine."
+  },
+  {
+    "locale": "es",
+    "key": "steam.verify.clean",
+    "value": "Todos los archivos verificados"
+  },
+  {
+    "locale": "es",
+    "key": "steam.verify.failed",
+    "value": "No se pudo verificar {{title}}: {{error}}"
+  },
+  {
+    "locale": "es",
+    "key": "steam.verify.followUpsFailed",
+    "value": "Se verificó {{title}}, pero fallaron los pasos posteriores del puente: {{errors}}"
+  },
+  {
+    "locale": "es",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "No se pudo leer el manifiesto de instalación"
+  },
+  {
+    "locale": "es",
+    "key": "steam.verify.refusedRunning",
+    "value": "Cierra {{title}} antes de verificarlo."
+  },
+  {
+    "locale": "es",
+    "key": "steam.verify.repaired",
+    "value": "Archivos dañados reparados"
+  },
+  {
+    "locale": "et",
+    "key": "steam.verify.busy",
+    "value": "{{title}} installitakse või uuendatakse; kontrolli seda pärast lõppemist."
+  },
+  {
+    "locale": "et",
+    "key": "steam.verify.clean",
+    "value": "Kõik failid on kontrollitud"
+  },
+  {
+    "locale": "et",
+    "key": "steam.verify.failed",
+    "value": "Mängu {{title}} kontrollimine ebaõnnestus: {{error}}"
+  },
+  {
+    "locale": "et",
+    "key": "steam.verify.followUpsFailed",
+    "value": "Mäng {{title}} kontrolliti, kuid silla järeltoimingud ebaõnnestusid: {{errors}}"
+  },
+  {
+    "locale": "et",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Installi manifesti ei õnnestunud lugeda"
+  },
+  {
+    "locale": "et",
+    "key": "steam.verify.refusedRunning",
+    "value": "Sulge {{title}} enne kontrollimist."
+  },
+  {
+    "locale": "et",
+    "key": "steam.verify.repaired",
+    "value": "Kahjustatud failid on parandatud"
+  },
+  {
+    "locale": "eu",
+    "key": "steam.verify.busy",
+    "value": "{{title}} instalatzen edo eguneratzen ari da; egiaztatu amaitzen denean."
+  },
+  {
+    "locale": "eu",
+    "key": "steam.verify.clean",
+    "value": "Fitxategi guztiak egiaztatu dira"
+  },
+  {
+    "locale": "eu",
+    "key": "steam.verify.failed",
+    "value": "Ezin izan da {{title}} egiaztatu: {{error}}"
+  },
+  {
+    "locale": "eu",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} egiaztatu da, baina zubiaren ondorengo urratsek huts egin dute: {{errors}}"
+  },
+  {
+    "locale": "eu",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Ezin izan da instalazioaren manifestua irakurri"
+  },
+  {
+    "locale": "eu",
+    "key": "steam.verify.refusedRunning",
+    "value": "Itxi {{title}} egiaztatu aurretik."
+  },
+  {
+    "locale": "eu",
+    "key": "steam.verify.repaired",
+    "value": "Kaltetutako fitxategiak konpondu dira"
+  },
+  {
+    "locale": "fa",
+    "key": "steam.verify.busy",
+    "value": "{{title}} در حال نصب یا به‌روزرسانی است؛ پس از پایان آن را بررسی کنید."
+  },
+  {
+    "locale": "fa",
+    "key": "steam.verify.clean",
+    "value": "همه پرونده‌ها بررسی شدند"
+  },
+  {
+    "locale": "fa",
+    "key": "steam.verify.failed",
+    "value": "بررسی {{title}} ممکن نشد: {{error}}"
+  },
+  {
+    "locale": "fa",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} بررسی شد، اما مراحل بعدی پل با شکست مواجه شدند: {{errors}}"
+  },
+  {
+    "locale": "fa",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "خواندن مانیفست نصب ممکن نبود"
+  },
+  {
+    "locale": "fa",
+    "key": "steam.verify.refusedRunning",
+    "value": "پیش از بررسی، {{title}} را ببندید."
+  },
+  {
+    "locale": "fa",
+    "key": "steam.verify.repaired",
+    "value": "پرونده‌های آسیب‌دیده ترمیم شدند"
+  },
+  {
+    "locale": "fi",
+    "key": "steam.verify.busy",
+    "value": "{{title}} asennetaan tai päivitetään; tarkista se, kun se on valmis."
+  },
+  {
+    "locale": "fi",
+    "key": "steam.verify.clean",
+    "value": "Kaikki tiedostot tarkistettu"
+  },
+  {
+    "locale": "fi",
+    "key": "steam.verify.failed",
+    "value": "Pelin {{title}} tarkistus epäonnistui: {{error}}"
+  },
+  {
+    "locale": "fi",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} tarkistettiin, mutta sillan jatkotoimet epäonnistuivat: {{errors}}"
+  },
+  {
+    "locale": "fi",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Asennusmanifestia ei voitu lukea"
+  },
+  {
+    "locale": "fi",
+    "key": "steam.verify.refusedRunning",
+    "value": "Sulje {{title}} ennen tarkistamista."
+  },
+  {
+    "locale": "fi",
+    "key": "steam.verify.repaired",
+    "value": "Vaurioituneet tiedostot korjattu"
+  },
+  {
+    "locale": "fr",
+    "key": "steam.verify.busy",
+    "value": "{{title}} est en cours d'installation ou de mise à jour ; vérifiez-le une fois terminé."
+  },
+  {
+    "locale": "fr",
+    "key": "steam.verify.clean",
+    "value": "Tous les fichiers ont été vérifiés"
+  },
+  {
+    "locale": "fr",
+    "key": "steam.verify.failed",
+    "value": "Impossible de vérifier {{title}} : {{error}}"
+  },
+  {
+    "locale": "fr",
+    "key": "steam.verify.followUpsFailed",
+    "value": "Vérification de {{title}} terminée, mais les étapes de suivi du pont ont échoué : {{errors}}"
+  },
+  {
+    "locale": "fr",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Le manifeste d'installation n'a pas pu être lu"
+  },
+  {
+    "locale": "fr",
+    "key": "steam.verify.refusedRunning",
+    "value": "Fermez {{title}} avant de le vérifier."
+  },
+  {
+    "locale": "fr",
+    "key": "steam.verify.repaired",
+    "value": "Fichiers endommagés réparés"
+  },
+  {
+    "locale": "ga",
+    "key": "steam.verify.busy",
+    "value": "Tá {{title}} á shuiteáil nó á nuashonrú; fíoraigh é nuair a bheidh sin críochnaithe."
+  },
+  {
+    "locale": "ga",
+    "key": "steam.verify.clean",
+    "value": "Gach comhad fíoraithe"
+  },
+  {
+    "locale": "ga",
+    "key": "steam.verify.failed",
+    "value": "Níorbh fhéidir {{title}} a fhíorú: {{error}}"
+  },
+  {
+    "locale": "ga",
+    "key": "steam.verify.followUpsFailed",
+    "value": "Fíoraíodh {{title}}, ach theip ar chéimeanna leantacha an droichid: {{errors}}"
+  },
+  {
+    "locale": "ga",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Níorbh fhéidir an mhainifest suiteála a léamh"
+  },
+  {
+    "locale": "ga",
+    "key": "steam.verify.refusedRunning",
+    "value": "Dún {{title}} sula bhfíoraíonn tú é."
+  },
+  {
+    "locale": "ga",
+    "key": "steam.verify.repaired",
+    "value": "Deisíodh comhaid damáistithe"
+  },
+  {
+    "locale": "gl",
+    "key": "steam.verify.busy",
+    "value": "{{title}} está a instalarse ou actualizarse; verifícao cando remate."
+  },
+  {
+    "locale": "gl",
+    "key": "steam.verify.clean",
+    "value": "Todos os ficheiros verificados"
+  },
+  {
+    "locale": "gl",
+    "key": "steam.verify.failed",
+    "value": "Non se puido verificar {{title}}: {{error}}"
+  },
+  {
+    "locale": "gl",
+    "key": "steam.verify.followUpsFailed",
+    "value": "Verificouse {{title}}, pero fallaron os pasos posteriores da ponte: {{errors}}"
+  },
+  {
+    "locale": "gl",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Non se puido ler o manifesto de instalación"
+  },
+  {
+    "locale": "gl",
+    "key": "steam.verify.refusedRunning",
+    "value": "Pecha {{title}} antes de verificalo."
+  },
+  {
+    "locale": "gl",
+    "key": "steam.verify.repaired",
+    "value": "Ficheiros danados reparados"
+  },
+  {
+    "locale": "he",
+    "key": "steam.verify.busy",
+    "value": "{{title}} בהתקנה או בעדכון; אמתו אותו כשזה יסתיים."
+  },
+  {
+    "locale": "he",
+    "key": "steam.verify.clean",
+    "value": "כל הקבצים אומתו"
+  },
+  {
+    "locale": "he",
+    "key": "steam.verify.failed",
+    "value": "לא ניתן היה לאמת את {{title}}: {{error}}"
+  },
+  {
+    "locale": "he",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} אומת, אך שלבי ההמשך של הגשר נכשלו: {{errors}}"
+  },
+  {
+    "locale": "he",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "לא ניתן היה לקרוא את מניפסט ההתקנה"
+  },
+  {
+    "locale": "he",
+    "key": "steam.verify.refusedRunning",
+    "value": "סגרו את {{title}} לפני האימות."
+  },
+  {
+    "locale": "he",
+    "key": "steam.verify.repaired",
+    "value": "קבצים פגומים תוקנו"
+  },
+  {
+    "locale": "hr",
+    "key": "steam.verify.busy",
+    "value": "Instalacija ili ažuriranje {{title}} je u tijeku; provjerite nakon što završi."
+  },
+  {
+    "locale": "hr",
+    "key": "steam.verify.clean",
+    "value": "Sve datoteke su provjerene"
+  },
+  {
+    "locale": "hr",
+    "key": "steam.verify.failed",
+    "value": "Nije moguće provjeriti {{title}}: {{error}}"
+  },
+  {
+    "locale": "hr",
+    "key": "steam.verify.followUpsFailed",
+    "value": "Provjera {{title}} je završena, ali sljedeći koraci mosta nisu uspjeli: {{errors}}"
+  },
+  {
+    "locale": "hr",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Manifest instalacije nije moguće pročitati"
+  },
+  {
+    "locale": "hr",
+    "key": "steam.verify.refusedRunning",
+    "value": "Zatvorite {{title}} prije provjere."
+  },
+  {
+    "locale": "hr",
+    "key": "steam.verify.repaired",
+    "value": "Oštećene datoteke su popravljene"
+  },
+  {
+    "locale": "hu",
+    "key": "steam.verify.busy",
+    "value": "A(z) {{title}} telepítés vagy frissítés alatt áll; ellenőrizd, ha ez befejeződött."
+  },
+  {
+    "locale": "hu",
+    "key": "steam.verify.clean",
+    "value": "Minden fájl ellenőrizve"
+  },
+  {
+    "locale": "hu",
+    "key": "steam.verify.failed",
+    "value": "A(z) {{title}} ellenőrzése nem sikerült: {{error}}"
+  },
+  {
+    "locale": "hu",
+    "key": "steam.verify.followUpsFailed",
+    "value": "A(z) {{title}} ellenőrzése megtörtént, de a híd utólagos lépései sikertelenek voltak: {{errors}}"
+  },
+  {
+    "locale": "hu",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "A telepítési jegyzéket nem sikerült beolvasni"
+  },
+  {
+    "locale": "hu",
+    "key": "steam.verify.refusedRunning",
+    "value": "Zárd be a(z) {{title}} játékot az ellenőrzés előtt."
+  },
+  {
+    "locale": "hu",
+    "key": "steam.verify.repaired",
+    "value": "A sérült fájlok javítva"
+  },
+  {
+    "locale": "id",
+    "key": "steam.verify.busy",
+    "value": "{{title}} sedang dipasang atau diperbarui; verifikasi setelah selesai."
+  },
+  {
+    "locale": "id",
+    "key": "steam.verify.clean",
+    "value": "Semua berkas terverifikasi"
+  },
+  {
+    "locale": "id",
+    "key": "steam.verify.failed",
+    "value": "Tidak dapat memverifikasi {{title}}: {{error}}"
+  },
+  {
+    "locale": "id",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} telah diverifikasi, tetapi tindak lanjut bridge gagal: {{errors}}"
+  },
+  {
+    "locale": "id",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Manifes pemasangan tidak dapat dibaca"
+  },
+  {
+    "locale": "id",
+    "key": "steam.verify.refusedRunning",
+    "value": "Tutup {{title}} sebelum memverifikasi."
+  },
+  {
+    "locale": "id",
+    "key": "steam.verify.repaired",
+    "value": "Berkas yang rusak telah diperbaiki"
+  },
+  {
+    "locale": "it",
+    "key": "steam.verify.busy",
+    "value": "{{title}} è in fase di installazione o aggiornamento; verificalo quando ha finito."
+  },
+  {
+    "locale": "it",
+    "key": "steam.verify.clean",
+    "value": "Tutti i file verificati"
+  },
+  {
+    "locale": "it",
+    "key": "steam.verify.failed",
+    "value": "Impossibile verificare {{title}}: {{error}}"
+  },
+  {
+    "locale": "it",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} è stato verificato, ma i passaggi successivi del bridge sono falliti: {{errors}}"
+  },
+  {
+    "locale": "it",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Impossibile leggere il manifest di installazione"
+  },
+  {
+    "locale": "it",
+    "key": "steam.verify.refusedRunning",
+    "value": "Chiudi {{title}} prima di verificarlo."
+  },
+  {
+    "locale": "it",
+    "key": "steam.verify.repaired",
+    "value": "File danneggiati riparati"
+  },
+  {
+    "locale": "ja",
+    "key": "steam.verify.busy",
+    "value": "{{title}}はインストールまたはアップデート中です。完了してから検証してください。"
+  },
+  {
+    "locale": "ja",
+    "key": "steam.verify.clean",
+    "value": "すべてのファイルを検証しました"
+  },
+  {
+    "locale": "ja",
+    "key": "steam.verify.failed",
+    "value": "{{title}}を検証できませんでした: {{error}}"
+  },
+  {
+    "locale": "ja",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}}を検証しましたが、ブリッジの後続処理に失敗しました: {{errors}}"
+  },
+  {
+    "locale": "ja",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "インストールマニフェストを読み込めませんでした"
+  },
+  {
+    "locale": "ja",
+    "key": "steam.verify.refusedRunning",
+    "value": "検証する前に{{title}}を終了してください。"
+  },
+  {
+    "locale": "ja",
+    "key": "steam.verify.repaired",
+    "value": "破損したファイルを修復しました"
+  },
+  {
+    "locale": "ka",
+    "key": "steam.verify.busy",
+    "value": "{{title}} ინსტალდება ან განახლდება; გადაამოწმეთ, როცა დასრულდება."
+  },
+  {
+    "locale": "ka",
+    "key": "steam.verify.clean",
+    "value": "ყველა ფაილი გადამოწმებულია"
+  },
+  {
+    "locale": "ka",
+    "key": "steam.verify.failed",
+    "value": "{{title}}-ის გადამოწმება ვერ მოხერხდა: {{error}}"
+  },
+  {
+    "locale": "ka",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} გადამოწმდა, მაგრამ ხიდის შემდგომი ნაბიჯები ვერ შესრულდა: {{errors}}"
+  },
+  {
+    "locale": "ka",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "ინსტალაციის მანიფესტის წაკითხვა ვერ მოხერხდა"
+  },
+  {
+    "locale": "ka",
+    "key": "steam.verify.refusedRunning",
+    "value": "გადამოწმებამდე დახურეთ {{title}}."
+  },
+  {
+    "locale": "ka",
+    "key": "steam.verify.repaired",
+    "value": "დაზიანებული ფაილები შეკეთდა"
+  },
+  {
+    "locale": "ko",
+    "key": "steam.verify.busy",
+    "value": "{{title}}을(를) 설치하거나 업데이트하는 중입니다. 끝난 뒤에 확인하세요."
+  },
+  {
+    "locale": "ko",
+    "key": "steam.verify.clean",
+    "value": "모든 파일 확인 완료"
+  },
+  {
+    "locale": "ko",
+    "key": "steam.verify.failed",
+    "value": "{{title}}을(를) 확인하지 못했습니다: {{error}}"
+  },
+  {
+    "locale": "ko",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}}을(를) 확인했지만 브리지 후속 작업이 실패했습니다: {{errors}}"
+  },
+  {
+    "locale": "ko",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "설치 매니페스트를 읽을 수 없습니다"
+  },
+  {
+    "locale": "ko",
+    "key": "steam.verify.refusedRunning",
+    "value": "확인하기 전에 {{title}}을(를) 종료하세요."
+  },
+  {
+    "locale": "ko",
+    "key": "steam.verify.repaired",
+    "value": "손상된 파일을 복구했습니다"
+  },
+  {
+    "locale": "lt",
+    "key": "steam.verify.busy",
+    "value": "{{title}} diegiamas arba naujinamas; patikrinkite jį, kai baigsis."
+  },
+  {
+    "locale": "lt",
+    "key": "steam.verify.clean",
+    "value": "Visi failai patikrinti"
+  },
+  {
+    "locale": "lt",
+    "key": "steam.verify.failed",
+    "value": "Nepavyko patikrinti {{title}}: {{error}}"
+  },
+  {
+    "locale": "lt",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} patikrintas, bet tilto tolesni veiksmai nepavyko: {{errors}}"
+  },
+  {
+    "locale": "lt",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Nepavyko perskaityti diegimo manifesto"
+  },
+  {
+    "locale": "lt",
+    "key": "steam.verify.refusedRunning",
+    "value": "Prieš tikrindami uždarykite {{title}}."
+  },
+  {
+    "locale": "lt",
+    "key": "steam.verify.repaired",
+    "value": "Pažeisti failai pataisyti"
+  },
+  {
+    "locale": "ml",
+    "key": "steam.verify.busy",
+    "value": "{{title}} ഇൻസ്റ്റാൾ ചെയ്യുകയോ അപ്ഡേറ്റ് ചെയ്യുകയോ ആണ്; അത് കഴിഞ്ഞശേഷം പരിശോധിക്കുക."
+  },
+  {
+    "locale": "ml",
+    "key": "steam.verify.clean",
+    "value": "എല്ലാ ഫയലുകളും പരിശോധിച്ചു"
+  },
+  {
+    "locale": "ml",
+    "key": "steam.verify.failed",
+    "value": "{{title}} പരിശോധിക്കാനായില്ല: {{error}}"
+  },
+  {
+    "locale": "ml",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} പരിശോധിച്ചു, പക്ഷേ പാലത്തിന്റെ തുടർ ഘട്ടങ്ങൾ പരാജയപ്പെട്ടു: {{errors}}"
+  },
+  {
+    "locale": "ml",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "ഇൻസ്റ്റാൾ മാനിഫെസ്റ്റ് വായിക്കാനായില്ല"
+  },
+  {
+    "locale": "ml",
+    "key": "steam.verify.refusedRunning",
+    "value": "പരിശോധിക്കുന്നതിന് മുമ്പ് {{title}} അടയ്ക്കുക."
+  },
+  {
+    "locale": "ml",
+    "key": "steam.verify.repaired",
+    "value": "കേടായ ഫയലുകൾ നന്നാക്കി"
+  },
+  {
+    "locale": "nb_NO",
+    "key": "steam.verify.busy",
+    "value": "{{title}} installeres eller oppdateres; verifiser det når det er ferdig."
+  },
+  {
+    "locale": "nb_NO",
+    "key": "steam.verify.clean",
+    "value": "Alle filer er verifisert"
+  },
+  {
+    "locale": "nb_NO",
+    "key": "steam.verify.failed",
+    "value": "Kunne ikke verifisere {{title}}: {{error}}"
+  },
+  {
+    "locale": "nb_NO",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} ble verifisert, men oppfølgingstrinnene for broen mislyktes: {{errors}}"
+  },
+  {
+    "locale": "nb_NO",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Installasjonsmanifestet kunne ikke leses"
+  },
+  {
+    "locale": "nb_NO",
+    "key": "steam.verify.refusedRunning",
+    "value": "Lukk {{title}} før du verifiserer det."
+  },
+  {
+    "locale": "nb_NO",
+    "key": "steam.verify.repaired",
+    "value": "Skadde filer er reparert"
+  },
+  {
+    "locale": "nl",
+    "key": "steam.verify.busy",
+    "value": "{{title}} wordt geïnstalleerd of bijgewerkt; controleer het wanneer dat klaar is."
+  },
+  {
+    "locale": "nl",
+    "key": "steam.verify.clean",
+    "value": "Alle bestanden gecontroleerd"
+  },
+  {
+    "locale": "nl",
+    "key": "steam.verify.failed",
+    "value": "Kon {{title}} niet controleren: {{error}}"
+  },
+  {
+    "locale": "nl",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} is gecontroleerd, maar de vervolgstappen van de bridge zijn mislukt: {{errors}}"
+  },
+  {
+    "locale": "nl",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Het installatiemanifest kon niet worden gelezen"
+  },
+  {
+    "locale": "nl",
+    "key": "steam.verify.refusedRunning",
+    "value": "Sluit {{title}} voordat je het controleert."
+  },
+  {
+    "locale": "nl",
+    "key": "steam.verify.repaired",
+    "value": "Beschadigde bestanden hersteld"
+  },
+  {
+    "locale": "pl",
+    "key": "steam.verify.busy",
+    "value": "{{title}} jest instalowana lub aktualizowana; zweryfikuj ją po zakończeniu."
+  },
+  {
+    "locale": "pl",
+    "key": "steam.verify.clean",
+    "value": "Wszystkie pliki zweryfikowane"
+  },
+  {
+    "locale": "pl",
+    "key": "steam.verify.failed",
+    "value": "Nie udało się zweryfikować {{title}}: {{error}}"
+  },
+  {
+    "locale": "pl",
+    "key": "steam.verify.followUpsFailed",
+    "value": "Zweryfikowano {{title}}, ale kolejne kroki mostu nie powiodły się: {{errors}}"
+  },
+  {
+    "locale": "pl",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Nie udało się odczytać manifestu instalacji"
+  },
+  {
+    "locale": "pl",
+    "key": "steam.verify.refusedRunning",
+    "value": "Zamknij {{title}} przed weryfikacją."
+  },
+  {
+    "locale": "pl",
+    "key": "steam.verify.repaired",
+    "value": "Naprawiono uszkodzone pliki"
+  },
+  {
+    "locale": "pt",
+    "key": "steam.verify.busy",
+    "value": "{{title}} está a ser instalado ou atualizado; verifique-o quando terminar."
+  },
+  {
+    "locale": "pt",
+    "key": "steam.verify.clean",
+    "value": "Todos os ficheiros verificados"
+  },
+  {
+    "locale": "pt",
+    "key": "steam.verify.failed",
+    "value": "Não foi possível verificar {{title}}: {{error}}"
+  },
+  {
+    "locale": "pt",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} foi verificado, mas os passos seguintes da ponte falharam: {{errors}}"
+  },
+  {
+    "locale": "pt",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Não foi possível ler o manifesto de instalação"
+  },
+  {
+    "locale": "pt",
+    "key": "steam.verify.refusedRunning",
+    "value": "Feche {{title}} antes de o verificar."
+  },
+  {
+    "locale": "pt",
+    "key": "steam.verify.repaired",
+    "value": "Ficheiros danificados reparados"
+  },
+  {
+    "locale": "pt_BR",
+    "key": "steam.verify.busy",
+    "value": "{{title}} está sendo instalado ou atualizado; verifique-o quando terminar."
+  },
+  {
+    "locale": "pt_BR",
+    "key": "steam.verify.clean",
+    "value": "Todos os arquivos verificados"
+  },
+  {
+    "locale": "pt_BR",
+    "key": "steam.verify.failed",
+    "value": "Não foi possível verificar {{title}}: {{error}}"
+  },
+  {
+    "locale": "pt_BR",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} foi verificado, mas as etapas seguintes do bridge falharam: {{errors}}"
+  },
+  {
+    "locale": "pt_BR",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Não foi possível ler o manifesto de instalação"
+  },
+  {
+    "locale": "pt_BR",
+    "key": "steam.verify.refusedRunning",
+    "value": "Feche {{title}} antes de verificá-lo."
+  },
+  {
+    "locale": "pt_BR",
+    "key": "steam.verify.repaired",
+    "value": "Arquivos danificados reparados"
+  },
+  {
+    "locale": "ro",
+    "key": "steam.verify.busy",
+    "value": "{{title}} se instalează sau se actualizează; verifică-l după ce se termină."
+  },
+  {
+    "locale": "ro",
+    "key": "steam.verify.clean",
+    "value": "Toate fișierele au fost verificate"
+  },
+  {
+    "locale": "ro",
+    "key": "steam.verify.failed",
+    "value": "Nu s-a putut verifica {{title}}: {{error}}"
+  },
+  {
+    "locale": "ro",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} a fost verificat, dar pașii următori ai podului au eșuat: {{errors}}"
+  },
+  {
+    "locale": "ro",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Manifestul de instalare nu a putut fi citit"
+  },
+  {
+    "locale": "ro",
+    "key": "steam.verify.refusedRunning",
+    "value": "Închide {{title}} înainte de a-l verifica."
+  },
+  {
+    "locale": "ro",
+    "key": "steam.verify.repaired",
+    "value": "Fișierele deteriorate au fost reparate"
+  },
+  {
+    "locale": "ru",
+    "key": "steam.verify.busy",
+    "value": "Идёт установка или обновление {{title}}; проверьте после завершения."
+  },
+  {
+    "locale": "ru",
+    "key": "steam.verify.clean",
+    "value": "Все файлы проверены"
+  },
+  {
+    "locale": "ru",
+    "key": "steam.verify.failed",
+    "value": "Не удалось проверить {{title}}: {{error}}"
+  },
+  {
+    "locale": "ru",
+    "key": "steam.verify.followUpsFailed",
+    "value": "Проверка {{title}} завершена, но последующие шаги моста не удались: {{errors}}"
+  },
+  {
+    "locale": "ru",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Не удалось прочитать манифест установки"
+  },
+  {
+    "locale": "ru",
+    "key": "steam.verify.refusedRunning",
+    "value": "Закройте {{title}}, прежде чем проверять."
+  },
+  {
+    "locale": "ru",
+    "key": "steam.verify.repaired",
+    "value": "Повреждённые файлы восстановлены"
+  },
+  {
+    "locale": "sk",
+    "key": "steam.verify.busy",
+    "value": "Prebieha inštalácia alebo aktualizácia hry {{title}}; overte ju po dokončení."
+  },
+  {
+    "locale": "sk",
+    "key": "steam.verify.clean",
+    "value": "Všetky súbory overené"
+  },
+  {
+    "locale": "sk",
+    "key": "steam.verify.failed",
+    "value": "Nepodarilo sa overiť hru {{title}}: {{error}}"
+  },
+  {
+    "locale": "sk",
+    "key": "steam.verify.followUpsFailed",
+    "value": "Hra {{title}} bola overená, ale nadväzujúce kroky mosta zlyhali: {{errors}}"
+  },
+  {
+    "locale": "sk",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Manifest inštalácie sa nepodarilo prečítať"
+  },
+  {
+    "locale": "sk",
+    "key": "steam.verify.refusedRunning",
+    "value": "Pred overením ukončite hru {{title}}."
+  },
+  {
+    "locale": "sk",
+    "key": "steam.verify.repaired",
+    "value": "Poškodené súbory opravené"
+  },
+  {
+    "locale": "sl",
+    "key": "steam.verify.busy",
+    "value": "Poteka namestitev ali posodobitev {{title}}; preverite po koncu."
+  },
+  {
+    "locale": "sl",
+    "key": "steam.verify.clean",
+    "value": "Vse datoteke so preverjene"
+  },
+  {
+    "locale": "sl",
+    "key": "steam.verify.failed",
+    "value": "Preverjanje {{title}} ni uspelo: {{error}}"
+  },
+  {
+    "locale": "sl",
+    "key": "steam.verify.followUpsFailed",
+    "value": "Preverjanje {{title}} je končano, vendar nadaljnji koraki mostu niso uspeli: {{errors}}"
+  },
+  {
+    "locale": "sl",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Manifesta namestitve ni bilo mogoče prebrati"
+  },
+  {
+    "locale": "sl",
+    "key": "steam.verify.refusedRunning",
+    "value": "Zaprite {{title}} pred preverjanjem."
+  },
+  {
+    "locale": "sl",
+    "key": "steam.verify.repaired",
+    "value": "Poškodovane datoteke so popravljene"
+  },
+  {
+    "locale": "sr",
+    "key": "steam.verify.busy",
+    "value": "Инсталација или ажурирање {{title}} је у току; проверите након што се заврши."
+  },
+  {
+    "locale": "sr",
+    "key": "steam.verify.clean",
+    "value": "Све датотеке су проверене"
+  },
+  {
+    "locale": "sr",
+    "key": "steam.verify.failed",
+    "value": "Провера {{title}} није успела: {{error}}"
+  },
+  {
+    "locale": "sr",
+    "key": "steam.verify.followUpsFailed",
+    "value": "Провера {{title}} је завршена, али следећи кораци моста нису успели: {{errors}}"
+  },
+  {
+    "locale": "sr",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Манифест инсталације није могао да се прочита"
+  },
+  {
+    "locale": "sr",
+    "key": "steam.verify.refusedRunning",
+    "value": "Затворите {{title}} пре провере."
+  },
+  {
+    "locale": "sr",
+    "key": "steam.verify.repaired",
+    "value": "Оштећене датотеке су поправљене"
+  },
+  {
+    "locale": "sv",
+    "key": "steam.verify.busy",
+    "value": "{{title}} installeras eller uppdateras; verifiera det när det är klart."
+  },
+  {
+    "locale": "sv",
+    "key": "steam.verify.clean",
+    "value": "Alla filer verifierade"
+  },
+  {
+    "locale": "sv",
+    "key": "steam.verify.failed",
+    "value": "Kunde inte verifiera {{title}}: {{error}}"
+  },
+  {
+    "locale": "sv",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} verifierades, men brons uppföljningssteg misslyckades: {{errors}}"
+  },
+  {
+    "locale": "sv",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Installationsmanifestet kunde inte läsas"
+  },
+  {
+    "locale": "sv",
+    "key": "steam.verify.refusedRunning",
+    "value": "Stäng {{title}} innan du verifierar det."
+  },
+  {
+    "locale": "sv",
+    "key": "steam.verify.repaired",
+    "value": "Skadade filer reparerade"
+  },
+  {
+    "locale": "ta",
+    "key": "steam.verify.busy",
+    "value": "{{title}} நிறுவப்படுகிறது அல்லது புதுப்பிக்கப்படுகிறது; அது முடிந்ததும் சரிபார்க்கவும்."
+  },
+  {
+    "locale": "ta",
+    "key": "steam.verify.clean",
+    "value": "எல்லா கோப்புகளும் சரிபார்க்கப்பட்டன"
+  },
+  {
+    "locale": "ta",
+    "key": "steam.verify.failed",
+    "value": "{{title}} ஐ சரிபார்க்க முடியவில்லை: {{error}}"
+  },
+  {
+    "locale": "ta",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} சரிபார்க்கப்பட்டது, ஆனால் பாலத்தின் தொடர் படிகள் தோல்வியடைந்தன: {{errors}}"
+  },
+  {
+    "locale": "ta",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "நிறுவல் மேனிஃபெஸ்டைப் படிக்க முடியவில்லை"
+  },
+  {
+    "locale": "ta",
+    "key": "steam.verify.refusedRunning",
+    "value": "சரிபார்க்கும் முன் {{title}} ஐ மூடவும்."
+  },
+  {
+    "locale": "ta",
+    "key": "steam.verify.repaired",
+    "value": "சேதமடைந்த கோப்புகள் சரிசெய்யப்பட்டன"
+  },
+  {
+    "locale": "th",
+    "key": "steam.verify.busy",
+    "value": "{{title}} กำลังติดตั้งหรืออัปเดต โปรดตรวจสอบเมื่อเสร็จสิ้น"
+  },
+  {
+    "locale": "th",
+    "key": "steam.verify.clean",
+    "value": "ตรวจสอบไฟล์ทั้งหมดแล้ว"
+  },
+  {
+    "locale": "th",
+    "key": "steam.verify.failed",
+    "value": "ไม่สามารถตรวจสอบ {{title}}: {{error}}"
+  },
+  {
+    "locale": "th",
+    "key": "steam.verify.followUpsFailed",
+    "value": "ตรวจสอบ {{title}} แล้ว แต่ขั้นตอนติดตามผลของบริดจ์ล้มเหลว: {{errors}}"
+  },
+  {
+    "locale": "th",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "ไม่สามารถอ่านไฟล์ Manifest การติดตั้งได้"
+  },
+  {
+    "locale": "th",
+    "key": "steam.verify.refusedRunning",
+    "value": "ปิด {{title}} ก่อนตรวจสอบ"
+  },
+  {
+    "locale": "th",
+    "key": "steam.verify.repaired",
+    "value": "ซ่อมแซมไฟล์ที่เสียหายแล้ว"
+  },
+  {
+    "locale": "tr",
+    "key": "steam.verify.busy",
+    "value": "{{title}} yükleniyor veya güncelleniyor; bittiğinde doğrulayın."
+  },
+  {
+    "locale": "tr",
+    "key": "steam.verify.clean",
+    "value": "Tüm dosyalar doğrulandı"
+  },
+  {
+    "locale": "tr",
+    "key": "steam.verify.failed",
+    "value": "{{title}} doğrulanamadı: {{error}}"
+  },
+  {
+    "locale": "tr",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} doğrulandı ancak köprünün sonraki adımları başarısız oldu: {{errors}}"
+  },
+  {
+    "locale": "tr",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Yükleme bildirimi okunamadı"
+  },
+  {
+    "locale": "tr",
+    "key": "steam.verify.refusedRunning",
+    "value": "Doğrulamadan önce {{title}} oyununu kapatın."
+  },
+  {
+    "locale": "tr",
+    "key": "steam.verify.repaired",
+    "value": "Hasarlı dosyalar onarıldı"
+  },
+  {
+    "locale": "uk",
+    "key": "steam.verify.busy",
+    "value": "Триває встановлення або оновлення {{title}}; перевірте після завершення."
+  },
+  {
+    "locale": "uk",
+    "key": "steam.verify.clean",
+    "value": "Усі файли перевірено"
+  },
+  {
+    "locale": "uk",
+    "key": "steam.verify.failed",
+    "value": "Не вдалося перевірити {{title}}: {{error}}"
+  },
+  {
+    "locale": "uk",
+    "key": "steam.verify.followUpsFailed",
+    "value": "Перевірку {{title}} завершено, але наступні кроки моста не вдалися: {{errors}}"
+  },
+  {
+    "locale": "uk",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Не вдалося прочитати маніфест встановлення"
+  },
+  {
+    "locale": "uk",
+    "key": "steam.verify.refusedRunning",
+    "value": "Закрийте {{title}} перед перевіркою."
+  },
+  {
+    "locale": "uk",
+    "key": "steam.verify.repaired",
+    "value": "Пошкоджені файли відновлено"
+  },
+  {
+    "locale": "uz",
+    "key": "steam.verify.busy",
+    "value": "{{title}} o'rnatilmoqda yoki yangilanmoqda; tugagach tekshiring."
+  },
+  {
+    "locale": "uz",
+    "key": "steam.verify.clean",
+    "value": "Barcha fayllar tekshirildi"
+  },
+  {
+    "locale": "uz",
+    "key": "steam.verify.failed",
+    "value": "{{title}} tekshirilmadi: {{error}}"
+  },
+  {
+    "locale": "uz",
+    "key": "steam.verify.followUpsFailed",
+    "value": "{{title}} tekshirildi, lekin ko'prikning keyingi bosqichlari muvaffaqiyatsiz tugadi: {{errors}}"
+  },
+  {
+    "locale": "uz",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "O'rnatish manifestini o'qib bo'lmadi"
+  },
+  {
+    "locale": "uz",
+    "key": "steam.verify.refusedRunning",
+    "value": "Tekshirishdan oldin {{title}} o'yinini yoping."
+  },
+  {
+    "locale": "uz",
+    "key": "steam.verify.repaired",
+    "value": "Shikastlangan fayllar tuzatildi"
+  },
+  {
+    "locale": "vi",
+    "key": "steam.verify.busy",
+    "value": "{{title}} đang được cài đặt hoặc cập nhật; hãy xác minh sau khi hoàn tất."
+  },
+  {
+    "locale": "vi",
+    "key": "steam.verify.clean",
+    "value": "Đã xác minh tất cả tệp"
+  },
+  {
+    "locale": "vi",
+    "key": "steam.verify.failed",
+    "value": "Không thể xác minh {{title}}: {{error}}"
+  },
+  {
+    "locale": "vi",
+    "key": "steam.verify.followUpsFailed",
+    "value": "Đã xác minh {{title}}, nhưng các bước tiếp theo của cầu nối thất bại: {{errors}}"
+  },
+  {
+    "locale": "vi",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "Không thể đọc tệp kê khai cài đặt"
+  },
+  {
+    "locale": "vi",
+    "key": "steam.verify.refusedRunning",
+    "value": "Hãy đóng {{title}} trước khi xác minh."
+  },
+  {
+    "locale": "vi",
+    "key": "steam.verify.repaired",
+    "value": "Đã sửa các tệp bị hỏng"
+  },
+  {
+    "locale": "zh_Hans",
+    "key": "steam.verify.busy",
+    "value": "{{title}} 正在安装或更新；请在完成后再校验。"
+  },
+  {
+    "locale": "zh_Hans",
+    "key": "steam.verify.clean",
+    "value": "所有文件均已校验"
+  },
+  {
+    "locale": "zh_Hans",
+    "key": "steam.verify.failed",
+    "value": "无法校验 {{title}}：{{error}}"
+  },
+  {
+    "locale": "zh_Hans",
+    "key": "steam.verify.followUpsFailed",
+    "value": "已校验 {{title}}，但桥接的后续步骤失败：{{errors}}"
+  },
+  {
+    "locale": "zh_Hans",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "无法读取安装清单"
+  },
+  {
+    "locale": "zh_Hans",
+    "key": "steam.verify.refusedRunning",
+    "value": "校验前请先关闭 {{title}}。"
+  },
+  {
+    "locale": "zh_Hans",
+    "key": "steam.verify.repaired",
+    "value": "已修复损坏的文件"
+  },
+  {
+    "locale": "zh_Hant",
+    "key": "steam.verify.busy",
+    "value": "{{title}} 正在安裝或更新；請在完成後再驗證。"
+  },
+  {
+    "locale": "zh_Hant",
+    "key": "steam.verify.clean",
+    "value": "所有檔案均已驗證"
+  },
+  {
+    "locale": "zh_Hant",
+    "key": "steam.verify.failed",
+    "value": "無法驗證 {{title}}：{{error}}"
+  },
+  {
+    "locale": "zh_Hant",
+    "key": "steam.verify.followUpsFailed",
+    "value": "已驗證 {{title}}，但橋接的後續步驟失敗：{{errors}}"
+  },
+  {
+    "locale": "zh_Hant",
+    "key": "steam.verify.manifestUnreadable",
+    "value": "無法讀取安裝清單"
+  },
+  {
+    "locale": "zh_Hant",
+    "key": "steam.verify.refusedRunning",
+    "value": "驗證前請先關閉 {{title}}。"
+  },
+  {
+    "locale": "zh_Hant",
+    "key": "steam.verify.repaired",
+    "value": "已修復損毀的檔案"
+  }
+]

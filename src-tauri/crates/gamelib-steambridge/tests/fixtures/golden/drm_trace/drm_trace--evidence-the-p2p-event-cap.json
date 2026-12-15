@@ -1,0 +1,68 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--evidence-the-p2p-event-cap",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "extract_drm_evidence_sized",
+      "input": {
+        "appId": "219990",
+        "kind": "p2p-send",
+        "count": 256
+      },
+      "result": {
+        "anchored": true,
+        "calls": 0,
+        "firstCall": null,
+        "lastCall": null,
+        "p2p": 256,
+        "firstSeq": 1,
+        "lastSeq": 256
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "extract_drm_evidence_sized",
+      "input": {
+        "appId": "219990",
+        "kind": "p2p-send",
+        "count": 300
+      },
+      "result": {
+        "anchored": true,
+        "calls": 0,
+        "firstCall": null,
+        "lastCall": null,
+        "p2p": 256,
+        "firstSeq": 1,
+        "lastSeq": 256
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

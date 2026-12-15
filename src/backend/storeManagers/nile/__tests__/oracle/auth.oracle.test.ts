@@ -434,7 +434,8 @@ describe('golden/auth', () => {
   )('%s', async (caseId, c, platform) => {
     await withNileOracleProfile(
       async (profile) => {
-        const recorder = c.seam ? createRecordingSeam(c.seam) : undefined
+        const recorder =
+          c.seam === undefined ? undefined : createRecordingSeam(c.seam)
         const rig = createNileCaseRig(profile, c.script, {
           settings: c.settings,
           loginWindowSeam: recorder?.seam

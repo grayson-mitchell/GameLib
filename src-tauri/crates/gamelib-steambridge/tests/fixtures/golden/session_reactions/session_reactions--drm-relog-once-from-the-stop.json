@@ -1,0 +1,74 @@
+{
+  "family": "session_reactions",
+  "case": "session_reactions--drm-relog-once-from-the-stop",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "reactions",
+      "input": {
+        "appId": "206060",
+        "arms": {
+          "drm": {
+            "traceFile": "/t/trace"
+          }
+        },
+        "generation": 3,
+        "push": true,
+        "events": [
+          {
+            "at": 0,
+            "frame": {
+              "event": "spawned",
+              "monitored": true
+            }
+          },
+          {
+            "at": 5000,
+            "frame": {
+              "event": "stopped",
+              "reason": "game-gone",
+              "endedOnItsOwn": true
+            }
+          },
+          {
+            "at": 6000,
+            "frame": {
+              "event": "stopped",
+              "reason": "game-gone",
+              "endedOnItsOwn": true
+            }
+          }
+        ],
+        "endAtMs": 12000
+      },
+      "result": {
+        "effects": [
+          {
+            "at": 5000,
+            "kind": "relog",
+            "appId": "206060",
+            "traceFile": "/t/trace"
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 12000
+    }
+  ]
+}

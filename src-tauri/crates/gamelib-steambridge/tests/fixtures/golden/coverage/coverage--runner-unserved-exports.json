@@ -1,0 +1,215 @@
+{
+  "family": "coverage",
+  "case": "coverage--runner-unserved-exports",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "findRunnerUnservedExports",
+      "input": {
+        "name": "x86, no original exports: every unserved runner name",
+        "arch": "x86",
+        "runnerNames": [
+          "SteamAPI_Init",
+          "SteamAPI_InitSafe",
+          "SteamAPI_GetHSteamPipe",
+          "SteamAPI_GetHSteamUser",
+          "SteamAPI_RunCallbacks",
+          "SteamAPI_NoSuchExport"
+        ],
+        "originalExports": null
+      },
+      "result": [
+        "SteamAPI_InitSafe",
+        "SteamAPI_NoSuchExport"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "findRunnerUnservedExports",
+      "input": {
+        "name": "x86, original exports null",
+        "arch": "x86",
+        "runnerNames": [
+          "SteamAPI_Init",
+          "SteamAPI_InitSafe",
+          "SteamAPI_GetHSteamPipe",
+          "SteamAPI_GetHSteamUser",
+          "SteamAPI_RunCallbacks",
+          "SteamAPI_NoSuchExport"
+        ],
+        "originalExports": null
+      },
+      "result": [
+        "SteamAPI_InitSafe",
+        "SteamAPI_NoSuchExport"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "findRunnerUnservedExports",
+      "input": {
+        "name": "x86, narrowed to names the original exports",
+        "arch": "x86",
+        "runnerNames": [
+          "SteamAPI_Init",
+          "SteamAPI_InitSafe",
+          "SteamAPI_GetHSteamPipe",
+          "SteamAPI_GetHSteamUser",
+          "SteamAPI_RunCallbacks",
+          "SteamAPI_NoSuchExport"
+        ],
+        "originalExports": [
+          "SteamAPI_Init",
+          "SteamAPI_InitSafe",
+          "SteamAPI_GetHSteamPipe"
+        ]
+      },
+      "result": [
+        "SteamAPI_InitSafe"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "findRunnerUnservedExports",
+      "input": {
+        "name": "x86, original exports empty: nothing survives",
+        "arch": "x86",
+        "runnerNames": [
+          "SteamAPI_Init",
+          "SteamAPI_InitSafe",
+          "SteamAPI_GetHSteamPipe",
+          "SteamAPI_GetHSteamUser",
+          "SteamAPI_RunCallbacks",
+          "SteamAPI_NoSuchExport"
+        ],
+        "originalExports": []
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "findRunnerUnservedExports",
+      "input": {
+        "name": "x64, no original exports",
+        "arch": "x64",
+        "runnerNames": [
+          "SteamAPI_Init",
+          "SteamAPI_InitSafe",
+          "SteamAPI_GetHSteamPipe",
+          "SteamAPI_GetHSteamUser",
+          "SteamAPI_RunCallbacks",
+          "SteamAPI_NoSuchExport"
+        ],
+        "originalExports": null
+      },
+      "result": [
+        "SteamAPI_NoSuchExport"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "findRunnerUnservedExports",
+      "input": {
+        "name": "x64, narrowed",
+        "arch": "x64",
+        "runnerNames": [
+          "SteamAPI_Init",
+          "SteamAPI_InitSafe",
+          "SteamAPI_GetHSteamPipe",
+          "SteamAPI_GetHSteamUser",
+          "SteamAPI_RunCallbacks",
+          "SteamAPI_NoSuchExport"
+        ],
+        "originalExports": [
+          "SteamAPI_InitSafe",
+          "SteamAPI_NoSuchExport"
+        ]
+      },
+      "result": [
+        "SteamAPI_NoSuchExport"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "findRunnerUnservedExports",
+      "input": {
+        "name": "no runner names",
+        "arch": "x86",
+        "runnerNames": [],
+        "originalExports": null
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

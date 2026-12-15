@@ -1,0 +1,42 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--relog-an-empty-file",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Games/Demo/steam-bridge/drm/trace/219990-3.log": ""
+    }
+  },
+  "steps": [
+    {
+      "op": "relog_drm_trace",
+      "input": {
+        "appId": "219990",
+        "traceFile": "<HOME>/Games/Demo/steam-bridge/drm/trace/219990-3.log",
+        "setup": []
+      },
+      "result": {
+        "status": "relogged",
+        "events": 0,
+        "rejected": 0,
+        "lines": [
+          "SteamGame: DRM trace for appId 219990 relogged events=0 rejected=0"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

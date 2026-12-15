@@ -12,7 +12,6 @@ import {
   HELPER_ACCESSOR_PROBE_HEADROOM,
   helperAccessorProbe,
   generateShimC,
-  generateShimExportsTs,
   generateShimTablesRs,
   servedInterfaceRows,
   SHIM_TABLES_RS_PATH,
@@ -66,12 +65,7 @@ import {
   MSVC_CCALLBACKBASE_VSLOT_RUN_3ARG,
   USER_STATS_RECEIVED_LAYOUT
 } from '../msvcCallbackLayout'
-import { CONTROL_SLOT } from '../../src/backend/storeManagers/steam/bridge/protocol'
-import { BARE_ACCESSOR_FAMILY } from '../../src/backend/storeManagers/steam/bridge/interfaceVersions'
-import {
-  shimServedInterfaceVersions,
-  shim64ServedInterfaceVersions
-} from '../../src/backend/storeManagers/steam/bridge/shimCoverage'
+import { CONTROL_SLOT } from '../../src/backend/testUtils/steamBridgeHelperWire'
 import { at, defined, group } from './fixtures/indexed'
 
 const SDK_DIR = join(__dirname, '..', 'sdk')
@@ -800,6 +794,63 @@ describe('gen_vtables', () => {
   })
 
   describe('family spelling pin across manifest / backend cfg / served map (CR-02)', () => {
+    // The pin reads the Rust sources as text: BARE_ACCESSOR_FAMILY from the bridge crate's coverage.rs and the
+    // served rows of each arch from the generated shim_tables.rs (95-14: the TS tables are gone, the Rust ones
+    // are the only source).
+    const BRIDGE_CRATE_SRC = join(
+      __dirname,
+      '..',
+      '..',
+      'src-tauri',
+      'crates',
+      'gamelib-steambridge',
+      'src'
+    )
+
+    /** The text between `pub const <name>:` and the closing `];` of its literal. */
+    function rustConstBody(source: string, name: string): string {
+      const start = source.indexOf(`pub const ${name}:`)
+      if (start === -1) throw new Error(`${name} not found in the Rust source`)
+      const open = source.indexOf('= &[', start)
+      const end = source.indexOf('\n];', open)
+      if (open === -1 || end === -1) {
+        throw new Error(`${name}: the literal has no closing "];"`)
+      }
+      return source.slice(open, end)
+    }
+
+    function readBareAccessorFamily(): Record<string, string> {
+      const body = rustConstBody(
+        readFileSync(join(BRIDGE_CRATE_SRC, 'coverage.rs'), 'utf-8'),
+        'BARE_ACCESSOR_FAMILY'
+      )
+      const map: Record<string, string> = {}
+      for (const m of body.matchAll(/\(\s*"([^"]+)",\s*"([^"]+)"\s*,?\s*\)/g)) {
+        map[defined(m[1], 'accessor')] = defined(m[2], 'family')
+      }
+      return map
+    }
+
+    function readServedFamilies(name: string): Map<string, string> {
+      const body = rustConstBody(
+        readFileSync(join(BRIDGE_CRATE_SRC, 'shim_tables.rs'), 'utf-8'),
+        name
+      )
+      const map = new Map<string, string>()
+      for (const m of body.matchAll(
+        /\(\s*"([^"]+)",\s*"([^"]+)",\s*ServedMode::(?:Wire|Stub),?\s*\)/g
+      )) {
+        map.set(defined(m[1], 'version'), defined(m[2], 'family'))
+      }
+      return map
+    }
+
+    const BARE_ACCESSOR_FAMILY = readBareAccessorFamily()
+    const SERVED_MAPS = [
+      readServedFamilies('SHIM86_SERVED'),
+      readServedFamilies('SHIM64_SERVED')
+    ]
+
     function familyMismatches(manifests: InterfaceManifestV2[]): string[] {
       const out: string[] = []
       for (const m of manifests) {
@@ -820,20 +871,26 @@ describe('gen_vtables', () => {
         }
       }
       for (const m of manifests) {
-        for (const map of [
-          shimServedInterfaceVersions(),
-          shim64ServedInterfaceVersions()
-        ]) {
-          const served = map.get(m.interface)
-          if (served && served.family !== cfgFamilyName(m.family)) {
+        for (const map of SERVED_MAPS) {
+          const servedFamily = map.get(m.interface)
+          if (
+            servedFamily !== undefined &&
+            servedFamily !== cfgFamilyName(m.family)
+          ) {
             out.push(
-              `${m.interface}: served ${served.family} != cfg ${cfgFamilyName(m.family)}`
+              `${m.interface}: served ${servedFamily} != cfg ${cfgFamilyName(m.family)}`
             )
           }
         }
       }
       return out
     }
+
+    it('reads real tables out of the Rust sources (not vacuous)', () => {
+      expect(Object.keys(BARE_ACCESSOR_FAMILY).length).toBeGreaterThan(20)
+      expect(BARE_ACCESSOR_FAMILY['SteamMatchmaking']).toBe('SteamMatchMaking')
+      for (const map of SERVED_MAPS) expect(map.size).toBeGreaterThan(10)
+    })
 
     it('every manifest family agrees with BARE_ACCESSOR_FAMILY and served maps', () => {
       const manifests = loadAllManifests()
@@ -849,6 +906,18 @@ describe('gen_vtables', () => {
       const bad = { ...mm, family: 'SteamMatchMakingX' }
       expect(familyMismatches([mm])).toEqual([])
       expect(familyMismatches([bad]).length).toBeGreaterThan(0)
+    })
+
+    it('negative control: a family the Rust served rows spell differently is reported (the served direction)', () => {
+      const mm = defined(
+        loadAllManifests().find((m) => m.interface === 'SteamMatchMaking009'),
+        'SteamMatchMaking009 manifest'
+      )
+      // a manifest whose version the served rows know, under a family that does not match its cfg spelling
+      const drifted = { ...mm, family: 'SteamUser' }
+      expect(
+        familyMismatches([drifted]).some((p) => p.includes('served'))
+      ).toBe(true)
     })
   })
 
@@ -2779,35 +2848,6 @@ describe('Phase 53 flat API', () => {
     expect(body).toContain('g_steamutils010_instance')
   })
 
-  it('generateShimExportsTs lists the sorted x64 .def names in a prettier-stable shape', () => {
-    const ts = generateShimExportsTs(real)
-    expect(ts).toContain('GENERATED FILE')
-    expect(ts).toContain(
-      'export const SHIM64_GENERATED_EXPORTS: readonly string[] = ['
-    )
-    // quick 261120-rdo: the file now carries a second constant after the x64 list.
-    const [x64Part = '', x86NullPart = ''] = ts.split(
-      'export const SHIM86_NULL_OBJECT_VERSIONS'
-    )
-    const listed = [...x64Part.matchAll(/^ {2}'([^']+)',?$/gm)].map((x) => x[1])
-    const defNames = generateDefFile(real, 'x64')
-      .split('\n')
-      .slice(2)
-      .filter(Boolean)
-    expect(listed).toEqual([...defNames].sort())
-    const nullListed = [...x86NullPart.matchAll(/^ {2}'([^']+)',?$/gm)].map(
-      (x) => x[1]
-    )
-    expect(nullListed).toEqual(
-      real
-        .filter((m) => !m.arches.includes('x86'))
-        .map((m) => m.interface)
-        .sort()
-    )
-    expect(ts).not.toMatch(/^[^/\n].*;\s*$/m)
-    expect(ts.endsWith(']\n')).toBe(true)
-  })
-
   describe('generateShimTablesRs (90.2-08, ruling 3)', () => {
     const committedRs = readFileSync(
       join(__dirname, '..', '..', SHIM_TABLES_RS_PATH),
@@ -2818,7 +2858,7 @@ describe('Phase 53 flat API', () => {
       expect(committedRs).toBe(generateShimTablesRs(real))
     })
 
-    it('carries the do-not-edit header naming the generator and the four consts', () => {
+    it('carries the do-not-edit header naming the generator and the five consts', () => {
       const rs = generateShimTablesRs(real)
       expect(rs.startsWith('// GENERATED FILE -- DO NOT EDIT BY HAND.\n')).toBe(
         true
@@ -2829,7 +2869,8 @@ describe('Phase 53 flat API', () => {
         'pub const SHIM86_EXPORTS: &[&str] = &[',
         'pub const SHIM64_EXPORTS: &[&str] = &[',
         'pub const SHIM86_SERVED: &[(&str, &str, ServedMode)] = &[',
-        'pub const SHIM64_SERVED: &[(&str, &str, ServedMode)] = &['
+        'pub const SHIM64_SERVED: &[(&str, &str, ServedMode)] = &[',
+        'pub const SHIM86_NULL_OBJECT_VERSIONS: &[&str] = &['
       ]) {
         expect(rs).toContain(c)
       }
@@ -2853,6 +2894,25 @@ describe('Phase 53 flat API', () => {
           .filter(Boolean)
         expect(listOf(name)).toEqual([...defNames].sort())
       }
+    })
+
+    it('SHIM86_NULL_OBJECT_VERSIONS lists the versions of every manifest that does not target x86, sorted (95-07)', () => {
+      const rs = generateShimTablesRs(real)
+      const start = rs.indexOf(
+        'pub const SHIM86_NULL_OBJECT_VERSIONS: &[&str] = &[\n'
+      )
+      expect(start).toBeGreaterThan(-1)
+      const body = rs.slice(start, rs.indexOf('];', start))
+      const listed = [...body.matchAll(/^ {4}"([^"]+)",$/gm)].map(
+        (x) => x[1] ?? ''
+      )
+      expect(listed.length).toBeGreaterThan(0)
+      expect(listed).toEqual(
+        real
+          .filter((m) => !m.arches.includes('x86'))
+          .map((m) => m.interface)
+          .sort()
+      )
     })
 
     it('served rows: one per manifest of the arch, cfg family spelling, wire iff any method is wire', () => {
@@ -3458,9 +3518,16 @@ describe('quick 261025-t7i: x64-only legacy CSteamworks64 exports', () => {
     }
   })
 
-  it('the generated TS export set names them', () => {
-    const ts = generateShimExportsTs(manifests)
-    for (const n of SIX) expect(ts).toContain(`'${n}'`)
+  it('the generated Rust export table names them (x64 only)', () => {
+    const rs = generateShimTablesRs(manifests)
+    const x64Start = rs.indexOf('pub const SHIM64_EXPORTS: &[&str] = &[\n')
+    const x64Body = rs.slice(x64Start, rs.indexOf('];', x64Start))
+    const x86Start = rs.indexOf('pub const SHIM86_EXPORTS: &[&str] = &[\n')
+    const x86Body = rs.slice(x86Start, rs.indexOf('];', x86Start))
+    for (const n of SIX) {
+      expect(x64Body).toContain(`"${n}"`)
+      expect(x86Body).not.toContain(`"${n}"`)
+    }
   })
 
   it('SteamAPI_InitSafe says hello and reports init code 2 once, never calling SteamAPI_Init', () => {

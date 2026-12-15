@@ -109,6 +109,15 @@ describe('GameStatus whole-number progress (quick/261207-h4c)', () => {
     expect(text).not.toContain('42.57')
   })
 
+  // 95.3-23 (G-95.3-21-D): the repair reset sends a zero percent, which must read as the
+  // indeterminate "..." and not as "0%" (and not as a stale 100%).
+  it('reads a zero repairing percent as the indeterminate "..."', () => {
+    mockContext = { runner: 'steam', is: { reparing: true } }
+    const text = render('steam', { percent: 0, bytes: '0.00MB', eta: '' })
+    expect(text).toContain('Repairing Game, please wait ...')
+    expect(text).not.toContain('0%')
+  })
+
   it('rounds the update-verifying line', () => {
     mockContext = { runner: 'legendary', is: { updating: true } }
     const text = render(

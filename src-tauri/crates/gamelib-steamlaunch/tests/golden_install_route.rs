@@ -5,14 +5,22 @@
 //!   every terminal and recorded which one it reached. Here the install op runs for real against the
 //!   scripted ports; the install crate's two terminals (`steaminstall_install`, `steaminstall_handoff`) are
 //!   scripted terminals that answer `{ result: { status: 'done' } }` (no manifest, so no adoption tail) and
-//!   record their arguments, and the bridge or bottle half the op answers for the TS is played the way the
-//!   TS half plays it (the notice frame, the bridge install, the bottled depot, the forced-Windows mark).
+//!   record their arguments. Since 96.3-13 the bottled depot install and its forced-Windows mark are the
+//!   op's own terminals (the depot terminal records them); only the bridge half the op answers for the TS is
+//!   played the way the TS half plays it (the bridge install, its forced mark). The notice frame is the op's own
+//!   too (96.3-13): a recorded notice case is a Rust answer `{ status: done, deferredToSetup: true }` with the frame sent.
 //!   The step's `{ answer, metadata }` must equal the recording.
 //! - **`adoption`, the `install-tail` cases (90.2-04).** The native depot install is a scripted terminal
 //!   that answers the recorded depot reply (a done result with or without a manifest); everything around it
 //!   (the auth trigger, the platform capture, the adoption tail, the delegated poll start) is the install
 //!   op's own, so every recorded `rust` call, spawn and frame is checked, and so are the stored record and
 //!   the page status afterwards.
+//!
+//! Cases replayed as documented deltas (97-04, `route/deltas.json`, the table [`DELTAS`]): [`expected_case`] derives
+//! the expected step from the recording, never by hand, and an id in the table with no derivation panics. The
+//! recorder was deleted in 90.2-25, so a case is never re-recorded. D-12 (97-04) made the win64-no-shim row answer the
+//! bridge, so the one install case that reaches it, `route--install-prescreen-x64-no-shim-notice`, names the bridge in
+//! its notice. No recorded install case reaches the failed-this-session row.
 //!
 //! The route world (the `steam_metadata` entries the owner reads and the route writes, the `seedKnownFix`
 //! effect, the in-flight fetch, the Steam bottle facts and the prescreen lease) is the one
@@ -60,6 +68,20 @@ const INSTALL_TAIL_CASES: usize = 7;
 /// The `uninstall-route` cases of `route`, and the `uninstall` cases of `adoption`.
 const UNINSTALL_ROUTE_CASES: usize = 7;
 const UNINSTALL_ADOPTION_CASES: usize = 3;
+
+/// A `route` case replayed against a documented difference from the recording (`route/deltas.json`). The
+/// recording stays as the TypeScript wrote it; [`expected_case`] derives what the replay expects from it.
+struct Delta {
+    id: &'static str,
+    /// The plan whose reason in `deltas.json` names the difference.
+    quick: &'static str,
+}
+
+/// The install-route cases the replay expects differently from their recordings.
+const DELTAS: &[Delta] = &[Delta {
+    id: common::INSTALL_PRESCREEN_X64_NOTICE,
+    quick: "97-04",
+}];
 
 /// The one app every adoption case is about.
 const ADOPTION_APP: &str = "900200";
@@ -172,6 +194,12 @@ impl InstallOps for TerminalInstall {
                     }),
                 );
                 Ok(json!({ "result": { "status": "done" } }))
+            }
+            "steaminstall_uninstall_native" if args["mode"] == json!("bottle") => {
+                // 96.3-11: the bottled uninstall is the install crate's `bottle` mode, no longer the TS half.
+                self.terminals.push("bottle-uninstall", Value::Null);
+                locked(&self.terminals.removals).push(args);
+                Ok(json!({ "stdout": "", "stderr": "" }))
             }
             "steaminstall_uninstall_native" => {
                 self.terminals
@@ -344,6 +372,15 @@ impl LaunchStore for WorldStore {
             Some(record) => entry.insert("bridge".to_string(), record),
             None => entry.remove("bridge"),
         };
+        Ok(true)
+    }
+
+    fn set_metadata_subkey(&self, app_id: &str, key: &str, value: Value) -> Result<bool, String> {
+        let mut metadata = locked(&self.0.metadata);
+        let Some(entry) = metadata.get_mut(app_id).and_then(Value::as_object_mut) else {
+            return Ok(false);
+        };
+        entry.insert(key.to_string(), value);
         Ok(true)
     }
 }
@@ -628,8 +665,8 @@ impl RouteReplay {
         entry["forcedWindowsViaBottle"] = json!(true);
     }
 
-    /// `install(game, args)`: the Rust op, then the TS half for a bridge or bottle answer (every bridge
-    /// or bottled install the oracle stubbed answers done).
+    /// `install(game, args)`: the Rust op, then the TS half for a bridge or notice answer (every bridge
+    /// install the oracle stubbed answers done).
     fn install(&self, input: &Value) -> Result<Value, String> {
         *locked(&self.world.op_start) = self.ctx.clock.now_ms();
         locked(&self.world.emits).clear();
@@ -642,36 +679,23 @@ impl RouteReplay {
         }
         let done = json!({ "status": "done", "deferredToSetup": false });
         let (forced, own) = match answer {
-            InstallAnswer::Done { result, .. } => (false, result),
+            InstallAnswer::Done { result, .. } => {
+                // The recording's flag is the override the route accepted. A done answer does not carry it; a
+                // notice the op sent does (`forceWindowsViaBottle: true` in the payload, set only when forced).
+                let notice_forced = locked(&self.world.emits).iter().any(|e| {
+                    e["channel"] == route::NOTICE_CHANNEL
+                        && e["args"][0]["forceWindowsViaBottle"] == Value::Bool(true)
+                });
+                (notice_forced, result)
+            }
             InstallAnswer::Route { answer, .. } => {
+                // The only answer left for the TS half is the bridge install (and, forced, its mark).
                 let forced = answer.force_windows_via_bottle;
-                match (answer.notice, answer.route) {
-                    (Some(notice), _) => {
-                        ctx.frontend.emit(route::NOTICE_CHANNEL, notice);
-                        (forced, json!({ "status": "done", "deferredToSetup": true }))
-                    }
-                    (None, "bridge") => {
-                        if forced {
-                            self.mark_forced(app_id);
-                        }
-                        self.terminals.push("bridge-install", Value::Null);
-                        (forced, done)
-                    }
-                    (None, _) => {
-                        if forced {
-                            self.mark_forced(app_id);
-                        }
-                        self.terminals.push(
-                            "depot",
-                            json!({
-                                "os": "windows",
-                                "targetSteamappsDirOverride": answer.target_steamapps_dir,
-                                "pollerSource": "bottle",
-                            }),
-                        );
-                        (forced, done)
-                    }
+                if forced {
+                    self.mark_forced(app_id);
                 }
+                self.terminals.push("bridge-install", Value::Null);
+                (forced, done)
             }
         };
         let terminals = self.terminals.take();
@@ -719,8 +743,8 @@ fn check_removals(terminals: &Terminals, app_id: &str, facts: &RemovalFacts) -> 
 }
 
 impl RouteReplay {
-    /// `uninstall(game, args)`: the Rust op with the facts, then the TS half for a bridge or bottle
-    /// answer (the setup frame of an unprovisioned bottle, the stubbed bridge and bottle removals).
+    /// `uninstall(game, args)`: the Rust op with the facts, then the stubbed bridge removal for a bridge answer.
+    /// The bottle removal (the stub's `bottle` mode) and the unprovisioned bottle's setup frame are Rust's.
     fn uninstall(&self, input: &Value) -> Result<Value, String> {
         *locked(&self.world.op_start) = self.ctx.clock.now_ms();
         locked(&self.world.emits).clear();
@@ -729,20 +753,24 @@ impl RouteReplay {
         let facts = removal_facts(ctx, &self.host, app_id);
         let own = match uninstall_route::uninstall(ctx, &self.host, app_id, &facts) {
             UninstallAnswer::Done(result) if result["refused"] == Value::Bool(true) => {
-                json!({ "refused": true, "stderr": result["stderr"] })
+                // 96.3-11: the unprovisioned bottle's setup frame goes out from Rust, with its own answer.
+                let setup = locked(&self.world.emits)
+                    .iter()
+                    .any(|e| e["channel"] == route::SETUP_CHANNEL);
+                if setup {
+                    assert_eq!(
+                        result,
+                        json!({ "stdout": "", "stderr": "", "refused": true }),
+                        "the setup request answers a bare refusal"
+                    );
+                    json!({ "refused": true })
+                } else {
+                    json!({ "refused": true, "stderr": result["stderr"] })
+                }
             }
             UninstallAnswer::Done(_) => json!({ "refused": false }),
             UninstallAnswer::Bridge { .. } => {
                 self.terminals.push("bridge-uninstall", Value::Null);
-                json!({ "refused": false })
-            }
-            UninstallAnswer::BottleUnprovisioned => {
-                ctx.frontend
-                    .emit(route::SETUP_CHANNEL, json!({ "appName": app_id }));
-                json!({ "refused": true })
-            }
-            UninstallAnswer::Bottle => {
-                self.terminals.push("bottle-uninstall", Value::Null);
                 json!({ "refused": false })
             }
         };
@@ -797,9 +825,25 @@ fn route_answer(terminal: Option<Value>, emits: Vec<Value>, forced: bool, own: V
     answer
 }
 
+/// The case the replay expects: the case itself, except for a [`DELTAS`] case, derived from its recording
+/// (see the module doc). A case in [`DELTAS`] with no derivation here panics.
+fn expected_case(case: &GoldenCase) -> GoldenCase {
+    let mut expected = case.clone();
+    if DELTAS.iter().any(|d| d.id == case.case) {
+        match case.case.as_str() {
+            common::INSTALL_PRESCREEN_X64_NOTICE => {
+                common::derive_install_prescreen_x64_notice(&mut expected)
+            }
+            other => panic!("{other} is in DELTAS but expected_case has no derivation for it"),
+        }
+    }
+    expected
+}
+
 /// Replays one `route` case's `install-route` or `uninstall-route` steps (every other op is
 /// `golden_route.rs`'s).
-fn replay_route_case(case: &GoldenCase) -> Vec<String> {
+fn replay_route_case(recorded: &GoldenCase) -> Vec<String> {
+    let case = &expected_case(recorded);
     let replay = RouteReplay::new(case);
     let scripted = &replay.world.scripted;
     let mut problems = Vec::new();
@@ -1108,6 +1152,31 @@ fn adoption_cases(prefix: &str) -> Vec<GoldenCase> {
         .collect()
 }
 
+/// Every [`DELTAS`] case is a recorded `install-route` case with a reason in `route/deltas.json` that names its plan.
+/// (`golden_route.rs` holds the other half: `deltas.json` names exactly the cases its own table replays.)
+#[test]
+fn every_install_route_delta_is_recorded_and_has_a_reason() {
+    let text = fs::read_to_string(golden_root().join("route").join("deltas.json"))
+        .expect("route/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let recorded = route_cases("install-route");
+    for delta in DELTAS {
+        let why = deltas[delta.id].as_str().unwrap_or_default();
+        assert!(!why.trim().is_empty(), "{}: the reason is empty", delta.id);
+        assert!(
+            why.contains(delta.quick),
+            "{}: the reason names no plan {}",
+            delta.id,
+            delta.quick
+        );
+        assert!(
+            recorded.iter().any(|c| c.case == delta.id),
+            "{}: no recorded install-route case has this id",
+            delta.id
+        );
+    }
+}
+
 /// The tracer: a native depot install with a manifest, Steam running and not adopted, so the tail
 /// records and watches the pending adoption and the poll starts with `isNativeHandoff`.
 #[test]
@@ -1183,4 +1252,67 @@ fn every_uninstall_route_case_does_what_the_typescript_did() {
         );
     }
     report("install_route uninstall", compared, floor);
+}
+
+/// 96.3-11: the unprovisioned bottle's setup request is Rust's. The `uninstall_bottle` family of
+/// `gamelib-steaminstall` recorded `requestBottleSetupForUninstall`; the Rust arm sends that frame (the app id
+/// the route case uninstalls) and answers that `ExecResult`.
+#[test]
+fn the_unprovisioned_bottle_setup_request_matches_the_bottle_uninstall_recording() {
+    let recorded_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../gamelib-steaminstall/tests/fixtures/golden/uninstall_bottle")
+        .join("uninstall_bottle--unprovisioned-requests-setup.json");
+    let text =
+        fs::read_to_string(&recorded_path).expect("the bottle family records the setup request");
+    let recorded: Value = serde_json::from_str(&text).expect("the recording is JSON");
+    let step = &recorded["steps"][0];
+    assert_eq!(step["op"], json!("setupRequest"));
+    let recorded_frames: Vec<&Value> = step["emits"]
+        .as_array()
+        .expect("emits")
+        .iter()
+        .filter(|e| e["channel"] == json!(route::SETUP_CHANNEL))
+        .collect();
+    assert_eq!(recorded_frames.len(), 1, "one setup frame is recorded");
+    assert_eq!(
+        recorded_frames[0]["args"].as_array().map(Vec::len),
+        Some(1),
+        "the recorded frame has the one argument"
+    );
+    assert_eq!(
+        recorded_frames[0]["args"][0].as_object().map(Map::len),
+        Some(1),
+        "and the one member, the appName"
+    );
+
+    let case = route_cases("uninstall-route")
+        .into_iter()
+        .find(|c| c.case == "route--uninstall-bottle-not-ready-setup")
+        .expect("the not-ready route case is recorded");
+    let replay = RouteReplay::new(&case);
+    let route_step = &case.steps[0];
+    let input = replay.home.expand(&route_step.input);
+    let app_id = input["appId"].as_str().unwrap_or_default();
+    replay.world.scripted.begin(route_step);
+    *locked(&replay.world.op_start) = replay.ctx.clock.now_ms();
+    locked(&replay.world.emits).clear();
+    let facts = removal_facts(&replay.ctx, &replay.host, app_id);
+    let answer = uninstall_route::uninstall(&replay.ctx, &replay.host, app_id, &facts);
+
+    assert_eq!(
+        answer,
+        UninstallAnswer::Done(step["result"]["result"].clone()),
+        "the Rust answers the recorded ExecResult"
+    );
+    let sent: Vec<Value> = locked(&replay.world.emits)
+        .iter()
+        .filter(|e| e["channel"] == route::SETUP_CHANNEL)
+        .cloned()
+        .collect();
+    assert_eq!(sent.len(), 1, "one setup frame is sent");
+    assert_eq!(
+        sent[0]["args"],
+        json!([{ "appName": app_id }]),
+        "the frame carries the appName only, as recorded"
+    );
 }

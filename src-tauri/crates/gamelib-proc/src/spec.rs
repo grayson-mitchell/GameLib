@@ -370,6 +370,10 @@ async fn run_spec(spec: ProcSpec, feed: Feed, shutdown: CancellationToken) -> Sp
             }
         }
     };
+    // The caller learns the pid of a child that started (never of one that did not).
+    if let (Some(hook), Some(pid)) = (&spec.on_spawn, child.id()) {
+        hook(pid);
+    }
 
     let (mut out_cap, mut err_cap) = (Capture::default(), Capture::default());
     let end = {

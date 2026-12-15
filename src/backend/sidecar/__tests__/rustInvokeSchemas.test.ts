@@ -10,15 +10,14 @@ import { z } from 'zod'
 import { defined } from 'backend/testUtils/indexed'
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
+  RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_HUMBLE_ACTION_CLOSE,
   RUST_HUMBLE_ACTION_OPEN,
   RUST_HUMBLE_ACTION_POST,
   RUST_INFO_WIKI_CACHE_CLEAR,
   RUST_INFO_WIKI_GET,
   RUST_INVOKE_CHANNELS,
-  RUST_LAUNCH_FLIGHT_BEGIN,
   RUST_LAUNCH_FLIGHT_END,
-  RUST_LAUNCH_FLIGHT_WAIT,
   RUST_LAUNCH_GAMES_LIST,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_RUN,
@@ -29,11 +28,30 @@ import {
   RUST_SHORTCUTS_STEAM_ADD,
   RUST_SHORTCUTS_STEAM_IS_ADDED,
   RUST_SHORTCUTS_STEAM_REMOVE,
+  RUST_STEAMBRIDGE_BOTTLE_DISCARD,
+  RUST_STEAMBRIDGE_BOTTLE_PROVISION,
+  RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
+  RUST_STEAMBRIDGE_BOTTLE_SETTLE,
+  RUST_STEAMBRIDGE_BOTTLE_STOP,
+  RUST_STEAMBRIDGE_DRM_PREFETCH,
+  RUST_STEAMBRIDGE_CHANNELS,
+  RUST_STEAMBRIDGE_HELPER_HOSTING,
+  RUST_STEAMBRIDGE_INSTALL,
+  RUST_STEAMBRIDGE_INSTALL_FINISH,
+  RUST_STEAMBRIDGE_LAUNCH,
+  RUST_STEAMBRIDGE_OTHER_SESSION,
+  RUST_STEAMBRIDGE_PLACE_SHIM,
+  RUST_STEAMBRIDGE_PLAY_HERE,
+  RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
+  RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
+  RUST_STEAMBRIDGE_SESSION_PHASE,
+  RUST_STEAMBRIDGE_SESSION_STOP,
+  RUST_STEAMBRIDGE_UNINSTALL,
+  RUST_STEAMBRIDGE_UPDATE,
+  RUST_STEAMBRIDGE_VERIFY,
   RUST_STEAMLIB_APPLY_ENRICHMENT,
   RUST_STEAMLIB_BRIDGE_FAILED,
-  RUST_STEAMLIB_BRIDGE_INSTALLED,
   RUST_STEAMLIB_BRIDGE_RUNNING,
-  RUST_STEAMLIB_BRIDGE_UNINSTALLED,
   RUST_STEAMLIB_CHANNELS,
   RUST_STEAMLIB_INSTALL_CLEAR,
   RUST_STEAMLIB_INSTALL_SET,
@@ -42,31 +60,23 @@ import {
   RUST_STEAMLIB_SESSION_NATIVE,
   RUST_STEAMLIB_SNAPSHOT,
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
-  RUST_STEAMLIB_UPDATE_INVALIDATE,
   RUST_STEAMINSTALL_CHANNELS,
-  RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
   RUST_STEAMINSTALL_CANCEL,
   RUST_STEAMINSTALL_DELETE_CANCELLED,
   RUST_STEAMINSTALL_DETECT_UPDATES,
-  RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
-  RUST_STEAMINSTALL_ESTIMATE_UPDATE,
   RUST_STEAMINSTALL_HANDOFF,
   RUST_STEAMINSTALL_HELPER_REQUEST,
-  RUST_STEAMINSTALL_INSTALL,
   RUST_STEAMINSTALL_LIBRARY_TARGETS,
   RUST_STEAMINSTALL_PRESCREEN,
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
   RUST_STEAMINSTALL_READ_ACF_INSTALLDIR,
-  RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS,
   RUST_STEAMINSTALL_RESUME,
   RUST_STEAMINSTALL_SELECT_FILES,
-  RUST_STEAMINSTALL_SHARED_REDIST,
   RUST_STEAMINSTALL_UNINSTALL_NATIVE,
   RUST_STEAMINSTALL_UPDATE_NATIVE,
   RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
   RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
   RUST_STEAMINSTALL_VALIDATE,
-  RUST_STEAMINSTALL_VERIFY,
   RUST_STEAMLAUNCH_CHANNELS,
   RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT,
   RUST_STEAMLAUNCH_ENRICH,
@@ -91,6 +101,14 @@ const fixture = (name: string): Record<string, unknown> =>
   JSON.parse(
     readFileSync(join(__dirname, '../../../../meta/fixtures', name), 'utf8')
   )
+
+// 96.1-06: the facts a bottle stop carries when the TS has nothing to protect and no engine to name.
+const BOTTLE_FACTS = {
+  protectedNames: [],
+  drmRunnerBinDir: null,
+  registeredWineserverBin: null,
+  hintWineBins: []
+}
 
 describe('rustInvokeArgs', () => {
   it('has exactly one schema per RUST_INVOKE_CHANNELS entry', () => {
@@ -176,6 +194,25 @@ describe('rustInvokeArgs', () => {
     // sidecar's three remaining Humble calls, D-24).
     // Phase 94 plan 32 (D-26, 2026-12-07): 255 -> 254, humble_reveal_post, deleted after the live gate reveal-posted through humble_action_post.
     // Phase 91 plan 19 (merged 2026-12-08): 254 -> 256, legendary_install and legendary_update.
+    // Phase 95 plan 01 (2026-12-08): 256 -> 257, steambridge_resolve_launch_exe.
+    // Phase 95 plan 10 (2026-12-08): 257 -> 258, steambridge_place_shim.
+    // 95-21 (2026-12-08): 258 -> 257, steamlib_bridge_uninstalled retired with its uncalled shim (95-20); the crate op stays for the 95.3 Rust bridge uninstall.
+    // 95.1-07 (2026-12-09): 257 -> 258, steambridge_redist_install.
+    // 95.1-14 (2026-12-09): 258 -> 259, engine_bottle_remove_bridge.
+    // 95.1-20 (2026-12-09): 259 -> 258, steaminstall_shared_redist retired (the bridge runner downloads in process).
+    // 95.1-21 (2026-12-09): 258 -> 256, store_version_gate and store_backup_file retired (Q3; the Rust ledger asks gamelib_store in process).
+    // 95.2-06 (2026-12-09): 256 -> 258, steambridge_install and steambridge_install_finish.
+    // 95.2-16 (2026-12-09): 258 -> 257, steamlib_bridge_installed retired with its uncalled shim; the crate op stays, the bridge install op's `OwnerInstallLibrary` calls the owner's `bridge_installed` in process.
+    // 95.3-07 (2026-12-09): 257 -> 258, steambridge_uninstall.
+    // 95.3-10 (2026-12-10): 258 -> 260, steambridge_update and steambridge_verify.
+    // 95.3-20 (2026-12-10): 260 -> 254, six channels retired: steaminstall_bridge_update_context, steaminstall_estimate_update, steaminstall_download_depots, steaminstall_verify and steaminstall_read_acf_installed_depots (the bridge crate calls their library functions in process) and steamlib_update_invalidate (the update's finish forgets the state in process through `MaintenanceLibrary`).
+    // 96-13 (2026-12-10): 254 -> 256, steambridge_helper_hosting and steambridge_helper_stop.
+    // 96-15 (2026-12-10): 256 -> 259, steambridge_helper_ensure, steambridge_other_session and steambridge_play_here.
+    // 96.1-06 (2026-12-10): 259 -> 261, steambridge_bottle_stop and steambridge_bottle_settle.
+    // 96.1-07 (2026-12-10): 261 -> 264, steambridge_bottle_provision, steambridge_bottle_provision_cancel and steambridge_bottle_discard.
+    // 96.1-09 (2026-12-10): 264 -> 259, the five bridge-only engine bottle channels retired (their engine ops stay for the in-process BridgeEngine).
+    // 96.2-11 (2026-12-11): 259 -> 262, steambridge_launch, steambridge_session_stop and steambridge_session_phase.
+    // 96.2-21 (2026-12-11): 262 -> 260, engine_deadline_arm and engine_deadline_cancel retired with the TS bridge deadline (SC2).
     // Phase 91.1 plan 12 (2026-12-08): 256 -> 260, legendary_logout, legendary_login, legendary_probe and legendary_is_logged_in.
     // Phase 91.1 plan 17 (2026-12-09): 260 -> 261, legendary_library_snapshot (the Epic mirror's boot pull).
     // Phase 91.1 plan 23 (2026-12-09): 261 -> 262, legendary_games_list (the tracer of the generic legendary ops).
@@ -185,12 +222,13 @@ describe('rustInvokeArgs', () => {
     // Phase 91.1 plan 23, long ops: 272 -> 278, repair, uninstall, move_install, import, sync_saves and change_install_path.
     // Phase 91.2 plan 09 (2026-12-10): 278 -> 279, legendary_default_save_path (the save-sync dialog's Epic default path).
     // Phase 91.2 plan 10 (2026-12-10): 279 -> 281, legendary_clear_cache and legendary_cleanup (the Epic cache clear and `legendary cleanup`).
-    // Phase 92.1 plan 01 (2026-12-13): 281 -> 293, twelve gog_* library channels (library_snapshot, install_info, list_updateable, extra_info,
-    // launch_options, refresh, refresh_installed, apply_mac_arch, change_pinned_status, executable, product_api, check_offline_installer).
-    // Phase 92.1 plan 02 (2026-12-13): gog_uninstall, the first GOG write channel. PROVEN: gog_dispatch::tests drives the host append, the strict census and the reply after the installed-list frame. 293 -> 294.
-    // Phase 92.1 plan 02 (2026-12-13): ten more GOG channels (install, update, move_install, repair, import, force_uninstall, default_save_paths, sync_saves, redist_queue_element, probe_session). PROVEN: gog_dispatch::tests drives the strict install and update objects, the save shapes, the host append and the fixed bad-args of each; the six long ones are unbounded (a download, a copy, a verify, a gogdl cloud run). 294 -> 304.
-    // Phase 92.1 plan 02 (2026-12-13): the GOG cache clear and the presence, achievements and playtime channels. PROVEN: gog_dispatch::tests drives the clear over an installed context, the optional arguments, the host append and the fixed bad-args of each. 304 -> 309.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(309)
+    // 96.3-12 (2026-12-12): 285 -> 286, steambridge_remove_all_copies.
+    // 96.4-06 (2026-12-12): 286 -> 285, steambridge_helper_stop retired (no TS sender since 96.2-20; HELPER_STOP_OP stays for the session's in-process stop).
+    // 96.4-06 (2026-12-12): 285 -> 280, steambridge_helper_ensure, steambridge_redist_install, engine_bottle_reap_survivors, engine_ledger_mark_running and engine_ledger_mark_stopped retired (their crate ops stay for the in-process session, launch and lifecycle).
+    // 96.4-06 (2026-12-12): 280 -> 275, steaminstall_install, steam_api_pin_resolve, steamfiles_read_loginusers_offline_mode, launch_flight_begin and launch_flight_wait retired (their ops stay: the install route, the bridge helper's pin resolver, the bridge launch's offline read and the funnel's flights run them in process).
+    // Merge of main into phase/95 (2026-12-11): 256 + 4 (Phase 95-96.2) + 25 (Phase 91.1-91.2) = 285.
+    // 97.1-11 (2026-12-14): 275 -> 276, steambridge_drm_prefetch (D-15: the DRM downloads' install-time warm-up, separate from install and update).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(304)
   })
 
   it('parses the store-embed wire fixtures', () => {
@@ -286,42 +324,7 @@ describe('rustInvokeArgs', () => {
     }
   })
 
-  it('accepts the launch_flight_* keys, the wait join id and the end message and rejects drift (Phase 88.3 plan 11)', () => {
-    const key = { runner: 'steam', appName: '480' }
-    const begin = rustInvokeArgs[RUST_LAUNCH_FLIGHT_BEGIN]
-    expect(begin.safeParse([key]).success).toBe(true)
-    expect(
-      begin.safeParse([{ runner: 'legendary', appName: 'alpha' }]).success
-    ).toBe(true)
-    for (const bad of [
-      [],
-      [{}],
-      [{ runner: 'steam' }],
-      [{ appName: '480' }],
-      [{ ...key, runner: 7 }],
-      [{ ...key, appName: 480 }],
-      [{ ...key, extra: 1 }],
-      ['steam:480'],
-      [key, {}]
-    ]) {
-      expect(begin.safeParse(bad).success).toBe(false)
-    }
-    // The wait names the join a begin answered (88.3 WR-13), never a key.
-    const wait = rustInvokeArgs[RUST_LAUNCH_FLIGHT_WAIT]
-    const joinId = 'b'.repeat(32)
-    expect(wait.safeParse([{ joinId }]).success).toBe(true)
-    for (const bad of [
-      [],
-      [{}],
-      [{ joinId: 7 }],
-      [{ joinId, extra: 1 }],
-      [key],
-      [{ ...key, joinId }],
-      [joinId],
-      [{ joinId }, {}]
-    ]) {
-      expect(wait.safeParse(bad).success).toBe(false)
-    }
+  it('accepts the launch_flight_end message and rejects drift (Phase 88.3 plan 11; begin and wait retired in 96.4-06)', () => {
     const end = rustInvokeArgs[RUST_LAUNCH_FLIGHT_END]
     const flightId = 'a'.repeat(32)
     for (const result of [true, false, null, 'done', { status: 'done' }, 3]) {
@@ -591,10 +594,6 @@ describe('rustInvokeArgs', () => {
         ok: [{ ...app, op: 'mark' }],
         bad: [[{ ...app, op: 'toggle' }], [{ appId: 'x', op: 'mark' }]]
       },
-      [RUST_STEAMLIB_BRIDGE_INSTALLED]: {
-        ok: [{ ...app, installPath: '/bottle/730' }],
-        bad: [[{ ...app }], [{ ...app, installPath: 'p'.repeat(65537) }]]
-      },
       [RUST_STEAMLIB_BRIDGE_RUNNING]: {
         ok: [
           { ...app, op: 'set' },
@@ -606,10 +605,6 @@ describe('rustInvokeArgs', () => {
           [{ ...app }],
           [{ ...app, op: 'set', extra: 1 }]
         ]
-      },
-      [RUST_STEAMLIB_BRIDGE_UNINSTALLED]: {
-        ok: [app],
-        bad: [[{ appId: '1234567890123' }], [{ ...app, extra: 1 }]]
       },
       [RUST_STEAMLIB_INSTALL_CLEAR]: {
         ok: [app],
@@ -657,10 +652,6 @@ describe('rustInvokeArgs', () => {
           [{ ...app, source: 'steam', roots }],
           [{ ...app, source: 'native' }]
         ]
-      },
-      [RUST_STEAMLIB_UPDATE_INVALIDATE]: {
-        ok: [app],
-        bad: [[{ appId: '12a' }], [{}]]
       }
     }
 
@@ -874,56 +865,9 @@ describe('rustInvokeArgs', () => {
       }
     })
 
-    it('steaminstall_install takes the app, the OS and the optional target, source and install args', () => {
-      const schema = rustInvokeArgs[RUST_STEAMINSTALL_INSTALL]
-      expect(schema.safeParse([{ appId: '70', os: 'macos' }]).success).toBe(
-        true
-      )
-      expect(
-        schema.safeParse([
-          {
-            appId: '70',
-            os: 'windows',
-            targetSteamappsDirOverride: '/b/steamapps',
-            pollerSource: 'bottle',
-            installArgs: { path: '/lib', steamOptInDlc: ['71'] }
-          }
-        ]).success
-      ).toBe(true)
-      for (const bad of [
-        [],
-        [{}],
-        [{ appId: '70' }],
-        [{ appId: '70', os: 'amiga' }],
-        [{ appId: '70', os: 'macos', extra: 1 }],
-        [{ appId: '7'.repeat(65), os: 'macos' }],
-        [{ appId: '70', os: 'macos', pollerSource: 'native' }],
-        [
-          {
-            appId: '70',
-            os: 'macos',
-            targetSteamappsDirOverride: 'x'.repeat(65537)
-          }
-        ]
-      ]) {
-        expect(schema.safeParse(bad).success).toBe(false)
-      }
-    })
-
-    it('counts a bound in UTF-16 units, as the crate does', () => {
-      const schema = rustInvokeArgs[RUST_STEAMINSTALL_INSTALL]
-      // 32 astral characters are 64 UTF-16 units: at the appId bound. One more unit is over it.
-      const atBound = '\u{1F600}'.repeat(32)
-      expect(schema.safeParse([{ appId: atBound, os: 'macos' }]).success).toBe(
-        true
-      )
-      expect(
-        schema.safeParse([{ appId: `${atBound}x`, os: 'macos' }]).success
-      ).toBe(false)
-    })
-
-    it('has twenty-three channels', () => {
-      expect(RUST_STEAMINSTALL_CHANNELS).toHaveLength(23)
+    // 95.1-20: 23 -> 22, steaminstall_shared_redist retired. 95.3-20: 22 -> 17, the five update and verify channels retired. 96.4-06: 17 -> 16, steaminstall_install retired.
+    it('has sixteen channels', () => {
+      expect(RUST_STEAMINSTALL_CHANNELS).toHaveLength(16)
     })
 
     const opts = {
@@ -938,11 +882,6 @@ describe('rustInvokeArgs', () => {
       unknown[],
       unknown[][]
     ][] = [
-      [
-        RUST_STEAMINSTALL_BRIDGE_UPDATE_CONTEXT,
-        [app],
-        [[], [{}], [{ ...app, x: 1 }]]
-      ],
       [RUST_STEAMINSTALL_CANCEL, [app], [[{ appId: 70 }], [{ ...app, x: 1 }]]],
       [
         RUST_STEAMINSTALL_DELETE_CANCELLED,
@@ -963,31 +902,6 @@ describe('rustInvokeArgs', () => {
         RUST_STEAMINSTALL_DETECT_UPDATES,
         [{ appIds: ['70'], force: true, timeoutMs: 3000 }],
         [[{ timeoutMs: -1 }], [{ force: 'yes' }], [{ x: 1 }]]
-      ],
-      [
-        RUST_STEAMINSTALL_DOWNLOAD_DEPOTS,
-        [
-          {
-            ...app,
-            opts: {
-              ...opts,
-              sessionReason: 'original-restore',
-              oldGidByDepot: [['1', '2']],
-              chosenOptInDlc: ['71']
-            }
-          }
-        ],
-        [
-          [{ ...app, opts: { ...opts, os: 'amiga' } }],
-          [{ ...app, opts: { ...opts, sessionReason: 'boot-probe' } }],
-          [{ ...app, opts: { ...opts, x: 1 } }],
-          [{ ...app }]
-        ]
-      ],
-      [
-        RUST_STEAMINSTALL_ESTIMATE_UPDATE,
-        [{ ...app, timeoutMs: 1000, chosenOptInDlc: null }],
-        [[{ ...app, x: 1 }]]
       ],
       [
         RUST_STEAMINSTALL_HANDOFF,
@@ -1023,31 +937,11 @@ describe('rustInvokeArgs', () => {
         [{ steamappsDir: '/s/steamapps', ...app }],
         [[{ ...app }], [{ steamappsDir: '/s', ...app, x: 1 }]]
       ],
-      [
-        RUST_STEAMINSTALL_READ_ACF_INSTALLED_DEPOTS,
-        [{ steamappsDir: '/s/steamapps', ...app }],
-        [[{ steamappsDir: 1, ...app }]]
-      ],
       [RUST_STEAMINSTALL_RESUME, [app], [[{}]]],
       [
         RUST_STEAMINSTALL_SELECT_FILES,
         [{ ...app, opts, selectPaths: ['bin\\steam_api64.dll'] }],
         [[{ ...app, opts }], [{ ...app, opts, selectPaths: [1] }]]
-      ],
-      [
-        RUST_STEAMINSTALL_SHARED_REDIST,
-        [
-          {
-            gameAppId: '70',
-            cacheSteamappsDir: '/c/steamapps',
-            optInDepotIds: ['228983'],
-            allowLogon: true
-          }
-        ],
-        [
-          [{ gameAppId: '70' }],
-          [{ gameAppId: '70', cacheSteamappsDir: '/c', x: 1 }]
-        ]
       ],
       [
         RUST_STEAMINSTALL_UNINSTALL_NATIVE,
@@ -1086,26 +980,7 @@ describe('rustInvokeArgs', () => {
         [{ ...app, inFlight: false, queuedUpdate: true, queueRunning: false }],
         [[{ ...app, inFlight: false }]]
       ],
-      [RUST_STEAMINSTALL_VALIDATE, [app], [[{ ...app, wait: true }]]],
-      [
-        RUST_STEAMINSTALL_VERIFY,
-        [
-          {
-            ...app,
-            opts,
-            installed: {
-              buildid: '12',
-              depots: [
-                { depotId: '71', manifest: '9', size: '1', dlcAppId: null }
-              ]
-            }
-          }
-        ],
-        [
-          [{ ...app, opts, installed: { depots: [{ depotId: '71' }] } }],
-          [{ ...app, opts, installed: { x: 1 } }]
-        ]
-      ]
+      [RUST_STEAMINSTALL_VALIDATE, [app], [[{ ...app, wait: true }]]]
     ]
 
     it.each(CASES.map(([channel, ok, bad]) => [channel, ok, bad] as const))(
@@ -1119,20 +994,10 @@ describe('rustInvokeArgs', () => {
       }
     )
 
-    it('has a case for every channel but steaminstall_install, which has its own', () => {
-      expect(
-        [...CASES.map(([channel]) => channel), RUST_STEAMINSTALL_INSTALL].sort()
-      ).toEqual([...RUST_STEAMINSTALL_CHANNELS])
-    })
-
-    it('marks every path member x-secret, so the generated Args redact it', () => {
-      const schema = inputSchema(RUST_STEAMINSTALL_INSTALL)
-      const json = JSON.parse(schema) as {
-        prefixItems: [{ properties: Record<string, Record<string, unknown>> }]
-      }
-      const props = json.prefixItems[0].properties
-      expect(props.targetSteamappsDirOverride?.['x-secret']).toBe(true)
-      expect(props.installArgs?.['x-secret']).toBe(true)
+    it('has a case for every channel', () => {
+      expect(CASES.map(([channel]) => channel).sort()).toEqual([
+        ...RUST_STEAMINSTALL_CHANNELS
+      ])
     })
   })
 
@@ -1274,6 +1139,1544 @@ describe('rustInvokeArgs', () => {
         ...RUST_STEAMLAUNCH_CHANNELS
       ])
     })
+  })
+
+  describe('steam bridge ops (Phase 95, 95-01)', () => {
+    // 96.2-11: a well-formed launch payload (the crate's `LaunchInput`), `over` applied on top. A launch with a helper, an
+    // install root and a wine log; the drift cases below each break one member or one bound.
+    const launchPayload = (over: Record<string, unknown> = {}) => ({
+      appId: '206060',
+      offline: false,
+      title: 'Launch Fixture',
+      exePath: '/bottle/drive_c/Game/Fixture.exe',
+      installRoot: '/bottle/drive_c/Game',
+      helper: {
+        shimPaths: ['/bottle/drive_c/Game/steam_api.dll'],
+        fixLines: ['fix.wgl.hideExtensions=WGL_ARB_create_context*'],
+        interfaceVersions: [{ family: 'SteamUser', version: 'SteamUser019' }]
+      },
+      settings: {
+        wineVersion: { bin: '/cx/bin/wine', name: 'CrossOver' },
+        enviromentOptions: [{ key: 'A', value: '1' }],
+        wineCrossoverBottle: 'GameLibSteamBridge-206060'
+      },
+      redistSettings: { wineCrossoverBottle: 'GameLibSteamBridge-206060' },
+      commandParts: ['/bottle/drive_c/Game/Fixture.exe', '-windowed'],
+      startFolder: '/bottle/drive_c/Game',
+      facts: {
+        protectedNames: ['GameLibSteam'],
+        drmRunnerBinDir: null,
+        registeredWineserverBin: null,
+        hintWineBins: []
+      },
+      arms: { withoutSteam: false, drm: false, overlay: false },
+      wineLog: { path: '/logs/206060.wine.log' },
+      overlayShimLines: ['DYLD_INSERT_LIBRARIES=/shim.dylib'],
+      ...over
+    })
+    const withoutMember = (member: string) => {
+      const { [member]: _gone, ...rest } = launchPayload() as Record<
+        string,
+        unknown
+      >
+      return rest
+    }
+
+    const CASES: [
+      (typeof RUST_STEAMBRIDGE_CHANNELS)[number],
+      unknown[][],
+      unknown[][]
+    ][] = [
+      [
+        RUST_STEAMBRIDGE_PLACE_SHIM,
+        [
+          [{ appId: '1000000', gameExePath: '/b/Game.exe' }],
+          [{ appId: 'not-numeric', gameExePath: '/b/Game.exe' }],
+          [
+            {
+              appId: '1000000',
+              gameExePath: '/b/Game.exe',
+              bottleName: 'GameLibSteamBridge-1000000',
+              persistedInterfaceVersions: { SteamUser: 'SteamUser023' },
+              persistedOriginalFingerprints: {
+                'drive_c/steam_api.dll': { size: 43, sha1: '0'.repeat(40) }
+              },
+              gameInstallRoot: '/b/g'
+            }
+          ]
+        ],
+        [
+          [],
+          [{}],
+          [{ appId: '1000000' }],
+          [{ gameExePath: '/b/Game.exe' }],
+          [{ appId: 1000000, gameExePath: '/b/Game.exe' }],
+          [{ appId: '9'.repeat(65), gameExePath: '/b/Game.exe' }],
+          [{ appId: '1', gameExePath: 'x'.repeat(4097) }],
+          [{ appId: '1', gameExePath: '/b/Game.exe', bottleName: 7 }],
+          [
+            {
+              appId: '1',
+              gameExePath: '/b/Game.exe',
+              bottleName: 'x'.repeat(257)
+            }
+          ],
+          [
+            {
+              appId: '1',
+              gameExePath: '/b/Game.exe',
+              persistedInterfaceVersions: []
+            }
+          ],
+          [
+            {
+              appId: '1',
+              gameExePath: '/b/Game.exe',
+              persistedInterfaceVersions: { a: 1 }
+            }
+          ],
+          [
+            {
+              appId: '1',
+              gameExePath: '/b/Game.exe',
+              persistedOriginalFingerprints: { k: { size: -1, sha1: 'a' } }
+            }
+          ],
+          [
+            {
+              appId: '1',
+              gameExePath: '/b/Game.exe',
+              persistedOriginalFingerprints: {
+                k: { size: 1, sha1: 'a', extra: 1 }
+              }
+            }
+          ],
+          [
+            {
+              appId: '1',
+              gameExePath: '/b/Game.exe',
+              shimSourcePath: '/tmp/evil.dll'
+            }
+          ],
+          [
+            {
+              appId: '1',
+              gameExePath: '/b/Game.exe',
+              shim64SourcePath: '/tmp/evil.dll'
+            }
+          ],
+          [{ appId: '1', gameExePath: '/b/Game.exe' }, {}]
+        ]
+      ],
+      // 95.2-06: the whole bridge install and its owed finish. The tuple is looser than the crate (exactly one of
+      // `bottleSettings` and `redistSkipped`, the per-game bottle and the removal bounds are the crate's rules).
+      [
+        RUST_STEAMBRIDGE_INSTALL,
+        [
+          [
+            {
+              appId: '1000000',
+              installArgs: { path: '/Games', platformToInstall: 'Windows' },
+              bottleSettings: {
+                wineCrossoverBottle: 'GameLibSteamBridge-1000000'
+              },
+              wineserverBinDir: '/opt/cx/bin',
+              removal: {
+                knownInstalls: null,
+                selfKey: 'k',
+                protectedRoots: ['/Games'],
+                protectedNames: ['Steam']
+              }
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              installArgs: {},
+              redistSkipped: 'no redists',
+              removal: {}
+            }
+          ],
+          // Looser than the crate: a non-numeric app id reaches the crate's own refusal.
+          [{ appId: 'not-numeric', installArgs: {}, removal: {} }]
+        ],
+        [
+          [],
+          [{}],
+          // a missing removal, a missing install args
+          [{ appId: '1000000', installArgs: {} }],
+          [{ appId: '1000000', removal: {} }],
+          [{ installArgs: {}, removal: {} }],
+          // wrong types
+          [{ appId: 1000000, installArgs: {}, removal: {} }],
+          [{ appId: '1000000', installArgs: [], removal: {} }],
+          [{ appId: '1000000', installArgs: {}, removal: [] }],
+          [{ appId: '1000000', installArgs: {}, removal: null }],
+          [
+            {
+              appId: '1000000',
+              installArgs: {},
+              removal: {},
+              bottleSettings: []
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              installArgs: {},
+              removal: {},
+              bottleSettings: 'GameLibSteamBridge-1000000'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              installArgs: {},
+              removal: {},
+              wineserverBinDir: 5
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              installArgs: {},
+              removal: {},
+              wineserverBinDir: '/'.padEnd(4098, 'a')
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              installArgs: {},
+              removal: {},
+              redistSkipped: 'r'.repeat(513)
+            }
+          ],
+          // an over-long app id
+          [{ appId: '9'.repeat(65), installArgs: {}, removal: {} }],
+          // the strict object: an unknown member, a planted bottle name among them, is refused
+          [
+            {
+              appId: '1000000',
+              installArgs: {},
+              removal: {},
+              bottleName: 'x'
+            }
+          ],
+          [{ appId: '1000000', installArgs: {}, removal: {} }, {}]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_INSTALL_FINISH,
+        [[{ appId: '1000000' }], [{ appId: 'not-numeric' }]],
+        [
+          [],
+          [{}],
+          [{ appId: 1000000 }],
+          [{ appId: '9'.repeat(65) }],
+          [{ appId: '1000000', extra: 1 }],
+          [{ appId: '1000000' }, {}]
+        ]
+      ],
+      // 96.1-06: the bottle stop family takes one strict object whose members depend on the mode in the crate (the schema
+      // holds the shapes and bounds), and the exit settle takes one strict { action, appId, bottleName?, delayMs? }.
+      [
+        RUST_STEAMBRIDGE_BOTTLE_STOP,
+        [
+          [{ appId: '206060', mode: 'stop', facts: BOTTLE_FACTS }],
+          [
+            {
+              appId: '206060',
+              mode: 'kill',
+              timeoutMs: 15000,
+              facts: BOTTLE_FACTS
+            }
+          ],
+          [
+            {
+              appId: '206060',
+              mode: 'end',
+              bottleName: 'GameLibSteamBridge-206060',
+              timeoutMs: 10000,
+              engineHint: '/cx/bin/wineserver',
+              facts: BOTTLE_FACTS
+            }
+          ],
+          [
+            {
+              appId: '206060',
+              mode: 'end-with',
+              bottleName: 'GameLibSteamBridge-206060',
+              timeoutMs: 10000,
+              runnerBinDir: '/runner/bin',
+              facts: {
+                protectedNames: ['GameLibSteam'],
+                drmRunnerBinDir: '/drm/bin',
+                registeredWineserverBin: '/eng/wineserver',
+                hintWineBins: ['/cx/bin/wine']
+              }
+            }
+          ]
+        ],
+        [
+          [],
+          [{}],
+          [{ appId: '206060', mode: 'stop' }],
+          // A wrong mode word, a wrong type, an over-long string, an unknown member and an extra argument.
+          [{ appId: '206060', mode: 'delete', facts: BOTTLE_FACTS }],
+          [{ appId: 206060, mode: 'stop', facts: BOTTLE_FACTS }],
+          [{ appId: '9'.repeat(65), mode: 'stop', facts: BOTTLE_FACTS }],
+          [{ appId: '206060', mode: 'stop', facts: BOTTLE_FACTS, extra: 1 }],
+          [{ appId: '206060', mode: 'stop', facts: BOTTLE_FACTS }, {}],
+          // The bound's type and ceiling, and a bottle name or path over its length.
+          [
+            {
+              appId: '206060',
+              mode: 'kill',
+              timeoutMs: 300001,
+              facts: BOTTLE_FACTS
+            }
+          ],
+          [
+            {
+              appId: '206060',
+              mode: 'kill',
+              timeoutMs: '15000',
+              facts: BOTTLE_FACTS
+            }
+          ],
+          [
+            {
+              appId: '206060',
+              mode: 'end',
+              bottleName: 'n'.repeat(257),
+              timeoutMs: 1,
+              facts: BOTTLE_FACTS
+            }
+          ],
+          [
+            {
+              appId: '206060',
+              mode: 'end',
+              timeoutMs: 1,
+              engineHint: 'h'.repeat(4097),
+              facts: BOTTLE_FACTS
+            }
+          ],
+          // The facts: a missing member, an unknown member, a ninth protected name, a 17th hint, an over-long path.
+          [
+            {
+              appId: '206060',
+              mode: 'stop',
+              facts: { protectedNames: [], hintWineBins: [] }
+            }
+          ],
+          [
+            {
+              appId: '206060',
+              mode: 'stop',
+              facts: { ...BOTTLE_FACTS, surprise: true }
+            }
+          ],
+          [
+            {
+              appId: '206060',
+              mode: 'stop',
+              facts: { ...BOTTLE_FACTS, protectedNames: Array(9).fill('x') }
+            }
+          ],
+          [
+            {
+              appId: '206060',
+              mode: 'stop',
+              facts: { ...BOTTLE_FACTS, hintWineBins: Array(17).fill('/x') }
+            }
+          ],
+          [
+            {
+              appId: '206060',
+              mode: 'stop',
+              facts: { ...BOTTLE_FACTS, drmRunnerBinDir: 'p'.repeat(4097) }
+            }
+          ]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_BOTTLE_SETTLE,
+        [
+          [
+            {
+              action: 'schedule',
+              appId: '206060',
+              bottleName: 'GameLibSteamBridge-206060'
+            }
+          ],
+          [
+            {
+              action: 'schedule',
+              appId: '206060',
+              bottleName: 'GameLibSteamBridge-206060',
+              delayMs: 600000
+            }
+          ],
+          [{ action: 'cancel', appId: '206060' }]
+        ],
+        [
+          [],
+          [{}],
+          [{ action: 'cancel' }],
+          [{ action: 'fire', appId: '206060' }],
+          [{ action: 'cancel', appId: 206060 }],
+          [{ action: 'cancel', appId: '9'.repeat(65) }],
+          [{ action: 'cancel', appId: '206060', extra: 1 }],
+          [{ action: 'cancel', appId: '206060' }, {}],
+          [
+            { action: 'schedule', appId: '206060', bottleName: 'n'.repeat(257) }
+          ],
+          [
+            {
+              action: 'schedule',
+              appId: '206060',
+              bottleName: 'GameLibSteamBridge-206060',
+              delayMs: 600001
+            }
+          ],
+          [
+            {
+              action: 'schedule',
+              appId: '206060',
+              bottleName: 'GameLibSteamBridge-206060',
+              delayMs: -1
+            }
+          ]
+        ]
+      ],
+      // 96.1-07: the provision of one app's own per-game bottle, its cancel and the discard. `fallbackEngine` and
+      // `fallbackPinId` come together or not at all, both opaque objects are objects, and the cancel id follows the engine's rule.
+      [
+        RUST_STEAMBRIDGE_BOTTLE_PROVISION,
+        [
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              hintWineBins: []
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              wineVersionType: 'crossover',
+              fallbackEngine: { label: 'Wine' },
+              fallbackPinId: 'pin-1',
+              fallbackSettings: { wineVersion: { name: 'x' } },
+              createTimeoutMs: 300000,
+              hintWineBins: ['/cx/bin/wine'],
+              cancelId: 'a_b-1'.padEnd(64, 'z'),
+              aborted: false
+            }
+          ],
+          // The settings' ceiling itself (the compact JSON `{"blob":"…"}` is 11 characters of frame).
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackEngine: {},
+              fallbackPinId: 'p',
+              fallbackSettings: { blob: 'x'.repeat(65536 - 11) },
+              hintWineBins: []
+            }
+          ]
+        ],
+        [
+          [],
+          [{}],
+          [{ bottleName: 'GameLibSteamBridge-206060' }],
+          [{ bottleName: 7, hintWineBins: [] }],
+          [
+            {
+              bottleName: 'n'.repeat(257),
+              hintWineBins: []
+            }
+          ],
+          // A path is not an argument, and an unknown member or an extra argument is refused.
+          [{ path: '/tmp/x', hintWineBins: [] }],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              hintWineBins: [],
+              extra: 1
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              hintWineBins: []
+            },
+            {}
+          ],
+          // The opaque objects are objects (not arrays, null or text).
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackEngine: {},
+              fallbackPinId: 'p',
+              fallbackSettings: [],
+              hintWineBins: []
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackEngine: {},
+              fallbackPinId: 'p',
+              fallbackSettings: null,
+              hintWineBins: []
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackEngine: {},
+              fallbackPinId: 'p',
+              fallbackSettings: 'x',
+              hintWineBins: []
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackEngine: [],
+              fallbackPinId: 'p',
+              fallbackSettings: {},
+              hintWineBins: []
+            }
+          ],
+          // Both or neither: an engine without its pin, a pin without its engine.
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackEngine: {},
+              fallbackSettings: {},
+              hintWineBins: []
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackPinId: 'p',
+              hintWineBins: []
+            }
+          ],
+          // Settings belong to the built-in arm alone: with no engine, or the engine without them.
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackSettings: {},
+              hintWineBins: []
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackEngine: {},
+              fallbackPinId: 'p',
+              hintWineBins: []
+            }
+          ],
+          // Over the ceiling.
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackEngine: {},
+              fallbackPinId: 'p',
+              fallbackSettings: { blob: 'x'.repeat(65536) },
+              hintWineBins: []
+            }
+          ],
+          // Bounds: the cancel id's rule, the create bound's ceiling, the pin, the engine type and the hint list.
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              hintWineBins: [],
+              cancelId: 'bad id'
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              hintWineBins: [],
+              cancelId: ''
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              hintWineBins: [],
+              cancelId: 'a'.repeat(65)
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              hintWineBins: [],
+              createTimeoutMs: 300001
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              hintWineBins: [],
+              createTimeoutMs: -1
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              hintWineBins: [],
+              wineVersionType: 't'.repeat(65)
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              fallbackEngine: {},
+              fallbackPinId: 'p'.repeat(129),
+              fallbackSettings: {},
+              hintWineBins: []
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              hintWineBins: Array(17).fill('/x')
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              hintWineBins: ['h'.repeat(4097)]
+            }
+          ],
+          [
+            {
+              bottleName: 'GameLibSteamBridge-206060',
+              hintWineBins: [],
+              aborted: 'yes'
+            }
+          ]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
+        [[{ cancelId: 'c-1' }], [{ cancelId: 'a'.repeat(64) }]],
+        [
+          [],
+          [{}],
+          [{ cancelId: 'bad id' }],
+          [{ cancelId: '' }],
+          [{ cancelId: 'a'.repeat(65) }],
+          [{ cancelId: 7 }],
+          [{ cancelId: 'c-1', extra: 1 }],
+          [{ cancelId: 'c-1' }, {}]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_BOTTLE_DISCARD,
+        [[{ bottleName: 'GameLibSteamBridge-206060' }]],
+        [
+          [],
+          [{}],
+          [{ bottleName: 7 }],
+          [{ bottleName: 'n'.repeat(257) }],
+          [{ bottleName: 'GameLibSteamBridge-206060', extra: 1 }],
+          [{ path: '/tmp/x' }],
+          [{ bottleName: 'GameLibSteamBridge-206060' }, {}]
+        ]
+      ],
+      // 96-13: the quit dialog's hosting question takes no argument.
+      [RUST_STEAMBRIDGE_HELPER_HOSTING, [[]], [[{}], [null], [1], [{}, {}]]],
+      // 97.1-11 (D-15): the DRM prefetch takes one strict { appId, drmWrapper?, cegMarkers }; the app folder is never a member.
+      [
+        RUST_STEAMBRIDGE_DRM_PREFETCH,
+        [
+          [{ appId: '219990', drmWrapper: 'steamstub', cegMarkers: [] }],
+          [{ appId: '219990', drmWrapper: 'none', cegMarkers: ['CEG'] }],
+          [{ appId: 'not-numeric', cegMarkers: [] }]
+        ],
+        [
+          [],
+          [{}],
+          [{ appId: '219990' }],
+          [{ appId: 219990, cegMarkers: [] }],
+          [{ appId: '9'.repeat(65), cegMarkers: [] }],
+          [{ appId: '219990', drmWrapper: 'other', cegMarkers: [] }],
+          [{ appId: '219990', drmWrapper: null, cegMarkers: [] }],
+          [{ appId: '219990', cegMarkers: [1] }],
+          [{ appId: '219990', cegMarkers: ['m'.repeat(257)] }],
+          [
+            {
+              appId: '219990',
+              cegMarkers: Array.from({ length: 65 }, () => 'm')
+            }
+          ],
+          [{ appId: '219990', cegMarkers: [], appFolder: 'folder' }],
+          [{ appId: '219990', cegMarkers: [] }, {}]
+        ]
+      ],
+      // 96-15: the guard reading and the Play-here kick take one strict { appId }, and the kick's is one to ten digits.
+      [
+        RUST_STEAMBRIDGE_OTHER_SESSION,
+        [[{ appId: '206060' }], [{ appId: 'not-numeric' }]],
+        [
+          [],
+          [{}],
+          [{ appId: 206060 }],
+          [{ appId: '9'.repeat(65) }],
+          [{ appId: '206060', extra: 1 }],
+          [{ appId: '206060' }, {}]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_PLAY_HERE,
+        [[{ appId: '1' }], [{ appId: '1234567890' }]],
+        [
+          [],
+          [{}],
+          [{ appId: 206060 }],
+          [{ appId: '12345678901' }],
+          [{ appId: '' }],
+          [{ appId: '12a' }],
+          [{ appId: '-1' }],
+          [{ appId: '206060', extra: 1 }],
+          [{ appId: '206060' }, {}]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE,
+        [
+          [{ appId: '70', offline: true }],
+          [{ appId: '4294967295', offline: false }]
+        ],
+        [
+          [],
+          [{}],
+          [{ appId: '70' }],
+          [{ offline: true }],
+          [{ appId: 70, offline: true }],
+          [{ appId: '7x', offline: true }],
+          [{ appId: '4294967296', offline: true }],
+          [{ appId: '70', offline: 'yes' }],
+          [{ appId: '70', offline: true, extra: 1 }],
+          [{ appId: '70', offline: true }, {}]
+        ]
+      ],
+      // 96.2-11: the launch takes one strict object whose lists carry the crate's caps; `helper`, `installRoot` and `wineLog` are
+      // null for a launch without them. The Stop and the phase query take one strict { appId } (the crate checks the digits).
+      [
+        RUST_STEAMBRIDGE_LAUNCH,
+        [
+          [launchPayload()],
+          [launchPayload({ helper: null, installRoot: null, wineLog: null })],
+          [
+            launchPayload({
+              commandParts: Array.from({ length: 256 }, () => 'a'),
+              overlayShimLines: Array.from({ length: 64 }, () => 'x'),
+              title: 't'.repeat(512),
+              helper: {
+                shimPaths: Array.from({ length: 8 }, () => '/a'),
+                fixLines: Array.from({ length: 64 }, () => 'f'.repeat(1024)),
+                interfaceVersions: Array.from({ length: 64 }, () => ({
+                  family: 'F'.repeat(256),
+                  version: 'V'.repeat(256)
+                }))
+              }
+            })
+          ]
+        ],
+        [
+          [],
+          [{}],
+          [null],
+          [launchPayload(), {}],
+          [launchPayload({ extra: 1 })],
+          [withoutMember('arms')],
+          [withoutMember('settings')],
+          [withoutMember('installRoot')],
+          [launchPayload({ appId: 206060 })],
+          [launchPayload({ appId: '9'.repeat(65) })],
+          [launchPayload({ offline: 'no' })],
+          [launchPayload({ title: 't'.repeat(513) })],
+          [launchPayload({ exePath: 'p'.repeat(4097) })],
+          [launchPayload({ startFolder: 7 })],
+          [
+            launchPayload({
+              commandParts: Array.from({ length: 257 }, () => 'a')
+            })
+          ],
+          [launchPayload({ commandParts: ['a'.repeat(4097)] })],
+          [
+            launchPayload({
+              overlayShimLines: Array.from({ length: 65 }, () => 'x')
+            })
+          ],
+          [
+            launchPayload({
+              helper: {
+                shimPaths: [],
+                fixLines: [],
+                interfaceVersions: [],
+                extra: 1
+              }
+            })
+          ],
+          [
+            launchPayload({
+              helper: {
+                shimPaths: Array.from({ length: 9 }, () => '/a'),
+                fixLines: [],
+                interfaceVersions: []
+              }
+            })
+          ],
+          [
+            launchPayload({
+              helper: {
+                shimPaths: [],
+                fixLines: Array.from({ length: 65 }, () => 'f'),
+                interfaceVersions: []
+              }
+            })
+          ],
+          [
+            launchPayload({
+              helper: {
+                shimPaths: [],
+                fixLines: [],
+                interfaceVersions: Array.from({ length: 65 }, () => ({
+                  family: 'F',
+                  version: 'V'
+                }))
+              }
+            })
+          ],
+          [
+            launchPayload({
+              helper: {
+                shimPaths: [],
+                fixLines: [],
+                interfaceVersions: [{ family: 'F', version: 'V', extra: 1 }]
+              }
+            })
+          ],
+          [launchPayload({ settings: [] })],
+          [launchPayload({ settings: null })],
+          [launchPayload({ redistSettings: 'x' })],
+          [launchPayload({ redistSettings: { blob: 'x'.repeat(65536) } })],
+          [launchPayload({ arms: { withoutSteam: false, drm: false } })],
+          [
+            launchPayload({
+              arms: {
+                withoutSteam: false,
+                drm: false,
+                overlay: false,
+                extra: 1
+              }
+            })
+          ],
+          [launchPayload({ wineLog: { path: 7 } })],
+          [launchPayload({ wineLog: { path: '/l', extra: 1 } })],
+          [
+            launchPayload({
+              facts: {
+                protectedNames: Array.from({ length: 9 }, () => 'n'),
+                drmRunnerBinDir: null,
+                registeredWineserverBin: null,
+                hintWineBins: []
+              }
+            })
+          ],
+          [launchPayload({ facts: {} })]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_SESSION_PHASE,
+        [[{ appId: '206060' }], [{ appId: 'not-numeric' }]],
+        [
+          [],
+          [{}],
+          [{ appId: 206060 }],
+          [{ appId: '9'.repeat(65) }],
+          [{ appId: '206060', extra: 1 }],
+          [{ appId: '206060' }, {}]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_SESSION_STOP,
+        [[{ appId: '206060' }], [{ appId: 'not-numeric' }]],
+        [
+          [],
+          [{}],
+          [{ appId: 206060 }],
+          [{ appId: '9'.repeat(65) }],
+          [{ appId: '206060', extra: 1 }],
+          [{ appId: '206060' }, {}]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_REMOVE_ALL_COPIES,
+        [
+          [
+            {
+              appName: '1000000',
+              removal: {
+                knownInstalls: [{ key: 'gog:x', path: '/Games/X' }],
+                selfKey: 'steam:1000000',
+                protectedRoots: ['/home/u'],
+                protectedNames: []
+              },
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ],
+          // A root the TS could not resolve is `null`: the crate refuses that copy and sweeps the rest.
+          [
+            {
+              appName: '1000000',
+              removal: {},
+              observe: {
+                roots: {
+                  steamRoot: '/steam',
+                  bottleSteamappsRoot: null,
+                  bridgeSteamappsRoot: '/bridge/steamapps'
+                },
+                bridgeAuthoritative: true
+              }
+            }
+          ],
+          // Looser than the crate: a non-numeric name answers `invalid appId` from the crate and calls nothing.
+          [
+            {
+              appName: 'not-numeric',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ]
+        ],
+        [
+          [],
+          [{}],
+          [{ appName: '1000000' }],
+          [{ appName: '1000000', removal: {} }],
+          [
+            {
+              appName: 1000000,
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ],
+          // The uninstall's own member name is not this channel's.
+          [
+            {
+              appId: '1000000',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ],
+          [
+            {
+              appName: '9'.repeat(65),
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ],
+          // The observe object: roots need a steamRoot, the flag is required and the object is strict.
+          [
+            {
+              appName: '1000000',
+              removal: {},
+              observe: { roots: {}, bridgeAuthoritative: false }
+            }
+          ],
+          [
+            {
+              appName: '1000000',
+              removal: {},
+              observe: { roots: { steamRoot: '/steam' } }
+            }
+          ],
+          [
+            {
+              appName: '1000000',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false,
+                source: 'native'
+              }
+            }
+          ],
+          [
+            {
+              appName: '1000000',
+              removal: 'steam:1000000',
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ],
+          // The strict object: a planted bottle, by any name, is refused (T-96.3-30).
+          [
+            {
+              appName: '1000000',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              },
+              bottle: 'GameLibSteamBridge'
+            }
+          ],
+          [
+            {
+              appName: '1000000',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              },
+              bottleName: '../x'
+            }
+          ],
+          // Two arguments: the channel takes exactly one object.
+          [
+            {
+              appName: '1000000',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            },
+            {}
+          ]
+        ]
+      ],
+      [
+        RUST_STEAMBRIDGE_UNINSTALL,
+        [
+          [
+            {
+              appId: '1000000',
+              removal: {
+                knownInstalls: [{ key: 'gog:x', path: '/Games/X' }],
+                selfKey: 'steam:1000000',
+                protectedRoots: ['/home/u'],
+                protectedNames: []
+              },
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              removal: {},
+              observe: {
+                roots: {
+                  steamRoot: '/steam',
+                  bottleSteamappsRoot: null,
+                  bridgeSteamappsRoot: '/bridge/steamapps'
+                },
+                bridgeAuthoritative: true
+              }
+            }
+          ],
+          // Looser than the crate: a non-numeric app id reaches the engine's own name guard.
+          [
+            {
+              appId: 'not-numeric',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ]
+        ],
+        [
+          [],
+          [{}],
+          [{ appId: '1000000' }],
+          [{ appId: '1000000', removal: {} }],
+          [
+            {
+              appId: 1000000,
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ],
+          [
+            {
+              appId: '9'.repeat(65),
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ],
+          // The observe object: roots need a steamRoot, the flag is required and the object is strict.
+          [
+            {
+              appId: '1000000',
+              removal: {},
+              observe: { roots: {}, bridgeAuthoritative: false }
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              removal: {},
+              observe: { roots: { steamRoot: '/steam' } }
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false,
+                source: 'native'
+              }
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              removal: 'steam:1000000',
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            }
+          ],
+          // The strict object: a planted bottle, by any name, is refused (T-95.3-13).
+          [
+            {
+              appId: '1000000',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              },
+              bottle: 'GameLibSteamBridge'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              },
+              bottleName: '../x'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              removal: {},
+              observe: {
+                roots: { steamRoot: '/steam' },
+                bridgeAuthoritative: false
+              }
+            },
+            {}
+          ]
+        ]
+      ],
+      [
+        // 95.3-10: the bridge update. One flat strict object; the crate's exactly-one-of rule on settings and skip reason
+        // stays the crate's, so the schema takes either.
+        RUST_STEAMBRIDGE_UPDATE,
+        [
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              redistSkipped: 'no engine'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: true,
+              optInDlc: [],
+              bottleSettings: {
+                wineCrossoverBottle: 'GameLibSteamBridge-1000000'
+              },
+              wineserverBinDir: '/opt/cx/bin'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: true,
+              unattended: false,
+              optInDlc: ['1000001', '4294967295'],
+              bottleSettings: {}
+            }
+          ],
+          // Looser than the crate: a non-numeric app id reaches the op's own bottle rule.
+          [
+            {
+              appId: 'not-numeric',
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              redistSkipped: 'r'
+            }
+          ]
+        ],
+        [
+          [],
+          [{}],
+          [{ appId: '1000000' }],
+          [{ appId: '1000000', running: false }],
+          [
+            {
+              appId: 1000000,
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              redistSkipped: 'r'
+            }
+          ],
+          [
+            {
+              appId: '9'.repeat(65),
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              redistSkipped: 'r'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: 'no',
+              unattended: false,
+              optInDlc: null,
+              redistSkipped: 'r'
+            }
+          ],
+          // The opt-in DLC set: digit strings of a u32, each once, at most 1024, an array or null.
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: 5,
+              redistSkipped: 'r'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: ['5x'],
+              redistSkipped: 'r'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: ['4294967296'],
+              redistSkipped: 'r'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: ['5', '5'],
+              redistSkipped: 'r'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: Array.from({ length: 1025 }, (_, i) => String(i + 1)),
+              redistSkipped: 'r'
+            }
+          ],
+          // Bounds and types of the optional members.
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              bottleSettings: 'not an object'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              bottleSettings: [],
+              wineserverBinDir: '/x'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              bottleSettings: {},
+              wineserverBinDir: '/'.repeat(4097)
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              redistSkipped: 'r'.repeat(513)
+            }
+          ],
+          // The strict object: a planted bottle, by any name, is refused.
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              redistSkipped: 'r',
+              bottle: 'GameLibSteamBridge'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              redistSkipped: 'r',
+              bottleName: '../x'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              unattended: false,
+              optInDlc: null,
+              redistSkipped: 'r'
+            },
+            {}
+          ]
+        ]
+      ],
+      [
+        // 95.3-10: the bridge verify. One flat strict object, no opt-in set and no `unattended`; `busy` is whether an install or
+        // update of the app is in flight on the TS side.
+        RUST_STEAMBRIDGE_VERIFY,
+        [
+          [
+            {
+              appId: '1000000',
+              running: false,
+              busy: false,
+              redistSkipped: 'no engine'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: true,
+              busy: true,
+              bottleSettings: {
+                wineCrossoverBottle: 'GameLibSteamBridge-1000000'
+              },
+              wineserverBinDir: '/opt/cx/bin'
+            }
+          ],
+          [
+            {
+              appId: 'not-numeric',
+              running: false,
+              busy: false,
+              bottleSettings: {}
+            }
+          ]
+        ],
+        [
+          [],
+          [{}],
+          [{ appId: '1000000' }],
+          [{ appId: '1000000', running: false }],
+          [{ appId: '1000000', busy: false }],
+          [{ appId: 1000000, running: false, busy: false, redistSkipped: 'r' }],
+          [
+            {
+              appId: '9'.repeat(65),
+              running: false,
+              busy: false,
+              redistSkipped: 'r'
+            }
+          ],
+          [
+            { appId: '1000000', running: 'no', busy: false, redistSkipped: 'r' }
+          ],
+          [{ appId: '1000000', running: false, busy: 1, redistSkipped: 'r' }],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              busy: false,
+              bottleSettings: 'not an object'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              busy: false,
+              bottleSettings: [],
+              wineserverBinDir: '/x'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              busy: false,
+              bottleSettings: {},
+              wineserverBinDir: '/'.repeat(4097)
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              busy: false,
+              redistSkipped: 'r'.repeat(513)
+            }
+          ],
+          // The strict object: an opt-in set, `unattended` or a planted bottle is refused.
+          [
+            {
+              appId: '1000000',
+              running: false,
+              busy: false,
+              redistSkipped: 'r',
+              optInDlc: null
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              busy: false,
+              redistSkipped: 'r',
+              unattended: false
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              busy: false,
+              redistSkipped: 'r',
+              bottle: 'GameLibSteamBridge'
+            }
+          ],
+          [
+            {
+              appId: '1000000',
+              running: false,
+              busy: false,
+              redistSkipped: 'r'
+            },
+            {}
+          ]
+        ]
+      ]
+    ]
+
+    it('lists its channels in RUST_INVOKE_CHANNELS, sorted', () => {
+      for (const channel of RUST_STEAMBRIDGE_CHANNELS) {
+        expect(RUST_INVOKE_CHANNELS).toContain(channel)
+      }
+      expect([...RUST_STEAMBRIDGE_CHANNELS]).toEqual(
+        [...RUST_STEAMBRIDGE_CHANNELS].sort()
+      )
+    })
+
+    it.each(CASES)(
+      '%s accepts its payload and refuses drift',
+      (channel, good, bad) => {
+        const schema = rustInvokeArgs[channel]
+        for (const args of good) {
+          expect(schema.safeParse(args).success).toBe(true)
+        }
+        for (const args of bad) {
+          expect(schema.safeParse(args).success).toBe(false)
+        }
+      }
+    )
+
+    it('has a case for every channel', () => {
+      expect(CASES.map(([channel]) => channel).sort()).toEqual([
+        ...RUST_STEAMBRIDGE_CHANNELS
+      ])
+    })
+  })
+
+  // 95.1-14: the bridge bottle removal takes the one request object, opaque here and decoded strictly by the engine
+  // (which has no bottle-name or path member). The tuple is arity-checked, nothing more.
+  it('engine_bottle_remove_bridge takes exactly one request object', () => {
+    const schema = rustInvokeArgs[RUST_ENGINE_BOTTLE_REMOVE_BRIDGE]
+    expect(
+      schema.safeParse([{ appId: '620', knownInstalls: [] }]).success
+    ).toBe(true)
+    expect(schema.safeParse([]).success).toBe(false)
+    expect(schema.safeParse([{ appId: '620' }, {}]).success).toBe(false)
   })
 
   it.each([...RUST_INVOKE_CHANNELS])(

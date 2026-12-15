@@ -1,0 +1,104 @@
+{
+  "family": "overlay_watch",
+  "case": "overlay_watch--find-an-empty-tail-and-noise-find-nothing",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "find_overlay_attach",
+      "input": {
+        "tail": "",
+        "launchStartedAt": 1797238810000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "find_overlay_attach",
+      "input": {
+        "tail": "\n",
+        "launchStartedAt": 1797238810000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "find_overlay_attach",
+      "input": {
+        "tail": "\n\n\n",
+        "launchStartedAt": 1797238810000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "find_overlay_attach",
+      "input": {
+        "tail": "[2026-12-14 09:00:10] Steam Runtime: nothing to see here",
+        "launchStartedAt": 1797238810000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "find_overlay_attach",
+      "input": {
+        "tail": "[2026-12-14 09:00:10] Steam Runtime: nothing to see here\n[2026-12-14 09:00:10] Steam Runtime: nothing to see here",
+        "launchStartedAt": 1797238810000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

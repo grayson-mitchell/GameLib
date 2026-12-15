@@ -1,0 +1,64 @@
+{
+  "family": "clone",
+  "case": "clone--detect-overlay-unreadable-plist",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "standIn": {
+        "sha256": "669c3193d4b1d58897d422f8e6eaa82efce3269028ead959fa96b29a233cf425"
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Applications/CrossOver.app/Contents/SharedSupport/CrossOver/lib/wine/x86_64-windows/ntdll.dll": "synthetic clean ntdll for the 97.1 detect cases"
+    }
+  },
+  "steps": [
+    {
+      "op": "detect_crossover",
+      "input": {
+        "policy": "overlay",
+        "binDir": "<HOME>/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin",
+        "appFolder": null,
+        "platform": "darwin"
+      },
+      "result": {
+        "status": "error",
+        "step": "crossover-detect",
+        "cause": "cannot read CrossOver version"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/usr/bin/plutil",
+            "-extract",
+            "CFBundleVersion",
+            "raw",
+            "-o",
+            "-",
+            "<HOME>/Applications/CrossOver.app/Contents/Info.plist"
+          ],
+          "timeoutMs": 15000,
+          "reply": {
+            "code": 1,
+            "stdout": "",
+            "stderr": "",
+            "timedOut": false,
+            "aborted": false
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

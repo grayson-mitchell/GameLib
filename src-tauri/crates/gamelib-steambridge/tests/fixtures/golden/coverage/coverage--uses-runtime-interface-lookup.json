@@ -1,0 +1,185 @@
+{
+  "family": "coverage",
+  "case": "coverage--uses-runtime-interface-lookup",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "usesRuntimeInterfaceLookup",
+      "input": {
+        "symbols": [
+          "SteamInternal_CreateInterface"
+        ]
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "usesRuntimeInterfaceLookup",
+      "input": {
+        "symbols": [
+          "SteamInternal_FindOrCreateUserInterface"
+        ]
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "usesRuntimeInterfaceLookup",
+      "input": {
+        "symbols": [
+          "SteamInternal_FindOrCreateGameServerInterface"
+        ]
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "usesRuntimeInterfaceLookup",
+      "input": {
+        "symbols": [
+          "SteamClient"
+        ]
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "usesRuntimeInterfaceLookup",
+      "input": {
+        "symbols": [
+          "SteamAPI_Init",
+          "SteamClient"
+        ]
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "usesRuntimeInterfaceLookup",
+      "input": {
+        "symbols": [
+          "SteamInternal_ContextInit"
+        ]
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "usesRuntimeInterfaceLookup",
+      "input": {
+        "symbols": [
+          "SteamUser",
+          "SteamFriends"
+        ]
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "usesRuntimeInterfaceLookup",
+      "input": {
+        "symbols": [
+          "steamclient"
+        ]
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "usesRuntimeInterfaceLookup",
+      "input": {
+        "symbols": []
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

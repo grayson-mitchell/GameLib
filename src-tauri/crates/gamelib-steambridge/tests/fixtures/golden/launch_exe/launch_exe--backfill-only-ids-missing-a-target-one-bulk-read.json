@@ -1,0 +1,216 @@
+{
+  "family": "launch_exe",
+  "case": "launch_exe--backfill-only-ids-missing-a-target-one-bulk-read",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame"
+    },
+    "library": null,
+    "stores": {
+      "steam_metadata": {
+        "1000000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "launchTarget": {
+              "executable": "Kept.exe",
+              "installdir": "Kept"
+            }
+          }
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "backfillBridgeLaunchTargets",
+      "input": {
+        "appIds": [
+          "1000000",
+          "2000001",
+          "2000002",
+          "not-numeric",
+          "2000003"
+        ],
+        "lease": {
+          "leaseId": 7,
+          "steamId": "76561190000000001",
+          "licenses": []
+        },
+        "scripted": {
+          "product": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "2000001": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "One",
+                      "launch": {
+                        "0": {
+                          "executable": "One.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "2000002": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "Two",
+                      "launch": {
+                        "0": {
+                          "executable": "Two.exe",
+                          "config": {
+                            "oslist": "windows"
+                          },
+                          "workingdir": "Bin"
+                        }
+                      }
+                    }
+                  }
+                },
+                "2000003": {
+                  "appinfo": {
+                    "config": {}
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      },
+      "result": {
+        "returned": 2,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "launchTarget": {
+              "executable": "Kept.exe",
+              "installdir": "Kept"
+            }
+          }
+        },
+        "entryText": "{\"art_cover\":\"\",\"art_square\":\"\",\"extra\":{\"reqs\":[]},\"platformsCaptured\":true,\"mac_arch\":\"64\",\"mac_arch_source\":\"macho\",\"bridge\":{\"launchTarget\":{\"executable\":\"Kept.exe\",\"installdir\":\"Kept\"}}}",
+        "fileText": "{\n\t\"1000000\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"platformsCaptured\": true,\n\t\t\"mac_arch\": \"64\",\n\t\t\"mac_arch_source\": \"macho\",\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Kept.exe\",\n\t\t\t\t\"installdir\": \"Kept\"\n\t\t\t}\n\t\t}\n\t},\n\t\"2000001\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"One.exe\",\n\t\t\t\t\"installdir\": \"One\"\n\t\t\t}\n\t\t}\n\t},\n\t\"2000002\": {\n\t\t\"art_cover\": \"\",\n\t\t\"art_square\": \"\",\n\t\t\"extra\": {\n\t\t\t\"reqs\": []\n\t\t},\n\t\t\"bridge\": {\n\t\t\t\"launchTarget\": {\n\t\t\t\t\"executable\": \"Two.exe\",\n\t\t\t\t\"installdir\": \"Two\",\n\t\t\t\t\"workingdir\": \"Bin\"\n\t\t\t}\n\t\t}\n\t},\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 1\n\t\t}\n\t},\n\t\"__timestamp\": {\n\t\t\"1000000\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\",\n\t\t\"2000001\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\",\n\t\t\"2000002\": \"Sun Nov 29 2026 12:00:00 GMT+0000 (Coordinated Universal Time)\"\n\t}\n}",
+        "storeWrites": [
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "2000001"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.2000001"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "2000002"
+          },
+          {
+            "store": "store_cache/steam_metadata",
+            "op": "set",
+            "key": "__timestamp.2000002"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steamcm_product_info",
+          "args": [
+            {
+              "leaseId": 7,
+              "apps": [
+                2000001,
+                2000002,
+                2000003
+              ],
+              "packages": [],
+              "inclTokens": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "result": {
+              "apps": {
+                "2000001": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "One",
+                      "launch": {
+                        "0": {
+                          "executable": "One.exe",
+                          "config": {
+                            "oslist": "windows"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "2000002": {
+                  "appinfo": {
+                    "config": {
+                      "installdir": "Two",
+                      "launch": {
+                        "0": {
+                          "executable": "Two.exe",
+                          "config": {
+                            "oslist": "windows"
+                          },
+                          "workingdir": "Bin"
+                        }
+                      }
+                    }
+                  }
+                },
+                "2000003": {
+                  "appinfo": {
+                    "config": {}
+                  }
+                }
+              },
+              "packages": {},
+              "unknownApps": [],
+              "unknownPackages": []
+            }
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -1,303 +1,195 @@
 /**
- * The exit settle of a bridged game's per-game bottle (debug orphan-winedevice-stale-claim): when it fires and in
- * which mode, which bottle it may name, and that a relaunch of the same appId can neither be raced by it nor wait on a
- * timer. The reap itself is `gamelib-engine`'s `tests/bottle_reap.rs`.
+ * The early cancel of a bridged game's exit settle, as the adapter over `steambridge_bottle_settle` (96.1-08, D-03;
+ * cancel-only and stateless since 96.2-22): each call sends one request at once, the answer is narrowed, and a failure is
+ * a resolved `cancel`. Rust schedules the settle (96.2-09) and owns the delay, the bottle-name rule, the replaced-pending
+ * rule and the idle-only reap (`bottle::settle`, held by its own tests); none is asserted here and the adapter holds no
+ * timer, map, set or ordering tail.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { RUST_ENGINE_BOTTLE_REAP_SURVIVORS } from 'common/types/sidecarTransport'
+import { RUST_STEAMBRIDGE_BOTTLE_SETTLE } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-import {
-  BOTTLE_SETTLE_DELAY_MS,
-  createBottleSettles,
-  type BottleSettles
-} from '../bridgeBottleSettle'
-import { settleBottleAfterExit } from '../gameBridgeWineLaunch'
+import { logWarning } from 'backend/logger'
+import { createBottleSettles, type BottleSettles } from '../bridgeBottleSettle'
 import { createSteamGameSessionState } from '../gameSessionState'
-import type { SteamGameHandle } from '../router/steamGameHandle'
+
+jest.mock('backend/logger', () => ({
+  getRunnerLogWriter: jest.fn().mockReturnValue({}),
+  logError: jest.fn(),
+  logInfo: jest.fn(),
+  logWarning: jest.fn(),
+  LogPrefix: { Steam: 'Steam' }
+}))
 
 const APP = '1297900'
-const BOTTLE = `GameLibSteamBridge-${APP}`
-const EMPTY_REPORT = { found: [], terminated: 0, killed: 0, kept: [] }
 
-interface Transport extends RustInvokeDeps {
-  calls: Array<{ channel: string; arg: unknown }>
-  /** Resolve the reap currently in flight (a held answer). */
-  release: () => void
+interface Call {
+  channel: string
+  arg: unknown
 }
 
-/** Answers every reap at once, or holds it until `release()` when `hold` is set. */
-function transport(hold = false): Transport {
-  const calls: Transport['calls'] = []
-  let releaseHeld: (() => void) | undefined
-  const deps = {
+interface Transport extends RustInvokeDeps {
+  calls: Call[]
+  /** Answers the requests received so far, oldest first, one per call (a held transport only). */
+  answerNext: (reply: unknown) => void
+}
+
+/** Answers each request with `answer(arg)` at once, or (`hold`) keeps it unanswered until `answerNext` is called. */
+function transport(
+  options: {
+    hold?: boolean
+    answer?: (arg: unknown) => unknown
+  } = {}
+): Transport {
+  const calls: Call[] = []
+  const waiting: Array<(reply: unknown) => void> = []
+  return {
     calls,
-    release: () => releaseHeld?.(),
+    answerNext: (reply) => waiting.shift()?.(reply),
     requestRustInvoke: ((channel: string, args: unknown[]) => {
       calls.push({ channel, arg: args[0] })
-      if (!hold) return Promise.resolve(EMPTY_REPORT)
-      return new Promise((resolve) => {
-        releaseHeld = () => resolve(EMPTY_REPORT)
-      })
+      if (options.hold) {
+        return new Promise((resolve) => {
+          waiting.push(resolve)
+        })
+      }
+      const answered = options.answer?.(args[0])
+      if (answered instanceof Error) return Promise.reject(answered)
+      return Promise.resolve(answered)
     }) as unknown as RustInvokeDeps['requestRustInvoke']
   }
-  return deps
 }
 
 /** One instance per test, as `createSteamGameSessionState` makes one per boot. */
 const newOwner = (): BottleSettles => createBottleSettles()
-const scheduleBottleSettle = (
-  owner: BottleSettles,
-  deps: RustInvokeDeps,
-  appId: string,
-  bottleName: string,
-  delayMs?: number
-) => owner.schedule(deps, appId, bottleName, delayMs)
-const cancelBottleSettle = (owner: BottleSettles, appId: string) =>
-  owner.cancel(appId)
 
-beforeEach(() => {
-  jest.useFakeTimers()
-})
-afterEach(() => {
-  jest.useRealTimers()
-})
+/** Lets the promise chains the adapter started settle. */
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 20; i += 1) await Promise.resolve()
+}
 
-describe('scheduleBottleSettle', () => {
-  it('reaps the bottle idle-only once the delay has passed, and not before', async () => {
-    const owner = newOwner()
-    const deps = transport()
-    expect(scheduleBottleSettle(owner, deps, APP, BOTTLE)).toBe(true)
-
-    await jest.advanceTimersByTimeAsync(BOTTLE_SETTLE_DELAY_MS - 1)
-    expect(deps.calls).toEqual([])
-
-    await jest.advanceTimersByTimeAsync(1)
+describe('cancel', () => {
+  it('sends one cancel request holding the app only, and resolves after it answers', async () => {
+    const deps = transport({ hold: true })
+    let done = false
+    const cancelling = newOwner()
+      .cancel(deps, APP)
+      .then(() => {
+        done = true
+      })
+    await flush()
     expect(deps.calls).toEqual([
       {
-        channel: RUST_ENGINE_BOTTLE_REAP_SURVIVORS,
-        arg: { bottleName: BOTTLE, scope: 'idle-only', graceMs: undefined }
+        channel: RUST_STEAMBRIDGE_BOTTLE_SETTLE,
+        arg: { action: 'cancel', appId: APP }
       }
     ])
+    expect(done).toBe(false)
+
+    deps.answerNext({ cancelled: true })
+    await cancelling
+    expect(done).toBe(true)
   })
 
-  it('waits past the measured orderly shutdown of Wine (3 to 4 s after the last user process)', () => {
-    expect(BOTTLE_SETTLE_DELAY_MS).toBeGreaterThan(4_000)
+  it('a { cancelled: false } answer (a reap still running) resolves, with one warn line', async () => {
+    const deps = transport({ answer: () => ({ cancelled: false }) })
+
+    await expect(newOwner().cancel(deps, APP)).resolves.toBeUndefined()
+
+    expect((logWarning as jest.Mock).mock.calls).toHaveLength(1)
   })
 
-  it.each([
-    ['another game bottle', 'GameLibSteamBridge-206040'],
-    ['the shared bridge bottle', 'GameLibSteamBridge'],
-    ['the shared GOG and Epic bottle', 'GameLib-shared'],
-    ['an empty name', ''],
-    ['a path', `../${BOTTLE}`]
-  ])(
-    'refuses %s: nothing is scheduled and nothing is sent',
-    async (_n, name) => {
-      const deps = transport()
-      expect(scheduleBottleSettle(newOwner(), deps, APP, name)).toBe(false)
-      await jest.advanceTimersByTimeAsync(BOTTLE_SETTLE_DELAY_MS * 2)
-      expect(deps.calls).toEqual([])
-    }
-  )
+  it('a rejection resolves with one warn line holding its category word, and never rejects', async () => {
+    const deps = transport({ answer: () => new Error('bad-args') })
 
-  it('refuses an appId that has no per-game bottle', async () => {
-    const deps = transport()
-    expect(
-      scheduleBottleSettle(newOwner(), deps, 'abc', 'GameLibSteamBridge-abc')
-    ).toBe(false)
-    await jest.advanceTimersByTimeAsync(BOTTLE_SETTLE_DELAY_MS * 2)
-    expect(deps.calls).toEqual([])
+    await expect(newOwner().cancel(deps, APP)).resolves.toBeUndefined()
+
+    const warns = (logWarning as jest.Mock).mock.calls
+    expect(warns).toHaveLength(1)
+    expect(String(warns[0]?.[0])).toContain('(bad-args)')
   })
 
-  it('a second schedule for the same appId replaces the first: one reap, not two', async () => {
-    const owner = newOwner()
-    const deps = transport()
-    scheduleBottleSettle(owner, deps, APP, BOTTLE)
-    await jest.advanceTimersByTimeAsync(BOTTLE_SETTLE_DELAY_MS / 2)
-    scheduleBottleSettle(owner, deps, APP, BOTTLE)
-    await jest.advanceTimersByTimeAsync(BOTTLE_SETTLE_DELAY_MS * 2)
+  it('is a request even with nothing scheduled by this instance: Rust holds the state', async () => {
+    const deps = transport({ answer: () => ({ cancelled: true }) })
+    await expect(newOwner().cancel(deps, APP)).resolves.toBeUndefined()
     expect(deps.calls).toHaveLength(1)
   })
+})
 
-  it('does not hold the event loop open: the timer is unref()ed (the sidecar exits by drain)', () => {
-    const unref = jest.fn()
-    const realSetTimeout = global.setTimeout
-    const spy = jest.spyOn(global, 'setTimeout').mockImplementation(((
-      fn: () => void,
-      ms?: number
-    ) => {
-      const handle = realSetTimeout(fn, ms)
-      const original = handle.unref.bind(handle)
-      handle.unref = () => {
-        unref()
-        return original()
+describe('independent forward calls (96.2-22)', () => {
+  it('two cancels made back to back are both sent at once; neither waits on the other', async () => {
+    const owner = newOwner()
+    const deps = transport({ hold: true })
+
+    const first = owner.cancel(deps, APP)
+    const second = owner.cancel(deps, '440')
+    await flush()
+    expect(deps.calls.map((c) => c.arg)).toEqual([
+      { action: 'cancel', appId: APP },
+      { action: 'cancel', appId: '440' }
+    ])
+
+    deps.answerNext({ cancelled: true })
+    await first
+    deps.answerNext({ cancelled: true })
+    await second
+  })
+
+  it('a failed cancel does not stop the one behind it', async () => {
+    const owner = newOwner()
+    let firstCall = true
+    const deps = transport({
+      answer: () => {
+        if (firstCall) {
+          firstCall = false
+          return new Error('steambridge:not-ready')
+        }
+        return { cancelled: true }
       }
-      return handle
-    }) as unknown as typeof setTimeout)
+    })
+
+    await expect(owner.cancel(deps, APP)).resolves.toBeUndefined()
+    await expect(owner.cancel(deps, APP)).resolves.toBeUndefined()
+    expect(deps.calls).toHaveLength(2)
+  })
+
+  it('holds no timer: nothing is pending after the answer, whatever the clock does', async () => {
+    jest.useFakeTimers()
     try {
-      scheduleBottleSettle(newOwner(), transport(), APP, BOTTLE)
-      expect(unref).toHaveBeenCalledTimes(1)
+      const deps = transport({ answer: () => ({ cancelled: true }) })
+      await newOwner().cancel(deps, APP)
+      expect(jest.getTimerCount()).toBe(0)
     } finally {
-      spy.mockRestore()
+      jest.useRealTimers()
     }
   })
 
-  it('never rejects when the call is refused', async () => {
-    const owner = newOwner()
-    const deps = {
-      calls: [],
-      release: () => undefined,
-      requestRustInvoke: (() =>
-        Promise.reject(
-          new Error('bad-args')
-        )) as unknown as RustInvokeDeps['requestRustInvoke']
-    } as Transport
-    scheduleBottleSettle(owner, deps, APP, BOTTLE)
-    await jest.advanceTimersByTimeAsync(BOTTLE_SETTLE_DELAY_MS)
-    await expect(cancelBottleSettle(owner, APP)).resolves.toBeUndefined()
+  it('has no schedule: Rust schedules the exit settle in process', () => {
+    expect(newOwner()).not.toHaveProperty('schedule')
   })
 
-  it('two owners (two boots) never share a settle', async () => {
-    const a = newOwner()
-    const b = newOwner()
-    const deps = transport()
-    scheduleBottleSettle(a, deps, APP, BOTTLE)
-    await cancelBottleSettle(b, APP)
-    await jest.advanceTimersByTimeAsync(BOTTLE_SETTLE_DELAY_MS)
-    expect(deps.calls).toHaveLength(1)
-  })
-})
-
-describe('cancelBottleSettle', () => {
-  it('a pending settle never fires once cancelled (a relaunch took the bottle)', async () => {
-    const owner = newOwner()
-    const deps = transport()
-    scheduleBottleSettle(owner, deps, APP, BOTTLE)
-    await jest.advanceTimersByTimeAsync(BOTTLE_SETTLE_DELAY_MS - 1_000)
-    await cancelBottleSettle(owner, APP)
-    await jest.advanceTimersByTimeAsync(BOTTLE_SETTLE_DELAY_MS * 2)
-    expect(deps.calls).toEqual([])
-  })
-
-  it('waits for a settle that is already running before the launch goes on', async () => {
-    const owner = newOwner()
-    const deps = transport(true)
-    scheduleBottleSettle(owner, deps, APP, BOTTLE)
-    await jest.advanceTimersByTimeAsync(BOTTLE_SETTLE_DELAY_MS)
-    expect(deps.calls).toHaveLength(1)
-
-    let cancelled = false
-    const waiting = cancelBottleSettle(owner, APP).then(() => {
-      cancelled = true
-    })
-    await jest.advanceTimersByTimeAsync(10)
-    expect(cancelled).toBe(false)
-
-    deps.release()
-    await waiting
-    expect(cancelled).toBe(true)
-  })
-
-  it('is a no-op when nothing is pending', async () => {
-    await expect(cancelBottleSettle(newOwner(), APP)).resolves.toBeUndefined()
-  })
-
-  it('a settle that finished leaves nothing behind to wait for', async () => {
-    const owner = newOwner()
-    const deps = transport()
-    scheduleBottleSettle(owner, deps, APP, BOTTLE)
-    await jest.advanceTimersByTimeAsync(BOTTLE_SETTLE_DELAY_MS)
-    await expect(cancelBottleSettle(owner, APP)).resolves.toBeUndefined()
-    expect(deps.calls).toHaveLength(1)
-  })
-})
-
-describe('settleBottleAfterExit (the bridged game exit hook)', () => {
-  function handle(
-    deps: RustInvokeDeps,
-    bottleSettles: BottleSettles
-  ): SteamGameHandle {
-    return {
-      appId: APP,
-      deps: { ...deps, steamSession: { gameSession: { bottleSettles } } }
-    } as unknown as SteamGameHandle
-  }
-
-  it('a self-exit of the game in its own bottle schedules the settle on the boot session', async () => {
-    const session = newOwner()
-    const deps = transport()
-    expect(settleBottleAfterExit(handle(deps, session), BOTTLE, true)).toBe(
-      true
-    )
-    await jest.advanceTimersByTimeAsync(BOTTLE_SETTLE_DELAY_MS)
-    expect(deps.calls).toHaveLength(1)
-    // ... and the same session object is what a relaunch cancels on
-    scheduleBottleSettle(session, deps, APP, BOTTLE)
-    await cancelBottleSettle(session, APP)
-    await jest.advanceTimersByTimeAsync(BOTTLE_SETTLE_DELAY_MS)
-    expect(deps.calls).toHaveLength(1)
-  })
-
-  it('Stop, a superseding launch and the launch deadline (not a self-exit) schedule nothing', async () => {
-    const deps = transport()
-    expect(settleBottleAfterExit(handle(deps, newOwner()), BOTTLE, false)).toBe(
-      false
-    )
-    await jest.advanceTimersByTimeAsync(BOTTLE_SETTLE_DELAY_MS * 2)
-    expect(deps.calls).toEqual([])
-  })
-
-  it('a game run in a bottle that is not its own per-game bottle schedules nothing', async () => {
-    const deps = transport()
-    expect(
-      settleBottleAfterExit(handle(deps, newOwner()), 'GameLib-shared', true)
-    ).toBe(false)
-    await jest.advanceTimersByTimeAsync(BOTTLE_SETTLE_DELAY_MS * 2)
-    expect(deps.calls).toEqual([])
-  })
-})
-
-describe('the onStopped hook of the bridged game launch', () => {
-  // There is no harness that drives a whole bridged launch to the monitor's stop, so the hook's call site is pinned by
-  // shape: the helper runs inside `onStopped`, after `endedOnItsOwn` is known and the record is cleared, and is handed
-  // exactly the facts the tests above exercise it with.
-  const source = readFileSync(
-    join(__dirname, '..', 'gameBridgeWineLaunch.ts'),
-    'utf8'
-  )
-  const onStopped = source.indexOf('onStopped: (reason) => {')
-  const ownExit = source.indexOf('const endedOnItsOwn =', onStopped)
-  const cleared = source.indexOf('clearLaunchRecord()', ownExit)
-  const settle = source.indexOf(
-    'settleBottleAfterExit(steamGame, ledgerBottle, endedOnItsOwn)',
-    onStopped
-  )
-  const reported = source.indexOf(
-    'reportExitedBeforeStartIfDue(steamGame, {',
-    onStopped
-  )
-
-  it('calls settleBottleAfterExit once, in onStopped, between the cleared record and the exit notice', () => {
-    expect(onStopped).toBeGreaterThan(-1)
-    expect(ownExit).toBeGreaterThan(onStopped)
-    expect(cleared).toBeGreaterThan(ownExit)
-    expect(settle).toBeGreaterThan(cleared)
-    expect(reported).toBeGreaterThan(settle)
-    expect(source.match(/settleBottleAfterExit\(/g)).toHaveLength(2) // the declaration and this one call
-  })
-})
-
-describe('the boot session', () => {
-  it('gives every boot its own settles, so two boots never share a pending settle', async () => {
+  it('the boot session gives every boot its own settles', () => {
     const a = createSteamGameSessionState()
     const b = createSteamGameSessionState()
     expect(a.bottleSettles).not.toBe(b.bottleSettles)
+  })
+})
 
-    const deps = transport()
-    a.bottleSettles.schedule(deps, APP, BOTTLE)
-    await b.bottleSettles.cancel(APP)
-    await jest.advanceTimersByTimeAsync(BOTTLE_SETTLE_DELAY_MS)
-    expect(deps.calls).toHaveLength(1)
+describe('the adapter source', () => {
+  const code = readFileSync(
+    join(__dirname, '..', 'bridgeBottleSettle.ts'),
+    'utf8'
+  )
+    .split('\n')
+    .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
+    .join('\n')
+
+  it('holds no timer, map, set, ordering tail or closure state, and makes one forward call', () => {
+    expect(code).not.toMatch(/setTimeout|setInterval|clearTimeout|unref\(/)
+    expect(code).not.toMatch(
+      /new (Weak)?(Map|Set)|inOrder|\btail\b|^ {0,2}let /m
+    )
+    expect(code).not.toMatch(/schedule|BOTTLE_SETTLE_DELAY_MS/)
+    expect(code.match(/steambridgeBottleSettle\(/g)).toHaveLength(1)
   })
 })

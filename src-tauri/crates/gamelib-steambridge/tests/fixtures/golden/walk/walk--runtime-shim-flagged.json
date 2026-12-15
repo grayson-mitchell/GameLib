@@ -1,0 +1,83 @@
+{
+  "family": "walk",
+  "case": "walk--runtime-shim-flagged",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "own/steam_api.dll",
+          "text": "an original with no marker"
+        },
+        {
+          "path": "shim/steam_api64.dll",
+          "text": "MZ\u0000\u0000GameLibSteamBridgeShim/2 fake shim\u0000"
+        },
+        {
+          "path": "older/steam_api.dll",
+          "text": "MZ older release 127.0.0.1 connect"
+        }
+      ],
+      "scanImports": {}
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "findRuntimeLoadedSteamApiDlls",
+      "input": {
+        "root": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame",
+        "extraRoots": []
+      },
+      "result": [
+        {
+          "name": "steam_api.dll",
+          "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/older/steam_api.dll",
+          "isGameLibShim": true
+        },
+        {
+          "name": "steam_api.dll",
+          "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/own/steam_api.dll",
+          "isGameLibShim": false
+        },
+        {
+          "name": "steam_api64.dll",
+          "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/shim/steam_api64.dll",
+          "isGameLibShim": true
+        }
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "older/steam_api.dll",
+          "size": 34,
+          "sha1": "f1344f8abce3ea86d41cb4451b1473614af888a1"
+        },
+        {
+          "path": "own/steam_api.dll",
+          "size": 26,
+          "sha1": "475d556118d6af73abc13795f89a517fa43e26d7"
+        },
+        {
+          "path": "shim/steam_api64.dll",
+          "size": 39,
+          "sha1": "f4c996c3036b3587061d6868fc224c98871b31b8"
+        }
+      ]
+    }
+  ]
+}

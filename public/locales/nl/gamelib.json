@@ -632,6 +632,15 @@
                 "body": "{{step}} De game wordt gestart zonder de Steam-overlay.",
                 "title": "Steam-overlay niet beschikbaar"
             }
+        },
+        "verify": {
+            "busy": "{{title}} wordt geïnstalleerd of bijgewerkt; controleer het wanneer dat klaar is.",
+            "clean": "Alle bestanden gecontroleerd",
+            "failed": "Kon {{title}} niet controleren: {{error}}",
+            "followUpsFailed": "{{title}} is gecontroleerd, maar de vervolgstappen van de bridge zijn mislukt: {{errors}}",
+            "manifestUnreadable": "Het installatiemanifest kon niet worden gelezen",
+            "refusedRunning": "Sluit {{title}} voordat je het controleert.",
+            "repaired": "Beschadigde bestanden hersteld"
         }
     },
     "steamgriddb": {

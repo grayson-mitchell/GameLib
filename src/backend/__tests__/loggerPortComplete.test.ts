@@ -118,6 +118,9 @@ const loggerChannels = Object.entries(manifest.channels)
 function walk(dir: string, out: string[], ext: RegExp): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (e.name === 'node_modules' || e.name === '__tests__') continue
+    // meta/__tests__/runTsSignals.test.ts writes meta/runTs.__probe__.cjs for a moment; a scan that lists the file and
+    // then reads it after the unlink would die with ENOENT under full-suite load (96-26).
+    if (e.name.includes('.__probe__.')) continue
     const full = join(dir, e.name)
     if (e.isDirectory()) walk(full, out, ext)
     else if (ext.test(e.name)) out.push(full)

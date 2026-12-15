@@ -1,0 +1,284 @@
+{
+  "family": "place",
+  "case": "place--already-placed-with-persisted-fingerprints-unchanged",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "Game.exe",
+          "importPe": {
+            "plus": false,
+            "dlls": [
+              "steam_api.dll"
+            ]
+          }
+        },
+        {
+          "path": "steam_api.dll",
+          "text": "MZ game original steam_api.dll SteamUser023"
+        }
+      ],
+      "builtShims": {
+        "x86": true,
+        "x64": true
+      },
+      "shimFilenames": {
+        "x86": "steam_api.dll",
+        "x64": "steam_api64.dll"
+      },
+      "scan": {
+        "imports": {
+          "Game.exe": {
+            "status": "ok",
+            "arch": "x86",
+            "dll": "steam_api.dll",
+            "symbols": [
+              "SteamAPI_Init",
+              "SteamUser"
+            ]
+          }
+        }
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "placeShimForGame",
+      "input": {
+        "appId": "1000000",
+        "gameExePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+        "opts": {
+          "shimSourcePath": "<HOME>/built-shims/steam_api.dll",
+          "shim64SourcePath": "<HOME>/built-shims/steam_api64.dll",
+          "gameInstallRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+        }
+      },
+      "result": {
+        "status": "placed",
+        "shimPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api.dll",
+        "verdict": {
+          "status": "clean",
+          "arch": "x86",
+          "missingSymbols": [],
+          "interfaceVersions": {
+            "SteamUser": "SteamUser023"
+          },
+          "stubbedInterfaces": [],
+          "shimExportSetVersion": "53858936e3f3",
+          "scannedAt": "2026-11-29T12:00:00.000Z",
+          "originalFingerprints": {
+            "drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api.dll": {
+              "size": 43,
+              "sha1": "0795b5cf89cd5cf01bbf406b9213f76f7e9e5434"
+            }
+          }
+        },
+        "exeArch": "x86",
+        "drmWrapper": "none",
+        "drm": null
+      },
+      "rust": [
+        {
+          "channel": "scan_steam_api_imports",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+              "appId": "1000000"
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "arch": "x86",
+            "dll": "steam_api.dll",
+            "symbols": [
+              "SteamAPI_Init",
+              "SteamUser"
+            ]
+          }
+        },
+        {
+          "channel": "scan_contained_real",
+          "args": [
+            {
+              "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+              "rootDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+            }
+          ],
+          "reply": {
+            "real": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+            "reason": null
+          }
+        },
+        {
+          "channel": "scan_steamstub_section",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe"
+            }
+          ],
+          "reply": {
+            "drmWrapper": "none",
+            "readError": null
+          }
+        },
+        {
+          "channel": "scan_steam_drm",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe"
+            }
+          ],
+          "reply": {
+            "parsed": true,
+            "cegMarkers": [],
+            "hasBindSection": false,
+            "readError": null
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api.dll.gamelib-orig"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Game.exe",
+          "size": 33792
+        },
+        {
+          "path": "steam_api.dll",
+          "size": 49,
+          "sha1": "564cecf94f9156c935fd49fbb8128dda509c392b"
+        },
+        {
+          "path": "steam_api.dll.gamelib-orig",
+          "size": 43,
+          "sha1": "0795b5cf89cd5cf01bbf406b9213f76f7e9e5434"
+        }
+      ]
+    },
+    {
+      "op": "placeShimForGame",
+      "input": {
+        "appId": "1000000",
+        "gameExePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+        "opts": {
+          "shimSourcePath": "<HOME>/built-shims/steam_api.dll",
+          "shim64SourcePath": "<HOME>/built-shims/steam_api64.dll",
+          "gameInstallRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame",
+          "persistedOriginalFingerprints": {
+            "drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api.dll": {
+              "size": 43,
+              "sha1": "0795b5cf89cd5cf01bbf406b9213f76f7e9e5434"
+            }
+          }
+        }
+      },
+      "result": {
+        "status": "already-placed",
+        "shimPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api.dll",
+        "exeArch": "x86",
+        "drmWrapper": "none",
+        "drm": null
+      },
+      "rust": [
+        {
+          "channel": "scan_steam_api_imports",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+              "appId": "1000000"
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "arch": "x86",
+            "dll": "steam_api.dll",
+            "symbols": [
+              "SteamAPI_Init",
+              "SteamUser"
+            ]
+          }
+        },
+        {
+          "channel": "scan_contained_real",
+          "args": [
+            {
+              "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+              "rootDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+            }
+          ],
+          "reply": {
+            "real": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+            "reason": null
+          }
+        },
+        {
+          "channel": "scan_steamstub_section",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe"
+            }
+          ],
+          "reply": {
+            "drmWrapper": "none",
+            "readError": null
+          }
+        },
+        {
+          "channel": "scan_steam_drm",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe"
+            }
+          ],
+          "reply": {
+            "parsed": true,
+            "cegMarkers": [],
+            "hasBindSection": false,
+            "readError": null
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Game.exe",
+          "size": 33792
+        },
+        {
+          "path": "steam_api.dll",
+          "size": 49,
+          "sha1": "564cecf94f9156c935fd49fbb8128dda509c392b"
+        },
+        {
+          "path": "steam_api.dll.gamelib-orig",
+          "size": 43,
+          "sha1": "0795b5cf89cd5cf01bbf406b9213f76f7e9e5434"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--evidence-after-the-last-anchor",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "extract_drm_evidence",
+      "input": {
+        "appId": "219990",
+        "text": "(12:00:00) [INFO]:    [Steam]:        [bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log\n(12:00:00) [INFO]:    [Steam]:        bridge drm [219990]: [drm-trace] appId=219990 pid=200 role=game event=create-interface iface=SteamClient019\n(12:00:00) [INFO]:    [Steam]:        bridge drm [219990]: [drm-trace] appId=219990 pid=200 role=game event=call name=ISteamUser_SteamUser020_BLoggedOn\n(12:00:00) [INFO]:    [Steam]:        [bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log\n(12:00:00) [INFO]:    [Steam]:        bridge drm [219990]: [drm-trace] appId=219990 pid=300 role=game event=create-interface iface=SteamClient021\n(12:00:00) [INFO]:    [Steam]:        bridge drm [219990]: [drm-trace] appId=219990 pid=300 role=game event=call name=ISteamUser_SteamUser023_GetSteamID\n(12:00:00) [INFO]:    [Steam]:        bridge drm [219990]: [drm-trace] appId=219990 pid=100 role=helper event=create-interface iface=SteamClient021"
+      },
+      "result": {
+        "anchored": true,
+        "gameInterfaces": [
+          "SteamClient021"
+        ],
+        "gameCalls": [
+          "ISteamUser_SteamUser023_GetSteamID"
+        ],
+        "gameCallbacks": [],
+        "gameLobbyEnterOk": false,
+        "gameConnStates": [],
+        "gameP2p": [],
+        "helperEvents": 1,
+        "pidConflict": false
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

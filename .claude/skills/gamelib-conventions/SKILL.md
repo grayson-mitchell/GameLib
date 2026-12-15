@@ -264,6 +264,14 @@ section stays as it is until Phase 99 retires the sidecar; this one governs ever
   of a pipe GameLib keeps the write end of. When GameLib dies for any reason the pipe closes, and
   the reaper SIGTERMs every registered helper group, SIGKILLs the rest after 2 s and exits. A
   graceful quit sends `disarm` first (last, in the finish stage), so it signals nothing.
+- **A process an exit drain must start** goes through `gamelib_proc::spawn::run_exit_helpers` and
+  nowhere else. It runs caller-built commands as `SpawnClass::Helper` (own process group or
+  kill-on-close Job, registered in the `ChildSet`), concurrently, holding a `global()` registrant
+  named by its label, and ends an overrunner with its whole group inside the bound the drain is
+  handed. It never reads the token, because a drain runs after the cancel; `ProcSpec` runs
+  (`SpecProcRunner`) are refused once the token is cancelled, so they cannot be used there. Its
+  one caller today is the steambridge quit's per-bottle `wineserver -k` (96.4 D-964-07, which
+  superseded 96.2's "the quit drain spawns nothing" for per-game bridge bottles).
 - **D-15 interim:** games launched from TS (not yet through `gamelib-proc`) still share the
   sidecar's fate: they die with the sidecar's group or Job on a SIGKILL. That ends when Phase 88
   moves launch into Rust (`.planning/todos/pending/2026-11-21-ts-launched-games-die-on-gamelib-sigkill-unix.md`).
@@ -276,6 +284,10 @@ TS source-text gates (`quitTeardownWiring`, `sidecarShutdownFlagSource`, `tauriS
 `handle_exit`'s shape. **Nothing checks that a new call site uses `gamelib-proc`**, and nothing
 fails when an exit drain forgets its registrant. This section is most of the enforcement for that
 half; do not read it as stronger than it is.
+
+`tests/exit_run.rs` proves the exit-work primitive's mechanism on real processes (concurrent, held
+registrant, group ended inside the bound, nothing left in the `ChildSet`); nothing checks that a
+drain uses it.
 
 ### UAT item shape (`expected:` inline by preference; `result:` opens with a status word)
 

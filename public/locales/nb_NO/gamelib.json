@@ -632,6 +632,15 @@
                 "body": "{{step}} Spillet starter uten Steam-overlay.",
                 "title": "Steam-overlay er utilgjengelig"
             }
+        },
+        "verify": {
+            "busy": "{{title}} installeres eller oppdateres; verifiser det når det er ferdig.",
+            "clean": "Alle filer er verifisert",
+            "failed": "Kunne ikke verifisere {{title}}: {{error}}",
+            "followUpsFailed": "{{title}} ble verifisert, men oppfølgingstrinnene for broen mislyktes: {{errors}}",
+            "manifestUnreadable": "Installasjonsmanifestet kunne ikke leses",
+            "refusedRunning": "Lukk {{title}} før du verifiserer det.",
+            "repaired": "Skadde filer er reparert"
         }
     },
     "steamgriddb": {

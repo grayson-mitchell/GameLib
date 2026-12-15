@@ -1,0 +1,98 @@
+{
+  "family": "helper_protocol",
+  "case": "helper_protocol--response-round-trip-empty-ret-blob",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "encodeResponse",
+      "input": {
+        "requestId": 12,
+        "status": 1,
+        "retBlob": ""
+      },
+      "result": {
+        "frame": "050000000c00000001"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "decodeResponse",
+      "input": {
+        "frame": "050000000c00000001"
+      },
+      "result": {
+        "requestId": 12,
+        "status": 1,
+        "retBlob": ""
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeResponse",
+      "input": {
+        "requestId": 13,
+        "status": 0,
+        "retBlob": ""
+      },
+      "result": {
+        "frame": "050000000d00000000"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "decodeResponse",
+      "input": {
+        "frame": "050000000d00000000"
+      },
+      "result": {
+        "requestId": 13,
+        "status": 0,
+        "retBlob": ""
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

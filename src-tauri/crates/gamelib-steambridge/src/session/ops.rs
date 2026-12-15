@@ -1,0 +1,649 @@
+//! The bridged launch session's wire ops (Phase 96.2-11, STM-04): `steambridge_launch`, the launch the 97-prepared inputs
+//! arrive at as data (D-06), `steambridge_session_stop`, the user's Stop, and `steambridge_session_phase`, the phase query
+//! the TS sync readers of the monitor phase await once the bridge monitor is Rust's (Pitfall 8).
+//!
+//! They run behind [`crate::ops::dispatch`], which answers `steambridge:not-ready` before the shell installed the bridge
+//! context and `steambridge:shutting-down` once shutdown began, and holds the `steambridge` registrant for the op's
+//! duration, so nothing here registers again. The ops read the session context ([`super::current`]) and answer
+//! `steambridge:not-ready` before the shell's boot installed it; the strict decode and the appId rule run first, so a
+//! malformed payload is `bad-args` whether or not a context exists.
+//!
+//! The decode is strict: one object, every member known (`deny_unknown_fields`), and the appId one to ten ASCII digits
+//! (so a text that is not a Steam appId never reaches a registry key or a bottle name). Nothing here logs an argument or an
+//! answer and no args type derives `Debug` (T-28-04, T-96.2-27).
+
+use std::future::Future;
+use std::sync::mpsc;
+
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
+
+use super::launch::{decode_launch_input, launch, LaunchAnswer};
+use super::stop::stop_session;
+use super::SessionCtx;
+use crate::ops::{decode, NOT_READY, SHUTTING_DOWN};
+
+pub use super::launch::LAUNCH_OP;
+
+/// The op: the user's Stop of one app's bridged session.
+pub const SESSION_STOP_OP: &str = "steambridge_session_stop";
+
+/// The op: the phase of one app's live bridged session.
+pub const SESSION_PHASE_OP: &str = "steambridge_session_phase";
+
+/// What an op answers when the session runtime could not be built.
+const SESSION_RUNTIME: &str = "steambridge:session-runtime";
+
+/// The most digits of a Steam appId.
+const APP_ID_DIGITS_MAX: usize = 10;
+
+fn bad_args(op: &str) -> String {
+    format!("{op}:bad-args")
+}
+
+/// `true` for one to ten ASCII digits.
+fn is_steam_app_id(app_id: &str) -> bool {
+    (1..=APP_ID_DIGITS_MAX).contains(&app_id.len()) && app_id.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// The one argument object of the ops that name one app and nothing else.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AppIdArgs {
+    app_id: String,
+}
+
+/// The op's one argument object, strictly decoded, with an appId that is one to ten digits.
+fn decode_app_id(op: &str, args: &[Value]) -> Result<String, String> {
+    let a: AppIdArgs = decode(op, args)?;
+    if !is_steam_app_id(&a.app_id) {
+        return Err(bad_args(op));
+    }
+    Ok(a.app_id)
+}
+
+/// Runs `work` as a task of the session runtime and waits on this (the rustInvoke worker's) plain thread for its output.
+/// A launch's own tasks (the wine child's exit, the monitor) are spawned beside this one, so they outlive the call (a
+/// throwaway runtime built for the call would end them with it). `Err` carries the runtime's fixed word, or `<op>:panic`
+/// when the task panicked or was dropped. Every wait inside `work` is bounded (the 60 s Steam wait, the 20 s READY wait,
+/// the 300 s installers) and ends on shutdown.
+fn run_on_session_runtime<T: Send + 'static>(
+    op: &str,
+    ctx: &SessionCtx,
+    work: impl Future<Output = T> + Send + 'static,
+) -> Result<T, String> {
+    let tasks = ctx.tasks().ok_or_else(|| SESSION_RUNTIME.to_string())?;
+    let (tx, rx) = mpsc::channel();
+    tasks.spawn(async move {
+        let _ = tx.send(work.await);
+    });
+    rx.recv().map_err(|_| format!("{op}:panic"))
+}
+
+/// `steambridge_launch`'s reply: `{ started, generation?, helper? }`. `generation` is the session the launch began (absent
+/// when it refused before beginning one) and `helper` the ready helper's status word; nothing else, so no path, setting
+/// or secret leaves the crate (T-96.2-27).
+fn launch_answer_json(answer: &LaunchAnswer) -> Value {
+    let mut out = Map::new();
+    out.insert("started".to_string(), json!(answer.started));
+    if let Some(generation) = answer.generation {
+        out.insert("generation".to_string(), json!(generation.value()));
+    }
+    if let Some(helper) = answer.helper {
+        out.insert("helper".to_string(), json!(helper));
+    }
+    Value::Object(out)
+}
+
+/// `steambridge_launch`: a bridged Play, from the data the TypeScript head prepared (96.2 plan-time decision Q1, D-06).
+/// The payload decodes through [`decode_launch_input`] (`steambridge_launch:bad-args` for anything but one strict, bounded
+/// object), then the session [`launch`] runs on the session runtime. It answers `{ started, generation?, helper? }` once the
+/// wine child is spawned, never when the game ends; a launch that refused answers `started: false`. Before the session
+/// context is installed it answers `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`. The op runs the
+/// helper's Steam wait and the shared-redist installers, so the TypeScript side classifies the channel as unbounded; each
+/// wait is bounded inside and ends on shutdown.
+pub fn launch_op(args: &[Value]) -> Result<Value, String> {
+    let input = decode_launch_input(args)?;
+    let ctx = super::current().ok_or_else(|| NOT_READY.to_string())?;
+    // The wine log and the prefix are checked against the places GameLib owns before any session begins (D-11).
+    if !input.within_paths(&ctx.user_home, &ctx.app_folder) {
+        return Err(format!("{LAUNCH_OP}:bad-args"));
+    }
+    if ctx.shutdown.token().is_cancelled() {
+        return Err(SHUTTING_DOWN.to_string());
+    }
+    let task_ctx = ctx.clone();
+    let answer = run_on_session_runtime(
+        LAUNCH_OP,
+        &ctx,
+        async move { launch(&task_ctx, input).await },
+    )?;
+    Ok(launch_answer_json(&answer))
+}
+
+/// `steambridge_session_stop`: the user's Stop of `appId`'s bridged session (the own-bottle stop, the helper, the flag and
+/// the monitor). Answers `{ stopped }`, `false` when there was nothing of the bridge's to end. A payload that is not one
+/// strict `{ appId }` object with a digits-only appId of at most ten answers `steambridge_session_stop:bad-args`; before the
+/// session context is installed `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`.
+pub fn session_stop_op(args: &[Value]) -> Result<Value, String> {
+    let app_id = decode_app_id(SESSION_STOP_OP, args)?;
+    let ctx = super::current().ok_or_else(|| NOT_READY.to_string())?;
+    if ctx.shutdown.token().is_cancelled() {
+        return Err(SHUTTING_DOWN.to_string());
+    }
+    let task_ctx = ctx.clone();
+    let outcome = run_on_session_runtime(SESSION_STOP_OP, &ctx, async move {
+        stop_session(&task_ctx, &app_id).await
+    })?;
+    Ok(json!({ "stopped": outcome.stopped }))
+}
+
+/// `steambridge_session_phase`: answers `{ phase }`, `'starting'` or `'running'` for an app with a live monitor-phase
+/// session and `null` for one with none (the TypeScript `getBottleProcessMonitorPhase` read: a session whose launch has
+/// not reached its monitor reads `null`). A payload that is not one strict `{ appId }` object with a digits-only appId of at
+/// most ten answers `steambridge_session_phase:bad-args`; before the session context is installed
+/// `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`.
+pub fn session_phase_op(args: &[Value]) -> Result<Value, String> {
+    let app_id = decode_app_id(SESSION_PHASE_OP, args)?;
+    let ctx = super::current().ok_or_else(|| NOT_READY.to_string())?;
+    if ctx.shutdown.token().is_cancelled() {
+        return Err(SHUTTING_DOWN.to_string());
+    }
+    Ok(json!({ "phase": ctx.registry.monitor_phase(&app_id) }))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::sync::Arc;
+
+    use gamelib_core::shutdown::Shutdown;
+
+    use super::*;
+    use crate::bottle::BottleFacts;
+    use crate::ops::dispatch;
+    use crate::ports::{BridgeCtx, BridgePaths, BridgeStore};
+    use crate::session::registry::Phase;
+    use crate::session::{install_for_test, reset_for_test, slot_turn, SessionCtx};
+
+    /// A store with no record for any app: the session ops read none.
+    struct NoStore;
+
+    impl BridgeStore for NoStore {
+        fn bridge_record(&self, _app_id: &str) -> Option<Value> {
+            None
+        }
+        fn replace_bridge_record(&self, _a: &str, _r: Option<Value>) -> Result<bool, String> {
+            Err("read-only".to_string())
+        }
+    }
+
+    fn bridge_ctx(shutdown: Shutdown) -> BridgeCtx {
+        BridgeCtx {
+            store: Arc::new(NoStore),
+            paths: BridgePaths {
+                user_home: PathBuf::from("/gamelib-steambridge-test-home"),
+                built_shim86: PathBuf::from("steam_api.dll"),
+                built_shim64: PathBuf::from("steam_api64.dll"),
+            },
+            scans: Arc::new(crate::prod::InProcessScans),
+            cm: Arc::new(crate::ports::test_support::NoCm),
+            shutdown,
+        }
+    }
+
+    fn phase_args(app_id: &str) -> Vec<Value> {
+        vec![json!({ "appId": app_id })]
+    }
+
+    /// Installs a fresh session context over `shutdown`.
+    fn installed(shutdown: Shutdown) -> Arc<SessionCtx> {
+        let ctx = Arc::new(SessionCtx::new(shutdown));
+        install_for_test(ctx.clone());
+        ctx
+    }
+
+    #[test]
+    fn a_session_in_starting_answers_starting_and_running_answers_running() {
+        let _turn = slot_turn();
+        let ctx = installed(Shutdown::new());
+        let g = ctx
+            .registry
+            .begin(
+                &ctx.shutdown,
+                "206060",
+                "GameLibSteamBridge-206060",
+                BottleFacts::default(),
+            )
+            .generation;
+        // The launch has begun and no monitor phase exists yet: the TypeScript read answered nothing.
+        assert_eq!(
+            session_phase_op(&phase_args("206060")),
+            Ok(json!({ "phase": null }))
+        );
+        assert!(ctx.registry.set_phase("206060", g, Phase::Starting));
+        assert_eq!(
+            session_phase_op(&phase_args("206060")),
+            Ok(json!({ "phase": "starting" }))
+        );
+        assert!(ctx.registry.set_phase("206060", g, Phase::Running));
+        assert_eq!(
+            session_phase_op(&phase_args("206060")),
+            Ok(json!({ "phase": "running" }))
+        );
+        // Another app's session is not this one's phase.
+        assert_eq!(
+            session_phase_op(&phase_args("2060600")),
+            Ok(json!({ "phase": null }))
+        );
+        reset_for_test();
+    }
+
+    #[test]
+    fn an_app_with_no_session_answers_a_null_phase() {
+        let _turn = slot_turn();
+        installed(Shutdown::new());
+        assert_eq!(
+            session_phase_op(&phase_args("206060")),
+            Ok(json!({ "phase": null }))
+        );
+        reset_for_test();
+    }
+
+    #[test]
+    fn a_malformed_payload_answers_bad_args_with_or_without_a_context() {
+        let _turn = slot_turn();
+        let bad = Err("steambridge_session_phase:bad-args".to_string());
+        let payloads: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![Value::Null],
+            vec![json!("206060")],
+            vec![json!({})],
+            vec![json!({ "appId": 206060 })],
+            vec![json!({ "appId": "206060", "extra": 1 })],
+            vec![json!({ "appId": "" })],
+            vec![json!({ "appId": "2060x" })],
+            vec![json!({ "appId": "12345678901" })],
+            vec![json!({ "appId": "206060" }), json!({})],
+        ];
+        for context in [false, true] {
+            reset_for_test();
+            if context {
+                installed(Shutdown::new());
+            }
+            for payload in &payloads {
+                assert_eq!(session_phase_op(payload), bad, "{payload:?}");
+            }
+        }
+        reset_for_test();
+    }
+
+    #[test]
+    fn before_the_session_context_the_op_answers_not_ready() {
+        let _turn = slot_turn();
+        reset_for_test();
+        assert_eq!(
+            session_phase_op(&phase_args("206060")),
+            Err(NOT_READY.to_string())
+        );
+        // Through the dispatcher: the bridge context is there, the session context is not.
+        let bridge = bridge_ctx(Shutdown::new());
+        assert_eq!(
+            dispatch(SESSION_PHASE_OP, Some(&bridge), &phase_args("206060")),
+            Err(NOT_READY.to_string())
+        );
+        // And with no bridge context at all.
+        assert_eq!(
+            dispatch(SESSION_PHASE_OP, None, &phase_args("206060")),
+            Err(NOT_READY.to_string())
+        );
+    }
+
+    #[test]
+    fn once_shutdown_began_the_op_answers_shutting_down() {
+        let _turn = slot_turn();
+        let shutdown = Shutdown::new();
+        installed(shutdown.clone());
+        shutdown.token().cancel();
+        assert_eq!(
+            session_phase_op(&phase_args("206060")),
+            Err(SHUTTING_DOWN.to_string())
+        );
+        // The dispatcher refuses first, over its own context's shutdown.
+        let bridge = bridge_ctx(shutdown);
+        assert_eq!(
+            dispatch(SESSION_PHASE_OP, Some(&bridge), &phase_args("206060")),
+            Err(SHUTTING_DOWN.to_string())
+        );
+        reset_for_test();
+    }
+
+    #[test]
+    fn the_dispatcher_routes_the_op_and_holds_the_steambridge_registrant() {
+        let _turn = slot_turn();
+        let shutdown = Shutdown::new();
+        let ctx = installed(shutdown.clone());
+        ctx.registry.begin(
+            &ctx.shutdown,
+            "206060",
+            "GameLibSteamBridge-206060",
+            BottleFacts::default(),
+        );
+        let bridge = bridge_ctx(shutdown);
+        let out = dispatch(SESSION_PHASE_OP, Some(&bridge), &phase_args("206060"));
+        assert_eq!(out, Ok(json!({ "phase": null })));
+        // The registrant of the op is released on return; only the live session's own is left.
+        assert_eq!(
+            bridge.shutdown.drain(std::time::Duration::ZERO),
+            vec!["steambridge-session"]
+        );
+        reset_for_test();
+    }
+
+    // ---- steambridge_launch and steambridge_session_stop ----
+
+    use crate::session::ports::{WineChild, WineExit, WineLaunch, WineLaunchSpec};
+
+    /// A wine port whose child starts at once and never ends: the game that is still running when the op returns.
+    struct PendingWine;
+
+    impl WineLaunch for PendingWine {
+        fn spawn(&self, _spec: WineLaunchSpec) -> Result<WineChild, String> {
+            Ok(WineChild {
+                exit: Box::pin(std::future::pending::<WineExit>()),
+            })
+        }
+    }
+
+    /// A well-formed launch payload with no helper and no install root (so no monitor), `edit` applied.
+    fn launch_args(edit: impl FnOnce(&mut Value)) -> Vec<Value> {
+        let mut value = json!({
+            "appId": "206060",
+            "offline": false,
+            "title": "Launch Fixture",
+            "exePath": "/bottle/drive_c/Game/Fixture.exe",
+            "installRoot": null,
+            "helper": null,
+            "settings": {
+                "wineVersion": {
+                    "bin": "/cx/bin/wine",
+                    "name": "CrossOver",
+                    "type": "crossover",
+                    "wineserver": "/cx/bin/wineserver"
+                },
+                "enviromentOptions": [],
+                "wineCrossoverBottle": "GameLibSteamBridge-206060"
+            },
+            "redistSettings": {},
+            "commandParts": ["/bottle/drive_c/Game/Fixture.exe"],
+            "startFolder": "/bottle/drive_c/Game",
+            "facts": {},
+            "arms": { "withoutSteam": false, "drm": false, "overlay": false },
+            "wineLog": null,
+            "overlayShimLines": []
+        });
+        edit(&mut value);
+        vec![value]
+    }
+
+    fn stop_args(app_id: &str) -> Vec<Value> {
+        vec![json!({ "appId": app_id })]
+    }
+
+    #[test]
+    fn a_launch_answers_started_at_the_spawn_and_a_stop_ends_it() {
+        let _turn = slot_turn();
+        let shutdown = Shutdown::new();
+        let ctx = Arc::new(SessionCtx::new(shutdown.clone()).with_wine(Arc::new(PendingWine)));
+        install_for_test(ctx.clone());
+
+        let out = launch_op(&launch_args(|_| {})).expect("the launch answers");
+        let object = out.as_object().expect("an object");
+        assert_eq!(object.get("started"), Some(&json!(true)));
+        let generation = object
+            .get("generation")
+            .and_then(Value::as_u64)
+            .expect("the session's generation");
+        // No helper in the input, so no status word; and nothing but the two members leaves the crate.
+        let mut keys: Vec<&str> = object.keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, vec!["generation", "started"]);
+        assert_eq!(
+            ctx.registry.generation_of("206060").map(|g| g.value()),
+            Some(generation),
+            "the answer names the live session"
+        );
+
+        // The game is still running (its child never ends); the Stop ends the session, once.
+        assert_eq!(
+            session_stop_op(&stop_args("206060")),
+            Ok(json!({ "stopped": true }))
+        );
+        assert_eq!(
+            session_stop_op(&stop_args("206060")),
+            Ok(json!({ "stopped": false }))
+        );
+        // Let the wine child's watcher task end.
+        shutdown.token().cancel();
+        reset_for_test();
+    }
+
+    #[test]
+    fn a_launch_that_cannot_spawn_answers_not_started_with_its_generation() {
+        let _turn = slot_turn();
+        let shutdown = Shutdown::new();
+        // No wine port: the spawn is refused with a fixed word.
+        let ctx = installed(shutdown.clone());
+        let out = launch_op(&launch_args(|_| {})).expect("the launch answers");
+        assert_eq!(out["started"], json!(false));
+        assert!(out["generation"].as_u64().is_some(), "{out}");
+        assert!(out.get("helper").is_none(), "{out}");
+        assert_eq!(
+            ctx.registry.phase("206060"),
+            None,
+            "a launch that did not start leaves no session"
+        );
+        shutdown.token().cancel();
+        reset_for_test();
+    }
+
+    #[test]
+    fn a_malformed_launch_or_stop_answers_bad_args_with_or_without_a_context() {
+        let _turn = slot_turn();
+        let launch_bad = Err("steambridge_launch:bad-args".to_string());
+        let stop_bad = Err("steambridge_session_stop:bad-args".to_string());
+        let launches: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![Value::Null],
+            vec![json!("206060")],
+            vec![json!({})],
+            launch_args(|v| v["extra"] = json!(1)),
+            launch_args(|v| v["appId"] = json!("2060x")),
+            launch_args(|v| v["appId"] = json!(206060)),
+            launch_args(|v| v["title"] = json!("t".repeat(513))),
+            launch_args(|v| v["commandParts"] = json!(vec!["a"; 257])),
+            launch_args(|v| v["arms"]["extra"] = json!(true)),
+            launch_args(|v| {
+                v["helper"] =
+                    json!({ "shimPaths": vec!["/a"; 9], "fixLines": [], "interfaceVersions": [] })
+            }),
+            launch_args(|v| v["overlayShimLines"] = json!(vec!["x"; 65])),
+        ];
+        let stops: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![json!({})],
+            vec![json!({ "appId": 7 })],
+            vec![json!({ "appId": "206060", "extra": 1 })],
+            vec![json!({ "appId": "206x60" })],
+            vec![json!({ "appId": "12345678901" })],
+        ];
+        for context in [false, true] {
+            reset_for_test();
+            if context {
+                installed(Shutdown::new());
+            }
+            for args in &launches {
+                assert_eq!(launch_op(args), launch_bad, "{args:?}");
+            }
+            for args in &stops {
+                assert_eq!(session_stop_op(args), stop_bad, "{args:?}");
+            }
+        }
+        reset_for_test();
+    }
+
+    #[test]
+    fn a_foreign_bottle_prefix_or_wine_log_answers_bad_args_before_any_session_begins() {
+        let _turn = slot_turn();
+        let shutdown = Shutdown::new();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let (app_folder, home) = (dir.path().join("app"), dir.path().join("home"));
+        for root in crate::head::wine_log::trace_roots(&app_folder) {
+            std::fs::create_dir_all(root).unwrap();
+        }
+        let ctx = Arc::new(
+            SessionCtx::new(shutdown.clone())
+                .with_wine(Arc::new(PendingWine))
+                .with_app_folder(app_folder.clone())
+                .with_user_home(home.clone()),
+        );
+        install_for_test(ctx.clone());
+        let bad = Err("steambridge_launch:bad-args".to_string());
+        let own = crate::head::wine_log::drm_wine_log_path(&app_folder, "206060", 5).unwrap();
+        let own_prefix =
+            gamelib_steaminstall::bridge_facts::bottle_dir(&home, "GameLibSteamBridge-206060");
+        let other_prefix =
+            gamelib_steaminstall::bridge_facts::bottle_dir(&home, "GameLibSteamBridge-1");
+        let refused = [
+            launch_args(|v| v["settings"]["wineCrossoverBottle"] = json!("GameLibSteamBridge-1")),
+            // On a prefix-reading wine the prefix must be the game's own bottle folder (on CrossOver it is inert).
+            launch_args(|v| {
+                v["settings"]["wineVersion"]["type"] = json!("wine");
+                v["settings"]["winePrefix"] = json!("/tmp/other-prefix");
+            }),
+            launch_args(|v| v["settings"]["wineVersion"]["type"] = json!("wine")),
+            launch_args(|v| {
+                v["settings"]["wineVersion"]["type"] = json!("proton");
+                v["settings"]["winePrefix"] = json!(other_prefix.to_string_lossy());
+            }),
+            launch_args(|v| {
+                v["settings"]["wineVersion"]["type"] = json!("toolkit");
+                v["settings"]["winePrefix"] = json!(format!(
+                    "{}/../GameLibSteamBridge-1",
+                    own_prefix.to_string_lossy()
+                ));
+            }),
+            launch_args(|v| v["wineLog"] = json!({ "path": "/tmp/206060-5.wine.log" })),
+            launch_args(|v| {
+                let outside = dir.path().join("206060-5.wine.log");
+                v["wineLog"] = json!({ "path": outside.to_string_lossy() });
+            }),
+        ];
+        for args in &refused {
+            assert_eq!(launch_op(args), bad, "{args:?}");
+            assert_eq!(
+                ctx.registry.generation_of("206060"),
+                None,
+                "no session began"
+            );
+        }
+        // The TS-built shape: the game's own bottle, its own folder as the prefix, a log in a trace root.
+        let out = launch_op(&launch_args(|v| {
+            v["settings"]["winePrefix"] = json!(own_prefix.to_string_lossy());
+            v["wineLog"] = json!({ "path": own.to_string_lossy() });
+        }))
+        .expect("the launch answers");
+        assert_eq!(out["started"], json!(true));
+        // The Staging-fallback and DRM raw shape: a prefix-reading wine whose prefix is the game's own bottle folder.
+        let out = launch_op(&launch_args(|v| {
+            v["settings"]["wineVersion"]["type"] = json!("wine");
+            v["settings"]["winePrefix"] = json!(own_prefix.to_string_lossy());
+        }))
+        .expect("the launch answers");
+        assert_eq!(out["started"], json!(true));
+        shutdown.token().cancel();
+        reset_for_test();
+    }
+
+    /// CR-01 (97-12): the TypeScript stock shape on the CrossOver arm carries the stored global `winePrefix` (the factory
+    /// shared prefix `config.getSettings()` records); no wine reads it there (CX_BOTTLE selects the bottle), so the launch
+    /// starts instead of answering `bad-args`.
+    #[test]
+    fn the_stock_crossover_shape_with_a_stored_global_wine_prefix_starts() {
+        let _turn = slot_turn();
+        let shutdown = Shutdown::new();
+        let dir = tempfile::tempdir().expect("temp dir");
+        let (app_folder, home) = (dir.path().join("app"), dir.path().join("home"));
+        let ctx = Arc::new(
+            SessionCtx::new(shutdown.clone())
+                .with_wine(Arc::new(PendingWine))
+                .with_app_folder(app_folder)
+                .with_user_home(home.clone()),
+        );
+        install_for_test(ctx.clone());
+        let global_prefix = home.join("Games/GameLib/Prefixes/shared");
+        let out = launch_op(&launch_args(|v| {
+            v["settings"]["winePrefix"] = json!(global_prefix.to_string_lossy());
+        }))
+        .expect("the launch answers");
+        assert_eq!(out["started"], json!(true));
+        shutdown.token().cancel();
+        reset_for_test();
+    }
+
+    #[test]
+    fn a_stop_with_nothing_running_answers_false_and_the_ops_wait_for_the_boot() {
+        let _turn = slot_turn();
+        reset_for_test();
+        let not_ready = Err(NOT_READY.to_string());
+        assert_eq!(launch_op(&launch_args(|_| {})), not_ready);
+        assert_eq!(session_stop_op(&stop_args("206060")), not_ready);
+
+        installed(Shutdown::new());
+        assert_eq!(
+            session_stop_op(&stop_args("206060")),
+            Ok(json!({ "stopped": false }))
+        );
+        reset_for_test();
+    }
+
+    #[test]
+    fn once_shutdown_began_the_launch_and_stop_answer_shutting_down_and_do_nothing() {
+        let _turn = slot_turn();
+        let shutdown = Shutdown::new();
+        let ctx = installed(shutdown.clone());
+        shutdown.token().cancel();
+        let down = Err(SHUTTING_DOWN.to_string());
+        assert_eq!(launch_op(&launch_args(|_| {})), down);
+        assert_eq!(session_stop_op(&stop_args("206060")), down);
+        assert_eq!(
+            ctx.registry.phase("206060"),
+            None,
+            "the launch began no session"
+        );
+        reset_for_test();
+    }
+
+    #[test]
+    fn the_dispatcher_routes_all_three_ops() {
+        let _turn = slot_turn();
+        let shutdown = Shutdown::new();
+        let ctx = Arc::new(SessionCtx::new(shutdown.clone()).with_wine(Arc::new(PendingWine)));
+        install_for_test(ctx.clone());
+        let bridge = bridge_ctx(shutdown.clone());
+
+        let launched = dispatch(LAUNCH_OP, Some(&bridge), &launch_args(|_| {})).expect("launches");
+        assert_eq!(launched["started"], json!(true));
+        assert_eq!(
+            dispatch(SESSION_PHASE_OP, Some(&bridge), &phase_args("206060")),
+            Ok(json!({ "phase": null })),
+            "a launch with no monitor has no monitor phase"
+        );
+        assert_eq!(
+            dispatch(SESSION_STOP_OP, Some(&bridge), &stop_args("206060")),
+            Ok(json!({ "stopped": true }))
+        );
+        shutdown.token().cancel();
+        reset_for_test();
+    }
+}

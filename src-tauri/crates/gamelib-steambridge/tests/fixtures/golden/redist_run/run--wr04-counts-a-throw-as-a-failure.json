@@ -1,0 +1,108 @@
+{
+  "family": "redist_run",
+  "case": "run--wr04-counts-a-throw-as-a-failure",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000"
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/cxbottle.conf": "[Bottle]\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "installSteamBridgeSharedRedists",
+      "input": {
+        "appId": "1000000",
+        "bottleSettings": {
+          "wineCrossoverBottle": "GameLibSteamBridge-1000000"
+        },
+        "opts": null
+      },
+      "result": {
+        "ledger": "{\n  \"version\": 1,\n  \"done\": {},\n  \"timedOut\": {},\n  \"failures\": {\n    \"hkey_local_machine\\\\software\\\\valve\\\\steam\\\\apps\\\\commonredist\\\\directx\\\\jun2010|dxsetup\": {\n      \"gid\": \"gid-228990\",\n      \"count\": 1,\n      \"at\": \"2026-11-29T12:00:00.000Z\"\n    }\n  },\n  \"rejected\": {},\n  \"markPending\": {}\n}"
+      },
+      "rust": [
+        {
+          "channel": "steaminstall_shared_redist",
+          "args": [
+            {
+              "gameAppId": "1000000",
+              "cacheSteamappsDir": "<HOME>/Library/Application Support/GameLib/steam_store/sharedRedist/steamapps",
+              "optInDepotIds": []
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "depots": [
+              {
+                "depotId": "228990",
+                "gid": "gid-228990",
+                "kind": "directx",
+                "label": "DirectX Jun2010",
+                "installDirHost": "/cache/steamapps/common/Steamworks Shared",
+                "entries": [
+                  {
+                    "name": "dxsetup",
+                    "hasRunKey": "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\DirectX\\Jun2010",
+                    "minimumHasRunValue": 1,
+                    "processes": [
+                      {
+                        "process": "%INSTALLDIR%\\_CommonRedist\\DirectX\\Jun2010\\DXSETUP.exe",
+                        "command": "/silent"
+                      }
+                    ],
+                    "requirementOs": null
+                  }
+                ]
+              }
+            ],
+            "failed": [],
+            "skipped": []
+          }
+        },
+        {
+          "channel": "wine_run_command",
+          "args": [
+            {
+              "command": {
+                "commandParts": [
+                  "reg",
+                  "query",
+                  "HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\DirectX\\Jun2010",
+                  "/v",
+                  "dxsetup",
+                  "/reg:32"
+                ],
+                "gameSettings": {
+                  "wineCrossoverBottle": "GameLibSteamBridge-1000000"
+                },
+                "wait": false,
+                "protonVerb": "run",
+                "skipPrefixCheckIKnowWhatImDoing": true,
+                "resolveOnExit": true
+              },
+              "timeoutMs": 15000
+            }
+          ],
+          "reject": "wine exploded"
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/gamelib-shared-redists.json"
+        ],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

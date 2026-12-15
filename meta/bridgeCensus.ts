@@ -19,20 +19,20 @@
  * `extractProtonInventory.ts`:
  *
  *  - The CLASSIFIER (`classifyCensusTitle`, `summarizeCensus`) is pure and
- *    unit-tested against fixture inputs -- no filesystem, no objdump spawn.
- *    It composes the SAME pure modules the live bridge uses
- *    (`importParse.ts`, `interfaceVersions.ts`, `shimCoverage.ts`), per the
- *    plan's `evaluateShimCoverage with the shipped sets` key link, so a
- *    census result can never silently diverge from what install/launch
- *    would actually decide.
+ *    unit-tested against fixture inputs -- no filesystem, no scan spawn.
+ *    Its coverage dependency (`CensusCoverageDeps`) is the Rust
+ *    `gamelib-steambridge-cli`'s answer (Phase 95 plan 12: the interface-version
+ *    pool, the required versions and the shim coverage are `coverage_evaluate`),
+ *    so a census result can never silently diverge from what install/launch
+ *    would actually decide. The unit tests inject answers recorded from that CLI.
  *  - The CLI DRIVER (`findBridgeBottles` down to `main`) is operator-run,
- *    read-only, and NEVER unit-tested with a real filesystem/objdump --
- *    exercised live via `pnpm bridge-census` (this plan's second
- *    `<verify>` line). It enumerates `appmanifest_*.acf` across the
- *    shared and per-game bridge bottles, finds each title's own exe,
- *    objdumps it, and classifies.
+ *    read-only, and NEVER unit-tested with a real filesystem -- exercised live
+ *    via `pnpm bridge-census` (this plan's second `<verify>` line). It
+ *    enumerates `appmanifest_*.acf` across the shared and per-game bridge
+ *    bottles, finds each title's own exe, reads its steam_api import table
+ *    (`scan_steam_api_imports`), and classifies.
  *
- * Exe selection (quick 261024-f0w): every candidate exe is objdumped and the
+ * Exe selection (quick 261024-f0w): every candidate exe is import-scanned and the
  * one whose arch matches the persisted `steam_metadata.json`
  * `<appId>.bridge.scan.arch` verdict (what install scanned and launch ran) is
  * chosen -- a dual-arch title (AoD.exe x86 + AoD64.exe x64) is no longer
@@ -45,51 +45,45 @@
  * under the user's HOME, and never any other ACF field (no account data).
  * `CensusTitleInput.installdir` is always the bare ACF `installdir` value
  * (a folder NAME, e.g. "Avernum 6"), never the resolved absolute install
- * path -- the absolute path is used internally to find/objdump the exe and
+ * path -- the absolute path is used internally to find and scan the exe and
  * is never threaded into a `CensusRow`.
  * Quick 261024-uir: persisted `missingSymbols` are filtered to path-free strings
  * (no '/' or '\\', at most 128 chars) before they can reach `detail`.
  *
- * Declared real-profile arm (CLAUDE.md two-profile rule, gamelib-conventions
- * SKILL.md "Fake-HOME isolation"): this tool's entire purpose is reading
- * the OPERATOR'S REAL, populated CrossOver bottles -- an isolated fake HOME
- * would have nothing to census. The two `spawnSync('/usr/bin/objdump', ...)`
- * calls below are argv-form only (T-24-06/ASVS V5 convention, mirrored from
- * `importScan.ts`) and never pass an `env` option at all, so this file
- * cannot trip `fakeHomeIsolation.test.ts` (which only flags a spawn site
- * that hand-rolls one of the eight home/config/state env keys) -- it is
- * declared here anyway because the convention asks every real-profile arm
- * to name itself in its own docblock, not just the ones the gate happens to
- * reach.
- * Phase 53 (D-53-12): the two spawns are reached through the Promise-wrapped
- * `scanDeps.scanImports` handed to the shared `bridgeScan.ts` (the census owns
- * no scan walk of its own); the declared arm is unchanged and still passes no
- * `env`.
- * Quick 261024-uir: the driver also reads `.gamelib-orig` backups inside the
- * operator's bottles and the persisted `steam_metadata.json` scan verdict,
- * read-only, and still passes no `env` to any spawn.
+ * Two-profile rule (CLAUDE.md, gamelib-conventions SKILL.md "Fake-HOME isolation"), Phase 95 plan 12.
+ * Every spawn this tool makes is a Rust CLI -- `gamelib-steambridge-cli`
+ * (`gamelibSteambridgeCli.ts`), `gamelib-scan-cli` (`gamelibScanCli.ts`) or
+ * `gamelib-steamfiles-cli` (`gamelibSteamfilesCli.ts`) -- spawned argv-form under
+ * its own FRESH `createFakeHomeProfile()` with every input an explicit path in
+ * its argument: that is the isolated half. The census spawns no objdump; the
+ * steam_api import table comes from scan-cli's `scan_steam_api_imports`, so
+ * this tool is held to the same no-objdump rule as the app
+ * (`scannerPortComplete.test.ts`).
+ * The declared real-profile arm (named here because the convention asks every
+ * real-profile arm to name itself in its own docblock) is not a spawn: this
+ * tool's entire purpose is READING the OPERATOR'S REAL, populated CrossOver
+ * bottles (their `appmanifest_*.acf`, install trees, `.gamelib-orig` backups,
+ * Unity `Player.log` files and the app log) and the persisted
+ * `steam_metadata.json` verdict, read-only -- an isolated fake HOME would have
+ * nothing to census, and there is no other way to census a real library.
  *
- * Phase 75 (P75-C): bottle ACF reads go through `gamelib-steamfiles-cli` the same way, each spawn
- * under its own fresh fake-HOME profile (every input is an explicit path).
+ * Phase 75 (P75-C): bottle ACF reads go through `gamelib-steamfiles-cli`, no VDF parser here.
  *
- * Phase 63 (D-01, D-09): the census no longer imports `peSteamDrm.ts`; its two PE reads
- * (delay imports, Steam DRM) go through `gamelibScanCli.ts`, which spawns the Rust
- * `gamelib-scan-cli` argv-form under a fresh fake-HOME profile. That CLI spawn is the isolated
- * half of the two-profile rule; the objdump spawns stay the declared real-profile arm above.
+ * Phase 63 (D-01, D-09): the Steam DRM read goes through `gamelibScanCli.ts`.
  *
- * Zero backend imports by design, same discipline `importParse.ts`/
- * `interfaceVersions.ts`/`shimCoverage.ts` already established (D-51-15's
- * own doc comment on `importParse.ts`): only `node:*` builtins, the four
- * pure bridge modules (`importParse.ts`, `interfaceVersions.ts`,
- * `shimCoverage.ts`, `drm/drmTrace.ts`, and -- quick 261024-br4 -- the Steam CEG / `.bind` PE
- * scanner `peSteamDrm.ts`; by relative path, not a `backend/...` alias), and
- * (phase 75: bottle ACFs are read through `gamelibSteamfilesCli.ts`, no VDF parser here). This
- * keeps `pnpm bridge-census` (`node meta/runTs.cjs --bundle --platform=node
+ * Imports: only `node:*` builtins and the CLI helpers above. It imports none
+ * of the TypeScript bridge modules the bridge port deletes (`importParse.ts`,
+ * `interfaceVersions.ts`, `shimCoverage.ts`, `managedImports.ts`, the
+ * `bridgeScan.ts` walks), and since 97.1-02 not `drm/drmTrace.ts` either: the
+ * DRM trace grammar is read by the Rust `drm_evidence` op. This keeps
+ * `pnpm bridge-census` (`node meta/runTs.cjs --bundle --platform=node
  * --target=node21 meta/bridgeCensus.ts`) bundleable standalone.
  *
  * Amended Phase 56 (D-15/D-16): a `.bind` title runs in steamclient-layer DRM
  * mode, so its verified evidence is the `[bridge-drm]` anchor plus role=game
- * lsteamclient trace lines, never a HELLO.
+ * lsteamclient trace lines, never a HELLO. 97.1-02: those lines are read by
+ * the `drm_evidence` op, which takes the census's log file paths and sizes
+ * (never log text) and reads each file itself.
  *
  * Repo-relative reads use `process.cwd()`, NOT `__dirname` -- `runTs.cjs`
  * bundles this file into a private `mkdtempSync` tmpdir and runs it from
@@ -106,55 +100,32 @@ import {
   readdirSync,
   readFileSync,
   readSync,
+  realpathSync,
   statSync
 } from 'node:fs'
-import { spawnSync } from 'node:child_process'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 
-import {
-  parseSteamApiImportTable,
-  runtimeLoadedSteamApiMarker,
-  type ImportTableResult
-} from '../src/backend/storeManagers/steam/bridge/importParse'
-import {
-  readInterfaceVersionStrings,
-  resolveRequiredInterfaceVersions,
-  selectInterfaceVersionPool,
-  usesRuntimeInterfaceLookup
-} from '../src/backend/storeManagers/steam/bridge/interfaceVersions'
-import {
-  evaluateShimCoverage,
-  SHIM_EXPORTED_SYMBOLS,
-  SHIM64_EXPORTED_SYMBOLS,
-  type SymbolTable
-} from '../src/backend/storeManagers/steam/bridge/shimCoverage'
-import {
-  appLogPayload,
-  extractDrmEvidence,
-  scoreLegacyP2pJoin,
-  parseDrmLaunchAnchor,
-  type DrmEvidence
-} from '../src/backend/storeManagers/steam/bridge/drm/drmTrace'
 import { assertScanCliPresent, runScanCliSync } from './gamelibScanCli'
 import {
   assertSteamfilesCliPresent,
   runSteamfilesCliSync
 } from './gamelibSteamfilesCli'
 import type { ScanResult } from '../src/backend/storeManagers/steam/localFiles/steamFilesTypes'
-import type { PeDelayImportScanResult } from '../src/backend/scanners/scanTypes'
 import {
-  findRuntimeLoadedSteamApiDlls,
-  findSteamApiImporterPes,
-  findUnrealLayout,
-  partitionManagedImports,
-  readFileEffectiveArch,
-  resolveWalkRoot,
-  scanManagedSteamApi,
-  servedFamiliesFor,
-  type BridgeImportScan,
-  type BridgeScanDeps
-} from '../src/backend/storeManagers/steam/bridge/bridgeScan'
+  assertSteambridgeCliPresent,
+  runSteambridgeCliSync,
+  type CoverageEvaluateArgs,
+  type CoverageEvaluateResult,
+  type DrmEvidence,
+  type DrmEvidenceResult,
+  type DrmSegmentLocation,
+  type ParsedBridgeVerdict,
+  type SteambridgeCliArgsFor,
+  type SteambridgeCliOp,
+  type SteambridgeCliResultFor,
+  type SteambridgeCliRun
+} from './gamelibSteambridgeCli'
 
 /** Capture group `n` of a regex match whose pattern makes the group
  * mandatory. A missing group means the pattern and its caller disagree, so it
@@ -233,7 +204,28 @@ export interface PersistedScanVerdict {
   interfaceVersions: Record<string, string>
 }
 
-/** Structural twin of bridgeScan's `ManagedScanResult` (`unparsed` optional
+/** The steam_api import table of one exe, as `scan_steam_api_imports` reads it. */
+export interface ImportTable {
+  dll: string | null
+  arch: 'x86' | 'x64' | 'none'
+  symbols: string[]
+  conflict: boolean
+}
+
+/** The marker the live path records for a steam_api*.dll the exe loads at runtime. */
+function runtimeLoadedSteamApiMarker(
+  dll: 'steam_api.dll' | 'steam_api64.dll'
+): string {
+  return `${dll}@runtime-loaded`
+}
+
+/** What the CLI's `managed_partition` answers. */
+export interface ManagedPartition {
+  required: string[]
+  unservedFamilyCount: number
+}
+
+/** Structural twin of the CLI's `managed_scan` answer (`unparsed` optional
  * so fixtures stay small). */
 export type CensusManaged =
   | {
@@ -304,27 +296,44 @@ export interface CensusTitleInput {
   } | null
 }
 
-/** Injectable coverage dependencies -- defaults to the REAL, shipped
- * modules the live bridge uses. Tests override `x64ExportedSymbols` with an
- * empty set to exercise the 'win64-no-shim' structural case, since the
- * real set has been non-empty since 51-15's D-51-13 GO. */
+/** Injectable coverage dependencies -- backed by the REAL, shipped Rust code
+ * (`gamelib-steambridge-cli`) the live bridge uses. Tests override them with
+ * answers recorded from that CLI, or `x64ShimBuilt: () => false` to exercise
+ * the 'win64-no-shim' structural case, since the real x64 set has been
+ * non-empty since 51-15's D-51-13 GO. */
 export interface CensusCoverageDeps {
-  resolveRequiredInterfaceVersions: typeof resolveRequiredInterfaceVersions
-  evaluateShimCoverage: typeof evaluateShimCoverage
-  x64ExportedSymbols: Readonly<Record<string, true>>
+  /** The interface-version pool, the required versions and the shim coverage
+   * (the CLI's `coverage_evaluate`). */
+  coverageEvaluate: (args: CoverageEvaluateArgs) => CoverageEvaluateResult
+  /** The managed imports the shim must cover for `arch`, and the count of the
+   * ones of a family it does not serve (`managed_partition`). */
+  partitionManagedImports: (
+    names: string[],
+    arch: 'x86' | 'x64'
+  ) => ManagedPartition
+  /** True when the x64 shim exports anything at all (`shim_exports`). */
+  x64ShimBuilt: () => boolean
 }
 
-export const DEFAULT_COVERAGE_DEPS: CensusCoverageDeps = {
-  resolveRequiredInterfaceVersions,
-  evaluateShimCoverage,
-  x64ExportedSymbols: SHIM64_EXPORTED_SYMBOLS
+/** The coverage dependencies over one CLI runner. */
+export function makeCoverageDeps(run: SteambridgeCliRun): CensusCoverageDeps {
+  return {
+    coverageEvaluate: (args) => run('coverage_evaluate', args),
+    partitionManagedImports: (names, arch) =>
+      run('managed_partition', { names, arch }),
+    x64ShimBuilt: () => run('shim_exports', { arch: 'x64' }).count > 0
+  }
 }
+
+export const DEFAULT_COVERAGE_DEPS: CensusCoverageDeps = makeCoverageDeps(
+  runSteambridgeCliSync
+)
 
 /**
- * Pure classifier. Composes `resolveRequiredInterfaceVersions` +
- * `evaluateShimCoverage` -- the exact pipeline `shimGenerate.ts`'s real
- * install-time placement check runs -- so a census verdict can never
- * silently diverge from what a real install/launch would decide.
+ * Pure classifier. Composes the CLI's `coverage_evaluate` (version pool,
+ * required versions, shim coverage) -- the exact Rust the real install-time
+ * placement check runs -- so a census verdict can never silently diverge
+ * from what a real install/launch would decide.
  *
  * Precedence (each branch is mutually exclusive with the ones below it):
  *  0. `steamDrm.cegMarkers` non-empty -> 'known-bad' with detail exactly
@@ -332,7 +341,7 @@ export const DEFAULT_COVERAGE_DEPS: CensusCoverageDeps = {
  *     exe looks like -- the same signal the live resolver routes to the
  *     bottle (`verdict.drm === 'ceg'`). This is the only known-bad row: quick
  *     261205-ugd retired the bundled known-bad list.
- *  2. `exe === null` -> 'no-binary' (nothing objdump-able was found at all).
+ *  2. `exe === null` -> 'no-binary' (nothing scannable was found at all).
  *  3. `exe.arch === 'none'` (an exe WAS found, but imports nothing from
  *     `steam_api(64)?.dll`): when a steam_api*.dll ships in the install tree
  *     (`runtimeLoadedDll`) -> 'missing-symbols' with the live path's
@@ -348,11 +357,11 @@ export const DEFAULT_COVERAGE_DEPS: CensusCoverageDeps = {
  *  4. `arch === 'x64'` and the x64 export set is structurally empty ->
  *     'win64-no-shim', without ever calling into coverage resolution --
  *     there is nothing to evaluate against.
- *  5. Any unresolved interface-version family (`resolveRequiredInterface
- *     Versions`'s `problems`, e.g. `"SteamUser@unknown-version"` or
+ *  5. Any unresolved interface-version family (`coverage_evaluate`'s
+ *     `problems`, e.g. `"SteamUser@unknown-version"` or
  *     `"SteamUser@ambiguous(...)"`) -> 'unknown-version', carrying every
  *     problem string verbatim.
- *  6. Any symbol/version `evaluateShimCoverage` reports missing ->
+ *  6. Any symbol/version `coverage_evaluate` reports missing ->
  *     'missing-symbols', carrying the list verbatim.
  *  7. Otherwise -> 'bridge'.
  *
@@ -371,7 +380,7 @@ export function classifyCensusTitle(
     const note = input.archNote
     row = { ...row, detail: row.detail ? `${row.detail}; ${note}` : note }
   }
-  row = withManagedNote(input, row)
+  row = withManagedNote(input, row, deps)
   if (input.steamDrm?.hasBindSection && row.class !== 'known-bad') {
     const note = 'SteamStub .bind: routed to DRM mode (steamclient-layer)'
     return { ...row, detail: row.detail ? `${row.detail}; ${note}` : note }
@@ -393,7 +402,11 @@ function managedArchFor(
 
 /** D-53-04: a Mono row's detail appends the lazy unserved-family count; an
  * IL2CPP row says it was not scanned. Fixed strings and counts only. */
-function withManagedNote(input: CensusTitleInput, row: CensusRow): CensusRow {
+function withManagedNote(
+  input: CensusTitleInput,
+  row: CensusRow,
+  deps: CensusCoverageDeps
+): CensusRow {
   const managed = input.managed
   if (!managed || row.class === 'known-bad' || row.class === 'no-binary') {
     return row
@@ -404,9 +417,9 @@ function withManagedNote(input: CensusTitleInput, row: CensusRow): CensusRow {
   } else if (managed.kind === 'mono') {
     const arch = managedArchFor(input, row.arch)
     if (arch) {
-      const { unservedFamilyCount } = partitionManagedImports(
+      const { unservedFamilyCount } = deps.partitionManagedImports(
         managed.symbols,
-        servedFamiliesFor(arch)
+        arch
       )
       if (unservedFamilyCount > 0) {
         note = `+${unservedFamilyCount} unserved-family imports (lazy)`
@@ -474,10 +487,7 @@ function classifyCensusTitleCore(
       const rtArch = RUNTIME_DLL_ARCH[input.runtimeLoadedDll]
       const managedReq =
         input.managed?.kind === 'mono'
-          ? partitionManagedImports(
-              input.managed.symbols,
-              servedFamiliesFor(rtArch)
-            ).required
+          ? deps.partitionManagedImports(input.managed.symbols, rtArch).required
           : []
       const importer = input.importerEvidence ?? null
       if (importer === null && managedReq.length === 0) {
@@ -543,8 +553,7 @@ function classifyCensusTitleCore(
 
   const managedReq =
     input.managed?.kind === 'mono'
-      ? partitionManagedImports(input.managed.symbols, servedFamiliesFor(arch))
-          .required
+      ? deps.partitionManagedImports(input.managed.symbols, arch).required
       : []
   return evaluate(
     withFlags,
@@ -559,7 +568,8 @@ function classifyCensusTitleCore(
 }
 
 /** The shared tail of the classifier: structural x64 gap, interface-version
- * resolution (managed constants alone form the pool, 53-05), then coverage. */
+ * resolution and coverage (the CLI's `coverage_evaluate`; managed constants
+ * alone form the pool, 53-05). */
 function evaluate(
   withFlags: (
     row: Omit<CensusRow, 'playRecorded' | 'evidence' | 'evidenceDetail'>
@@ -572,7 +582,7 @@ function evaluate(
   exeVersions: string[],
   managedVersions: string[] | null
 ): CensusRow {
-  if (arch === 'x64' && Object.keys(deps.x64ExportedSymbols).length === 0) {
+  if (arch === 'x64' && !deps.x64ShimBuilt()) {
     return withFlags({
       ...base,
       arch: 'x64',
@@ -581,32 +591,22 @@ function evaluate(
     })
   }
 
-  const pool = selectInterfaceVersionPool({
-    managedVersions,
-    dllVersions,
-    exeVersions
-  })
-  const { required, problems } = deps.resolveRequiredInterfaceVersions({
-    importedSymbols: symbols,
-    dllVersions: pool.dllVersions,
-    exeVersions: pool.exeVersions
+  // The CLI selects the pool (managed constants alone form it when there are
+  // any, 53-05), resolves the required versions and evaluates the coverage.
+  const coverage = deps.coverageEvaluate({
+    arch,
+    symbols,
+    pool: { managedVersions, dllVersions, exeVersions }
   })
 
-  if (problems.length > 0) {
+  if (coverage.problems.length > 0) {
     return withFlags({
       ...base,
       arch,
       class: 'unknown-version',
-      detail: problems.join(', ')
+      detail: coverage.problems.join(', ')
     })
   }
-
-  const coverage = deps.evaluateShimCoverage({
-    arch,
-    symbols,
-    requiredInterfaceVersions: required,
-    versionProblems: []
-  })
 
   if (coverage.missingSymbols.length > 0) {
     return withFlags({
@@ -655,21 +655,30 @@ export function countX86ModernOrFlat(items: JudgedSymbols[]): {
 
 /** quick 261120-rdo: the coverage-aware companion of countX86ModernOrFlat. An
  * x86 title counts only when at least one of its modern-or-flat symbols is NOT
- * in the given x86 export table (default: the shipped SHIM_EXPORTED_SYMBOLS),
- * so a title the x86 shim now fully covers drops out. Pure. */
+ * in the given x86 export table (default: the shipped x86 shim's, asked of the
+ * CLI's `shim_exports` for just the candidate symbols), so a title the x86 shim
+ * now fully covers drops out. */
 export function countX86ModernOrFlatUnexported(
   items: JudgedSymbols[],
-  exported: SymbolTable = SHIM_EXPORTED_SYMBOLS
+  exported?: Readonly<Record<string, true>>,
+  run: SteambridgeCliRun = runSteambridgeCliSync
 ): { count: number; appids: string[] } {
-  const appids = items
-    .filter(
-      (i) =>
-        i.arch === 'x86' &&
-        i.symbols.some(
-          (sym) =>
-            X86_MODERN_OR_FLAT.some((prefix) => sym.startsWith(prefix)) &&
-            !Object.hasOwn(exported, sym)
-        )
+  const isModernOrFlat = (sym: string): boolean =>
+    X86_MODERN_OR_FLAT.some((prefix) => sym.startsWith(prefix))
+  const x86 = items.filter((i) => i.arch === 'x86')
+  const candidates = [
+    ...new Set(x86.flatMap((i) => i.symbols.filter(isModernOrFlat)))
+  ]
+  const exportedSet = new Set<string>(
+    exported
+      ? Object.keys(exported)
+      : candidates.length > 0
+        ? run('shim_exports', { arch: 'x86', symbols: candidates }).exported
+        : []
+  )
+  const appids = x86
+    .filter((i) =>
+      i.symbols.some((sym) => isModernOrFlat(sym) && !exportedSet.has(sym))
     )
     .map((i) => i.appid)
   return { count: appids.length, appids: [...new Set(appids)].sort() }
@@ -888,6 +897,18 @@ function hasHello(appid: string, text: string): boolean {
   return attributeHelperLines(appid, text).some((l) => hello.test(l))
 }
 
+/** One app-log file: its name, its mtime and its tail text. A file the census
+ * read from disk also carries its absolute `path` and the `size` its read
+ * observed: the Rust `drm_evidence` op re-reads the file from those (97.1-02),
+ * never from the text. */
+export interface AppLogText {
+  name: string
+  mtimeMs: number
+  text: string
+  path?: string
+  size?: number
+}
+
 /** 53-11 + 53-18: app-log evidence for `appid` comes from a single launch.
  * Takes the newest file holding a genuine HELLO (a `bridge helper [<appid>]:`
  * line whose payload starts with the HELLO, WR-01) and returns its text from
@@ -896,14 +917,24 @@ function hasHello(appid: string, text: string): boolean {
  * gamelib.log rotation is still read; null when no file has a HELLO. Pure. */
 export function appLogSegmentFor(
   appid: string,
-  files: Array<{ name: string; mtimeMs: number; text: string }>
+  files: AppLogText[]
 ): string | null {
+  const at = appLogSegmentLocation(appid, files)
+  return at === null ? null : sliceAppLogSegment(files, at)
+}
+
+/** Where `appLogSegmentFor`'s segment starts: the file (an index into `files`
+ * as given) and the line of its last genuine HELLO. null when no file has one. */
+function appLogSegmentLocation(
+  appid: string,
+  files: AppLogText[]
+): DrmSegmentLocation | null {
   if (!/^\d+$/.test(appid)) return null
   const hello = helloRegex(appid)
   const sorted = [...files].sort((a, b) => b.mtimeMs - a.mtimeMs)
   for (const f of sorted) {
     let last = -1
-    let offset = 0
+    let index = 0
     for (const line of f.text.split('\n')) {
       const m = HELPER_PREFIX.exec(line)
       if (
@@ -911,22 +942,35 @@ export function appLogSegmentFor(
         m[1] === appid &&
         hello.test(line.slice(m.index + m[0].length))
       ) {
-        last = offset
+        last = index
       }
-      offset += line.length + 1
+      index++
     }
-    if (last < 0) continue
-    const newer = files
-      .filter((o) => o.mtimeMs > f.mtimeMs)
-      .sort((x, y) => x.mtimeMs - y.mtimeMs)
-    let out = f.text.slice(last)
-    for (const o of newer) {
-      if (!out.endsWith('\n')) out += '\n'
-      out += o.text
-    }
-    return out
+    if (last >= 0) return { fileIndex: files.indexOf(f), lineIndex: last }
   }
   return null
+}
+
+/** The text of a segment: the located file from its line, then (WR-06) the full
+ * text of every newer file in ascending mtime order, so evidence written after
+ * a gamelib.log rotation is still read. The census's slice of a location; the
+ * `drm_evidence` op answers the DRM locations (Rust `drm::trace::segment_text`
+ * is the same rule). */
+export function sliceAppLogSegment(
+  files: AppLogText[],
+  at: DrmSegmentLocation
+): string {
+  const f = files[at.fileIndex]
+  if (f === undefined) return ''
+  const newer = files
+    .filter((o) => o.mtimeMs > f.mtimeMs)
+    .sort((x, y) => x.mtimeMs - y.mtimeMs)
+  let out = f.text.split('\n').slice(at.lineIndex).join('\n')
+  for (const o of newer) {
+    if (!out.endsWith('\n')) out += '\n'
+    out += o.text
+  }
+  return out
 }
 
 /** Identity calls: a game that really initialised Steam asks who it is. */
@@ -1012,40 +1056,6 @@ function findNover(appid: string, appLogTexts: string[]): string | null {
   return null
 }
 
-/** Phase 56 (D-15): DRM-mode analogue of `appLogSegmentFor`. The launch anchor
- * is a genuine `[bridge-drm] appId=<appid> ...` payload (logger header
- * stripped, anchored at payload start). Takes the newest file holding one,
- * slices from its LAST anchor, then appends every newer file in ascending
- * mtime order. null when no file has an anchor. Pure. */
-export function drmAppLogSegmentFor(
-  appid: string,
-  files: Array<{ name: string; mtimeMs: number; text: string }>
-): string | null {
-  if (!/^\d+$/.test(appid)) return null
-  const sorted = [...files].sort((a, b) => b.mtimeMs - a.mtimeMs)
-  for (const f of sorted) {
-    let last = -1
-    let offset = 0
-    for (const line of f.text.split('\n')) {
-      if (parseDrmLaunchAnchor(appLogPayload(line))?.appId === appid) {
-        last = offset
-      }
-      offset += line.length + 1
-    }
-    if (last < 0) continue
-    const newer = files
-      .filter((o) => o.mtimeMs > f.mtimeMs)
-      .sort((x, y) => x.mtimeMs - y.mtimeMs)
-    let out = f.text.slice(last)
-    for (const o of newer) {
-      if (!out.endsWith('\n')) out += '\n'
-      out += o.text
-    }
-    return out
-  }
-  return null
-}
-
 /** Phase 56 (D-16): a failure in the game's own log, DRM branch only. */
 function findDrmGameLogFailure(gameLogTexts: string[]): BridgeEvidence | null {
   if (gameLogTexts.some((t) => UE_INIT_FAILED.some((re) => re.test(t)))) {
@@ -1075,32 +1085,12 @@ function findDrmGameLogFailure(gameLogTexts: string[]): BridgeEvidence | null {
 
 /** Phase 56 (D-15/D-16): DRM-mode verdict. No detail ever carries the
  * anchor's trace path (T-51-39). */
-function classifyDrmEvidence(input: {
-  appid: string
-  appLogTexts: string[]
+function classifyDrmEvidence(
+  ev: DrmEvidence,
   gameLogTexts: string[]
-}): BridgeEvidence {
-  const ev: DrmEvidence = {
-    anchored: false,
-    gameInterfaces: [],
-    gameCalls: [],
-    gameCallbacks: [],
-    gameLobbyEnterOk: false,
-    gameConnStates: [],
-    gameP2p: [],
-    helperEvents: 0,
-    pidConflict: false
-  }
-  const ifaces = new Set<string>()
-  const calls = new Set<string>()
-  for (const t of input.appLogTexts) {
-    const e = extractDrmEvidence(input.appid, t)
-    ev.anchored = ev.anchored || e.anchored
-    e.gameInterfaces.forEach((i) => ifaces.add(i))
-    e.gameCalls.forEach((c) => calls.add(c))
-    ev.helperEvents += e.helperEvents
-    ev.pidConflict = ev.pidConflict || e.pidConflict
-  }
+): BridgeEvidence {
+  const ifaces = new Set<string>(ev.gameInterfaces)
+  const calls = new Set<string>(ev.gameCalls)
   if (!ev.anchored)
     return { status: 'unverified', detail: 'no DRM-mode anchor' }
   if (ev.pidConflict) {
@@ -1113,7 +1103,7 @@ function classifyDrmEvidence(input: {
         ev.helperEvents > 0 ? 'helper-only trace' : 'no game create-interface'
     }
   }
-  const failure = findDrmGameLogFailure(input.gameLogTexts)
+  const failure = findDrmGameLogFailure(gameLogTexts)
   if (failure) return failure
   // D-16 "a call beyond init": ISteamClient_* is pipe/user/accessor plumbing
   // that SteamAPI_Init itself performs, and SetMinidumpSteamID never counts.
@@ -1127,7 +1117,7 @@ function classifyDrmEvidence(input: {
       counting[0]
     return { status: 'verified', detail: `game call ${pick}` }
   }
-  if (input.gameLogTexts.some((t) => UE_INIT_OK.test(t))) {
+  if (gameLogTexts.some((t) => UE_INIT_OK.test(t))) {
     return { status: 'verified', detail: 'game log init' }
   }
   return { status: 'unverified', detail: 'no game-originated call' }
@@ -1165,18 +1155,21 @@ export function classifyBridgeEvidence(input: {
   initOnlyImports?: boolean
   /** Phase 56 D-12: the row launches in steamclient-layer DRM mode. */
   drmMode?: boolean
+  /** The DRM evidence over the segment in `appLogTexts` (97.1-02: the Rust
+   * `drm_evidence` op's answer, never read from text here). Absent reads as
+   * no anchor and no event. */
+  drmEvidence?: DrmEvidence
 }): BridgeEvidence {
   if (!/^\d+$/.test(input.appid)) {
     return { status: 'unverified', detail: 'no HELLO' }
   }
+  const drmEvidence = input.drmEvidence ?? emptyDrmEvidence()
   if (
     input.drmMode === true ||
     (!input.appLogTexts.some((t) => hasHello(input.appid, t)) &&
-      input.appLogTexts.some(
-        (t) => extractDrmEvidence(input.appid, t).anchored
-      ))
+      drmEvidence.anchored)
   ) {
-    return classifyDrmEvidence(input)
+    return classifyDrmEvidence(drmEvidence, input.gameLogTexts)
   }
   if (!input.appLogTexts.some((t) => hasHello(input.appid, t))) {
     return { status: 'unverified', detail: 'no HELLO' }
@@ -1324,7 +1317,6 @@ const APP_LOG_DIR = join(homedir(), 'Library/Logs/GameLib')
 const MAX_APP_LOGS = 12
 const MAX_APP_LOG_BYTES = 32 * 1024 * 1024
 const MAX_ENGINE_LOGS = 16
-const OBJDUMP_BIN = '/usr/bin/objdump'
 const MAX_EXE_DEPTH = 4
 
 // Mirrors `shimGenerate.ts`'s `isGameLibShimBytes` marker check verbatim
@@ -1350,15 +1342,11 @@ function isExcludedExeName(name: string): boolean {
   return REDIST_EXE_NAME.test(name) || UNINSTALLER_EXE_NAME.test(name)
 }
 
-/** The three bottle-name shapes D-51-15/D-51-12 route bridge installs
- * through: the legacy shared bottle, the Phase 24 shared bridge bottle, and
- * any per-game `GameLibSteamBridge-<appId>` bottle (D-51-12). */
+/** The two bottle-name shapes bridge installs live in: the Phase 17
+ * `GameLibSteam` bottle and any per-game `GameLibSteamBridge-<appId>` bottle
+ * (D-51-12). A bare `GameLibSteamBridge` bottle on disk is never visited. */
 function isBridgeBottleName(name: string): boolean {
-  return (
-    name === 'GameLibSteam' ||
-    name === 'GameLibSteamBridge' ||
-    name.startsWith('GameLibSteamBridge-')
-  )
+  return name === 'GameLibSteam' || name.startsWith('GameLibSteamBridge-')
 }
 
 function findBridgeBottles(): string[] {
@@ -1438,28 +1426,6 @@ function walkExes(dir: string, depth: number, out: string[]): void {
   }
 }
 
-/** Argv-form `objdump --private-headers <exePath>` (T-24-06/ASVS V5, same
- * convention as `importScan.ts`'s `scanSteamApiImports` -- NEVER a shell
- * string). No `env` option is ever passed, so this spawn site cannot trip
- * `fakeHomeIsolation.test.ts` (which only flags a hand-rolled home/config/
- * state env block). Never throws -- a spawn failure, non-zero exit, or
- * missing binary returns `null`. */
-function runObjdump(exePath: string): string | null {
-  let result
-  try {
-    result = spawnSync(OBJDUMP_BIN, ['--private-headers', exePath], {
-      encoding: 'utf-8',
-      maxBuffer: 64 * 1024 * 1024
-    })
-  } catch {
-    return null
-  }
-  if (result.error || result.status !== 0) {
-    return null
-  }
-  return result.stdout
-}
-
 /** 63 WR-02: a CLI transport failure (spawn error, non-zero exit, unparseable
  * output) is not a scan result. It is logged to stderr and counted in the
  * footer's scan warnings, never silently read as "no evidence". */
@@ -1470,27 +1436,10 @@ function reportScanCliFailure(
 ): void {
   scanWarnings++
   console.error(
-    `bridge-census: gamelib-scan-cli ${op} failed for ${basename(exePath)}: ${
+    `bridge-census: ${op} failed for ${basename(exePath)}: ${
       error instanceof Error ? error.message : String(error)
     }`
   )
-}
-
-/** D-09: the Rust `scan_pe_delay_imports` scanner via the CLI. Null on a read
- * error -- "no delay evidence". A CLI failure is also null but is reported
- * (63 WR-02); a missing binary is caught up front by `runCensus`. */
-function readDelayImports(
-  exePath: string
-): Omit<PeDelayImportScanResult, 'readError'> | null {
-  try {
-    const { readError, ...rest } = runScanCliSync('scan_pe_delay_imports', {
-      exePath
-    })
-    return readError !== null ? null : rest
-  } catch (error) {
-    reportScanCliFailure('scan_pe_delay_imports', exePath, error)
-    return null
-  }
 }
 
 /** D-53-09: per-title judged symbol sets, collected by the driver for the x86
@@ -1512,38 +1461,35 @@ export function censusAccumulators(): { judged: number; scanWarnings: number } {
   return { judged: judgedSymbols.length, scanWarnings }
 }
 
-/** D-53-12: the shared scan's injected dependencies. `scanImports` is the
- * Promise-wrapped objdump driver (the census keeps its own declared
- * real-profile objdump spawn; bridgeScan.ts spawns nothing). */
-function scanImportsSync(exePath: string): BridgeImportScan {
-  const stdout = runObjdump(exePath)
-  if (!stdout) return { status: 'error', error: 'objdump failed' }
-  const parsed = parseSteamApiImportTable(stdout)
-  if (parsed.conflict) return { status: 'error', error: 'conflict' }
-  const delay = readDelayImports(exePath)
-  if (!delay || !delay.parsed || delay.dll === null) {
-    return { status: 'ok', arch: parsed.arch, symbols: parsed.symbols }
-  }
-  if (
-    delay.conflict ||
-    (parsed.arch !== 'none' && parsed.arch !== delay.arch)
-  ) {
-    return { status: 'error', error: 'conflict' }
-  }
-  return {
-    status: 'ok',
-    arch: parsed.arch === 'none' ? delay.arch : parsed.arch,
-    symbols: [...new Set([...parsed.symbols, ...delay.symbols])],
-    delaySymbols: delay.symbols
-  }
+/** The warnings a CLI walk reports are fixed reason words (`importer-pe-cap`,
+ * `managed-cap`), never a message that names a path; the census only counts them. */
+function countWalkWarnings(warnings: string[]): void {
+  scanWarnings += warnings.length
 }
 
-const scanDeps: BridgeScanDeps = {
-  scanImports: (exePath: string) => Promise.resolve(scanImportsSync(exePath)),
-  warn: () => {
-    scanWarnings++
-  },
-  isShimBytes: isGameLibShimBytes
+/** The steam_api import table of one exe through the Rust `scan_steam_api_imports`
+ * (closure and delay imports included, in process, no objdump). `null` for a PE
+ * that does not parse, a conflict (both a `steam_api.dll` and a `steam_api64.dll`
+ * heading, skipped rather than guessed, T-51-06) or a scan error. A CLI
+ * transport failure is also null but is reported (63 WR-02). */
+function readImportTable(exePath: string, appId: string): ImportTable | null {
+  try {
+    const result = runScanCliSync('scan_steam_api_imports', { exePath, appId })
+    if (result.status !== 'ok') return null
+    return {
+      dll: result.dll,
+      arch: result.arch,
+      symbols: result.symbols,
+      conflict: false
+    }
+  } catch (error) {
+    reportScanCliFailure(
+      'gamelib-scan-cli scan_steam_api_imports',
+      exePath,
+      error
+    )
+    return null
+  }
 }
 
 function loadPlayVerified(): Set<string> {
@@ -1610,8 +1556,13 @@ function readTexts(paths: string[]): string[] {
 }
 
 /** Reads at most the last `maxBytes` of a regular file (ranged read, never an
- * unbounded readFileSync). Null when unreadable. */
-function readTail(path: string, maxBytes: number): string | null {
+ * unbounded readFileSync) and answers it with the `size` it read up to: the
+ * Rust `drm_evidence` op re-reads the same bytes from that size. Null when
+ * unreadable. */
+function readTail(
+  path: string,
+  maxBytes: number
+): { text: string; size: number } | null {
   let fd: number | undefined
   try {
     const size = statSync(path).size
@@ -1619,7 +1570,7 @@ function readTail(path: string, maxBytes: number): string | null {
     const buf = Buffer.alloc(len)
     fd = openSync(path, 'r')
     readSync(fd, buf, 0, len, size - len)
-    return buf.toString('utf-8')
+    return { text: buf.toString('utf-8'), size }
   } catch {
     return null
   } finally {
@@ -1634,10 +1585,14 @@ function findAppLogs(): {
   names: string[]
   texts: string[]
   mtimes: number[]
+  paths: string[]
+  sizes: number[]
 } {
   const names: string[] = []
   const texts: string[] = []
   const mtimes: number[] = []
+  const paths: string[] = []
+  const sizes: number[] = []
   try {
     const found: Array<{ name: string; mtime: number }> = []
     for (const name of readdirSync(APP_LOG_DIR)) {
@@ -1653,17 +1608,20 @@ function findAppLogs(): {
     }
     found.sort((a, b) => b.mtime - a.mtime)
     for (const f of found.slice(0, MAX_APP_LOGS)) {
-      const text = readTail(join(APP_LOG_DIR, f.name), MAX_APP_LOG_BYTES)
-      if (text !== null) {
+      const path = join(APP_LOG_DIR, f.name)
+      const read = readTail(path, MAX_APP_LOG_BYTES)
+      if (read !== null) {
         names.push(f.name)
-        texts.push(text)
+        texts.push(read.text)
         mtimes.push(f.mtime)
+        paths.push(path)
+        sizes.push(read.size)
       }
     }
   } catch {
     // no log directory
   }
-  return { names, texts, mtimes }
+  return { names, texts, mtimes, paths, sizes }
 }
 
 function crossoverAppData(bottleDir: string, ...rest: string[]): string {
@@ -1763,10 +1721,103 @@ function engineLogPaths(engine: CensusEngine, bottleDir: string): string[] {
 
 /** Only a per-game `GameLibSteamBridge-<appId>` bottle can attribute a
  * Player.log to one title; shared bottles read 'unverified'. */
-interface AppLogFile {
-  name: string
-  mtimeMs: number
-  text: string
+type AppLogFile = AppLogText
+
+const NO_P2P_SCORE = {
+  request: false,
+  accepted: false,
+  send: false,
+  read: false,
+  complete: false
+}
+
+/** What no anchor and no event reads as. */
+function emptyDrmEvidence(): DrmEvidence {
+  return {
+    anchored: false,
+    gameInterfaces: [],
+    gameCalls: [],
+    gameCallbacks: [],
+    gameLobbyEnterOk: false,
+    gameConnStates: [],
+    gameP2p: [],
+    helperEvents: 0,
+    pidConflict: false
+  }
+}
+
+/** The DRM segment and evidence for `appid` over `files`, answered by the Rust
+ * `drm_evidence` op (97.1-02). The op takes paths and sizes, never text: it
+ * reads each file itself, so a file listed without its `path` and `size` (one
+ * a test built in memory) is not a log it can read and the answer is empty.
+ * With no `run` a transport failure is logged, counted and read as empty, as
+ * every census call to the CLI is (`bridgeCli`); an injected `run` is called
+ * as is, so a test never reads an unrecorded answer as "no anchor". */
+export function readDrmEvidence(
+  appid: string,
+  files: AppLogText[],
+  run?: SteambridgeCliRun,
+  from?: DrmSegmentLocation
+): DrmEvidenceResult {
+  const empty: DrmEvidenceResult = {
+    segment: null,
+    evidence: emptyDrmEvidence(),
+    legacyP2p: { ...NO_P2P_SCORE }
+  }
+  if (!/^\d+$/.test(appid)) return empty
+  const named: Array<{ path: string; mtimeMs: number; size: number }> = []
+  for (const f of files) {
+    if (f.path === undefined || f.size === undefined) return empty
+    named.push({ path: f.path, mtimeMs: f.mtimeMs, size: f.size })
+  }
+  const args = { appId: appid, files: named, ...(from ? { from } : {}) }
+  return run
+    ? run('drm_evidence', args)
+    : bridgeCli('drm_evidence', args, 'app logs', empty)
+}
+
+/**
+ * The census's reading of one title's app logs and game logs: finds the launch
+ * segment (the HELLO segment, else the DRM anchor segment; with `drmMode` only
+ * the DRM one), asks the Rust `drm_evidence` op for the DRM evidence over the
+ * DRM segment, and classifies. The HELLO segment is read without the op: a
+ * HELLO segment is by construction one where `hasHello` holds, and the DRM
+ * branch is then never entered unless `drmMode` says so.
+ */
+export function classifyBridgeLogs(input: {
+  appid: string
+  files: AppLogFile[]
+  gameLogTexts: string[]
+  engine?: CensusEngine
+  initOnlyImports?: boolean
+  drmMode?: boolean
+  run?: SteambridgeCliRun
+}): BridgeEvidence {
+  let segment: string | null = null
+  let drmEvidence: DrmEvidence | undefined
+  const drmSegment = (): void => {
+    const answer = readDrmEvidence(input.appid, input.files, input.run)
+    if (answer.segment !== null) {
+      segment = sliceAppLogSegment(input.files, answer.segment)
+    }
+    drmEvidence = answer.evidence
+  }
+  if (input.drmMode === true) {
+    drmSegment()
+  } else {
+    const hello = appLogSegmentLocation(input.appid, input.files)
+    if (hello !== null) segment = sliceAppLogSegment(input.files, hello)
+    else drmSegment()
+  }
+  return classifyBridgeEvidence({
+    appid: input.appid,
+    appLogTexts: segment === null ? [] : [segment],
+    engine: input.engine,
+    initOnlyImports: input.initOnlyImports,
+    drmMode: input.drmMode,
+    drmEvidence,
+    gameLogTexts: input.gameLogTexts
+  })
 }
 
 function collectEvidence(
@@ -1779,13 +1830,9 @@ function collectEvidence(
   if (entry.bottleName !== `GameLibSteamBridge-${entry.appid}`) {
     return { status: 'unverified', detail: 'no per-game bridge bottle' }
   }
-  const segment = drmMode
-    ? drmAppLogSegmentFor(entry.appid, appLogFiles)
-    : (appLogSegmentFor(entry.appid, appLogFiles) ??
-      drmAppLogSegmentFor(entry.appid, appLogFiles))
-  return classifyBridgeEvidence({
+  return classifyBridgeLogs({
     appid: entry.appid,
-    appLogTexts: segment === null ? [] : [segment],
+    files: appLogFiles,
     engine,
     initOnlyImports,
     drmMode,
@@ -1817,83 +1864,94 @@ function readOriginalBackup(dllPath: string): string | null {
 
 interface ChosenExe {
   path: string
-  table: ImportTableResult
+  table: ImportTable
 }
 
-/**
- * Quick 261024-f0w: reads `<appId>.bridge.scan.arch` out of the persisted
- * `steam_metadata.json` text. Mirrors `bridgeScanVerdictSchema.arch` in
- * `bridgeVerdict.ts` without importing it (zero-backend-import). Total:
- * malformed JSON, a missing entry or an arch outside x86/x64 all read as
- * "never scanned" (`undefined`) -- the file is untrusted disk content.
- */
-export function readPersistedScanArch(
+/** What the CLI's `verdict_parse` makes of a raw `.bridge` record (`null` when it fails the shape). */
+export type ParseBridgeRecord = (record: unknown) => ParsedBridgeVerdict | null
+
+/** The default reading: Rust's, through `verdict_parse`. */
+const parseBridgeRecordViaCli: ParseBridgeRecord = (record) =>
+  runSteambridgeCliSync('verdict_parse', { record })
+
+/** The `.bridge` record of `appId` in the persisted `steam_metadata.json` text,
+ * or `undefined`. Total: the file is untrusted disk content. */
+function persistedBridgeRecord(
   metadataJsonText: string | null,
   appId: string
-): 'x86' | 'x64' | undefined {
+): unknown {
   if (!metadataJsonText) return undefined
   try {
     const parsed = JSON.parse(metadataJsonText) as unknown
     if (!parsed || typeof parsed !== 'object') return undefined
     const entry = (parsed as Record<string, unknown>)[appId] as
-      | { bridge?: { scan?: { arch?: unknown } } }
+      | { bridge?: unknown }
       | null
       | undefined
-    const arch = entry?.bridge?.scan?.arch
-    return arch === 'x86' || arch === 'x64' ? arch : undefined
+    return entry?.bridge ?? undefined
   } catch {
     return undefined
   }
 }
 
 /**
+ * Quick 261024-f0w: reads `<appId>.bridge.scan.arch` out of the persisted
+ * `steam_metadata.json` text. The record is read by the Rust verdict reader
+ * (`verdict_parse`, Phase 95 plan 12), not by a second parser here. Total:
+ * malformed JSON, a missing entry, a record that fails the verdict shape or an
+ * arch outside x86/x64 all read as "never scanned" (`undefined`).
+ */
+export function readPersistedScanArch(
+  metadataJsonText: string | null,
+  appId: string,
+  parse: ParseBridgeRecord = parseBridgeRecordViaCli
+): 'x86' | 'x64' | undefined {
+  const record = persistedBridgeRecord(metadataJsonText, appId)
+  if (record === undefined) return undefined
+  const arch = parse(record)?.scan?.arch
+  return arch === 'x86' || arch === 'x64' ? arch : undefined
+}
+
+/**
  * Quick 261024-uir: reads the whole `<appId>.bridge.scan` verdict out of the
- * persisted `steam_metadata.json` text. Same totality discipline as
- * `readPersistedScanArch` (untrusted disk content); missingSymbols entries are
+ * persisted `steam_metadata.json` text, through the Rust verdict reader. Same
+ * totality discipline as `readPersistedScanArch`; missingSymbols entries are
  * dropped unless they are path-free strings of at most 128 chars (T-51-39),
  * and interfaceVersions keeps only string values.
  */
 export function readPersistedScanVerdict(
   metadataJsonText: string | null,
-  appId: string
+  appId: string,
+  parse: ParseBridgeRecord = parseBridgeRecordViaCli
 ): PersistedScanVerdict | undefined {
-  if (!metadataJsonText) return undefined
-  try {
-    const parsed = JSON.parse(metadataJsonText) as unknown
-    if (!parsed || typeof parsed !== 'object') return undefined
-    const entry = (parsed as Record<string, unknown>)[appId] as
-      | { bridge?: { scan?: Record<string, unknown> | null } }
-      | null
-      | undefined
-    const scan = entry?.bridge?.scan
-    if (!scan || typeof scan !== 'object') return undefined
-    const { status, arch } = scan
-    if (status !== 'clean' && status !== 'miss') return undefined
-    if (arch !== 'x86' && arch !== 'x64') return undefined
-    const missingSymbols = Array.isArray(scan.missingSymbols)
-      ? scan.missingSymbols.filter(
-          (m): m is string =>
-            typeof m === 'string' &&
-            m.length <= 128 &&
-            !m.includes('/') &&
-            !m.includes('\\')
-        )
-      : []
-    const interfaceVersions: Record<string, string> = {}
-    const iv = scan.interfaceVersions
-    if (iv && typeof iv === 'object' && !Array.isArray(iv)) {
-      for (const [k, v] of Object.entries(iv)) {
-        if (typeof v === 'string') interfaceVersions[k] = v
-      }
+  const record = persistedBridgeRecord(metadataJsonText, appId)
+  if (record === undefined) return undefined
+  const scan = parse(record)?.scan
+  if (!scan) return undefined
+  const { status, arch } = scan
+  if (status !== 'clean' && status !== 'miss') return undefined
+  if (arch !== 'x86' && arch !== 'x64') return undefined
+  const missingSymbols = Array.isArray(scan.missingSymbols)
+    ? scan.missingSymbols.filter(
+        (m): m is string =>
+          typeof m === 'string' &&
+          m.length <= 128 &&
+          !m.includes('/') &&
+          !m.includes('\\')
+      )
+    : []
+  const interfaceVersions: Record<string, string> = {}
+  const iv = scan.interfaceVersions
+  if (iv && typeof iv === 'object' && !Array.isArray(iv)) {
+    for (const [k, v] of Object.entries(iv)) {
+      if (typeof v === 'string') interfaceVersions[k] = v
     }
-    return { status, arch, missingSymbols, interfaceVersions }
-  } catch {
-    return undefined
   }
+  return { status, arch, missingSymbols, interfaceVersions }
 }
 
 /**
- * Quick 261024-f0w: pure exe selection over objdump-parsed, non-conflict,
+ * Quick 261024-f0w: pure exe selection over import-scanned, non-conflict,
  * steam_api-importing candidates (walk order). The arch install/launch
  * actually scanned is the persisted `bridge.scan.arch` verdict, so it is
  * reused here rather than re-implementing a "prefer x64" heuristic.
@@ -1931,16 +1989,17 @@ export function selectCensusExe(
 }
 
 /**
- * Objdumps EVERY candidate exe (no early return), keeps the importing,
+ * Import-scans EVERY candidate exe (no early return), keeps the importing,
  * non-conflict ones (a binary reporting BOTH a `steam_api.dll` and a
- * `steam_api64.dll` heading is skipped rather than guessed, mirroring
- * `scanSteamApiImports`'s fail-closed T-51-06 posture) and delegates the
+ * `steam_api64.dll` heading is skipped rather than guessed, the scan's
+ * fail-closed T-51-06 posture) and delegates the
  * choice to `selectCensusExe`. Falls back to the largest exe (by file size)
  * when none import `steam_api(64)?.dll` at all -- its import table is then
  * `arch: 'none'`, `symbols: []`, classified `no-steam-api` (or runtime-loaded
  * `missing-symbols`).
  */
 function chooseExe(
+  appId: string,
   exePaths: string[],
   persistedArch: 'x86' | 'x64' | undefined
 ): { chosen: ChosenExe; archNote: string } | null {
@@ -1957,12 +2016,8 @@ function chooseExe(
       continue
     }
 
-    const stdout = runObjdump(exePath)
-    if (!stdout) {
-      continue
-    }
-    const table = parseSteamApiImportTable(stdout)
-    if (table.conflict) {
+    const table = readImportTable(exePath, appId)
+    if (!table) {
       continue
     }
     if (table.arch !== 'none') {
@@ -1993,13 +2048,50 @@ function loadSteamMetadataText(): string | null {
   }
 }
 
-async function classifyInstalledTitle(
+/** One `gamelib-steambridge-cli` call that never throws on a transport failure:
+ * a failure (spawn error, non-zero exit, unparseable output) is not a result,
+ * so it is logged to stderr, counted in the footer's scan warnings (63 WR-02)
+ * and answered with `fallback`. A missing binary is caught up front by
+ * `runCensus`. `subject` is only ever printed as its basename. */
+function bridgeCli<Op extends SteambridgeCliOp>(
+  op: Op,
+  args: SteambridgeCliArgsFor<Op>,
+  subject: string,
+  fallback: SteambridgeCliResultFor<Op>
+): SteambridgeCliResultFor<Op> {
+  try {
+    return runSteambridgeCliSync(op, args)
+  } catch (error) {
+    reportScanCliFailure(`gamelib-steambridge-cli ${op}`, subject, error)
+    return fallback
+  }
+}
+
+function readVersionsOrEmpty(path: string): string[] {
+  return bridgeCli('interface_versions', { path }, path, { versions: [] })
+    .versions
+}
+
+function usesRuntimeInterfaceLookup(symbols: string[]): boolean {
+  return bridgeCli('runtime_lookup', { symbols }, 'symbols', {
+    runtimeLookup: false
+  }).runtimeLookup
+}
+
+function unrealLayoutOf(
+  bottleDir: string,
+  dir: string
+): SteambridgeCliResultFor<'unreal_layout'> {
+  return bridgeCli('unreal_layout', { bottleDir, dir }, dir, null)
+}
+
+function classifyInstalledTitle(
   entry: ManifestEntry,
   playVerifiedSet: Set<string>,
   persistedArch: 'x86' | 'x64' | undefined,
   appLogTexts: AppLogFile[],
   persistedScan: PersistedScanVerdict | undefined
-): Promise<CensusRow> {
+): CensusRow {
   const playVerified = playVerifiedSet.has(entry.appid)
 
   const exePaths: string[] = []
@@ -2018,11 +2110,12 @@ async function classifyInstalledTitle(
 
   // Census-only stand-in choice (the census has no launch config): an Unreal
   // install launches its root-level bootstrap stub, not the Shipping exe the
-  // stub starts. The layout probe is the shared bridgeScan one.
-  const bottleDirForLayout = join(BOTTLES_DIR, entry.bottleName)
-  const ueLayout = await findUnrealLayout(bottleDirForLayout, entry.installPath)
+  // stub starts. The layout probe is the CLI's `unreal_layout` (the shared Rust walk).
+  const bottleDir = join(BOTTLES_DIR, entry.bottleName)
+  const ueLayout = unrealLayoutOf(bottleDir, entry.installPath)
   const rootExes = exePaths.filter((p) => dirname(p) === entry.installPath)
   const selected = chooseExe(
+    entry.appid,
     ueLayout && rootExes.length > 0 ? rootExes : exePaths,
     persistedArch
   )
@@ -2039,9 +2132,13 @@ async function classifyInstalledTitle(
 
   const { chosen, archNote } = selected
   const steamDrm = scanExeSteamDrm(chosen.path)
-  const bottleDir = join(BOTTLES_DIR, entry.bottleName)
   // D-53-10: the arch the exe launches as (AnyCPU without 32BIT flags is x64).
-  const effectiveArch = readFileEffectiveArch(chosen.path)
+  const effectiveArch = bridgeCli(
+    'effective_arch',
+    { path: chosen.path },
+    chosen.path,
+    { arch: null }
+  ).arch
   const { symbols } = chosen.table
   const arch: 'x86' | 'x64' | 'none' =
     chosen.table.arch !== 'none' && effectiveArch
@@ -2057,16 +2154,29 @@ async function classifyInstalledTitle(
   let managed: CensusManaged | null = null
   let importerEvidence: CensusTitleInput['importerEvidence'] = null
   if (arch === 'none') {
-    // D-53-12: every scan question below is answered by bridgeScan.ts, in the
-    // order shimGenerate asks them. Only the stand-in exe choice above is
-    // census-only (the census has no launch config).
-    const walkRoot = resolveWalkRoot(bottleDir, chosen.path, entry.installPath)
-    const unreal = await findUnrealLayout(bottleDir, dirname(chosen.path))
-    const runtimeDlls = await findRuntimeLoadedSteamApiDlls(
+    // D-53-12: every scan question below is answered by the CLI's Rust walks,
+    // in the order the install placement asks them. Only the stand-in exe
+    // choice above is census-only (the census has no launch config).
+    const walkRoot = bridgeCli(
+      'walk_root',
+      {
+        bottleDir,
+        exePath: chosen.path,
+        installPath: entry.installPath
+      },
+      chosen.path,
+      { root: dirname(chosen.path) }
+    ).root
+    const unreal = unrealLayoutOf(bottleDir, dirname(chosen.path))
+    const runtimeDlls = bridgeCli(
+      'runtime_dlls',
+      {
+        root: walkRoot,
+        extraRoots: unreal?.steamworksDir ? [unreal.steamworksDir] : []
+      },
       walkRoot,
-      unreal?.steamworksDir ? [unreal.steamworksDir] : [],
-      scanDeps
-    )
+      { dlls: [] }
+    ).dlls
     const names = (['steam_api.dll', 'steam_api64.dll'] as const).filter((n) =>
       runtimeDlls.some((d) => d.name === n)
     )
@@ -2082,7 +2192,7 @@ async function classifyInstalledTitle(
       .filter((d) => considered.includes(d.name))
       .map((d) => ({
         name: d.name,
-        provenance: !d.isGameLibShim
+        provenance: !d.isGamelibShim
           ? ('original' as const)
           : readOriginalBackup(d.path)
             ? ('shim-backed' as const)
@@ -2096,22 +2206,28 @@ async function classifyInstalledTitle(
     const rtName = runtimeLoadedDll ?? shimOnlyRuntimeDll?.dll ?? null
     if (rtName) {
       const rtArch = rtName === 'steam_api64.dll' ? 'x64' : 'x86'
-      managed = await scanManagedSteamApi(
+      const { warnings: managedWarnings, ...scanned } = bridgeCli(
+        'managed_scan',
+        { bottleDir, exePath: chosen.path, arch: rtArch },
         chosen.path,
-        bottleDir,
-        rtArch,
-        scanDeps
+        { kind: 'none', warnings: [] }
       )
+      countWalkWarnings(managedWarnings)
+      managed = scanned
       if (runtimeLoadedDll) {
-        const importers = (
-          await findSteamApiImporterPes(
-            entry.appid,
-            walkRoot,
-            chosen.path,
-            unreal?.shippingExes ?? [],
-            scanDeps
-          )
-        ).filter((i) => i.arch === rtArch)
+        const walked = bridgeCli(
+          'importer_pes',
+          {
+            root: walkRoot,
+            excludePath: chosen.path,
+            appId: entry.appid,
+            priorityPaths: unreal?.shippingExes ?? []
+          },
+          chosen.path,
+          { importers: [], warnings: [] }
+        )
+        countWalkWarnings(walked.warnings)
+        const importers = walked.importers.filter((i) => i.arch === rtArch)
         const merged = [...new Set(importers.flatMap((i) => i.symbols))]
         if (importers.length > 0) {
           const original = found.find(
@@ -2123,14 +2239,10 @@ async function classifyInstalledTitle(
           const versionSource =
             original?.path ?? (backup ? readOriginalBackup(backup.path) : null)
           const dllV = versionSource
-            ? await readVersionsOrEmpty(versionSource)
+            ? readVersionsOrEmpty(versionSource)
             : Object.values(persistedScan?.interfaceVersions ?? {})
           const exeV = usesRuntimeInterfaceLookup(merged)
-            ? (
-                await Promise.all(
-                  importers.map((i) => readVersionsOrEmpty(i.path))
-                )
-              ).flat()
+            ? importers.flatMap((i) => readVersionsOrEmpty(i.path))
             : []
           importerEvidence = {
             symbols: merged,
@@ -2149,14 +2261,14 @@ async function classifyInstalledTitle(
       try {
         const buf = readFileSync(dllPath)
         if (!isGameLibShimBytes(buf)) {
-          dllVersions = await readVersionsOrEmpty(dllPath)
+          dllVersions = readVersionsOrEmpty(dllPath)
         } else {
           // Quick 261024-uir: the dll is the shim. Read the original from its
           // .gamelib-orig backup, else the persisted verdict's interface
           // versions -- the live path's persistedInterfaceVersions fallback.
           const backup = readOriginalBackup(dllPath)
           dllVersions = backup
-            ? await readVersionsOrEmpty(backup)
+            ? readVersionsOrEmpty(backup)
             : Object.values(persistedScan?.interfaceVersions ?? {})
         }
       } catch {
@@ -2165,7 +2277,7 @@ async function classifyInstalledTitle(
     }
 
     if (usesRuntimeInterfaceLookup(symbols)) {
-      exeVersions = await readVersionsOrEmpty(chosen.path)
+      exeVersions = readVersionsOrEmpty(chosen.path)
     }
   }
 
@@ -2212,15 +2324,6 @@ async function classifyInstalledTitle(
   })
 }
 
-async function readVersionsOrEmpty(path: string): Promise<string[]> {
-  try {
-    const r = await readInterfaceVersionStrings(path)
-    return r.status === 'ok' ? r.versions : []
-  } catch {
-    return []
-  }
-}
-
 /** Quick 261024-br4 / D-09: the Rust `scan_steam_drm` scanner via the CLI. A
  * failed parse or a read error reads as null -- not CEG. A CLI failure is also
  * null but is reported (63 WR-02). Read-only. */
@@ -2233,7 +2336,7 @@ function scanExeSteamDrm(
       ? { cegMarkers: result.cegMarkers, hasBindSection: result.hasBindSection }
       : null
   } catch (error) {
-    reportScanCliFailure('scan_steam_drm', exePath, error)
+    reportScanCliFailure('gamelib-scan-cli scan_steam_drm', exePath, error)
     return null
   }
 }
@@ -2260,11 +2363,12 @@ export function assertCensusInputs(count: number): void {
   }
 }
 
-export async function runCensus(): Promise<CensusRow[]> {
+export function runCensus(): CensusRow[] {
   // 63 WR-02: without the CLI every exe would read as "no delay imports, not
   // CEG" and the verdict table would be plausible but wrong. Abort instead.
   assertScanCliPresent()
   assertSteamfilesCliPresent()
+  assertSteambridgeCliPresent()
   resetCensusAccumulators()
   const playVerifiedSet = loadPlayVerified()
   const metadataText = loadSteamMetadataText()
@@ -2272,7 +2376,9 @@ export async function runCensus(): Promise<CensusRow[]> {
   const appLogTexts: AppLogFile[] = appLogs.texts.map((text, i) => ({
     name: parallelAt(appLogs.names, i, 'appLogs.names'),
     mtimeMs: parallelAt(appLogs.mtimes, i, 'appLogs.mtimes'),
-    text
+    text,
+    path: parallelAt(appLogs.paths, i, 'appLogs.paths'),
+    size: parallelAt(appLogs.sizes, i, 'appLogs.sizes')
   }))
   lastLogsRead = appLogs.names
   const seen = new Map<string, ManifestEntry>()
@@ -2289,7 +2395,7 @@ export async function runCensus(): Promise<CensusRow[]> {
   const rows: CensusRow[] = []
   for (const entry of seen.values()) {
     rows.push(
-      await classifyInstalledTitle(
+      classifyInstalledTitle(
         entry,
         playVerifiedSet,
         readPersistedScanArch(metadataText, entry.appid),
@@ -2398,7 +2504,9 @@ function missingDetail(join: boolean, send: boolean, recv: boolean): string {
 export function classifyMultiplayerEvidence(input: {
   appid: string
   drmMode: boolean
-  appLogTexts: Array<{ name: string; mtimeMs: number; text: string }>
+  appLogTexts: AppLogText[]
+  /** The CLI the `drm_evidence` op runs through (a test's; default the real one). */
+  run?: SteambridgeCliRun
 }): MultiplayerVerdict {
   const mode: 'tcp' | 'drm' = input.drmMode ? 'drm' : 'tcp'
   const base = {
@@ -2412,11 +2520,11 @@ export function classifyMultiplayerEvidence(input: {
     oversize: 0
   }
   if (input.drmMode) {
-    const segment = drmAppLogSegmentFor(input.appid, input.appLogTexts)
-    if (segment === null) {
+    const answer = readDrmEvidence(input.appid, input.appLogTexts, input.run)
+    if (answer.segment === null) {
       return { ...base, status: 'unverified', detail: 'no DRM-mode anchor' }
     }
-    const e = extractDrmEvidence(input.appid, segment)
+    const e = answer.evidence
     if (!e.anchored) {
       return { ...base, status: 'unverified', detail: 'no DRM-mode anchor' }
     }
@@ -2434,7 +2542,7 @@ export function classifyMultiplayerEvidence(input: {
       !standardJoin &&
       !e.gameCallbacks.includes(504) &&
       !e.gameCallbacks.includes(1221)
-    const p2p = legacyP2p ? scoreLegacyP2pJoin(e.gameP2p) : null
+    const p2p = legacyP2p ? answer.legacyP2p : null
     const join = standardJoin || (p2p?.complete ?? false)
     const send = e.gameCalls.some((c) =>
       DRM_SEND_SUFFIXES.some((s) => c.endsWith(s))
@@ -2551,6 +2659,8 @@ function readExplicitLog(path: string): {
   names: string[]
   texts: string[]
   mtimes: number[]
+  paths: string[]
+  sizes: number[]
 } {
   let st
   try {
@@ -2567,15 +2677,24 @@ function readExplicitLog(path: string): {
     console.error('bridge-census: --log file exceeds the size cap')
     process.exit(2)
   }
-  const text = readTail(path, MAX_APP_LOG_BYTES)
-  if (text === null) {
+  const read = readTail(path, MAX_APP_LOG_BYTES)
+  if (read === null) {
     console.error('bridge-census: --log file is not readable')
     process.exit(2)
   }
-  return { names: [basename(path)], texts: [text], mtimes: [st.mtimeMs] }
+  // The `drm_evidence` op wants an absolute path and never follows a link
+  // (the read above did): name the file it really is.
+  const real = realpathSync(path)
+  return {
+    names: [basename(path)],
+    texts: [read.text],
+    mtimes: [st.mtimeMs],
+    paths: [real],
+    sizes: [read.size]
+  }
 }
 
-async function main(): Promise<void> {
+function main(): void {
   if (process.argv.includes('--multiplayer')) {
     const args = parseMultiplayerArgs(process.argv.slice(2))
     if (!args) {
@@ -2591,7 +2710,9 @@ async function main(): Promise<void> {
       appLogTexts: logs.texts.map((text, i) => ({
         name: parallelAt(logs.names, i, 'logs.names'),
         mtimeMs: parallelAt(logs.mtimes, i, 'logs.mtimes'),
-        text
+        text,
+        path: parallelAt(logs.paths, i, 'logs.paths'),
+        size: parallelAt(logs.sizes, i, 'logs.sizes')
       }))
     })
     if (process.argv.includes('--json')) {
@@ -2603,7 +2724,7 @@ async function main(): Promise<void> {
     }
     return
   }
-  const rows = await runCensus()
+  const rows = runCensus()
   assertCensusInputs(rows.length)
   if (process.argv.includes('--json')) {
     console.log(JSON.stringify(rows, null, 2))
@@ -2628,8 +2749,10 @@ async function main(): Promise<void> {
 // suite, so `JEST_WORKER_ID` still reliably distinguishes "imported under
 // test" from "run as the CLI entrypoint".
 if (!process.env.JEST_WORKER_ID) {
-  main().catch((error: unknown) => {
+  try {
+    main()
+  } catch (error: unknown) {
     console.error(error)
     process.exit(1)
-  })
+  }
 }

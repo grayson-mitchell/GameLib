@@ -1,0 +1,108 @@
+{
+  "family": "helper_protocol",
+  "case": "helper_protocol--encode-frame-cap",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "encodeRequest",
+      "input": {
+        "requestId": 1,
+        "ordinal": 0,
+        "slot": 0,
+        "argBlobLength": 65528,
+        "bodyFill": "00"
+      },
+      "result": {
+        "frameLength": 65540,
+        "declaredLength": 65536
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeRequest",
+      "input": {
+        "requestId": 1,
+        "ordinal": 0,
+        "slot": 0,
+        "argBlobLength": 65529,
+        "bodyFill": "00"
+      },
+      "result": {
+        "threw": "FrameTooLargeError",
+        "message": "Frame declares length 65537, exceeding MAX_FRAME_BYTES (65536) -- rejected before allocating (T-24-03)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeResponse",
+      "input": {
+        "requestId": 1,
+        "status": 0,
+        "retBlobLength": 65531,
+        "bodyFill": "00"
+      },
+      "result": {
+        "frameLength": 65540,
+        "declaredLength": 65536
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "encodeResponse",
+      "input": {
+        "requestId": 1,
+        "status": 0,
+        "retBlobLength": 65532,
+        "bodyFill": "00"
+      },
+      "result": {
+        "threw": "FrameTooLargeError",
+        "message": "Frame declares length 65537, exceeding MAX_FRAME_BYTES (65536) -- rejected before allocating (T-24-03)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

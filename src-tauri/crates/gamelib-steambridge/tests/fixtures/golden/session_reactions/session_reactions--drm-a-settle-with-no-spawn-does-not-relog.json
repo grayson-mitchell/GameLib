@@ -1,0 +1,51 @@
+{
+  "family": "session_reactions",
+  "case": "session_reactions--drm-a-settle-with-no-spawn-does-not-relog",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "reactions",
+      "input": {
+        "appId": "206060",
+        "arms": {
+          "drm": {
+            "traceFile": "/t/trace"
+          }
+        },
+        "generation": 3,
+        "push": true,
+        "events": [
+          {
+            "at": 3000,
+            "frame": {
+              "event": "launcher-settled",
+              "wrapperCode": 0
+            }
+          }
+        ],
+        "endAtMs": 9000
+      },
+      "result": {
+        "effects": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 9000
+    }
+  ]
+}

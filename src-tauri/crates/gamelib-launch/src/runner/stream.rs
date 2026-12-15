@@ -142,9 +142,13 @@ impl LogTargets {
 /// Watches a run's output. Chunks arrive raw, in the order the pipes delivered them.
 pub trait OutputSink: Send + Sync {
     fn chunk(&self, pipe: Pipe, text: &str);
-    /// The child's pid, when the spawn seam reports one. The helper path has none (the spawn seam does
-    /// not report a pid), so only the game path (88.2-10) calls this.
+    /// The child's pid, when the spawn seam reports one. Only the game path (88.2-10) calls this; the helper path
+    /// reports through [`OutputSink::helper_spawned`].
     fn spawned(&self, _pid: u32) {}
+    /// The helper path's child pid, right after the child started (96.2-13). A separate method from
+    /// [`OutputSink::spawned`]: the sink that tells the sidecar of a game's pid (`runnerSpawned`) must not hear of a
+    /// helper command, so only a sink that asks for a helper's pid (the bridge's wine launcher) overrides this.
+    fn helper_spawned(&self, _pid: u32) {}
 }
 
 /// Drops everything: a caller that does not watch the stream.

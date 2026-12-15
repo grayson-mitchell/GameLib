@@ -1,0 +1,32 @@
+{
+  "family": "overlay_watch",
+  "case": "overlay_watch--find-an-empty-path-is-out",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "find_overlay_attach",
+      "input": {
+        "tail": "[2026-12-14 09:00:10] GameOverlay: started '/gameoverlayui' (pid 7) for game process 8",
+        "launchStartedAt": 1797238810000
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -632,6 +632,15 @@
                 "body": "{{step}} A játék a Steam átfedése nélkül indul.",
                 "title": "A Steam átfedése nem érhető el"
             }
+        },
+        "verify": {
+            "busy": "A(z) {{title}} telepítés vagy frissítés alatt áll; ellenőrizd, ha ez befejeződött.",
+            "clean": "Minden fájl ellenőrizve",
+            "failed": "A(z) {{title}} ellenőrzése nem sikerült: {{error}}",
+            "followUpsFailed": "A(z) {{title}} ellenőrzése megtörtént, de a híd utólagos lépései sikertelenek voltak: {{errors}}",
+            "manifestUnreadable": "A telepítési jegyzéket nem sikerült beolvasni",
+            "refusedRunning": "Zárd be a(z) {{title}} játékot az ellenőrzés előtt.",
+            "repaired": "A sérült fájlok javítva"
         }
     },
     "steamgriddb": {

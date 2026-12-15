@@ -632,6 +632,15 @@
                 "body": "{{step}} O'yin Steam overlaysiz ishga tushmoqda.",
                 "title": "Steam overlay mavjud emas"
             }
+        },
+        "verify": {
+            "busy": "{{title}} o'rnatilmoqda yoki yangilanmoqda; tugagach tekshiring.",
+            "clean": "Barcha fayllar tekshirildi",
+            "failed": "{{title}} tekshirilmadi: {{error}}",
+            "followUpsFailed": "{{title}} tekshirildi, lekin ko'prikning keyingi bosqichlari muvaffaqiyatsiz tugadi: {{errors}}",
+            "manifestUnreadable": "O'rnatish manifestini o'qib bo'lmadi",
+            "refusedRunning": "Tekshirishdan oldin {{title}} o'yinini yoping.",
+            "repaired": "Shikastlangan fayllar tuzatildi"
         }
     },
     "steamgriddb": {

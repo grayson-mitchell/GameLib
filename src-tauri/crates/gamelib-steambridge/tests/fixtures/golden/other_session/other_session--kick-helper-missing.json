@@ -1,0 +1,46 @@
+{
+  "family": "other_session",
+  "case": "other_session--kick-helper-missing",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "kick",
+      "input": {
+        "platform": "darwin",
+        "helperExists": false,
+        "env": {
+          "GAMELIB_STEAM_OTHER_SESSION_CHECK": null
+        }
+      },
+      "result": {
+        "answer": {
+          "ok": false,
+          "reason": "helper-missing"
+        },
+        "logs": [
+          {
+            "level": "warn",
+            "message": "Steam play-here: could not clear the other session (helper-missing)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

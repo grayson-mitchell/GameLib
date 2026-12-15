@@ -1,0 +1,46 @@
+{
+  "family": "clone",
+  "case": "clone--runner-installation-other-build",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_runner_wine_installation",
+      "input": {
+        "runner": {
+          "crossoverBuild": "27.1.0.5",
+          "runnerDir": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-27.1.0.5",
+          "cxRoot": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-27.1.0.5/CrossOver",
+          "wrapperBin": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-27.1.0.5/CrossOver/bin/wine",
+          "wineloaderBin": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-27.1.0.5/CrossOver/bin/wineloader",
+          "wineserverBin": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-27.1.0.5/CrossOver/bin/wineserver",
+          "windowsDllDir": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-27.1.0.5/CrossOver/lib/wine/x86_64-windows",
+          "unixDllDir": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-27.1.0.5/CrossOver/lib/wine/x86_64-unix"
+        },
+        "kind": "drm"
+      },
+      "result": {
+        "bin": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-27.1.0.5/CrossOver/bin/wine",
+        "wineserver": "<HOME>/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-27.1.0.5/CrossOver/bin/wineserver",
+        "type": "crossover",
+        "name": "CrossOver 27.1.0.5 (GameLib DRM runner)"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

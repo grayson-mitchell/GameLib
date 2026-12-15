@@ -200,3 +200,74 @@ async fn the_op_answers_the_app_and_whether_it_runs_and_refuses_bad_args() {
     );
     assert_eq!(owner.running_bridged_app_id(), 30);
 }
+
+/// 96.2-10 (Q5): a live Rust session is kept in a set of its own beside the TS bridge-running set. The Mac Steam restart
+/// check reads the union and answers its lowest appId, and a sidecar EOF empties only the TS set, so a session that
+/// outlives the sidecar keeps refusing the restart.
+#[test]
+fn a_bridge_session_set_is_read_with_the_ts_set_and_survives_the_sidecar_eof_clear() {
+    let mut flags = SessionFlags::new();
+    assert_eq!(flags.bridge_session_op("206060", true), Some(true));
+    assert_eq!(
+        flags.running_bridged_app_id(),
+        206060,
+        "a session alone answers"
+    );
+
+    assert_eq!(
+        flags.bridge_running_op("300", BridgeRunningOp::Set),
+        Some(true)
+    );
+    assert_eq!(
+        flags.running_bridged_app_id(),
+        300,
+        "the lowest of the union"
+    );
+
+    assert_eq!(flags.clear_bridge_running(), 1, "the count is the TS set's");
+    assert_eq!(
+        flags.running_bridged_app_id(),
+        206060,
+        "the session set survives the clear"
+    );
+
+    assert_eq!(flags.bridge_session_op("206060", false), Some(false));
+    assert_eq!(flags.running_bridged_app_id(), 0);
+    // A repeat clear, and a clear of an app the set does not hold, are harmless.
+    assert_eq!(flags.bridge_session_op("206060", false), Some(false));
+    for bad in ["", "0", "abc", "4294967296", " 1"] {
+        assert_eq!(flags.bridge_session_op(bad, true), None, "{bad:?}");
+    }
+    assert_eq!(flags.running_bridged_app_id(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_owner_answers_the_union_of_the_session_set_and_the_ts_set_and_a_session_is_never_persisted(
+) {
+    let fx = Fixture::new(HostPlatform::Mac);
+    let owner = open(&fx, &["100"]);
+    let rev = owner.rev();
+    assert_eq!(owner.bridge_session("206060", true), Some(true));
+    owner.bridge_running("300", BridgeRunningOp::Set);
+    assert_eq!(owner.running_bridged_app_id(), 300);
+    assert_eq!(
+        owner.clear_bridge_running(),
+        1,
+        "the sidecar's EOF empties the TS set only"
+    );
+    assert_eq!(owner.running_bridged_app_id(), 206060);
+    assert_eq!(owner.rev(), rev, "nothing the mirror holds changed");
+    assert_eq!(owner.bridge_session("206060", false), Some(false));
+    assert_eq!(owner.running_bridged_app_id(), 0);
+
+    // Nothing of a session is persisted or in the snapshot.
+    owner.bridge_session("206060", true);
+    owner.bridge_installed("100", "/bottle/100", PersistClass::Immediate);
+    assert!(owner.flush(Duration::from_secs(5)));
+    let text = fx.file_text("steam_library").expect("the library file");
+    let snapshot = owner.snapshot().to_value().to_string();
+    for needle in ["bridge_session", "bridgeSession", "206060"] {
+        assert!(!text.contains(needle), "persisted {needle}: {text}");
+        assert!(!snapshot.contains(needle), "snapshot {needle}: {snapshot}");
+    }
+}

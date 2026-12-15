@@ -2,6 +2,9 @@
  * The steaminstall reply narrowers (Phase 90.1, 90.1-21, T-90.1-63): each reads a recorded golden reply (the TS
  * recording the Rust replays are held to, `gamelib-steaminstall/tests/fixtures/golden`) into the same value, and turns a
  * malformed reply or a rejection into the op's plain refusal or error result, never a half-built value or a throw.
+ *
+ * 95.3-18: the cases for the bridge depot outcome, the installed-depot read, the update estimate and the update context
+ * went with those narrowers (the bridge verify and update are Rust's own jobs, 95.3-16 and 95.3-17).
  */
 import { REPO_ROOT } from 'backend/testUtils/infoPortGate'
 import { readFileSync } from 'fs'
@@ -9,18 +12,13 @@ import { t } from 'i18next'
 import { join } from 'path'
 import * as replies from '../installReplies'
 import {
-  parseAcfInstalledDepotsReply,
   parseBooleanReply,
-  parseBridgeUpdateContext,
   parseCancelDeleteReply,
-  parseDepotOutcome,
-  parseEstimateReply,
   parseExecReply,
   parseInstallReply,
   parseLibraryTargets,
   parseMoveAppOutcome,
   parseSelectFilesReply,
-  parseSharedRedistReply,
   parseUpdatePromptAnswer,
   parseUpdatePromptPlan,
   parseUpdateStates
@@ -83,18 +81,13 @@ function expectFailsClosed(
 describe('the narrower tests', () => {
   it('cover every exported narrower', () => {
     expect(Object.keys(replies).sort()).toEqual([
-      'parseAcfInstalledDepotsReply',
       'parseBooleanReply',
-      'parseBridgeUpdateContext',
       'parseCancelDeleteReply',
-      'parseDepotOutcome',
-      'parseEstimateReply',
       'parseExecReply',
       'parseInstallReply',
       'parseLibraryTargets',
       'parseMoveAppOutcome',
       'parseSelectFilesReply',
-      'parseSharedRedistReply',
       'parseUpdatePromptAnswer',
       'parseUpdatePromptPlan',
       'parseUpdateStates'
@@ -433,74 +426,6 @@ describe('parseLibraryTargets', () => {
     ))
 })
 
-describe('parseAcfInstalledDepotsReply', () => {
-  it('reads recorded installed-depot reads, a DLC depot and an empty parse included', () => {
-    for (const [family, kase] of [
-      ['install_location', 'acf-installed-depots-present'],
-      ['install_location', 'acf-installed-depots-malformed'],
-      ['plan_select', 'opt-in-dlc-installed-derived']
-    ] as const) {
-      const reply = golden(family, kase, 'readAcfInstalledDepots')
-      expect({ kase, parsed: parseAcfInstalledDepotsReply(reply) }).toEqual({
-        kase,
-        parsed: reply
-      })
-    }
-    expect(
-      parseAcfInstalledDepotsReply({
-        installedDepots: [
-          { depotId: '1', manifest: '2', size: '3', dlcAppId: '4' }
-        ]
-      })
-    ).toEqual({
-      installedDepots: [
-        { depotId: '1', manifest: '2', size: '3', dlcAppId: '4' }
-      ]
-    })
-  })
-
-  it('fails closed to null, one bad depot included', () =>
-    expectFailsClosed(parseAcfInstalledDepotsReply, null, [
-      { buildid: 100, installedDepots: [] },
-      { installedDepots: [{ depotId: '1', manifest: '2', size: 3 }] },
-      { buildid: '1' }
-    ]))
-})
-
-describe('parseDepotOutcome', () => {
-  it('reads recorded bridge and install job outcomes, a delta included', () => {
-    for (const [family, kase, op] of [
-      ['bridge_job', 'update-delta', 'downloadSteamDepotsRust'],
-      ['bridge_job', 'verify-clean', 'verifyInstalledDepotsRust'],
-      ['install_job', 'outcome-error-classified', 'downloadSteamDepotsRust'],
-      ['install_job', 'outcome-cancelled', 'downloadSteamDepotsRust'],
-      [
-        'install_job',
-        'skipped-depots-key-and-manifest',
-        'downloadSteamDepotsRust'
-      ]
-    ] as const) {
-      const reply = golden(family, kase, op)
-      expect({ kase, parsed: parseDepotOutcome(reply) }).toEqual({
-        kase,
-        parsed: reply
-      })
-    }
-  })
-
-  it('fails closed to the generic error, never a done', () =>
-    expectFailsClosed(
-      parseDepotOutcome,
-      { status: 'error', error: GENERIC, errorAction: 'retry' },
-      [
-        { status: 'finished' },
-        { status: 'done', skippedDepots: [1] },
-        { status: 'done', delta: { mode: 'chunk' } },
-        { status: 'error', errorAction: 'later' }
-      ]
-    ))
-})
-
 describe('parseSelectFilesReply', () => {
   it('reads recorded select-files replies', () => {
     for (const kase of [
@@ -525,145 +450,4 @@ describe('parseSelectFilesReply', () => {
         { status: 'later', files: [] }
       ]
     ))
-})
-
-describe('parseSharedRedistReply', () => {
-  it('reads recorded shared redist results, entries and an opted-in other included', () => {
-    for (const kase of [
-      'ok-declared-directx-vcredist',
-      'opt-in-other-downloaded',
-      'none-declared',
-      'skip-two-installscripts'
-    ]) {
-      const reply = goldenMember(
-        'redist',
-        kase,
-        'downloadSharedRedistDepots',
-        'result'
-      )
-      expect({ kase, parsed: parseSharedRedistReply(reply) }).toEqual({
-        kase,
-        parsed: reply
-      })
-    }
-  })
-
-  it('fails closed to offline with no depots (deferred, ledger unsettled)', () => {
-    const depot = {
-      depotId: '228990',
-      gid: '9',
-      kind: 'directx',
-      label: 'DirectX',
-      installDirHost: '/cache',
-      entries: []
-    }
-    return expectFailsClosed(
-      parseSharedRedistReply,
-      { status: 'offline', depots: [], failed: [], skipped: [] },
-      [
-        { status: 'ok', depots: [], failed: [] },
-        {
-          status: 'ok',
-          depots: [{ ...depot, kind: 'dotnet' }],
-          failed: [],
-          skipped: []
-        },
-        {
-          status: 'ok',
-          depots: [{ ...depot, entries: [{ name: 'x', processes: [] }] }],
-          failed: [],
-          skipped: []
-        },
-        { status: 'done', depots: [], failed: [], skipped: [] }
-      ]
-    )
-  })
-})
-
-describe('parseEstimateReply', () => {
-  it('reads recorded estimates and their errors', () => {
-    for (const kase of [
-      'estimate-ok',
-      'estimate-old-manifest-missing-and-new-depot',
-      'estimate-no-bridge-install',
-      'estimate-timeout'
-    ]) {
-      const reply = goldenMember(
-        'update_estimate',
-        kase,
-        'estimateBridgeUpdate',
-        'result'
-      )
-      expect({ kase, parsed: parseEstimateReply(reply) }).toEqual({
-        kase,
-        parsed: reply
-      })
-    }
-  })
-
-  it('fails closed to { error }', () =>
-    expectFailsClosed(parseEstimateReply, { error: UNREADABLE }, [
-      { error: 7 },
-      { targetBuild: '200', downloadBytes: 1 }
-    ]))
-})
-
-describe('parseBridgeUpdateContext', () => {
-  it('reads a recorded context, its GID pairs back into a Map', () => {
-    const reply = golden(
-      'update_estimate',
-      'context-bridge',
-      'resolveBridgeUpdateContext'
-    ) as Record<string, unknown>
-    const parsed = parseBridgeUpdateContext(reply)
-    expect(parsed).toEqual({
-      ...reply,
-      oldGidByDepot: new Map(reply.oldGidByDepot as Array<[string, string]>)
-    })
-    expect('error' in parsed ? null : parsed.oldGidByDepot.get('441')).toBe(
-      '7234567890123456789'
-    )
-  })
-
-  it('reads recorded errors, and a repeated depot as new Map(pairs) did', () => {
-    for (const kase of [
-      'context-registered-has-none',
-      'context-manifest-unreadable'
-    ]) {
-      const reply = golden(
-        'update_estimate',
-        kase,
-        'resolveBridgeUpdateContext'
-      )
-      expect(parseBridgeUpdateContext(reply)).toEqual(reply)
-    }
-    const parsed = parseBridgeUpdateContext({
-      bridgeBottleName: 'b',
-      steamappsDir: '/s',
-      installdir: 'i',
-      branch: 'public',
-      oldGidByDepot: [
-        ['1', 'a'],
-        ['2', 'b'],
-        ['1', 'c']
-      ]
-    })
-    expect('error' in parsed ? null : [...parsed.oldGidByDepot]).toEqual([
-      ['1', 'c'],
-      ['2', 'b']
-    ])
-  })
-
-  it('fails closed to { error }', () =>
-    expectFailsClosed(parseBridgeUpdateContext, { error: UNREADABLE }, [
-      { error: 1 },
-      {
-        bridgeBottleName: 'b',
-        steamappsDir: '/s',
-        installdir: 'i',
-        branch: 'public',
-        oldGidByDepot: [['1']]
-      },
-      { bridgeBottleName: 'b', steamappsDir: '/s', installdir: 'i' }
-    ]))
 })

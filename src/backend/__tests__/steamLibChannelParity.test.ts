@@ -43,10 +43,22 @@ const OPS = extractOps(dispatchRs)
  * - `steamlib_resume`, `steamlib_update_needs_pics`, `steamlib_update_observe` and `steamlib_update_set_estimate`
  *   (90.2-26, the 90.1 deferred sweep): their TS shims were deleted in 90.1-26, and `gamelib-steaminstall` reaches each
  *   op on the owner in process (`install.rs`, `cancel_delete.rs`, `queue_head.rs`, `resume.rs`, `update.rs`).
+ * - `steamlib_bridge_uninstalled` (95-21, G-95-3): 95-20 deleted its only TS caller (the shared-bottle uninstall branch's
+ *   `markBridgeGameUninstalled`), so the channel retires; the crate op and the owner's `bridge_uninstalled` stay for the
+ *   95.3 Rust bridge uninstall, which reaches them in process.
+ * - `steamlib_bridge_installed` (95.2-16, 2026-12-09): the Rust bridge install op's `OwnerInstallLibrary` flips the entry
+ *   in process, and `markBridgeGameInstalled` / `steamlibBridgeInstalled` (the last TS caller) are deleted, so the channel
+ *   retires; the crate op and the owner's `bridge_installed` stay for that in-process caller.
+ * - `steamlib_update_invalidate` (95.3-20, 2026-12-10): the bridge update's finish forgets the app's update state in process
+ *   through `MaintenanceLibrary`, and the update shim (the last TS caller) was deleted with the TS bridge update, so the
+ *   channel retires; the crate op and the owner's `update_invalidate` stay for that in-process caller.
  */
 const RETIRED_OPS = [
   'steamlib_apply_refresh',
+  'steamlib_bridge_installed',
+  'steamlib_bridge_uninstalled',
   'steamlib_resume',
+  'steamlib_update_invalidate',
   'steamlib_update_needs_pics',
   'steamlib_update_observe',
   'steamlib_update_set_estimate'
@@ -60,7 +72,10 @@ describe('steamlib channel parity (plan 89-12)', () => {
     expect(OPS).toHaveLength(18)
     expect(RETIRED_OPS).toEqual([
       'steamlib_apply_refresh',
+      'steamlib_bridge_installed',
+      'steamlib_bridge_uninstalled',
       'steamlib_resume',
+      'steamlib_update_invalidate',
       'steamlib_update_needs_pics',
       'steamlib_update_observe',
       'steamlib_update_set_estimate'

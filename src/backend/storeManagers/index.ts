@@ -13,7 +13,7 @@ import { logInfo, logWarning, RunnerToLogPrefixMap } from 'backend/logger'
 import type { DownloadQueue } from 'backend/downloadmanager/downloadqueue'
 import { buildUpdateQueueElement } from 'backend/downloadmanager/updateElement'
 
-import type { DMQueueElement, Runner, WineInstallation } from 'common/types'
+import type { DMQueueElement, Runner } from 'common/types'
 import type { LibraryManager } from 'common/types/game_manager'
 import type LogWriter from 'backend/logger/targetWriter'
 
@@ -39,8 +39,6 @@ export interface StoreLaunchHooks {
   storeExpired?: () => boolean
   /** Whether the store's overlay is enabled for this game. */
   isOverlayEnabled?: (appName: string) => Promise<boolean>
-  /** Persists the bottle wine version (lazy import keeps module load timing). */
-  persistBottleWineVersion?: (wineVersion: WineInstallation) => Promise<void>
 }
 
 /**
@@ -69,11 +67,9 @@ export function buildLaunchHooks(
         await nileSetup(deps, appName)
       }
     },
-    steam: {
-      persistBottleWineVersion: async (wineVersion) => {
-        deps.steamBottle.persistBottleWineVersion(wineVersion)
-      }
-    }
+    // 96.3-09 (PD-11): every Steam Play is Rust's `steamlaunch_play`, never the funnel, so the steam persist hook was
+    // unreachable. The Steam bottle's engine write is the native install-form channel (steamlaunch slice).
+    steam: {}
   } satisfies Record<Runner, StoreLaunchHooks>
   // Widened so a call site can write `launchHooks[runner].prepareLaunch?.()`.
   return hooks
@@ -107,7 +103,6 @@ export interface CreateStoreManagersDeps {
   signIn: ManagerDeps['signIn']
   steamSession: ManagerDeps['steamSession']
   anonymousClient: ManagerDeps['anonymousClient']
-  bridgeHelpers: ManagerDeps['bridgeHelpers']
   steamBottle: ManagerDeps['steamBottle']
   steamLaunchRuntime: ManagerDeps['steamLaunchRuntime']
   bridgeRuntime: ManagerDeps['bridgeRuntime']
@@ -162,7 +157,6 @@ export function createStoreManagers(
     signIn: deps.signIn,
     steamSession: deps.steamSession,
     anonymousClient: deps.anonymousClient,
-    bridgeHelpers: deps.bridgeHelpers,
     steamBottle: deps.steamBottle,
     steamLaunchRuntime: deps.steamLaunchRuntime,
     bridgeRuntime: deps.bridgeRuntime,

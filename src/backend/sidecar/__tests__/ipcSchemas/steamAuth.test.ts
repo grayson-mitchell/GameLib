@@ -5,12 +5,6 @@ import {
   type FixtureTable
 } from 'backend/testUtils/ipcSchemaFixtures'
 
-const engine = {
-  bin: '/opt/crossover/bin/wine',
-  name: 'CrossOver 24',
-  type: 'crossover'
-}
-
 // Phase 90 (90-15): the twelve Steam sign-in, redeem, identity, client-setup and synced-at channels are native
 // `steamsvc` channels; their vectors live in nativeChannels.json and run against the Rust decode
 // (`cargo test --bin gamelib-shell native_manifest`), the value-free rejections in `steamsvc_dispatch`.
@@ -20,22 +14,8 @@ const asyncTable: FixtureTable<typeof steamAuthAsyncArgs> = {
     valid: [['570']],
     invalid: [['abc'], [570], [''], ['12345678901']]
   },
-  steamBottleProvision: {
-    valid: [
-      [],
-      [{}],
-      [{ bottleName: 'GameLibSteam', wineVersion: engine }],
-      [{ bottleName: 'GameLibSteam' }]
-    ],
-    invalid: [
-      [{ bottleName: '' }],
-      [{ wineVersion: { bin: '/x' } }],
-      [{ extra: 1 }],
-      ['bottle']
-    ]
-  },
-  isSteamBottleProvisioned: { valid: [[]], invalid: [['x']] },
-  steamBottleStatus: { valid: [[]], invalid: [['x']] },
+  // 96.3-09: steamBottleProvision, steamBottleStatus and persistBottleWineVersion went native (the `steamlaunch`
+  // slice); their vectors live in nativeChannels.json. The provisioned-read channel is retired.
   // 90.2-22: isSteamBottleEligible and getSteamBridgeRoute went native (the `steamlaunch` slice); their vectors live
   // in nativeChannels.json.
   setSteamBridgeUserRoute: {
@@ -55,21 +35,6 @@ const asyncTable: FixtureTable<typeof steamAuthAsyncArgs> = {
   steamRemoveAllCopies: {
     valid: [['570']],
     invalid: [[''], [570], []]
-  },
-  persistBottleWineVersion: {
-    // persisted-config values may carry extra keys or null lib fields (67 review WR-04)
-    valid: [
-      [engine],
-      [{ ...engine, legacyKey: 1 }],
-      [{ ...engine, lib: null, lib32: null, wineserver: null }]
-    ],
-    invalid: [
-      [{}],
-      [{ bin: '/x', name: 'n', type: 'toolkit2' }],
-      [{ name: 'n', type: 'wine' }],
-      [],
-      ['wine']
-    ]
   }
 }
 

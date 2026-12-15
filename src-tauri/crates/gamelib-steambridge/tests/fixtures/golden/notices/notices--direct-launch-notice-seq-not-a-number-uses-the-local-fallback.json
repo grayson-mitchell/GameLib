@@ -1,0 +1,67 @@
+{
+  "family": "notices",
+  "case": "notices--direct-launch-notice-seq-not-a-number-uses-the-local-fallback",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "directNotice",
+      "input": {
+        "appId": "206060",
+        "kind": "direct-launch-failed"
+      },
+      "result": {
+        "answer": null,
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": [
+          {
+            "level": "warn",
+            "message": "SteamGame: notice seq read failed for appId 206060, using local seq 0.5: Error: non-numeric notice seq soon"
+          },
+          {
+            "level": "info",
+            "message": "launch without Steam notice direct-launch-failed pushed for appId 206060 (surface=in-app)"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steampoll_next_notice_seq",
+          "args": [],
+          "reply": "soon"
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamRequestNotice",
+          "args": [
+            {
+              "appId": "206060",
+              "title": "",
+              "kind": "direct-launch-failed",
+              "seq": 0.5
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

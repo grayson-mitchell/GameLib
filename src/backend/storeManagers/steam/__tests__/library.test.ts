@@ -39,7 +39,6 @@ import { getSteamLibraries } from 'backend/utils'
 const sendFrontendMessage = jest.fn()
 import { notify } from '../../../dialog/dialog'
 import { t as i18nextT } from 'i18next'
-import { backfillBridgeLaunchTargets } from '../bridge/launchTarget'
 import { createMockSteamUser } from 'backend/testUtils/testSteamUser'
 const steamUser = createMockSteamUser()
 import { listReadyBridgeBottleNames } from '../bridgeBottle'
@@ -173,7 +172,7 @@ jest.mock('../bridgeBottle', () => ({
   createDrmBridgeRunners: () => ({}),
   getBridgeBottleSettings: jest.fn(),
   listReadyBridgeBottleNames: jest.fn(),
-  resolveBridgeBottleName: jest.fn()
+  bridgeBottleNameFor: (appId: string) => `GameLibSteamBridge-${appId}`
 }))
 
 // ── bridge/allowlist mock — bridgeAllowlist.has (D-UAT-24-02, 24-17) ────────
@@ -191,9 +190,6 @@ jest.mock('../bridge/allowlist', () => ({
 }))
 
 // ── platformCapture mock — only the queue factory survives (79-41) ─────────
-jest.mock('../bridge/launchTarget', () => ({
-  backfillBridgeLaunchTargets: jest.fn()
-}))
 jest.mock('../platformCapture', () => ({
   createPlatformCaptureQueue: () => ({})
 }))
@@ -218,7 +214,6 @@ beforeEach(() => {
   // isBridgeBottleReady()-returns-undefined default gave it, rather than a
   // TypeError from calling .length on an un-mocked return value.
   jest.mocked(listReadyBridgeBottleNames).mockReturnValue([])
-  jest.mocked(backfillBridgeLaunchTargets).mockResolvedValue(0)
 })
 
 // ── Describe block ────────────────────────────────────────────────────────────

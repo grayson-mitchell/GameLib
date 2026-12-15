@@ -29,8 +29,8 @@ const MAX_DRM_ANCHOR_CHARS = 1280
 
 type DrmTraceRole = 'game' | 'helper'
 
-// Exported for meta/bridgeCensus.ts, which lints under tsconfig.meta.json --
-// outside ts-prune's tsconfig.json project, so its import is invisible here.
+// Exported for the 97.1-02 oracle recorder (`steamBridgeDrmTrace.oracle.test.ts`): the census no longer
+// imports this module, it reads the DRM trace through the Rust `drm_evidence` op.
 export type DrmTraceEvent = {
   appId: string
   pid: number
@@ -54,7 +54,7 @@ type DrmP2pOp =
   | { op: 'accept'; peer: string; ok: 0 | 1 }
   | { op: 'send' | 'read'; peer: string; bytes: number }
 
-// Exported for meta/bridgeCensus.ts; see DrmTraceEvent.
+// Exported for the oracle recorder; see DrmTraceEvent.
 export interface DrmP2pEvent {
   /** Order of the line among the game's trace events (ascending). */
   seq: number
@@ -72,8 +72,7 @@ interface DrmLaunchAnchor {
   trace: string
 }
 
-// Exported for meta/bridgeCensus.ts; see DrmTraceEvent.
-export interface DrmEvidence {
+interface DrmEvidence {
   anchored: boolean
   gameInterfaces: string[]
   gameCalls: string[]
@@ -388,6 +387,62 @@ export function extractDrmEvidence(
   }
 }
 
+interface DrmLogFileText {
+  name: string
+  mtimeMs: number
+  text: string
+}
+
+/**
+ * Where the DRM launch segment of `appid` starts (Phase 56 D-15, moved here from `meta/bridgeCensus.ts` by 97.1-02 so
+ * the oracle keeps a TypeScript reference after the census reads it through Rust): the newest file (by `mtimeMs`) that
+ * holds a genuine `[bridge-drm] appId=<appid> ...` anchor, and the index of that file's LAST such anchor line. `fileIndex`
+ * indexes `files` as given. null when no file has an anchor, or `appid` is not all digits. Pure.
+ */
+export function drmAppLogSegmentLocation(
+  appid: string,
+  files: DrmLogFileText[]
+): { fileIndex: number; lineIndex: number } | null {
+  if (!/^\d+$/.test(appid)) return null
+  const sorted = [...files].sort((a, b) => b.mtimeMs - a.mtimeMs)
+  for (const f of sorted) {
+    let last = -1
+    let index = 0
+    for (const line of f.text.split('\n')) {
+      if (parseDrmLaunchAnchor(appLogPayload(line))?.appId === appid) {
+        last = index
+      }
+      index++
+    }
+    if (last >= 0) return { fileIndex: files.indexOf(f), lineIndex: last }
+  }
+  return null
+}
+
+/**
+ * The segment text for `appid`: the located file from its last anchor line, then (WR-06) the full text of every newer
+ * file in ascending mtime order, so evidence written after a gamelib.log rotation is still read. null when no file has
+ * an anchor. Pure.
+ */
+export function drmAppLogSegmentFor(
+  appid: string,
+  files: DrmLogFileText[]
+): string | null {
+  const at = drmAppLogSegmentLocation(appid, files)
+  if (at === null) return null
+  const f = files[at.fileIndex]
+  if (f === undefined) return null
+  const newer = files
+    .filter((o) => o.mtimeMs > f.mtimeMs)
+    .sort((x, y) => x.mtimeMs - y.mtimeMs)
+  let out = f.text.split('\n').slice(at.lineIndex).join('\n')
+  for (const o of newer) {
+    if (!out.endsWith('\n')) out += '\n'
+    out += o.text
+  }
+  return out
+}
+
 /**
  * Phase 58 D-08a over one launch's game-role events. For some peer X ALL of:
  * a 1202 delivery naming X, a later AcceptP2PSessionWithUser(X), a send to X
@@ -395,7 +450,7 @@ export function extractDrmEvidence(
  * the best candidate peer (most clauses met) so a failure can say which clause
  * is missing. The peer is never returned: callers print fixed phrases only.
  */
-// Exported for meta/bridgeCensus.ts; see DrmTraceEvent.
+// Exported for the oracle recorder; see DrmTraceEvent.
 export function scoreLegacyP2pJoin(events: DrmP2pEvent[]): {
   request: boolean
   accepted: boolean

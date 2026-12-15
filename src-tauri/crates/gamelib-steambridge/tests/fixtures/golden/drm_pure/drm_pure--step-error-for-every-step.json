@@ -1,0 +1,212 @@
+{
+  "family": "drm_pure",
+  "case": "drm_pure--step-error-for-every-step",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_step_error",
+      "input": {
+        "step": "steam-not-running",
+        "cause": "it failed"
+      },
+      "result": {
+        "status": "error",
+        "step": "steam-not-running",
+        "cause": "it failed"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_step_error",
+      "input": {
+        "step": "unsupported-crossover",
+        "cause": "it failed"
+      },
+      "result": {
+        "status": "error",
+        "step": "unsupported-crossover",
+        "cause": "it failed"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_step_error",
+      "input": {
+        "step": "component-missing",
+        "cause": "it failed"
+      },
+      "result": {
+        "status": "error",
+        "step": "component-missing",
+        "cause": "it failed"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_step_error",
+      "input": {
+        "step": "component-verify",
+        "cause": "it failed"
+      },
+      "result": {
+        "status": "error",
+        "step": "component-verify",
+        "cause": "it failed"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_step_error",
+      "input": {
+        "step": "runner-clone",
+        "cause": "it failed"
+      },
+      "result": {
+        "status": "error",
+        "step": "runner-clone",
+        "cause": "it failed"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_step_error",
+      "input": {
+        "step": "runner-patch",
+        "cause": "it failed"
+      },
+      "result": {
+        "status": "error",
+        "step": "runner-patch",
+        "cause": "it failed"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_step_error",
+      "input": {
+        "step": "valve-fetch",
+        "cause": "it failed"
+      },
+      "result": {
+        "status": "error",
+        "step": "valve-fetch",
+        "cause": "it failed"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_step_error",
+      "input": {
+        "step": "valve-verify",
+        "cause": "it failed"
+      },
+      "result": {
+        "status": "error",
+        "step": "valve-verify",
+        "cause": "it failed"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_step_error",
+      "input": {
+        "step": "bottle-stage",
+        "cause": "it failed"
+      },
+      "result": {
+        "status": "error",
+        "step": "bottle-stage",
+        "cause": "it failed"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

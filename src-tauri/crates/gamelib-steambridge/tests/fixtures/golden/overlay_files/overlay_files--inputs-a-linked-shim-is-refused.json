@@ -1,0 +1,168 @@
+{
+  "family": "overlay_files",
+  "case": "overlay_files--inputs-a-linked-shim-is-refused",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "check_overlay_inputs",
+      "input": {
+        "seed": {
+          "loader": "file",
+          "renderer": "file",
+          "shim": "symlink-to-file"
+        }
+      },
+      "result": {
+        "status": "error",
+        "step": "shim",
+        "cause": "overlay shim is not a file"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/overlay-files/s0/real/overlay_shim.dylib",
+          "<HOME>/overlay-files/s0/shim/overlay_shim.dylib",
+          "<HOME>/overlay-files/s0/steam-dir/gameoverlayrenderer.dylib",
+          "<HOME>/overlay-files/s0/steam-dir/steamloader.dylib"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "real/overlay_shim.dylib",
+          "size": 19
+        },
+        {
+          "path": "shim/overlay_shim.dylib",
+          "size": 0,
+          "link": true
+        },
+        {
+          "path": "steam-dir/gameoverlayrenderer.dylib",
+          "size": 26
+        },
+        {
+          "path": "steam-dir/steamloader.dylib",
+          "size": 18
+        }
+      ]
+    },
+    {
+      "op": "check_overlay_inputs",
+      "input": {
+        "seed": {
+          "loader": "file",
+          "renderer": "file",
+          "shim": "symlink-dangling"
+        }
+      },
+      "result": {
+        "status": "error",
+        "step": "shim",
+        "cause": "overlay shim is not a file"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/overlay-files/s1/shim/overlay_shim.dylib",
+          "<HOME>/overlay-files/s1/steam-dir/gameoverlayrenderer.dylib",
+          "<HOME>/overlay-files/s1/steam-dir/steamloader.dylib"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "shim/overlay_shim.dylib",
+          "size": 0,
+          "link": true
+        },
+        {
+          "path": "steam-dir/gameoverlayrenderer.dylib",
+          "size": 26
+        },
+        {
+          "path": "steam-dir/steamloader.dylib",
+          "size": 18
+        }
+      ]
+    },
+    {
+      "op": "check_overlay_inputs",
+      "input": {
+        "seed": {
+          "loader": "symlink-to-file",
+          "renderer": "symlink-to-file",
+          "shim": "symlink-to-file"
+        }
+      },
+      "result": {
+        "status": "error",
+        "step": "shim",
+        "cause": "overlay shim is not a file"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [
+          "<HOME>/overlay-files/s2/real/gameoverlayrenderer.dylib",
+          "<HOME>/overlay-files/s2/real/overlay_shim.dylib",
+          "<HOME>/overlay-files/s2/real/steamloader.dylib",
+          "<HOME>/overlay-files/s2/shim/overlay_shim.dylib",
+          "<HOME>/overlay-files/s2/steam-dir/gameoverlayrenderer.dylib",
+          "<HOME>/overlay-files/s2/steam-dir/steamloader.dylib"
+        ],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "real/gameoverlayrenderer.dylib",
+          "size": 26
+        },
+        {
+          "path": "real/overlay_shim.dylib",
+          "size": 19
+        },
+        {
+          "path": "real/steamloader.dylib",
+          "size": 18
+        },
+        {
+          "path": "shim/overlay_shim.dylib",
+          "size": 0,
+          "link": true
+        },
+        {
+          "path": "steam-dir/gameoverlayrenderer.dylib",
+          "size": 0,
+          "link": true
+        },
+        {
+          "path": "steam-dir/steamloader.dylib",
+          "size": 0,
+          "link": true
+        }
+      ]
+    }
+  ]
+}

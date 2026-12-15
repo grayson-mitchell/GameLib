@@ -1,0 +1,109 @@
+{
+  "family": "coverage",
+  "case": "coverage--eval-unserved-required-version",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "x86: a bare accessor of a family at a version the shim does not serve",
+        "arch": "x86",
+        "symbols": [
+          "SteamUser"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamUser": "SteamUser099"
+        },
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [
+          "SteamUser099"
+        ],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "x64: the same, a bare accessor import",
+        "arch": "x64",
+        "symbols": [
+          "SteamUser"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamUser": "SteamUser099"
+        },
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [
+          "SteamUser099"
+        ],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "order: missing symbols, then unserved versions in family order",
+        "arch": "x86",
+        "symbols": [
+          "SteamAPI_NoSuchExport",
+          "SteamUser",
+          "SteamFriends"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamUser": "SteamUser099",
+          "SteamFriends": "SteamFriends099"
+        },
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [
+          "SteamAPI_NoSuchExport",
+          "SteamUser099",
+          "SteamFriends099"
+        ],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

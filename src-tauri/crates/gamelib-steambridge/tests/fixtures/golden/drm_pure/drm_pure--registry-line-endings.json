@@ -1,0 +1,160 @@
+{
+  "family": "drm_pure",
+  "case": "drm_pure--registry-line-endings",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_registry_mismatches",
+      "input": {
+        "text": "[Software\\\\Valve\\\\Steam\\\\ActiveProcess] 1700000000\r\n#time=1dbf0\r\n\"SteamClientDll64\"=\"C:\\\\Program Files (x86)\\\\Steam\\\\steamclient64.dll\"\r\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\r\n\"Universe\"=\"Public\"\r\n\r\n[Software\\\\Valve\\\\Steam] 1700000001\r\n#time=1dbf1\r\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\r\n"
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_registry_staged_in_user_reg",
+      "input": {
+        "text": "[Software\\\\Valve\\\\Steam\\\\ActiveProcess] 1700000000\r\n#time=1dbf0\r\n\"SteamClientDll64\"=\"C:\\\\Program Files (x86)\\\\Steam\\\\steamclient64.dll\"\r\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\r\n\"Universe\"=\"Public\"\r\n\r\n[Software\\\\Valve\\\\Steam] 1700000001\r\n#time=1dbf1\r\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\r\n"
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_registry_mismatches",
+      "input": {
+        "text": "[Software\\\\Valve\\\\Steam\\\\ActiveProcess] 1700000000\r#time=1dbf0\r\"SteamClientDll64\"=\"C:\\\\Program Files (x86)\\\\Steam\\\\steamclient64.dll\"\r\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\r\"Universe\"=\"Public\"\r\r[Software\\\\Valve\\\\Steam] 1700000001\r#time=1dbf1\r\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\r"
+      },
+      "result": [
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:SteamClientDll64",
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:Universe",
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:SteamPath",
+        "Software\\\\Valve\\\\Steam:SteamPath"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_registry_staged_in_user_reg",
+      "input": {
+        "text": "[Software\\\\Valve\\\\Steam\\\\ActiveProcess] 1700000000\r#time=1dbf0\r\"SteamClientDll64\"=\"C:\\\\Program Files (x86)\\\\Steam\\\\steamclient64.dll\"\r\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\r\"Universe\"=\"Public\"\r\r[Software\\\\Valve\\\\Steam] 1700000001\r#time=1dbf1\r\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\r"
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_registry_mismatches",
+      "input": {
+        "text": "[Software\\\\Valve\\\\Steam\\\\ActiveProcess] 1700000000\n#time=1dbf0\n\"SteamClientDll64\"=\"C:\\\\Program Files (x86)\\\\Steam\\\\steamclient64.dll\"\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n\"Universe\"=\"Public\"\n\n[Software\\\\Valve\\\\Steam] 1700000001\n#time=1dbf1\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n\n\n\n"
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_registry_staged_in_user_reg",
+      "input": {
+        "text": "[Software\\\\Valve\\\\Steam\\\\ActiveProcess] 1700000000\n#time=1dbf0\n\"SteamClientDll64\"=\"C:\\\\Program Files (x86)\\\\Steam\\\\steamclient64.dll\"\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n\"Universe\"=\"Public\"\n\n[Software\\\\Valve\\\\Steam] 1700000001\n#time=1dbf1\n\"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n\n\n\n"
+      },
+      "result": true,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_registry_mismatches",
+      "input": {
+        "text": "[Software\\\\Valve\\\\Steam\\\\ActiveProcess] 1700000000\n  #time=1dbf0\n  \"SteamClientDll64\"=\"C:\\\\Program Files (x86)\\\\Steam\\\\steamclient64.dll\"\n  \"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n  \"Universe\"=\"Public\"\n  \n  [Software\\\\Valve\\\\Steam] 1700000001\n  #time=1dbf1\n  \"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n  "
+      },
+      "result": [
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:SteamClientDll64",
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:Universe",
+        "Software\\\\Valve\\\\Steam\\\\ActiveProcess:SteamPath",
+        "Software\\\\Valve\\\\Steam:SteamPath"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_registry_staged_in_user_reg",
+      "input": {
+        "text": "[Software\\\\Valve\\\\Steam\\\\ActiveProcess] 1700000000\n  #time=1dbf0\n  \"SteamClientDll64\"=\"C:\\\\Program Files (x86)\\\\Steam\\\\steamclient64.dll\"\n  \"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n  \"Universe\"=\"Public\"\n  \n  [Software\\\\Valve\\\\Steam] 1700000001\n  #time=1dbf1\n  \"SteamPath\"=\"C:\\\\Program Files (x86)\\\\Steam\"\n  "
+      },
+      "result": false,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

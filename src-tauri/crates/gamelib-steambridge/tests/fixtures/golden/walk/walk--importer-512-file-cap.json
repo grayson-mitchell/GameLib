@@ -1,0 +1,55 @@
+{
+  "family": "walk",
+  "case": "walk--importer-512-file-cap",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "Game.exe",
+          "text": "MZ"
+        },
+        {
+          "template": "d/f{i}.dll",
+          "count": 520,
+          "text": "x"
+        }
+      ],
+      "scanImports": {}
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "findSteamApiImporterPes",
+      "input": {
+        "label": "1000000",
+        "root": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame",
+        "excludePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+        "priorityPaths": []
+      },
+      "result": {
+        "scans": 512,
+        "found": 512,
+        "warnings": [
+          "placeShimForGame: importer-PE scan hit the 512-file cap for appId 1000000 -- remaining files not scanned"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

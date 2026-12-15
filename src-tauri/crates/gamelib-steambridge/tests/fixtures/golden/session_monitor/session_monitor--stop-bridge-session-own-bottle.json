@@ -1,0 +1,305 @@
+{
+  "family": "session_monitor",
+  "case": "session_monitor--stop-bridge-session-own-bottle",
+  "tag": "stop-mid-session",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_206060.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"206060\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe": "MZ launch fixture exe\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "holdRecord",
+      "input": {
+        "bottle": "GameLibSteamBridge-206060"
+      },
+      "result": {
+        "bottle": "GameLibSteamBridge-206060",
+        "deadlines": [],
+        "launchRecord": "GameLibSteamBridge-206060",
+        "engineSelection": null,
+        "monitorPhase": null,
+        "effects": [
+          "rust steamlib_bridge_running"
+        ],
+        "translations": [],
+        "callbacks": [],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [
+        {
+          "channel": "steamlib_bridge_running",
+          "args": [
+            {
+              "appId": "206060",
+              "op": "set"
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "startMonitor",
+      "input": {
+        "appId": "206060",
+        "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "bottleDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060",
+        "kind": "bridge",
+        "hasServerWatch": false
+      },
+      "result": {
+        "started": true,
+        "deadlines": [],
+        "launchRecord": "GameLibSteamBridge-206060",
+        "engineSelection": null,
+        "monitorPhase": "starting",
+        "effects": [],
+        "translations": [],
+        "callbacks": [
+          {
+            "atMs": 0,
+            "session": 1,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "206060",
+                  "runner": "steam",
+                  "status": "launching"
+                }
+              ]
+            }
+          }
+        ],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "tick",
+      "input": {
+        "listings": [
+          {
+            "ps": [
+              "   100 /Applications/Safari.app/Contents/MacOS/Safari",
+              "  4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+            ]
+          }
+        ],
+        "ms": 1500
+      },
+      "result": {
+        "deadlines": [],
+        "launchRecord": "GameLibSteamBridge-206060",
+        "engineSelection": null,
+        "monitorPhase": "running",
+        "effects": [],
+        "translations": [],
+        "callbacks": [
+          {
+            "atMs": 1500,
+            "session": 1,
+            "kind": "onFirstMatch",
+            "detail": null
+          },
+          {
+            "atMs": 1500,
+            "session": 1,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "206060",
+                  "runner": "steam",
+                  "status": "playing"
+                }
+              ]
+            }
+          },
+          {
+            "atMs": 1500,
+            "session": 1,
+            "kind": "raise",
+            "detail": {
+              "context": "bridge:206060",
+              "pids": [
+                "4242"
+              ],
+              "processNames": [
+                "LaunchFixture.exe"
+              ]
+            }
+          }
+        ],
+        "listing": [
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 2 lines"
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "bottleProcessMonitor [206060]: matched process(es) — game started,4242 <HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1500
+    },
+    {
+      "op": "stop",
+      "input": {},
+      "result": {
+        "answer": true,
+        "deadlines": [],
+        "launchRecord": null,
+        "engineSelection": null,
+        "monitorPhase": null,
+        "effects": [
+          "rust steambridge_bottle_stop",
+          "rust steamlib_bridge_running",
+          "rust steambridge_helper_stop",
+          "rust engine_selection_clear",
+          "rust engine_ledger_mark_stopped",
+          "monitor stop 206060"
+        ],
+        "translations": [],
+        "callbacks": [
+          {
+            "atMs": 1500,
+            "session": 1,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "206060",
+                  "runner": "steam",
+                  "status": "done"
+                }
+              ]
+            }
+          }
+        ],
+        "listing": [],
+        "logs": [
+          {
+            "level": "info",
+            "message": "SteamGame.stop: stopping bridge-launched appId 206060 — wineserver -k in its per-game bottle GameLibSteamBridge-206060"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steambridge_bottle_stop",
+          "args": [
+            {
+              "appId": "206060",
+              "mode": "stop",
+              "facts": {
+                "protectedNames": [],
+                "drmRunnerBinDir": null,
+                "registeredWineserverBin": null,
+                "hintWineBins": []
+              }
+            }
+          ],
+          "reply": {
+            "status": "stopped"
+          }
+        },
+        {
+          "channel": "steamlib_bridge_running",
+          "args": [
+            {
+              "appId": "206060",
+              "op": "clear"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "steambridge_helper_stop",
+          "args": [
+            {
+              "appId": "206060"
+            }
+          ],
+          "reply": {
+            "stopped": true
+          }
+        },
+        {
+          "channel": "engine_selection_clear",
+          "args": [
+            {
+              "key": "206060"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "engine_ledger_mark_stopped",
+          "args": [
+            {
+              "bottleName": "GameLibSteamBridge-206060",
+              "key": "206060"
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1500
+    }
+  ]
+}

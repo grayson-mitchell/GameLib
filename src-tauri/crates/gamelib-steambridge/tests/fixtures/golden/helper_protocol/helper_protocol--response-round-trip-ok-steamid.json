@@ -1,0 +1,56 @@
+{
+  "family": "helper_protocol",
+  "case": "helper_protocol--response-round-trip-ok-steamid",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "encodeResponse",
+      "input": {
+        "requestId": 11,
+        "status": 0,
+        "retBlob": "0100000000000001"
+      },
+      "result": {
+        "frame": "0d0000000b000000000100000000000001"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "decodeResponse",
+      "input": {
+        "frame": "0d0000000b000000000100000000000001"
+      },
+      "result": {
+        "requestId": 11,
+        "status": 0,
+        "retBlob": "0100000000000001"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

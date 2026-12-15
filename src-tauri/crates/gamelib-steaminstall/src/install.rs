@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 
+use gamelib_core::shutdown::Shutdown;
 use gamelib_i18n::Catalog;
 use gamelib_steamfiles::acf;
 use serde::Deserialize;
@@ -258,13 +259,13 @@ pub fn location_error_result(catalog: &Catalog, app_id: &str, error: &LocationEr
 /// Releases the lease on every exit path, including an abort and a panic (the 90 IN-03 class).
 /// WR-03: every lease holder in the crate takes one, so a panic that `ops::dispatch` turns into an
 /// `<op>:panic` answer never leaves a lease counted (and the signed-in CM session open) until quit.
-pub(crate) struct LeaseGuard {
+pub struct LeaseGuard {
     cm: Arc<dyn InstallCm>,
     lease_id: u32,
 }
 
 impl LeaseGuard {
-    pub(crate) fn new(cm: Arc<dyn InstallCm>, lease_id: u32) -> LeaseGuard {
+    pub fn new(cm: Arc<dyn InstallCm>, lease_id: u32) -> LeaseGuard {
         LeaseGuard { cm, lease_id }
     }
 }
@@ -559,7 +560,18 @@ impl ShutdownWatch {
         app_id: &str,
         on_shutdown: impl FnOnce() + Send + 'static,
     ) -> ShutdownWatch {
-        let token = ctx.shutdown.token();
+        ShutdownWatch::start_on(&ctx.shutdown, what, app_id, on_shutdown)
+    }
+
+    /// [`ShutdownWatch::start_with`] over a bare [`Shutdown`], for a caller that holds no `InstallCtx`
+    /// (a non-install op that registers through `ops::track_op`).
+    pub(crate) fn start_on(
+        shutdown: &Shutdown,
+        what: &'static str,
+        app_id: &str,
+        on_shutdown: impl FnOnce() + Send + 'static,
+    ) -> ShutdownWatch {
+        let token = shutdown.token();
         let (done, ended) = tokio::sync::oneshot::channel::<()>();
         let app_id = app_id.to_string();
         let thread = std::thread::Builder::new()

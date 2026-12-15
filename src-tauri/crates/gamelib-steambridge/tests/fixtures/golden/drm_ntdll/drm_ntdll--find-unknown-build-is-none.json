@@ -1,0 +1,32 @@
+{
+  "family": "drm_ntdll",
+  "case": "drm_ntdll--find-unknown-build-is-none",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "find_ntdll_patch_row",
+      "input": {
+        "build": "26.4.0.1",
+        "cleanSha256": "6dff64c00793ce92124f1316985c63783f539f26b392975c70f57637458d2387"
+      },
+      "result": null,
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

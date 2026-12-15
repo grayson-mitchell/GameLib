@@ -1,0 +1,163 @@
+{
+  "family": "helper_spawn",
+  "case": "helper_spawn--listen-port-65536-ignored",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "spawn",
+      "input": {
+        "appId": "206060",
+        "identityOnly": null,
+        "steamApiDylib": null
+      },
+      "result": {
+        "entry": {
+          "appId": "206060",
+          "port": null,
+          "initOutcome": null,
+          "initError": null,
+          "identityOnly": false,
+          "inMap": true,
+          "portReady": "pending",
+          "initReady": "pending"
+        },
+        "reusedLiveEntry": false,
+        "spawnCount": 1,
+        "mkdirs": [
+          {
+            "path": "<STATE>/206060",
+            "recursive": true,
+            "mode": "0700"
+          }
+        ],
+        "logs": [
+          {
+            "level": "info",
+            "message": "ensureHelperSpawned: spawning a bridge helper for appId 206060 from <HELPER> with the Steam client libsteam_api (D-51-01)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HELPER>",
+            "--appid",
+            "206060",
+            "--port",
+            "0"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "id": "steam-bridge-helper-206060",
+            "cwd": "<STATE>/206060",
+            "envKeys": [
+              "GAMELIB_BRIDGE_SECRET",
+              "PATH"
+            ],
+            "replaceEnv": true
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "chunks",
+      "input": {
+        "appId": "206060",
+        "handle": null,
+        "timeline": [
+          {
+            "pipe": "stderr",
+            "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:65536 appid=206060 mode=full\n"
+          }
+        ]
+      },
+      "result": {
+        "entry": {
+          "appId": "206060",
+          "port": null,
+          "initOutcome": null,
+          "initError": null,
+          "identityOnly": false,
+          "inMap": true,
+          "portReady": "pending",
+          "initReady": "pending"
+        },
+        "mapHoldsSpawn": 0,
+        "logs": [
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:65536 appid=206060 mode=full"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "chunks",
+      "input": {
+        "appId": "206060",
+        "handle": null,
+        "timeline": [
+          {
+            "pipe": "stderr",
+            "chunk": "[2026-10-17T00:00:00Z] LISTEN 127.0.0.1:65535 appid=206060 mode=full\n"
+          }
+        ]
+      },
+      "result": {
+        "entry": {
+          "appId": "206060",
+          "port": 65535,
+          "initOutcome": null,
+          "initError": null,
+          "identityOnly": false,
+          "inMap": true,
+          "portReady": 65535,
+          "initReady": "pending"
+        },
+        "mapHoldsSpawn": 0,
+        "logs": [
+          {
+            "level": "warn",
+            "message": "bridge helper [206060]: [2026-10-17T00:00:00Z] LISTEN 127.0.0.1:65535 appid=206060 mode=full"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

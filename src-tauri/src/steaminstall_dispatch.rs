@@ -37,16 +37,18 @@ use gamelib_store::table::row_for_key;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
-/// The shell-only, ack-less frame a progress payload reaches the sidecar's bus on (the TS stall watchdog,
+/// The shell-only, ack-less frame a progress advance reaches the sidecar's bus on (the TS stall watchdog,
 /// `appRuntime.events`): `{ event, payload }`, labels and counts only. The sidecar listener is 90.1-20's.
+/// Only a progress advance is framed (`sidecar_progress_frame`, G-95.2-5).
 pub(crate) const PROGRESS_FRAME: &str = "steamInstallProgress";
 
 /// The Steam account document, which holds the Steam bottle's name.
 const STEAM_CONFIG_ROW: &str = "steam_store/config";
 /// The "don't ask again for this build" acknowledgements (`updatePromptAck.ts`).
 const PROMPT_ACK_ROW: &str = "store_cache/steam_update_prompt_ack";
-/// The Steam bottle when none is stored (`DEFAULT_STEAM_BOTTLE_NAME`).
-const DEFAULT_STEAM_BOTTLE: &str = "GameLibSteam";
+// The Steam bottle when none is stored (`DEFAULT_STEAM_BOTTLE_NAME`): the engine's one definition of the shared bottle's
+// name (96.3-06).
+use gamelib_engine::bottles::paths::STEAM_BOTTLE_DEFAULT_NAME as DEFAULT_STEAM_BOTTLE;
 
 /// The `platform` an op branches on: the TS `process.platform`.
 const fn host_platform() -> &'static str {
@@ -76,10 +78,35 @@ fn progress_frame_payload(event: &str, payload: Value) -> Value {
     serde_json::json!({ "event": event, "payload": payload })
 }
 
+/// The `steamInstallProgress` frame for one bus event, or `None` when the sidecar can use none (G-95.2-5). The
+/// sidecar's one listener of this frame feeds the stall watchdog, which reads only a progress advance: an event
+/// starting `progressUpdate-` whose payload status is `installing` or `repairing`. `gameStatusUpdate` has no bus
+/// listener in the sidecar (90.1-RESEARCH A4; `LaunchFrontend::bus` drops it for the same reason), and the
+/// cancel-delete's settling `done` frame reaches the renderer through `emit`. The full shape stays the sidecar
+/// schema's to check; this filter only stops frames that can never pass it.
+fn sidecar_progress_frame(event: &str, payload: Value) -> Option<Value> {
+    let advance = event.starts_with("progressUpdate-")
+        && matches!(
+            payload.get("status").and_then(Value::as_str),
+            Some("installing" | "repairing")
+        );
+    advance.then(|| progress_frame_payload(event, payload))
+}
+
 /// What the renderer and the sidecar's bus see. A frame sent while no sidecar exists is dropped: it costs
 /// one stall-watchdog tick, never a state.
 pub(crate) struct ShellFrontend {
     emitter: TauriFrontendEmitter,
+}
+
+impl ShellFrontend {
+    /// The one production frontend, for any context that reports progress the way the install path does
+    /// (the redist runner, 95.1-03). Builds a handle; sends nothing.
+    pub(crate) fn new(app: &AppHandle) -> ShellFrontend {
+        ShellFrontend {
+            emitter: TauriFrontendEmitter(app.clone()),
+        }
+    }
 }
 
 impl Frontend for ShellFrontend {
@@ -91,11 +118,12 @@ impl Frontend for ShellFrontend {
         );
     }
 
+    /// Frames only a progress advance to the sidecar; every other bus event is dropped, with no log line (it
+    /// fires on every status change).
     fn bus(&self, event: &str, payload: Value) {
-        engine_dispatch::send_frame_to_sidecar(
-            PROGRESS_FRAME,
-            vec![progress_frame_payload(event, payload)],
-        );
+        if let Some(frame) = sidecar_progress_frame(event, payload) {
+            engine_dispatch::send_frame_to_sidecar(PROGRESS_FRAME, vec![frame]);
+        }
     }
 }
 
@@ -103,6 +131,13 @@ impl Frontend for ShellFrontend {
 /// error text is not carried: it can name the URL.
 pub(crate) struct ShellOpener {
     app: AppHandle,
+}
+
+impl ShellOpener {
+    /// The vetted opener over `app` (96-13: the helper context's opener off macOS). Builds a handle; opens nothing.
+    pub(crate) fn new(app: &AppHandle) -> ShellOpener {
+        ShellOpener { app: app.clone() }
+    }
 }
 
 impl Opener for ShellOpener {
@@ -200,6 +235,14 @@ fn vet_spawn(argv: &[String], helper: Option<&Path>) -> Option<Spawn> {
 /// The bundled helper when it is the shell's own: absolute, not climbing, named `steam-bridge-helper`
 /// and resolving to an existing file (T-79-104, the steamsvc check).
 fn guarded_bundled_helper(bundled: Option<&Path>) -> Option<PathBuf> {
+    let p = lexically_guarded_bundled_helper(bundled)?;
+    std::fs::canonicalize(&p).ok().map(|_| p)
+}
+
+/// [`guarded_bundled_helper`] without the file lookup: absolute, not climbing and named `steam-bridge-helper`.
+/// The helper context (96-13) is built at boot with no I/O, so it takes only this half; a bundled file that is
+/// not there answers at the first spawn, not at boot.
+pub(crate) fn lexically_guarded_bundled_helper(bundled: Option<&Path>) -> Option<PathBuf> {
     let p = bundled?;
     let climbs = p
         .components()
@@ -210,7 +253,7 @@ fn guarded_bundled_helper(bundled: Option<&Path>) -> Option<PathBuf> {
     {
         return None;
     }
-    std::fs::canonicalize(p).ok().map(|_| p.to_path_buf())
+    Some(p.to_path_buf())
 }
 
 /// The HelperRun contract on a finished spec run: `code` is `None` for a timeout, a cancel, a kill or a
@@ -288,6 +331,11 @@ pub(crate) struct ShellHelperRun {
 }
 
 impl ShellHelperRun {
+    /// The runner over the bundled helper path (`None` off macOS). Builds a handle; runs nothing.
+    pub(crate) fn new(bundled: Option<PathBuf>) -> ShellHelperRun {
+        ShellHelperRun { bundled }
+    }
+
     fn run_with(
         &self,
         argv: Vec<String>,
@@ -615,19 +663,23 @@ pub(crate) fn on_sidecar_eof_cancel_installs() -> usize {
 // The handlers
 // ---------------------------------------------------------------------------------------------
 
-/// The installed context (`None` before the boot) with the catalog in the profile's language, and the
-/// settings, both read now.
-fn op_ctx_and_settings() -> (Option<InstallCtx>, UpdateSettings) {
+/// The one context every install-crate op runs on: the installed context (`None` before the boot) with the
+/// catalog in the profile's language, read now. Shared by the channel handlers and the bridge's in-process
+/// depot port (95.2-17, WR-01), so a classified failure renders the same wherever the install was started.
+pub(crate) fn op_ctx() -> Option<InstallCtx> {
     let env = op_env();
-    let ctx = gamelib_steaminstall::ctx::current().map(|installed| {
+    gamelib_steaminstall::ctx::current().map(|installed| {
         let mut ctx = (*installed).clone();
         if let Some(env) = env.as_ref() {
             ctx.catalog = (env.catalog)();
         }
         ctx
-    });
-    let settings = env.map(|env| (env.settings)()).unwrap_or_default();
-    (ctx, settings)
+    })
+}
+
+/// [`op_ctx`] and the settings, both read now.
+fn op_ctx_and_settings() -> (Option<InstallCtx>, UpdateSettings) {
+    (op_ctx(), op_settings().unwrap_or_default())
 }
 
 /// Runs `channel`'s crate op over the installed context, with the settings and the catalog read now.
@@ -640,12 +692,6 @@ fn run_op(channel: &str, args: &[Value]) -> Result<Value, String> {
         if out.is_ok() { "answered" } else { "refused" }
     );
     out
-}
-
-/// `steaminstall_install`: a native depot install, for the length of the download.
-pub(crate) fn rpc_steaminstall_install(args: &[Value]) -> Result<Value, String> {
-    SteaminstallInstallArgs::from_args(args)?;
-    run_op("steaminstall_install", args)
 }
 
 /// `steaminstall_handoff`: the setting-OFF hand-off to Steam (bounded by its own poll).
@@ -732,24 +778,6 @@ pub(crate) fn rpc_steaminstall_read_acf_installdir(args: &[Value]) -> Result<Val
     run_op("steaminstall_read_acf_installdir", args)
 }
 
-/// `steaminstall_read_acf_installed_depots`: an app's ACF buildid and installed depots.
-pub(crate) fn rpc_steaminstall_read_acf_installed_depots(args: &[Value]) -> Result<Value, String> {
-    SteaminstallReadAcfInstalledDepotsArgs::from_args(args)?;
-    run_op("steaminstall_read_acf_installed_depots", args)
-}
-
-/// `steaminstall_download_depots`: the bridge install or update of one app's depots.
-pub(crate) fn rpc_steaminstall_download_depots(args: &[Value]) -> Result<Value, String> {
-    SteaminstallDownloadDepotsArgs::from_args(args)?;
-    run_op("steaminstall_download_depots", args)
-}
-
-/// `steaminstall_verify`: bridge Verify of one installed app.
-pub(crate) fn rpc_steaminstall_verify(args: &[Value]) -> Result<Value, String> {
-    SteaminstallVerifyArgs::from_args(args)?;
-    run_op("steaminstall_verify", args)
-}
-
 /// `steaminstall_select_files`: downloads selected depot files (the original-DLL restore).
 pub(crate) fn rpc_steaminstall_select_files(args: &[Value]) -> Result<Value, String> {
     SteaminstallSelectFilesArgs::from_args(args)?;
@@ -760,24 +788,6 @@ pub(crate) fn rpc_steaminstall_select_files(args: &[Value]) -> Result<Value, Str
 pub(crate) fn rpc_steaminstall_prescreen(args: &[Value]) -> Result<Value, String> {
     SteaminstallPrescreenArgs::from_args(args)?;
     run_op("steaminstall_prescreen", args)
-}
-
-/// `steaminstall_shared_redist`: downloads the shared redistributables a game declares.
-pub(crate) fn rpc_steaminstall_shared_redist(args: &[Value]) -> Result<Value, String> {
-    SteaminstallSharedRedistArgs::from_args(args)?;
-    run_op("steaminstall_shared_redist", args)
-}
-
-/// `steaminstall_estimate_update`: a bridge update's download estimate.
-pub(crate) fn rpc_steaminstall_estimate_update(args: &[Value]) -> Result<Value, String> {
-    SteaminstallEstimateUpdateArgs::from_args(args)?;
-    run_op("steaminstall_estimate_update", args)
-}
-
-/// `steaminstall_bridge_update_context`: where a bridge install lives and what it has installed.
-pub(crate) fn rpc_steaminstall_bridge_update_context(args: &[Value]) -> Result<Value, String> {
-    SteaminstallBridgeUpdateContextArgs::from_args(args)?;
-    run_op("steaminstall_bridge_update_context", args)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -923,7 +933,7 @@ pub(crate) fn get_steam_opt_in_dlc(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> Na
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use gamelib_core::shutdown::Shutdown;
     use gamelib_steaminstall::ports::{Acquired, InstallCm, LibOwner, PollOps, SafetyOps, Sleeper};
@@ -934,11 +944,188 @@ mod tests {
     /// starts with neither.
     static SLOT: Mutex<()> = Mutex::new(());
 
-    fn turn() -> std::sync::MutexGuard<'static, ()> {
+    /// `pub(crate)` for the bridge shell's boot test (95.3-05), which reads the install context and so takes this turn.
+    pub(crate) fn turn() -> std::sync::MutexGuard<'static, ()> {
         let turn = SLOT.lock().unwrap_or_else(|e| e.into_inner());
         gamelib_steaminstall::ctx::reset_for_test();
         set_op_env(None);
         turn
+    }
+
+    fn advance(status: &str) -> Value {
+        json!({
+            "appName": "70",
+            "runner": "steam",
+            "status": status,
+            "progress": {
+                "percent": 42,
+                "bytes": "1.50GB",
+                "eta": "00:01:00",
+                "downSpeed": 12.5,
+                "diskSpeed": 30
+            }
+        })
+    }
+
+    #[test]
+    fn steaminstall_dispatch_sidecar_frame_forwards_a_progress_advance() {
+        for status in ["installing", "repairing"] {
+            let payload = advance(status);
+            assert_eq!(
+                sidecar_progress_frame("progressUpdate-70", payload.clone()),
+                Some(progress_frame_payload("progressUpdate-70", payload)),
+                "{status}"
+            );
+        }
+    }
+
+    #[test]
+    fn steaminstall_dispatch_sidecar_frame_drops_what_the_sidecar_cannot_use() {
+        let finishing = json!({
+            "appName": "70", "runner": "steam", "status": "installing",
+            "context": "steam-bridge-finishing"
+        });
+        let done = json!({ "appName": "70", "runner": "steam", "status": "done" });
+        let redist = json!({ "appName": "70", "runner": "steam", "status": "redist" });
+        let settled = json!({
+            "appName": "70", "runner": "steam", "status": "done",
+            "progress": { "percent": 0, "bytes": "0.00MB", "eta": "" }
+        });
+        assert_eq!(sidecar_progress_frame("gameStatusUpdate", finishing), None);
+        assert_eq!(sidecar_progress_frame("gameStatusUpdate", done), None);
+        assert_eq!(sidecar_progress_frame("gameStatusUpdate", redist), None);
+        assert_eq!(sidecar_progress_frame("progressUpdate-70", settled), None);
+    }
+
+    /// The golden families whose recorded `bus` frames reach `ShellFrontend`, in the fixture's fixed order.
+    const FRAME_FAMILIES: [(&str, &str); 4] = [
+        (
+            "steaminstall/progress",
+            "crates/gamelib-steaminstall/tests/fixtures/golden/progress",
+        ),
+        (
+            "steaminstall/resume_cancel",
+            "crates/gamelib-steaminstall/tests/fixtures/golden/resume_cancel",
+        ),
+        (
+            "steambridge/install_flow",
+            "crates/gamelib-steambridge/tests/fixtures/golden/install_flow",
+        ),
+        (
+            "steambridge/redist_run",
+            "crates/gamelib-steambridge/tests/fixtures/golden/redist_run",
+        ),
+    ];
+
+    /// Every `steps[].bus[]` entry of a golden family, in file-name order, as `(event, payload)`.
+    fn recorded_bus(dir: &str) -> Vec<(String, Value)> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(dir);
+        let mut files: Vec<PathBuf> = std::fs::read_dir(&root)
+            .unwrap_or_else(|e| panic!("golden directory {dir} moved: {e}"))
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| {
+                path.extension().is_some_and(|ext| ext == "json")
+                    && !matches!(
+                        path.file_name().and_then(|name| name.to_str()),
+                        Some("MANIFEST.json" | "deltas.json")
+                    )
+            })
+            .collect();
+        files.sort();
+        let mut out = Vec::new();
+        for file in files {
+            let case: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap())
+                .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+            for step in case["steps"].as_array().into_iter().flatten() {
+                for entry in step["bus"].as_array().into_iter().flatten() {
+                    let event = entry["event"].as_str().expect("bus event").to_string();
+                    out.push((event, entry["payload"].clone()));
+                }
+            }
+        }
+        out
+    }
+
+    /// What the shell forwards and what it drops over the recorded bus frames of the bridge install, the redist
+    /// runner, the depot progress mapper and the cancel-delete, written for the TS schema test (G-95.2-5).
+    #[test]
+    fn steaminstall_dispatch_sidecar_frames_over_the_recorded_corpus() {
+        let mut framed: Vec<Value> = Vec::new();
+        let mut dropped: Vec<Value> = Vec::new();
+        for (family, dir) in FRAME_FAMILIES {
+            let recorded = recorded_bus(dir);
+            assert!(!recorded.is_empty(), "{family}: no recorded bus frame");
+            for (event, payload) in recorded {
+                let (list, frame) = match sidecar_progress_frame(&event, payload.clone()) {
+                    Some(frame) => (&mut framed, frame),
+                    None => (&mut dropped, progress_frame_payload(&event, payload)),
+                };
+                let entry = json!({ "family": family, "frame": frame });
+                if !list.contains(&entry) {
+                    list.push(entry);
+                }
+            }
+        }
+        let in_family = |list: &[Value], family: &str, keep: &dyn Fn(&Value) -> bool| {
+            list.iter()
+                .any(|e| e["family"] == family && keep(&e["frame"]["payload"]))
+        };
+        assert!(!framed.is_empty(), "nothing is framed");
+        assert!(
+            framed
+                .iter()
+                .all(|e| e["family"] == "steaminstall/progress"),
+            "only the depot progress mapper is framed"
+        );
+        for (family, _) in &FRAME_FAMILIES[1..] {
+            assert!(
+                in_family(&dropped, family, &|_| true),
+                "{family}: nothing dropped"
+            );
+        }
+        let status = |want: &'static str| move |p: &Value| p["status"] == want;
+        assert!(
+            in_family(&dropped, "steambridge/install_flow", &|p| {
+                p["status"] == "installing" && p["context"] == "steam-bridge-finishing"
+            }),
+            "the finishing frame is not dropped"
+        );
+        assert!(in_family(
+            &dropped,
+            "steambridge/install_flow",
+            &status("done")
+        ));
+        assert!(in_family(
+            &dropped,
+            "steambridge/redist_run",
+            &status("redist")
+        ));
+        assert!(in_family(
+            &dropped,
+            "steaminstall/resume_cancel",
+            &status("done")
+        ));
+
+        let doc = json!({ "framed": framed, "dropped": dropped });
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+            "../src/backend/storeManagers/steam/session/__tests__/fixtures/steamInstallProgressFrames.json",
+        );
+        if std::env::var("GAMELIB_WRITE_STEAM_PROGRESS_FRAMES").as_deref() == Ok("1") {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let mut text = serde_json::to_string_pretty(&doc).unwrap();
+            text.push('\n');
+            std::fs::write(&path, text).unwrap();
+            return;
+        }
+        // Compared as JSON values so a formatter pass over the file never makes it stale.
+        let committed: Value = serde_json::from_str(&std::fs::read_to_string(&path).expect(
+            "steamInstallProgressFrames.json is missing (GAMELIB_WRITE_STEAM_PROGRESS_FRAMES=1)",
+        ))
+        .unwrap();
+        assert_eq!(
+            doc, committed,
+            "steamInstallProgressFrames.json is stale (GAMELIB_WRITE_STEAM_PROGRESS_FRAMES=1)"
+        );
     }
 
     /// A CM whose client-ready answer is scripted, and which can hold that answer until released.
@@ -1138,12 +1325,123 @@ mod tests {
         thread::spawn(f).join().expect("the op thread")
     }
 
+    /// The not-signed-in text of the `de` catalog the WR-01 tests install (free of `&<>"'` so escaping cannot
+    /// change it).
+    pub(crate) const DE_NOT_SIGNED_IN: &str = "WR01 de: nicht angemeldet";
+
+    /// A fake home holding `locales/de/gamelib.json` with the sentinel, and an op env whose catalog is that `de`
+    /// catalog (the profile-language catalog the shell reads per call), over `fixed_env`'s settings.
+    fn de_env() -> (gamelib_testutil::FakeHome, Arc<OpEnv>) {
+        let home = gamelib_testutil::FakeHome::new("gamelib-wr01-");
+        let locales = home.root().join("locales");
+        std::fs::create_dir_all(locales.join("de")).expect("locales dir");
+        std::fs::write(
+            locales.join("de").join("gamelib.json"),
+            format!(
+                r#"{{"steam":{{"download":{{"error":{{"notSignedIn":"{DE_NOT_SIGNED_IN}"}}}}}}}}"#
+            ),
+        )
+        .expect("de catalog");
+        let env = Arc::new(OpEnv {
+            settings: Box::new(|| UpdateSettings {
+                default_steam_path: "/nonexistent-steam".to_string(),
+                steam_bottle: Some(DEFAULT_STEAM_BOTTLE.to_string()),
+            }),
+            catalog: Box::new(move || Arc::new(Catalog::load(&locales, "de"))),
+        });
+        (home, env)
+    }
+
+    /// 95.3-05: the install-crate context over the fakes (its CM refuses every lease as not signed in) and the
+    /// `de` op env, installed for the bridge shell's maintenance sentinel test. Holds this module's turn and the
+    /// fake home for as long as the test keeps them.
+    pub(crate) fn install_de_fixture() -> (
+        std::sync::MutexGuard<'static, ()>,
+        gamelib_testutil::FakeHome,
+    ) {
+        let turn = turn();
+        let (home, env) = de_env();
+        let cm = Arc::new(FakeCm::answering(json!({ "ready": true })));
+        gamelib_steaminstall::ctx::install_for_test(Arc::new(fake_ctx(cm, Shutdown::new())));
+        set_op_env(Some(env));
+        (turn, home)
+    }
+
+    /// WR-01 (G-95.2-3): the bridge's in-process depot port classifies a refusal over the profile-language
+    /// catalog, not the boot context's empty one.
+    #[test]
+    fn steaminstall_dispatch_bridge_depot_port_classifies_in_the_profile_language() {
+        use gamelib_steambridge::install::ports::DepotInstall;
+        let _turn = turn();
+        let (_home, env) = de_env();
+        let cm = Arc::new(FakeCm::answering(json!({ "ready": true })));
+        gamelib_steaminstall::ctx::install_for_test(Arc::new(fake_ctx(cm, Shutdown::new())));
+        set_op_env(Some(env));
+        let answer = on_plain_thread(|| {
+            crate::steambridge_dispatch::depot_port()
+                .install(json!({ "appId": "1970001", "os": "macos" }))
+        });
+        assert_eq!(
+            answer,
+            Ok(json!({
+                "result": {
+                    "status": "error",
+                    "error": DE_NOT_SIGNED_IN,
+                    "errorAction": "signIn",
+                }
+            }))
+        );
+    }
+
+    /// 96.4-06: the install's wire channel is retired; the op still runs in process (the native install route and the
+    /// bridge's depot port run it), so these tests reach it through the crate's own dispatch, the entry the shell's
+    /// handler used.
+    fn install_op(args: &[Value]) -> Result<Value, String> {
+        run_op("steaminstall_install", args)
+    }
+
+    /// The `steaminstall_install` channel and the bridge's depot port share one per-call context (`op_ctx`), so
+    /// the same refusal renders identically under the same op env (G-95.2-3).
+    #[test]
+    fn steaminstall_dispatch_install_channel_and_bridge_depot_port_render_alike() {
+        use gamelib_steambridge::install::ports::DepotInstall;
+        let _turn = turn();
+        let (_home, env) = de_env();
+        let cm = Arc::new(FakeCm::answering(json!({ "ready": true })));
+        gamelib_steaminstall::ctx::install_for_test(Arc::new(fake_ctx(cm, Shutdown::new())));
+        set_op_env(Some(env));
+        let args = json!({ "appId": "1970001", "os": "macos" });
+        let via_channel = {
+            let args = args.clone();
+            on_plain_thread(move || install_op(&[args]))
+        };
+        let via_port =
+            on_plain_thread(move || crate::steambridge_dispatch::depot_port().install(args));
+        assert_eq!(via_channel, via_port);
+        let answer = via_channel.expect("a classified answer");
+        assert_eq!(answer["result"]["error"], json!(DE_NOT_SIGNED_IN));
+        assert_eq!(answer["result"]["errorAction"], json!("signIn"));
+    }
+
+    /// Before the boot there is no context: the depot port answers the install crate's own not-ready.
+    #[test]
+    fn steaminstall_dispatch_bridge_depot_port_answers_not_ready_before_the_boot() {
+        use gamelib_steambridge::install::ports::DepotInstall;
+        let _turn = turn();
+        let answer = crate::steambridge_dispatch::depot_port()
+            .install(json!({ "appId": "70", "os": "macos" }));
+        assert_eq!(
+            answer,
+            Err(gamelib_steaminstall::ops::NOT_READY.to_string())
+        );
+    }
+
     #[test]
     fn steaminstall_dispatch_install_answers_not_ready_before_the_boot() {
         let _turn = turn();
         let args = vec![json!({ "appId": "70", "os": "macos" })];
         assert_eq!(
-            rpc_steaminstall_install(&args),
+            install_op(&args),
             Err(gamelib_steaminstall::ops::NOT_READY.to_string())
         );
     }
@@ -1158,9 +1456,8 @@ mod tests {
         })));
         gamelib_steaminstall::ctx::install_for_test(Arc::new(fake_ctx(cm, Shutdown::new())));
         set_op_env(Some(fixed_env()));
-        let answer = on_plain_thread(|| {
-            rpc_steaminstall_install(&[json!({ "appId": "1970001", "os": "macos" })])
-        });
+        let answer =
+            on_plain_thread(|| install_op(&[json!({ "appId": "1970001", "os": "macos" })]));
         assert_eq!(
             answer,
             Ok(json!({ "result": { "status": "error", "error": "scripted refusal" } }))
@@ -1168,43 +1465,27 @@ mod tests {
     }
 
     #[test]
-    fn steaminstall_dispatch_install_refuses_a_bad_payload_at_both_decodes() {
+    fn steaminstall_dispatch_install_refuses_a_bad_payload_at_the_crate_decode() {
         let _turn = turn();
         let cm = Arc::new(FakeCm::answering(json!({ "ready": true })));
         gamelib_steaminstall::ctx::install_for_test(Arc::new(fake_ctx(cm, Shutdown::new())));
-        // The generated Args refuse a wrong type or a missing member.
+        // The crate refuses a wrong type, a missing member, an unknown member and an over-long id.
         for bad in [
-            vec![],
-            vec![json!({ "appId": 70, "os": "macos" })],
-            vec![json!({ "os": "macos" })],
-            vec![json!({ "appId": "70", "os": "amiga" })],
-        ] {
-            assert!(rpc_steaminstall_install(&bad).is_err());
-        }
-        // The crate refuses what the generated Args let through: an unknown member and an over-long id.
-        for bad in [
+            json!({ "appId": 70, "os": "macos" }),
+            json!({ "os": "macos" }),
+            json!({ "appId": "70", "os": "amiga" }),
             json!({ "appId": "70", "os": "macos", "extra": 1 }),
             json!({ "appId": "7".repeat(65), "os": "macos" }),
         ] {
             assert_eq!(
-                rpc_steaminstall_install(&[bad]),
+                install_op(&[bad]),
                 Err("steaminstall_install:bad-args".to_string())
             );
         }
-    }
-
-    #[test]
-    fn steaminstall_dispatch_install_args_debug_redacts_paths() {
-        let args = SteaminstallInstallArgs::from_args(&[json!({
-            "appId": "70",
-            "os": "windows",
-            "targetSteamappsDirOverride": "/secret/bottle/steamapps",
-            "installArgs": { "path": "/secret/library" },
-        })])
-        .expect("decodes");
-        let shown = format!("{args:?}");
-        assert!(!shown.contains("/secret"), "{shown}");
-        assert!(shown.contains("<redacted>"));
+        assert_eq!(
+            install_op(&[]),
+            Err("steaminstall_install:bad-args".to_string())
+        );
     }
 
     #[test]
@@ -1459,11 +1740,6 @@ mod tests {
         let app = || vec![json!({ "appId": "70" })];
         let acf = || vec![json!({ "steamappsDir": "/s/steamapps", "appId": "70" })];
         vec![
-            (
-                "steaminstall_bridge_update_context",
-                rpc_steaminstall_bridge_update_context,
-                app(),
-            ),
             ("steaminstall_cancel", rpc_steaminstall_cancel, app()),
             (
                 "steaminstall_delete_cancelled",
@@ -1475,26 +1751,11 @@ mod tests {
                 rpc_steaminstall_detect_updates,
                 vec![json!({})],
             ),
-            (
-                "steaminstall_download_depots",
-                rpc_steaminstall_download_depots,
-                vec![json!({ "appId": "70", "opts": depot_opts() })],
-            ),
-            (
-                "steaminstall_estimate_update",
-                rpc_steaminstall_estimate_update,
-                app(),
-            ),
             ("steaminstall_handoff", rpc_steaminstall_handoff, app()),
             (
                 "steaminstall_helper_request",
                 rpc_steaminstall_helper_request,
                 vec![json!({ "kind": "install", "appId": "70" })],
-            ),
-            (
-                "steaminstall_install",
-                rpc_steaminstall_install,
-                vec![json!({ "appId": "70", "os": "macos" })],
             ),
             (
                 "steaminstall_library_targets",
@@ -1516,21 +1777,11 @@ mod tests {
                 rpc_steaminstall_read_acf_installdir,
                 acf(),
             ),
-            (
-                "steaminstall_read_acf_installed_depots",
-                rpc_steaminstall_read_acf_installed_depots,
-                acf(),
-            ),
             ("steaminstall_resume", rpc_steaminstall_resume, app()),
             (
                 "steaminstall_select_files",
                 rpc_steaminstall_select_files,
                 vec![json!({ "appId": "70", "opts": depot_opts(), "selectPaths": ["bin/a.dll"] })],
-            ),
-            (
-                "steaminstall_shared_redist",
-                rpc_steaminstall_shared_redist,
-                vec![json!({ "gameAppId": "70", "cacheSteamappsDir": "/c/steamapps" })],
             ),
             (
                 "steaminstall_uninstall_native",
@@ -1558,24 +1809,29 @@ mod tests {
                 })],
             ),
             ("steaminstall_validate", rpc_steaminstall_validate, app()),
-            (
-                "steaminstall_verify",
-                rpc_steaminstall_verify,
-                vec![json!({ "appId": "70", "opts": depot_opts(), "installed": { "depots": [] } })],
-            ),
         ]
     }
 
     #[test]
-    fn steaminstall_dispatch_ops_equal_the_generated_and_the_ts_channels() {
+    fn steaminstall_dispatch_channels_are_the_ts_channels_and_name_crate_ops() {
         let mut generated: Vec<&str> = RustInvokeChannel::ALL
             .iter()
             .map(|c| c.as_str())
             .filter(|name| name.starts_with("steaminstall_"))
             .collect();
         generated.sort_unstable();
-        assert_eq!(generated, gamelib_steaminstall::ops::OPS);
-        assert_eq!(gamelib_steaminstall::ops::OPS.len(), 23);
+        // 96.4-06: a channel may be retired while its op stays for Rust's in-process callers, so the generated
+        // channels are a subset of the crate's ops, not equal to them.
+        assert!(
+            generated
+                .iter()
+                .all(|name| gamelib_steaminstall::ops::OPS.contains(name)),
+            "a generated steaminstall channel names no crate op"
+        );
+        // 95.1-20: 23 -> 22, steaminstall_shared_redist retired. 95.3-20: 22 -> 17, the five update and verify
+        // channels (bridge_update_context, estimate_update, download_depots, verify, read_acf_installed_depots)
+        // retired; the bridge crate calls their library functions in process.
+        assert_eq!(gamelib_steaminstall::ops::OPS.len(), 17);
         // The TS constants, read from the source (`sanitize_installdir` is not a channel: the TS keeps a pure twin).
         let ts = include_str!("../../src/common/types/sidecarTransport.ts");
         let mut declared: Vec<&str> = ts
@@ -1587,9 +1843,9 @@ mod tests {
             .collect();
         declared.sort_unstable();
         declared.dedup();
-        assert_eq!(declared, gamelib_steaminstall::ops::OPS);
+        assert_eq!(declared, generated);
         let names: Vec<&str> = every_channel().iter().map(|(n, _, _)| *n).collect();
-        assert_eq!(names, gamelib_steaminstall::ops::OPS);
+        assert_eq!(names, generated);
     }
 
     #[test]
@@ -1620,10 +1876,6 @@ mod tests {
                     "answer": "play-anyway",
                 })]),
                 Ok(json!({ "kind": "launch" }))
-            );
-            assert_eq!(
-                rpc_steaminstall_bridge_update_context(&[json!({ "appId": "70" })]),
-                Ok(json!({ "error": "No bridge install found" }))
             );
             // An absolute directory on this host: a `/`-rooted path is not absolute on Windows.
             let steamapps = if cfg!(windows) {
@@ -1665,8 +1917,8 @@ mod tests {
             let mut opts = depot_opts();
             opts["extra"] = json!(1);
             assert_eq!(
-                rpc_steaminstall_download_depots(&[json!({ "appId": "70", "opts": opts })]),
-                bad("steaminstall_download_depots")
+                rpc_steaminstall_prescreen(&[json!({ "appId": "70", "opts": opts })]),
+                bad("steaminstall_prescreen")
             );
             assert_eq!(
                 rpc_steaminstall_uninstall_native(&[json!({
@@ -1675,22 +1927,6 @@ mod tests {
                     "roots": { "steamRoot": "/s", "extra": "/x" },
                 })]),
                 bad("steaminstall_uninstall_native")
-            );
-            assert_eq!(
-                rpc_steaminstall_verify(&[json!({
-                    "appId": "70",
-                    "opts": depot_opts(),
-                    "installed": { "depots": [{ "depotId": "1", "manifest": "2", "key": "x" }] },
-                })]),
-                bad("steaminstall_verify")
-            );
-            assert_eq!(
-                rpc_steaminstall_shared_redist(&[json!({
-                    "gameAppId": "70",
-                    "cacheSteamappsDir": "/c",
-                    "extra": 1,
-                })]),
-                bad("steaminstall_shared_redist")
             );
             assert_eq!(
                 rpc_steaminstall_library_targets(&[json!({})]),
@@ -1763,27 +1999,6 @@ mod tests {
             ),
             format!(
                 "{:?}",
-                SteaminstallReadAcfInstalledDepotsArgs::from_args(&[json!({
-                    "steamappsDir": secret,
-                    "appId": "70",
-                })])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallDownloadDepotsArgs::from_args(&[
-                    json!({ "appId": "70", "opts": opts })
-                ])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallVerifyArgs::from_args(&[json!({
-                    "appId": "70",
-                    "opts": opts,
-                    "installed": { "depots": [] },
-                })])
-            ),
-            format!(
-                "{:?}",
                 SteaminstallSelectFilesArgs::from_args(&[json!({
                     "appId": "70",
                     "opts": opts,
@@ -1793,13 +2008,6 @@ mod tests {
             format!(
                 "{:?}",
                 SteaminstallPrescreenArgs::from_args(&[json!({ "appId": "70", "opts": opts })])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallSharedRedistArgs::from_args(&[json!({
-                    "gameAppId": "70",
-                    "cacheSteamappsDir": secret,
-                })])
             ),
         ];
         for line in shown {
@@ -1822,9 +2030,7 @@ mod tests {
         let shutdown = Shutdown::new();
         gamelib_steaminstall::ctx::install_for_test(Arc::new(fake_ctx(cm, shutdown.clone())));
         set_op_env(Some(fixed_env()));
-        let run = thread::spawn(|| {
-            rpc_steaminstall_install(&[json!({ "appId": "1970002", "os": "macos" })])
-        });
+        let run = thread::spawn(|| install_op(&[json!({ "appId": "1970002", "os": "macos" })]));
         // The run is in flight: past its registry entry and its registrant, parked in the client check.
         entered_rx
             .recv_timeout(Duration::from_secs(30))

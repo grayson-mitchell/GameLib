@@ -1,0 +1,60 @@
+{
+  "family": "helper_ready",
+  "case": "helper_ready--other-session-playing-before-first-spawn",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "ensure",
+      "input": {
+        "appId": "206060",
+        "offline": false
+      },
+      "result": {
+        "answer": {
+          "status": "other-session-playing",
+          "ready": false,
+          "error": "Another session of this Steam account is playing; starting a bridged game now would sign one session out"
+        },
+        "frames": [],
+        "helpers": [],
+        "handles": [],
+        "logs": [
+          {
+            "level": "info",
+            "message": "SteamGame: appId 206060 not starting a bridged session: another session of this Steam account is playing (app 730). Registering \"playing\" now would sign one of the two sessions out (\"Logged In Elsewhere\")."
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "<HELPER>",
+            "--steam-playing-session"
+          ],
+          "timeoutMs": 10000,
+          "reply": {
+            "stdout": "{\"result\":\"ok\",\"loggedOn\":1,\"otherSessionPlaying\":1,\"otherAppId\":730}\n",
+            "stderr": "",
+            "code": 0
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

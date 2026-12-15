@@ -38,19 +38,9 @@ pub(crate) fn rpc_steamlib_bridge_failed(args: &[Value]) -> Result<Value, String
     gamelib_steamlib::dispatch::dispatch("steamlib_bridge_failed", args)
 }
 
-pub(crate) fn rpc_steamlib_bridge_installed(args: &[Value]) -> Result<Value, String> {
-    SteamlibBridgeInstalledArgs::from_args(args)?;
-    gamelib_steamlib::dispatch::dispatch("steamlib_bridge_installed", args)
-}
-
 pub(crate) fn rpc_steamlib_bridge_running(args: &[Value]) -> Result<Value, String> {
     SteamlibBridgeRunningArgs::from_args(args)?;
     gamelib_steamlib::dispatch::dispatch("steamlib_bridge_running", args)
-}
-
-pub(crate) fn rpc_steamlib_bridge_uninstalled(args: &[Value]) -> Result<Value, String> {
-    SteamlibBridgeUninstalledArgs::from_args(args)?;
-    gamelib_steamlib::dispatch::dispatch("steamlib_bridge_uninstalled", args)
 }
 
 pub(crate) fn rpc_steamlib_install_clear(args: &[Value]) -> Result<Value, String> {
@@ -88,11 +78,6 @@ pub(crate) fn rpc_steamlib_uninstall_observe(args: &[Value]) -> Result<Value, St
     gamelib_steamlib::dispatch::dispatch("steamlib_uninstall_observe", args)
 }
 
-pub(crate) fn rpc_steamlib_update_invalidate(args: &[Value]) -> Result<Value, String> {
-    SteamlibUpdateInvalidateArgs::from_args(args)?;
-    gamelib_steamlib::dispatch::dispatch("steamlib_update_invalidate", args)
-}
-
 /// The production owner host. Logs counts, appIds and channel names only (T-28-04, T-89-17).
 pub(crate) struct ShellSteamLibHost {
     app: AppHandle,
@@ -125,16 +110,7 @@ impl OwnerHost for ShellSteamLibHost {
     }
 
     fn report_known_fix(&self, report: KnownFixReport) {
-        report_known_fix_over(
-            knownfix_dispatch::knownfix_ctx(),
-            shares_detected_fixes(),
-            &report,
-            |ctx, fix, enabled| {
-                // The report is a task on a runtime; this thread is the owner's effect drain, on none.
-                let _runtime = gamelib_steampoll::runtime::handle().enter();
-                report_detected_fix(ctx, fix, enabled);
-            },
-        );
+        report_known_fix(&report);
     }
 
     fn log(&self, line: &str) {
@@ -142,9 +118,25 @@ impl OwnerHost for ShellSteamLibHost {
     }
 }
 
+/// Reports `report` to the known-fix relay when the user shares detected fixes (the owner's host and the bridge
+/// install's reporter both reach it here, 95.2-05). Nothing leaves the machine otherwise (T-89-17).
+pub(crate) fn report_known_fix(report: &KnownFixReport) {
+    report_known_fix_over(
+        knownfix_dispatch::knownfix_ctx(),
+        shares_detected_fixes(),
+        report,
+        |ctx, fix, enabled| {
+            // The report is a task on a runtime; the calling thread (the owner's effect drain, or an op's worker)
+            // is a plain one, on none.
+            let _runtime = gamelib_steampoll::runtime::handle().enter();
+            report_detected_fix(ctx, fix, enabled);
+        },
+    );
+}
+
 /// `shareDetectedFixes` in the global settings, read fresh at each report (the user can change it while the
 /// app runs). Only the boolean `true` turns it on; before the engine context exists it is off.
-fn shares_detected_fixes() -> bool {
+pub(crate) fn shares_detected_fixes() -> bool {
     let Some(engine) = engine_dispatch::engine_ctx() else {
         return false;
     };
@@ -167,7 +159,7 @@ fn detected_fix_of(report: &KnownFixReport) -> Option<DetectedFix> {
 
 /// Hands `report` to `post` when the user shares detected fixes and a known-fix context exists. Nothing
 /// leaves the machine otherwise (T-89-17); the crate re-checks the setting and every other gate.
-fn report_known_fix_over(
+pub(crate) fn report_known_fix_over(
     ctx: Option<&Arc<KnownFixCtx>>,
     enabled: bool,
     report: &KnownFixReport,
@@ -269,7 +261,9 @@ pub(crate) fn on_sidecar_ready_steamlib() {
 
 /// Sidecar stdout EOF (90.2-07, ruling 5, T-90.2-16): empties the owner's bridge-running set. The set mirrors the TS
 /// `bridgeLaunchesInFlight` and `bridgeLaunchBottles` tables, which died with the sidecar, so no `clear` can ever come
-/// for what it holds; left alone it would refuse a Mac Steam restart for the rest of the boot. Logs the count only.
+/// for what it holds; left alone it would refuse a Mac Steam restart for the rest of the boot. Only that set is
+/// emptied: the Rust session registry's own bridge-session set (96.2-10, plan-time decision Q5) stays, because a
+/// session outlives a dead sidecar and keeps refusing the restart while it runs. Logs the count only.
 /// Does nothing without an owner. Never blocks: one lock, no I/O.
 pub(crate) fn on_sidecar_eof_steamlib() {
     if let Some(owner) = facade::current() {
@@ -407,6 +401,46 @@ mod tests {
             Ok(json!({ "appId": "730", "running": true }))
         );
         assert_eq!(owner.running_bridged_app_id(), 730);
+        facade::reset_for_test();
+    }
+
+    /// 96.2-10 (Q5): the session's library port reaches the owner in process. A live session answers the Mac Steam restart
+    /// check with the TS set's appId beside it (the lowest of the union), a sidecar EOF empties the TS set only so the
+    /// session keeps refusing the restart, and `mark_failed` is the owner's own bridge-failed mark.
+    #[test]
+    fn a_session_flag_reaches_the_owner_and_survives_the_sidecar_eof() {
+        use gamelib_steambridge::session::ports::SessionLibrary;
+        use gamelib_steamlib::session::BridgeRunningOp;
+        let _turn = facade_turn();
+        let home = FakeHome::new("gamelib-steamlib-shell-");
+        let recording = Arc::new(Recording::default());
+        let owner = open_over(StoreHost::new(), &home, &recording).expect("owner installed");
+        owner.replace_entries(vec![game("206060")], PersistClass::Skip);
+        let library = gamelib_steambridge::prod::OwnerSessionLibrary::new(|| None);
+
+        library.set_running("206060", true);
+        assert_eq!(owner.running_bridged_app_id(), 206060);
+        owner.bridge_running("440", BridgeRunningOp::Set);
+        assert_eq!(
+            owner.running_bridged_app_id(),
+            440,
+            "the lowest of the union"
+        );
+
+        on_sidecar_eof_steamlib();
+        assert_eq!(
+            owner.running_bridged_app_id(),
+            206060,
+            "the sidecar's EOF forgot the TS set and kept the live session"
+        );
+        assert_eq!(library.title("206060"), "Test Game 206060");
+        assert_eq!(library.title("99"), "99");
+
+        tauri::async_runtime::block_on(library.mark_failed("206060"));
+        assert_eq!(owner.bridge_failed_ids(), vec!["206060".to_string()]);
+
+        library.set_running("206060", false);
+        assert_eq!(owner.running_bridged_app_id(), 0);
         facade::reset_for_test();
     }
 

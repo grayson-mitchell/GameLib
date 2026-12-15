@@ -1,0 +1,79 @@
+{
+  "family": "session_reactions",
+  "case": "session_reactions--overlay-a-settle-at-2999ms-with-wrapper-0-is-normal-and-the-grace-never-fires",
+  "tag": "overlay-exit-notice",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "reactions",
+      "input": {
+        "appId": "206060",
+        "arms": {
+          "overlay": true,
+          "launchStartedAt": 1795953600000
+        },
+        "generation": 3,
+        "push": true,
+        "events": [
+          {
+            "at": 0,
+            "frame": {
+              "event": "spawned",
+              "monitored": true
+            }
+          },
+          {
+            "at": 1000,
+            "frame": {
+              "event": "first-match"
+            }
+          },
+          {
+            "at": 5000,
+            "frame": {
+              "event": "stopped",
+              "reason": "game-gone",
+              "endedOnItsOwn": true
+            }
+          },
+          {
+            "at": 7999,
+            "frame": {
+              "event": "launcher-settled",
+              "wrapperCode": 0
+            }
+          }
+        ],
+        "endAtMs": 13999
+      },
+      "result": {
+        "effects": [
+          {
+            "at": 1000,
+            "kind": "attach-watch",
+            "appId": "206060",
+            "launchStartedAt": 1795953600000,
+            "timeoutMs": 10000
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 13999
+    }
+  ]
+}

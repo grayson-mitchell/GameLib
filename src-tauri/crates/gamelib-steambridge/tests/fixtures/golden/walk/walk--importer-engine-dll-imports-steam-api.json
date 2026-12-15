@@ -1,0 +1,252 @@
+{
+  "family": "walk",
+  "case": "walk--importer-engine-dll-imports-steam-api",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "Game.exe",
+          "text": "MZ launch exe"
+        },
+        {
+          "path": "x64/Engine.dll",
+          "importPe": {
+            "plus": true,
+            "dlls": [
+              "steam_api64.dll"
+            ]
+          }
+        },
+        {
+          "path": "x64/steam_api64.dll",
+          "text": "game original"
+        },
+        {
+          "path": "x64/steam_api64.dll.gamelib-orig",
+          "text": "game original"
+        },
+        {
+          "path": "x64/Helper.EXE",
+          "text": "game original"
+        },
+        {
+          "path": "data/other.dll",
+          "text": "game original"
+        },
+        {
+          "path": "readme.txt",
+          "text": "game original"
+        },
+        {
+          "path": "a/b/c/d/Deep.dll",
+          "text": "game original"
+        },
+        {
+          "path": "a/b/c/d/e/TooDeep.dll",
+          "text": "game original"
+        }
+      ],
+      "scanImports": {
+        "x64/Engine.dll": {
+          "status": "ok",
+          "arch": "x64",
+          "dll": "steam_api64.dll",
+          "symbols": [
+            "SteamAPI_Init",
+            "SteamAPI_Shutdown"
+          ]
+        },
+        "x64/Helper.EXE": {
+          "status": "ok",
+          "arch": "x86",
+          "dll": "steam_api.dll",
+          "symbols": [
+            "SteamAPI_Init"
+          ],
+          "delaySymbols": [
+            "SteamAPI_RunCallbacks"
+          ]
+        },
+        "a/b/c/d/Deep.dll": {
+          "status": "ok",
+          "arch": "x64",
+          "dll": "steam_api64.dll",
+          "symbols": [
+            "SteamAPI_IsSteamRunning"
+          ]
+        }
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "findSteamApiImporterPes",
+      "input": {
+        "label": "1000000",
+        "root": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame",
+        "excludePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game.exe",
+        "priorityPaths": []
+      },
+      "result": {
+        "found": [
+          {
+            "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/a/b/c/d/Deep.dll",
+            "arch": "x64",
+            "symbols": [
+              "SteamAPI_IsSteamRunning"
+            ],
+            "delaySymbols": []
+          },
+          {
+            "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/x64/Engine.dll",
+            "arch": "x64",
+            "symbols": [
+              "SteamAPI_Init",
+              "SteamAPI_Shutdown"
+            ],
+            "delaySymbols": []
+          },
+          {
+            "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/x64/Helper.EXE",
+            "arch": "x86",
+            "symbols": [
+              "SteamAPI_Init"
+            ],
+            "delaySymbols": [
+              "SteamAPI_RunCallbacks"
+            ]
+          }
+        ],
+        "warnings": []
+      },
+      "rust": [
+        {
+          "channel": "scan_steam_api_imports",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/a/b/c/d/Deep.dll",
+              "appId": "1000000"
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "arch": "x64",
+            "dll": "steam_api64.dll",
+            "symbols": [
+              "SteamAPI_IsSteamRunning"
+            ]
+          }
+        },
+        {
+          "channel": "scan_steam_api_imports",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/data/other.dll",
+              "appId": "1000000"
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "arch": "none",
+            "dll": null,
+            "symbols": []
+          }
+        },
+        {
+          "channel": "scan_steam_api_imports",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/x64/Engine.dll",
+              "appId": "1000000"
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "arch": "x64",
+            "dll": "steam_api64.dll",
+            "symbols": [
+              "SteamAPI_Init",
+              "SteamAPI_Shutdown"
+            ]
+          }
+        },
+        {
+          "channel": "scan_steam_api_imports",
+          "args": [
+            {
+              "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/x64/Helper.EXE",
+              "appId": "1000000"
+            }
+          ],
+          "reply": {
+            "status": "ok",
+            "arch": "x86",
+            "dll": "steam_api.dll",
+            "symbols": [
+              "SteamAPI_Init"
+            ],
+            "delaySymbols": [
+              "SteamAPI_RunCallbacks"
+            ]
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Game.exe",
+          "size": 13
+        },
+        {
+          "path": "a/b/c/d/Deep.dll",
+          "size": 13
+        },
+        {
+          "path": "a/b/c/d/e/TooDeep.dll",
+          "size": 13
+        },
+        {
+          "path": "data/other.dll",
+          "size": 13
+        },
+        {
+          "path": "readme.txt",
+          "size": 13
+        },
+        {
+          "path": "x64/Engine.dll",
+          "size": 33792
+        },
+        {
+          "path": "x64/Helper.EXE",
+          "size": 13
+        },
+        {
+          "path": "x64/steam_api64.dll",
+          "size": 13,
+          "sha1": "2feaa9777a671f4b6c948b69ca6b97c79a6a31ea"
+        },
+        {
+          "path": "x64/steam_api64.dll.gamelib-orig",
+          "size": 13,
+          "sha1": "2feaa9777a671f4b6c948b69ca6b97c79a6a31ea"
+        }
+      ]
+    }
+  ]
+}

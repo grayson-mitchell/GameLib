@@ -1,0 +1,98 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--segment-a-non-digit-app-id-is-none",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_app_log_segment_for",
+      "input": {
+        "appId": "",
+        "files": [
+          {
+            "name": "a",
+            "mtimeMs": 1,
+            "text": "(12:00:00) [INFO]:    [Steam]:        [bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log"
+          }
+        ]
+      },
+      "result": {
+        "location": null,
+        "segment": null,
+        "evidence": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_app_log_segment_for",
+      "input": {
+        "appId": "abc",
+        "files": [
+          {
+            "name": "a",
+            "mtimeMs": 1,
+            "text": "(12:00:00) [INFO]:    [Steam]:        [bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log"
+          }
+        ]
+      },
+      "result": {
+        "location": null,
+        "segment": null,
+        "evidence": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "drm_app_log_segment_for",
+      "input": {
+        "appId": "2199x0",
+        "files": [
+          {
+            "name": "a",
+            "mtimeMs": 1,
+            "text": "(12:00:00) [INFO]:    [Steam]:        [bridge-drm] appId=219990 mode=steamclient-layer crossover=26.3.0.39832 client=1761084000 trace=/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1.log"
+          }
+        ]
+      },
+      "result": {
+        "location": null,
+        "segment": null,
+        "evidence": null
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

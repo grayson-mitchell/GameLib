@@ -177,11 +177,111 @@ pub struct ClientSetup {
     spawn: Arc<dyn SpawnPort>,
     emitter: Arc<dyn Emitter>,
     exists: ExistsProbe,
-    /// The size of the installer this process downloaded whole, `None` until then. It is memory and not a
+    /// The guided install's installer fetch (kind `steam-client`), with its own whole-download memory.
+    fetcher: PayloadFetcher,
+}
+
+/// The `kind` word of the guided Steam client install's progress frames.
+pub const STEAM_CLIENT_KIND: &str = "steam-client";
+/// The `kind` word of the bottled-Steam setup's progress frames (`downloadSetupPayload(deps, 'steam-bottle', ...)`).
+pub const STEAM_BOTTLE_KIND: &str = "steam-bottle";
+
+/// The one installer fetch of `setupDownloads.ts` (`downloadSetupPayload` and the `SetupPayloadMemory`), parameterized
+/// by the frames' `kind`: the guided native client install uses [`STEAM_CLIENT_KIND`] and the bottled-Steam setup
+/// [`STEAM_BOTTLE_KIND`] (96.3-08). Each fetcher has its own whole-download memory, so one kind's finished download
+/// never stands for the other's. It is HTTPS only and downloads through the port's `.part`-then-rename.
+pub struct PayloadFetcher {
+    /// The frames' `kind` word.
+    kind: &'static str,
+    spawn: Arc<dyn SpawnPort>,
+    emitter: Arc<dyn Emitter>,
+    /// The size of the installer this fetcher downloaded whole, `None` until then. It is memory and not a
     /// marker file on purpose: a file found at the payload path may be what a killed or older GameLib
     /// left, and only a download this process finished is known to be whole. The lock is held for the
     /// whole download, so two starts never write the payload at once.
     downloaded: tokio::sync::Mutex<Option<u64>>,
+}
+
+impl PayloadFetcher {
+    /// A fetcher whose progress frames carry `kind`, downloading through `spawn` and sending its frames through
+    /// `emitter`.
+    pub fn new(
+        kind: &'static str,
+        spawn: Arc<dyn SpawnPort>,
+        emitter: Arc<dyn Emitter>,
+    ) -> PayloadFetcher {
+        PayloadFetcher {
+            kind,
+            spawn,
+            emitter,
+            downloaded: tokio::sync::Mutex::new(None),
+        }
+    }
+
+    fn progress(&self, state: &str, bytes: u64, percent: u64) {
+        self.emitter.emit(
+            "steamSetupDownloadProgress",
+            vec![json!({
+                "kind": self.kind,
+                "state": state,
+                "bytes": bytes,
+                "percent": percent,
+            })],
+        );
+    }
+
+    /// Downloads `url` to `dest` with the running / error / done progress frames of `setupDownloads.ts`.
+    /// A URL that is not `https://` is refused before the first frame and before any request. The error
+    /// frame carries the bytes and the percent of the last running frame (quick 261203-qas; 0 and 0 when
+    /// no progress came), so it repeats what was last on the wire.
+    async fn download_payload(&self, url: &str, dest: &Path) -> Result<(), String> {
+        require_https(url)?;
+        let last_bytes = AtomicU64::new(0);
+        let last_percent = AtomicU64::new(0);
+        self.progress("running", 0, 0);
+        let on_progress = |received: u64, total: Option<u64>| {
+            let percent = percent_of(received, total);
+            last_bytes.store(received, Ordering::SeqCst);
+            last_percent.store(percent, Ordering::SeqCst);
+            self.progress("running", received, percent);
+        };
+        match self.spawn.download(url, dest, &on_progress).await {
+            Ok(()) => {
+                self.progress("done", last_bytes.load(Ordering::SeqCst), 100);
+                Ok(())
+            }
+            Err(error) => {
+                self.progress(
+                    "error",
+                    last_bytes.load(Ordering::SeqCst),
+                    last_percent.load(Ordering::SeqCst),
+                );
+                Err(error)
+            }
+        }
+    }
+
+    /// Makes sure `dest` holds an installer this fetcher downloaded whole. The one that was finished here
+    /// is kept while the file still has the size it had then (the installer may still be running on
+    /// Windows, where a running exe cannot be replaced); anything else at `dest` is downloaded again. The
+    /// lock is held to the end, so an overlapping start waits and then finds the finished file.
+    pub async fn fetch(&self, url: &str, dest: &Path) -> Result<(), String> {
+        let mut finished = self.downloaded.lock().await;
+        if let Some(size) = *finished {
+            if std::fs::metadata(dest).is_ok_and(|m| m.is_file() && m.len() == size) {
+                return Ok(());
+            }
+        }
+        // From here until the download is done nothing is remembered, so an abandoned call leaves none.
+        *finished = None;
+        self.download_payload(url, dest).await?;
+        // `None` when the port left no file (nothing to compare with next time: download again).
+        *finished = std::fs::metadata(dest)
+            .ok()
+            .filter(|m| m.is_file())
+            .map(|m| m.len());
+        Ok(())
+    }
 }
 
 impl ClientSetup {
@@ -198,10 +298,10 @@ impl ClientSetup {
             home,
             support_dir,
             default_steam_path,
+            fetcher: PayloadFetcher::new(STEAM_CLIENT_KIND, spawn.clone(), emitter.clone()),
             spawn,
             emitter,
             exists: Arc::new(|path: &Path| path.exists()),
-            downloaded: tokio::sync::Mutex::new(None),
         }
     }
 
@@ -281,71 +381,6 @@ impl ClientSetup {
         EnsureReply::of("ready")
     }
 
-    fn progress(&self, state: &str, bytes: u64, percent: u64) {
-        self.emitter.emit(
-            "steamSetupDownloadProgress",
-            vec![json!({
-                "kind": "steam-client",
-                "state": state,
-                "bytes": bytes,
-                "percent": percent,
-            })],
-        );
-    }
-
-    /// Downloads `url` to `dest` with the running / error / done progress frames of `setupDownloads.ts`.
-    /// A URL that is not `https://` is refused before the first frame and before any request. The error
-    /// frame carries the bytes and the percent of the last running frame (quick 261203-qas; 0 and 0 when
-    /// no progress came), so it repeats what was last on the wire.
-    async fn download_payload(&self, url: &str, dest: &Path) -> Result<(), String> {
-        require_https(url)?;
-        let last_bytes = AtomicU64::new(0);
-        let last_percent = AtomicU64::new(0);
-        self.progress("running", 0, 0);
-        let on_progress = |received: u64, total: Option<u64>| {
-            let percent = percent_of(received, total);
-            last_bytes.store(received, Ordering::SeqCst);
-            last_percent.store(percent, Ordering::SeqCst);
-            self.progress("running", received, percent);
-        };
-        match self.spawn.download(url, dest, &on_progress).await {
-            Ok(()) => {
-                self.progress("done", last_bytes.load(Ordering::SeqCst), 100);
-                Ok(())
-            }
-            Err(error) => {
-                self.progress(
-                    "error",
-                    last_bytes.load(Ordering::SeqCst),
-                    last_percent.load(Ordering::SeqCst),
-                );
-                Err(error)
-            }
-        }
-    }
-
-    /// Makes sure `dest` holds an installer this process downloaded whole. The one that was finished here
-    /// is kept while the file still has the size it had then (the installer may still be running on
-    /// Windows, where a running exe cannot be replaced); anything else at `dest` is downloaded again. The
-    /// lock is held to the end, so an overlapping start waits and then finds the finished file.
-    async fn fetch_payload(&self, url: &str, dest: &Path) -> Result<(), String> {
-        let mut finished = self.downloaded.lock().await;
-        if let Some(size) = *finished {
-            if std::fs::metadata(dest).is_ok_and(|m| m.is_file() && m.len() == size) {
-                return Ok(());
-            }
-        }
-        // From here until the download is done nothing is remembered, so an abandoned call leaves none.
-        *finished = None;
-        self.download_payload(url, dest).await?;
-        // `None` when the port left no file (nothing to compare with next time: download again).
-        *finished = std::fs::metadata(dest)
-            .ok()
-            .filter(|m| m.is_file())
-            .map(|m| m.len());
-        Ok(())
-    }
-
     /// On the user's consent, downloads the official native Steam installer and starts it non-silently.
     /// On win32 and macOS this answers for the launcher, never for the installer's lifetime.
     pub async fn start_guided_client_install(&self) -> GuidedReply {
@@ -374,7 +409,7 @@ impl ClientSetup {
         // earlier run or version is downloaded again first (quick 261203-7fy; the TS launched any file).
         let fetched = match std::fs::create_dir_all(&dest_dir) {
             Err(error) => Err(error.to_string()),
-            Ok(()) => self.fetch_payload(url, &dest).await,
+            Ok(()) => self.fetcher.fetch(url, &dest).await,
         };
         if let Err(error) = fetched {
             log::error!(
@@ -617,24 +652,95 @@ mod tests {
     async fn an_http_url_is_refused_before_any_download_call_or_progress_frame() {
         let spawn = Arc::new(CountingSpawn::default());
         let emitter = Arc::new(CountingEmitter::default());
-        let setup = ClientSetup::new(
-            ClientPlatform::Darwin,
-            PathBuf::from("/h"),
-            PathBuf::from("/s"),
-            Arc::new(|| None),
-            spawn.clone(),
-            emitter.clone(),
-        );
-        let result = setup
-            .download_payload(
-                "http://cdn.example/steam.dmg",
-                Path::new("/s/redist/steam.dmg"),
-            )
-            .await;
-        assert!(result.is_err());
+        for kind in [STEAM_CLIENT_KIND, STEAM_BOTTLE_KIND] {
+            let fetcher = PayloadFetcher::new(kind, spawn.clone(), emitter.clone());
+            let result = fetcher
+                .fetch(
+                    "http://cdn.example/steam.dmg",
+                    Path::new("/s/redist/steam.dmg"),
+                )
+                .await;
+            assert!(result.is_err(), "{kind}");
+        }
         assert_eq!(spawn.downloads.load(Ordering::SeqCst), 0);
         assert_eq!(emitter.0.load(Ordering::SeqCst), 0);
         assert_eq!(spawn.spawns.load(Ordering::SeqCst), 0);
+    }
+
+    /// An emitter that keeps every frame it was sent.
+    #[derive(Default)]
+    struct Frames(Mutex<Vec<serde_json::Value>>);
+
+    impl Emitter for Frames {
+        fn emit(&self, channel: &str, args: Vec<serde_json::Value>) {
+            assert_eq!(channel, "steamSetupDownloadProgress");
+            self.0.lock().unwrap().extend(args);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_fetcher_sends_frames_of_its_own_kind_and_remembers_its_own_download() {
+        let home = tempfile::tempdir().unwrap();
+        let dest = home.path().join("redist").join("SteamSetup.exe");
+        std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        for kind in [STEAM_CLIENT_KIND, STEAM_BOTTLE_KIND] {
+            let port = FilePort::new(
+                dest.clone(),
+                vec![Dl::Whole(WHOLE), Dl::Whole(WHOLE)],
+                Vec::new(),
+            );
+            let frames = Arc::new(Frames::default());
+            let first = PayloadFetcher::new(kind, port.clone(), frames.clone());
+            first
+                .fetch(STEAM_SETUP_EXE_URL, &dest)
+                .await
+                .expect("downloads");
+            // The same fetcher asked again finds the whole file it downloaded and downloads nothing.
+            first
+                .fetch(STEAM_SETUP_EXE_URL, &dest)
+                .await
+                .expect("reuses");
+            assert_eq!(port.downloads(), 1, "{kind}: one download for two fetches");
+            let sent = frames.0.lock().unwrap().clone();
+            assert!(!sent.is_empty(), "{kind}");
+            assert!(sent.iter().all(|f| f["kind"] == kind), "{kind}: {sent:?}");
+            assert_eq!(
+                sent.first()
+                    .map(|f| (f["state"].clone(), f["bytes"].clone())),
+                Some((json!("running"), json!(0))),
+                "{kind}"
+            );
+            assert_eq!(sent.last().map(|f| f["state"].clone()), Some(json!("done")));
+
+            // Another fetcher has its own memory: the file at the path is not one it downloaded, so it downloads.
+            let second = PayloadFetcher::new(kind, port.clone(), frames.clone());
+            second
+                .fetch(STEAM_SETUP_EXE_URL, &dest)
+                .await
+                .expect("downloads again");
+            assert_eq!(
+                port.downloads(),
+                2,
+                "{kind}: a second instance remembers nothing"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failed_bottle_download_sends_an_error_frame_of_its_kind() {
+        let home = tempfile::tempdir().unwrap();
+        let dest = home.path().join("SteamSetup.exe");
+        let port = FilePort::new(dest.clone(), vec![Dl::Fails], Vec::new());
+        let frames = Arc::new(Frames::default());
+        let fetcher = PayloadFetcher::new(STEAM_BOTTLE_KIND, port, frames.clone());
+        assert_eq!(
+            fetcher.fetch(STEAM_SETUP_EXE_URL, &dest).await,
+            Err("boom".to_string())
+        );
+        let sent = frames.0.lock().unwrap().clone();
+        let states: Vec<_> = sent.iter().map(|f| f["state"].clone()).collect();
+        assert_eq!(states, [json!("running"), json!("error")]);
+        assert!(sent.iter().all(|f| f["kind"] == "steam-bottle"));
     }
 
     #[test]

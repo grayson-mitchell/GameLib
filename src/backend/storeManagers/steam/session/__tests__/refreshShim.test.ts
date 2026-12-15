@@ -1,10 +1,10 @@
 /**
  * `refreshThroughRust` and `buildRefreshRoots` (Phase 90, 90-18, SC1, P-02, P-03, P-04): the manager side of a Steam
- * Refresh. The Refresh itself is Rust's and is pinned there by the `refresh` goldens; what lives here is what the TS adds:
- * the roots and the in-flight set it sends, the one `steamsvc_refresh` call, the reply it returns, and the bridge
- * launch-target backfill it runs after (the `leg: 'backfill'` calls of `refresh--bridge-bottle-backfill`, replayed).
+ * Refresh. The Refresh itself is Rust's and is pinned there by the `refresh` goldens (the bridge launch-target backfill
+ * included, 95-11); what lives here is what the TS adds: the roots and the in-flight set it sends, the one
+ * `steamsvc_refresh` call, and the reply it returns.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { RUST_STEAMSVC_REFRESH } from 'common/types/sidecarTransport'
@@ -21,7 +21,6 @@ import * as environment from 'backend/constants/environment'
 import * as bottle from '../../bottle'
 import * as bridgeBottle from '../../bridgeBottle'
 import * as installRoot from '../../library/installRoot'
-import { readBridgeVerdict } from '../../bridge/bridgeVerdict'
 import { refreshThroughRust } from '../refreshShim'
 
 type Call = { channel: string; args: unknown[] }
@@ -73,14 +72,11 @@ function setup(replies: Record<string, Reply>, libraryIds: string[] = []) {
 }
 
 let isMac: jest.ReplaceProperty<boolean>
-let logWarning: jest.SpyInstance
 let listReady: jest.SpyInstance
 let tmpRoot: string
 
 beforeEach(() => {
-  logWarning = jest
-    .spyOn(logger, 'logWarning')
-    .mockImplementation(() => undefined)
+  jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
   jest.spyOn(logger, 'logInfo').mockImplementation(() => undefined)
   isMac = jest.replaceProperty(environment, 'isMac', false)
   listReady = jest.spyOn(bridgeBottle, 'listReadyBridgeBottleNames')
@@ -105,10 +101,7 @@ async function sentRoots(
 }
 
 const NOOP_REPLY = {
-  [RUST_STEAMSVC_REFRESH]: {
-    exec: { stdout: '', stderr: 'deferred' },
-    bridgeAppIds: []
-  }
+  [RUST_STEAMSVC_REFRESH]: { exec: { stdout: '', stderr: 'deferred' } }
 }
 
 describe('the roots a Refresh sends (buildRefreshRoots)', () => {
@@ -144,15 +137,20 @@ describe('the roots a Refresh sends (buildRefreshRoots)', () => {
 
   test('ready bridge bottles: each with its steamapps, and a root per library app, per per-game bottle and per manifest a bottle holds', async () => {
     isMac.replaceValue(true)
-    const legacyDir = join(tmpRoot, 'legacy-steamapps')
-    mkdirSync(legacyDir)
-    writeFileSync(join(legacyDir, 'appmanifest_77.acf'), '')
-    writeFileSync(join(legacyDir, 'appmanifest_notes.txt'), '')
-    listReady.mockReturnValue(['GameLibSteamBridge', 'GameLibSteamBridge-30'])
+    const bottle77Dir = join(tmpRoot, 'bottle-77-steamapps')
+    mkdirSync(bottle77Dir)
+    writeFileSync(join(bottle77Dir, 'appmanifest_77.acf'), '')
+    writeFileSync(join(bottle77Dir, 'appmanifest_notes.txt'), '')
+    listReady.mockReturnValue([
+      'GameLibSteamBridge-77',
+      'GameLibSteamBridge-30'
+    ])
     jest
       .spyOn(bottle, 'getBottleSteamappsDir')
       .mockImplementation((_p, name) =>
-        name === 'GameLibSteamBridge' ? legacyDir : join(tmpRoot, 'missing')
+        name === 'GameLibSteamBridge-77'
+          ? bottle77Dir
+          : join(tmpRoot, 'missing')
       )
     jest
       .spyOn(installRoot, 'getBridgeBottleSteamappsRoot')
@@ -166,7 +164,7 @@ describe('the roots a Refresh sends (buildRefreshRoots)', () => {
     const roots = await sentRoots(deps, calls)
 
     expect(roots.bridgeBottles).toEqual([
-      { name: 'GameLibSteamBridge', steamappsDir: legacyDir },
+      { name: 'GameLibSteamBridge-77', steamappsDir: bottle77Dir },
       { name: 'GameLibSteamBridge-30', steamappsDir: join(tmpRoot, 'missing') }
     ])
     expect(roots.bridgeRootByApp).toEqual({
@@ -182,8 +180,7 @@ describe('refreshThroughRust', () => {
   test('one steamsvc_refresh call with the roots and the in-flight installs; the reply is returned and nothing else is called', async () => {
     const { deps, calls } = setup({
       [RUST_STEAMSVC_REFRESH]: {
-        exec: { stdout: '2 games synced', stderr: '' },
-        bridgeAppIds: []
+        exec: { stdout: '2 games synced', stderr: '' }
       }
     })
     deps.steamSession.gameSession.nativeInstallsInFlight.set('20', {} as never)
@@ -212,9 +209,7 @@ describe('refreshThroughRust', () => {
       'sync-failed: steamlib apply refused'
     ]) {
       const exec = { stdout: '', stderr }
-      const { deps } = setup({
-        [RUST_STEAMSVC_REFRESH]: { exec, bridgeAppIds: [] }
-      })
+      const { deps } = setup({ [RUST_STEAMSVC_REFRESH]: { exec } })
       await expect(refreshThroughRust(deps)).resolves.toEqual(exec)
     }
   })
@@ -231,10 +226,10 @@ describe('refreshThroughRust', () => {
     for (const reply of [
       undefined,
       {},
-      { exec: 'x', bridgeAppIds: [] },
-      { exec: null, bridgeAppIds: [] },
-      { exec: { stdout: '' }, bridgeAppIds: [] },
-      { exec: { stdout: '', stderr: '' }, bridgeAppIds: [1] }
+      { exec: 'x' },
+      { exec: null },
+      { exec: { stdout: '' } },
+      { exec: { stdout: '', stderr: 1 } }
     ]) {
       const { deps } = setup({ [RUST_STEAMSVC_REFRESH]: reply })
       await expect(refreshThroughRust(deps)).rejects.toThrow('malformed reply')
@@ -242,32 +237,8 @@ describe('refreshThroughRust', () => {
   })
 })
 
-describe('refreshThroughRust: the bridge backfill (refresh--bridge-bottle-backfill)', () => {
-  type GoldenLeg = {
-    channel: string
-    args: unknown[]
-    leg: string
-    reply: unknown
-  }
-  const golden = JSON.parse(
-    readFileSync(
-      join(
-        __dirname,
-        '../../../../../../src-tauri/crates/gamelib-steamsvc/tests/fixtures/golden/refresh/refresh--bridge-bottle-backfill.json'
-      ),
-      'utf-8'
-    )
-  ) as { steps: Array<{ rust: GoldenLeg[] }> }
-  const backfillLeg = golden.steps[0]?.rust.find((l) => l.leg === 'backfill')
-  if (!backfillLeg) throw new Error('the golden has no backfill leg')
-
-  const lease = { ok: true, leaseId: 1, steamId: '76561190000000001' }
-  const refreshReply = {
-    exec: { stdout: '2 games synced', stderr: '' },
-    bridgeAppIds: ['10']
-  }
-
-  test('the lease is acquired open, the PICS read is the golden backfill leg, the launch target is recorded and the lease released', async () => {
+describe('refreshThroughRust: the bridge launch-target backfill is Rust-side (95-11)', () => {
+  test('a Refresh over a ready bridge bottle that holds a bridge title is still the one steamsvc_refresh call: no lease, no PICS read, no backfill', async () => {
     isMac.replaceValue(true)
     listReady.mockReturnValue(['GameLibSteamBridge-10'])
     jest
@@ -276,60 +247,12 @@ describe('refreshThroughRust: the bridge backfill (refresh--bridge-bottle-backfi
     jest
       .spyOn(installRoot, 'getBridgeBottleSteamappsRoot')
       .mockReturnValue(join(tmpRoot, 'steamapps'))
-    const { deps, calls } = setup(
-      {
-        [RUST_STEAMSVC_REFRESH]: refreshReply,
-        steamsvc_session_acquire_open: lease,
-        [backfillLeg.channel]: backfillLeg.reply,
-        steamcm_session_release: { ok: true }
-      },
-      ['10']
-    )
+    const exec = { stdout: '2 games synced', stderr: '' }
+    const { deps, calls } = setup({ [RUST_STEAMSVC_REFRESH]: { exec } }, ['10'])
     deps.steamBottle.isSteamBottleProvisioned = () => false
 
-    const out = await refreshThroughRust(deps)
+    await expect(refreshThroughRust(deps)).resolves.toEqual(exec)
 
-    expect(out).toEqual(refreshReply.exec)
-    expect(calls.map((c) => c.channel)).toEqual([
-      RUST_STEAMSVC_REFRESH,
-      'steamsvc_session_acquire_open',
-      backfillLeg.channel,
-      'steamcm_session_release'
-    ])
-    expect(calls[2]?.args).toEqual(backfillLeg.args)
-    expect(calls[3]?.args).toEqual([{ leaseId: 1 }])
-    expect(readBridgeVerdict(deps, '10')?.launchTarget).toEqual({
-      executable: 'game.exe',
-      installdir: 'SyntheticGame10'
-    })
-  })
-
-  test('no open session: no backfill, the exec is still returned', async () => {
-    const { deps, calls } = setup({
-      [RUST_STEAMSVC_REFRESH]: refreshReply,
-      steamsvc_session_acquire_open: { ok: false }
-    })
-    await expect(refreshThroughRust(deps)).resolves.toEqual(refreshReply.exec)
-    expect(calls.map((c) => c.channel)).toEqual([
-      RUST_STEAMSVC_REFRESH,
-      'steamsvc_session_acquire_open'
-    ])
-  })
-
-  test('a failing PICS read is fail-soft: a warning, the lease released, the exec returned', async () => {
-    const { deps, calls } = setup({
-      // a fresh app id: the store the test deps share may already hold app 10's recorded target
-      [RUST_STEAMSVC_REFRESH]: { ...refreshReply, bridgeAppIds: ['11'] },
-      steamsvc_session_acquire_open: lease,
-      [backfillLeg.channel]: () => {
-        throw new Error('pics down')
-      },
-      steamcm_session_release: { ok: true }
-    })
-
-    await expect(refreshThroughRust(deps)).resolves.toEqual(refreshReply.exec)
-
-    expect(calls.map((c) => c.channel).at(-1)).toBe('steamcm_session_release')
-    expect(logWarning).toHaveBeenCalled()
+    expect(calls.map((c) => c.channel)).toEqual([RUST_STEAMSVC_REFRESH])
   })
 })

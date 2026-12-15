@@ -1,0 +1,78 @@
+{
+  "family": "drm_pure",
+  "case": "drm_pure--registry-commands-are-four-hkcu-argvs",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "build_drm_registry_commands",
+      "input": {},
+      "result": [
+        [
+          "reg",
+          "add",
+          "HKCU\\Software\\Valve\\Steam\\ActiveProcess",
+          "/v",
+          "SteamClientDll64",
+          "/t",
+          "REG_SZ",
+          "/d",
+          "C:\\Program Files (x86)\\Steam\\steamclient64.dll",
+          "/f"
+        ],
+        [
+          "reg",
+          "add",
+          "HKCU\\Software\\Valve\\Steam\\ActiveProcess",
+          "/v",
+          "Universe",
+          "/t",
+          "REG_SZ",
+          "/d",
+          "Public",
+          "/f"
+        ],
+        [
+          "reg",
+          "add",
+          "HKCU\\Software\\Valve\\Steam\\ActiveProcess",
+          "/v",
+          "SteamPath",
+          "/t",
+          "REG_SZ",
+          "/d",
+          "C:\\Program Files (x86)\\Steam",
+          "/f"
+        ],
+        [
+          "reg",
+          "add",
+          "HKCU\\Software\\Valve\\Steam",
+          "/v",
+          "SteamPath",
+          "/t",
+          "REG_SZ",
+          "/d",
+          "C:\\Program Files (x86)\\Steam",
+          "/f"
+        ]
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

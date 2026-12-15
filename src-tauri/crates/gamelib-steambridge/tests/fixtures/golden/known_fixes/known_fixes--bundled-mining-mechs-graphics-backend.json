@@ -1,0 +1,79 @@
+{
+  "family": "known_fixes",
+  "case": "known_fixes--bundled-mining-mechs-graphics-backend",
+  "tag": "bridge-known-fix",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1603180",
+      "bundledLayer": {
+        "dir": "public/fixes",
+        "files": [
+          "1603180-steam.json"
+        ]
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1603180/cxbottle.conf": "[Bottle]\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1603180/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_1603180.acf": "\"AppState\"\n{\n\t\"appid\"\t\t\"1603180\"\n\t\"installdir\"\t\t\"Launch Fixture Game\"\n\t\"StateFlags\"\t\t\"4\"\n}\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1603180/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe": "MZ gamemaker runner fixture GR_D3D_Device->CheckMultisampleQualityLevels\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1603180/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/data.win": "FORM gamemaker data fixture\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "apply",
+      "input": {
+        "appId": "1603180",
+        "settings": {
+          "wineVersion": {
+            "bin": "/fixed/crossover/bin/wine",
+            "name": "CrossOver (fixture)",
+            "type": "crossover",
+            "wineserver": "/fixed/crossover/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-1603180",
+          "enviromentOptions": []
+        },
+        "installRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1603180/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "exePath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1603180/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game/LaunchFixture.exe"
+      },
+      "result": {
+        "answer": {
+          "wineVersion": {
+            "bin": "/fixed/crossover/bin/wine",
+            "name": "CrossOver (fixture)",
+            "type": "crossover",
+            "wineserver": "/fixed/crossover/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLibSteamBridge-1603180",
+          "enviromentOptions": [
+            {
+              "key": "CX_GRAPHICS_BACKEND",
+              "value": "dxvk"
+            }
+          ]
+        },
+        "wineCommands": [],
+        "logs": [
+          {
+            "level": "info",
+            "message": "Steam 1603180: known-fix env applied: CX_GRAPHICS_BACKEND=dxvk (tier-1)"
+          }
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

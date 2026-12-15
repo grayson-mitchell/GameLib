@@ -1,0 +1,42 @@
+{
+  "family": "drm_pure",
+  "case": "drm_pure--env-constants",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "drm_env_constants",
+      "input": {},
+      "result": {
+        "dllpathChannel": "not-needed",
+        "dlloverridesChannel": "dll-option",
+        "launchForm": "bin/wine+CX_BOTTLE",
+        "macSteamClientSubpath": [
+          "Library",
+          "Application Support",
+          "Steam",
+          "Steam.AppBundle",
+          "Steam",
+          "Contents",
+          "MacOS"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

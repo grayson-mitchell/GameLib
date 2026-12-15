@@ -1,0 +1,283 @@
+{
+  "family": "redist_pure",
+  "case": "pure--to-bottle-windows-path",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "toBottleWindowsPath",
+      "input": {
+        "hostPath": "/cache/steamapps/common/Steamworks Shared"
+      },
+      "result": "Z:\\cache\\steamapps\\common\\Steamworks Shared",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "toBottleWindowsPath",
+      "input": {
+        "hostPath": "/cache/steam_store/sharedRedist/steamapps/common/Steamworks Shared"
+      },
+      "result": "Z:\\cache\\steam_store\\sharedRedist\\steamapps\\common\\Steamworks Shared",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "toBottleWindowsPath",
+      "input": {
+        "hostPath": "/"
+      },
+      "result": "Z:\\",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "toBottleWindowsPath",
+      "input": {
+        "hostPath": "/a"
+      },
+      "result": "Z:\\a",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "toBottleWindowsPath",
+      "input": {
+        "hostPath": "/a/"
+      },
+      "result": "Z:\\a\\",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "toBottleWindowsPath",
+      "input": {
+        "hostPath": "//double//slash"
+      },
+      "result": "Z:\\\\double\\\\slash",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "toBottleWindowsPath",
+      "input": {
+        "hostPath": "/with space/and\\backslash"
+      },
+      "result": "Z:\\with space\\and\\backslash",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "toBottleWindowsPath",
+      "input": {
+        "hostPath": "/unicode/éè/中文"
+      },
+      "result": "Z:\\unicode\\éè\\中文",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "toBottleWindowsPath",
+      "input": {
+        "hostPath": "relative/dir"
+      },
+      "result": {
+        "throws": "expected an absolute host path, got: relative/dir"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "toBottleWindowsPath",
+      "input": {
+        "hostPath": ""
+      },
+      "result": {
+        "throws": "expected an absolute host path, got: "
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "toBottleWindowsPath",
+      "input": {
+        "hostPath": "C:\\Windows"
+      },
+      "result": {
+        "throws": "expected an absolute host path, got: C:\\Windows"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "toBottleWindowsPath",
+      "input": {
+        "hostPath": "./x"
+      },
+      "result": {
+        "throws": "expected an absolute host path, got: ./x"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "toBottleWindowsPath",
+      "input": {
+        "hostPath": "/line\nbreak"
+      },
+      "result": {
+        "throws": "host path contains a control character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "toBottleWindowsPath",
+      "input": {
+        "hostPath": "/carriage\rreturn"
+      },
+      "result": {
+        "throws": "host path contains a control character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "toBottleWindowsPath",
+      "input": {
+        "hostPath": "/nul\u0000byte"
+      },
+      "result": {
+        "throws": "host path contains a control character"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

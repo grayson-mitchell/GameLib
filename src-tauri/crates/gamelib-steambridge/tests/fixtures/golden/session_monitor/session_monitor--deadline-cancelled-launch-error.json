@@ -1,0 +1,209 @@
+{
+  "family": "session_monitor",
+  "case": "session_monitor--deadline-cancelled-launch-error",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "holdRecord",
+      "input": {
+        "bottle": "GameLibSteamBridge-206060"
+      },
+      "result": {
+        "bottle": "GameLibSteamBridge-206060",
+        "deadlines": [],
+        "launchRecord": "GameLibSteamBridge-206060",
+        "engineSelection": null,
+        "monitorPhase": null,
+        "effects": [
+          "rust steamlib_bridge_running"
+        ],
+        "translations": [],
+        "callbacks": [],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [
+        {
+          "channel": "steamlib_bridge_running",
+          "args": [
+            {
+              "appId": "206060",
+              "op": "set"
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "select",
+      "input": {
+        "selection": true
+      },
+      "result": {
+        "deadlines": [],
+        "launchRecord": "GameLibSteamBridge-206060",
+        "engineSelection": "crossover",
+        "monitorPhase": null,
+        "effects": [],
+        "translations": [],
+        "callbacks": [],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "arm",
+      "input": {},
+      "result": {
+        "deadlines": [
+          {
+            "key": "206060",
+            "state": "armed"
+          }
+        ],
+        "launchRecord": "GameLibSteamBridge-206060",
+        "engineSelection": "crossover",
+        "monitorPhase": null,
+        "effects": [
+          "rust engine_deadline_arm"
+        ],
+        "translations": [],
+        "callbacks": [],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [
+        {
+          "channel": "engine_deadline_arm",
+          "args": [
+            {
+              "key": "206060"
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "cancel",
+      "input": {
+        "reason": "launch-error",
+        "which": null
+      },
+      "result": {
+        "deadlines": [
+          {
+            "key": "206060",
+            "state": "cancelled"
+          }
+        ],
+        "launchRecord": "GameLibSteamBridge-206060",
+        "engineSelection": "crossover",
+        "monitorPhase": null,
+        "effects": [
+          "rust engine_deadline_cancel"
+        ],
+        "translations": [],
+        "callbacks": [],
+        "listing": [],
+        "logs": [
+          {
+            "level": "info",
+            "message": "Engine: launch deadline for key 206060 cancelled (launch-error)"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "engine_deadline_cancel",
+          "args": [
+            {
+              "key": "206060",
+              "reason": "launch-error"
+            }
+          ],
+          "reply": true
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "fire",
+      "input": {
+        "key": "206060",
+        "reason": "no-game-process"
+      },
+      "result": {
+        "delivered": true,
+        "deadlines": [
+          {
+            "key": "206060",
+            "state": "cancelled"
+          }
+        ],
+        "launchRecord": "GameLibSteamBridge-206060",
+        "engineSelection": "crossover",
+        "monitorPhase": null,
+        "effects": [],
+        "translations": [],
+        "callbacks": [],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

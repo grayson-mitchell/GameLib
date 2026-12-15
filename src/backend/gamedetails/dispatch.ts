@@ -58,7 +58,7 @@ import { attachOverrides } from '../info/gameOverrides'
 import { isDelegatedInstallPolling } from '../storeManagers/steam/library/installPolling'
 import type { AbortRegistry } from '../utils/aborthandler/aborthandler'
 import type { OnlineMonitor } from '../online_monitor'
-import { sendGameStatusUpdate } from '../utils'
+import { sendGameStatusUpdate, sendProgressUpdate } from '../utils'
 import { notify, type NotifyDeps } from '../dialog/dialog'
 import { logError, logInfo, logWarning, LogPrefix } from '../logger'
 
@@ -245,6 +245,15 @@ export async function repair(
     runner,
     status: 'repairing'
   })
+  // The renderer keeps each app's last progress payload, so without a zero a repair reads the
+  // previous op's 100% ("Repairing Game, please wait 100%") until the job's first own frame
+  // (G-95.3-21-D). Zero, not delete: the same shape Rust's D-UAT-11 reset sends.
+  sendProgressUpdate(deps, {
+    appName,
+    runner,
+    status: 'repairing',
+    progress: { percent: 0, bytes: '0.00MB', eta: '' }
+  })
 
   const { title } = deps.managers.library[runner].getGame(appName).getGameInfo()
 
@@ -273,6 +282,8 @@ export async function repair(
   let repairFailed = false
   // quick 261120-p2j: a verify handed to Steam (or stopped) did not finish a repair itself.
   let repairHandedOff = false
+  // 95.3-16: the bridge verify says whether it repaired anything; every other runner leaves it unset.
+  let repaired: boolean | undefined
 
   try {
     const result = await deps.managers.library[runner].getGame(appName).repair()
@@ -282,6 +293,8 @@ export async function repair(
     } else if (result?.abort) {
       repairHandedOff = true
       logInfo('Verify stopped', LogPrefix.Backend)
+    } else {
+      repaired = result?.repaired
     }
   } catch (error) {
     repairFailed = true
@@ -293,7 +306,13 @@ export async function repair(
   }
 
   if (!repairFailed && !repairHandedOff) {
-    notify(deps, { title, body: i18next.t('notify.finished.reparing') })
+    const body =
+      repaired === true
+        ? i18next.t('gamelib:steam.verify.repaired', 'Repaired damaged files')
+        : repaired === false
+          ? i18next.t('gamelib:steam.verify.clean', 'All files verified')
+          : i18next.t('notify.finished.reparing')
+    notify(deps, { title, body })
     logInfo('Finished repairing', LogPrefix.Backend)
   }
 

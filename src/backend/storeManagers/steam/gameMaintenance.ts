@@ -10,11 +10,11 @@ import { GOGCloudSavesLocation } from 'common/types/gog'
 import { InstallResult } from 'common/types/game_manager'
 import { logWarning, LogPrefix } from 'backend/logger'
 import { findBridgeInstallBottle } from './bridgeBottle'
+import { driveBridgeVerify } from './bridgeMaintenanceDriver'
 import { readAcfUpdateState } from './library/acfUpdateState'
 import { moveRegisteredSteamGame } from './moveNative'
 import { steaminstallValidate } from './session/installShims'
 import { parseExecReply } from './session/installReplies'
-import { verifyBridgeGame } from './verifyBridge'
 import type { SteamGameHandle } from './router/steamGameHandle'
 
 // quick 261122-9sl: Move install. A Steam-registered install asks Mac Steam to MoveApp
@@ -53,7 +53,7 @@ export async function moveInstall(
 }
 
 // repair() is Verify (quick 261120-p2j), routed like SteamGame.update(): a bridge install runs a
-// chunk-level depot verify (verifyBridge.ts); a Steam-registered install asks Mac Steam to
+// chunk-level depot verify that runs in Rust (bridgeMaintenanceDriver.ts, 95.3); a Steam-registered install asks Mac Steam to
 // StartValidatingApp, or opens steam://validate (steaminstall_validate, 90.1-25); anything else is a Phase 17
 // bottle install that verifies inside its own bottle.
 export async function repair(steamGame: SteamGameHandle): Promise<ExecResult> {
@@ -73,7 +73,7 @@ export async function repair(steamGame: SteamGameHandle): Promise<ExecResult> {
       `Steam verifies this game inside its bottle (appId ${steamGame.appId})`
     )
   }
-  return verifyBridgeGame(steamGame)
+  return driveBridgeVerify(steamGame)
 }
 
 export async function syncSaves(

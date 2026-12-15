@@ -1,0 +1,95 @@
+{
+  "family": "drm_valve",
+  "case": "drm_valve--every-base-fails-for-the-manifest",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "ensure_valve_client",
+      "input": {
+        "appFolder": "<HOME>/Library/Application Support/GameLib"
+      },
+      "result": {
+        "status": "error",
+        "step": "valve-fetch",
+        "cause": "all Valve CDN bases failed: request"
+      },
+      "rust": [
+        {
+          "channel": "valve_net_get",
+          "args": [
+            "https://client-update.akamai.steamstatic.com/steam_client_win64",
+            524288
+          ],
+          "reply": {
+            "reject": "timeout"
+          },
+          "reject": "timeout"
+        },
+        {
+          "channel": "valve_net_get",
+          "args": [
+            "https://steamcdn-a.akamaihd.net/client/steam_client_win64",
+            524288
+          ],
+          "reply": {
+            "reject": "connect"
+          },
+          "reject": "connect"
+        },
+        {
+          "channel": "valve_net_get",
+          "args": [
+            "https://media.steampowered.com/client/steam_client_win64",
+            524288
+          ],
+          "reply": {
+            "reject": "request"
+          },
+          "reject": "request"
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Library",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm",
+          "kind": "dir"
+        },
+        {
+          "path": "Library/Application Support/GameLib/steam-bridge/drm/valve-client",
+          "kind": "dir"
+        }
+      ]
+    }
+  ]
+}

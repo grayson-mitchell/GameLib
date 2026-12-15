@@ -1,0 +1,280 @@
+{
+  "family": "coverage",
+  "case": "coverage--unservable-find",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "findUnservableInterfaceVersions",
+      "input": {
+        "name": "a served version is never unservable",
+        "arch": "x64",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamUser": "SteamUser023"
+        }
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "findUnservableInterfaceVersions",
+      "input": {
+        "name": "x64, runtime lookup, family not served at all: the designed null-object answer",
+        "arch": "x64",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamUnifiedMessages": "STEAMUNIFIEDMESSAGES_INTERFACE_VERSION001"
+        }
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "findUnservableInterfaceVersions",
+      "input": {
+        "name": "x64, runtime lookup, family served at another version: skew",
+        "arch": "x64",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamFriends": "SteamFriends099"
+        }
+      },
+      "result": [
+        "SteamFriends099"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "findUnservableInterfaceVersions",
+      "input": {
+        "name": "x64, runtime lookup, a non-core family served at another version: skew",
+        "arch": "x64",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION099"
+        }
+      },
+      "result": [
+        "STEAMHTTP_INTERFACE_VERSION099"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "findUnservableInterfaceVersions",
+      "input": {
+        "name": "x64 without runtime lookup: answered NULL",
+        "arch": "x64",
+        "symbols": [
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION099"
+        }
+      },
+      "result": [
+        "STEAMHTTP_INTERFACE_VERSION099"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "findUnservableInterfaceVersions",
+      "input": {
+        "name": "x64, family reached by a bare accessor: answered NULL",
+        "arch": "x64",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init",
+          "SteamHTTP"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION099"
+        }
+      },
+      "result": [
+        "STEAMHTTP_INTERFACE_VERSION099"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "findUnservableInterfaceVersions",
+      "input": {
+        "name": "x86, no manifest for the version: answered NULL",
+        "arch": "x86",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION099"
+        }
+      },
+      "result": [
+        "STEAMHTTP_INTERFACE_VERSION099"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "findUnservableInterfaceVersions",
+      "input": {
+        "name": "x86, manifest-backed version, family not served: the designed answer",
+        "arch": "x86",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION003"
+        }
+      },
+      "result": [],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "findUnservableInterfaceVersions",
+      "input": {
+        "name": "x86, manifest-backed version, family served at another version: skew",
+        "arch": "x86",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamApps": "STEAMAPPS_INTERFACE_VERSION007"
+        }
+      },
+      "result": [
+        "STEAMAPPS_INTERFACE_VERSION007"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "findUnservableInterfaceVersions",
+      "input": {
+        "name": "two families sharing one version string are listed once, in entry order",
+        "arch": "x64",
+        "symbols": [
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "A": "SteamUser099",
+          "B": "SteamUser099",
+          "C": "SteamFriends099"
+        }
+      },
+      "result": [
+        "SteamUser099",
+        "SteamFriends099"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

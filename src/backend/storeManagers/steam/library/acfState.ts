@@ -21,7 +21,8 @@ import type {
   AcfState as RustAcfState,
   RemoveCopyResult as RustRemoveCopyResult
 } from '../pollRust/steamPollTypes'
-import { DEFAULT_BRIDGE_BOTTLE_NAME, type BottleSettingsDeps } from '../bottle'
+import type { BottleSettingsDeps } from '../bottle'
+import { bridgeBottleNameFor } from '../bridgeBottle'
 import {
   removePerGameBridgeBottle,
   type BottleRemovalDeps
@@ -118,7 +119,8 @@ export async function readAcfState(
  * 34.13 review A-13: every OTHER appId in `steamappsDir` whose manifest
  * declares the same `installdir` as `installdirSegment`.
  *
- * WHY THIS EXISTS. `uninstallBottleGameDirectly`'s JSDoc argues its deletion
+ * WHY THIS EXISTS. The TypeScript bottled uninstall (`uninstallBottleGameDirectly`,
+ * deleted in 96.3-17 for the Rust uninstall) argued its deletion
  * is safe because a shared depot's files live under the OWNING app's own
  * installdir — a SIBLING directory under common/ — and calls that
  * "structurally impossible" to over-delete, "handled by construction". That
@@ -243,7 +245,8 @@ export type RemoveCopyResult =
 
 /**
  * quick-260821-le0: deletes ONE root's install copy for `appId`. Ports the
- * guard set from games.ts's `uninstallBottleGameDirectly` verbatim in
+ * guard set from the TypeScript `uninstallBottleGameDirectly` (since deleted
+ * in 96.3-17) verbatim in
  * intent — those guards encode already-paid-for review findings, not
  * reinvented here:
  *  - NUMERIC_APP_ID-shaped check on appId FIRST, before either delete
@@ -262,10 +265,9 @@ export type RemoveCopyResult =
  *    same installdir, only the manifest is removed and the shared directory
  *    is left alone.
  *
- * `uninstallBottleGameDirectly` is NOT routed through this function in this
- * plan — it is a LIVE-CONFIRMED path and its own dedup is a separate
- * refactor. TODO(dedup): route uninstallBottleGameDirectly through this
- * function once that refactor is scheduled.
+ * History: `uninstallBottleGameDirectly` was never routed through this function; it
+ * was deleted in 96.3-17 with the rest of the TypeScript bottled uninstall, so
+ * there is no second caller left to dedup.
  *
  * Exported for unit testing.
  */
@@ -401,8 +403,9 @@ async function removeCopyViaRust(
   if (res.manifestOnly || !res.bridgeBottle) {
     return { status: 'removed', source, manifestOnly: res.manifestOnly }
   }
-  // The caller-side bottle step stays TS: Rust returns only the per-game candidate (80-05).
-  if (res.bridgeBottle === DEFAULT_BRIDGE_BOTTLE_NAME) {
+  // The caller-side bottle step stays TS: Rust returns only the per-game candidate (80-05,
+  // `GameLibSteamBridge-<appId>`). A name that is not this app's own per-game bottle is never removed.
+  if (res.bridgeBottle !== bridgeBottleNameFor(appId)) {
     return { status: 'removed', source, manifestOnly: false }
   }
   const bottleResult = await removePerGameBridgeBottle(deps, appId)

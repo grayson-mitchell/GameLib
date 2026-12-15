@@ -1,24 +1,18 @@
 /**
- * The steamclient-layer DRM mode launch and the DRM prefetch at install and update (H6, 90.2-16), moved unchanged out of
- * `gameLaunch.ts`, which 90.2 deletes (D-08). `gameLaunch.ts` lifted them out of SteamGame in 62-07 (D-06 mechanical
- * lift: this -> steamGame). Phase 97 deletes this file when the bridge DRM mode ports.
+ * The steamclient-layer DRM mode launch (H6, 90.2-16), moved unchanged out of `gameLaunch.ts`, which 90.2 deletes (D-08).
+ * `gameLaunch.ts` lifted it out of SteamGame in 62-07 (D-06 mechanical lift: this -> steamGame). The install-time DRM
+ * prefetch left in 97.1-12 (D-15): it is the Rust op `steambridge_drm_prefetch`. The 97.3 cutover deletes this file when the
+ * bridge DRM mode ports.
  */
-import { createRustRunTool } from '../../engine/rustRunTool'
 import { existsSync } from 'graceful-fs'
 import { join } from 'node:path'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { getBottleDir } from 'backend/enginewine/twin'
 // Phase 60: Steam overlay in bridged games (macOS).
 import { prepareOverlayTokens } from '../overlay/overlayLaunch'
-import { detectLaunchDrmWrapper } from './drmScanExe'
 import { detectSteamDrmInPe } from '../peScan'
 import { type DrmLaunchReady } from './drmLaunchSetup'
-import {
-  resolveBridgeMode,
-  formatBridgeDrmAnchor,
-  drmStepError
-} from './steamclientLayerMode'
-import { writeBridgeModeVerdict } from '../bridgeVerdict'
+import { formatBridgeDrmAnchor, drmStepError } from './steamclientLayerMode'
 import {
   MAC_STEAM_CLIENT_SUBPATH,
   drmBottleWinPath,
@@ -33,54 +27,6 @@ import {
   overlayProbeArg,
   resolveLaunchOverlay
 } from '../overlay/launchOverlay'
-
-export async function prefetchBridgeDrmDownloads(
-  steamGame: SteamGameHandle,
-  exePath: string,
-  bridgeBottleName: string
-): Promise<void> {
-  const { drmWrapper, drmExe } = await detectLaunchDrmWrapper(
-    steamGame.deps,
-    getBottleDir(steamGame.deps.paths, bridgeBottleName),
-    exePath
-  )
-  // CEG markers are read once, and only for a steamstub exe.
-  const cegMarkers =
-    drmWrapper === 'steamstub'
-      ? await readLaunchExeCegMarkers(
-          steamGame,
-          drmExe,
-          'prefetchBridgeDrmDownloads'
-        )
-      : []
-  // 59-REVIEW WR-04 / 59-15: persist the mode this install resolves so a
-  // fresh DRM-mode title is excluded from the override before first launch.
-  writeBridgeModeVerdict(
-    steamGame.deps,
-    steamGame.appId,
-    resolveBridgeMode(drmWrapper, cegMarkers) === 'steamclient-layer'
-      ? 'steamclient-layer'
-      : 'tcp'
-  )
-  if (drmWrapper !== 'steamstub') return
-  await steamGame.deps.steamProcesses.drm.prefetchDrmDownloads(
-    {
-      appId: steamGame.appId,
-      appFolder: steamGame.deps.paths.appFolder,
-      drmWrapper,
-      cegMarkers
-    },
-    {
-      runTool: createRustRunTool(steamGame.deps),
-      runner: steamGame.deps.runner,
-      sendFrontendMessage: steamGame.deps.sendFrontendMessage,
-      appRuntime: steamGame.deps.appRuntime,
-      requestRustInvoke: steamGame.deps.requestRustInvoke,
-      paths: steamGame.deps.paths,
-      bridgeRuntime: steamGame.deps.bridgeRuntime
-    }
-  )
-}
 
 /**
  * Reads the launch exe's CEG markers through the path-based scanner (Rust

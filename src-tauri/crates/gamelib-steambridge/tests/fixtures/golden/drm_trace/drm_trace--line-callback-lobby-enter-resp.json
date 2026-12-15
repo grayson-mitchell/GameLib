@@ -1,0 +1,176 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--line-callback-lobby-enter-resp",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "parse_drm_trace_line",
+      "input": {
+        "line": "[drm-trace] appId=219990 pid=200 role=game event=callback id=504 resp=1"
+      },
+      "result": {
+        "appId": "219990",
+        "pid": 200,
+        "role": "game",
+        "event": "callback",
+        "id": 504,
+        "detail": {
+          "key": "resp",
+          "value": 1
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_drm_trace_line",
+      "input": {
+        "event": {
+          "appId": "219990",
+          "pid": 200,
+          "role": "game",
+          "event": "callback",
+          "id": 504,
+          "detail": {
+            "key": "resp",
+            "value": 1
+          }
+        }
+      },
+      "result": "[drm-trace] appId=219990 pid=200 role=game event=callback id=504 resp=1",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parse_drm_trace_line",
+      "input": {
+        "line": "[drm-trace] appId=219990 pid=200 role=game event=callback id=504 resp=0"
+      },
+      "result": {
+        "appId": "219990",
+        "pid": 200,
+        "role": "game",
+        "event": "callback",
+        "id": 504,
+        "detail": {
+          "key": "resp",
+          "value": 0
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_drm_trace_line",
+      "input": {
+        "event": {
+          "appId": "219990",
+          "pid": 200,
+          "role": "game",
+          "event": "callback",
+          "id": 504,
+          "detail": {
+            "key": "resp",
+            "value": 0
+          }
+        }
+      },
+      "result": "[drm-trace] appId=219990 pid=200 role=game event=callback id=504 resp=0",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "parse_drm_trace_line",
+      "input": {
+        "line": "[drm-trace] appId=219990 pid=200 role=game event=callback id=504 resp=-1"
+      },
+      "result": {
+        "appId": "219990",
+        "pid": 200,
+        "role": "game",
+        "event": "callback",
+        "id": 504,
+        "detail": {
+          "key": "resp",
+          "value": -1
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "format_drm_trace_line",
+      "input": {
+        "event": {
+          "appId": "219990",
+          "pid": 200,
+          "role": "game",
+          "event": "callback",
+          "id": 504,
+          "detail": {
+            "key": "resp",
+            "value": -1
+          }
+        }
+      },
+      "result": "[drm-trace] appId=219990 pid=200 role=game event=callback id=504 resp=-1",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

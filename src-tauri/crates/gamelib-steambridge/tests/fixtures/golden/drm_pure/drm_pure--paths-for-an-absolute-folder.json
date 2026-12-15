@@ -1,0 +1,67 @@
+{
+  "family": "drm_pure",
+  "case": "drm_pure--paths-for-an-absolute-folder",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "build_drm_paths",
+      "input": {
+        "appFolder": "/g/a b/Library/Application Support/GameLib",
+        "valveClient": [
+          "1761084000"
+        ],
+        "runner": [
+          "26.3.0.39832"
+        ],
+        "component": [
+          "steamclient-layer-cx26.3.0.39832"
+        ],
+        "trace": [
+          [
+            "219990",
+            "1700000000000"
+          ]
+        ]
+      },
+      "result": {
+        "root": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm",
+        "valveClientRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/valve-client",
+        "runnersRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/runners",
+        "componentRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/component",
+        "traceRoot": "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace",
+        "valveClientDirs": [
+          "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/valve-client/1761084000"
+        ],
+        "runnerDirs": [
+          "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832"
+        ],
+        "runnerAppPaths": [
+          "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/runners/crossover-26.3.0.39832/CrossOver"
+        ],
+        "componentDirs": [
+          "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/component/steamclient-layer-cx26.3.0.39832"
+        ],
+        "traceFiles": [
+          "/g/a b/Library/Application Support/GameLib/steam-bridge/drm/trace/219990-1700000000000.log"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

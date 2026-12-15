@@ -1,0 +1,63 @@
+{
+  "family": "bottled_facts",
+  "case": "bottled_facts--settings-global-has-no-wine-version-and-nothing-locatable",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "winePrefix": "<HOME>/Games/Prefixes/default"
+    },
+    "library": null,
+    "stores": {
+      "steam_bottle_config": {},
+      "scripted_crossover_locator": {
+        "binDir": null,
+        "wineBinaryExists": false
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "read",
+      "input": {
+        "fn": "getSteamBottleSettings"
+      },
+      "result": {
+        "output": {
+          "settings": {
+            "winePrefix": "<HOME>/Games/Prefixes/default",
+            "wineCrossoverBottle": "GameLibSteam"
+          },
+          "keys": [
+            "wineCrossoverBottle",
+            "winePrefix",
+            "wineVersion"
+          ]
+        },
+        "storeWrites": [],
+        "crossoverCalls": [
+          {
+            "hintWineBins": []
+          }
+        ],
+        "row": {
+          "bottleName": null,
+          "wineCrossoverBottle": null,
+          "wineVersion": null,
+          "provisioned": null
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

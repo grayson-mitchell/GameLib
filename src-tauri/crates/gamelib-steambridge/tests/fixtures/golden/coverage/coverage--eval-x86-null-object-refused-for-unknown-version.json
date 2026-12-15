@@ -1,0 +1,107 @@
+{
+  "family": "coverage",
+  "case": "coverage--eval-x86-null-object-refused-for-unknown-version",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "evaluateShimCoverage",
+      "input": {
+        "name": "x86: a version with no manifest answers NULL and stays a miss, even through runtime lookup",
+        "arch": "x86",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION099"
+        },
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [
+          "STEAMHTTP_INTERFACE_VERSION099"
+        ],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "evaluateShimCoverageWith",
+      "input": {
+        "name": "x86 with an empty null-object version set",
+        "arch": "x86",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION003"
+        },
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [
+          "STEAMHTTP_INTERFACE_VERSION003"
+        ],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "evaluateShimCoverageWith",
+      "input": {
+        "name": "x86 with the null-object version set absent",
+        "arch": "x86",
+        "symbols": [
+          "SteamInternal_CreateInterface",
+          "SteamAPI_Init"
+        ],
+        "requiredInterfaceVersions": {
+          "SteamHTTP": "STEAMHTTP_INTERFACE_VERSION003"
+        },
+        "versionProblems": []
+      },
+      "result": {
+        "missingSymbols": [
+          "STEAMHTTP_INTERFACE_VERSION003"
+        ],
+        "stubbedInterfaces": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

@@ -632,6 +632,15 @@
                 "body": "{{step}} 遊戲將在沒有 Steam 疊加層的情況下啟動。",
                 "title": "Steam 疊加層無法使用"
             }
+        },
+        "verify": {
+            "busy": "{{title}} 正在安裝或更新；請在完成後再驗證。",
+            "clean": "所有檔案均已驗證",
+            "failed": "無法驗證 {{title}}：{{error}}",
+            "followUpsFailed": "已驗證 {{title}}，但橋接的後續步驟失敗：{{errors}}",
+            "manifestUnreadable": "無法讀取安裝清單",
+            "refusedRunning": "驗證前請先關閉 {{title}}。",
+            "repaired": "已修復損毀的檔案"
         }
     },
     "steamgriddb": {

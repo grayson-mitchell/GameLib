@@ -10,8 +10,9 @@ use std::path::{Path, PathBuf};
 
 use crate::select::js;
 
-/// The legacy shared bridge bottle (`DEFAULT_BRIDGE_BOTTLE_NAME`). Per-game bottles are
-/// `<this>-<appId>`.
+/// The per-game bridge bottle name prefix (`DEFAULT_BRIDGE_BOTTLE_NAME`): a title's bottle is
+/// `<this>-<appId>`. It is not a bottle anything is looked up in; the shared bottle of that bare
+/// name is retired and never an install bottle.
 pub const DEFAULT_BRIDGE_BOTTLE_NAME: &str = "GameLibSteamBridge";
 
 /// Where CrossOver keeps its bottles, under the home directory.
@@ -90,16 +91,46 @@ fn holds_manifest(home: &Path, bottle_name: &str, app_id: &str) -> bool {
 }
 
 /// `findBridgeInstallBottle`: where an existing bridge install of `app_id` lives. The per-game bottle
-/// when it is ready and holds the app's manifest; else the legacy shared bottle on the same terms;
-/// else `None` (nothing installed through the bridge, including a game never installed). A
-/// non-numeric app id is always `None`.
+/// when it is ready and holds the app's manifest, else `None` (nothing installed through the bridge,
+/// including a game never installed). The retired shared `GameLibSteamBridge` bottle is never
+/// answered, even when it holds the manifest (G-95-3). A non-numeric app id is always `None`.
 pub fn find_bridge_install_bottle(home: &Path, app_id: &str) -> Option<String> {
     let per_game = bridge_bottle_name_for(app_id)?;
-    if holds_manifest(home, &per_game, app_id) {
-        return Some(per_game);
+    holds_manifest(home, &per_game, app_id).then_some(per_game)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    /// Creates a ready bottle, with the app's manifest in its `steamapps` when `manifest_for` is set.
+    fn seed_bottle(home: &Path, bottle: &str, manifest_for: Option<&str>) {
+        fs::create_dir_all(bottle_dir(home, bottle)).unwrap();
+        fs::write(bottle_dir(home, bottle).join("cxbottle.conf"), "").unwrap();
+        if let Some(app_id) = manifest_for {
+            let steamapps = bottle_steamapps_dir(home, bottle);
+            fs::create_dir_all(&steamapps).unwrap();
+            fs::write(steamapps.join(format!("appmanifest_{app_id}.acf")), "").unwrap();
+        }
     }
-    if holds_manifest(home, DEFAULT_BRIDGE_BOTTLE_NAME, app_id) {
-        return Some(DEFAULT_BRIDGE_BOTTLE_NAME.to_string());
+
+    #[test]
+    fn the_shared_bottle_is_never_an_install_bottle() {
+        let home = tempfile::tempdir().unwrap();
+        seed_bottle(home.path(), "GameLibSteamBridge-440", None);
+        seed_bottle(home.path(), "GameLibSteamBridge", Some("440"));
+        assert_eq!(find_bridge_install_bottle(home.path(), "440"), None);
     }
-    None
+
+    #[test]
+    fn the_per_game_bottle_holding_the_manifest_is_found() {
+        let home = tempfile::tempdir().unwrap();
+        seed_bottle(home.path(), "GameLibSteamBridge-440", Some("440"));
+        seed_bottle(home.path(), "GameLibSteamBridge", Some("440"));
+        assert_eq!(
+            find_bridge_install_bottle(home.path(), "440").as_deref(),
+            Some("GameLibSteamBridge-440")
+        );
+    }
 }

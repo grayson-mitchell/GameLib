@@ -5,15 +5,20 @@
 //! (Pitfall 2), leases a CM session through [`SessionPolicy`], emits `steamSyncStatus` in the TypeScript order
 //! (but `syncing` at most once per Refresh: the TypeScript repeated it when a Mac Steam attempt fell back to the CM
 //! path, quick 261206-kqw), asks the CM for the owned library ([`CmPort::refresh`]), applies the answer (the library through [`OwnerPort`],
-//! then the `steam_metadata` entries through [`apply_metadata_updates`]) and answers `{exec, bridgeAppIds}`. Every
-//! ending answers that, with `exec` an object (quick 261205-402).
+//! then the `steam_metadata` entries through [`apply_metadata_updates`]), repairs the bridge launch targets on the CM
+//! path ([`BridgeBackfill`], P-03) and answers `{exec}`. Every ending answers that, with `exec` an object (quick
+//! 261205-402).
 //!
 //! D-17: this module is a caller, never a writer. Every library write goes through [`OwnerPort`] (`apply_refresh`,
 //! `reconcile`) and every `steam_metadata` write through [`apply_metadata_updates`].
 //!
-//! P-03: the bridge launch-target backfill is not here. The Refresh returns the bridge app ids and the TypeScript
-//! shim (90-18) runs the backfill after the apply. That moves it from before the apply to after it (todo
-//! `2026-12-02-steam-bridge-launch-target-backfill-runs-after-refresh-apply`).
+//! P-03: the bridge launch-target backfill runs here, on the CM path only (95-11, todo
+//! `2026-12-02-steam-bridge-launch-target-backfill-runs-after-refresh-apply`). After the library and metadata apply
+//! and before the terminal `idle` frame, the Refresh hands the bridge app ids it computed to [`BridgeBackfill`] on
+//! the lease it already holds, so the target lands in the same Refresh and the Refresh's own `steam_metadata` update
+//! for that app is applied, not stale-skipped (the TypeScript ran the backfill before the apply). The backfill is a
+//! port the shell implements over `gamelib-steambridge`, which sits above this crate. It never fails the Refresh. The
+//! Mac Steam path holds no lease and runs none; a missing target is resolved at launch.
 //!
 //! P-04, P-08: the roots and the in-flight set arrive as the call's arguments, and the platform facts and the
 //! `GAMELIB_STEAM_MAC_PATH` flag arrive in [`RefreshHost`]. This module reads no environment variable.
@@ -36,7 +41,7 @@ use gamelib_store::json::Json;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::ports::{Clock, CmPort, Emitter, OwnerPort};
+use crate::ports::{BridgeBackfill, Clock, CmPort, Emitter, OwnerPort};
 use crate::refresh_inputs::{
     apply_metadata_updates, bridge_allowlist_seed_ids, build_refresh_inputs, snapshot_metadata,
     InputHost, InputsError, RefreshArgsBody, RefreshRoots,
@@ -46,6 +51,11 @@ use crate::trigger::{AuthTriggerState, RefreshLogonGrant};
 
 /// The registrant a Refresh in flight holds.
 const REGISTRANT: &str = "steam-refresh";
+
+/// How long a Refresh cut by shutdown keeps its lease for the bridge backfill's worker to stop (WR-02). The worker
+/// checks the shutdown token between its PICS read and each record write, so it ends well inside this; the exit's
+/// drain budget is 3.5 s, and this leaves most of it to the other drains.
+const BACKFILL_CANCEL_GRACE: std::time::Duration = std::time::Duration::from_millis(1500);
 
 /// The reason an explicit or inferred Refresh leases under.
 const USER_REFRESH: &str = "user-refresh";
@@ -122,7 +132,7 @@ impl ExecResult {
     }
 }
 
-/// What the shim receives: `{exec, bridgeAppIds}`, and `exec` is always an object (quick 261205-402). A Refresh that
+/// What the shim receives: `{exec}`, and `exec` is always an object (quick 261205-402). A Refresh that
 /// synced answers `N games synced` and an empty `stderr`. Any other ending answers an empty `stdout` and its reason
 /// word in `stderr`, alone or as `word: detail`: `deferred`, `client-not-ready`, `logon-rejected`,
 /// `owned-apps-failed` or `sync-failed`. The word is the `reason` of the `failed` `steamSyncStatus` frame the ending
@@ -131,8 +141,6 @@ impl ExecResult {
 #[serde(rename_all = "camelCase")]
 pub struct RefreshOutcome {
     pub exec: ExecResult,
-    /// The bridge app ids the shim runs the launch-target backfill over (P-03); empty on the Mac Steam path.
-    pub bridge_app_ids: Vec<String>,
 }
 
 /// Builds the arguments of one `steamcm_refresh` call. Production uses [`build_refresh_inputs`]; a test replaces
@@ -158,6 +166,8 @@ pub struct RefreshDeps {
     pub cm: Arc<dyn CmPort>,
     pub owner: Arc<dyn OwnerPort>,
     pub emitter: Arc<dyn Emitter>,
+    /// The bridge launch-target backfill the CM path runs after the apply (P-03); the shell implements it.
+    pub backfill: Arc<dyn BridgeBackfill>,
     /// The `steam_metadata` cache store.
     pub metadata: Arc<Store>,
     pub clock: Arc<dyn Clock>,
@@ -175,6 +185,7 @@ impl RefreshDeps {
         cm: Arc<dyn CmPort>,
         owner: Arc<dyn OwnerPort>,
         emitter: Arc<dyn Emitter>,
+        backfill: Arc<dyn BridgeBackfill>,
         metadata: Arc<Store>,
         clock: Arc<dyn Clock>,
         shutdown: Shutdown,
@@ -186,6 +197,7 @@ impl RefreshDeps {
             cm,
             owner,
             emitter,
+            backfill,
             metadata,
             clock,
             shutdown,
@@ -310,7 +322,7 @@ impl Run<'_> {
         );
         self.reconcile(ReconcileKind::RestoreLocal).await;
         self.status(json!({ "status": "idle" }));
-        done(ExecResult::not_synced("deferred", None), Vec::new())
+        done(ExecResult::not_synced("deferred", None))
     }
 
     /// Exit path 1: the acquire gave no lease. A terminal CM rejection is named; "not ready" is not one condition.
@@ -336,7 +348,7 @@ impl Run<'_> {
             },
             None,
         );
-        done(exec, Vec::new())
+        done(exec)
     }
 
     /// `tryMacSteamRefresh`'s gate and its fallback. [`MacSource::Finished`] is a finished Refresh;
@@ -357,7 +369,7 @@ impl Run<'_> {
             return MacSource::Fallback(Carry::default());
         };
         match self.try_mac(helper, &steam_id).await {
-            Ok(exec) => MacSource::Finished(done(exec, Vec::new())),
+            Ok(exec) => MacSource::Finished(done(exec)),
             Err(fallback) => {
                 log::info!(
                     "Steam Refresh: Mac Steam path unavailable ({}), using CM",
@@ -439,7 +451,7 @@ impl Run<'_> {
         if lease.steam_id.is_empty() {
             log::warn!("Steam client not ready (no steamID), skipping library refresh");
             self.reconcile(ReconcileKind::RestoreLocal).await;
-            return done(self.failed("client-not-ready", None), Vec::new());
+            return done(self.failed("client-not-ready", None));
         }
         // 34.15 D-06/D-07: 'syncing' only once a usable lease exists, or it went out earlier, when the Mac Steam
         // attempt began. One per Refresh (quick 261206-kqw).
@@ -451,7 +463,7 @@ impl Run<'_> {
             Some(built) => built,
             None => match self.build_inputs() {
                 Ok(built) => built,
-                Err(err) => return done(self.sync_failed(err), Vec::new()),
+                Err(err) => return done(self.sync_failed(err)),
             },
         };
         let mut args = built.args.clone();
@@ -459,25 +471,67 @@ impl Run<'_> {
             json!({ "kind": "cm", "leaseId": lease.lease_id, "steamId": lease.steam_id });
         let reply = match self.call_cm(args).await {
             CmCall::Reply(reply) => reply,
-            CmCall::Stopped => return done(self.stopped(), Vec::new()),
+            CmCall::Stopped => return done(self.stopped()),
             CmCall::Transport(err) => {
                 log::error!("Steam Refresh transport failed: {err}");
                 let exec = self.fail_owned(err).await;
-                return done(exec, Vec::new());
+                return done(exec);
             }
         };
         if reply["ok"].as_bool() != Some(true) {
             let kind = reply["kind"].as_str().unwrap_or("unknown");
             log::error!("Steam Refresh failed: {kind}");
             let exec = self.fail_owned(kind.to_string()).await;
-            return done(exec, Vec::new());
+            return done(exec);
         }
         let result = &reply["result"];
         log_summary(result);
         if let Err(err) = self.apply_result(&built.sent, result).await {
-            return done(self.sync_failed(err), Vec::new());
+            return done(self.sync_failed(err));
         }
-        done(self.finish_ok(), built.bridge_app_ids)
+        // P-03: the launch targets of the bridge titles this Refresh found without one, after the apply (so the
+        // Refresh's own update for that app is applied, not stale-skipped) and before the terminal `idle`.
+        self.backfill_bridge(lease, built.bridge_app_ids).await;
+        done(self.finish_ok())
+    }
+
+    /// The bridge launch-target backfill (P-03) over the lease this Refresh holds: one bulk PICS read and a
+    /// `.bridge` sub-record write per recorded target, all inside the port. Never fails the Refresh: the port's
+    /// failure answers 0. The count goes to the log only.
+    ///
+    /// Shutdown (D-19, WR-02): the Refresh stops WAITING for a slow read, but it does not drop the backfill. The
+    /// port's worker is a blocking thread that keeps using this lease until it sees the token, and a dropped
+    /// future cannot stop it, so dropping it here would let [`Self::with_lease`] release the lease under a worker
+    /// that is still reading PICS with it. Instead the same future is polled for up to
+    /// [`BACKFILL_CANCEL_GRACE`] more, which the worker meets by stopping at the token, and the lease goes back
+    /// only after that. A worker that does not stop in the grace is abandoned: it holds its own shutdown
+    /// registrant, so the exit names it, and the lease goes back anyway (bounded, never an exit that waits on it).
+    async fn backfill_bridge(&self, lease: &LeaseGrant, app_ids: Vec<String>) {
+        if app_ids.is_empty() {
+            return;
+        }
+        let token = self.svc.shutdown.token();
+        if token.is_cancelled() {
+            return;
+        }
+        let mut work = self.svc.backfill.backfill(lease.lease_id, app_ids);
+        tokio::select! {
+            biased;
+            _ = token.cancelled() => {
+                log::warn!("Steam Refresh: the bridge launch-target backfill was stopped by shutdown");
+                match tokio::time::timeout(BACKFILL_CANCEL_GRACE, &mut work).await {
+                    Ok(recorded) => log::info!(
+                        "Steam Refresh: bridge launch-target backfill ended at shutdown recorded={recorded}"
+                    ),
+                    Err(_) => log::warn!(
+                        "Steam Refresh: the bridge launch-target backfill did not stop in time; the lease goes back"
+                    ),
+                }
+            }
+            recorded = &mut work => {
+                log::info!("Steam Refresh: bridge launch-target backfill recorded={recorded}");
+            }
+        }
     }
 
     // -----------------------------------------------------------------------------------------
@@ -699,11 +753,8 @@ impl Run<'_> {
     }
 }
 
-fn done(exec: ExecResult, bridge_app_ids: Vec<String>) -> RefreshOutcome {
-    RefreshOutcome {
-        exec,
-        bridge_app_ids,
-    }
+fn done(exec: ExecResult) -> RefreshOutcome {
+    RefreshOutcome { exec }
 }
 
 /// A count (or flag) from a reply as log text; `?` when the reply lacks it.

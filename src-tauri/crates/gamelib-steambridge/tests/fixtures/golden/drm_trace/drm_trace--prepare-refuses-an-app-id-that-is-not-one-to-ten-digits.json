@@ -1,0 +1,86 @@
+{
+  "family": "drm_trace",
+  "case": "drm_trace--prepare-refuses-an-app-id-that-is-not-one-to-ten-digits",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "prepare_drm_trace_file",
+      "input": {
+        "appFolder": "<HOME>/Games/Demo",
+        "appId": "abc",
+        "now": 2000,
+        "setup": []
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid DRM trace file name"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "prepare_drm_trace_file",
+      "input": {
+        "appFolder": "<HOME>/Games/Demo",
+        "appId": "12345678901",
+        "now": 2000,
+        "setup": []
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid DRM trace file name"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "prepare_drm_trace_file",
+      "input": {
+        "appFolder": "<HOME>/Games/Demo",
+        "appId": "",
+        "now": 2000,
+        "setup": []
+      },
+      "result": {
+        "status": "error",
+        "cause": "invalid DRM trace file name"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    }
+  ]
+}

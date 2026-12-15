@@ -257,7 +257,7 @@ pre-push scan (5f0bb238a6..HEAD): commits 154, added lines 206365, hits 2 (home 
 
 ## Per-task map (92 gap closure)
 
-One row per task of 92-27..92-36 (25). `green`: the plan's SUMMARY ends `## Self-Check: PASSED` and its test targets are inside the local run in `## Local proof (92 gap closure)` below; `superseded`: 92-28, closed with no code change because 92.1-16 deleted the oracle test its tasks targeted; `pending`: 92-36, the push and the three-OS run, not yet executed.
+One row per task of 92-27..92-36 (25). `green`: the plan's SUMMARY ends `## Self-Check: PASSED` and its test targets are inside the local run in `## Local proof (92 gap closure)` below; `superseded`: 92-28, closed with no code change because 92.1-16 deleted the oracle test its tasks targeted; `pending`: none; 92-36 ran the push and the three-OS runs and stopped at its four-round cap with one Windows red standing.
 
 | Task | Plan | Wave | Type | Automated command (test target) | Status |
 |------|------|------|------|---------------------------------|--------|
@@ -284,8 +284,8 @@ One row per task of 92-27..92-36 (25). `green`: the plan's SUMMARY ends `## Self
 | 92-34-T2 | 34 | 3 | auto | cargo test -p gamelib-gog --test playtime_drain --test golden_presence_playtime --test presence_keepalive --test golden_library_init | green |
 | 92-35-T1 | 35 | 4 | tracer | the full local proof below, then the verify block of 92-35 Task 1 | green |
 | 92-35-T2 | 35 | 4 | auto | 92-35 Task 2 verify block (twelve dispositions, three todos, planning-gates) | green |
-| 92-36-T1 | 36 | 5 | tracer | scan, push, dispatch rust-test.yml and test.yml, read the reds | pending |
-| 92-36-T2 | 36 | 5 | auto | the CI proof recorded in 92-VALIDATION.md and 92-HANDOFF.md | pending |
+| 92-36-T1 | 36 | 5 | tracer | scan, push, dispatch rust-test.yml and test.yml, read the reds | red at the four-round cap on Windows `golden_saves` `path--darwin--symlink`; green on the operator-authorised fifth round (run 49421390161, `66ef8127dc`), see `## CI proof (92 end)` |
+| 92-36-T2 | 36 | 5 | auto | the CI proof recorded in 92-VALIDATION.md and 92-HANDOFF.md | recorded: round 5 cleared the Windows red; only the todo-tracked carve-outs and 92.1's clippy ratchet remain |
 
 ## Local proof (92 gap closure)
 
@@ -337,3 +337,62 @@ One row per task of 92-27..92-36 (25). `green`: the plan's SUMMARY ends `## Self
 Same scratchpad script and rules as `## Pre-push scan (92 end)`, over every added line of every commit in `origin/phase-92-gog-rust..HEAD` after `git fetch origin` (origin at `d3cd1fecfb`, HEAD `91c28327b9`, a fast-forward: `git merge-base --is-ancestor` holds). Real `gog_store` read: yes. Labels and counts only.
 
 pre-push scan (origin/phase-92-gog-rust..HEAD): commits 11 (92: 11, 92.1: 0, other: 0), added lines 1256, hits 0 (home 0, jwt 0, leak-hash 0, literals 0, secrets 0)
+
+## CI proof (92 end)
+
+branch: phase-92-gog-rust
+
+**Authorisation.** The operator authorised, in the session that dispatched 92-36, a fast-forward push of the gap head to `phase-92-gog-rust` (never main, never forced) and the `workflow_dispatch` runs of `rust-test.yml` and `test.yml` on it. Every push below was a fast-forward of that branch from the pre-push hook's green `prettier --check .`; none used `--no-verify` or `--force`. The scan over each range read hits 0 (`## Pre-push scan (92 gap closure)`; the four later ranges 2, 4, 1 and 2 commits, hits 0 each).
+
+**Pushed head:** `66ef8127dc` after the fifth round (the four rounds ended at `cd56ae59d6`, `a2b3d8cc34` carried the record; origin and local main agree at the end of the run). The range from the first run's head `d3cd1fecfb`: 21 commits, 92: 16, 92.1: 4, other: 1 (`3b4b2822b2`, `docs(92.2)`, which landed on main between two of the pushes and rode along as a fast-forward cannot leave it out). Of the 16: 12 are 92-32 to 92-35 and the scan line, 4 are 92-36's own fix and CI commits.
+
+first run: https://github.com/grayson-mitchell/GameLib/actions/runs/49049417490 and https://github.com/grayson-mitchell/GameLib/actions/runs/49049419964 (b0f6d4c663: about 45 gamelib-gog panics)
+second run: https://github.com/grayson-mitchell/GameLib/actions/runs/49218031543 (d3cd1fecfb: macOS `shutdown_comet_stub`, fixed by 92-32; the Windows leg hit the 45-minute job limit and its log was lost)
+rust-test final: https://github.com/grayson-mitchell/GameLib/actions/runs/49408884035
+test final: https://github.com/grayson-mitchell/GameLib/actions/runs/49408940196
+
+**Round 5 (operator-authorised, one push and one dispatch pair, cap kept).** The Windows red below was a rig artifact and is cleared: run https://github.com/grayson-mitchell/GameLib/actions/runs/49421390161 (rust-test) and https://github.com/grayson-mitchell/GameLib/actions/runs/49421395198 (test), both on `66ef8127dc`. The rig's root is `std::fs::canonicalize(tempdir)`, a verbatim `\\?\` path on Windows; a darwin case joins `$HOME/Library/...` with `/`, and a verbatim path does not read `/` as a separator, so `native_path`'s `exists()` was false, no realpath branch ran, the log stayed empty and the unresolved path was the answer. Production is not touched (a Windows host runs the Windows flavour, which normalises `/`). Fix in `golden_saves.rs`: a Windows host takes the root without the prefix for a case that seeds a link, so the case is compared on Windows (no carve-out, no fixture, floor or assertion change), and a differing result on Windows prints `link-facts`. On the run `golden_saves` is 9 of 9 on Windows and every gamelib-gog and gamelib-gog-cli binary (43 + 2, plus `Doc-tests gamelib_gog`) passes on all three OSes; test.yml is green. Remaining reds on that run: `steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record` (all three OSes), `launcher_settings_declare_the_paradox_launcher` (Windows), and the clippy ratchet on macOS (`import.rs:47`, `tests/http_requests.rs:164`) and Windows (dead_code 7 against 5 plus those and `clear_cache.rs:15`), all todo-tracked or 92.1-owned. The paragraph below is the round 4 state, kept as the record.
+
+**The round 4 rust-test run was not clean.** One 92 red stood on Windows: `golden_saves_replays_every_path_and_sync_case_to_the_floor` and `golden_saves_partition_replays_each_case_once` fail on the one case `path--darwin--symlink` (crates/gamelib-gog/tests/golden_saves.rs). The link is made (`exists=true is_symlink=true`) and `std::fs::canonicalize` resolves it to `<HOME>\real-saves`, yet the replay answers the unresolved `<HOME>/Library/Application Support/Linked Saves` with an empty log (no realpath-failed line), so the production `native_path` took no realpath branch for that path on a Windows host; why is not established. The case is a darwin-flavoured replay on a Windows host (not a production configuration); the replay stops at the first case that differs, so the cases after it in the file order were not compared on Windows. The plan's four fix rounds are spent, so 92-36 stopped: **human required** (a fifth round, a decision to carve the case out on a Windows host, or a read of `save_path.rs::native_path` for a Windows-hosted Mac flavour).
+
+**Fix rounds** (each: scan hits 0, fast-forward push, dispatch of rust-test; the round's run named):
+
+| round | commit | what | run |
+|-------|--------|------|-----|
+| 1 | `762b7bc14f` | `rust-test.yml`: job limit 45 to 90 and a 60-minute limit on the multi-crate step, so a hung Windows leg fails with its log kept (CI infrastructure, not 92 code; recorded as a Rule 3 deviation) | https://github.com/grayson-mitchell/GameLib/actions/runs/49359099867 (Windows step timed out at 60 minutes; the log showed `launch_stub` comet tests hanging and golden reds) |
+| 2 | `276bb24296` | gog goldens normalise `<BIN>\<arch>` as well as `<BIN>/<arch>` (install, saves, presence); a darwin save symlink is seeded on Windows; `launch_stub` launches carry a 60-second answer deadline and a 240-second binary watchdog | https://github.com/grayson-mitchell/GameLib/actions/runs/49378623067 |
+| 3 | `fe3b40745c` | the `unreadable` uninstall case (a unix `chmod`) is not replayed on a Windows host; the stub writes why it failed to start | https://github.com/grayson-mitchell/GameLib/actions/runs/49392836798 (named the cause: no stub variables in the game's env) |
+| 4 | `cd56ae59d6` | a Windows launch applies no game-settings env (`GOGGame.launch` skips `setupEnvVars` there, parity), so the launch tests give the game's variables through the process env and the stub reads `GAMELIB_GOG_STUB_COMET_*` when run as comet | https://github.com/grayson-mitchell/GameLib/actions/runs/49408884035 (`launch_stub` 7 passed, `shutdown_comet_stub` 1 passed on Windows) |
+| 5 | `66ef8127dc` | a Windows host takes the golden root without the verbatim prefix for a case that seeds a link; a differing result on Windows prints `link-facts` (test rig only, production untouched) | https://github.com/grayson-mitchell/GameLib/actions/runs/49421390161 (`golden_saves` 9 of 9 on Windows; every gamelib-gog and gamelib-gog-cli binary green on three OSes) |
+
+The macOS leg of 49378623067 got no runner on attempt 1 and was re-run once by another session; it is not used as evidence (round 3 and 4 have all three legs).
+
+Final head, run 49408884035 (all three legs ran, attempt 1) and test.yml 49408940196:
+
+| workflow | run | leg / step | result vs first run | failing tests | class |
+|----------|-----|-----------|---------------------|---------------|-------|
+| Rust test | 49408884035 | ubuntu: safety, proc | same (green) | none | n/a |
+| Rust test | same | ubuntu: multi-crate test | fixed (green; the first run's ubuntu leg aborted in the shell crate before gamelib-gog) | none | fixed |
+| Rust test | same | ubuntu: static codec linkage | same (green) | none | n/a |
+| Rust test | same | ubuntu: shell-crate test | same (red, 1339 passed, 1 failed) | `steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record` | carve-out |
+| Rust test | same | ubuntu: clippy ratchet | same (skipped by design) | none | n/a |
+| Rust test | same | macos: safety, proc | same (green) | none | n/a |
+| Rust test | same | macos: multi-crate test | fixed (green; red on `shutdown_comet_stub` in the second run) | none | fixed |
+| Rust test | same | macos: static codec linkage | same (green) | none | n/a |
+| Rust test | same | macos: shell-crate test | same (red, 1359 passed, 1 failed) | `steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record` | carve-out |
+| Rust test | same | macos: clippy ratchet | red (2 warnings, no ceiling): `import.rs:47` `clippy::enum_variant_names`, `tests/http_requests.rs:164` `dead_code` | none | 92.1-owned |
+| Rust test | same | windows: safety, proc | same (green) | none | n/a |
+| Rust test | same | windows: multi-crate test | red, 43 gamelib-gog and 2 gamelib-gog-cli test binaries ran | `golden_saves` `path--darwin--symlink` (2 tests), `direct::tests::launcher_settings_declare_the_paradox_launcher` | 92 red stands; carve-out |
+| Rust test | same | windows: static codec linkage | skipped behind the red multi-crate step (carried since the baseline) | none | same |
+| Rust test | same | windows: shell-crate test | same (red, 1299 passed, 1 failed) | `steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record` | carve-out |
+| Rust test | same | windows: clippy ratchet | red: `import.rs:47` enum_variant_names, `tests/clear_cache.rs:15` unused_imports (and `:26` dead_code), `tests/http_requests.rs:164` dead_code (7 found, ceiling 5) | none | 92.1-owned |
+| Test | https://github.com/grayson-mitchell/GameLib/actions/runs/49408940196 | ci (ubuntu) | fixed (green; the GOG oracle jest is deleted by 92.1-16) | none | fixed |
+
+**Per leg**, `Doc-tests gamelib_gog` seen on all three legs; gamelib-gog binaries 43 and gamelib-gog-cli binaries 2 on each, counted from the `Running` lines of the multi-crate step. On ubuntu and macOS every one passed. On Windows every one passed except `golden_saves`.
+
+**Ceiling change:** none. The win32 clippy overshoot (dead_code 7 against 5, unused_imports 1, enum_variant_names 1) is in files last changed by 92.1 commits (`32894327a2` 92.1-02, `67d32f1182` 92.1-16, `6f1f24dfc5` 92.1-05): handed to 92.1-18, not ceilinged here.
+
+**Carve-outs (red before any 92 code):** `steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record` on all three OSes (todo `2026-12-08-steamlaunch-dispatch-delete-route-test-red-on-linux-ci`); `direct::tests::launcher_settings_declare_the_paradox_launcher` on Windows (todo `2026-12-08-steamlaunch-paradox-launcher-test-red-on-windows-ci`).
+
+**Windows-only findings the first Windows run of 92's code surfaced** (all fixed above, recorded for 92.1): a Windows launch applies no game-settings env, so a test cannot hand a game stub its case that way; `std::fs::canonicalize` and `symlink_dir` work on the runner; the Windows `Game` spawn falls back to a plain spawn inside the runner's job (`breakaway refused`), which the tests tolerate.
+

@@ -32,7 +32,11 @@ export interface QuitHandlerDeps {
   runner: Pick<ProcessRunner, 'killAllTracked' | 'teardownAll'>
   isLocked(): boolean
   isRunning(): boolean
-  isBridgeHosting(): boolean
+  /**
+   * Whether Rust's native helper registry holds a hosted bridged game (96-17, SC3, D-07). Fail closed: a rejection, and any
+   * answer but `false`, is read as hosting, so the dialog asks (88.2 prohibition 4).
+   */
+  isBridgeHosting(): Promise<boolean>
   /** Whether the Rust running-game registry holds a game (D-07). A rejection is read as a running game. */
   isGameRunning(): Promise<boolean>
   /**
@@ -191,7 +195,14 @@ export function createQuitHandler(deps: QuitHandlerDeps): QuitHandler {
 
   async function handleExit(): Promise<void> {
     const isLocked = deps.isLocked()
-    const isBridgeHosting = deps.isBridgeHosting()
+    // A failed or unreadable hosting read asks, as a failed game-running read does: only a `false` answer is "no".
+    // The read runs inside the chain, so a dep that throws before it returns a promise asks too.
+    const isBridgeHosting = await Promise.resolve()
+      .then(() => deps.isBridgeHosting())
+      .then(
+        (value) => value !== false,
+        () => true
+      )
     const isRunning = deps.isRunning()
     // A failed registry read asks: never end or orphan a game without the prompt (88.2 prohibition 4). Whether the
     // read answered is kept too: the list is read only after an answered `true` (quick 261204-l6w, Q-02).

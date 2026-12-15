@@ -424,6 +424,9 @@ impl LaunchStore for World {
     fn replace_bridge_record(&self, _app_id: &str, _record: Option<Value>) -> Result<bool, String> {
         Ok(false)
     }
+    fn set_metadata_subkey(&self, _: &str, _: &str, _: Value) -> Result<bool, String> {
+        Ok(false)
+    }
 }
 
 impl Clock for World {
@@ -1084,6 +1087,8 @@ enum Answer {
 struct Terminals {
     rig: Arc<Rig>,
     answers: Mutex<HashMap<String, Answer>>,
+    /// The appIds the bottled-Steam terminal was called for (96.3-03).
+    bottled: Mutex<Vec<String>>,
 }
 
 impl Terminals {
@@ -1148,6 +1153,13 @@ impl PlayTerminals for Terminals {
             Answer::Bridge => DirectLaunchOutcome::Bridge(handoff_of(app_id)),
         }
     }
+    fn bottled_steam(&self, _ctx: &LaunchCtx, app_id: &str) -> Result<bool, String> {
+        locked(&self.bottled).push(app_id.to_string());
+        Err("not-scripted".to_string())
+    }
+    fn crossover_required(&self, _ctx: &LaunchCtx, app_id: &str, _preflight: &Value) {
+        locked(&self.bottled).push(format!("crossover-required {app_id}"));
+    }
 }
 
 /// A Play host over the world with `answers` for the direct launch.
@@ -1164,6 +1176,7 @@ fn play_host(rig: &Arc<Rig>, answers: &[(&str, Answer)]) -> PlayHost {
     let terminals = Terminals {
         rig: rig.clone(),
         answers: Mutex::new(answers.iter().map(|(id, a)| (id.to_string(), *a)).collect()),
+        bottled: Mutex::new(Vec::new()),
     };
     PlayHost {
         enricher: Arc::new(Enricher::new(world.clone(), world.clone())),

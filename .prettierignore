@@ -67,6 +67,9 @@ src-tauri/crates/gamelib-steamsvc/tests/fixtures
 src-tauri/crates/gamelib-steaminstall/tests/fixtures
 # Byte-exact fixtures written by the Phase 90.2 TS oracles (Steam launch, route and adoption goldens); prettier must never reformat them.
 src-tauri/crates/gamelib-steamlaunch/tests/fixtures
+# Byte-exact fixtures written by the Phase 95 TS oracles (Steam bridge install goldens) and the reader vectors 95-03 records from the TS scan readers; prettier must never reformat them.
+src-tauri/crates/gamelib-steambridge/tests/fixtures
+src-tauri/crates/gamelib-scan/tests/fixtures/readers
 # Byte-exact fixtures written by the 92 capture tool and TS oracles (redacted gogdl transcripts, recorded library exchanges, goldens and the leak-hash file); prettier must never reformat them.
 src-tauri/crates/gamelib-gog/tests/fixtures
 # Byte-exact fixtures written by the 92.2 capture tool and TS oracles (redacted nile transcripts, goldens and the leak-hash file); prettier must never reformat them.

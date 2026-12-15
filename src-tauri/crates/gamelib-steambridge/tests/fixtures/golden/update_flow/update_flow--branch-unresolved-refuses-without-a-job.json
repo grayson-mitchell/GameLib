@@ -1,0 +1,174 @@
+{
+  "family": "update_flow",
+  "case": "update_flow--branch-unresolved-refuses-without-a-job",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "title": "Synthetic Game",
+      "tree": [
+        {
+          "path": "Game.exe",
+          "text": "MZ"
+        },
+        {
+          "path": "steam_api64.dll",
+          "text": "MZ shim"
+        },
+        {
+          "path": "steam_api64.dll.gamelib-orig",
+          "text": "MZ original"
+        }
+      ],
+      "bottle": true
+    },
+    "library": {
+      "1000000": {
+        "app_name": "1000000",
+        "runner": "steam",
+        "title": "Synthetic Game",
+        "art_cover": "",
+        "art_square": "",
+        "is_installed": true,
+        "install": {
+          "install_path": "SyntheticGame"
+        },
+        "canRunOffline": true
+      }
+    },
+    "stores": {
+      "steam_metadata": {
+        "1000000": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "scan": {
+              "status": "clean",
+              "arch": "x64",
+              "missingSymbols": [],
+              "interfaceVersions": {
+                "SteamUser": "SteamUser023"
+              },
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z"
+            },
+            "steamApi": "x64",
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "SyntheticGame",
+              "workingdir": ""
+            },
+            "mode": "tcp"
+          }
+        }
+      },
+      "steamUpdateOwner": {
+        "1000000": {
+          "state": {
+            "appId": "1000000",
+            "kind": "bridge",
+            "state": "stale",
+            "installedBuild": "100",
+            "targetBuild": "200",
+            "branch": "public",
+            "checkedAt": 1795953540000,
+            "reason": "branch-unresolved"
+          },
+          "picsAt": 1795953540000
+        }
+      }
+    },
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "updateBridgeGame",
+      "input": {
+        "appId": "1000000",
+        "running": false,
+        "unattended": false,
+        "optInDlc": null
+      },
+      "result": {
+        "installResult": {
+          "status": "error",
+          "error": "GameLib can't see the public branch of Synthetic Game, so it can't update it."
+        },
+        "metadataEntry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "platformsCaptured": true,
+          "mac_arch": "64",
+          "mac_arch_source": "macho",
+          "bridge": {
+            "scan": {
+              "status": "clean",
+              "arch": "x64",
+              "missingSymbols": [],
+              "interfaceVersions": {
+                "SteamUser": "SteamUser023"
+              },
+              "stubbedInterfaces": [],
+              "shimExportSetVersion": "3",
+              "scannedAt": "2026-11-29T12:00:00.000Z"
+            },
+            "steamApi": "x64",
+            "launchTarget": {
+              "executable": "Game.exe",
+              "installdir": "SyntheticGame",
+              "workingdir": ""
+            },
+            "mode": "tcp"
+          }
+        }
+      },
+      "rust": [
+        {
+          "channel": "steaminstall_bridge_update_context",
+          "args": [
+            {
+              "appId": "1000000"
+            }
+          ],
+          "reply": {
+            "bridgeBottleName": "GameLibSteamBridge-1000000",
+            "steamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps",
+            "installdir": "SyntheticGame",
+            "branch": "public",
+            "oldGidByDepot": [
+              [
+                "1000001",
+                "1111111111111111111"
+              ],
+              [
+                "1000002",
+                "2222222222222222222"
+              ]
+            ]
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

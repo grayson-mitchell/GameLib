@@ -1,0 +1,403 @@
+{
+  "family": "session_monitor",
+  "case": "session_monitor--deadline-fires-and-stops-the-session",
+  "tag": "deadline-fired",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "holdRecord",
+      "input": {
+        "bottle": "GameLibSteamBridge-206060"
+      },
+      "result": {
+        "bottle": "GameLibSteamBridge-206060",
+        "deadlines": [],
+        "launchRecord": "GameLibSteamBridge-206060",
+        "engineSelection": null,
+        "monitorPhase": null,
+        "effects": [
+          "rust steamlib_bridge_running"
+        ],
+        "translations": [],
+        "callbacks": [],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [
+        {
+          "channel": "steamlib_bridge_running",
+          "args": [
+            {
+              "appId": "206060",
+              "op": "set"
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "select",
+      "input": {
+        "selection": true
+      },
+      "result": {
+        "deadlines": [],
+        "launchRecord": "GameLibSteamBridge-206060",
+        "engineSelection": "crossover",
+        "monitorPhase": null,
+        "effects": [],
+        "translations": [],
+        "callbacks": [],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "arm",
+      "input": {},
+      "result": {
+        "deadlines": [
+          {
+            "key": "206060",
+            "state": "armed"
+          }
+        ],
+        "launchRecord": "GameLibSteamBridge-206060",
+        "engineSelection": "crossover",
+        "monitorPhase": null,
+        "effects": [
+          "rust engine_deadline_arm"
+        ],
+        "translations": [],
+        "callbacks": [],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [
+        {
+          "channel": "engine_deadline_arm",
+          "args": [
+            {
+              "key": "206060"
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "startMonitor",
+      "input": {
+        "appId": "206060",
+        "installPath": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060/drive_c/Program Files (x86)/Steam/steamapps/common/Launch Fixture Game",
+        "bottleDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-206060",
+        "kind": "bridge",
+        "hasServerWatch": false
+      },
+      "result": {
+        "started": true,
+        "deadlines": [
+          {
+            "key": "206060",
+            "state": "armed"
+          }
+        ],
+        "launchRecord": "GameLibSteamBridge-206060",
+        "engineSelection": "crossover",
+        "monitorPhase": "starting",
+        "effects": [],
+        "translations": [],
+        "callbacks": [
+          {
+            "atMs": 0,
+            "session": 1,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "206060",
+                  "runner": "steam",
+                  "status": "launching"
+                }
+              ]
+            }
+          }
+        ],
+        "listing": [],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    },
+    {
+      "op": "tick",
+      "input": {
+        "listings": [
+          {
+            "ps": [
+              "   100 /Applications/Safari.app/Contents/MacOS/Safari"
+            ]
+          }
+        ],
+        "ms": 1500
+      },
+      "result": {
+        "deadlines": [
+          {
+            "key": "206060",
+            "state": "armed"
+          }
+        ],
+        "launchRecord": "GameLibSteamBridge-206060",
+        "engineSelection": "crossover",
+        "monitorPhase": "starting",
+        "effects": [],
+        "translations": [],
+        "callbacks": [],
+        "listing": [
+          {
+            "command": "ps",
+            "args": [
+              "-axo",
+              "pid=,command="
+            ],
+            "outcome": "answered 1 lines"
+          }
+        ],
+        "logs": []
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1500
+    },
+    {
+      "op": "fire",
+      "input": {
+        "key": "206060",
+        "reason": "no-game-process"
+      },
+      "result": {
+        "delivered": true,
+        "deadlines": [
+          {
+            "key": "206060",
+            "state": "fired"
+          }
+        ],
+        "launchRecord": null,
+        "engineSelection": null,
+        "monitorPhase": null,
+        "effects": [
+          "monitor stop 206060",
+          "rust steambridge_bottle_stop",
+          "rust steambridge_helper_stop",
+          "launch record cleared",
+          "rust engine_selection_clear",
+          "rust engine_ledger_mark_stopped",
+          "rust steamlib_bridge_running",
+          "frame gameStatusUpdate done",
+          "toast",
+          "frame showDialog"
+        ],
+        "translations": [
+          {
+            "key": "gamelib:steam.engine.didntStart.title",
+            "default": "Game didn't start",
+            "params": null
+          },
+          {
+            "key": "gamelib:steam.engine.didntStart.body",
+            "default": "{{title}} did not start within {{seconds}} seconds, so GameLib stopped it. Check the launch log (Settings > Logs) and this game's known fixes.",
+            "params": {
+              "title": "Launch Fixture",
+              "seconds": 180,
+              "interpolation": {
+                "escapeValue": false
+              }
+            }
+          }
+        ],
+        "callbacks": [
+          {
+            "atMs": 1500,
+            "session": 1,
+            "kind": "frame",
+            "detail": {
+              "channel": "gameStatusUpdate",
+              "args": [
+                {
+                  "appName": "206060",
+                  "runner": "steam",
+                  "status": "done"
+                }
+              ]
+            }
+          }
+        ],
+        "listing": [],
+        "logs": [
+          {
+            "level": "warn",
+            "message": "SteamGame: appId 206060 launch deadline fired (engine=crossover build=25.0.0 reason=cx-healthy); stopping the bottle"
+          },
+          {
+            "level": "info",
+            "message": "notify(): \"gamelib:steam.engine.didntStart.title\" handed to tauri-plugin-notification (delivery not confirmable)"
+          },
+          {
+            "level": "info",
+            "message": "[engine-notice] appId=206060 tag=didnt-start dispatched=in-app-dialog+notify dialog-frame-sent=true display=pending"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steambridge_bottle_stop",
+          "args": [
+            {
+              "mode": "kill",
+              "timeoutMs": 15000,
+              "appId": "206060",
+              "facts": {
+                "protectedNames": [],
+                "drmRunnerBinDir": null,
+                "registeredWineserverBin": null,
+                "hintWineBins": []
+              }
+            }
+          ],
+          "reply": {
+            "killed": true
+          }
+        },
+        {
+          "channel": "steambridge_helper_stop",
+          "args": [
+            {
+              "appId": "206060"
+            }
+          ],
+          "reply": {
+            "stopped": true
+          }
+        },
+        {
+          "channel": "engine_selection_clear",
+          "args": [
+            {
+              "key": "206060"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "engine_ledger_mark_stopped",
+          "args": [
+            {
+              "bottleName": "GameLibSteamBridge-206060",
+              "key": "206060"
+            }
+          ],
+          "reply": null
+        },
+        {
+          "channel": "steamlib_bridge_running",
+          "args": [
+            {
+              "appId": "206060",
+              "op": "clear"
+            }
+          ],
+          "reply": null
+        }
+      ],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "206060",
+              "runner": "steam",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "channel": "showDialog",
+          "args": [
+            "gamelib:steam.engine.didntStart.title",
+            "gamelib:steam.engine.didntStart.body",
+            "MESSAGE",
+            null,
+            "ack-1"
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 1500,
+      "notifies": [
+        {
+          "title": "gamelib:steam.engine.didntStart.title",
+          "body": "gamelib:steam.engine.didntStart.body"
+        }
+      ]
+    }
+  ]
+}

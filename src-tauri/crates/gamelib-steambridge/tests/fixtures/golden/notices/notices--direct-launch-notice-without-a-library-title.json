@@ -1,0 +1,63 @@
+{
+  "family": "notices",
+  "case": "notices--direct-launch-notice-without-a-library-title",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "206060"
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "directNotice",
+      "input": {
+        "appId": "206060",
+        "kind": "direct-launch-failed"
+      },
+      "result": {
+        "answer": null,
+        "acks": [],
+        "windowRaises": 0,
+        "bridgeRecord": null,
+        "logs": [
+          {
+            "level": "info",
+            "message": "launch without Steam notice direct-launch-failed pushed for appId 206060 (surface=in-app)"
+          }
+        ]
+      },
+      "rust": [
+        {
+          "channel": "steampoll_next_notice_seq",
+          "args": [],
+          "reply": 42
+        }
+      ],
+      "emits": [
+        {
+          "channel": "steamRequestNotice",
+          "args": [
+            {
+              "appId": "206060",
+              "title": "",
+              "kind": "direct-launch-failed",
+              "seq": 42
+            }
+          ]
+        }
+      ],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

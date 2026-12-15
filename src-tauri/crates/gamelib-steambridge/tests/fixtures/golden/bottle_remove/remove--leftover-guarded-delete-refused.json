@@ -1,0 +1,547 @@
+{
+  "family": "bottle_remove",
+  "case": "remove--leftover-guarded-delete-refused",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "target": "dir",
+      "link": null,
+      "bottleName": null,
+      "wineCrossoverBottle": null
+    },
+    "library": null,
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/cxbottle.conf": "[Bottle]\nName=GameLibSteamBridge-1000000\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/system.reg": "WINE REGISTRY Version 2\n;; GameLibSteamBridge-1000000\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/Game/game.bin": "game bytes of GameLibSteamBridge-1000000\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-10000001/cxbottle.conf": "[Bottle]\nName=GameLibSteamBridge-10000001\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-10000001/system.reg": "WINE REGISTRY Version 2\n;; GameLibSteamBridge-10000001\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-10000001/drive_c/Program Files (x86)/Steam/steamapps/common/Game/game.bin": "game bytes of GameLibSteamBridge-10000001\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge/cxbottle.conf": "[Bottle]\nName=GameLibSteamBridge\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge/system.reg": "WINE REGISTRY Version 2\n;; GameLibSteamBridge\n",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge/drive_c/Program Files (x86)/Steam/steamapps/common/Game/game.bin": "game bytes of GameLibSteamBridge\n",
+      "precious-referent/precious.txt": "the referent of a symlinked bottle\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "removePerGameBridgeBottle",
+      "input": {
+        "appId": "1000000"
+      },
+      "result": {
+        "status": "refused",
+        "reason": "nested-known-install"
+      },
+      "rust": [
+        {
+          "channel": "safety_check_removal",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "bottle",
+                  "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+                  "kind": "bottle",
+                  "trustRoot": "<HOME>/Library/Application Support/CrossOver/Bottles"
+                }
+              ],
+              "knownInstalls": [],
+              "selfKey": "steam:1000000",
+              "protectedRoots": [
+                "<HOME>",
+                "<HOME>/Library/Application Support/GameLib",
+                "<HOME>/Games/GameLib",
+                "<HOME>/Games/GameLib/Prefixes",
+                "<HOME>/Games/GameLib/Prefixes/default",
+                "<HOME>/Games/GameLib/Prefixes/shared",
+                "<HOME>/Desktop",
+                "<HOME>/Documents",
+                "<HOME>/Downloads",
+                "<HOME>/Applications"
+              ]
+            }
+          ],
+          "reply": {
+            "overall": "yes",
+            "items": [
+              {
+                "id": "bottle",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "channel": "engine_cx_resolve_bin_dir",
+          "args": [
+            {
+              "hintWineBins": []
+            }
+          ],
+          "reply": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+        },
+        {
+          "channel": "engine_bottle_reap_survivors",
+          "args": [
+            {
+              "bottleName": "GameLibSteamBridge-1000000",
+              "scope": "all"
+            }
+          ],
+          "reply": {
+            "found": [],
+            "terminated": 0,
+            "killed": 0,
+            "kept": []
+          }
+        },
+        {
+          "channel": "engine_cx_resolve_bin_dir",
+          "args": [
+            {
+              "hintWineBins": []
+            }
+          ],
+          "reply": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+        },
+        {
+          "channel": "safety_check_removal",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "bottle",
+                  "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+                  "kind": "bottle",
+                  "trustRoot": "<HOME>/Library/Application Support/CrossOver/Bottles"
+                }
+              ],
+              "knownInstalls": [],
+              "selfKey": "steam:1000000",
+              "protectedRoots": [
+                "<HOME>",
+                "<HOME>/Library/Application Support/GameLib",
+                "<HOME>/Games/GameLib",
+                "<HOME>/Games/GameLib/Prefixes",
+                "<HOME>/Games/GameLib/Prefixes/default",
+                "<HOME>/Games/GameLib/Prefixes/shared",
+                "<HOME>/Desktop",
+                "<HOME>/Documents",
+                "<HOME>/Downloads",
+                "<HOME>/Applications"
+              ]
+            }
+          ],
+          "reply": {
+            "overall": "yes",
+            "items": [
+              {
+                "id": "bottle",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "channel": "safety_check_removal",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "bottle",
+                  "path": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+                  "kind": "bottle",
+                  "trustRoot": "<HOME>/Library/Application Support/CrossOver/Bottles"
+                }
+              ],
+              "knownInstalls": [],
+              "selfKey": "steam:1000000",
+              "protectedRoots": [
+                "<HOME>",
+                "<HOME>/Library/Application Support/GameLib",
+                "<HOME>/Games/GameLib",
+                "<HOME>/Games/GameLib/Prefixes",
+                "<HOME>/Games/GameLib/Prefixes/default",
+                "<HOME>/Games/GameLib/Prefixes/shared",
+                "<HOME>/Desktop",
+                "<HOME>/Documents",
+                "<HOME>/Downloads",
+                "<HOME>/Applications"
+              ]
+            }
+          ],
+          "reply": {
+            "overall": "no",
+            "items": [
+              {
+                "id": "bottle",
+                "verdict": "no",
+                "reason": "nested-known-install",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [
+        {
+          "argv": [
+            "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wineserver",
+            "-k"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        },
+        {
+          "argv": [
+            "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/cxbottle",
+            "--bottle",
+            "GameLibSteamBridge-1000000",
+            "--delete",
+            "--force"
+          ],
+          "timeoutMs": null,
+          "reply": {
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        }
+      ],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": {
+        "before": [
+          {
+            "path": "GameLibSteamBridge",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000/cxbottle.conf",
+            "kind": "file",
+            "size": 41,
+            "sha1": "3586c653fc52fb0bc74f334fb06a5d85f8e93e41"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000/drive_c",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000/drive_c/Program Files (x86)",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/Game",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/Game/game.bin",
+            "kind": "file",
+            "size": 41,
+            "sha1": "95eb23f792dd7576231af8278851ba439090395e"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000/system.reg",
+            "kind": "file",
+            "size": 54,
+            "sha1": "13a522c352dd5a195d4949165fa4aa209ba29d1b"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001/cxbottle.conf",
+            "kind": "file",
+            "size": 42,
+            "sha1": "81ba7a2310decc3e09439b300b63472baa951745"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001/drive_c",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001/drive_c/Program Files (x86)",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001/drive_c/Program Files (x86)/Steam",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001/drive_c/Program Files (x86)/Steam/steamapps",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001/drive_c/Program Files (x86)/Steam/steamapps/common",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001/drive_c/Program Files (x86)/Steam/steamapps/common/Game",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001/drive_c/Program Files (x86)/Steam/steamapps/common/Game/game.bin",
+            "kind": "file",
+            "size": 42,
+            "sha1": "d4139edea6fa05a367a1a5621201e3ba16a3a48c"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001/system.reg",
+            "kind": "file",
+            "size": 55,
+            "sha1": "fe733b4cbdc5c5a15fec892291395248b820bfe1"
+          },
+          {
+            "path": "GameLibSteamBridge/cxbottle.conf",
+            "kind": "file",
+            "size": 33,
+            "sha1": "2cc6dfc6430406da819ca2459b70e373bdea09e4"
+          },
+          {
+            "path": "GameLibSteamBridge/drive_c",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge/drive_c/Program Files (x86)",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge/drive_c/Program Files (x86)/Steam",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge/drive_c/Program Files (x86)/Steam/steamapps",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge/drive_c/Program Files (x86)/Steam/steamapps/common",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge/drive_c/Program Files (x86)/Steam/steamapps/common/Game",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge/drive_c/Program Files (x86)/Steam/steamapps/common/Game/game.bin",
+            "kind": "file",
+            "size": 33,
+            "sha1": "8bb3505b26ffb468bab5c18d45721d9e9a190421"
+          },
+          {
+            "path": "GameLibSteamBridge/system.reg",
+            "kind": "file",
+            "size": 46,
+            "sha1": "1f4ea7270a6ff245ceb351f94df8d4bb32412910"
+          }
+        ],
+        "after": [
+          {
+            "path": "GameLibSteamBridge",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000/cxbottle.conf",
+            "kind": "file",
+            "size": 41,
+            "sha1": "3586c653fc52fb0bc74f334fb06a5d85f8e93e41"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000/drive_c",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000/drive_c/Program Files (x86)",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/Game",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/Game/game.bin",
+            "kind": "file",
+            "size": 41,
+            "sha1": "95eb23f792dd7576231af8278851ba439090395e"
+          },
+          {
+            "path": "GameLibSteamBridge-1000000/system.reg",
+            "kind": "file",
+            "size": 54,
+            "sha1": "13a522c352dd5a195d4949165fa4aa209ba29d1b"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001/cxbottle.conf",
+            "kind": "file",
+            "size": 42,
+            "sha1": "81ba7a2310decc3e09439b300b63472baa951745"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001/drive_c",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001/drive_c/Program Files (x86)",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001/drive_c/Program Files (x86)/Steam",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001/drive_c/Program Files (x86)/Steam/steamapps",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001/drive_c/Program Files (x86)/Steam/steamapps/common",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001/drive_c/Program Files (x86)/Steam/steamapps/common/Game",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001/drive_c/Program Files (x86)/Steam/steamapps/common/Game/game.bin",
+            "kind": "file",
+            "size": 42,
+            "sha1": "d4139edea6fa05a367a1a5621201e3ba16a3a48c"
+          },
+          {
+            "path": "GameLibSteamBridge-10000001/system.reg",
+            "kind": "file",
+            "size": 55,
+            "sha1": "fe733b4cbdc5c5a15fec892291395248b820bfe1"
+          },
+          {
+            "path": "GameLibSteamBridge/cxbottle.conf",
+            "kind": "file",
+            "size": 33,
+            "sha1": "2cc6dfc6430406da819ca2459b70e373bdea09e4"
+          },
+          {
+            "path": "GameLibSteamBridge/drive_c",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge/drive_c/Program Files (x86)",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge/drive_c/Program Files (x86)/Steam",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge/drive_c/Program Files (x86)/Steam/steamapps",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge/drive_c/Program Files (x86)/Steam/steamapps/common",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge/drive_c/Program Files (x86)/Steam/steamapps/common/Game",
+            "kind": "dir"
+          },
+          {
+            "path": "GameLibSteamBridge/drive_c/Program Files (x86)/Steam/steamapps/common/Game/game.bin",
+            "kind": "file",
+            "size": 33,
+            "sha1": "8bb3505b26ffb468bab5c18d45721d9e9a190421"
+          },
+          {
+            "path": "GameLibSteamBridge/system.reg",
+            "kind": "file",
+            "size": 46,
+            "sha1": "1f4ea7270a6ff245ceb351f94df8d4bb32412910"
+          }
+        ],
+        "referent": {
+          "before": [
+            {
+              "path": "precious.txt",
+              "kind": "file",
+              "size": 35,
+              "sha1": "6929fac99c07376946b5f22c22a7319b23edaef0"
+            }
+          ],
+          "after": [
+            {
+              "path": "precious.txt",
+              "kind": "file",
+              "size": 35,
+              "sha1": "6929fac99c07376946b5f22c22a7319b23edaef0"
+            }
+          ]
+        },
+        "spawnEnv": [
+          {
+            "added": [
+              "CX_ROOT",
+              "WINEPREFIX"
+            ],
+            "WINEPREFIX": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+            "CX_ROOT": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver"
+          },
+          null
+        ]
+      }
+    }
+  ]
+}

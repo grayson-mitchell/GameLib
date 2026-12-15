@@ -1,0 +1,224 @@
+{
+  "family": "walk",
+  "case": "walk--managed-partition-vectors",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [],
+      "scanImports": {}
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "partitionManagedImports",
+      "input": {
+        "name": "no families served",
+        "names": [
+          "SteamAPI_Init",
+          "SteamAPI_ManualDispatch_Init",
+          "SteamAPI_ISteamUser_GetSteamID",
+          "SteamAPI_ISteamUserStats_GetStat",
+          "SteamAPI_ISteamUGC_CreateQueryAllUGCRequestPage",
+          "SteamAPI_SteamUser_v023",
+          "SteamAPI_SteamUGC_v016",
+          "SteamAPI_ISteamUser_GetSteamID",
+          "NotASteamName",
+          "SteamAPI_ISteamFriends_GetPersonaName"
+        ],
+        "servedFamilies": []
+      },
+      "result": {
+        "required": [
+          "NotASteamName",
+          "SteamAPI_Init",
+          "SteamAPI_ManualDispatch_Init"
+        ],
+        "unservedFamilyCount": 6
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "partitionManagedImports",
+      "input": {
+        "name": "SteamUser served",
+        "names": [
+          "SteamAPI_Init",
+          "SteamAPI_ManualDispatch_Init",
+          "SteamAPI_ISteamUser_GetSteamID",
+          "SteamAPI_ISteamUserStats_GetStat",
+          "SteamAPI_ISteamUGC_CreateQueryAllUGCRequestPage",
+          "SteamAPI_SteamUser_v023",
+          "SteamAPI_SteamUGC_v016",
+          "SteamAPI_ISteamUser_GetSteamID",
+          "NotASteamName",
+          "SteamAPI_ISteamFriends_GetPersonaName"
+        ],
+        "servedFamilies": [
+          "SteamUser"
+        ]
+      },
+      "result": {
+        "required": [
+          "NotASteamName",
+          "SteamAPI_ISteamUser_GetSteamID",
+          "SteamAPI_Init",
+          "SteamAPI_ManualDispatch_Init",
+          "SteamAPI_SteamUser_v023"
+        ],
+        "unservedFamilyCount": 4
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "partitionManagedImports",
+      "input": {
+        "name": "mixed-case served names are lowercased",
+        "names": [
+          "SteamAPI_Init",
+          "SteamAPI_ManualDispatch_Init",
+          "SteamAPI_ISteamUser_GetSteamID",
+          "SteamAPI_ISteamUserStats_GetStat",
+          "SteamAPI_ISteamUGC_CreateQueryAllUGCRequestPage",
+          "SteamAPI_SteamUser_v023",
+          "SteamAPI_SteamUGC_v016",
+          "SteamAPI_ISteamUser_GetSteamID",
+          "NotASteamName",
+          "SteamAPI_ISteamFriends_GetPersonaName"
+        ],
+        "servedFamilies": [
+          "STEAMUSER",
+          "steamfriends"
+        ]
+      },
+      "result": {
+        "required": [
+          "NotASteamName",
+          "SteamAPI_ISteamFriends_GetPersonaName",
+          "SteamAPI_ISteamUser_GetSteamID",
+          "SteamAPI_Init",
+          "SteamAPI_ManualDispatch_Init",
+          "SteamAPI_SteamUser_v023"
+        ],
+        "unservedFamilyCount": 3
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "servedFamiliesFor",
+      "input": {
+        "arch": "x86"
+      },
+      "result": [
+        "SteamApps",
+        "SteamController",
+        "SteamFriends",
+        "SteamInput",
+        "SteamMatchMaking",
+        "SteamMatchMakingServers",
+        "SteamNetworking",
+        "SteamRemoteStorage",
+        "SteamUGC",
+        "SteamUser",
+        "SteamUserStats",
+        "SteamUtils"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    },
+    {
+      "op": "servedFamiliesFor",
+      "input": {
+        "arch": "x64"
+      },
+      "result": [
+        "SteamAppList",
+        "SteamApps",
+        "SteamClient",
+        "SteamController",
+        "SteamFriends",
+        "SteamGameSearch",
+        "SteamGameServer",
+        "SteamGameServerStats",
+        "SteamHTMLSurface",
+        "SteamHTTP",
+        "SteamInput",
+        "SteamInventory",
+        "SteamMatchMaking",
+        "SteamMatchMakingServers",
+        "SteamMusic",
+        "SteamMusicRemote",
+        "SteamNetworking",
+        "SteamNetworkingMessages",
+        "SteamNetworkingSockets",
+        "SteamNetworkingUtils",
+        "SteamParentalSettings",
+        "SteamParties",
+        "SteamRemotePlay",
+        "SteamRemoteStorage",
+        "SteamScreenshots",
+        "SteamTimeline",
+        "SteamUGC",
+        "SteamUser",
+        "SteamUserStats",
+        "SteamUtils",
+        "SteamVideo"
+      ],
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": []
+    }
+  ]
+}

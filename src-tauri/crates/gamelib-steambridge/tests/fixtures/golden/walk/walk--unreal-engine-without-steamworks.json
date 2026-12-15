@@ -1,0 +1,61 @@
+{
+  "family": "walk",
+  "case": "walk--unreal-engine-without-steamworks",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "1000000",
+      "installdir": "SyntheticGame",
+      "tree": [
+        {
+          "path": "Engine/Binaries/Win64/readme.txt",
+          "text": "x"
+        },
+        {
+          "path": "Game/Binaries/Win64/Game-Win64-Shipping.exe",
+          "text": "MZ"
+        }
+      ],
+      "scanImports": {}
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "findUnrealLayout",
+      "input": {
+        "bottleDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000",
+        "ueRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame"
+      },
+      "result": {
+        "steamworksDir": null,
+        "shippingExes": [
+          "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-1000000/drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/Game/Binaries/Win64/Game-Win64-Shipping.exe"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0,
+      "tree": [
+        {
+          "path": "Engine/Binaries/Win64/readme.txt",
+          "size": 1
+        },
+        {
+          "path": "Game/Binaries/Win64/Game-Win64-Shipping.exe",
+          "size": 2
+        }
+      ]
+    }
+  ]
+}
