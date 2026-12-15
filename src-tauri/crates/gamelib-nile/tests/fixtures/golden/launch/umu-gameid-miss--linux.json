@@ -1,0 +1,284 @@
+{
+  "family": "launch",
+  "case": "umu-gameid-miss--linux",
+  "platform": "linux",
+  "entry": "answerFunnelHook launch",
+  "input": {
+    "launch": {},
+    "game": {},
+    "gameSettings": {
+      "wineVersion": {
+        "bin": "/opt/oracle-wine/proton/proton",
+        "name": "Proton 9",
+        "type": "proton"
+      },
+      "winePrefix": "/opt/oracle-prefix"
+    },
+    "settings": {},
+    "launcher": {
+      "prepareWineLaunch": {
+        "success": true,
+        "envVars": {
+          "WINEPREFIX": "/opt/oracle-prefix"
+        }
+      }
+    },
+    "umuId": {
+      "id": null
+    },
+    "umuInstalled": true
+  },
+  "reply": [
+    {
+      "label": "synthetic: the game exits cleanly",
+      "result": {
+        "stdout": "",
+        "stderr": ""
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "launch",
+        "--no-wine",
+        "--wrapper",
+        "\"<TOOLS>/runtimes/umu/umu_run.py\"",
+        "--wine-prefix",
+        "/opt/oracle-prefix",
+        "amzn1.adg.product.oracle0001"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/linux",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "game",
+            "appName": "amzn1.adg.product.oracle0001",
+            "runner": "nile",
+            "type": "launch"
+          },
+          "disabled": false,
+          "rotate": true
+        },
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "WINEPREFIX",
+          "/opt/oracle-prefix"
+        ],
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "wrappers": [],
+      "logMessagePrefix": "Launching Oracle App",
+      "abortId": "amzn1.adg.product.oracle0001",
+      "spawnClass": "game"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "launched": true,
+      "rotated": true
+    }
+  },
+  "rust": [
+    {
+      "channel": "engine_launch_settings_get",
+      "args": [
+        {
+          "key": "nile:amzn1.adg.product.oracle0001",
+          "stored": {
+            "wineVersion": {
+              "bin": "/opt/oracle-wine/proton/proton",
+              "name": "Proton 9",
+              "type": "proton"
+            },
+            "winePrefix": "/opt/oracle-prefix"
+          }
+        }
+      ]
+    },
+    {
+      "channel": "knownfix_launch_overrides",
+      "args": [
+        {
+          "appName": "amzn1.adg.product.oracle0001",
+          "runner": "nile",
+          "installPath": "<HOME>/Games/Oracle App"
+        }
+      ]
+    },
+    {
+      "channel": "info_umu_get",
+      "args": [
+        {
+          "appName": "amzn1.adg.product.oracle0001",
+          "runner": "nile"
+        }
+      ]
+    }
+  ],
+  "threw": null,
+  "replyNote": "synthetic nile launch answer (D-05): the game exits cleanly; 92.2-03 owns the real launch capture",
+  "launcherCalls": [
+    {
+      "step": "prepareLaunch",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "bin": "/opt/oracle-wine/proton/proton",
+            "name": "Proton 9",
+            "type": "proton"
+          },
+          "winePrefix": "/opt/oracle-prefix"
+        },
+        "logWriter": {
+          "kind": "game",
+          "appName": "amzn1.adg.product.oracle0001",
+          "runner": "nile",
+          "type": "launch"
+        },
+        "gameInfo": {
+          "app_name": "amzn1.adg.product.oracle0001",
+          "art_cover": "https://example.invalid/icon.png",
+          "art_logo": "",
+          "art_background": "",
+          "art_square": "https://example.invalid/icon.png",
+          "canRunOffline": true,
+          "install": {
+            "install_path": "<HOME>/Games/Oracle App",
+            "install_size": "1 KiB",
+            "version": "1.0.0",
+            "platform": "Windows"
+          },
+          "folder_name": "Oracle App",
+          "is_installed": true,
+          "runner": "nile",
+          "title": "Oracle App",
+          "description": "A synthetic game",
+          "developer": "Synthetic Dev",
+          "extra": {
+            "reqs": [],
+            "genres": [
+              "Synthetic"
+            ],
+            "releaseDate": "2020-01-01"
+          },
+          "is_linux_native": false,
+          "is_mac_native": false
+        }
+      }
+    },
+    {
+      "step": "setupWrapperEnvVars",
+      "args": {
+        "wrapperEnv": {
+          "appName": "amzn1.adg.product.oracle0001",
+          "appRunner": "nile"
+        }
+      }
+    },
+    {
+      "step": "setupEnvVars",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "bin": "/opt/oracle-wine/proton/proton",
+            "name": "Proton 9",
+            "type": "proton"
+          },
+          "winePrefix": "/opt/oracle-prefix"
+        },
+        "installPath": "<HOME>/Games/Oracle App"
+      }
+    },
+    {
+      "step": "getKnownFixesEnvVariables",
+      "args": {
+        "appName": "amzn1.adg.product.oracle0001",
+        "runner": "nile"
+      }
+    },
+    {
+      "step": "setupWrappers",
+      "args": {
+        "gameSettings": {
+          "wineVersion": {
+            "bin": "/opt/oracle-wine/proton/proton",
+            "name": "Proton 9",
+            "type": "proton"
+          },
+          "winePrefix": "/opt/oracle-prefix"
+        }
+      }
+    },
+    {
+      "step": "prepareWineLaunch",
+      "args": {
+        "game": {
+          "appName": "amzn1.adg.product.oracle0001",
+          "runner": "nile"
+        },
+        "logWriter": {
+          "kind": "game",
+          "appName": "amzn1.adg.product.oracle0001",
+          "runner": "nile",
+          "type": "launch"
+        }
+      }
+    }
+  ],
+  "wineCommands": [],
+  "spawnAsync": [],
+  "statusUpdates": [
+    {
+      "appName": "amzn1.adg.product.oracle0001",
+      "runner": "nile",
+      "status": "playing"
+    }
+  ],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 0,
+      "level": "info",
+      "prefix": "Nile",
+      "text": "Loading amzn1.adg.product.oracle0001 from metadata files"
+    }
+  ],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": [
+    "rust engine_launch_settings_get",
+    "launcher.prepareLaunch",
+    "rust knownfix_launch_overrides",
+    "launcher.setupWrapperEnvVars",
+    "launcher.setupEnvVars",
+    "launcher.getKnownFixesEnvVariables",
+    "launcher.setupWrappers",
+    "launcher.prepareWineLaunch",
+    "rust info_umu_get",
+    "frontend gameStatusUpdate playing",
+    "runner launch",
+    "flushLogForwarder"
+  ]
+}

@@ -407,6 +407,8 @@ async function buildRig(
       if (answer && 'rejects' in answer) throw new Error(answer.rejects)
       return answer ? answer.id : null
     },
+    // `stop` ends the run Rust tracks for the game; it answers the count it ended.
+    launch_tracked_kill: () => 1,
     ...options.channels
   }
   const caseRig = createNileCaseRig(

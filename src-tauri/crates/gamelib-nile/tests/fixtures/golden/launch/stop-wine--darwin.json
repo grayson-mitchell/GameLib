@@ -1,0 +1,93 @@
+{
+  "family": "launch",
+  "case": "stop-wine--darwin",
+  "platform": "darwin",
+  "entry": "NileGame.stop",
+  "input": {
+    "launch": {},
+    "game": {},
+    "gameSettings": {
+      "wineVersion": {
+        "bin": "/opt/oracle-wine/wine/bin/wine",
+        "name": "Wine 9",
+        "type": "wine"
+      },
+      "winePrefix": "/opt/oracle-prefix"
+    },
+    "settings": {},
+    "launcher": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null
+  },
+  "rust": [
+    {
+      "channel": "launch_tracked_kill",
+      "args": [
+        {
+          "runner": "nile",
+          "key": "amzn1.adg.product.oracle0001"
+        }
+      ]
+    },
+    {
+      "channel": "engine_launch_settings_get",
+      "args": [
+        {
+          "key": "nile:amzn1.adg.product.oracle0001",
+          "stored": {
+            "wineVersion": {
+              "bin": "/opt/oracle-wine/wine/bin/wine",
+              "name": "Wine 9",
+              "type": "wine"
+            },
+            "winePrefix": "/opt/oracle-prefix"
+          }
+        }
+      ]
+    }
+  ],
+  "threw": null,
+  "replyNote": "no nile call: stop asks Rust to end the tracked run (`launch_tracked_kill` answers 1, synthetic) and then the wine server",
+  "launcherCalls": [],
+  "wineCommands": [
+    {
+      "gameSettings": {
+        "wineVersion": {
+          "bin": "/opt/oracle-wine/wine/bin/wine",
+          "name": "Wine 9",
+          "type": "wine"
+        },
+        "winePrefix": "/opt/oracle-prefix"
+      },
+      "commandParts": [
+        "wineboot",
+        "-k"
+      ],
+      "wait": true,
+      "protonVerb": "run"
+    }
+  ],
+  "spawnAsync": [],
+  "statusUpdates": [],
+  "dialogs": [],
+  "bus": [],
+  "logs": [
+    {
+      "step": 1,
+      "level": "info",
+      "prefix": "Nile",
+      "text": "Loading amzn1.adg.product.oracle0001 from metadata files"
+    }
+  ],
+  "writerLines": [],
+  "settingWrites": [],
+  "timeline": [
+    "rust launch_tracked_kill",
+    "rust engine_launch_settings_get",
+    "wine wineboot -k"
+  ]
+}

@@ -45,20 +45,13 @@ import type { GameSettings, LaunchOption, WineInstallation } from 'common/types'
 
 const FAMILY = 'launch'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
-const LAUNCH_FLOOR = 1
+const LAUNCH_FLOOR = 48
 
 // ---------------------------------------------------------------------------------------------
 // Synthetic replies, labelled as such (D-05). None of them is a capture.
 // ---------------------------------------------------------------------------------------------
 
 const isLaunch = (parts: readonly string[]): boolean => parts[0] === 'launch'
-
-/** A nile `launch` that exits cleanly. */
-const GAME_EXITED: NileRunnerStep = {
-  label: 'synthetic: nile launch exits cleanly',
-  match: isLaunch,
-  reply: { stdout: '', stderr: '' }
-}
 
 const LAUNCH_NOTE =
   'synthetic nile launch answer (D-05): the game exits cleanly; 92.2-03 owns the real launch capture'
@@ -135,11 +128,363 @@ const altExe = (executable: string): LaunchOption => ({
 // Cases
 // ---------------------------------------------------------------------------------------------
 
+const PLATFORMS: readonly OraclePlatform[] = ['darwin', 'linux', 'win32']
+
+/** One case per platform, from a builder. */
+const everywhere = (
+  variant: string,
+  build: (
+    platform: OraclePlatform
+  ) => Partial<LaunchCase> & Pick<LaunchCase, 'rig'>
+): LaunchCase[] =>
+  PLATFORMS.map((platform) => launchCase(variant, platform, build(platform)))
+
+/** The settings a platform's install runs with: wine on a non-Windows host, none on Windows (nile runs the exe itself). */
+const platformSettings = (
+  platform: OraclePlatform,
+  more: Partial<GameSettings> = {}
+): Partial<GameSettings> =>
+  platform === 'win32' ? { ...more } : withWine(PLAIN_WINE, more)
+
+const platformLauncher = (platform: OraclePlatform) =>
+  platform === 'win32' ? {} : { prepareWineLaunch: WINE_PREPARED }
+
+/** Recorded as it is (D-13): a proton launch without umu and without wrappers hands nile `--wrapper ' "<proton>" waitforexitandrun'`, a leading space. */
+const PROTON_SPACE_QUIRK =
+  'a proton launch with no umu and no wrappers builds the `--wrapper` value as `${wrapper} "${bin}" waitforexitandrun` with an empty wrapper, so it starts with a space'
+
+const RUNNER_FAILED: NileRunnerStep = {
+  label: 'synthetic: nile launch fails',
+  match: isLaunch,
+  reply: {
+    stdout: '',
+    stderr: 'synthetic nile launch failure',
+    error: 'synthetic nile launch failure'
+  }
+}
+
+const EXE_NOTE =
+  'synthetic nile launch answer (D-05): the game exits cleanly; the warning is the TS line that ignores an executable override (todo 2026-11-28, r52-D1)'
+
+const STOP_NOTE =
+  'no nile call: stop asks Rust to end the tracked run (`launch_tracked_kill` answers 1, synthetic) and then the wine server'
+
+/** The golden of a stop: the real `NileGame.stop` after the kill channel, as the funnel's caller reaches it. */
+const stopCase = (
+  variant: string,
+  platform: OraclePlatform,
+  body: Partial<LaunchCase> & Pick<LaunchCase, 'rig'> & { stopWine?: boolean }
+): LaunchCase => {
+  const { stopWine, ...rest } = body
+  return launchCase(variant, platform, {
+    entry: 'NileGame.stop',
+    replyNote: STOP_NOTE,
+    run: (rig) => rig.call(() => rig.game().stop(stopWine)),
+    ...rest,
+    rig: { runnerSteps: [], ...rest.rig }
+  })
+}
+
 const CASES: LaunchCase[] = [
+  // The wine path, per wine kind.
   launchCase('wine', 'darwin', {
     rig: {
       gameSettings: withWine(CROSSOVER),
       launcher: { prepareWineLaunch: WINE_PREPARED }
+    }
+  }),
+  launchCase('wine', 'linux', {
+    rig: {
+      gameSettings: withWine(PLAIN_WINE),
+      launcher: { prepareWineLaunch: WINE_PREPARED }
+    }
+  }),
+  launchCase('wine-proton', 'linux', {
+    quirk: PROTON_SPACE_QUIRK,
+    rig: {
+      gameSettings: withWine(PROTON),
+      launcher: { prepareWineLaunch: WINE_PREPARED }
+    }
+  }),
+  launchCase('native', 'win32', { rig: {} }),
+  // The wrappers, as `--wrapper shlex.join`.
+  ...everywhere('wrappers', (platform) => ({
+    rig: {
+      gameSettings: platformSettings(platform),
+      launcher: {
+        ...platformLauncher(platform),
+        setupWrappers: ['gamemoderun', 'mangohud', '--dlsym path with space']
+      }
+    }
+  })),
+  // The umu id (linux only: `isUmuSupported` needs linux, proton and an installed umu).
+  launchCase('umu-gameid', 'linux', {
+    rig: {
+      gameSettings: withWine(PROTON),
+      launcher: { prepareWineLaunch: WINE_PREPARED },
+      umuInstalled: true,
+      umuId: { id: 'umu-1234567' }
+    }
+  }),
+  launchCase('umu-gameid-miss', 'linux', {
+    rig: {
+      gameSettings: withWine(PROTON),
+      launcher: { prepareWineLaunch: WINE_PREPARED },
+      umuInstalled: true,
+      umuId: { id: null }
+    }
+  }),
+  launchCase('umu-lookup-rejects', 'linux', {
+    rig: {
+      gameSettings: withWine(PROTON),
+      launcher: { prepareWineLaunch: WINE_PREPARED },
+      umuInstalled: true,
+      umuId: { rejects: 'synthetic umu lookup failure' }
+    }
+  }),
+  launchCase('umu-not-installed', 'linux', {
+    quirk: PROTON_SPACE_QUIRK,
+    rig: {
+      gameSettings: withWine(PROTON),
+      launcher: { prepareWineLaunch: WINE_PREPARED },
+      umuId: { id: 'umu-1234567' }
+    }
+  }),
+  launchCase('umu-disabled', 'linux', {
+    quirk: PROTON_SPACE_QUIRK,
+    rig: {
+      gameSettings: withWine(PROTON, { disableUMU: true }),
+      launcher: { prepareWineLaunch: WINE_PREPARED },
+      umuInstalled: true,
+      umuId: { id: 'umu-1234567' }
+    }
+  }),
+  // nile cannot launch another executable: every source of an override is ignored with one warning (todo 2026-11-28).
+  ...everywhere('exe-override-ignored', (platform) => ({
+    replyNote: EXE_NOTE,
+    launch: { launchArguments: altExe('Alt.exe') },
+    rig: {
+      gameSettings: platformSettings(platform, { targetExe: 'Setting.exe' }),
+      launcher: platformLauncher(platform),
+      knownFix: { value: { launchArgs: [], exeOverride: 'Fix.exe' } }
+    }
+  })),
+  launchCase('exe-override-alt-only', 'darwin', {
+    replyNote: EXE_NOTE,
+    launch: { launchArguments: altExe('Alt.exe') },
+    rig: {
+      gameSettings: withWine(PLAIN_WINE),
+      launcher: { prepareWineLaunch: WINE_PREPARED }
+    }
+  }),
+  launchCase('exe-override-setting-only', 'darwin', {
+    replyNote: EXE_NOTE,
+    rig: {
+      gameSettings: withWine(PLAIN_WINE, { targetExe: 'Setting.exe' }),
+      launcher: { prepareWineLaunch: WINE_PREPARED }
+    }
+  }),
+  launchCase('exe-override-known-fix-only', 'darwin', {
+    replyNote: EXE_NOTE,
+    rig: {
+      gameSettings: withWine(PLAIN_WINE),
+      launcher: { prepareWineLaunch: WINE_PREPARED },
+      knownFix: { value: { launchArgs: [], exeOverride: 'Fix.exe' } }
+    }
+  }),
+  launchCase('exe-override-known-fix-rejects', 'darwin', {
+    replyNote: EXE_NOTE,
+    rig: {
+      gameSettings: withWine(PLAIN_WINE),
+      launcher: { prepareWineLaunch: WINE_PREPARED },
+      knownFix: { rejects: 'synthetic known-fix failure' }
+    }
+  }),
+  // The arguments: the launch option's parameters, the settings' launcher args, the known fix's and the passthrough args.
+  ...everywhere('launch-args', (platform) => ({
+    launch: {
+      launchArguments: {
+        type: 'basic',
+        parameters: '-windowed --lang "en US"'
+      } as LaunchOption,
+      args: ['--passthrough', '--wrapper', 'evil']
+    },
+    rig: {
+      gameSettings: platformSettings(platform, {
+        launcherArgs: "-one 'two words'"
+      }),
+      launcher: platformLauncher(platform),
+      knownFix: { value: { launchArgs: ['--fix-arg'], exeOverride: null } }
+    }
+  })),
+  launchCase('launch-args-none', 'linux', {
+    launch: { launchArguments: { type: 'dlc' } as LaunchOption },
+    rig: {
+      gameSettings: withWine(PLAIN_WINE),
+      launcher: { prepareWineLaunch: WINE_PREPARED }
+    }
+  }),
+  // The environment the launch composes.
+  ...everywhere('known-fix-env', (platform) => ({
+    rig: {
+      gameSettings: platformSettings(platform),
+      launcher: {
+        ...platformLauncher(platform),
+        setupWrapperEnvVars: { ORACLE_WRAPPER_ENV: 'wrapper' },
+        setupEnvVars: { ORACLE_SETTINGS_ENV: 'settings' },
+        getKnownFixesEnvVariables: {
+          ORACLE_FIX_ENV: 'fix',
+          ORACLE_SETTINGS_ENV: 'overridden-by-the-fix'
+        },
+        prepareWineLaunch:
+          platform === 'win32'
+            ? undefined
+            : {
+                success: true,
+                envVars: {
+                  WINEPREFIX: '/opt/oracle-prefix',
+                  ORACLE_FIX_ENV: 'overridden-by-wine'
+                }
+              }
+      }
+    }
+  })),
+  launchCase('offline-setting', 'darwin', {
+    rig: {
+      gameSettings: withWine(PLAIN_WINE, { offlineMode: true }),
+      launcher: { prepareWineLaunch: WINE_PREPARED }
+    }
+  }),
+  launchCase('engine-overlay', 'linux', {
+    rig: {
+      gameSettings: withWine(PLAIN_WINE),
+      engineOverlay: { winePrefix: '/opt/oracle-overlay-prefix' },
+      launcher: { prepareWineLaunch: WINE_PREPARED }
+    }
+  }),
+  // Failures.
+  ...everywhere('prepare-fails', (platform) => ({
+    rig: {
+      gameSettings: platformSettings(platform),
+      runnerSteps: [],
+      launcher: {
+        prepareLaunch: {
+          success: false,
+          failureReason: 'synthetic prepare failure'
+        }
+      }
+    }
+  })),
+  launchCase('wine-prepare-fails', 'darwin', {
+    rig: {
+      gameSettings: withWine(CROSSOVER),
+      runnerSteps: [],
+      launcher: {
+        prepareWineLaunch: {
+          success: false,
+          failureReason: 'synthetic wine prepare failure'
+        }
+      }
+    }
+  }),
+  launchCase('wine-prepare-fails', 'linux', {
+    rig: {
+      gameSettings: withWine(PROTON),
+      runnerSteps: [],
+      launcher: {
+        prepareWineLaunch: {
+          success: false,
+          failureReason: 'synthetic wine prepare failure'
+        }
+      }
+    }
+  }),
+  launchCase('wine-prepare-fails-silent', 'linux', {
+    quirk:
+      'a wine prepare that fails with no reason writes `Launch aborted: undefined` to the game log and shows no dialog',
+    rig: {
+      gameSettings: withWine(PROTON),
+      runnerSteps: [],
+      launcher: { prepareWineLaunch: { success: false } }
+    }
+  }),
+  ...everywhere('runner-error', (platform) => ({
+    replyNote:
+      'synthetic nile launch failure (D-05): the run answers an error, the `Error launching game:` line is the TS',
+    rig: {
+      gameSettings: platformSettings(platform),
+      launcher: platformLauncher(platform),
+      runnerSteps: [RUNNER_FAILED]
+    }
+  })),
+  launchCase('launcher-throws', 'darwin', {
+    replyNote:
+      'no nile call: a launcher step throws and the funnel turns it into `launched: false` (the exception lines are the TS)',
+    rig: {
+      gameSettings: withWine(PLAIN_WINE),
+      launcher: {
+        prepareWineLaunch: WINE_PREPARED,
+        throws: { setupWrappers: 'synthetic wrapper failure' }
+      },
+      runnerSteps: []
+    }
+  }),
+  launchCase('settings-reject', 'darwin', {
+    replyNote:
+      'no nile call: the engine launch-settings channel answers a non-object and the launch throws before anything runs',
+    rig: {
+      gameSettings: withWine(PLAIN_WINE),
+      channels: { engine_launch_settings_get: () => 'not an object' },
+      runnerSteps: []
+    }
+  }),
+  // The log hand-off the funnel sends.
+  launchCase('log-disabled', 'linux', {
+    launch: { log: { disabled: true, rotate: false } },
+    rig: {
+      gameSettings: withWine(PLAIN_WINE),
+      launcher: { prepareWineLaunch: WINE_PREPARED }
+    }
+  }),
+  launchCase('rotation-not-owed', 'darwin', {
+    launch: { log: { disabled: false, rotate: false } },
+    rig: {
+      gameSettings: withWine(PLAIN_WINE),
+      launcher: { prepareWineLaunch: WINE_PREPARED }
+    }
+  }),
+  launchCase('skip-version-check', 'win32', {
+    launch: { skipVersionCheck: true },
+    rig: {}
+  }),
+  // Stop.
+  stopCase('stop', 'win32', { rig: {}, stopWine: true }),
+  stopCase('stop-wine', 'darwin', {
+    rig: { gameSettings: withWine(PLAIN_WINE) }
+  }),
+  stopCase('stop-wine', 'linux', {
+    rig: { gameSettings: withWine(PROTON) }
+  }),
+  stopCase('stop-wineserver', 'linux', {
+    rig: {
+      gameSettings: withWine({
+        ...PLAIN_WINE,
+        wineserver: '/opt/oracle-wine/wine/bin/wineserver'
+      })
+    }
+  }),
+  stopCase('stop-keep-wine', 'darwin', {
+    rig: { gameSettings: withWine(PLAIN_WINE) },
+    stopWine: false
+  }),
+  stopCase('stop-kill-rejects', 'linux', {
+    rig: {
+      gameSettings: withWine(PLAIN_WINE),
+      channels: {
+        launch_tracked_kill: () => {
+          throw new Error('synthetic kill failure')
+        }
+      }
     }
   })
 ]
@@ -193,6 +538,3 @@ describe('golden/launch', () => {
     expectEmptyCasesToFail(FAMILY, LAUNCH_FLOOR)
   })
 })
-
-// Referenced by the cases a later task adds.
-void [PLAIN_WINE, PROTON, altExe, GAME_EXITED]
