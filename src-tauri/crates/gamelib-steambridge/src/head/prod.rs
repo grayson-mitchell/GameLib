@@ -1051,9 +1051,12 @@ impl HeadOps for ProdHeadOps {
         Box::pin(async move {
             // A built input the op's own decode or path check refuses is a launch that did not start (the op answered
             // the same, D-11): the same confinement over the session context's home and app folder (WR-01).
-            let Ok(input) =
-                build_confined_launch_input(&parts, &session.user_home, &session.app_folder)
-            else {
+            let Some(input) = launch_input_with_plan(
+                &parts,
+                &session.user_home,
+                &session.app_folder,
+                unix_ms_now(),
+            ) else {
                 return LaunchAnswer {
                     started: false,
                     generation: None,
@@ -1063,6 +1066,27 @@ impl HeadOps for ProdHeadOps {
             launch(&session, input).await
         })
     }
+}
+
+/// The launch op's input for `parts`, confined to the session's home and app folder, carrying the reaction plan built from
+/// `parts` with `started_ms`, the wall time taken just before the session launch (97.2-RESEARCH A6, carry-forward (c)).
+/// `None` when the op's own decode or path check would refuse the input.
+fn launch_input_with_plan(
+    parts: &LaunchParts,
+    user_home: &Path,
+    app_folder: &Path,
+    started_ms: i64,
+) -> Option<crate::session::launch::LaunchInput> {
+    let mut input = build_confined_launch_input(parts, user_home, app_folder).ok()?;
+    input.plan = parts.reaction_plan(started_ms);
+    Some(input)
+}
+
+/// Wall time in Unix milliseconds (the attach watch's console-log match reads it; it is not the session clock).
+fn unix_ms_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| i64::try_from(elapsed.as_millis()).unwrap_or(0))
 }
 
 /// What the placement answers when its pool task did not finish.
@@ -1313,6 +1337,69 @@ mod head_tests {
             .await;
         assert!(!stock.started, "the inert wine port refuses the spawn");
         assert!(stock.generation.is_some(), "the launch began a session");
+    }
+
+    fn plain_parts() -> LaunchParts {
+        let settings: gamelib_wine::wine_cmd::env::GameSettingsView =
+            serde_json::from_value(serde_json::json!({
+                "wineVersion": { "bin": "/cx/wine", "name": "CX", "type": "crossover", "wineserver": "/cx/wineserver" },
+                "wineCrossoverBottle": "GameLibSteamBridge-206060",
+                "winePrefix": "/home/Games/GameLib/Prefixes/shared",
+                "enviromentOptions": [],
+            }))
+            .expect("settings decode");
+        LaunchParts {
+            app_id: "206060".to_string(),
+            offline: false,
+            title: "Fixture".to_string(),
+            exe_path: "/g/Game.exe".to_string(),
+            install_root: None,
+            helper: None,
+            settings: settings.clone(),
+            redist_settings: settings,
+            command_parts: vec!["/g/Game.exe".to_string()],
+            start_folder: "/g".to_string(),
+            facts: crate::bottle::BottleFacts::default(),
+            without_steam: None,
+            drm: false,
+            overlay: None,
+            wine_log: None,
+            drm_trace: None,
+        }
+    }
+
+    /// 97.3-06 (carry-forward (c)): a launch with an arm carries its reaction plan, stamped with the wall time of the call.
+    #[test]
+    fn a_drm_arm_launch_input_carries_its_reaction_plan_with_the_wall_time() {
+        let home = std::path::Path::new("/home");
+        let app = std::path::Path::new("/app");
+        let mut parts = plain_parts();
+        parts.drm = true;
+        parts.overlay = Some(vec!["line".to_string()]);
+        parts.drm_trace = Some(std::path::PathBuf::from("/app/trace.log"));
+        let before = unix_ms_now();
+        let input = launch_input_with_plan(&parts, home, app, unix_ms_now()).expect("builds");
+        let after = unix_ms_now();
+        let plan = input.plan.expect("the arm set a plan");
+        assert!(plan.overlay);
+        assert!(!plan.without_steam);
+        assert_eq!(plan.drm_trace, parts.drm_trace);
+        assert!(
+            (before..=after).contains(&plan.launch_started_ms) && after - before < 1000,
+            "{} not within [{before}, {after}]",
+            plan.launch_started_ms
+        );
+    }
+
+    /// A plain TCP launch with no arm: the plan is what `reaction_plan` answers for it (`None` until 97.3-12).
+    #[test]
+    fn a_plain_launch_input_carries_what_reaction_plan_answers() {
+        let home = std::path::Path::new("/home");
+        let app = std::path::Path::new("/app");
+        let parts = plain_parts();
+        let input = launch_input_with_plan(&parts, home, app, 5).expect("builds");
+        assert_eq!(input.plan.is_some(), parts.reaction_plan(5).is_some());
+        assert!(input.plan.is_none());
     }
 
     #[test]
