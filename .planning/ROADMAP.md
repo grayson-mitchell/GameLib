@@ -1844,7 +1844,7 @@ Plans:
   2. The gog TypeScript, `save_sync` and their sidecar registrations are deleted by name behind a port-complete gate test
   3. Schedules, ownership and knip follow the deletion; three-OS CI is green
 
-**Plans:** 17/18 plans executed (planned 2026-12-13; 13 waves; shares `92-CONTEXT.md`; every `## 92.1` line of `92-HANDOFF.md` is landed in a plan and closed by 92.1-18)
+**Plans:** 18/18 plans executed (planned 2026-12-13; 13 waves; shares `92-CONTEXT.md`; every `## 92.1` line of `92-HANDOFF.md` is landed in a plan and closed by 92.1-18)
 
 Plans:
 **Wave 1**
@@ -1889,7 +1889,7 @@ Plans:
 - [x] 92.1-17-PLAN.md — (W12) schedules, 82-STATE-OWNERSHIP, DI ceilings and knip follow the deletion
 
 **Wave 13** *(blocked on Wave 12 completion)*
-- [ ] 92.1-18-PLAN.md — (W13) remaining gates, the push (checkpoint) and three-OS CI, the 92.1 handoff ledger
+- [x] 92.1-18-PLAN.md — (W13) remaining gates, the push (checkpoint) and three-OS CI, the 92.1 handoff ledger
 
 ### Phase 92.2: Amazon, sideload and sign-in probe, Rust side (INSERTED)
 

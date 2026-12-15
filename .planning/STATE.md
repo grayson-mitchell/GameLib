@@ -4,17 +4,17 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "92.1"
 current_phase_name: GOG cut-over and TS deletion
-status: executing
-stopped_at: "Completed 92-36-PLAN.md: round 5 cleared the last Windows red, gamelib-gog green on three OSes at 66ef8127dc"
-last_updated: "2026-12-14T23:12:25.130Z"
+status: verifying
+stopped_at: Completed 92.1-18-PLAN.md
+last_updated: "2026-12-15T09:08:06.251Z"
 last_activity: 2026-12-13
 last_activity_desc: Phase 92.1 execution started
-state_head: 66ef8127dcd7636fa3254440535c71fa3f691995
+state_head: f96a24ee410916d70498c3f0e082773efb737919
 progress:
   total_phases: 32
   completed_phases: 25
   total_plans: 634
-  completed_plans: 604
+  completed_plans: 605
   percent: 78
 ---
 
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-11-29)
 
 Phase: 92.1 (GOG cut-over and TS deletion) — EXECUTING
 Plan: 18 of 18
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-13 — Phase 92.1 execution started
 Progress: [███████████████████░] 334/344 plans ([████████░░] 78%)
 
@@ -830,6 +830,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92 P34 | 40min | 2 tasks | 4 files |
 | Phase 92 P35 | 3h (local runs queued behind syspolicyd) | 2 tasks | 8 files |
 | Phase 92 P36 | about 7h (CI-bound: six runs) | 2 tasks | 11 files |
+| Phase 92.1 P18 | multi-dispatch | 3 tasks | 21 files |
 
 ## Accumulated Context
 
@@ -2432,8 +2433,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-14T23:12:11.235Z
-Stopped at: Completed 92-36-PLAN.md: round 5 cleared the last Windows red, gamelib-gog green on three OSes at 66ef8127dc
+Last session: 2026-12-15T09:07:52.788Z
+Stopped at: Completed 92.1-18-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
