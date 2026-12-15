@@ -7,8 +7,9 @@
  * need:
  *
  * - shim: one returned typed `requestRustInvoke(RUST_GOG_*` call whose arguments are built from the shim's parameters (the 86 shape
- *   rule, `checkShimShape`). `deletedBy` is the phase of the shim's last caller: 93 for the download manager's two (D-12), 92.2 for the
- *   cross-runner channels (D-21, D-22), 98 where a TypeScript caller outlives 92.2.
+ *   rule, `checkShimShape`). `deletedBy` is the phase of the shim's last caller: 93 for the download manager's two (D-12), 92.3 for the
+ *   rows whose only callers are the TypeScript sign-in probe pass or the nile and sideload arms (D-22), 98 for the router pair, the
+ *   mirror and every shim they call (the cross-runner channels keep a Steam TypeScript leg until 98; operator decision 2026-12-15, H2).
  * - relocated, view: a TS module scheduled with a deletion phase, checked by file, export and callers.
  * - listener: an exported `register*` helper that installs one frame or event listener; `wiring` lists the repo-relative files that
  *   call it, each of which must import the file and call the helper.
@@ -103,7 +104,7 @@ export const KEPT_FIXTURES: readonly string[] = [
 ]
 
 /**
- * The phases a row may be deleted by: 92, 93, 98 and 99, plus every `92.N` the ROADMAP declares (so 92.2 is accepted only while the
+ * The phases a row may be deleted by: 92, 93, 98 and 99, plus every `92.N` the ROADMAP declares (so 92.3 is accepted only while the
  * ROADMAP declares it).
  */
 export const ALLOWED_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
@@ -133,13 +134,17 @@ interface ScheduleRow {
   deletedBy: number
 }
 
-/** One router-called library or game shim row, deleted with the router's cross-runner channels in 92.2 (D-21). */
+/**
+ * One router-called library or game shim row. Its callers are `GogRouterGame` and `GogRouterLibrary`, which go with the legendary
+ * router in 98 (the cross-runner channels keep a Steam TypeScript leg until then and the native router has no fallback; operator
+ * decision 2026-12-15, H2), so the row goes in 98.
+ */
 const routerShim = (
   name: string,
   file: string,
   channel: string,
   callers: readonly string[],
-  deletedBy = 92.2
+  deletedBy = 98
 ): ScheduleRow => ({
   name,
   file,
@@ -172,7 +177,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: GAME_CALLERS,
     deletedBy: 93
   },
-  // D-21: the thin router's library and game ops. The cross-runner channels that reach the router go native in 92.2.
+  // D-21: the thin router's library and game ops. Their caller is `gogRouterGame.ts` / `gogRouterLibrary.ts` (98, H2), so the rows go in 98.
   routerShim(
     'gogUninstall',
     LIBRARY_SHIM_FILE,
@@ -261,14 +266,14 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     'RUST_GOG_FORCE_UNINSTALL',
     GAME_CALLERS
   ),
-  // 92.1-06: the mirror's boot pull, deleted with the mirror's last readers, the cross-runner router members (92.2).
+  // 92.1-06: the mirror's boot pull, deleted with the mirror's last readers, the router pair (98, H2: `gogRouterLibrary.ts`).
   {
     name: 'gogLibrarySnapshot',
     file: LIBRARY_SHIM_FILE,
     shape: 'shim',
     channel: 'RUST_GOG_LIBRARY_SNAPSHOT',
     callers: [BOOTSTRAP_FILE],
-    deletedBy: 92.2
+    deletedBy: 98
   },
   // D-12: the download manager's redist element; the manager stays TypeScript until 93.
   {
@@ -279,14 +284,14 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: [DM_UTILS_FILE],
     deletedBy: 93
   },
-  // 92-22: the save-sync dialog's default locations (the cross-runner `getDefaultSavePath` handler, native in 92.2) and the router's sync.
+  // 92-22: the save-sync dialog's default locations (the cross-runner `getDefaultSavePath` handler goes native in 92.3, the only row of this group that does; its callers are nile, sideload and `runnerMisc.ts`) and the router's sync (98).
   {
     name: 'gogDefaultSavePaths',
     file: SAVE_FILE,
     shape: 'shim',
     channel: 'RUST_GOG_DEFAULT_SAVE_PATHS',
     callers: [RUNNER_MISC_FILE],
-    deletedBy: 92.2
+    deletedBy: 92.3
   },
   routerShim('gogSyncSaves', SAVE_FILE, 'RUST_GOG_SYNC_SAVES', GAME_CALLERS),
   // 92-20: the GOG halves of `clearCache` and `clearAchievementCache` in utils.ts, which stay TypeScript until 98.
@@ -306,14 +311,14 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: [UTILS_FILE],
     deletedBy: 98
   },
-  // D-22: the sign-in probe pass's GOG arm, deleted with the TypeScript probe pass (92.2).
+  // D-22: the sign-in probe pass's GOG arm, deleted with the TypeScript probe pass (92.3; its only caller is `signInProbe/`).
   {
     name: 'gogProbeSession',
     file: AUTH_FILE,
     shape: 'shim',
     channel: 'RUST_GOG_PROBE_SESSION',
     callers: [PROBE_FILE],
-    deletedBy: 92.2
+    deletedBy: 92.3
   },
   // 92.1-10: the `disableGOGPresence` listener; settings stay TypeScript until 98.
   {
@@ -337,13 +342,13 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     GAME_CALLERS
   ),
   // 92.1-07 (D-21): the thin GOG router pair over the shims and the mirror. `GogRouterLibrary` is constructed by `createStoreManagers`
-  // from 92.1-10 and `GogRouterGame` by its `getGame`; the cross-runner channels that reach them go native in 92.2.
+  // from 92.1-10 and `GogRouterGame` by its `getGame`; they go with `LegendaryRouterGame` and `getGame` in 98 (H2: the cross-runner channels keep a Steam TypeScript leg).
   {
     name: 'GogRouterGame',
     file: ROUTER_GAME_FILE,
     shape: 'relocated',
     callers: LIBRARY_CALLERS,
-    deletedBy: 92.2
+    deletedBy: 98
   },
   {
     name: 'GogRouterLibrary',
@@ -351,26 +356,26 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'relocated',
     // 92.1-16: `library.gog` is typed `GogRouterLibrary` in the service types, the Epic router's shape.
     callers: [SERVICE_TYPES_FILE, STORE_MANAGERS_FILE],
-    deletedBy: 92.2
+    deletedBy: 98
   },
   // 92.1-06 (D-14): the read-only library mirror and its bounded boot pull. Their last readers are the cross-runner router members,
-  // which go native in 92.2 (D-21).
+  // which go in 98 with the router pair (H2).
   {
     name: 'GogLibraryMirror',
     file: MIRROR_FILE,
     shape: 'relocated',
     callers: [GOG_RUNTIME_FILE],
-    deletedBy: 92.2
+    deletedBy: 98
   },
   {
     name: 'hydrateGogLibraryMirror',
     file: MIRROR_FILE,
     shape: 'relocated',
     callers: [BOOTSTRAP_FILE],
-    deletedBy: 92.2
+    deletedBy: 98
   },
-  // 92.1-06: the frame listeners. The library and sign-in ones go with the cross-runner channels and the TypeScript probe pass
-  // (92.2, D-22); the progress and awaiting-user ones re-emit onto the bus for the install stall watchdog, so 93 deletes them
+  // 92.1-06: the frame listeners. The library one goes with the mirror (98, H2) and the sign-in one with the TypeScript probe pass
+  // (92.3, D-22); the progress and awaiting-user ones re-emit onto the bus for the install stall watchdog, so 93 deletes them
   // with it (D-12).
   {
     name: 'registerGogLibraryChangedListener',
@@ -378,7 +383,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'listener',
     wiring: [HANDLERS_FILE],
     callers: [HANDLERS_FILE],
-    deletedBy: 92.2
+    deletedBy: 98
   },
   {
     name: 'registerGogInstallAwaitingUserListener',
@@ -394,7 +399,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'listener',
     wiring: [HANDLERS_FILE],
     callers: [HANDLERS_FILE],
-    deletedBy: 92.2
+    deletedBy: 92.3
   },
   {
     name: 'registerGogProgressListener',
@@ -405,7 +410,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 93
   },
   // 92.1-11: the GOG boot's two hand-offs. The redistributables one feeds the TypeScript download queue, which Phase 93 ports
-  // (D-12); the 32-bit verdict one feeds the Windows-reinstall offer and its prompt chain, which stay TypeScript until 92.2.
+  // (D-12); the 32-bit verdict one feeds the Windows-reinstall offer and its prompt chain, which stay TypeScript until 98 (H2).
   {
     name: 'registerGogRedistQueuedListener',
     file: MIRROR_FRAMES_FILE,
@@ -420,7 +425,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'listener',
     wiring: [HANDLERS_FILE],
     callers: [HANDLERS_FILE],
-    deletedBy: 92.2
+    deletedBy: 98
   }
 ]
 
@@ -633,7 +638,7 @@ describe('gogShimSchedule', () => {
     expect([...rowChannels].sort()).toEqual([...channels].sort())
   })
 
-  it('the shims are scheduled by their last caller: the download manager hand-offs for 93, the cross-runner channels for 92.2, the settings, cache and refresh fan-out for 98', () => {
+  it('the shims are scheduled by their last caller: the download manager hand-offs for 93, the sign-in probe pass and save-path rows for 92.3, the router pair, the mirror, the router-called shims, the settings, cache and refresh fan-out for 98', () => {
     const byPhase = (phase: number): string[] =>
       SCHEDULE.filter((r) => r.deletedBy === phase)
         .map((r) => r.name)
@@ -646,19 +651,21 @@ describe('gogShimSchedule', () => {
       'registerGogProgressListener',
       'registerGogRedistQueuedListener'
     ])
-    expect(byPhase(98)).toEqual([
-      'gogAchievementsClear',
-      'gogClearCache',
-      'gogPresenceSettingChanged',
-      'gogRefresh'
+    expect(byPhase(92.3)).toEqual([
+      'gogDefaultSavePaths',
+      'gogProbeSession',
+      'registerGogSignInChangedListener'
     ])
-    expect(byPhase(92.2)).toHaveLength(SCHEDULE.length - 10)
-    expect(byPhase(92.2)).toEqual(
+    expect(byPhase(98)).toHaveLength(SCHEDULE.length - 9)
+    expect(byPhase(98)).toEqual(
       expect.arrayContaining([
-        'gogDefaultSavePaths',
-        'gogProbeSession',
+        'gogAchievementsClear',
+        'gogClearCache',
+        'gogPresenceSettingChanged',
+        'gogRefresh',
         'gogLibrarySnapshot',
-        'gogUninstall'
+        'gogUninstall',
+        'GogRouterGame'
       ])
     )
     // The 28 channel shims, then the mirror, its pull and the four frame listeners (92.1-06), then the router pair (92.1-07), then the two hand-off listeners (92.1-11).
@@ -681,13 +688,13 @@ describe('gogShimSchedule', () => {
     ])
   })
 
-  it('the router pair is scheduled for 92.2 and the facade golden is kept past the TS it was recorded from', () => {
+  it('the router pair is scheduled for 98 with the legendary router and the facade golden is kept past the TS it was recorded from', () => {
     for (const name of ['GogRouterGame', 'GogRouterLibrary']) {
       const row = SCHEDULE.find((r) => r.name === name)
       expect({ name, shape: row?.shape, deletedBy: row?.deletedBy }).toEqual({
         name,
         shape: 'relocated',
-        deletedBy: 92.2
+        deletedBy: 98
       })
     }
     expect(KEPT_FIXTURES).toEqual([
@@ -1112,34 +1119,34 @@ describe('gogShimSchedule detector (planted fixtures)', () => {
       ])
     })
 
-    it('92.2 is allowed only while the ROADMAP declares it, and 92.1 and 87 never are', () => {
+    it('92.3 is allowed only while the ROADMAP declares it, and 92.1 and 87 never are', () => {
       const declared = withDeclaredSubphases(
         [92, 93, 98, 99],
-        '### Phase 92.2: Amazon\n### Phase 92.1: GOG\n### Phase 91.3: not ours\n'
+        '### Phase 92.3: Amazon cut-over\n### Phase 92.1: GOG\n### Phase 91.3: not ours\n'
       )
-      expect(declared.has(92.2)).toBe(true)
+      expect(declared.has(92.3)).toBe(true)
       expect(declared.has(91.3)).toBe(false)
       const undeclared = withDeclaredSubphases([92, 93, 98, 99], '')
       expect(
-        deletedByProblems([shimRow({ deletedBy: 92.2 })], declared)
+        deletedByProblems([shimRow({ deletedBy: 92.3 })], declared)
       ).toEqual([])
       expect(
-        deletedByProblems([shimRow({ deletedBy: 92.2 })], undeclared)
+        deletedByProblems([shimRow({ deletedBy: 92.3 })], undeclared)
       ).toHaveLength(1)
       for (const bad of [87, 92, 92.1, 100, 0, 93.5, Number.NaN]) {
         expect(
           deletedByProblems([shimRow({ deletedBy: bad })], declared)
         ).toHaveLength(1)
       }
-      for (const good of [92.2, 93, 98, 99]) {
+      for (const good of [92.3, 93, 98, 99]) {
         expect(
           deletedByProblems([shimRow({ deletedBy: good })], declared)
         ).toEqual([])
       }
     })
 
-    it('the real ROADMAP declares 92.2, the phase the router shims are scheduled for', () => {
-      expect(ALLOWED_DELETED_BY.has(92.2)).toBe(true)
+    it('the real ROADMAP declares 92.3, the phase the probe-pass and save-path rows are scheduled for', () => {
+      expect(ALLOWED_DELETED_BY.has(92.3)).toBe(true)
     })
   })
 

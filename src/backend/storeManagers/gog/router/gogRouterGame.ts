@@ -9,8 +9,8 @@
  * Rust's `gog_uninstall` and `gog_move_install` unchanged until 92.2's Rust census (92-23): a census that could not be read goes
  * as `null`, which Rust refuses on. A refused or failed uninstall answers with its notice already sent, so no second one goes.
  *
- * `gogShimSchedule.test.ts` schedules it `deletedBy: 92.2` with `GogRouterLibrary` (the cross-runner channels that reach it go native
- * there, D-21); `gogRouter.test.ts` holds it to the thin shape. Exit contract: no timers, no handles, no work at import, no
+ * `gogShimSchedule.test.ts` schedules it `deletedBy: 98` with `GogRouterLibrary` and the legendary router (the cross-runner
+ * channels that reach it keep a Steam TypeScript leg until 98, H2); `gogRouter.test.ts` holds it to the thin shape. Exit contract: no timers, no handles, no work at import, no
  * module-level state.
  */
 import { join } from 'path'
