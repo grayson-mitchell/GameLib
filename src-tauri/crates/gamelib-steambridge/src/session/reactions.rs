@@ -53,8 +53,8 @@ use crate::head::notices::{
 };
 use crate::head::ports::NoticePorts;
 use crate::overlay::attach_watch::{
-    mac_steam_console_log_path, watch_overlay_attach, AttachWatchPorts, AttachWatchRequest,
-    OVERLAY_ATTACH_DRM_TIMEOUT_MS, OVERLAY_ATTACH_TIMEOUT_MS,
+    mac_steam_console_log_path, watch_overlay_attach_registered, AttachWatchPorts,
+    AttachWatchRequest, OVERLAY_ATTACH_DRM_TIMEOUT_MS, OVERLAY_ATTACH_TIMEOUT_MS, WATCH_REGISTRANT,
 };
 use crate::overlay::notice::format_overlay_exit_notice_line;
 use crate::overlay::policy::is_abnormal_overlay_exit;
@@ -78,29 +78,6 @@ pub struct ReactionPlan {
     pub without_steam: bool,
     /// Wall time the launch started at, in Unix milliseconds, for the overlay attach watch's console-log match.
     pub launch_started_ms: i64,
-}
-
-/// One event of a session, as the frame names it. `at_ms` is milliseconds on the session's own clock.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ReactionEvent {
-    /// The wine child was spawned; `monitored` says whether a process monitor runs.
-    Spawned { at_ms: u64, monitored: bool },
-    /// The monitor matched the game's process.
-    FirstMatch { at_ms: u64 },
-    /// The wine wrapper exited, with its code when it had one.
-    LauncherSettled {
-        at_ms: u64,
-        wrapper_code: Option<i32>,
-    },
-    /// The game is gone. `direct_early_exit_ms` is how long it ran when that was under the without-Steam early-exit window,
-    /// decided at the session's stop site (the one computation the exited-before-start dialog's skip shares).
-    Stopped {
-        at_ms: u64,
-        ended_on_its_own: bool,
-        direct_early_exit_ms: Option<u64>,
-    },
-    /// The launch failed; `failure` is the frame's word (`wine-launch-failed` or `wine-spawn-failed`).
-    LaunchFailed { at_ms: u64, failure: String },
 }
 
 /// What the reactions reach outside themselves for. Every method answers at once and never fails a launch; the one that
@@ -214,6 +191,12 @@ impl Reactions {
             && (!self.plan.without_steam || state.ended)
     }
 
+    /// Whether no reaction is armed in time: every reaction has fired, or the grace timer was never armed (a session that ended
+    /// without a stop, so the overlay has nothing to decide). The rule an ended session's entry is dropped by.
+    fn nothing_pending(&self) -> bool {
+        self.settled() || locked(&self.state).grace.is_none()
+    }
+
     /// The attach watch's timeout: a DRM launch's helper hop attaches about 13 s in (60-UAT G2).
     fn attach_timeout_ms(&self) -> u64 {
         if self.plan.drm_trace.is_some() {
@@ -259,13 +242,19 @@ impl Reactions {
 
     /// `spawned`: the wine child exists. With no process monitor there is no first match to wait for.
     pub fn on_spawned(&self, at_ms: u64, monitored: bool) {
-        {
+        let settled_first = {
             let mut state = locked(&self.state);
             state.spawned_ms = Some(at_ms);
             state.monitored = Some(monitored);
-        }
+            state.wrapper_settled
+        };
         if !monitored {
             self.start_attach_watch_once();
+            // The wrapper's settle can arrive before the spawn is reported (97.2 WR-02): it could not tell then that no monitor
+            // runs, so the relog it owed is taken here. `relog_once` makes whichever event is second the only one that relogs.
+            if settled_first {
+                self.relog_once();
+            }
         }
     }
 
@@ -340,26 +329,6 @@ impl Reactions {
         self.maybe_report_overlay_abnormal_exit(false).await;
         self.relog_once();
         self.report_launch_failure(failure);
-    }
-
-    /// One event, by its name: the dispatch a caller that holds a [`ReactionEvent`] uses.
-    pub async fn react(&self, event: ReactionEvent) {
-        match event {
-            ReactionEvent::Spawned { at_ms, monitored } => self.on_spawned(at_ms, monitored),
-            ReactionEvent::FirstMatch { at_ms } => self.on_first_match(at_ms),
-            ReactionEvent::LauncherSettled { wrapper_code, .. } => {
-                self.on_launcher_settled(wrapper_code).await;
-            }
-            ReactionEvent::Stopped {
-                at_ms,
-                ended_on_its_own,
-                direct_early_exit_ms,
-            } => {
-                self.on_stopped(at_ms, ended_on_its_own, direct_early_exit_ms)
-                    .await;
-            }
-            ReactionEvent::LaunchFailed { failure, .. } => self.on_launch_failed(&failure).await,
-        }
     }
 
     /// The launch-failure notices of the arms the reactions own (`reportLaunchFailure`), once. A direct-launch failure must
@@ -454,9 +423,32 @@ impl ReactionsTable {
         ReactionsTable::default()
     }
 
-    /// Holds `reactions` for `(app_id, generation)`, replacing an entry already there.
+    /// Holds `reactions` for `(app_id, generation)`, replacing an entry already there, and drops every older entry of the same
+    /// app whose reactions have all settled (97.2 WR-01: a superseded session's entry is never read again, so it must not
+    /// outlive the launch that replaced it). An older entry that has not settled is kept, so a late wrapper settle still
+    /// reaches it; it goes when it settles or at the quit. Other apps' entries are untouched.
     pub fn insert(&self, app_id: &str, generation: Generation, reactions: Arc<Reactions>) {
-        locked(&self.entries).insert((app_id.to_string(), generation), reactions);
+        let mut entries = locked(&self.entries);
+        entries.retain(|(held_app, held_generation), held| {
+            held_app != app_id || *held_generation >= generation || !held.settled()
+        });
+        entries.insert((app_id.to_string(), generation), reactions);
+    }
+
+    /// Drops the entry of `(app_id, generation)` for a session that ended without a stop reaction (the user's Stop, the launch
+    /// deadline: the monitor is cancelled, so `stopped` never comes), unless the entry still has a timer pending that only
+    /// its own decision ends (the stop was seen, the wrapper has not settled): that one is dropped when it settles. `true`
+    /// when the entry was dropped.
+    pub fn remove_when_settled(&self, app_id: &str, generation: Generation) -> bool {
+        let mut entries = locked(&self.entries);
+        let key = (app_id.to_string(), generation);
+        let droppable = entries
+            .get(&key)
+            .is_some_and(|reactions| reactions.nothing_pending());
+        if droppable {
+            entries.remove(&key);
+        }
+        droppable
     }
 
     /// The reactions of `(app_id, generation)`, if held.
@@ -531,7 +523,7 @@ pub const RELOG_REGISTRANT: &str = "steambridge-drm-relog";
 
 /// The production [`ReactionEffects`], over what already exists: the head's [`NoticePorts`] (the DRM notice latch, the notice
 /// counter and the toast, so there is one latch and one counter across the head and the session, RESEARCH A4), the overlay's
-/// [`OverlayStatePort`], [`relog_drm_trace`] and [`watch_overlay_attach`]. No new notice text and no new frame.
+/// [`OverlayStatePort`], [`relog_drm_trace`] and [`watch_overlay_attach_registered`]. No new notice text and no new frame.
 ///
 /// Built dark (D-13): nothing in `src-tauri/src` constructs it before 97.3, which builds it in the shell over the head's own
 /// `ProdNoticePorts`, so the latch and the counter are the ones the head holds.
@@ -574,11 +566,14 @@ impl ReactionEffects for ProdReactionEffects {
             game_pid: None,
             timeout_ms: Some(timeout_ms),
         };
-        // Never awaited by the reaction: the watch is bounded, holds its own registrant and ends itself at the quit.
-        self.handle.spawn(watch_overlay_attach(
+        // Never awaited by the reaction: the watch is bounded and ends itself at the quit. Its registrant is taken here, before
+        // the spawn, so a drain that starts between the spawn and the task's first poll still waits for it (97.2 IN-03).
+        let registrant = self.shutdown.register(WATCH_REGISTRANT);
+        self.handle.spawn(watch_overlay_attach_registered(
             request,
             Arc::clone(&self.watch),
             self.shutdown.clone(),
+            registrant,
         ));
     }
 
@@ -836,41 +831,52 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn react_dispatches_each_event_to_its_reaction() {
+    async fn each_typed_event_reaches_its_reaction() {
         let shutdown = Shutdown::new();
         let (reactions, names) = build(overlay_plan(), &shutdown);
-        reactions
-            .react(ReactionEvent::Spawned {
-                at_ms: 0,
-                monitored: false,
-            })
-            .await;
-        reactions
-            .react(ReactionEvent::FirstMatch { at_ms: 10 })
-            .await;
-        reactions
-            .react(ReactionEvent::Stopped {
-                at_ms: 100,
-                ended_on_its_own: true,
-                direct_early_exit_ms: None,
-            })
-            .await;
-        reactions
-            .react(ReactionEvent::LauncherSettled {
-                at_ms: 150,
-                wrapper_code: Some(2),
-            })
-            .await;
-        reactions
-            .react(ReactionEvent::LaunchFailed {
-                at_ms: 200,
-                failure: "wine-launch-failed".to_string(),
-            })
-            .await;
+        reactions.on_spawned(0, false);
+        reactions.on_first_match(10);
+        reactions.on_stopped(100, true, None).await;
+        reactions.on_launcher_settled(Some(2)).await;
+        reactions.on_launch_failed("wine-launch-failed").await;
         assert_eq!(
             names.all(),
             vec!["watch 10000".to_string(), "exit".to_string()]
         );
+    }
+
+    fn drm_plan() -> ReactionPlan {
+        ReactionPlan {
+            drm_trace: Some(PathBuf::from("/t/trace")),
+            overlay: false,
+            without_steam: false,
+            launch_started_ms: 0,
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_unmonitored_relog_happens_once_whichever_of_the_spawn_and_the_settle_comes_first() {
+        let shutdown = Shutdown::new();
+        // The spawn first, then the settle.
+        let (a, names) = build(drm_plan(), &shutdown);
+        a.on_spawned(0, false);
+        a.on_launcher_settled(Some(0)).await;
+        assert_eq!(names.all(), vec!["relog".to_string()]);
+        // The settle first (97.2 WR-02), then the spawn.
+        let (b, names) = build(drm_plan(), &shutdown);
+        b.on_launcher_settled(Some(0)).await;
+        assert!(names.all().is_empty());
+        b.on_spawned(0, false);
+        assert_eq!(names.all(), vec!["relog".to_string()]);
+        b.on_stopped(10, true, None).await;
+        assert_eq!(names.all(), vec!["relog".to_string()]);
+        // A monitored spawn after the settle relogs nothing: the stop does, once.
+        let (c, names) = build(drm_plan(), &shutdown);
+        c.on_launcher_settled(Some(0)).await;
+        c.on_spawned(0, true);
+        assert!(names.all().is_empty());
+        c.on_stopped(10, true, None).await;
+        assert_eq!(names.all(), vec!["relog".to_string()]);
     }
 
     #[test]

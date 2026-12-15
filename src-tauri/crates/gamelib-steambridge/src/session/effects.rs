@@ -285,6 +285,9 @@ pub async fn on_deadline(
     // 4. The record. A launch that began since (a newer generation now holds the appId) owns the selection, the flag
     //    and the frame, so nothing after this touches them.
     let ended = ctx.registry.end_if_current(app_id, generation);
+    // The deadline ends the session without a stop reaction (the monitor was stopped above): its reactions entry goes with it
+    // (97.2 WR-01), whether or not a newer launch now holds the appId.
+    forget_ended_session(ctx, app_id, generation);
     if ended.is_none() && ctx.registry.phase(app_id).is_some() {
         log::info!(
             "Steam {app_id}: a newer launch began while the deadline's effects ran; stopping here"
@@ -415,6 +418,13 @@ fn forget_if_settled(
     }
 }
 
+/// Drops `generation`'s reactions entry for a session that ended without a stop reaction (the user's Stop, the launch
+/// deadline: the monitor is cancelled, so `stopped` never comes). An entry whose grace timer is still pending is kept until it
+/// settles ([`super::reactions::ReactionsTable::remove_when_settled`]). 97.2 WR-01.
+pub(super) fn forget_ended_session(ctx: &SessionCtx, app_id: &str, generation: Generation) {
+    ctx.reactions.remove_when_settled(app_id, generation);
+}
+
 /// Sends the sidecar one session event, for a launch whose arms asked for them. `extra` members ride beside the common
 /// four. Best effort.
 fn send_event(
@@ -515,10 +525,13 @@ pub fn on_game_stopped<'a>(
 
         // 6. The notices. A without-Steam game that ends on its own within 15 s of its start probably needed the client:
         //    the residue reports that from this event's times, and the didn't-start notice stands aside for it.
-        let started_ms = notes.first_match_ms.or(notes.spawned_ms).unwrap_or(0);
+        // An unknown start (no spawn and no match noted) is not time zero: it reports no early exit (the TypeScript's
+        // `startedAtMs !== undefined`, 97.2 IN-01).
+        let started_ms = notes.first_match_ms.or(notes.spawned_ms);
         let direct_early_exit_reported = notes.arms.without_steam
             && on_its_own
-            && is_direct_launch_early_exit(started_ms, ended.ended_ms);
+            && started_ms
+                .is_some_and(|started| is_direct_launch_early_exit(started, ended.ended_ms));
         let facts = ExitFacts {
             reason,
             ended_on_its_own: on_its_own,
@@ -544,8 +557,9 @@ pub fn on_game_stopped<'a>(
         // (so the dialog's skip and the notice cannot disagree), and sends no frame; a wire launch sends the residue its
         // `stopped` event exactly as before (Pitfall 3).
         if let Some(reactions) = &reactions {
-            let direct_early_exit_ms =
-                direct_early_exit_reported.then(|| ended.ended_ms.saturating_sub(started_ms));
+            let direct_early_exit_ms = started_ms
+                .filter(|_| direct_early_exit_reported)
+                .map(|started| ended.ended_ms.saturating_sub(started));
             let stopped = reactions.on_stopped(ended.ended_ms, on_its_own, direct_early_exit_ms);
             stopped.await;
             forget_if_settled(ctx, app_id, generation, reactions);
@@ -1504,6 +1518,31 @@ mod tests {
         assert_eq!(events[0]["appId"], "206060");
         assert_eq!(events[0]["generation"], json!(generation.value()));
         assert!(events[0]["atMs"].is_u64());
+    }
+
+    #[tokio::test]
+    async fn a_without_steam_exit_with_an_unknown_start_reports_no_early_exit() {
+        // 97.2 IN-01: no spawn and no first match noted: the start is unknown, not time zero, so the direct-launch notice is
+        // not due and the didn't-start notice does not stand aside for it.
+        let probe = Probe::new();
+        let ctx = ctx_over(&probe);
+        let generation = begin(&ctx, BottleFacts::default());
+        ctx.registry
+            .note_launch("206060", generation, arms_without_steam(), true);
+        ctx.registry
+            .note_wrapper_settled("206060", generation, Some(1));
+        on_game_stopped(
+            &ctx,
+            "206060",
+            generation,
+            StopReason::LauncherExitedBeforeMatch,
+        )
+        .await;
+        assert!(
+            probe.calls().iter().any(|c| c.starts_with("dialog")),
+            "{:?}",
+            probe.calls()
+        );
     }
 
     #[tokio::test]

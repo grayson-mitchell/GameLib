@@ -16,7 +16,7 @@
 //! arms no timer: it takes no registrant, and the grace period passes with nothing decided, though the decision it would have
 //! made is an abnormal exit that would be logged, pushed and notified.
 //!
-//! A cancelled `global()` token cannot be reset, so this is the only test of the binary (the `shutdown_overlay.rs` shape). The
+//! A cancelled `global()` token cannot be reset, so this is the only test of the binary that uses it (the 97.2 review follow-ups below use a local `Shutdown` and make no log line) (the `shutdown_overlay.rs` shape). The
 //! quit during the overlay clone step is `shutdown_overlay_prepare.rs`, for the same reason.
 
 use std::path::Path;
@@ -25,15 +25,18 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gamelib_core::process::BoxFuture;
-use gamelib_core::shutdown::{global, ExitBudget};
+use gamelib_core::shutdown::{global, ExitBudget, Shutdown};
+use gamelib_steambridge::bottle::BottleFacts;
 use gamelib_steambridge::bottled::waiting::LocalZone;
 use gamelib_steambridge::head::ports::NoticePorts;
 use gamelib_steambridge::overlay::attach_watch::{AttachWatchPorts, TAIL_BYTES, WATCH_REGISTRANT};
 use gamelib_steambridge::overlay::notice::OverlayStep;
 use gamelib_steambridge::overlay::steps::{OverlayStatePort, PushRefused};
 use gamelib_steambridge::session::reactions::{
-    ProdReactionEffects, ReactionPlan, Reactions, GRACE_REGISTRANT, OVERLAY_EXIT_GRACE_MS,
+    NoReactionEffects, ProdReactionEffects, ReactionEffects, ReactionPlan, Reactions,
+    ReactionsTable, GRACE_REGISTRANT, OVERLAY_EXIT_GRACE_MS,
 };
+use gamelib_steambridge::session::registry::Registry;
 use serde_json::{Map, Value};
 
 const WAIT: Duration = Duration::from_secs(15);
@@ -304,4 +307,90 @@ fn a_quit_with_the_grace_timer_and_the_watch_in_flight_ends_both_inside_the_budg
     assert!(logged().is_empty(), "a line was logged: {:?}", logged());
     let end = global().drain(Duration::ZERO);
     assert!(end.is_empty(), "{end:?}");
+}
+
+/// 97.2 WR-01: a newer generation of an app drops the older entries that have settled, keeps one that has not, and leaves other
+/// apps alone. A local shutdown and no log line: this binary's one global-quit test owns the capturing logger.
+#[test]
+fn a_newer_generation_prunes_settled_older_entries() {
+    let shutdown = Shutdown::new();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("build the test runtime");
+    let registry = Registry::new();
+    let generations: Vec<_> = (0..4)
+        .map(|_| {
+            registry
+                .begin(&shutdown, APP, "bottle", BottleFacts::default())
+                .generation
+        })
+        .collect();
+    let plan = |overlay: bool| ReactionPlan {
+        drm_trace: None,
+        overlay,
+        without_steam: false,
+        launch_started_ms: 0,
+    };
+    let reactions = |app: &str, overlay: bool| {
+        Reactions::new(
+            app,
+            plan(overlay),
+            Arc::new(NoReactionEffects),
+            shutdown.clone(),
+            runtime.handle().clone(),
+        )
+    };
+    let table = ReactionsTable::new();
+    table.insert(APP, generations[0], reactions(APP, false)); // settles at once: no arm
+    table.insert("730", generations[0], reactions("730", false));
+    assert_eq!(table.len(), 2, "nothing is older than the first of its app");
+    table.insert(APP, generations[1], reactions(APP, true)); // never decides: unsettled
+    assert!(
+        table.get(APP, generations[0]).is_none(),
+        "settled, older: pruned"
+    );
+    assert_eq!(table.len(), 2);
+    table.insert(APP, generations[2], reactions(APP, true));
+    assert!(
+        table.get(APP, generations[1]).is_some(),
+        "an older entry that has not settled is kept for its late settle"
+    );
+    assert!(
+        table.get("730", generations[0]).is_some(),
+        "other apps untouched"
+    );
+    assert!(table.get(APP, generations[2]).is_some());
+    // A late insert of an older generation prunes nothing newer.
+    table.insert(APP, generations[0], reactions(APP, false));
+    assert!(table.get(APP, generations[2]).is_some());
+    assert!(table.remove_when_settled(APP, generations[0]));
+    // An ended session's entry goes at once unless its grace timer is pending.
+    assert!(table.remove_when_settled(APP, generations[2]));
+    assert!(!table.remove_when_settled(APP, generations[3]), "absent");
+    assert_eq!(table.len(), 2, "{:?}", table.len());
+}
+
+/// 97.2 IN-03: the attach watch's registrant is taken when the watch is asked for, before its task is first polled, so a drain
+/// that starts in between names it. The runtime is never driven here: the spawned task is never polled.
+#[test]
+fn the_attach_watch_is_registered_before_it_is_spawned() {
+    let shutdown = Shutdown::new();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("build the test runtime");
+    let effects = ProdReactionEffects {
+        notices: Arc::new(NoticeCalls::default()),
+        state: Arc::new(Pushes::default()),
+        watch: Arc::new(NeverMatches {
+            reads: AtomicUsize::new(0),
+        }),
+        user_home: std::env::temp_dir(),
+        shutdown: shutdown.clone(),
+        handle: runtime.handle().clone(),
+    };
+    effects.start_attach_watch(APP, 0, 10_000);
+    let held = shutdown.drain(Duration::ZERO);
+    assert_eq!(held, vec![WATCH_REGISTRANT], "{held:?}");
 }

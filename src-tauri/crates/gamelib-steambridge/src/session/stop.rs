@@ -76,6 +76,7 @@ use gamelib_engine::launch::deadline::CancelReason;
 use gamelib_proc::kill_tree::{terminate_stamped_pids, StampedPid};
 use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
 
+use super::effects::forget_ended_session;
 use super::launch::{ledger_mark, LEDGER_STOPPED_OP};
 use super::monitor::{monitor_phase, stop_all_monitors, stop_monitor};
 use super::ports::QuitKill;
@@ -120,6 +121,7 @@ pub async fn stop_session(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
     }
 
     if let Some(ended) = ctx.registry.take_launch_held(app_id) {
+        forget_ended_session(ctx, app_id, ended.generation);
         // The record is gone, so the record-keyed `cancel_deadline` can no longer reach the armed deadline: cancel it at
         // the engine directly (WR-01). A Stop must not leave the 180 s timer to fire a "didn't start" dialog and a
         // `wineserver -k` for a launch the user cancelled.
@@ -192,6 +194,7 @@ pub async fn stop_session(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
         stop_monitor(ctx, app_id);
         if let Some(generation) = found_generation {
             ctx.registry.end_if_current(app_id, generation);
+            forget_ended_session(ctx, app_id, generation);
         }
         return StopOutcome { stopped: true };
     }
@@ -207,6 +210,7 @@ async fn stop_bottled(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
     let Some(ended) = ctx.registry.take(app_id) else {
         return StopOutcome { stopped: true };
     };
+    forget_ended_session(ctx, app_id, ended.generation);
     // Only the game's own recorded pids, and only of a bottled record: the wine launcher, the wineserver and the
     // helper are never in this list, whatever the record holds.
     let mut targets: Vec<StampedPid> = Vec::new();
