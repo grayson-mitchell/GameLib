@@ -1061,7 +1061,7 @@ describe('steam launch port complete: the 96.4 row census (96.4-07, D-964-02)', 
 /**
  * 97.3-10 (SC4): the hand-off wire, the flight id and `launch_flight_end` are retired end to end. No non-test `src` file
  * may name one of these again; comment lines are skipped (a comment may say what was removed). Rust's twin is
- * `gamelib-steamlaunch/tests/retired_names.rs`. 97.3-12 added the live-runner boolean and the engine-view arm. 97.3-16 added the dead exports and the engine selection view.
+ * `gamelib-steamlaunch/tests/retired_names.rs`. 97.3-12 added the live-runner boolean and the engine-view arm. 97.3-16 added the dead exports and the engine selection view. 97.3-17 added the retired rustInvoke channels.
  */
 const RETIRED_TS_NAMES: readonly string[] = [
   'launchBridgeRouteInFlight',
@@ -1104,7 +1104,35 @@ const RETIRED_TS_NAMES: readonly string[] = [
   'isCrossoverMissing',
   'restoreNeedsAbsentPin',
   'engineLogLabel',
-  'offlineLaunchCertainlyBlocked'
+  'offlineLaunchCertainlyBlocked',
+  // 97.3-17: the rustInvoke channels the deletions orphaned, and the shims that were their last senders. Each is retired end to end
+  // (constant, zod, shell rpc route and arm); the crate ops stay for Rust's in-process callers.
+  'RUST_STEAMBRIDGE_LAUNCH',
+  'RUST_STEAMBRIDGE_PLACE_SHIM',
+  'RUST_STEAMBRIDGE_OTHER_SESSION',
+  'RUST_STEAMBRIDGE_RESOLVE_LAUNCH_EXE',
+  'RUST_STEAMBRIDGE_BOTTLE_SETTLE',
+  'RUST_ENGINE_RUN_TOOL',
+  'RUST_WINE_WINETRICKS_INSTALL',
+  'RUST_ENGINE_STATE_RECORD_DECISION',
+  'RUST_ENGINE_STATE_PUBLISH_OVERLAY_NOTICE',
+  'RUST_ENGINE_STATE_PUBLISH_OVERLAY_EXIT_NOTICE',
+  'RUST_STEAMSVC_SESSION_ACQUIRE_OPEN',
+  'RUST_STEAMLIB_BRIDGE_RUNNING',
+  'RUST_ENGINE_BOTTLE_RECONCILE_MARKER',
+  'RUST_ENGINE_SELECTION_CLEAR',
+  'RUST_ENGINE_PREFLIGHT_CROSSOVER',
+  'RUST_ENGINE_IS_CROSSOVER_MISSING',
+  'RUST_STEAMCM_ANON_PRODUCT_INFO',
+  'RUST_STEAMINSTALL_SELECT_FILES',
+  'steamsvcSessionAcquireOpen',
+  'steamlibBridgeRunningSet',
+  'steamlibBridgeRunningClear',
+  'steambridgeLaunch',
+  'steambridgePlaceShim',
+  'steambridgeOtherSession',
+  'steambridgeResolveLaunchExe',
+  'steaminstallSelectFiles'
 ]
 
 /** Floor on the non-test `src` files the retired-names census reads (measured on the day it landed, rounded well down). */

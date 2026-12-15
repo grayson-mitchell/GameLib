@@ -6,7 +6,7 @@
 //! needle matches on whole-word boundaries, so `Handoff::Bridge` is flagged while the unrelated `watch::Handoff` and
 //! `InstallRoute::Handoff` are not.
 //!
-//! 97.3-12 added the TypeScript live-runner boolean and engine-view arm; 97.3-13 the session-reactions frame names. 97.3-16 added the dead exports and the engine selection view. Each scan asserts it read at least [`MIN_FILES`] files, so a
+//! 97.3-12 added the TypeScript live-runner boolean and engine-view arm; 97.3-13 the session-reactions frame names. 97.3-16 added the dead exports and the engine selection view; 97.3-17 the retired rustInvoke channels. Each scan asserts it read at least [`MIN_FILES`] files, so a
 //! gate that scanned nothing cannot pass, and a planted fixture proves a retired name in code is caught.
 
 use std::fs;
@@ -51,6 +51,46 @@ const RETIRED: &[&str] = &[
     "isCrossoverMissing",
     "engineLogLabel",
     "offlineLaunchCertainlyBlocked",
+    // 97.3-17: the rustInvoke channels the deletions orphaned: the launch op's function and name constant, every retired rpc
+    // route and every retired channel variant. The crate ops (but not `steambridge_launch`) stay for in-process callers.
+    "launch_op",
+    "LAUNCH_OP",
+    "rpc_steambridge_launch",
+    "rpc_steambridge_place_shim",
+    "rpc_steambridge_other_session",
+    "rpc_steambridge_resolve_launch_exe",
+    "rpc_steambridge_bottle_settle",
+    "rpc_run_tool",
+    "rpc_wine_winetricks_install",
+    "rpc_state_record_decision",
+    "rpc_state_publish_overlay_notice",
+    "rpc_state_publish_overlay_exit_notice",
+    "rpc_steamsvc_session_acquire_open",
+    "rpc_steamlib_bridge_running",
+    "rpc_bottle_reconcile_marker",
+    "rpc_selection_clear",
+    "rpc_preflight_crossover",
+    "rpc_is_crossover_missing",
+    "rpc_steamcm_anon_product_info",
+    "rpc_steaminstall_select_files",
+    "SteambridgeLaunch",
+    "SteambridgePlaceShim",
+    "SteambridgeOtherSession",
+    "SteambridgeResolveLaunchExe",
+    "SteambridgeBottleSettle",
+    "EngineRunTool",
+    "WineWinetricksInstall",
+    "EngineStateRecordDecision",
+    "EngineStatePublishOverlayNotice",
+    "EngineStatePublishOverlayExitNotice",
+    "SteamsvcSessionAcquireOpen",
+    "SteamlibBridgeRunning",
+    "EngineBottleReconcileMarker",
+    "EngineSelectionClear",
+    "EnginePreflightCrossover",
+    "EngineIsCrossoverMissing",
+    "SteamcmAnonProductInfo",
+    "SteaminstallSelectFiles",
 ];
 
 /// The fewest `.rs` files a scan of the tree may read.

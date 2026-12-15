@@ -917,7 +917,8 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
     // (updateBridge.ts, deleted in 95.3-17). 18 -> 17 at 96.2-22 (2026-12-11): the `bridgeLaunchBottles` member left with its
     // last reader and writer (the Rust session registry replaced it).
     // 17 -> 16 at 97.3-13 (2026-12-15): the `bottleSettles` member left with the launch gate's early cancel.
-    expect(facts.length).toBeGreaterThanOrEqual(16)
+    // 16 -> 14 at 97.3-17 (2026-12-15): steamlibBridgeRunningSet and steamlibBridgeRunningClear left with their channel.
+    expect(facts.length).toBeGreaterThanOrEqual(14)
   })
 
   it('the state-owner detector can fail: a module-level Map or Set is caught, a closure one and a type are not', () => {

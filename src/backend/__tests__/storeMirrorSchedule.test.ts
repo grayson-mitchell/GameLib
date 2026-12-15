@@ -82,6 +82,10 @@
  * `sideloadedStore`, `nile_library` and `nile_install_info` go to 92.3 (nile, sideload, `storeManagerCommon` and the TS sign-in probe pass leave
  * there); `macArchStore` goes to 98 (its last reader is the thin GOG router, `gogRouterGame.ts`, which goes with the legendary router, H2).
  * 82-STATE-OWNERSHIP.md moved with this file in the same commit.
+ *
+ * Amended 2026-12-15 (Phase 97.3, 97.3-17): `steam_metadata`, `steam_known_fix_reports` and `steam_direct_launch_verdict` move 97 -> 98. The
+ * bridge TypeScript that read them (`bridgeVerdict.ts`, the direct-launch bridge arm, the known-fix shims) is deleted and 97 is closed, so
+ * their registrations leave with the shell cutover (98). 82-STATE-OWNERSHIP.md moved with this file in the same commit.
  */
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
@@ -254,13 +258,13 @@ const SCHEDULE: Readonly<Record<string, number>> = {
   gog_library: 92.1,
   legendary_library: 91.2,
   nile_library: 92.3,
-  steam_metadata: 97,
+  steam_metadata: 98,
   steam_sync: 89,
   steam_pending_adoption: 90.2,
   steam_update_prompt_ack: 90.1,
-  steam_known_fix_reports: 97,
+  steam_known_fix_reports: 98,
   // 90.2-14 (ruling 6): the bridge arm reads it from bridge/directLaunchBridge.ts until the DRM slice.
-  steam_direct_launch_verdict: 97,
+  steam_direct_launch_verdict: 98,
   steam_engine_notices: 87,
   gog_api_info: 92.1,
   gog_achievements: 92.1,

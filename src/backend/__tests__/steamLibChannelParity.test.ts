@@ -52,10 +52,13 @@ const OPS = extractOps(dispatchRs)
  * - `steamlib_update_invalidate` (95.3-20, 2026-12-10): the bridge update's finish forgets the app's update state in process
  *   through `MaintenanceLibrary`, and the update shim (the last TS caller) was deleted with the TS bridge update, so the
  *   channel retires; the crate op and the owner's `update_invalidate` stay for that in-process caller.
+ * - `steamlib_bridge_running` (97.3-17, 2026-12-15): its two TS shims lost their one caller with the TS launch head
+ *   (97.3-16), so the channel retires; the crate op and the owner's `bridge_running` stay for the in-process caller.
  */
 const RETIRED_OPS = [
   'steamlib_apply_refresh',
   'steamlib_bridge_installed',
+  'steamlib_bridge_running',
   'steamlib_bridge_uninstalled',
   'steamlib_resume',
   'steamlib_update_invalidate',
@@ -73,6 +76,7 @@ describe('steamlib channel parity (plan 89-12)', () => {
     expect(RETIRED_OPS).toEqual([
       'steamlib_apply_refresh',
       'steamlib_bridge_installed',
+      'steamlib_bridge_running',
       'steamlib_bridge_uninstalled',
       'steamlib_resume',
       'steamlib_update_invalidate',
@@ -86,14 +90,6 @@ describe('steamlib channel parity (plan 89-12)', () => {
   it('RUST_STEAMLIB_CHANNELS equals the crate OPS minus the retired op', () => {
     expect([...RUST_STEAMLIB_CHANNELS].sort()).toEqual([...ROUTED_OPS].sort())
     for (const op of RETIRED_OPS) expect(OPS).toContain(op)
-  })
-
-  it('steamlib_bridge_running (90.2-07, ruling 5) is a crate op, a routed channel and on the allowlist', () => {
-    expect(OPS).toContain('steamlib_bridge_running')
-    expect(ROUTED_OPS).toContain('steamlib_bridge_running')
-    expect(RUST_STEAMLIB_CHANNELS as readonly string[]).toContain(
-      'steamlib_bridge_running'
-    )
   })
 
   it('every steamlib channel is on the rustInvoke allowlist', () => {
