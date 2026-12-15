@@ -1,0 +1,13 @@
+{
+  "family": "classify",
+  "case": "librarysync-unobserved-joined-spawn",
+  "fn": "classifyNileLibrarySync",
+  "inputSource": "ts-test-vector",
+  "input": {
+    "output": "",
+    "observed": false,
+    "errored": false,
+    "aborted": false
+  },
+  "result": "unknown"
+}

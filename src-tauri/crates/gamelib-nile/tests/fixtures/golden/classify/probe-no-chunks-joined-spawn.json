@@ -1,0 +1,25 @@
+{
+  "family": "classify",
+  "case": "probe-no-chunks-joined-spawn",
+  "fn": "probeNileSession",
+  "inputSource": "ts-test-vector",
+  "chunkLengths": [],
+  "chunks": [],
+  "runnerResult": {},
+  "runnerCalls": [
+    {
+      "argv": [
+        "list-updates",
+        "--json"
+      ],
+      "options": {
+        "abortId": "signin-probe-nile",
+        "skipErrorHandler": true,
+        "logMessagePrefix": "Sign-in probe",
+        "hasOnOutput": "function"
+      }
+    }
+  ],
+  "abortId": "signin-probe-nile",
+  "result": "unknown"
+}

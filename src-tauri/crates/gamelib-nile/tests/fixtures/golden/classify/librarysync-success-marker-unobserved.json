@@ -1,0 +1,13 @@
+{
+  "family": "classify",
+  "case": "librarysync-success-marker-unobserved",
+  "fn": "classifyNileLibrarySync",
+  "inputSource": "ts-test-vector",
+  "input": {
+    "output": "Successfully synced the library",
+    "observed": false,
+    "errored": false,
+    "aborted": false
+  },
+  "result": "unknown"
+}

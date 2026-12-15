@@ -1,0 +1,13 @@
+{
+  "family": "classify",
+  "case": "output-response-without-the-marker",
+  "fn": "classifyNileOutput",
+  "inputSource": "ts-test-vector",
+  "input": {
+    "output": "<Response [401]>",
+    "observed": true,
+    "errored": false,
+    "aborted": false
+  },
+  "result": "healthy"
+}

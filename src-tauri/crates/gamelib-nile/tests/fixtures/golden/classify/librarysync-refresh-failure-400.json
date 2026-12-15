@@ -1,0 +1,13 @@
+{
+  "family": "classify",
+  "case": "librarysync-refresh-failure-400",
+  "fn": "classifyNileLibrarySync",
+  "inputSource": "ts-test-vector",
+  "input": {
+    "output": "Failed to refresh the token <Response [400]>",
+    "observed": true,
+    "errored": false,
+    "aborted": false
+  },
+  "result": "unknown"
+}

@@ -1,0 +1,33 @@
+{
+  "family": "classify",
+  "case": "probe-chunks-split-across-the-marker",
+  "fn": "probeNileSession",
+  "inputSource": "ts-test-vector",
+  "chunkLengths": [
+    22,
+    17,
+    5
+  ],
+  "chunks": [
+    "Failed to refresh the ",
+    "token <Response [",
+    "400]>"
+  ],
+  "runnerResult": {},
+  "runnerCalls": [
+    {
+      "argv": [
+        "list-updates",
+        "--json"
+      ],
+      "options": {
+        "abortId": "signin-probe-nile",
+        "skipErrorHandler": true,
+        "logMessagePrefix": "Sign-in probe",
+        "hasOnOutput": "function"
+      }
+    }
+  ],
+  "abortId": "signin-probe-nile",
+  "result": "expired"
+}

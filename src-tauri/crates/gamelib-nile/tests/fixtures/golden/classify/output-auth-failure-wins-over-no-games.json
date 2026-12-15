@@ -1,0 +1,13 @@
+{
+  "family": "classify",
+  "case": "output-auth-failure-wins-over-no-games",
+  "fn": "classifyNileOutput",
+  "inputSource": "ts-test-vector",
+  "input": {
+    "output": "Failed to refresh the token <Response [401]>\nERROR [CLI]:\t No games installed\n[]\n",
+    "observed": true,
+    "errored": false,
+    "aborted": false
+  },
+  "result": "expired"
+}

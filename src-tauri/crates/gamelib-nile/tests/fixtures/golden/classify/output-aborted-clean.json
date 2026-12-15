@@ -1,0 +1,13 @@
+{
+  "family": "classify",
+  "case": "output-aborted-clean",
+  "fn": "classifyNileOutput",
+  "inputSource": "ts-test-vector",
+  "input": {
+    "output": "[]",
+    "observed": true,
+    "errored": false,
+    "aborted": true
+  },
+  "result": "unknown"
+}

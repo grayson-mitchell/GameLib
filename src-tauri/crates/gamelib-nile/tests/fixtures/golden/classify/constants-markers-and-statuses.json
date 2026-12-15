@@ -1,0 +1,15 @@
+{
+  "family": "classify",
+  "case": "constants-markers-and-statuses",
+  "fn": "constants",
+  "refreshFailureMarker": "Failed to refresh the token",
+  "authFailureStatuses": [
+    "400",
+    "401",
+    "403"
+  ],
+  "noGamesInstalledMarker": "No games installed",
+  "librarySyncSuccessMarker": "Successfully synced the library",
+  "outputCapChars": 64000,
+  "probeAbortId": "signin-probe-nile"
+}

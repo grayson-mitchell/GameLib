@@ -1,0 +1,29 @@
+{
+  "family": "classify",
+  "case": "probe-connection-error-refresh-failure",
+  "fn": "probeNileSession",
+  "inputSource": "ts-test-vector",
+  "chunkLengths": [
+    27
+  ],
+  "chunks": [
+    "Failed to refresh the token"
+  ],
+  "runnerResult": {},
+  "runnerCalls": [
+    {
+      "argv": [
+        "list-updates",
+        "--json"
+      ],
+      "options": {
+        "abortId": "signin-probe-nile",
+        "skipErrorHandler": true,
+        "logMessagePrefix": "Sign-in probe",
+        "hasOnOutput": "function"
+      }
+    }
+  ],
+  "abortId": "signin-probe-nile",
+  "result": "unknown"
+}

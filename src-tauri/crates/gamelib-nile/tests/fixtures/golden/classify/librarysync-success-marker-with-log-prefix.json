@@ -1,0 +1,13 @@
+{
+  "family": "classify",
+  "case": "librarysync-success-marker-with-log-prefix",
+  "fn": "classifyNileLibrarySync",
+  "inputSource": "ts-test-vector",
+  "input": {
+    "output": "INFO [LIBRARY]:\t Successfully synced the library\n",
+    "observed": true,
+    "errored": false,
+    "aborted": false
+  },
+  "result": "healthy"
+}

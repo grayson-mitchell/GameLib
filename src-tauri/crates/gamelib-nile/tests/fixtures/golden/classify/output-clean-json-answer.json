@@ -1,0 +1,13 @@
+{
+  "family": "classify",
+  "case": "output-clean-json-answer",
+  "fn": "classifyNileOutput",
+  "inputSource": "ts-test-vector",
+  "input": {
+    "output": "[{\"id\": \"abc\"}]",
+    "observed": true,
+    "errored": false,
+    "aborted": false
+  },
+  "result": "healthy"
+}
