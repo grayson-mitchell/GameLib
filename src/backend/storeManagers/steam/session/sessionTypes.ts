@@ -4,7 +4,7 @@
  */
 import type { SteamCmClient } from './leaseClient'
 
-export type AuthSessionReason =
+type AuthSessionReason =
   | 'user-refresh'
   | 'login'
   | 'user-install'
