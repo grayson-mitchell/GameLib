@@ -1961,7 +1961,7 @@ Plans:
   3. Schedules, `82-STATE-OWNERSHIP` and knip follow the deletion, and three-OS CI is green
   4. The operator gate for GOG, Amazon and sideload together (`92.2-HUMAN-UAT.md`, kept at that path; only `run_by:` and the CONDITIONAL literals change) passes on a signed build installed over the previous signed build (D-02)
 
-**Plans:** 12/21 plans executed
+**Plans:** 13/21 plans executed
 
 Plans:
 **Wave 1**
@@ -1982,7 +1982,7 @@ Plans:
 - [x] 92.3-11-PLAN.md — Make the two remaining cross-runner TypeScript dispatchers with no Steam leg native, and delete what they leave behind
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 92.3-12-PLAN.md — Switch Amazon and sideloaded games from the TypeScript managers to the thin routers over Rust, with the Rust nile
+- [x] 92.3-12-PLAN.md — Switch Amazon and sideloaded games from the TypeScript managers to the thin routers over Rust, with the Rust nile
 - [x] 92.3-13-PLAN.md — Move the removal census from the TypeScript routers into the shell, for every GOG, Epic, Amazon and sideload removal and
 
 **Wave 5** *(blocked on Wave 4 completion)*
