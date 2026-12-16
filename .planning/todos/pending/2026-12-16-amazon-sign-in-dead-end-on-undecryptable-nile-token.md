@@ -7,7 +7,7 @@ files:
   - src-tauri/crates/gamelib-nile/
 severity: major
 platform: any
-ready: code
+ready: blocked
 ---
 
 ## Problem
@@ -62,3 +62,7 @@ scratch config:
 
 The app reaches these only when 92.3 points the Amazon auth channels at the Rust ops (carried into 92.2-22's `## 92.3`
 checklist, with the live gate). The TypeScript `NileUser.getLoginData` still has the bug until then.
+
+## Reopened (2026-12-16, orchestrator)
+
+92.2-16 fixed this in the Rust ops, but the app still signs in through the TS `NileUser.getLoginData`. The dead end remains in the running app until 92.3 repoints the Amazon auth channels at the Rust ops. It is `ready: blocked` on that repoint. Then run the live gate carried in 92.2-22's `## 92.3` checklist (sign in with a real stale `current_user.json`) and close this todo.
