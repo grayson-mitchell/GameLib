@@ -637,10 +637,7 @@ const MEMBER_CALL =
  * Members the router lacks that a live caller outside the TS sideload folder still names, each removed by the plan that owns the
  * caller. Keyed `file#member`; a row must name the 92.3 plan that removes its caller.
  */
-const PENDING_MEMBER_CALLERS: Readonly<Record<string, string>> = {
-  // `addNewApp` goes native over `sideload_add_new_app` in 92.3-11, which deletes this dispatch.
-  'src/backend/gamedetails/dispatch.ts#addNewApp': '92.3-11'
-}
+const PENDING_MEMBER_CALLERS: Readonly<Record<string, string>> = {}
 
 /** `file#member` for every member of the sideload library manager a file calls that the router class lacks. */
 function missingMembers(files: readonly StrippedFile[]): string[] {
