@@ -394,7 +394,8 @@ fn a_move_that_failed_keeps_the_old_folder() {
 /// A miniature robocopy: `<src> <dst> [/MIR] [/E] ...`. The destination arrives in win32 form, which the script turns
 /// back into a path. `/MIR` purges what the source does not have, as the real flag does; `/E` alone copies and purges
 /// nothing. The mover passes no move flag (WR-02), so the fake has none: the old folder goes only through
-/// `gamelib-safety`. It prints a half-way progress line and exits with `__EXIT__` (1, files copied, unless a test asks
+/// `gamelib-safety`. It prints a half-way progress line and its file in one write (two writes can reach the mover as two
+/// chunks, and the second would carry no percent) and exits with `__EXIT__` (1, files copied, unless a test asks
 /// for another code).
 ///
 /// WR-60: this script deletes files, so it fails closed. `__ROOT__` is replaced with the rig's root when
@@ -430,8 +431,7 @@ done
 mkdir -p "$dst"
 if [ "$mir" = 1 ]; then rm -rf "$dst"/* "$dst"/.[!.]*; fi
 cp -R "$src"/. "$dst"/
-printf '  50%%\r'
-printf '%s' "$dst/pak0.bin"
+printf '  50%%\r%s' "$dst/pak0.bin"
 exit __EXIT__
 "#;
 
