@@ -1,0 +1,402 @@
+{
+  "family": "install",
+  "case": "install-interrupted--darwin",
+  "platform": "darwin",
+  "entry": "NileGame.install",
+  "input": {
+    "platform": "darwin",
+    "seed": {
+      "warm": {
+        "config": {
+          "library.json": [
+            {
+              "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+              "product": {
+                "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+                "title": "Caravan SandWitch",
+                "productDetail": {
+                  "iconUrl": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+                  "details": {
+                    "backgroundUrl1": "",
+                    "backgroundUrl2": "",
+                    "developer": "Synthetic Dev",
+                    "esrbRatins": "",
+                    "gameModes": [],
+                    "genres": [
+                      "Synthetic",
+                      "Oracle"
+                    ],
+                    "keywords": [],
+                    "legacyProductIds": [],
+                    "logoUrl": "",
+                    "otherDevelopers": [],
+                    "pegiRating": "",
+                    "pgCrownImageUrl": "",
+                    "publisher": "Synthetic Pub",
+                    "releaseDate": "2020-01-01",
+                    "screenshots": [],
+                    "shortDescription": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+                    "trailerImageUrl": "",
+                    "uskRating": "",
+                    "videos": [],
+                    "websites": {
+                      "official": null,
+                      "steam": null,
+                      "support": null,
+                      "gog": null
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "reply": [
+    {
+      "label": "install-interrupted",
+      "transcript": "install-interrupted"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "install",
+        "--base-path",
+        "<HOME>/Games",
+        "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/darwin/nile",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "game",
+            "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+            "runner": "nile",
+            "type": "install"
+          },
+          "disabled": false,
+          "rotate": true
+        },
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "runner-stream-1",
+      "observe": true,
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Installing amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "abortId": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+    }
+  ],
+  "delivered": [
+    [
+      {
+        "pipe": "stderr",
+        "text": "INFO [CLI]:\t Found: Caravan SandWitch\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [DOWNLOAD]:\t Download size: 3.04GB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 0.00 0/3268445776, Running for: 00:00:00, ETA: 00:00:00\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Downloaded: 0.00 MiB, Written: 0.00 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 0.00 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 0.00 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 0.00 17092057/3268445776, Running for: 00:00:01, ETA: 00:00:00\nINFO [PROGRESS]:\t = Downloaded: 16.30 MiB, Written: 16.30 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 16.25 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 16.25 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 0.52 42333178/3268445776, Running for: 00:00:02, ETA: 00:06:21\nINFO [PROGRESS]:\t = Downloaded: 40.37 MiB, Written: 40.37 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 24.03 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.03 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 1.30 66450426/3268445776, Running for: 00:00:03, ETA: 00:03:49\nINFO [PROGRESS]:\t = Downloaded: 63.37 MiB, Written: 63.37 MiB\nINFO [PROGRESS]:\t  + Download\t- 22.94 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 22.94 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 2.03 89814865/3268445776, Running for: 00:00:04, ETA: 00:03:13\nINFO [PROGRESS]:\t = Downloaded: 85.65 MiB, Written: 85.65 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 22.26 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.26 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 2.75 116065320/3268445776, Running for: 00:00:05, ETA: 00:02:57\nINFO [PROGRESS]:\t = Downloaded: 110.69 MiB, Written: 110.69 MiB\nINFO [PROGRESS]:\t  + Download\t- 24.97 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 24.97 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 3.55 137036840/3268445776, Running for: 00:00:06, ETA: 00:02:43\nINFO [PROGRESS]:\t = Downloaded: 130.69 MiB, Written: 130.69 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 19.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 4.19 162202664/3268445776, Running for: 00:00:07, ETA: 00:02:40\nINFO [PROGRESS]:\t = Downloaded: 154.69 MiB, Written: 154.69 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.94 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 23.94 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 4.96 190514216/3268445776, Running for: 00:00:08, ETA: 00:02:33\nINFO [PROGRESS]:\t = Downloaded: 181.69 MiB, Written: 181.69 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 26.96 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 26.96 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 5.83 215680040/3268445776, Running for: 00:00:09, ETA: 00:02:25\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Downloaded: 205.69 MiB, Written: 205.69 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.96 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 23.96 MiB/s\n"
+      }
+    ]
+  ],
+  "result": {
+    "returned": {
+      "status": "error",
+      "error": "Process terminated with signal SIGTERM"
+    }
+  },
+  "rust": [],
+  "log": [
+    "INFO Nile: Progress for Caravan SandWitch: 0.52%/0.00MB/00:00:00 Down: 16.25MB/s / Disk: 16.25MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 1.3%/63.37MB/00:03:49 Down: 24.03MB/s / Disk: 24.03MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 2.03%/85.65MB/00:03:13 Down: 22.26MB/s / Disk: 22.94MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 2.75%/110.69MB/00:02:57 Down: 24.97MB/s / Disk: 24.97MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 3.55%/130.69MB/00:02:43 Down: 19.9MB/s / Disk: 19.9MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 4.19%/154.69MB/00:02:40 Down: 23.94MB/s / Disk: 23.94MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 4.96%/181.69MB/00:02:33 Down: 26.96MB/s / Disk: 26.96MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 5.83%/205.69MB/00:02:25 Down: 23.96MB/s / Disk: 23.96MB/s"
+  ],
+  "progress": [
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "0.00MB",
+        "eta": "00:00:00",
+        "percent": 0.52,
+        "diskSpeed": 16.25,
+        "downSpeed": 16.25
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "63.37MB",
+        "eta": "00:03:49",
+        "percent": 1.3,
+        "diskSpeed": 24.03,
+        "downSpeed": 24.03
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "85.65MB",
+        "eta": "00:03:13",
+        "percent": 2.03,
+        "diskSpeed": 22.94,
+        "downSpeed": 22.26
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "110.69MB",
+        "eta": "00:02:57",
+        "percent": 2.75,
+        "diskSpeed": 24.97,
+        "downSpeed": 24.97
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "130.69MB",
+        "eta": "00:02:43",
+        "percent": 3.55,
+        "diskSpeed": 19.9,
+        "downSpeed": 19.9
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "154.69MB",
+        "eta": "00:02:40",
+        "percent": 4.19,
+        "diskSpeed": 23.94,
+        "downSpeed": 23.94
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "181.69MB",
+        "eta": "00:02:33",
+        "percent": 4.96,
+        "diskSpeed": 26.96,
+        "downSpeed": 26.96
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "205.69MB",
+        "eta": "00:02:25",
+        "percent": 5.83,
+        "diskSpeed": 23.96,
+        "downSpeed": 23.96
+      }
+    }
+  ],
+  "statusUpdates": [],
+  "bus": [],
+  "events": [
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    }
+  ],
+  "dialogs": [],
+  "wineCommands": [],
+  "prefixChecks": [],
+  "spawnCalls": [],
+  "storeWrites": [],
+  "files": {
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [],
+    "after": []
+  },
+  "memory": {
+    "library": [
+      {
+        "app_name": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "art_cover": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+        "art_logo": "",
+        "art_background": "",
+        "art_square": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+        "canRunOffline": true,
+        "install": {},
+        "folder_name": "Caravan SandWitch",
+        "is_installed": false,
+        "runner": "nile",
+        "title": "Caravan SandWitch",
+        "description": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "developer": "Synthetic Dev",
+        "extra": {
+          "reqs": [],
+          "genres": [
+            "Synthetic",
+            "Oracle"
+          ],
+          "releaseDate": "2020-01-01"
+        },
+        "is_linux_native": false,
+        "is_mac_native": false
+      }
+    ],
+    "installed": []
+  },
+  "timeline": [
+    "progress"
+  ]
+}

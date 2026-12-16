@@ -1,0 +1,182 @@
+{
+  "family": "install",
+  "case": "install-aborted--win32",
+  "platform": "win32",
+  "entry": "NileGame.install, then NileGame.stop(false)",
+  "input": {
+    "platform": "win32",
+    "stopWine": false,
+    "seed": {
+      "warm": {
+        "config": {
+          "library.json": [
+            {
+              "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+              "product": {
+                "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+                "title": "Caravan SandWitch",
+                "productDetail": {
+                  "iconUrl": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+                  "details": {
+                    "backgroundUrl1": "",
+                    "backgroundUrl2": "",
+                    "developer": "Synthetic Dev",
+                    "esrbRatins": "",
+                    "gameModes": [],
+                    "genres": [
+                      "Synthetic",
+                      "Oracle"
+                    ],
+                    "keywords": [],
+                    "legacyProductIds": [],
+                    "logoUrl": "",
+                    "otherDevelopers": [],
+                    "pegiRating": "",
+                    "pgCrownImageUrl": "",
+                    "publisher": "Synthetic Pub",
+                    "releaseDate": "2020-01-01",
+                    "screenshots": [],
+                    "shortDescription": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+                    "trailerImageUrl": "",
+                    "uskRating": "",
+                    "videos": [],
+                    "websites": {
+                      "official": null,
+                      "steam": null,
+                      "support": null,
+                      "gog": null
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "reply": [
+    {
+      "label": "synthetic: the run was aborted under the app name",
+      "result": {
+        "stdout": "",
+        "stderr": "",
+        "abort": true
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "install",
+        "--base-path",
+        "<HOME>/Games",
+        "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile.exe",
+        "dir": "<BIN>/<ARCH>/win32",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "game",
+            "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+            "runner": "nile",
+            "type": "install"
+          },
+          "disabled": false,
+          "rotate": true
+        },
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "runner-stream-1",
+      "observe": true,
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Installing amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "abortId": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "status": "abort"
+    }
+  },
+  "rust": [
+    {
+      "channel": "launch_tracked_kill",
+      "args": [
+        {
+          "runner": "nile",
+          "key": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+        }
+      ]
+    }
+  ],
+  "log": [],
+  "progress": [],
+  "statusUpdates": [],
+  "bus": [],
+  "events": [],
+  "dialogs": [],
+  "wineCommands": [],
+  "prefixChecks": [],
+  "spawnCalls": [],
+  "storeWrites": [],
+  "files": {
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [],
+    "after": []
+  },
+  "memory": {
+    "library": [
+      {
+        "app_name": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "art_cover": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+        "art_logo": "",
+        "art_background": "",
+        "art_square": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+        "canRunOffline": true,
+        "install": {},
+        "folder_name": "Caravan SandWitch",
+        "is_installed": false,
+        "runner": "nile",
+        "title": "Caravan SandWitch",
+        "description": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "developer": "Synthetic Dev",
+        "extra": {
+          "reqs": [],
+          "genres": [
+            "Synthetic",
+            "Oracle"
+          ],
+          "releaseDate": "2020-01-01"
+        },
+        "is_linux_native": false,
+        "is_mac_native": false
+      }
+    ],
+    "installed": []
+  },
+  "timeline": []
+}

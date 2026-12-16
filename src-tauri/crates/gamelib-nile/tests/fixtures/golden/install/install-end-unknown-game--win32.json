@@ -1,0 +1,238 @@
+{
+  "family": "install",
+  "case": "install-end-unknown-game--win32",
+  "platform": "win32",
+  "entry": "NileGame.install",
+  "input": {
+    "platform": "win32",
+    "note": "the library has no entry for the game",
+    "seed": {}
+  },
+  "reply": [
+    {
+      "label": "synthetic: the first chunks and the last of the real install",
+      "transcript": {
+        "caseId": "synthetic-short-install-win32",
+        "meta": {
+          "nileVersion": "1.2.0",
+          "exitCode": 0,
+          "argv": [
+            "install",
+            "--base-path",
+            "<SCRATCH>\\installs",
+            "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+          ],
+          "os": "win32",
+          "label": "synthetic",
+          "owedLive": true,
+          "capturedOn": "macos-arm64",
+          "capturedDate": "2026-12-16",
+          "env": {
+            "LANG": "C",
+            "NILE_CONFIG_PATH": "<SCRATCH>\\nile_config"
+          },
+          "redaction": {
+            "version": 1,
+            "replaced": {
+              "accountId": 0,
+              "accountHash": 0,
+              "username": 0,
+              "email": 0,
+              "token": 0,
+              "clientId": 0,
+              "codeVerifier": 0,
+              "serial": 0,
+              "home": 0,
+              "scratch": 1,
+              "repo": 0
+            }
+          },
+          "parserMatchCounts": {
+            "stdout.percent": 0,
+            "stdout.eta": 0,
+            "stdout.bytes": 0,
+            "stdout.downSpeed": 0,
+            "stdout.diskSpeed": 0,
+            "stdout.importError": 0,
+            "stdout.refreshResponse": 0,
+            "stdout.refreshFailure": 0,
+            "stdout.noGamesInstalled": 0,
+            "stdout.librarySyncSuccess": 0,
+            "stdout.traceback": 0,
+            "stderr.percent": 168,
+            "stderr.eta": 168,
+            "stderr.bytes": 168,
+            "stderr.downSpeed": 168,
+            "stderr.diskSpeed": 168,
+            "stderr.importError": 0,
+            "stderr.refreshResponse": 0,
+            "stderr.refreshFailure": 0,
+            "stderr.noGamesInstalled": 0,
+            "stderr.librarySyncSuccess": 0,
+            "stderr.traceback": 0
+          },
+          "exit": {
+            "code": 0,
+            "signal": null
+          },
+          "title": {
+            "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+          },
+          "downloadSize": 3268445776,
+          "twinOf": "install",
+          "note": "the install transcript with its paths rewritten for win32; owed a live capture on that OS (Phase 99)"
+        }
+      },
+      "crlf": true
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "install",
+        "--base-path",
+        "<HOME>/Games",
+        "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile.exe",
+        "dir": "<BIN>/<ARCH>/win32",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "game",
+            "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+            "runner": "nile",
+            "type": "install"
+          },
+          "disabled": false,
+          "rotate": true
+        },
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "runner-stream-1",
+      "observe": true,
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Installing amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "abortId": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+    }
+  ],
+  "delivered": [
+    [
+      {
+        "pipe": "stderr",
+        "text": "INFO [CLI]:\t Found: Caravan SandWitch\r\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [DOWNLOAD]:\t Download size: 3.04GB\r\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 0.00 0/3268445776, Running for: 00:00:00, ETA: 00:00:00\r\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Downloaded: 0.00 MiB, Written: 0.00 MiB\r\nINFO [PROGRESS]:\t  + Download\t- 0.00 MiB/s\r\nINFO [PROGRESS]:\t  + Disk\t- 0.00 MiB/s\r\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 0.00 13946329/3268445776, Running for: 00:00:01, ETA: 00:00:00\r\nINFO [PROGRESS]:\t = Downloaded: 13.30 MiB, Written: 13.30 MiB\r\nINFO [PROGRESS]:\t  + Download\t- 13.23 MiB/s\r\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 13.23 MiB/s\r\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [CLI]:\t Download complete\r\n"
+      }
+    ]
+  ],
+  "result": {
+    "returned": {
+      "status": "done"
+    }
+  },
+  "rust": [
+    {
+      "channel": "shortcuts_add",
+      "args": [
+        {
+          "game": {
+            "appName": "",
+            "runner": "nile",
+            "title": "",
+            "isDlc": false,
+            "artSquare": "",
+            "artCover": "",
+            "canAddSteamShortcut": true
+          },
+          "settings": {
+            "addDesktopShortcuts": false,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": false
+          },
+          "notify": false
+        }
+      ]
+    }
+  ],
+  "log": [
+    "INFO Nile: Loading amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b from metadata files",
+    "ERROR Nile: Could not find game with id amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b in user's library",
+    "ERROR : Could not find game info for amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b. Skipping setup",
+    "INFO Nile: Loading amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b from metadata files",
+    "ERROR Nile: Could not find game with id amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b in user's library",
+    "ERROR Nile: Could not get game info for amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b, returning empty object. Something is probably gonna go wrong soon",
+    "INFO Nile: Loading amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b from metadata files",
+    "ERROR Nile: Could not find game with id amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b in user's library",
+    "INFO Nile: install end for amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b: library says installed=false"
+  ],
+  "progress": [],
+  "statusUpdates": [],
+  "bus": [],
+  "events": [],
+  "dialogs": [],
+  "wineCommands": [],
+  "prefixChecks": [],
+  "spawnCalls": [],
+  "storeWrites": [],
+  "files": {
+    "filesWritten": {
+      "installed.json": "[{\"id\":\"amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b\",\"version\":\"1.0.0\",\"path\":\"<HOME>/Games/Caravan SandWitch\",\"size\":3268445776}]"
+    },
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [],
+    "after": []
+  },
+  "memory": {
+    "library": [],
+    "installed": [
+      {
+        "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "version": "1.0.0",
+        "path": "<HOME>/Games/Caravan SandWitch",
+        "size": 3268445776
+      }
+    ]
+  },
+  "timeline": []
+}

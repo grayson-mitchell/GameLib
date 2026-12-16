@@ -1,0 +1,3886 @@
+{
+  "family": "install",
+  "case": "install-resumed--linux",
+  "platform": "linux",
+  "entry": "NileGame.install (twice, on one manager)",
+  "input": {
+    "platform": "linux",
+    "note": "the interrupted install, then the same install again; nile has no resume, so the second run restarts from 0",
+    "seed": {
+      "warm": {
+        "config": {
+          "library.json": [
+            {
+              "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+              "product": {
+                "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+                "title": "Caravan SandWitch",
+                "productDetail": {
+                  "iconUrl": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+                  "details": {
+                    "backgroundUrl1": "",
+                    "backgroundUrl2": "",
+                    "developer": "Synthetic Dev",
+                    "esrbRatins": "",
+                    "gameModes": [],
+                    "genres": [
+                      "Synthetic",
+                      "Oracle"
+                    ],
+                    "keywords": [],
+                    "legacyProductIds": [],
+                    "logoUrl": "",
+                    "otherDevelopers": [],
+                    "pegiRating": "",
+                    "pgCrownImageUrl": "",
+                    "publisher": "Synthetic Pub",
+                    "releaseDate": "2020-01-01",
+                    "screenshots": [],
+                    "shortDescription": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+                    "trailerImageUrl": "",
+                    "uskRating": "",
+                    "videos": [],
+                    "websites": {
+                      "official": null,
+                      "steam": null,
+                      "support": null,
+                      "gog": null
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "reply": [
+    {
+      "label": "install-interrupted--linux",
+      "transcript": "install-interrupted--linux"
+    },
+    {
+      "label": "install-resumed--linux",
+      "transcript": "install-resumed--linux"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "install",
+        "--base-path",
+        "<HOME>/Games",
+        "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/linux",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "game",
+            "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+            "runner": "nile",
+            "type": "install"
+          },
+          "disabled": false,
+          "rotate": true
+        },
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "runner-stream-1",
+      "observe": true,
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Installing amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "abortId": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+    },
+    {
+      "commandParts": [
+        "install",
+        "--base-path",
+        "<HOME>/Games",
+        "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/linux",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "game",
+            "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+            "runner": "nile",
+            "type": "install"
+          },
+          "disabled": false,
+          "rotate": true
+        },
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "runner-stream-2",
+      "observe": true,
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Installing amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "abortId": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+    }
+  ],
+  "delivered": [
+    [
+      {
+        "pipe": "stderr",
+        "text": "INFO [CLI]:\t Found: Caravan SandWitch\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [DOWNLOAD]:\t Download size: 3.04GB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 0.00 0/3268445776, Running for: 00:00:00, ETA: 00:00:00\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Downloaded: 0.00 MiB, Written: 0.00 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 0.00 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 0.00 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 0.00 17092057/3268445776, Running for: 00:00:01, ETA: 00:00:00\nINFO [PROGRESS]:\t = Downloaded: 16.30 MiB, Written: 16.30 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 16.25 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 16.25 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 0.52 42333178/3268445776, Running for: 00:00:02, ETA: 00:06:21\nINFO [PROGRESS]:\t = Downloaded: 40.37 MiB, Written: 40.37 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 24.03 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.03 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 1.30 66450426/3268445776, Running for: 00:00:03, ETA: 00:03:49\nINFO [PROGRESS]:\t = Downloaded: 63.37 MiB, Written: 63.37 MiB\nINFO [PROGRESS]:\t  + Download\t- 22.94 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 22.94 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 2.03 89814865/3268445776, Running for: 00:00:04, ETA: 00:03:13\nINFO [PROGRESS]:\t = Downloaded: 85.65 MiB, Written: 85.65 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 22.26 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.26 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 2.75 116065320/3268445776, Running for: 00:00:05, ETA: 00:02:57\nINFO [PROGRESS]:\t = Downloaded: 110.69 MiB, Written: 110.69 MiB\nINFO [PROGRESS]:\t  + Download\t- 24.97 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 24.97 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 3.55 137036840/3268445776, Running for: 00:00:06, ETA: 00:02:43\nINFO [PROGRESS]:\t = Downloaded: 130.69 MiB, Written: 130.69 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 19.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 4.19 162202664/3268445776, Running for: 00:00:07, ETA: 00:02:40\nINFO [PROGRESS]:\t = Downloaded: 154.69 MiB, Written: 154.69 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.94 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 23.94 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 4.96 190514216/3268445776, Running for: 00:00:08, ETA: 00:02:33\nINFO [PROGRESS]:\t = Downloaded: 181.69 MiB, Written: 181.69 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 26.96 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 26.96 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 5.83 215680040/3268445776, Running for: 00:00:09, ETA: 00:02:25\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Downloaded: 205.69 MiB, Written: 205.69 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.96 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 23.96 MiB/s\n"
+      }
+    ],
+    [
+      {
+        "pipe": "stderr",
+        "text": "INFO [CLI]:\t Found: Caravan SandWitch\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [DOWNLOAD]:\t Download size: 3.04GB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 0.00 0/3268445776, Running for: 00:00:00, ETA: 00:00:00\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Downloaded: 0.00 MiB, Written: 0.00 MiB\nINFO [PROGRESS]:\t  + Download\t- 0.00 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 0.00 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 0.00 19922944/3268445776, Running for: 00:00:01, ETA: 00:00:00\nINFO [PROGRESS]:\t = Downloaded: 19.00 MiB, Written: 19.00 MiB\nINFO [PROGRESS]:\t  + Download\t- 18.96 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 18.96 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 0.61 45088768/3268445776, Running for: 00:00:02, ETA: 00:05:27\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Downloaded: 43.00 MiB, Written: 43.00 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.88 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 23.88 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 1.38 70254592/3268445776, Running for: 00:00:03, ETA: 00:03:35\nINFO [PROGRESS]:\t = Downloaded: 67.00 MiB, Written: 67.00 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.92 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 23.92 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 2.15 93323264/3268445776, Running for: 00:00:04, ETA: 00:03:02\nINFO [PROGRESS]:\t = Downloaded: 89.00 MiB, Written: 89.00 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.89 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 21.89 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 2.86 115343360/3268445776, Running for: 00:00:05, ETA: 00:02:50\nINFO [PROGRESS]:\t = Downloaded: 110.00 MiB, Written: 110.00 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 20.96 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 20.96 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 3.53 139460608/3268445776, Running for: 00:00:06, ETA: 00:02:44\nINFO [PROGRESS]:\t = Downloaded: 133.00 MiB, Written: 133.00 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 22.99 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.99 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 4.27 165675008/3268445776, Running for: 00:00:07, ETA: 00:02:37\nINFO [PROGRESS]:\t = Downloaded: 158.00 MiB, Written: 158.00 MiB\nINFO [PROGRESS]:\t  + Download\t- 24.98 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 24.98 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 5.07 189792256/3268445776, Running for: 00:00:08, ETA: 00:02:30\nINFO [PROGRESS]:\t = Downloaded: 181.00 MiB, Written: 181.00 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 22.93 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.93 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 5.81 209483709/3268445776, Running for: 00:00:09, ETA: 00:02:26\nINFO [PROGRESS]:\t = Downloaded: 199.78 MiB, Written: 199.78 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 18.69 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 18.69 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 6.41 233350780/3268445776, Running for: 00:00:10, ETA: 00:02:26\nINFO [PROGRESS]:\t = Downloaded: 222.54 MiB, Written: 222.54 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 22.74 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.74 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 7.14 260613756/3268445776, Running for: 00:00:11, ETA: 00:02:23\nINFO [PROGRESS]:\t = Downloaded: 248.54 MiB, Written: 248.54 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 25.87 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 25.87 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 7.97 286828156/3268445776, Running for: 00:00:12, ETA: 00:02:18\nINFO [PROGRESS]:\t = Downloaded: 273.54 MiB, Written: 273.54 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 24.88 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.88 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 8.78 310945404/3268445776, Running for: 00:00:13, ETA: 00:02:15\nINFO [PROGRESS]:\t = Downloaded: 296.54 MiB, Written: 296.54 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 22.93 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.93 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 9.51 330868348/3268445776, Running for: 00:00:14, ETA: 00:02:13\nINFO [PROGRESS]:\t = Downloaded: 315.54 MiB, Written: 315.54 MiB\nINFO [PROGRESS]:\t  + Download\t- 18.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 18.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 10.12 360162803/3268445776, Running for: 00:00:15, ETA: 00:02:13\nINFO [PROGRESS]:\t = Downloaded: 343.48 MiB, Written: 343.48 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 27.82 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 27.82 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 11.02 386377203/3268445776, Running for: 00:00:16, ETA: 00:02:09\nINFO [PROGRESS]:\t = Downloaded: 368.48 MiB, Written: 368.48 MiB\nINFO [PROGRESS]:\t  + Download\t- 24.88 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 24.88 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 11.82 413640179/3268445776, Running for: 00:00:17, ETA: 00:02:07\nINFO [PROGRESS]:\t = Downloaded: 394.48 MiB, Written: 394.48 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 25.87 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 25.87 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 12.66 435660275/3268445776, Running for: 00:00:18, ETA: 00:02:04\nINFO [PROGRESS]:\t = Downloaded: 415.48 MiB, Written: 415.48 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 20.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 13.33 463114580/3268445776, Running for: 00:00:19, ETA: 00:02:03\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Downloaded: 441.66 MiB, Written: 441.66 MiB\nINFO [PROGRESS]:\t  + Download\t- 26.17 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 26.17 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 14.17 490261529/3268445776, Running for: 00:00:20, ETA: 00:02:01\nINFO [PROGRESS]:\t = Downloaded: 467.55 MiB, Written: 467.55 MiB\nINFO [PROGRESS]:\t  + Download\t- 25.79 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 25.79 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 15.00 515427353/3268445776, Running for: 00:00:21, ETA: 00:01:59\nINFO [PROGRESS]:\t = Downloaded: 491.55 MiB, Written: 491.55 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 23.88 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 23.88 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 15.77 542681577/3268445776, Running for: 00:00:22, ETA: 00:01:57\nINFO [PROGRESS]:\t = Downloaded: 517.54 MiB, Written: 517.54 MiB\nINFO [PROGRESS]:\t  + Download\t- 25.91 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 25.91 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 16.60 567138777/3268445776, Running for: 00:00:23, ETA: 00:01:55\nINFO [PROGRESS]:\t = Downloaded: 540.87 MiB, Written: 540.87 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.29 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 23.29 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 17.35 585907161/3268445776, Running for: 00:00:24, ETA: 00:01:54\nINFO [PROGRESS]:\t = Downloaded: 558.76 MiB, Written: 558.76 MiB\nINFO [PROGRESS]:\t  + Download\t- 17.81 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 17.81 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 17.93 611286489/3268445776, Running for: 00:00:25, ETA: 00:01:54\nINFO [PROGRESS]:\t = Downloaded: 582.97 MiB, Written: 582.97 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 24.08 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.08 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 18.70 630160857/3268445776, Running for: 00:00:26, ETA: 00:01:53\nINFO [PROGRESS]:\t = Downloaded: 600.97 MiB, Written: 600.97 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 17.91 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 17.91 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 19.28 649035225/3268445776, Running for: 00:00:27, ETA: 00:01:53\nINFO [PROGRESS]:\t = Downloaded: 618.97 MiB, Written: 618.97 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 17.93 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 17.93 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 19.86 674201049/3268445776, Running for: 00:00:28, ETA: 00:01:53\nINFO [PROGRESS]:\t = Downloaded: 642.97 MiB, Written: 642.97 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 23.88 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 23.88 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 20.63 697269721/3268445776, Running for: 00:00:29, ETA: 00:01:52\nINFO [PROGRESS]:\t = Downloaded: 664.97 MiB, Written: 664.97 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 21.89 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.89 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 21.33 719289817/3268445776, Running for: 00:00:30, ETA: 00:01:51\nINFO [PROGRESS]:\t = Downloaded: 685.97 MiB, Written: 685.97 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 21.00 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.00 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 22.01 743065561/3268445776, Running for: 00:00:31, ETA: 00:01:50\nINFO [PROGRESS]:\t = Downloaded: 708.64 MiB, Written: 708.64 MiB\nINFO [PROGRESS]:\t  + Download\t- 22.56 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 22.56 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 22.73 766134233/3268445776, Running for: 00:00:32, ETA: 00:01:49\nINFO [PROGRESS]:\t = Downloaded: 730.64 MiB, Written: 730.64 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 21.98 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.98 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 23.44 788435905/3268445776, Running for: 00:00:33, ETA: 00:01:48\nINFO [PROGRESS]:\t = Downloaded: 751.91 MiB, Written: 751.91 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 21.19 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.19 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 24.12 810073279/3268445776, Running for: 00:00:34, ETA: 00:01:47\nINFO [PROGRESS]:\t = Downloaded: 772.55 MiB, Written: 772.55 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.58 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 20.58 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 24.78 832218207/3268445776, Running for: 00:00:35, ETA: 00:01:46\nINFO [PROGRESS]:\t = Downloaded: 793.67 MiB, Written: 793.67 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 21.09 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.09 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 25.46 852141151/3268445776, Running for: 00:00:36, ETA: 00:01:45\nINFO [PROGRESS]:\t = Downloaded: 812.67 MiB, Written: 812.67 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 18.95 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 18.95 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 26.07 876346487/3268445776, Running for: 00:00:37, ETA: 00:01:45\nINFO [PROGRESS]:\t = Downloaded: 835.75 MiB, Written: 835.75 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.02 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 23.02 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 26.81 903835255/3268445776, Running for: 00:00:38, ETA: 00:01:44\nINFO [PROGRESS]:\t = Downloaded: 861.96 MiB, Written: 861.96 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 26.08 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 26.08 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 27.65 926903927/3268445776, Running for: 00:00:39, ETA: 00:01:42\nINFO [PROGRESS]:\t = Downloaded: 883.96 MiB, Written: 883.96 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 21.92 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.92 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 28.36 949972599/3268445776, Running for: 00:00:40, ETA: 00:01:41\nINFO [PROGRESS]:\t = Downloaded: 905.96 MiB, Written: 905.96 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.97 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 21.97 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 29.06 978284151/3268445776, Running for: 00:00:41, ETA: 00:01:40\nINFO [PROGRESS]:\t = Downloaded: 932.96 MiB, Written: 932.96 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 26.86 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 26.86 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 29.93 1005547127/3268445776, Running for: 00:00:42, ETA: 00:01:38\nINFO [PROGRESS]:\t = Downloaded: 958.96 MiB, Written: 958.96 MiB\nINFO [PROGRESS]:\t  + Download\t- 25.87 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 25.87 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 30.77 1031761527/3268445776, Running for: 00:00:43, ETA: 00:01:37\nINFO [PROGRESS]:\t = Downloaded: 983.96 MiB, Written: 983.96 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 24.97 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.97 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 31.57 1051684471/3268445776, Running for: 00:00:44, ETA: 00:01:35\nINFO [PROGRESS]:\t = Downloaded: 1002.96 MiB, Written: 1002.96 MiB\nINFO [PROGRESS]:\t  + Download\t- 18.97 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 18.97 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 32.18 1074444454/3268445776, Running for: 00:00:45, ETA: 00:01:35\nINFO [PROGRESS]:\t = Downloaded: 1024.67 MiB, Written: 1024.67 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 21.60 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.60 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 32.87 1095415974/3268445776, Running for: 00:00:46, ETA: 00:01:34\nINFO [PROGRESS]:\t = Downloaded: 1044.67 MiB, Written: 1044.67 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 19.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 33.51 1119533222/3268445776, Running for: 00:00:47, ETA: 00:01:33\nINFO [PROGRESS]:\t = Downloaded: 1067.67 MiB, Written: 1067.67 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 22.89 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.89 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 34.25 1142601894/3268445776, Running for: 00:00:48, ETA: 00:01:32\nINFO [PROGRESS]:\t = Downloaded: 1089.67 MiB, Written: 1089.67 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 21.89 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.89 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 34.96 1164621990/3268445776, Running for: 00:00:49, ETA: 00:01:31\nINFO [PROGRESS]:\t = Downloaded: 1110.67 MiB, Written: 1110.67 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.98 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 20.98 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 35.63 1187841190/3268445776, Running for: 00:00:50, ETA: 00:01:30\nINFO [PROGRESS]:\t = Downloaded: 1132.81 MiB, Written: 1132.81 MiB\nINFO [PROGRESS]:\t  + Download\t- 22.06 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 22.06 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 36.34 1207764134/3268445776, Running for: 00:00:51, ETA: 00:01:29\nINFO [PROGRESS]:\t = Downloaded: 1151.81 MiB, Written: 1151.81 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 18.97 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 18.97 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 36.95 1231881382/3268445776, Running for: 00:00:52, ETA: 00:01:29\nINFO [PROGRESS]:\t = Downloaded: 1174.81 MiB, Written: 1174.81 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 22.88 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.88 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 37.69 1252852902/3268445776, Running for: 00:00:53, ETA: 00:01:27\nINFO [PROGRESS]:\t = Downloaded: 1194.81 MiB, Written: 1194.81 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 20.00 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 20.00 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 38.33 1274872998/3268445776, Running for: 00:00:54, ETA: 00:01:27\nINFO [PROGRESS]:\t = Downloaded: 1215.81 MiB, Written: 1215.81 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.91 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 20.91 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 39.01 1293747366/3268445776, Running for: 00:00:55, ETA: 00:01:26\nINFO [PROGRESS]:\t = Downloaded: 1233.81 MiB, Written: 1233.81 MiB\nINFO [PROGRESS]:\t  + Download\t- 17.91 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 17.91 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 39.58 1314718886/3268445776, Running for: 00:00:56, ETA: 00:01:25\nINFO [PROGRESS]:\t = Downloaded: 1253.81 MiB, Written: 1253.81 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 19.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 40.22 1340486062/3268445776, Running for: 00:00:57, ETA: 00:01:25\nINFO [PROGRESS]:\t = Downloaded: 1278.39 MiB, Written: 1278.39 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 24.48 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.48 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 41.01 1366700462/3268445776, Running for: 00:00:58, ETA: 00:01:23\nINFO [PROGRESS]:\t = Downloaded: 1303.39 MiB, Written: 1303.39 MiB\nINFO [PROGRESS]:\t  + Download\t- 24.97 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 24.97 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 41.81 1390643214/3268445776, Running for: 00:00:59, ETA: 00:01:22\nINFO [PROGRESS]:\t = Downloaded: 1326.22 MiB, Written: 1326.22 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 22.75 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.75 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 42.55 1415809038/3268445776, Running for: 00:01:00, ETA: 00:01:21\nINFO [PROGRESS]:\t = Downloaded: 1350.22 MiB, Written: 1350.22 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.88 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 23.88 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 43.32 1443072014/3268445776, Running for: 00:01:01, ETA: 00:01:20\nINFO [PROGRESS]:\t = Downloaded: 1376.22 MiB, Written: 1376.22 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 25.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 25.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 44.15 1471383566/3268445776, Running for: 00:01:02, ETA: 00:01:18\nINFO [PROGRESS]:\t = Downloaded: 1403.22 MiB, Written: 1403.22 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 26.88 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 26.88 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 45.02 1496549390/3268445776, Running for: 00:01:03, ETA: 00:01:17\nINFO [PROGRESS]:\t = Downloaded: 1427.22 MiB, Written: 1427.22 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.88 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 23.88 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 45.79 1522890382/3268445776, Running for: 00:01:04, ETA: 00:01:16\nINFO [PROGRESS]:\t = Downloaded: 1452.34 MiB, Written: 1452.34 MiB\nINFO [PROGRESS]:\t  + Download\t- 25.00 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 25.00 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 46.59 1547007630/3268445776, Running for: 00:01:05, ETA: 00:01:14\nINFO [PROGRESS]:\t = Downloaded: 1475.34 MiB, Written: 1475.34 MiB\nINFO [PROGRESS]:\t  + Download\t- 22.93 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 22.93 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 47.33 1574270606/3268445776, Running for: 00:01:06, ETA: 00:01:13\nINFO [PROGRESS]:\t = Downloaded: 1501.34 MiB, Written: 1501.34 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 25.87 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 25.87 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 48.17 1596290702/3268445776, Running for: 00:01:07, ETA: 00:01:12\nINFO [PROGRESS]:\t = Downloaded: 1522.34 MiB, Written: 1522.34 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.92 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 20.92 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 48.84 1621456526/3268445776, Running for: 00:01:08, ETA: 00:01:11\nINFO [PROGRESS]:\t = Downloaded: 1546.34 MiB, Written: 1546.34 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 24.00 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.00 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 49.61 1647489774/3268445776, Running for: 00:01:09, ETA: 00:01:10\nINFO [PROGRESS]:\t = Downloaded: 1571.17 MiB, Written: 1571.17 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 24.70 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.70 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 50.41 1670558446/3268445776, Running for: 00:01:10, ETA: 00:01:09\nINFO [PROGRESS]:\t = Downloaded: 1593.17 MiB, Written: 1593.17 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.97 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 21.97 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 51.11 1693139614/3268445776, Running for: 00:01:11, ETA: 00:01:08\nINFO [PROGRESS]:\t = Downloaded: 1614.70 MiB, Written: 1614.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.47 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 21.47 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 51.80 1720402590/3268445776, Running for: 00:01:12, ETA: 00:01:07\nINFO [PROGRESS]:\t = Downloaded: 1640.70 MiB, Written: 1640.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 25.87 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 25.87 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 52.64 1744519838/3268445776, Running for: 00:01:13, ETA: 00:01:05\nINFO [PROGRESS]:\t = Downloaded: 1663.70 MiB, Written: 1663.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 22.94 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 22.94 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 53.37 1771782814/3268445776, Running for: 00:01:14, ETA: 00:01:04\nINFO [PROGRESS]:\t = Downloaded: 1689.70 MiB, Written: 1689.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 25.92 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 25.92 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 54.21 1800094366/3268445776, Running for: 00:01:15, ETA: 00:01:03\nINFO [PROGRESS]:\t = Downloaded: 1716.70 MiB, Written: 1716.70 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 26.87 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 26.87 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 55.07 1821065886/3268445776, Running for: 00:01:16, ETA: 00:01:02\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Downloaded: 1736.70 MiB, Written: 1736.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 19.95 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.95 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 55.72 1842037406/3268445776, Running for: 00:01:17, ETA: 00:01:01\nINFO [PROGRESS]:\t = Downloaded: 1756.70 MiB, Written: 1756.70 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 19.91 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.91 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 56.36 1865106078/3268445776, Running for: 00:01:18, ETA: 00:01:00\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Downloaded: 1778.70 MiB, Written: 1778.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.89 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.89 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 57.06 1886077598/3268445776, Running for: 00:01:19, ETA: 00:00:59\nINFO [PROGRESS]:\t = Downloaded: 1798.70 MiB, Written: 1798.70 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 19.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 57.71 1908097694/3268445776, Running for: 00:01:20, ETA: 00:00:58\nINFO [PROGRESS]:\t = Downloaded: 1819.70 MiB, Written: 1819.70 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 20.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 20.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 58.38 1930495026/3268445776, Running for: 00:01:21, ETA: 00:00:57\nINFO [PROGRESS]:\t = Downloaded: 1841.06 MiB, Written: 1841.06 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.25 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 21.25 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 59.06 1954612274/3268445776, Running for: 00:01:22, ETA: 00:00:57\nINFO [PROGRESS]:\t = Downloaded: 1864.06 MiB, Written: 1864.06 MiB\nINFO [PROGRESS]:\t  + Download\t- 22.89 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 22.89 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 59.80 1980826674/3268445776, Running for: 00:01:23, ETA: 00:00:55\nINFO [PROGRESS]:\t = Downloaded: 1889.06 MiB, Written: 1889.06 MiB\nINFO [PROGRESS]:\t  + Download\t- 24.88 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 24.88 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 60.60 2003568850/3268445776, Running for: 00:01:24, ETA: 00:00:54\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Downloaded: 1910.75 MiB, Written: 1910.75 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.59 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.59 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 61.30 2024540370/3268445776, Running for: 00:01:25, ETA: 00:00:53\nINFO [PROGRESS]:\t = Downloaded: 1930.75 MiB, Written: 1930.75 MiB\nINFO [PROGRESS]:\t  + Download\t- 19.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 19.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 61.94 2050542484/3268445776, Running for: 00:01:26, ETA: 00:00:53\nINFO [PROGRESS]:\t = Downloaded: 1955.55 MiB, Written: 1955.55 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 24.67 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.67 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 62.74 2072562580/3268445776, Running for: 00:01:27, ETA: 00:00:51\nINFO [PROGRESS]:\t = Downloaded: 1976.55 MiB, Written: 1976.55 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.92 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 20.92 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 63.41 2093489416/3268445776, Running for: 00:01:28, ETA: 00:00:50\nINFO [PROGRESS]:\t = Downloaded: 1996.51 MiB, Written: 1996.51 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 19.86 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.86 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 64.05 2116558088/3268445776, Running for: 00:01:29, ETA: 00:00:50\nINFO [PROGRESS]:\t = Downloaded: 2018.51 MiB, Written: 2018.51 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 21.89 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.89 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 64.76 2138578184/3268445776, Running for: 00:01:30, ETA: 00:00:49\nINFO [PROGRESS]:\t = Downloaded: 2039.51 MiB, Written: 2039.51 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.96 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 20.96 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 65.43 2164121640/3268445776, Running for: 00:01:31, ETA: 00:00:48\nINFO [PROGRESS]:\t = Downloaded: 2063.87 MiB, Written: 2063.87 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 24.33 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.33 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 66.21 2188211932/3268445776, Running for: 00:01:32, ETA: 00:00:47\nINFO [PROGRESS]:\t = Downloaded: 2086.84 MiB, Written: 2086.84 MiB\nINFO [PROGRESS]:\t  + Download\t- 22.95 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 22.95 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 66.95 2210232028/3268445776, Running for: 00:01:33, ETA: 00:00:46\nINFO [PROGRESS]:\t = Downloaded: 2107.84 MiB, Written: 2107.84 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 20.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 20.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 67.62 2232252124/3268445776, Running for: 00:01:34, ETA: 00:00:45\nINFO [PROGRESS]:\t = Downloaded: 2128.84 MiB, Written: 2128.84 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.99 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 20.99 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 68.30 2256369372/3268445776, Running for: 00:01:35, ETA: 00:00:44\nINFO [PROGRESS]:\t = Downloaded: 2151.84 MiB, Written: 2151.84 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 22.95 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.95 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 69.03 2276292316/3268445776, Running for: 00:01:36, ETA: 00:00:43\nINFO [PROGRESS]:\t = Downloaded: 2170.84 MiB, Written: 2170.84 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 18.91 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 18.91 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 69.64 2298312412/3268445776, Running for: 00:01:37, ETA: 00:00:42\nINFO [PROGRESS]:\t = Downloaded: 2191.84 MiB, Written: 2191.84 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 20.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 70.32 2318746081/3268445776, Running for: 00:01:38, ETA: 00:00:41\nINFO [PROGRESS]:\t = Downloaded: 2211.33 MiB, Written: 2211.33 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 19.39 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.39 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 70.94 2341937313/3268445776, Running for: 00:01:39, ETA: 00:00:40\nINFO [PROGRESS]:\t = Downloaded: 2233.45 MiB, Written: 2233.45 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 22.02 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.02 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 71.65 2359963311/3268445776, Running for: 00:01:40, ETA: 00:00:39\nINFO [PROGRESS]:\t = Downloaded: 2250.64 MiB, Written: 2250.64 MiB\nINFO [PROGRESS]:\t  + Download\t- 17.11 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 17.11 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 72.20 2382315103/3268445776, Running for: 00:01:41, ETA: 00:00:39\nINFO [PROGRESS]:\t = Downloaded: 2271.95 MiB, Written: 2271.95 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.29 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 21.29 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 72.89 2404335199/3268445776, Running for: 00:01:42, ETA: 00:00:38\nINFO [PROGRESS]:\t = Downloaded: 2292.95 MiB, Written: 2292.95 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 20.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 20.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 73.56 2424849640/3268445776, Running for: 00:01:43, ETA: 00:00:37\nINFO [PROGRESS]:\t = Downloaded: 2312.52 MiB, Written: 2312.52 MiB\nINFO [PROGRESS]:\t  + Download\t- 19.47 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.47 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 74.19 2447535336/3268445776, Running for: 00:01:44, ETA: 00:00:36\nINFO [PROGRESS]:\t = Downloaded: 2334.15 MiB, Written: 2334.15 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.53 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 21.53 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 74.88 2471652584/3268445776, Running for: 00:01:45, ETA: 00:00:35\nINFO [PROGRESS]:\t = Downloaded: 2357.15 MiB, Written: 2357.15 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 22.89 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.89 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 75.62 2493197032/3268445776, Running for: 00:01:46, ETA: 00:00:34\nINFO [PROGRESS]:\t = Downloaded: 2377.70 MiB, Written: 2377.70 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 20.54 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 20.54 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 76.28 2520538287/3268445776, Running for: 00:01:47, ETA: 00:00:33\nINFO [PROGRESS]:\t = Downloaded: 2403.77 MiB, Written: 2403.77 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 25.94 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 25.94 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 77.12 2544890603/3268445776, Running for: 00:01:48, ETA: 00:00:32\nINFO [PROGRESS]:\t = Downloaded: 2427.00 MiB, Written: 2427.00 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 23.11 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 23.11 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 77.86 2566910699/3268445776, Running for: 00:01:49, ETA: 00:00:31\nINFO [PROGRESS]:\t = Downloaded: 2448.00 MiB, Written: 2448.00 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 20.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 78.54 2587827595/3268445776, Running for: 00:01:50, ETA: 00:00:30\nINFO [PROGRESS]:\t = Downloaded: 2467.94 MiB, Written: 2467.94 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 19.85 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.85 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 79.18 2607988619/3268445776, Running for: 00:01:51, ETA: 00:00:29\nINFO [PROGRESS]:\t = Downloaded: 2487.17 MiB, Written: 2487.17 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 19.18 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.18 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 79.79 2633154443/3268445776, Running for: 00:01:52, ETA: 00:00:28\nINFO [PROGRESS]:\t = Downloaded: 2511.17 MiB, Written: 2511.17 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.91 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 23.91 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 80.56 2657852219/3268445776, Running for: 00:01:53, ETA: 00:00:27\nINFO [PROGRESS]:\t = Downloaded: 2534.73 MiB, Written: 2534.73 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.44 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 23.44 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 81.32 2680303609/3268445776, Running for: 00:01:54, ETA: 00:00:26\nINFO [PROGRESS]:\t = Downloaded: 2556.14 MiB, Written: 2556.14 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.31 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 21.31 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 82.01 2702465552/3268445776, Running for: 00:01:55, ETA: 00:00:25\nINFO [PROGRESS]:\t = Downloaded: 2577.27 MiB, Written: 2577.27 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.03 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 21.03 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 82.68 2726385090/3268445776, Running for: 00:01:56, ETA: 00:00:24\nINFO [PROGRESS]:\t = Downloaded: 2600.08 MiB, Written: 2600.08 MiB\nINFO [PROGRESS]:\t  + Download\t- 22.70 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 22.70 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 83.42 2749981546/3268445776, Running for: 00:01:57, ETA: 00:00:23\nINFO [PROGRESS]:\t = Downloaded: 2622.59 MiB, Written: 2622.59 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 22.44 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.44 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 84.14 2775636801/3268445776, Running for: 00:01:58, ETA: 00:00:22\nINFO [PROGRESS]:\t = Downloaded: 2647.05 MiB, Written: 2647.05 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 24.46 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.46 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 84.92 2799217803/3268445776, Running for: 00:01:59, ETA: 00:00:21\nINFO [PROGRESS]:\t = Downloaded: 2669.54 MiB, Written: 2669.54 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 22.48 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.48 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 85.64 2824545731/3268445776, Running for: 00:02:00, ETA: 00:00:20\nINFO [PROGRESS]:\t = Downloaded: 2693.70 MiB, Written: 2693.70 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 24.03 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.03 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 86.42 2847614403/3268445776, Running for: 00:02:01, ETA: 00:00:19\nINFO [PROGRESS]:\t = Downloaded: 2715.70 MiB, Written: 2715.70 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 21.93 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.93 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 87.12 2872780227/3268445776, Running for: 00:02:02, ETA: 00:00:18\nINFO [PROGRESS]:\t = Downloaded: 2739.70 MiB, Written: 2739.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.88 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 23.88 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 87.89 2895848899/3268445776, Running for: 00:02:03, ETA: 00:00:17\nINFO [PROGRESS]:\t = Downloaded: 2761.70 MiB, Written: 2761.70 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 21.97 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.97 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 88.60 2916820419/3268445776, Running for: 00:02:04, ETA: 00:00:16\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Downloaded: 2781.70 MiB, Written: 2781.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 19.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 89.24 2941986243/3268445776, Running for: 00:02:05, ETA: 00:00:15\nINFO [PROGRESS]:\t = Downloaded: 2805.70 MiB, Written: 2805.70 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 23.88 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 23.88 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 90.01 2966103491/3268445776, Running for: 00:02:06, ETA: 00:00:14\nINFO [PROGRESS]:\t = Downloaded: 2828.70 MiB, Written: 2828.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 22.91 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 22.91 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 90.75 2989172163/3268445776, Running for: 00:02:07, ETA: 00:00:12\nINFO [PROGRESS]:\t = Downloaded: 2850.70 MiB, Written: 2850.70 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 21.99 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.99 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 91.46 3015386563/3268445776, Running for: 00:02:08, ETA: 00:00:12\nINFO [PROGRESS]:\t = Downloaded: 2875.70 MiB, Written: 2875.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 24.88 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 24.88 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 92.26 3036358083/3268445776, Running for: 00:02:09, ETA: 00:00:10\nINFO [PROGRESS]:\t = Downloaded: 2895.70 MiB, Written: 2895.70 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 19.96 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.96 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 92.90 3059426755/3268445776, Running for: 00:02:10, ETA: 00:00:09\nINFO [PROGRESS]:\t = Downloaded: 2917.70 MiB, Written: 2917.70 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 21.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 93.60 3080398275/3268445776, Running for: 00:02:11, ETA: 00:00:08\nINFO [PROGRESS]:\t = Downloaded: 2937.70 MiB, Written: 2937.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 19.96 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 19.96 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 94.25 3100321219/3268445776, Running for: 00:02:12, ETA: 00:00:08\nINFO [PROGRESS]:\t = Downloaded: 2956.70 MiB, Written: 2956.70 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 18.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 18.90 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 94.86 3125487043/3268445776, Running for: 00:02:13, ETA: 00:00:07\nINFO [PROGRESS]:\t = Downloaded: 2980.70 MiB, Written: 2980.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.95 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 23.95 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 95.63 3147507139/3268445776, Running for: 00:02:14, ETA: 00:00:06\nINFO [PROGRESS]:\t = Downloaded: 3001.70 MiB, Written: 3001.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.95 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 20.95 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 96.30 3172672963/3268445776, Running for: 00:02:15, ETA: 00:00:05\nINFO [PROGRESS]:\t = Downloaded: 3025.70 MiB, Written: 3025.70 MiB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Download\t- 23.98 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 23.98 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [CLI]:\t Download complete\n"
+      }
+    ]
+  ],
+  "result": {
+    "returned": {
+      "first": {
+        "status": "error",
+        "error": "Process terminated with signal SIGTERM"
+      },
+      "second": {
+        "status": "done"
+      }
+    }
+  },
+  "rust": [
+    {
+      "channel": "shortcuts_add",
+      "args": [
+        {
+          "game": {
+            "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+            "runner": "nile",
+            "title": "Caravan SandWitch",
+            "isDlc": false,
+            "artSquare": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+            "artCover": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+            "artLogo": "",
+            "installPath": "<HOME>/Games/Caravan SandWitch",
+            "canAddSteamShortcut": true
+          },
+          "settings": {
+            "addDesktopShortcuts": false,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": false
+          },
+          "notify": false
+        }
+      ]
+    }
+  ],
+  "log": [
+    "INFO Nile: Progress for Caravan SandWitch: 0.52%/0.00MB/00:00:00 Down: 16.25MB/s / Disk: 16.25MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 1.3%/63.37MB/00:03:49 Down: 24.03MB/s / Disk: 24.03MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 2.03%/85.65MB/00:03:13 Down: 22.26MB/s / Disk: 22.94MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 2.75%/110.69MB/00:02:57 Down: 24.97MB/s / Disk: 24.97MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 3.55%/130.69MB/00:02:43 Down: 19.9MB/s / Disk: 19.9MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 4.19%/154.69MB/00:02:40 Down: 23.94MB/s / Disk: 23.94MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 4.96%/181.69MB/00:02:33 Down: 26.96MB/s / Disk: 26.96MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 5.83%/205.69MB/00:02:25 Down: 23.96MB/s / Disk: 23.96MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 0.61%/0.00MB/00:00:00 Down: 18.96MB/s / Disk: 18.96MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 1.38%/43.00MB/00:03:35 Down: 23.88MB/s / Disk: 23.88MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 2.15%/89.00MB/00:03:02 Down: 21.89MB/s / Disk: 23.92MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 2.86%/110.00MB/00:02:50 Down: 20.96MB/s / Disk: 21.89MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 3.53%/133.00MB/00:02:44 Down: 22.99MB/s / Disk: 22.99MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 4.27%/158.00MB/00:02:37 Down: 24.98MB/s / Disk: 24.98MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 5.07%/181.00MB/00:02:30 Down: 22.93MB/s / Disk: 22.93MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 5.81%/199.78MB/00:02:26 Down: 18.69MB/s / Disk: 18.69MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 6.41%/222.54MB/00:02:26 Down: 22.74MB/s / Disk: 22.74MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 7.14%/248.54MB/00:02:23 Down: 25.87MB/s / Disk: 25.87MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 7.97%/273.54MB/00:02:18 Down: 24.88MB/s / Disk: 24.88MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 8.78%/296.54MB/00:02:15 Down: 22.93MB/s / Disk: 22.93MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 9.51%/315.54MB/00:02:13 Down: 18.9MB/s / Disk: 18.9MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 10.12%/343.48MB/00:02:13 Down: 27.82MB/s / Disk: 27.82MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 11.02%/368.48MB/00:02:09 Down: 24.88MB/s / Disk: 24.88MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 11.82%/394.48MB/00:02:07 Down: 25.87MB/s / Disk: 25.87MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 12.66%/415.48MB/00:02:04 Down: 20.9MB/s / Disk: 20.9MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 13.33%/441.66MB/00:02:03 Down: 26.17MB/s / Disk: 26.17MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 14.17%/467.55MB/00:02:01 Down: 25.79MB/s / Disk: 25.79MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 15%/491.55MB/00:01:59 Down: 23.88MB/s / Disk: 23.88MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 15.77%/517.54MB/00:01:57 Down: 25.91MB/s / Disk: 25.91MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 16.6%/540.87MB/00:01:55 Down: 23.29MB/s / Disk: 23.29MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 17.35%/558.76MB/00:01:54 Down: 17.81MB/s / Disk: 17.81MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 17.93%/582.97MB/00:01:54 Down: 24.08MB/s / Disk: 24.08MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 18.7%/600.97MB/00:01:53 Down: 17.91MB/s / Disk: 17.91MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 19.28%/618.97MB/00:01:53 Down: 17.93MB/s / Disk: 17.93MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 19.86%/642.97MB/00:01:53 Down: 23.88MB/s / Disk: 23.88MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 20.63%/664.97MB/00:01:52 Down: 21.89MB/s / Disk: 21.89MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 21.33%/685.97MB/00:01:51 Down: 21MB/s / Disk: 21MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 22.01%/708.64MB/00:01:50 Down: 22.56MB/s / Disk: 22.56MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 22.73%/730.64MB/00:01:49 Down: 21.98MB/s / Disk: 21.98MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 23.44%/751.91MB/00:01:48 Down: 21.19MB/s / Disk: 21.19MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 24.12%/772.55MB/00:01:47 Down: 20.58MB/s / Disk: 20.58MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 24.78%/793.67MB/00:01:46 Down: 21.09MB/s / Disk: 21.09MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 25.46%/812.67MB/00:01:45 Down: 18.95MB/s / Disk: 18.95MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 26.07%/835.75MB/00:01:45 Down: 23.02MB/s / Disk: 23.02MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 26.81%/861.96MB/00:01:44 Down: 26.08MB/s / Disk: 26.08MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 27.65%/883.96MB/00:01:42 Down: 21.92MB/s / Disk: 21.92MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 28.36%/905.96MB/00:01:41 Down: 21.97MB/s / Disk: 21.97MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 29.06%/932.96MB/00:01:40 Down: 26.86MB/s / Disk: 26.86MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 29.93%/958.96MB/00:01:38 Down: 25.87MB/s / Disk: 25.87MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 30.77%/983.96MB/00:01:37 Down: 24.97MB/s / Disk: 24.97MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 31.57%/1002.96MB/00:01:35 Down: 18.97MB/s / Disk: 18.97MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 32.18%/1024.67MB/00:01:35 Down: 21.6MB/s / Disk: 21.6MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 32.87%/1044.67MB/00:01:34 Down: 19.9MB/s / Disk: 19.9MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 33.51%/1067.67MB/00:01:33 Down: 22.89MB/s / Disk: 22.89MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 34.25%/1089.67MB/00:01:32 Down: 21.89MB/s / Disk: 21.89MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 34.96%/1110.67MB/00:01:31 Down: 20.98MB/s / Disk: 20.98MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 35.63%/1132.81MB/00:01:30 Down: 22.06MB/s / Disk: 22.06MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 36.34%/1151.81MB/00:01:29 Down: 18.97MB/s / Disk: 18.97MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 36.95%/1174.81MB/00:01:29 Down: 22.88MB/s / Disk: 22.88MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 37.69%/1194.81MB/00:01:27 Down: 20MB/s / Disk: 20MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 38.33%/1215.81MB/00:01:27 Down: 20.91MB/s / Disk: 20.91MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 39.01%/1233.81MB/00:01:26 Down: 17.91MB/s / Disk: 17.91MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 39.58%/1253.81MB/00:01:25 Down: 19.9MB/s / Disk: 19.9MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 40.22%/1278.39MB/00:01:25 Down: 24.48MB/s / Disk: 24.48MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 41.01%/1303.39MB/00:01:23 Down: 24.97MB/s / Disk: 24.97MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 41.81%/1326.22MB/00:01:22 Down: 22.75MB/s / Disk: 22.75MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 42.55%/1350.22MB/00:01:21 Down: 23.88MB/s / Disk: 23.88MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 43.32%/1376.22MB/00:01:20 Down: 25.9MB/s / Disk: 25.9MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 44.15%/1403.22MB/00:01:18 Down: 26.88MB/s / Disk: 26.88MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 45.02%/1427.22MB/00:01:17 Down: 23.88MB/s / Disk: 23.88MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 45.79%/1452.34MB/00:01:16 Down: 25MB/s / Disk: 25MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 46.59%/1475.34MB/00:01:14 Down: 22.93MB/s / Disk: 22.93MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 47.33%/1501.34MB/00:01:13 Down: 25.87MB/s / Disk: 25.87MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 48.17%/1522.34MB/00:01:12 Down: 20.92MB/s / Disk: 20.92MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 48.84%/1546.34MB/00:01:11 Down: 24MB/s / Disk: 24MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 49.61%/1571.17MB/00:01:10 Down: 24.7MB/s / Disk: 24.7MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 50.41%/1593.17MB/00:01:09 Down: 21.97MB/s / Disk: 21.97MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 51.11%/1614.70MB/00:01:08 Down: 21.47MB/s / Disk: 21.47MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 51.8%/1640.70MB/00:01:07 Down: 25.87MB/s / Disk: 25.87MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 52.64%/1663.70MB/00:01:05 Down: 22.94MB/s / Disk: 22.94MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 53.37%/1689.70MB/00:01:04 Down: 25.92MB/s / Disk: 25.92MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 54.21%/1716.70MB/00:01:03 Down: 26.87MB/s / Disk: 26.87MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 55.07%/1736.70MB/00:01:02 Down: 19.95MB/s / Disk: 19.95MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 55.72%/1756.70MB/00:01:01 Down: 19.91MB/s / Disk: 19.91MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 56.36%/1778.70MB/00:01:00 Down: 21.89MB/s / Disk: 21.89MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 57.06%/1798.70MB/00:00:59 Down: 19.9MB/s / Disk: 19.9MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 57.71%/1819.70MB/00:00:58 Down: 20.9MB/s / Disk: 20.9MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 58.38%/1841.06MB/00:00:57 Down: 21.25MB/s / Disk: 21.25MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 59.06%/1864.06MB/00:00:57 Down: 22.89MB/s / Disk: 22.89MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 59.8%/1889.06MB/00:00:55 Down: 24.88MB/s / Disk: 24.88MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 60.6%/1910.75MB/00:00:54 Down: 21.59MB/s / Disk: 21.59MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 61.3%/1930.75MB/00:00:53 Down: 19.9MB/s / Disk: 19.9MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 61.94%/1955.55MB/00:00:53 Down: 24.67MB/s / Disk: 24.67MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 62.74%/1976.55MB/00:00:51 Down: 20.92MB/s / Disk: 20.92MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 63.41%/1996.51MB/00:00:50 Down: 19.86MB/s / Disk: 19.86MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 64.05%/2018.51MB/00:00:50 Down: 21.89MB/s / Disk: 21.89MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 64.76%/2039.51MB/00:00:49 Down: 20.96MB/s / Disk: 20.96MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 65.43%/2063.87MB/00:00:48 Down: 24.33MB/s / Disk: 24.33MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 66.21%/2086.84MB/00:00:47 Down: 22.95MB/s / Disk: 22.95MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 66.95%/2107.84MB/00:00:46 Down: 20.9MB/s / Disk: 20.9MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 67.62%/2128.84MB/00:00:45 Down: 20.99MB/s / Disk: 20.99MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 68.3%/2151.84MB/00:00:44 Down: 22.95MB/s / Disk: 22.95MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 69.03%/2170.84MB/00:00:43 Down: 18.91MB/s / Disk: 18.91MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 69.64%/2191.84MB/00:00:42 Down: 20.9MB/s / Disk: 20.9MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 70.32%/2211.33MB/00:00:41 Down: 19.39MB/s / Disk: 19.39MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 70.94%/2233.45MB/00:00:40 Down: 22.02MB/s / Disk: 22.02MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 71.65%/2250.64MB/00:00:39 Down: 17.11MB/s / Disk: 17.11MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 72.2%/2271.95MB/00:00:39 Down: 21.29MB/s / Disk: 21.29MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 72.89%/2292.95MB/00:00:38 Down: 20.9MB/s / Disk: 20.9MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 73.56%/2312.52MB/00:00:37 Down: 19.47MB/s / Disk: 19.47MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 74.19%/2334.15MB/00:00:36 Down: 21.53MB/s / Disk: 21.53MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 74.88%/2357.15MB/00:00:35 Down: 22.89MB/s / Disk: 22.89MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 75.62%/2377.70MB/00:00:34 Down: 20.54MB/s / Disk: 20.54MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 76.28%/2403.77MB/00:00:33 Down: 25.94MB/s / Disk: 25.94MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 77.12%/2427.00MB/00:00:32 Down: 23.11MB/s / Disk: 23.11MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 77.86%/2448.00MB/00:00:31 Down: 20.9MB/s / Disk: 20.9MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 78.54%/2467.94MB/00:00:30 Down: 19.85MB/s / Disk: 19.85MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 79.18%/2487.17MB/00:00:29 Down: 19.18MB/s / Disk: 19.18MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 79.79%/2511.17MB/00:00:28 Down: 23.91MB/s / Disk: 23.91MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 80.56%/2534.73MB/00:00:27 Down: 23.44MB/s / Disk: 23.44MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 81.32%/2556.14MB/00:00:26 Down: 21.31MB/s / Disk: 21.31MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 82.01%/2577.27MB/00:00:25 Down: 21.03MB/s / Disk: 21.03MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 82.68%/2600.08MB/00:00:24 Down: 22.7MB/s / Disk: 22.7MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 83.42%/2622.59MB/00:00:23 Down: 22.44MB/s / Disk: 22.44MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 84.14%/2647.05MB/00:00:22 Down: 24.46MB/s / Disk: 24.46MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 84.92%/2669.54MB/00:00:21 Down: 22.48MB/s / Disk: 22.48MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 85.64%/2693.70MB/00:00:20 Down: 24.03MB/s / Disk: 24.03MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 86.42%/2715.70MB/00:00:19 Down: 21.93MB/s / Disk: 21.93MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 87.12%/2739.70MB/00:00:18 Down: 23.88MB/s / Disk: 23.88MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 87.89%/2761.70MB/00:00:17 Down: 21.97MB/s / Disk: 21.97MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 88.6%/2781.70MB/00:00:16 Down: 19.9MB/s / Disk: 19.9MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 89.24%/2805.70MB/00:00:15 Down: 23.88MB/s / Disk: 23.88MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 90.01%/2828.70MB/00:00:14 Down: 22.91MB/s / Disk: 22.91MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 90.75%/2850.70MB/00:00:12 Down: 21.99MB/s / Disk: 21.99MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 91.46%/2875.70MB/00:00:12 Down: 24.88MB/s / Disk: 24.88MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 92.26%/2895.70MB/00:00:10 Down: 19.96MB/s / Disk: 19.96MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 92.9%/2917.70MB/00:00:09 Down: 21.9MB/s / Disk: 21.9MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 93.6%/2937.70MB/00:00:08 Down: 19.96MB/s / Disk: 19.96MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 94.25%/2956.70MB/00:00:08 Down: 18.9MB/s / Disk: 18.9MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 94.86%/2980.70MB/00:00:07 Down: 23.95MB/s / Disk: 23.95MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 95.63%/3001.70MB/00:00:06 Down: 20.95MB/s / Disk: 20.95MB/s",
+    "INFO Nile: Progress for Caravan SandWitch: 96.3%/3025.70MB/00:00:05 Down: 23.98MB/s / Disk: 23.98MB/s",
+    "INFO Nile: install end for amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b: library says installed=true"
+  ],
+  "progress": [
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "0.00MB",
+        "eta": "00:00:00",
+        "percent": 0.52,
+        "diskSpeed": 16.25,
+        "downSpeed": 16.25
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "63.37MB",
+        "eta": "00:03:49",
+        "percent": 1.3,
+        "diskSpeed": 24.03,
+        "downSpeed": 24.03
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "85.65MB",
+        "eta": "00:03:13",
+        "percent": 2.03,
+        "diskSpeed": 22.94,
+        "downSpeed": 22.26
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "110.69MB",
+        "eta": "00:02:57",
+        "percent": 2.75,
+        "diskSpeed": 24.97,
+        "downSpeed": 24.97
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "130.69MB",
+        "eta": "00:02:43",
+        "percent": 3.55,
+        "diskSpeed": 19.9,
+        "downSpeed": 19.9
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "154.69MB",
+        "eta": "00:02:40",
+        "percent": 4.19,
+        "diskSpeed": 23.94,
+        "downSpeed": 23.94
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "181.69MB",
+        "eta": "00:02:33",
+        "percent": 4.96,
+        "diskSpeed": 26.96,
+        "downSpeed": 26.96
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "205.69MB",
+        "eta": "00:02:25",
+        "percent": 5.83,
+        "diskSpeed": 23.96,
+        "downSpeed": 23.96
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "0.00MB",
+        "eta": "00:00:00",
+        "percent": 0.61,
+        "diskSpeed": 18.96,
+        "downSpeed": 18.96
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "43.00MB",
+        "eta": "00:03:35",
+        "percent": 1.38,
+        "diskSpeed": 23.88,
+        "downSpeed": 23.88
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "89.00MB",
+        "eta": "00:03:02",
+        "percent": 2.15,
+        "diskSpeed": 23.92,
+        "downSpeed": 21.89
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "110.00MB",
+        "eta": "00:02:50",
+        "percent": 2.86,
+        "diskSpeed": 21.89,
+        "downSpeed": 20.96
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "133.00MB",
+        "eta": "00:02:44",
+        "percent": 3.53,
+        "diskSpeed": 22.99,
+        "downSpeed": 22.99
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "158.00MB",
+        "eta": "00:02:37",
+        "percent": 4.27,
+        "diskSpeed": 24.98,
+        "downSpeed": 24.98
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "181.00MB",
+        "eta": "00:02:30",
+        "percent": 5.07,
+        "diskSpeed": 22.93,
+        "downSpeed": 22.93
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "199.78MB",
+        "eta": "00:02:26",
+        "percent": 5.81,
+        "diskSpeed": 18.69,
+        "downSpeed": 18.69
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "222.54MB",
+        "eta": "00:02:26",
+        "percent": 6.41,
+        "diskSpeed": 22.74,
+        "downSpeed": 22.74
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "248.54MB",
+        "eta": "00:02:23",
+        "percent": 7.14,
+        "diskSpeed": 25.87,
+        "downSpeed": 25.87
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "273.54MB",
+        "eta": "00:02:18",
+        "percent": 7.97,
+        "diskSpeed": 24.88,
+        "downSpeed": 24.88
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "296.54MB",
+        "eta": "00:02:15",
+        "percent": 8.78,
+        "diskSpeed": 22.93,
+        "downSpeed": 22.93
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "315.54MB",
+        "eta": "00:02:13",
+        "percent": 9.51,
+        "diskSpeed": 18.9,
+        "downSpeed": 18.9
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "343.48MB",
+        "eta": "00:02:13",
+        "percent": 10.12,
+        "diskSpeed": 27.82,
+        "downSpeed": 27.82
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "368.48MB",
+        "eta": "00:02:09",
+        "percent": 11.02,
+        "diskSpeed": 24.88,
+        "downSpeed": 24.88
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "394.48MB",
+        "eta": "00:02:07",
+        "percent": 11.82,
+        "diskSpeed": 25.87,
+        "downSpeed": 25.87
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "415.48MB",
+        "eta": "00:02:04",
+        "percent": 12.66,
+        "diskSpeed": 20.9,
+        "downSpeed": 20.9
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "441.66MB",
+        "eta": "00:02:03",
+        "percent": 13.33,
+        "diskSpeed": 26.17,
+        "downSpeed": 26.17
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "467.55MB",
+        "eta": "00:02:01",
+        "percent": 14.17,
+        "diskSpeed": 25.79,
+        "downSpeed": 25.79
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "491.55MB",
+        "eta": "00:01:59",
+        "percent": 15,
+        "diskSpeed": 23.88,
+        "downSpeed": 23.88
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "517.54MB",
+        "eta": "00:01:57",
+        "percent": 15.77,
+        "diskSpeed": 25.91,
+        "downSpeed": 25.91
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "540.87MB",
+        "eta": "00:01:55",
+        "percent": 16.6,
+        "diskSpeed": 23.29,
+        "downSpeed": 23.29
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "558.76MB",
+        "eta": "00:01:54",
+        "percent": 17.35,
+        "diskSpeed": 17.81,
+        "downSpeed": 17.81
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "582.97MB",
+        "eta": "00:01:54",
+        "percent": 17.93,
+        "diskSpeed": 24.08,
+        "downSpeed": 24.08
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "600.97MB",
+        "eta": "00:01:53",
+        "percent": 18.7,
+        "diskSpeed": 17.91,
+        "downSpeed": 17.91
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "618.97MB",
+        "eta": "00:01:53",
+        "percent": 19.28,
+        "diskSpeed": 17.93,
+        "downSpeed": 17.93
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "642.97MB",
+        "eta": "00:01:53",
+        "percent": 19.86,
+        "diskSpeed": 23.88,
+        "downSpeed": 23.88
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "664.97MB",
+        "eta": "00:01:52",
+        "percent": 20.63,
+        "diskSpeed": 21.89,
+        "downSpeed": 21.89
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "685.97MB",
+        "eta": "00:01:51",
+        "percent": 21.33,
+        "diskSpeed": 21,
+        "downSpeed": 21
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "708.64MB",
+        "eta": "00:01:50",
+        "percent": 22.01,
+        "diskSpeed": 22.56,
+        "downSpeed": 22.56
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "730.64MB",
+        "eta": "00:01:49",
+        "percent": 22.73,
+        "diskSpeed": 21.98,
+        "downSpeed": 21.98
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "751.91MB",
+        "eta": "00:01:48",
+        "percent": 23.44,
+        "diskSpeed": 21.19,
+        "downSpeed": 21.19
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "772.55MB",
+        "eta": "00:01:47",
+        "percent": 24.12,
+        "diskSpeed": 20.58,
+        "downSpeed": 20.58
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "793.67MB",
+        "eta": "00:01:46",
+        "percent": 24.78,
+        "diskSpeed": 21.09,
+        "downSpeed": 21.09
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "812.67MB",
+        "eta": "00:01:45",
+        "percent": 25.46,
+        "diskSpeed": 18.95,
+        "downSpeed": 18.95
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "835.75MB",
+        "eta": "00:01:45",
+        "percent": 26.07,
+        "diskSpeed": 23.02,
+        "downSpeed": 23.02
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "861.96MB",
+        "eta": "00:01:44",
+        "percent": 26.81,
+        "diskSpeed": 26.08,
+        "downSpeed": 26.08
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "883.96MB",
+        "eta": "00:01:42",
+        "percent": 27.65,
+        "diskSpeed": 21.92,
+        "downSpeed": 21.92
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "905.96MB",
+        "eta": "00:01:41",
+        "percent": 28.36,
+        "diskSpeed": 21.97,
+        "downSpeed": 21.97
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "932.96MB",
+        "eta": "00:01:40",
+        "percent": 29.06,
+        "diskSpeed": 26.86,
+        "downSpeed": 26.86
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "958.96MB",
+        "eta": "00:01:38",
+        "percent": 29.93,
+        "diskSpeed": 25.87,
+        "downSpeed": 25.87
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "983.96MB",
+        "eta": "00:01:37",
+        "percent": 30.77,
+        "diskSpeed": 24.97,
+        "downSpeed": 24.97
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1002.96MB",
+        "eta": "00:01:35",
+        "percent": 31.57,
+        "diskSpeed": 18.97,
+        "downSpeed": 18.97
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1024.67MB",
+        "eta": "00:01:35",
+        "percent": 32.18,
+        "diskSpeed": 21.6,
+        "downSpeed": 21.6
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1044.67MB",
+        "eta": "00:01:34",
+        "percent": 32.87,
+        "diskSpeed": 19.9,
+        "downSpeed": 19.9
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1067.67MB",
+        "eta": "00:01:33",
+        "percent": 33.51,
+        "diskSpeed": 22.89,
+        "downSpeed": 22.89
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1089.67MB",
+        "eta": "00:01:32",
+        "percent": 34.25,
+        "diskSpeed": 21.89,
+        "downSpeed": 21.89
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1110.67MB",
+        "eta": "00:01:31",
+        "percent": 34.96,
+        "diskSpeed": 20.98,
+        "downSpeed": 20.98
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1132.81MB",
+        "eta": "00:01:30",
+        "percent": 35.63,
+        "diskSpeed": 22.06,
+        "downSpeed": 22.06
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1151.81MB",
+        "eta": "00:01:29",
+        "percent": 36.34,
+        "diskSpeed": 18.97,
+        "downSpeed": 18.97
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1174.81MB",
+        "eta": "00:01:29",
+        "percent": 36.95,
+        "diskSpeed": 22.88,
+        "downSpeed": 22.88
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1194.81MB",
+        "eta": "00:01:27",
+        "percent": 37.69,
+        "diskSpeed": 20,
+        "downSpeed": 20
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1215.81MB",
+        "eta": "00:01:27",
+        "percent": 38.33,
+        "diskSpeed": 20.91,
+        "downSpeed": 20.91
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1233.81MB",
+        "eta": "00:01:26",
+        "percent": 39.01,
+        "diskSpeed": 17.91,
+        "downSpeed": 17.91
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1253.81MB",
+        "eta": "00:01:25",
+        "percent": 39.58,
+        "diskSpeed": 19.9,
+        "downSpeed": 19.9
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1278.39MB",
+        "eta": "00:01:25",
+        "percent": 40.22,
+        "diskSpeed": 24.48,
+        "downSpeed": 24.48
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1303.39MB",
+        "eta": "00:01:23",
+        "percent": 41.01,
+        "diskSpeed": 24.97,
+        "downSpeed": 24.97
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1326.22MB",
+        "eta": "00:01:22",
+        "percent": 41.81,
+        "diskSpeed": 22.75,
+        "downSpeed": 22.75
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1350.22MB",
+        "eta": "00:01:21",
+        "percent": 42.55,
+        "diskSpeed": 23.88,
+        "downSpeed": 23.88
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1376.22MB",
+        "eta": "00:01:20",
+        "percent": 43.32,
+        "diskSpeed": 25.9,
+        "downSpeed": 25.9
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1403.22MB",
+        "eta": "00:01:18",
+        "percent": 44.15,
+        "diskSpeed": 26.88,
+        "downSpeed": 26.88
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1427.22MB",
+        "eta": "00:01:17",
+        "percent": 45.02,
+        "diskSpeed": 23.88,
+        "downSpeed": 23.88
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1452.34MB",
+        "eta": "00:01:16",
+        "percent": 45.79,
+        "diskSpeed": 25,
+        "downSpeed": 25
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1475.34MB",
+        "eta": "00:01:14",
+        "percent": 46.59,
+        "diskSpeed": 22.93,
+        "downSpeed": 22.93
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1501.34MB",
+        "eta": "00:01:13",
+        "percent": 47.33,
+        "diskSpeed": 25.87,
+        "downSpeed": 25.87
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1522.34MB",
+        "eta": "00:01:12",
+        "percent": 48.17,
+        "diskSpeed": 20.92,
+        "downSpeed": 20.92
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1546.34MB",
+        "eta": "00:01:11",
+        "percent": 48.84,
+        "diskSpeed": 24,
+        "downSpeed": 24
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1571.17MB",
+        "eta": "00:01:10",
+        "percent": 49.61,
+        "diskSpeed": 24.7,
+        "downSpeed": 24.7
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1593.17MB",
+        "eta": "00:01:09",
+        "percent": 50.41,
+        "diskSpeed": 21.97,
+        "downSpeed": 21.97
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1614.70MB",
+        "eta": "00:01:08",
+        "percent": 51.11,
+        "diskSpeed": 21.47,
+        "downSpeed": 21.47
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1640.70MB",
+        "eta": "00:01:07",
+        "percent": 51.8,
+        "diskSpeed": 25.87,
+        "downSpeed": 25.87
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1663.70MB",
+        "eta": "00:01:05",
+        "percent": 52.64,
+        "diskSpeed": 22.94,
+        "downSpeed": 22.94
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1689.70MB",
+        "eta": "00:01:04",
+        "percent": 53.37,
+        "diskSpeed": 25.92,
+        "downSpeed": 25.92
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1716.70MB",
+        "eta": "00:01:03",
+        "percent": 54.21,
+        "diskSpeed": 26.87,
+        "downSpeed": 26.87
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1736.70MB",
+        "eta": "00:01:02",
+        "percent": 55.07,
+        "diskSpeed": 19.95,
+        "downSpeed": 19.95
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1756.70MB",
+        "eta": "00:01:01",
+        "percent": 55.72,
+        "diskSpeed": 19.91,
+        "downSpeed": 19.91
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1778.70MB",
+        "eta": "00:01:00",
+        "percent": 56.36,
+        "diskSpeed": 21.89,
+        "downSpeed": 21.89
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1798.70MB",
+        "eta": "00:00:59",
+        "percent": 57.06,
+        "diskSpeed": 19.9,
+        "downSpeed": 19.9
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1819.70MB",
+        "eta": "00:00:58",
+        "percent": 57.71,
+        "diskSpeed": 20.9,
+        "downSpeed": 20.9
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1841.06MB",
+        "eta": "00:00:57",
+        "percent": 58.38,
+        "diskSpeed": 21.25,
+        "downSpeed": 21.25
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1864.06MB",
+        "eta": "00:00:57",
+        "percent": 59.06,
+        "diskSpeed": 22.89,
+        "downSpeed": 22.89
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1889.06MB",
+        "eta": "00:00:55",
+        "percent": 59.8,
+        "diskSpeed": 24.88,
+        "downSpeed": 24.88
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1910.75MB",
+        "eta": "00:00:54",
+        "percent": 60.6,
+        "diskSpeed": 21.59,
+        "downSpeed": 21.59
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1930.75MB",
+        "eta": "00:00:53",
+        "percent": 61.3,
+        "diskSpeed": 19.9,
+        "downSpeed": 19.9
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1955.55MB",
+        "eta": "00:00:53",
+        "percent": 61.94,
+        "diskSpeed": 24.67,
+        "downSpeed": 24.67
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1976.55MB",
+        "eta": "00:00:51",
+        "percent": 62.74,
+        "diskSpeed": 20.92,
+        "downSpeed": 20.92
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "1996.51MB",
+        "eta": "00:00:50",
+        "percent": 63.41,
+        "diskSpeed": 19.86,
+        "downSpeed": 19.86
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2018.51MB",
+        "eta": "00:00:50",
+        "percent": 64.05,
+        "diskSpeed": 21.89,
+        "downSpeed": 21.89
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2039.51MB",
+        "eta": "00:00:49",
+        "percent": 64.76,
+        "diskSpeed": 20.96,
+        "downSpeed": 20.96
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2063.87MB",
+        "eta": "00:00:48",
+        "percent": 65.43,
+        "diskSpeed": 24.33,
+        "downSpeed": 24.33
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2086.84MB",
+        "eta": "00:00:47",
+        "percent": 66.21,
+        "diskSpeed": 22.95,
+        "downSpeed": 22.95
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2107.84MB",
+        "eta": "00:00:46",
+        "percent": 66.95,
+        "diskSpeed": 20.9,
+        "downSpeed": 20.9
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2128.84MB",
+        "eta": "00:00:45",
+        "percent": 67.62,
+        "diskSpeed": 20.99,
+        "downSpeed": 20.99
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2151.84MB",
+        "eta": "00:00:44",
+        "percent": 68.3,
+        "diskSpeed": 22.95,
+        "downSpeed": 22.95
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2170.84MB",
+        "eta": "00:00:43",
+        "percent": 69.03,
+        "diskSpeed": 18.91,
+        "downSpeed": 18.91
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2191.84MB",
+        "eta": "00:00:42",
+        "percent": 69.64,
+        "diskSpeed": 20.9,
+        "downSpeed": 20.9
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2211.33MB",
+        "eta": "00:00:41",
+        "percent": 70.32,
+        "diskSpeed": 19.39,
+        "downSpeed": 19.39
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2233.45MB",
+        "eta": "00:00:40",
+        "percent": 70.94,
+        "diskSpeed": 22.02,
+        "downSpeed": 22.02
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2250.64MB",
+        "eta": "00:00:39",
+        "percent": 71.65,
+        "diskSpeed": 17.11,
+        "downSpeed": 17.11
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2271.95MB",
+        "eta": "00:00:39",
+        "percent": 72.2,
+        "diskSpeed": 21.29,
+        "downSpeed": 21.29
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2292.95MB",
+        "eta": "00:00:38",
+        "percent": 72.89,
+        "diskSpeed": 20.9,
+        "downSpeed": 20.9
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2312.52MB",
+        "eta": "00:00:37",
+        "percent": 73.56,
+        "diskSpeed": 19.47,
+        "downSpeed": 19.47
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2334.15MB",
+        "eta": "00:00:36",
+        "percent": 74.19,
+        "diskSpeed": 21.53,
+        "downSpeed": 21.53
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2357.15MB",
+        "eta": "00:00:35",
+        "percent": 74.88,
+        "diskSpeed": 22.89,
+        "downSpeed": 22.89
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2377.70MB",
+        "eta": "00:00:34",
+        "percent": 75.62,
+        "diskSpeed": 20.54,
+        "downSpeed": 20.54
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2403.77MB",
+        "eta": "00:00:33",
+        "percent": 76.28,
+        "diskSpeed": 25.94,
+        "downSpeed": 25.94
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2427.00MB",
+        "eta": "00:00:32",
+        "percent": 77.12,
+        "diskSpeed": 23.11,
+        "downSpeed": 23.11
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2448.00MB",
+        "eta": "00:00:31",
+        "percent": 77.86,
+        "diskSpeed": 20.9,
+        "downSpeed": 20.9
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2467.94MB",
+        "eta": "00:00:30",
+        "percent": 78.54,
+        "diskSpeed": 19.85,
+        "downSpeed": 19.85
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2487.17MB",
+        "eta": "00:00:29",
+        "percent": 79.18,
+        "diskSpeed": 19.18,
+        "downSpeed": 19.18
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2511.17MB",
+        "eta": "00:00:28",
+        "percent": 79.79,
+        "diskSpeed": 23.91,
+        "downSpeed": 23.91
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2534.73MB",
+        "eta": "00:00:27",
+        "percent": 80.56,
+        "diskSpeed": 23.44,
+        "downSpeed": 23.44
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2556.14MB",
+        "eta": "00:00:26",
+        "percent": 81.32,
+        "diskSpeed": 21.31,
+        "downSpeed": 21.31
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2577.27MB",
+        "eta": "00:00:25",
+        "percent": 82.01,
+        "diskSpeed": 21.03,
+        "downSpeed": 21.03
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2600.08MB",
+        "eta": "00:00:24",
+        "percent": 82.68,
+        "diskSpeed": 22.7,
+        "downSpeed": 22.7
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2622.59MB",
+        "eta": "00:00:23",
+        "percent": 83.42,
+        "diskSpeed": 22.44,
+        "downSpeed": 22.44
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2647.05MB",
+        "eta": "00:00:22",
+        "percent": 84.14,
+        "diskSpeed": 24.46,
+        "downSpeed": 24.46
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2669.54MB",
+        "eta": "00:00:21",
+        "percent": 84.92,
+        "diskSpeed": 22.48,
+        "downSpeed": 22.48
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2693.70MB",
+        "eta": "00:00:20",
+        "percent": 85.64,
+        "diskSpeed": 24.03,
+        "downSpeed": 24.03
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2715.70MB",
+        "eta": "00:00:19",
+        "percent": 86.42,
+        "diskSpeed": 21.93,
+        "downSpeed": 21.93
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2739.70MB",
+        "eta": "00:00:18",
+        "percent": 87.12,
+        "diskSpeed": 23.88,
+        "downSpeed": 23.88
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2761.70MB",
+        "eta": "00:00:17",
+        "percent": 87.89,
+        "diskSpeed": 21.97,
+        "downSpeed": 21.97
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2781.70MB",
+        "eta": "00:00:16",
+        "percent": 88.6,
+        "diskSpeed": 19.9,
+        "downSpeed": 19.9
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2805.70MB",
+        "eta": "00:00:15",
+        "percent": 89.24,
+        "diskSpeed": 23.88,
+        "downSpeed": 23.88
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2828.70MB",
+        "eta": "00:00:14",
+        "percent": 90.01,
+        "diskSpeed": 22.91,
+        "downSpeed": 22.91
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2850.70MB",
+        "eta": "00:00:12",
+        "percent": 90.75,
+        "diskSpeed": 21.99,
+        "downSpeed": 21.99
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2875.70MB",
+        "eta": "00:00:12",
+        "percent": 91.46,
+        "diskSpeed": 24.88,
+        "downSpeed": 24.88
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2895.70MB",
+        "eta": "00:00:10",
+        "percent": 92.26,
+        "diskSpeed": 19.96,
+        "downSpeed": 19.96
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2917.70MB",
+        "eta": "00:00:09",
+        "percent": 92.9,
+        "diskSpeed": 21.9,
+        "downSpeed": 21.9
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2937.70MB",
+        "eta": "00:00:08",
+        "percent": 93.6,
+        "diskSpeed": 19.96,
+        "downSpeed": 19.96
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2956.70MB",
+        "eta": "00:00:08",
+        "percent": 94.25,
+        "diskSpeed": 18.9,
+        "downSpeed": 18.9
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "2980.70MB",
+        "eta": "00:00:07",
+        "percent": 94.86,
+        "diskSpeed": 23.95,
+        "downSpeed": 23.95
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "3001.70MB",
+        "eta": "00:00:06",
+        "percent": 95.63,
+        "diskSpeed": 20.95,
+        "downSpeed": 20.95
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "installing",
+      "progress": {
+        "bytes": "3025.70MB",
+        "eta": "00:00:05",
+        "percent": 96.3,
+        "diskSpeed": 23.98,
+        "downSpeed": 23.98
+      }
+    }
+  ],
+  "statusUpdates": [],
+  "bus": [],
+  "events": [
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "progressUpdate-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": "same as the frontend message just before"
+    }
+  ],
+  "dialogs": [],
+  "wineCommands": [],
+  "prefixChecks": [],
+  "spawnCalls": [],
+  "storeWrites": [
+    {
+      "store": "nile_library",
+      "op": "set",
+      "key": "library",
+      "value": [
+        {
+          "app_name": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+          "art_cover": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+          "art_logo": "",
+          "art_background": "",
+          "art_square": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+          "canRunOffline": true,
+          "install": {
+            "install_path": "<HOME>/Games/Caravan SandWitch",
+            "install_size": "3.04 GiB",
+            "version": "1.0.0",
+            "platform": "Windows"
+          },
+          "folder_name": "Caravan SandWitch",
+          "is_installed": true,
+          "runner": "nile",
+          "title": "Caravan SandWitch",
+          "description": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+          "developer": "Synthetic Dev",
+          "extra": {
+            "reqs": [],
+            "genres": [
+              "Synthetic",
+              "Oracle"
+            ],
+            "releaseDate": "2020-01-01"
+          },
+          "is_linux_native": false,
+          "is_mac_native": false
+        }
+      ]
+    }
+  ],
+  "files": {
+    "filesWritten": {
+      "installed.json": "[{\"id\":\"amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b\",\"version\":\"1.0.0\",\"path\":\"<HOME>/Games/Caravan SandWitch\",\"size\":3268445776}]"
+    },
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [],
+    "after": []
+  },
+  "memory": {
+    "library": [
+      {
+        "app_name": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "art_cover": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+        "art_logo": "",
+        "art_background": "",
+        "art_square": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+        "canRunOffline": true,
+        "install": {
+          "install_path": "<HOME>/Games/Caravan SandWitch",
+          "install_size": "3.04 GiB",
+          "version": "1.0.0",
+          "platform": "Windows"
+        },
+        "folder_name": "Caravan SandWitch",
+        "is_installed": true,
+        "runner": "nile",
+        "title": "Caravan SandWitch",
+        "description": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "developer": "Synthetic Dev",
+        "extra": {
+          "reqs": [],
+          "genres": [
+            "Synthetic",
+            "Oracle"
+          ],
+          "releaseDate": "2020-01-01"
+        },
+        "is_linux_native": false,
+        "is_mac_native": false
+      }
+    ],
+    "installed": [
+      {
+        "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "version": "1.0.0",
+        "path": "<HOME>/Games/Caravan SandWitch",
+        "size": 3268445776
+      }
+    ]
+  },
+  "timeline": [
+    "progress"
+  ]
+}

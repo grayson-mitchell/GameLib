@@ -61,9 +61,9 @@ const FIXTURES_ROOT = join(
  * `install-interrupted`, `install-resumed`, `verify`, `update`, `import`, `launch`, `uninstall`), so the floor is
  * 502 + 16 * 6 + 3 = 601. A half-scanned tree fails. Later plans raise it.
  *
- * 92.2-09 adds `golden/install` (1 case golden and its MANIFEST so far), re-derived from the disk count: 601 + 2 = 603.
+ * 92.2-09 adds `golden/install` (75 case goldens and its MANIFEST), re-derived from the disk count: 601 + 76 = 677.
  */
-const FILES_FLOOR = 502 + 16 * 6 + 3 + 2
+const FILES_FLOOR = 502 + 16 * 6 + 3 + 76
 
 /** The files under `golden/` at 92.2-03's start; the carry-forward from 92.2-04 is that this tree is scanned too. */
 const GOLDEN_FLOOR = 236

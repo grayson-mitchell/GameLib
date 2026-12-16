@@ -1,0 +1,369 @@
+{
+  "family": "install",
+  "case": "install-setup-fails--darwin",
+  "platform": "darwin",
+  "entry": "NileGame.install",
+  "input": {
+    "platform": "darwin",
+    "postInstall": [
+      {
+        "Command": "redist\\vc_redist.x64.exe",
+        "Args": [
+          "/q"
+        ]
+      }
+    ],
+    "note": "setup runs inside install() on Windows only; a post-install program exits 5 and the player answers Cancel",
+    "seed": {
+      "warm": {
+        "config": {
+          "library.json": [
+            {
+              "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+              "product": {
+                "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+                "title": "Caravan SandWitch",
+                "productDetail": {
+                  "iconUrl": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+                  "details": {
+                    "backgroundUrl1": "",
+                    "backgroundUrl2": "",
+                    "developer": "Synthetic Dev",
+                    "esrbRatins": "",
+                    "gameModes": [],
+                    "genres": [
+                      "Synthetic",
+                      "Oracle"
+                    ],
+                    "keywords": [],
+                    "legacyProductIds": [],
+                    "logoUrl": "",
+                    "otherDevelopers": [],
+                    "pegiRating": "",
+                    "pgCrownImageUrl": "",
+                    "publisher": "Synthetic Pub",
+                    "releaseDate": "2020-01-01",
+                    "screenshots": [],
+                    "shortDescription": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+                    "trailerImageUrl": "",
+                    "uskRating": "",
+                    "videos": [],
+                    "websites": {
+                      "official": null,
+                      "steam": null,
+                      "support": null,
+                      "gog": null
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "home": {
+        "Games/Caravan SandWitch/fuel.json": {
+          "PostInstall": [
+            {
+              "Command": "redist\\vc_redist.x64.exe",
+              "Args": [
+                "/q"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  "reply": [
+    {
+      "label": "synthetic: the first chunks and the last of the real install",
+      "transcript": {
+        "caseId": "synthetic-short-install-darwin",
+        "meta": {
+          "nileVersion": "1.2.0",
+          "exitCode": 0,
+          "argv": [
+            "install",
+            "--base-path",
+            "<SCRATCH>/installs",
+            "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+          ],
+          "os": "darwin",
+          "label": "real",
+          "owedLive": false,
+          "capturedOn": "macos-arm64",
+          "capturedDate": "2026-12-16",
+          "env": {
+            "LANG": "C",
+            "NILE_CONFIG_PATH": "<SCRATCH>/nile_config"
+          },
+          "redaction": {
+            "version": 1,
+            "replaced": {
+              "accountId": 0,
+              "accountHash": 0,
+              "username": 0,
+              "email": 0,
+              "token": 0,
+              "clientId": 0,
+              "codeVerifier": 0,
+              "serial": 0,
+              "home": 0,
+              "scratch": 1,
+              "repo": 0
+            }
+          },
+          "parserMatchCounts": {
+            "stdout.percent": 0,
+            "stdout.eta": 0,
+            "stdout.bytes": 0,
+            "stdout.downSpeed": 0,
+            "stdout.diskSpeed": 0,
+            "stdout.importError": 0,
+            "stdout.refreshResponse": 0,
+            "stdout.refreshFailure": 0,
+            "stdout.noGamesInstalled": 0,
+            "stdout.librarySyncSuccess": 0,
+            "stdout.traceback": 0,
+            "stderr.percent": 168,
+            "stderr.eta": 168,
+            "stderr.bytes": 168,
+            "stderr.downSpeed": 168,
+            "stderr.diskSpeed": 168,
+            "stderr.importError": 0,
+            "stderr.refreshResponse": 0,
+            "stderr.refreshFailure": 0,
+            "stderr.noGamesInstalled": 0,
+            "stderr.librarySyncSuccess": 0,
+            "stderr.traceback": 0
+          },
+          "exit": {
+            "code": 0,
+            "signal": null
+          },
+          "title": {
+            "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+          },
+          "downloadSize": 3268445776
+        }
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "install",
+        "--base-path",
+        "<HOME>/Games",
+        "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/darwin/nile",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "game",
+            "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+            "runner": "nile",
+            "type": "install"
+          },
+          "disabled": false,
+          "rotate": true
+        },
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "runner-stream-1",
+      "observe": true,
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Installing amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "abortId": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+    }
+  ],
+  "delivered": [
+    [
+      {
+        "pipe": "stderr",
+        "text": "INFO [CLI]:\t Found: Caravan SandWitch\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [DOWNLOAD]:\t Download size: 3.04GB\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 0.00 0/3268445776, Running for: 00:00:00, ETA: 00:00:00\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Downloaded: 0.00 MiB, Written: 0.00 MiB\nINFO [PROGRESS]:\t  + Download\t- 0.00 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 0.00 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t = Progress: 0.00 13946329/3268445776, Running for: 00:00:01, ETA: 00:00:00\nINFO [PROGRESS]:\t = Downloaded: 13.30 MiB, Written: 13.30 MiB\nINFO [PROGRESS]:\t  + Download\t- 13.23 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [PROGRESS]:\t  + Disk\t- 13.23 MiB/s\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [CLI]:\t Download complete\n"
+      }
+    ]
+  ],
+  "result": {
+    "returned": {
+      "status": "done"
+    }
+  },
+  "rust": [
+    {
+      "channel": "shortcuts_add",
+      "args": [
+        {
+          "game": {
+            "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+            "runner": "nile",
+            "title": "Caravan SandWitch",
+            "isDlc": false,
+            "artSquare": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+            "artCover": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+            "artLogo": "",
+            "installPath": "<HOME>/Games/Caravan SandWitch",
+            "canAddSteamShortcut": true
+          },
+          "settings": {
+            "addDesktopShortcuts": false,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": false
+          },
+          "notify": false
+        }
+      ]
+    }
+  ],
+  "log": [
+    "INFO Nile: install end for amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b: library says installed=true"
+  ],
+  "progress": [],
+  "statusUpdates": [],
+  "bus": [],
+  "events": [],
+  "dialogs": [],
+  "wineCommands": [],
+  "prefixChecks": [],
+  "spawnCalls": [],
+  "storeWrites": [
+    {
+      "store": "nile_library",
+      "op": "set",
+      "key": "library",
+      "value": [
+        {
+          "app_name": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+          "art_cover": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+          "art_logo": "",
+          "art_background": "",
+          "art_square": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+          "canRunOffline": true,
+          "install": {
+            "install_path": "<HOME>/Games/Caravan SandWitch",
+            "install_size": "3.04 GiB",
+            "version": "1.0.0",
+            "platform": "Windows"
+          },
+          "folder_name": "Caravan SandWitch",
+          "is_installed": true,
+          "runner": "nile",
+          "title": "Caravan SandWitch",
+          "description": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+          "developer": "Synthetic Dev",
+          "extra": {
+            "reqs": [],
+            "genres": [
+              "Synthetic",
+              "Oracle"
+            ],
+            "releaseDate": "2020-01-01"
+          },
+          "is_linux_native": false,
+          "is_mac_native": false
+        }
+      ]
+    }
+  ],
+  "files": {
+    "filesWritten": {
+      "installed.json": "[{\"id\":\"amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b\",\"version\":\"1.0.0\",\"path\":\"<HOME>/Games/Caravan SandWitch\",\"size\":3268445776}]"
+    },
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [
+      "Caravan SandWitch/fuel.json"
+    ],
+    "after": [
+      "Caravan SandWitch/fuel.json"
+    ]
+  },
+  "memory": {
+    "library": [
+      {
+        "app_name": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "art_cover": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+        "art_logo": "",
+        "art_background": "",
+        "art_square": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+        "canRunOffline": true,
+        "install": {
+          "install_path": "<HOME>/Games/Caravan SandWitch",
+          "install_size": "3.04 GiB",
+          "version": "1.0.0",
+          "platform": "Windows"
+        },
+        "folder_name": "Caravan SandWitch",
+        "is_installed": true,
+        "runner": "nile",
+        "title": "Caravan SandWitch",
+        "description": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "developer": "Synthetic Dev",
+        "extra": {
+          "reqs": [],
+          "genres": [
+            "Synthetic",
+            "Oracle"
+          ],
+          "releaseDate": "2020-01-01"
+        },
+        "is_linux_native": false,
+        "is_mac_native": false
+      }
+    ],
+    "installed": [
+      {
+        "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "version": "1.0.0",
+        "path": "<HOME>/Games/Caravan SandWitch",
+        "size": 3268445776
+      }
+    ]
+  },
+  "timeline": []
+}
