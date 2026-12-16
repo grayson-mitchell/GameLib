@@ -24,10 +24,13 @@ use std::sync::{Arc, Mutex};
 use common::*;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::sinks::EngineUi;
+use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
+use gamelib_launch::runner::stream::OutputSink;
 use gamelib_nile::auth::epoch;
 use gamelib_nile::ctx::{NileCtx, NilePaths, Platform};
 use gamelib_nile::dispatch;
 use gamelib_nile::library::stores;
+use gamelib_nile::runner::{CallRunnerSeam, NileRunner, SeamFuture};
 use serde_json::{json, Value};
 
 /// A one-time code, verifier, serial and client id nothing may log.
@@ -355,10 +358,8 @@ async fn the_probe_op_answers_the_outcome_and_the_epoch_it_began_under() {
 
     assert_eq!(answer, json!({ "outcome": "expired", "epoch": 0 }));
     assert_eq!(rig.recorded()["argv"], json!(["list-updates", "--json"]));
-    assert_eq!(
-        *frames.sent.lock().unwrap(),
-        vec![json!(["nileSignInChanged", { "kind": "verdict", "outcome": "expired" }])]
-    );
+    // Delta `nile-probe-answers-only`: the answer is the only thing the probe delivers, no frame.
+    assert!(frames.sent.lock().unwrap().is_empty());
     // The probe logs nothing of its own.
     assert!(!log
         .all()
@@ -371,6 +372,55 @@ async fn the_probe_op_answers_the_outcome_and_the_epoch_it_began_under() {
         op(&rig, "nile_probe_session", vec![], &healthy).await,
         Ok(json!({ "outcome": "healthy", "epoch": 0 }))
     );
+}
+
+/// The production runner, with a sign-in landing as the run starts (the epoch moves while the probe is in flight).
+struct Overtaking {
+    inner: CallRunnerSeam,
+    ctx: Mutex<Option<NileCtx>>,
+}
+
+impl NileRunner for Overtaking {
+    fn run<'a>(
+        &'a self,
+        args: RunnerCallArgs,
+        host: &'a RunnerHost,
+        sink: Arc<dyn OutputSink>,
+    ) -> SeamFuture<'a, ExecResult> {
+        Box::pin(async move {
+            let ctx = self.ctx.lock().unwrap().clone();
+            if let Some(ctx) = ctx {
+                gamelib_nile::auth::bump_epoch_for_test(&ctx);
+            }
+            self.inner.run(args, host, sink).await
+        })
+    }
+}
+
+/// Delta `nile-probe-answers-only`: a probe a sign-in overtook still answers the epoch it began under (the shell's pass
+/// discards it), and sends no frame.
+#[tokio::test]
+async fn a_probe_a_sign_in_overtook_answers_its_own_epoch_and_sends_no_frame() {
+    let (rig, _log, frames) = observed();
+    let refused = script(
+        &rig,
+        "probe-refused",
+        "",
+        "Failed to refresh the token <Response [401]>",
+        0,
+    );
+    let runner = Arc::new(Overtaking {
+        inner: CallRunnerSeam::new(rig.ctx.launch.clone()),
+        ctx: Mutex::new(None),
+    });
+    let ctx = rig.ctx.clone().with_runner(runner.clone());
+    *runner.ctx.lock().unwrap() = Some(ctx.clone());
+
+    let answer = dispatch("nile_probe_session", &[rig.host(&refused)], &ctx).await;
+
+    assert_eq!(answer, Ok(json!({ "outcome": "expired", "epoch": 0 })));
+    assert_eq!(epoch(&ctx), 1);
+    assert!(frames.sent.lock().unwrap().is_empty());
 }
 
 /// The undecryptable token, as the real nile prints it, through the real runner: `expired`, so the user is offered a
