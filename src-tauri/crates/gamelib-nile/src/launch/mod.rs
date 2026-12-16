@@ -286,7 +286,7 @@ async fn launch_inner(
     let first = game_info(ctx, app_name);
     let stored = steps.game_settings(app_name);
     let key = engine_key_for(text_of(&first, "runner").unwrap_or_default(), app_name);
-    let settings = steps.launch_settings(key.as_deref(), &stored);
+    let settings = steps.launch_settings(key.as_deref(), &stored)?;
     let info = game_info(ctx, app_name);
     let install_path = info["install"]["install_path"]
         .as_str()
@@ -427,4 +427,87 @@ async fn launch_inner(
         crate::library::log(ctx, Level::Error, &format!("Error launching game: {error}"));
     }
     Ok(result.error.is_none())
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Stop
+// ---------------------------------------------------------------------------------------------------------
+
+/// `bestEffortTrackedKill`: a kill that fails is logged and stopping goes on.
+async fn best_effort_kill(ctx: &NileCtx, steps: &dyn LaunchSteps, runner: &str, key: &str) {
+    if let Err(error) = steps.tracked_kill(runner, key).await {
+        crate::library::log(
+            ctx,
+            Level::Warning,
+            &format!("Ending the tracked run failed; stopping goes on: {error}"),
+        );
+    }
+}
+
+/// `NileGame.stop`: ends the tracked run of the game and, when `stop_wine` is set and the game is not native, the wine server of
+/// its prefix. Every step is best effort: a failure is logged and stopping goes on.
+pub async fn nile_stop_game(
+    ctx: &NileCtx,
+    steps: &dyn LaunchSteps,
+    app_name: &str,
+    stop_wine: bool,
+) {
+    best_effort_kill(ctx, steps, "nile", app_name).await;
+    if stop_wine && !is_native(ctx) {
+        let info = game_info(ctx, app_name);
+        let stored = steps.game_settings(app_name);
+        let key = engine_key_for(text_of(&info, "runner").unwrap_or_default(), app_name);
+        match steps.launch_settings(key.as_deref(), &stored) {
+            Ok(settings) => shutdown_wine(ctx, steps, &settings).await,
+            Err(error) => crate::library::log(
+                ctx,
+                Level::Error,
+                &format!("Stopping the wine server failed: {}", error.general),
+            ),
+        }
+    }
+}
+
+/// `shutdownWine`: the game's own CrossOver bottle's wineserver, else the wineserver of the wine in use, else `wineboot -k`.
+async fn shutdown_wine(ctx: &NileCtx, steps: &dyn LaunchSteps, settings: &Value) {
+    let version = &settings["wineVersion"];
+    let bottle = settings["wineCrossoverBottle"].as_str().unwrap_or_default();
+    let wineserver = version["wineserver"].as_str().filter(|w| !w.is_empty());
+    if version["type"] == "crossover" && !bottle.is_empty() {
+        if let Some(wineserver) = wineserver {
+            // The CrossOver overlay keeps the stored prefix and names its own bottle only here, so the guarded kill ends that
+            // bottle's wineserver, not the shared prefix's. Fixed text, no path and no bottle name.
+            if !steps.kill_bottle_wineserver(bottle, wineserver).await {
+                log_backend(
+                    ctx,
+                    Level::Warning,
+                    "The CrossOver bottle wineserver kill did not run to an exit",
+                );
+            }
+            return;
+        }
+    }
+    if let Some(wineserver) = wineserver {
+        let prefix = settings["winePrefix"].as_str().unwrap_or_default();
+        if let Ok(result) = steps.spawn_wineserver(wineserver, prefix).await {
+            if result.timed_out {
+                log_backend(
+                    ctx,
+                    Level::Warning,
+                    &format!(
+                        "wineserver -k did not finish within {}ms",
+                        steps::WINESERVER_KILL_TIMEOUT_MS
+                    ),
+                );
+            }
+        }
+        return;
+    }
+    let _ = steps
+        .run_wine_helper(WineHelperRun {
+            settings,
+            command_parts: vec!["wineboot".to_string(), "-k".to_string()],
+            proton_verb: "run",
+        })
+        .await;
 }

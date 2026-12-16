@@ -431,8 +431,10 @@ pub fn reply_of(case: &Value) -> Result<ExecResult, String> {
             abort: result["abort"].as_bool(),
         });
     }
-    let id = reply["transcript"]["caseId"]
+    // A committed capture is named by its case id; one built in the oracle carries its id and meta.
+    let id = reply["transcript"]
         .as_str()
+        .or_else(|| reply["transcript"]["caseId"].as_str())
         .ok_or("the reply has neither a result nor a transcript")?;
     if !list_transcript_ids().iter().any(|known| known == id) {
         // A transcript built in the oracle (labelled synthetic) is not a committed capture: only its exit is the reply.
@@ -898,11 +900,18 @@ impl LaunchSteps for ScriptedSteps {
         self.input["gameSettings"].clone()
     }
 
-    fn launch_settings(&self, key: Option<&str>, stored: &Value) -> Value {
+    fn launch_settings(&self, key: Option<&str>, stored: &Value) -> Result<Value, LaunchError> {
         self.rust(
             "engine_launch_settings_get",
             json!({ "key": key, "stored": stored }),
         );
+        // The channel the case scripted answers a malformed value: the TS launch threw on it.
+        let scripted = &self.input["channels"]["engine_launch_settings_get"];
+        if scripted["answer"].is_string() {
+            return Err(LaunchError::new(
+                "Error: engine_launch_settings_get: the answer is not an object",
+            ));
+        }
         // The settings the engine registry overlays on the stored ones (`{ ...stored, ...overlay }`).
         let mut settings = stored.clone();
         if let (Some(target), Some(overlay)) = (
@@ -913,7 +922,7 @@ impl LaunchSteps for ScriptedSteps {
                 target.insert(key.clone(), value.clone());
             }
         }
-        settings
+        Ok(settings)
     }
 
     fn prepare_launch<'a>(
@@ -923,14 +932,6 @@ impl LaunchSteps for ScriptedSteps {
         game_info: &'a Value,
     ) -> SeamFuture<'a, Result<PrepareResult, LaunchError>> {
         Box::pin(async move {
-            // The one case the oracle recorded with a rejection in the launch's settings step: `launch_settings` answers a value
-            // (it cannot fail), so the first step that can fail is where the replay stands the rejection (the exception path
-            // itself is `nile_launch`'s, replayed by the other cases that throw).
-            if self.case.starts_with("settings-reject--") {
-                return Err(LaunchError::new(
-                    "Error: engine_launch_settings_get: the answer is not an object",
-                ));
-            }
             self.call(
                 "prepareLaunch",
                 json!({
@@ -1108,10 +1109,9 @@ impl LaunchSteps for ScriptedSteps {
                 "launch_tracked_kill",
                 json!({ "runner": runner, "key": key }),
             );
-            if self.input["trackedKillRejects"].as_bool() == Some(true) {
-                Err("Error: synthetic kill failure".to_string())
-            } else {
-                Ok(())
+            match self.input["channels"]["launch_tracked_kill"]["throws"].as_str() {
+                Some(text) => Err(format!("Error: {text}")),
+                None => Ok(()),
             }
         })
     }

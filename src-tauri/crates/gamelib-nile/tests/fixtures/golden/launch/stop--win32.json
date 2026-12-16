@@ -8,7 +8,8 @@
     "game": {},
     "gameSettings": {},
     "settings": {},
-    "launcher": {}
+    "launcher": {},
+    "stopWine": true
   },
   "reply": [],
   "runnerCalls": [],

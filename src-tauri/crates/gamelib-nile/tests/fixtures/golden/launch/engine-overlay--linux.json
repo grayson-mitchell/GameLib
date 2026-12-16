@@ -22,6 +22,9 @@
           "WINEPREFIX": "/opt/oracle-prefix"
         }
       }
+    },
+    "engineOverlay": {
+      "winePrefix": "/opt/oracle-overlay-prefix"
     }
   },
   "reply": [

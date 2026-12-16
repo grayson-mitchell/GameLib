@@ -15,7 +15,12 @@
       "winePrefix": "/opt/oracle-prefix"
     },
     "settings": {},
-    "launcher": {}
+    "launcher": {},
+    "channels": {
+      "launch_tracked_kill": {
+        "throws": "synthetic kill failure"
+      }
+    }
   },
   "reply": [],
   "runnerCalls": [],

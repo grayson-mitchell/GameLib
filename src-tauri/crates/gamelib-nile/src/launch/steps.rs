@@ -119,8 +119,10 @@ pub trait LaunchSteps: Send + Sync {
     /// `game.getSettings()`: the game's stored settings.
     fn game_settings(&self, app_name: &str) -> Value;
 
-    /// `launchSettingsFor`: the stored settings with the running launch's engine overlaid (`key` is the game's engine key).
-    fn launch_settings(&self, key: Option<&str>, stored: &Value) -> Value;
+    /// `launchSettingsFor`: the stored settings with the running launch's engine overlaid (`key` is the game's engine key). The
+    /// TS reached the engine over an IPC channel whose answer could be malformed (the launch threw); the production step reads
+    /// the registry in process and always answers, but the seam keeps the failure so the exception path is one path.
+    fn launch_settings(&self, key: Option<&str>, stored: &Value) -> Result<Value, LaunchError>;
 
     /// `launcher.prepareLaunch(gameSettings, logWriter, gameInfo)`.
     fn prepare_launch<'a>(
@@ -482,12 +484,12 @@ impl LaunchSteps for GamelibLaunchSteps {
         ))
     }
 
-    fn launch_settings(&self, key: Option<&str>, stored: &Value) -> Value {
-        self.ctx.launch.engine.launch_settings.get_launch_settings(
+    fn launch_settings(&self, key: Option<&str>, stored: &Value) -> Result<Value, LaunchError> {
+        Ok(self.ctx.launch.engine.launch_settings.get_launch_settings(
             &self.ctx.launch.engine,
             key,
             stored,
-        )
+        ))
     }
 
     fn prepare_launch<'a>(

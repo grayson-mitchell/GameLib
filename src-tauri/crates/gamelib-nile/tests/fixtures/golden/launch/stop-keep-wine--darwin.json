@@ -15,7 +15,8 @@
       "winePrefix": "/opt/oracle-prefix"
     },
     "settings": {},
-    "launcher": {}
+    "launcher": {},
+    "stopWine": false
   },
   "reply": [],
   "runnerCalls": [],
