@@ -3847,6 +3847,228 @@
       "returns": "void",
       "valid": [[]],
       "invalid": [["extra"], [null], [true], [{}]]
+    },
+    "getDefaultSavePath": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        },
+        {
+          "name": "alreadyDefined",
+          "type": "GOGCloudSavesLocation[]",
+          "maxItems": 1024,
+          "note": "each `{ name, location }` and no other member: a name of at most 4096 UTF-16 units, a location of at most 4096 with no NUL byte; only the GOG answer reads it. The Documents folder the GOG answer needs is read by the shell, never sent"
+        }
+      ],
+      "returns": "string | GOGCloudSavesLocation[]",
+      "valid": [
+        ["1207658924", "gog", []],
+        [
+          "1207658924",
+          "gog",
+          [{ "name": "Saves", "location": "/home/u/saves" }]
+        ],
+        ["abc", "legendary", []],
+        ["abc", "nile", []],
+        ["abc", "sideload", []],
+        ["480", "steam", []]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["abc", "gog"],
+        ["", "gog", []],
+        [1, "gog", []],
+        ["abc", "epic", []],
+        ["abc", "", []],
+        ["abc", 1, []],
+        ["abc", "gog", "x"],
+        ["abc", "gog", {}],
+        ["abc", "gog", null],
+        ["abc", "gog", ["x"]],
+        ["abc", "gog", [{ "name": "n" }]],
+        ["abc", "gog", [{ "location": "/p" }]],
+        ["abc", "gog", [{ "name": "n", "location": 1 }]],
+        ["abc", "gog", [{ "name": "n", "location": "/p", "extra": 1 }]],
+        ["abc", "gog", [{ "name": "n", "location": "/p\u0000x" }]],
+        ["abc", "gog", [], "extra"]
+      ]
+    },
+    "addNewApp": {
+      "kind": "send",
+      "slice": "sideload",
+      "args": [
+        {
+          "name": "gameInfo",
+          "type": "SideloadGameInfo",
+          "strict": true,
+          "note": "the strict sideload game info the Add Game dialog builds: `runner` is `sideload`; `app_name` (non-empty), `title`, `art_cover`, `art_square`, `install`, `is_installed` and `canRunOffline` are required; every member is typed and bounded and no member outside the schema is accepted. An invalid payload runs nothing"
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [
+          {
+            "runner": "sideload",
+            "app_name": "abc",
+            "title": "A Game",
+            "art_cover": "",
+            "art_square": "",
+            "install": {},
+            "is_installed": true,
+            "canRunOffline": true
+          }
+        ],
+        [
+          {
+            "runner": "sideload",
+            "app_name": "abc",
+            "title": "A Game",
+            "art_cover": "https://example.com/c.png",
+            "art_square": "https://example.com/s.png",
+            "install": {
+              "executable": "/games/a/run.sh",
+              "platform": "linux",
+              "is_dlc": false
+            },
+            "is_installed": true,
+            "canRunOffline": false,
+            "browserUrl": "https://example.com/play",
+            "customUserAgent": "ua",
+            "launchFullScreen": true,
+            "description": "d",
+            "folder_name": "/games/a",
+            "version": "1"
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [null],
+        [{}],
+        ["abc"],
+        [
+          {
+            "runner": "sideload",
+            "app_name": "abc",
+            "title": "A Game",
+            "art_cover": "",
+            "art_square": "",
+            "install": {},
+            "is_installed": true,
+            "canRunOffline": true
+          },
+          "extra"
+        ],
+        [
+          {
+            "runner": "gog",
+            "app_name": "abc",
+            "title": "A Game",
+            "art_cover": "",
+            "art_square": "",
+            "install": {},
+            "is_installed": true,
+            "canRunOffline": true
+          }
+        ],
+        [
+          {
+            "runner": "sideload",
+            "app_name": "",
+            "title": "A Game",
+            "art_cover": "",
+            "art_square": "",
+            "install": {},
+            "is_installed": true,
+            "canRunOffline": true
+          }
+        ],
+        [
+          {
+            "runner": "sideload",
+            "title": "A Game",
+            "art_cover": "",
+            "art_square": "",
+            "install": {},
+            "is_installed": true,
+            "canRunOffline": true
+          }
+        ],
+        [
+          {
+            "runner": "sideload",
+            "app_name": "abc",
+            "title": "A Game",
+            "art_cover": "",
+            "art_square": "",
+            "install": {},
+            "is_installed": "yes",
+            "canRunOffline": true
+          }
+        ],
+        [
+          {
+            "runner": "sideload",
+            "app_name": "abc",
+            "title": "A Game",
+            "art_cover": "",
+            "art_square": "",
+            "install": { "executable": 1 },
+            "is_installed": true,
+            "canRunOffline": true
+          }
+        ],
+        [
+          {
+            "runner": "sideload",
+            "app_name": "abc",
+            "title": "A Game",
+            "art_cover": "",
+            "art_square": "",
+            "install": { "platform": "amiga" },
+            "is_installed": true,
+            "canRunOffline": true
+          }
+        ],
+        [
+          {
+            "runner": "sideload",
+            "app_name": "abc",
+            "title": "A Game",
+            "art_cover": "",
+            "art_square": "",
+            "install": {},
+            "is_installed": true,
+            "canRunOffline": true,
+            "extraMember": 1
+          }
+        ],
+        [
+          {
+            "runner": "sideload",
+            "app_name": "abc",
+            "title": "A Game",
+            "art_cover": "",
+            "art_square": "",
+            "install": {},
+            "is_installed": true,
+            "canRunOffline": true,
+            "browserUrl": null
+          }
+        ]
+      ]
     }
   }
 }

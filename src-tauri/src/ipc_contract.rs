@@ -264,7 +264,6 @@ pub(crate) enum RustInvokeChannel {
     LegendaryImport,
     LegendarySyncSaves,
     LegendaryChangeInstallPath,
-    LegendaryDefaultSavePath,
     LegendaryClearCache,
     LegendaryCleanup,
     LegendaryGamesList,
@@ -294,7 +293,6 @@ pub(crate) enum RustInvokeChannel {
     GogRepair,
     GogImport,
     GogForceUninstall,
-    GogDefaultSavePaths,
     GogSyncSaves,
     GogRedistQueueElement,
     GogProbeSession,
@@ -574,7 +572,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::LegendaryImport,
         RustInvokeChannel::LegendarySyncSaves,
         RustInvokeChannel::LegendaryChangeInstallPath,
-        RustInvokeChannel::LegendaryDefaultSavePath,
         RustInvokeChannel::LegendaryClearCache,
         RustInvokeChannel::LegendaryCleanup,
         RustInvokeChannel::LegendaryGamesList,
@@ -604,7 +601,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::GogRepair,
         RustInvokeChannel::GogImport,
         RustInvokeChannel::GogForceUninstall,
-        RustInvokeChannel::GogDefaultSavePaths,
         RustInvokeChannel::GogSyncSaves,
         RustInvokeChannel::GogRedistQueueElement,
         RustInvokeChannel::GogProbeSession,
@@ -884,7 +880,6 @@ impl RustInvokeChannel {
             "legendary_import" => Some(RustInvokeChannel::LegendaryImport),
             "legendary_sync_saves" => Some(RustInvokeChannel::LegendarySyncSaves),
             "legendary_change_install_path" => Some(RustInvokeChannel::LegendaryChangeInstallPath),
-            "legendary_default_save_path" => Some(RustInvokeChannel::LegendaryDefaultSavePath),
             "legendary_clear_cache" => Some(RustInvokeChannel::LegendaryClearCache),
             "legendary_cleanup" => Some(RustInvokeChannel::LegendaryCleanup),
             "legendary_games_list" => Some(RustInvokeChannel::LegendaryGamesList),
@@ -914,7 +909,6 @@ impl RustInvokeChannel {
             "gog_repair" => Some(RustInvokeChannel::GogRepair),
             "gog_import" => Some(RustInvokeChannel::GogImport),
             "gog_force_uninstall" => Some(RustInvokeChannel::GogForceUninstall),
-            "gog_default_save_paths" => Some(RustInvokeChannel::GogDefaultSavePaths),
             "gog_sync_saves" => Some(RustInvokeChannel::GogSyncSaves),
             "gog_redist_queue_element" => Some(RustInvokeChannel::GogRedistQueueElement),
             "gog_probe_session" => Some(RustInvokeChannel::GogProbeSession),
@@ -1196,7 +1190,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::LegendaryImport => "legendary_import",
             RustInvokeChannel::LegendarySyncSaves => "legendary_sync_saves",
             RustInvokeChannel::LegendaryChangeInstallPath => "legendary_change_install_path",
-            RustInvokeChannel::LegendaryDefaultSavePath => "legendary_default_save_path",
             RustInvokeChannel::LegendaryClearCache => "legendary_clear_cache",
             RustInvokeChannel::LegendaryCleanup => "legendary_cleanup",
             RustInvokeChannel::LegendaryGamesList => "legendary_games_list",
@@ -1226,7 +1219,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::GogRepair => "gog_repair",
             RustInvokeChannel::GogImport => "gog_import",
             RustInvokeChannel::GogForceUninstall => "gog_force_uninstall",
-            RustInvokeChannel::GogDefaultSavePaths => "gog_default_save_paths",
             RustInvokeChannel::GogSyncSaves => "gog_sync_saves",
             RustInvokeChannel::GogRedistQueueElement => "gog_redist_queue_element",
             RustInvokeChannel::GogProbeSession => "gog_probe_session",
@@ -1529,6 +1521,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "getAnticheatInfo",
     "getAvailableCyberpunkMods",
     "getDefaultEngine",
+    "getDefaultSavePath",
     "getEosOverlayStatus",
     "getEpicGamesStatus",
     "getGOGLinuxInstallersLangs",
@@ -1623,6 +1616,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
 
 /// Renderer send channels owned by the Rust native router (Phase 83), sorted.
 pub(crate) const NATIVE_SEND_CHANNELS: &[&str] = &[
+    "addNewApp",
     "copySystemInfoToClipboard",
     "humbleDisconnect",
     "humbleStopLogin",
@@ -6438,19 +6432,6 @@ impl LegendaryChangeInstallPathArgs {
     }
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LegendaryDefaultSavePathArgs {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-}
-
-impl LegendaryDefaultSavePathArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "legendary_default_save_path:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "legendary_default_save_path:bad-args".to_string())
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub(crate) enum LegendaryClearCacheArgsScope {
     #[serde(rename = "all")]
@@ -6896,30 +6877,6 @@ impl GogForceUninstallArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_force_uninstall:bad-args".to_string())?.clone()).map_err(|_| "gog_force_uninstall:bad-args".to_string())?;
         Ok(Self { app_name })
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct GogDefaultSavePathsArgs {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    #[serde(rename = "alreadyDefined")]
-    #[serde(default)]
-    pub(crate) already_defined: Option<Vec<GogDefaultSavePathsArgsAlreadyDefinedItem>>,
-    #[serde(default)]
-    pub(crate) documents: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct GogDefaultSavePathsArgsAlreadyDefinedItem {
-    pub(crate) name: String,
-    pub(crate) location: String,
-}
-
-impl GogDefaultSavePathsArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "gog_default_save_paths:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "gog_default_save_paths:bad-args".to_string())
     }
 }
 

@@ -293,15 +293,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: [DM_UTILS_FILE],
     deletedBy: 93
   },
-  // 92-22: the save-sync dialog's default locations (the cross-runner `getDefaultSavePath` handler goes native in 92.3, the only row of this group that does; its callers are nile, sideload and `runnerMisc.ts`) and the router's sync (98).
-  {
-    name: 'gogDefaultSavePaths',
-    file: SAVE_FILE,
-    shape: 'shim',
-    channel: 'RUST_GOG_DEFAULT_SAVE_PATHS',
-    callers: [RUNNER_MISC_FILE],
-    deletedBy: 92.3
-  },
+  // 92-22: the router's cloud-save sync (98). The save-sync dialog's default locations went native in 92.3-11, with the
+  // cross-runner `getDefaultSavePath` channel, and their row is gone with the shim.
   routerShim('gogSyncSaves', SAVE_FILE, 'RUST_GOG_SYNC_SAVES', GAME_CALLERS),
   // 92-20: the GOG halves of `clearCache` and `clearAchievementCache` in utils.ts, which stay TypeScript until 98.
   {
@@ -655,14 +648,15 @@ describe('gogShimSchedule', () => {
     const channels = Object.keys(transport).filter((k) =>
       k.startsWith('RUST_GOG_')
     )
-    expect(channels).toHaveLength(28)
+    // 28 less `RUST_GOG_DEFAULT_SAVE_PATHS` (92.3-11: the channel went native with `getDefaultSavePath`).
+    expect(channels).toHaveLength(27)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )
     expect([...rowChannels].sort()).toEqual([...channels].sort())
   })
 
-  it('the shims are scheduled by their last caller: the download manager hand-offs for 93, the sign-in probe pass and save-path rows for 92.3, the router pair, the mirror, the router-called shims, the settings, cache and refresh fan-out for 98', () => {
+  it('the shims are scheduled by their last caller: the download manager hand-offs for 93, the sign-in probe pass rows for 92.3, the router pair, the mirror, the router-called shims, the settings, cache and refresh fan-out for 98', () => {
     const byPhase = (phase: number): string[] =>
       SCHEDULE.filter((r) => r.deletedBy === phase)
         .map((r) => r.name)
@@ -676,11 +670,11 @@ describe('gogShimSchedule', () => {
       'registerGogRedistQueuedListener'
     ])
     expect(byPhase(92.3)).toEqual([
-      'gogDefaultSavePaths',
       'gogProbeSession',
       'registerGogSignInChangedListener'
     ])
-    expect(byPhase(98)).toHaveLength(SCHEDULE.length - 9)
+    // 93 holds 6 rows and 92.3 now holds 2 (the default-locations row left the schedule with its shim, 92.3-11): 6 + 2 = 8 rows are not 98.
+    expect(byPhase(98)).toHaveLength(SCHEDULE.length - 8)
     expect(byPhase(98)).toEqual(
       expect.arrayContaining([
         'gogAchievementsClear',
@@ -692,8 +686,8 @@ describe('gogShimSchedule', () => {
         'GogRouterGame'
       ])
     )
-    // The 28 channel shims, then the mirror, its pull and the four frame listeners (92.1-06), then the router pair (92.1-07), then the two hand-off listeners (92.1-11).
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(28)
+    // The 27 channel shims, then the mirror, its pull and the four frame listeners (92.1-06), then the router pair (92.1-07), then the two hand-off listeners (92.1-11).
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(27)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)
@@ -1170,7 +1164,7 @@ describe('gogShimSchedule detector (planted fixtures)', () => {
       }
     })
 
-    it('the real ROADMAP declares 92.3, the phase the probe-pass and save-path rows are scheduled for', () => {
+    it('the real ROADMAP declares 92.3, the phase the probe-pass rows are scheduled for', () => {
       expect(ALLOWED_DELETED_BY.has(92.3)).toBe(true)
     })
   })

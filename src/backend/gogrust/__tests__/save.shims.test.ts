@@ -1,16 +1,13 @@
 /**
- * The GOG cloud-save transport shims (Phase 92.1, 92.1-03, 92-22): `gogrust/saveShims.ts`. The shape of each shim and the phase that
- * deletes it (92.2) are pinned by `gogShimSchedule.test.ts`; this file pins the channel and the arguments that cross, that the arguments
+ * The GOG cloud-save transport shim (Phase 92.1, 92.1-03, 92-22): `gogrust/saveShims.ts`. The shape of the shim and the phase that
+ * deletes it are pinned by `gogShimSchedule.test.ts`; this file pins the channel and the arguments that cross, that the arguments
  * pass the same zod tuples the sidecar checks before the frame is written, and that a rejection is the caller's (no TypeScript fallback).
  */
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
-import {
-  RUST_GOG_DEFAULT_SAVE_PATHS,
-  RUST_GOG_SYNC_SAVES
-} from 'common/types/sidecarTransport'
+import { RUST_GOG_SYNC_SAVES } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
-import { gogDefaultSavePaths, gogSyncSaves } from '../saveShims'
+import { gogSyncSaves } from '../saveShims'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
   calls: Array<[string, unknown[]]>
@@ -34,25 +31,6 @@ const REQUEST_CASES: Array<{
   call: (deps: RustInvokeDeps) => Promise<unknown>
   args: unknown[]
 }> = [
-  {
-    name: 'gogDefaultSavePaths',
-    channel: RUST_GOG_DEFAULT_SAVE_PATHS,
-    call: (d) =>
-      gogDefaultSavePaths(d, [
-        {
-          appName: '123',
-          alreadyDefined: [{ name: 'Saves', location: '/s' }],
-          documents: null
-        }
-      ]),
-    args: [
-      {
-        appName: '123',
-        alreadyDefined: [{ name: 'Saves', location: '/s' }],
-        documents: null
-      }
-    ]
-  },
   {
     name: 'gogSyncSaves',
     channel: RUST_GOG_SYNC_SAVES,
@@ -105,15 +83,9 @@ describe('gog save shims', () => {
         { appName: '1', arg: '--skip-upload', path: '/s' }
       ])
     ).toThrow()
-    expect(() =>
-      rustInvokeArgs[RUST_GOG_DEFAULT_SAVE_PATHS].parse([
-        { appName: '1', extra: 1 }
-      ])
-    ).toThrow()
   })
 
   it('the channel names are the wire names the crate answers', () => {
-    expect(RUST_GOG_DEFAULT_SAVE_PATHS).toBe('gog_default_save_paths')
     expect(RUST_GOG_SYNC_SAVES).toBe('gog_sync_saves')
   })
 })

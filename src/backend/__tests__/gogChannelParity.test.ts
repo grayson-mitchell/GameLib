@@ -9,7 +9,7 @@
  * Each channel's timeout class (bounded or unbounded) is a recorded decision, compared both ways with the sidecar's
  * `UNBOUNDED_RUST_CHANNELS`, so a channel added without one fails. Static reads only, no spawn.
  *
- * 92.1-02 brought the contract to 28 channels (the whole GOG set the 92.1 router and the download manager call); `gog_setup` and the two boot
+ * 92.1-02 brought the contract to 28 channels (the whole GOG set the 92.1 router and the download manager call; 92.3-11 took `gog_default_save_paths` back out when `getDefaultSavePath` went native, leaving 27); `gog_setup` and the two boot
  * ops stay CLI-only by design (`CLI_ONLY_BY_DESIGN`).
  *
  * An arm counts only when its right-hand side dispatches the arm's own op: the shared `gog_dispatch::rpc_gog_op("<op>", args)` whose
@@ -136,6 +136,7 @@ function extractUnbounded(source: string): string[] {
  * gog op), and 92.1-09 and 92.1-13 add theirs, when they move them from `cli_only_ops` to `ops`.
  */
 const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
+  gog_default_save_paths: 'getDefaultSavePath is native (92.3-11)',
   gog_branch_password_get:
     '92.1-04: getPrivateBranchPassword, a native `gog` channel',
   gog_branch_password_set:
@@ -214,7 +215,6 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_GOG_REPAIR: 'unbounded',
   RUST_GOG_IMPORT: 'unbounded',
   RUST_GOG_FORCE_UNINSTALL: 'bounded',
-  RUST_GOG_DEFAULT_SAVE_PATHS: 'bounded',
   RUST_GOG_SYNC_SAVES: 'unbounded',
   RUST_GOG_REDIST_QUEUE_ELEMENT: 'bounded',
   RUST_GOG_PROBE_SESSION: 'bounded',
@@ -330,9 +330,10 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     expect([...WIRE.values()]).toEqual(
       expect.arrayContaining(['gog_library_snapshot'])
     )
-    expect(WIRE.size).toBeGreaterThanOrEqual(28)
+    // 28 less `RUST_GOG_DEFAULT_SAVE_PATHS` (92.3-11: `getDefaultSavePath` is native), in both floors below; `OPS` keeps its 28.
+    expect(WIRE.size).toBeGreaterThanOrEqual(27)
     expect(OPS.length).toBeGreaterThanOrEqual(28)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(28)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(27)
     expect(ARMS).toEqual(expect.arrayContaining(['gog_library_snapshot']))
     expect(sliceSources).toHaveLength(8)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(

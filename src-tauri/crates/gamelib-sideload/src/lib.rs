@@ -32,18 +32,18 @@ use std::sync::OnceLock;
 use std::task::{Context, Poll};
 use tokio::runtime::{Builder, Handle, Runtime};
 
-/// Ops that have an app channel (the shell's `sideload_dispatch`, which the 92.3 router reaches over `rustInvoke`). Sorted,
-/// `sideload_`-prefixed, and disjoint from [`CLI_ONLY_OPS`].
+/// Ops that have an app channel (the shell's `sideload_dispatch`: `sideload_stop` and `sideload_uninstall` over `rustInvoke`, and
+/// `sideload_add_new_app` as the native `addNewApp` send, 92.3-11). Sorted, `sideload_`-prefixed, and disjoint from [`CLI_ONLY_OPS`].
 pub fn ops() -> Vec<&'static str> {
-    vec!["sideload_stop", "sideload_uninstall"]
+    vec![
+        "sideload_add_new_app",
+        "sideload_stop",
+        "sideload_uninstall",
+    ]
 }
 
 /// The ops reachable only from tests until their channel lands (92.3 moves them into [`ops`]). Sorted, `sideload_`-prefixed.
-pub const CLI_ONLY_OPS: &[&str] = &[
-    "sideload_add_new_app",
-    "sideload_game_info",
-    "sideload_list_of_games",
-];
+pub const CLI_ONLY_OPS: &[&str] = &["sideload_game_info", "sideload_list_of_games"];
 
 /// Whether `op` is in [`ops`] or [`CLI_ONLY_OPS`].
 fn is_known(op: &str) -> bool {

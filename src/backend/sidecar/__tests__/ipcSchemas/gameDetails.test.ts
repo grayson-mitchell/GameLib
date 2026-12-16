@@ -7,50 +7,12 @@ import {
   runFixtureTable,
   type FixtureTable
 } from 'backend/testUtils/ipcSchemaFixtures'
-import {
-  gogGameInfoFixture,
-  legendaryGameInfoFixture,
-  nileGameInfoFixture,
-  sideloadGameInfoFixture,
-  steamGameInfoFixture
-} from 'backend/testUtils/gameInfoFixtures'
-
-const perRunner = [
-  steamGameInfoFixture(),
-  gogGameInfoFixture(),
-  legendaryGameInfoFixture(),
-  nileGameInfoFixture(),
-  sideloadGameInfoFixture()
-]
-
-// An undeclared key at the top, inside `install`, and inside `extra`: each must be rejected.
-function strictRejects(info: (typeof perRunner)[number]) {
-  return [
-    { ...info, smuggled: 1 },
-    { ...info, install: { ...info.install, smuggled: 1 } },
-    { ...info, extra: { reqs: [], smuggled: 1 } }
-  ]
-}
+// The strict sideload game-info vectors `addNewApp` carried here moved to the native contract (`nativeChannels.json`, 92.3-11):
+// the Rust validator is tested against them.
 
 const pair = ['Fortnite', 'legendary']
 
 const syncTable: FixtureTable<typeof gameDetailsSyncArgs> = {
-  addNewApp: {
-    valid: [
-      [sideloadGameInfoFixture()],
-      [sideloadGameInfoFixture({ title: 'X', install: {} })]
-    ],
-    invalid: [
-      // addNewApp is sideload-only (WR-03): every other runner's complete payload is rejected.
-      ...perRunner.filter((g) => g.runner !== 'sideload').map((g) => [g]),
-      ...strictRejects(sideloadGameInfoFixture()).map((bad) => [bad]),
-      [{ runner: 'sideload' }],
-      [{ app_name: '', runner: 'sideload' }],
-      [{ app_name: 'x', runner: 'epic' }],
-      ['sideapp'],
-      []
-    ]
-  },
   changeGameVersionPinnedStatus: {
     valid: [['Fortnite', 'legendary', true]],
     invalid: [

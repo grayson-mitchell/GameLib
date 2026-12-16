@@ -207,7 +207,6 @@ import {
   RUST_LEGENDARY_IMPORT,
   RUST_LEGENDARY_SYNC_SAVES,
   RUST_LEGENDARY_CHANGE_INSTALL_PATH,
-  RUST_LEGENDARY_DEFAULT_SAVE_PATH,
   RUST_LEGENDARY_CLEAR_CACHE,
   RUST_LEGENDARY_CLEANUP,
   RUST_LEGENDARY_GAMES_LIST,
@@ -237,7 +236,6 @@ import {
   RUST_GOG_REPAIR,
   RUST_GOG_IMPORT,
   RUST_GOG_FORCE_UNINSTALL,
-  RUST_GOG_DEFAULT_SAVE_PATHS,
   RUST_GOG_SYNC_SAVES,
   RUST_GOG_REDIST_QUEUE_ELEMENT,
   RUST_GOG_PROBE_SESSION,
@@ -2300,10 +2298,6 @@ export const rustInvokeArgs = {
   [RUST_LEGENDARY_CHANGE_INSTALL_PATH]: z.tuple([
     z.object({ appName: z.string(), newPath: z.string() }).strict()
   ]),
-  // Phase 91.2 (STO-01, 91.2-09): the crate re-validates the app name and answers the fixed `<op>:bad-args`; the shell appends the runner host.
-  [RUST_LEGENDARY_DEFAULT_SAVE_PATH]: z.tuple([
-    z.object({ appName: z.string() }).strict()
-  ]),
   // Phase 91.2 (STO-01, 91.2-10): the scope is a closed enum here and in the crate, which answers the fixed `<op>:bad-args` for anything else.
   [RUST_LEGENDARY_CLEAR_CACHE]: z.tuple([
     z.enum(['all', 'gameinfo']).meta({ title: 'scope' })
@@ -2404,17 +2398,8 @@ export const rustInvokeArgs = {
     z.string().meta({ title: 'folderPath' })
   ]),
   [RUST_GOG_FORCE_UNINSTALL]: z.tuple([z.string().meta({ title: 'appName' })]),
-  // The save ops (92-22): `documents` is the Documents folder the TS read (`null` when it could not); `locations: null` is the TS `undefined`.
-  // The crate bounds every text (4096 UTF-16 units, no NUL) and the lists (1024), and checks the direction word again.
-  [RUST_GOG_DEFAULT_SAVE_PATHS]: z.tuple([
-    z
-      .object({
-        appName: z.string(),
-        alreadyDefined: z.array(gogSaveLocation).optional(),
-        documents: z.string().nullish()
-      })
-      .strict()
-  ]),
+  // The save op (92-22): `locations: null` is the TS `undefined`. The crate bounds every text (4096 UTF-16 units, no NUL) and the lists
+  // (1024), and checks the direction word again. (`gog_default_save_paths`, the other save op, is reached natively since 92.3-11.)
   [RUST_GOG_SYNC_SAVES]: z.tuple([
     z
       .object({

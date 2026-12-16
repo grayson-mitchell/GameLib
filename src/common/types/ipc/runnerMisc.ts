@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import type { GameAchievement, GOGCloudSavesLocation } from '../gog'
+import type { GameAchievement } from '../gog'
 import {
   nonEmptyString,
   optionalArg,
@@ -30,12 +30,6 @@ const syncDirection = z.enum([
   '--force-download',
   '--force-upload'
 ])
-
-const gogSaveLocation = z.strictObject({
-  name: z.string().max(4096),
-  location: pathString
-}) as z.ZodType<GOGCloudSavesLocation, GOGCloudSavesLocation>
-const gogSaveLocations = z.array(gogSaveLocation).max(1024)
 
 export const runnerMiscAsyncArgs = {
   // Phase 87 (87-36, D-23): `callTool` is a scheduled resolver (`sidecar/engineWineResolvers.ts`) over the Rust
@@ -68,11 +62,8 @@ export const runnerMiscAsyncArgs = {
   ]),
   // Phase 87 (87-17, 87-18, D-14): `isRuntimeInstalled` and `downloadRuntime` are native `wine`
   // channels (`nativeChannels.json`); their enum bound lives in the Rust decode.
-  getDefaultSavePath: z.tuple([
-    nonEmptyString(),
-    runnerArg(),
-    gogSaveLocations
-  ]),
+  // Phase 92.3 (92.3-11): `getDefaultSavePath` is a native `app-shell` channel (`nativeChannels.json`); the Rust decode checks its three
+  // arguments before anything runs.
   getPlaytimeFromRunner: z.tuple([runnerArg(), nonEmptyString()])
 }
 
@@ -83,7 +74,6 @@ interface RunnerMiscAsyncReturns {
   getNileVersion: Promise<string>
   getAchievements: Promise<GameAchievement[]>
   syncSaves: Promise<string>
-  getDefaultSavePath: Promise<string | GOGCloudSavesLocation[]>
   getPlaytimeFromRunner: Promise<number | undefined>
 }
 

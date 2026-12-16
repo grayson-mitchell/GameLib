@@ -62,7 +62,7 @@ fn platform() -> Platform {
 /// The user's home as the TS `AppPaths.userHome` resolves it: `SNAP_REAL_HOME` inside a snap (the
 /// snap's own `HOME` is a sandbox directory), else `HOME`, else `USERPROFILE`. `None` when none is
 /// set, in which case no context is installed and every op answers not-ready.
-fn user_home() -> Option<PathBuf> {
+pub(crate) fn user_home() -> Option<PathBuf> {
     let non_empty = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
     let snap_home = non_empty("SNAP").and_then(|_| non_empty("SNAP_REAL_HOME"));
     snap_home

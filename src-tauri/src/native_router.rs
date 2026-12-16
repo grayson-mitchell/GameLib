@@ -28,6 +28,7 @@ use crate::log_dispatch;
 use crate::log_upload::{self, PasteClient};
 use crate::native_handlers;
 use crate::relay_commands::echo_channel;
+use crate::sideload_dispatch;
 use crate::steaminstall_dispatch;
 use crate::steamlaunch_dispatch;
 use crate::steamsvc_dispatch;
@@ -227,6 +228,8 @@ pub(crate) enum SendPayload {
     HumbleDisconnect,
     /// `humbleStopLogin` (94-29): no argument; the `humble` slice worker cancels a sign-in watch silently.
     HumbleStopLogin,
+    /// `addNewApp` (92.3-11): one sideload game info that passed the strict schema; the `sideload` slice worker adds it to the library.
+    AddNewApp(Value),
 }
 
 /// Where the store slice worker answers a confirmed write: a one-slot channel the invoke handler
@@ -493,6 +496,11 @@ pub(crate) const GOG_SLICE: &str = "gog";
 /// waits for the earlier one).
 pub(crate) const STEAMSVC_SLICE: &str = "steamsvc";
 
+/// The slice that owns the sideload library's renderer channels in `nativeChannels.json` (Phase 92.3, 92.3-11): one send, `addNewApp`,
+/// so it has a FIFO worker and no invoke channel. The worker runs the `gamelib-sideload` op to the end (store first, then the
+/// shortcuts), so two adds run in the order the renderer sent them.
+pub(crate) const SIDELOAD_SLICE: &str = "sideload";
+
 /// The slice that owns the Steam install path's renderer reads in `nativeChannels.json` (Phase 90.1,
 /// 90.1-20, D-06): invoke channels only, so it has no send queue; each handler runs its
 /// `gamelib-steaminstall` read on the blocking pool over the installed install context. Named here, with
@@ -552,6 +560,7 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
         ("humbleStopLogin", SendPayload::HumbleStopLogin) => {
             humble_dispatch::stop_login(ctx, Vec::new())
         }
+        ("addNewApp", SendPayload::AddNewApp(game)) => sideload_dispatch::add_new_app(game),
         (other, _) => Err(format!(
             "no native send handler for {}",
             echo_channel(other)
@@ -573,6 +582,9 @@ impl NativeRouter {
     pub(crate) fn with_shutdown(ctx: Arc<NativeCtx>, shutdown: Shutdown) -> Self {
         let mut invoke: HashMap<&'static str, InvokeHandler> = HashMap::new();
         invoke.insert("getHeroicVersion", native_handlers::get_heroic_version);
+        // Phase 92.3 (92.3-11): the save-sync dialog's default save location, answered for every runner by the `app-shell` slice: legendary and
+        // GOG over their crates' ops (the Documents folder the shell reads itself), every other runner `''`. The sidecar no longer registers it.
+        invoke.insert("getDefaultSavePath", native_handlers::get_default_save_path);
         let mut send: HashMap<&'static str, SendRoute> = HashMap::new();
         send.insert(
             "openExternalUrl",
@@ -1040,6 +1052,17 @@ impl NativeRouter {
                 },
             },
         );
+        // Phase 92.3 (92.3-11, G-30-01): "Add a game" in the sideload dialog is a send of the `sideload` slice (the renderer fires it and
+        // awaits nothing, so an invoke would fail silently). Its one argument is the strict sideload game info; an invalid one is dropped
+        // and logged by name. The slice's one FIFO worker runs the crate's `sideload_add_new_app` to the end. The sidecar no longer
+        // registers it (one owner).
+        send.insert(
+            "addNewApp",
+            SendRoute {
+                slice: SIDELOAD_SLICE,
+                validate: sideload_dispatch::parse_add_new_app,
+            },
+        );
         let mut queues: HashMap<&'static str, SliceQueue> = HashMap::new();
         for slice in [
             APP_SHELL_SLICE,
@@ -1049,6 +1072,7 @@ impl NativeRouter {
             STEAMSVC_SLICE,
             HUMBLE_SLICE,
             GOG_SLICE,
+            SIDELOAD_SLICE,
         ] {
             let worker_ctx = Arc::clone(&ctx);
             queues.insert(
@@ -1796,6 +1820,30 @@ mod tests {
             assert!(router.send_validator(name).is_none(), "{name}");
         }
         assert!(!router.queues.contains_key(STEAMLAUNCH_SLICE));
+    }
+
+    #[test]
+    fn native_manifest_sideload_channels_are_registered_in_the_sideload_slice() {
+        let m = manifest();
+        let channels = m["channels"].as_object().expect("channels object");
+        let router = router();
+        let sideload: Vec<&str> = channels
+            .iter()
+            .filter(|(_, spec)| spec["slice"] == SIDELOAD_SLICE)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        // The sideload slice's one native channel is the `addNewApp` send: a FIFO worker, a strict validator, no invoke handler.
+        assert_eq!(sideload, vec!["addNewApp"]);
+        assert_eq!(m["channels"]["addNewApp"]["kind"], "send");
+        assert!(router.send_validator("addNewApp").is_some());
+        assert!(router.invoke_handler("addNewApp").is_none());
+        assert!(router.queues.contains_key(SIDELOAD_SLICE));
+        // A payload that fails the strict schema is dropped before any queue: the route answers `Ok` and runs nothing.
+        assert_eq!(
+            router.route_send("addNewApp", &[json!({ "runner": "gog" })]),
+            Some(Ok(()))
+        );
+        assert_eq!(router.route_send("addNewApp", &[]), Some(Ok(())));
     }
 
     #[test]

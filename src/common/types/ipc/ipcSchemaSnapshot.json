@@ -23,342 +23,16 @@
     {
       "channel": "addNewApp",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "store_url": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "app_name": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "art_cover": {
-                "type": "string",
-                "maxLength": 65536
-              },
-              "art_logo": {
-                "type": "string",
-                "maxLength": 65536
-              },
-              "art_background": {
-                "type": "string",
-                "maxLength": 65536
-              },
-              "art_icon": {
-                "type": "string",
-                "maxLength": 65536
-              },
-              "art_square": {
-                "type": "string",
-                "maxLength": 65536
-              },
-              "cloud_save_enabled": {
-                "type": "boolean"
-              },
-              "developer": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "extra": {
-                "type": "object",
-                "properties": {
-                  "about": {
-                    "type": "object",
-                    "properties": {
-                      "description": {
-                        "type": "string",
-                        "maxLength": 262144
-                      },
-                      "shortDescription": {
-                        "type": "string",
-                        "maxLength": 262144
-                      }
-                    },
-                    "required": [
-                      "description",
-                      "shortDescription"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "reqs": {
-                    "maxItems": 256,
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "minimum": {
-                          "type": "string",
-                          "maxLength": 262144
-                        },
-                        "recommended": {
-                          "type": "string",
-                          "maxLength": 262144
-                        },
-                        "title": {
-                          "type": "string",
-                          "maxLength": 4096
-                        }
-                      },
-                      "required": [
-                        "minimum",
-                        "recommended",
-                        "title"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "releaseDate": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "storeUrl": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "changelog": {
-                    "type": "string",
-                    "maxLength": 262144
-                  },
-                  "genres": {
-                    "maxItems": 256,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "maxLength": 4096
-                    }
-                  }
-                },
-                "required": [
-                  "reqs"
-                ],
-                "additionalProperties": false
-              },
-              "folder_name": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "install": {
-                "type": "object",
-                "properties": {
-                  "manifest": {
-                    "type": "object",
-                    "properties": {
-                      "disk_size": {
-                        "type": "number"
-                      },
-                      "download_size": {
-                        "type": "number"
-                      },
-                      "app_name": {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      "languages": {
-                        "maxItems": 4096,
-                        "type": "array",
-                        "items": {
-                          "type": "string",
-                          "maxLength": 4096
-                        }
-                      },
-                      "versionEtag": {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      "dependencies": {
-                        "maxItems": 4096,
-                        "type": "array",
-                        "items": {
-                          "type": "string",
-                          "maxLength": 4096
-                        }
-                      },
-                      "perLangSize": {
-                        "type": "object",
-                        "propertyNames": {
-                          "type": "string"
-                        },
-                        "additionalProperties": {
-                          "type": "object",
-                          "properties": {
-                            "download_size": {
-                              "type": "number"
-                            },
-                            "disk_size": {
-                              "type": "number"
-                            }
-                          },
-                          "required": [
-                            "download_size",
-                            "disk_size"
-                          ],
-                          "additionalProperties": false
-                        }
-                      }
-                    },
-                    "required": [
-                      "disk_size",
-                      "download_size",
-                      "app_name",
-                      "languages",
-                      "versionEtag",
-                      "dependencies",
-                      "perLangSize"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "executable": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "install_path": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "install_size": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "is_dlc": {
-                    "type": "boolean"
-                  },
-                  "version": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "platform": {
-                    "type": "string",
-                    "enum": [
-                      "Windows",
-                      "Win32",
-                      "Mac",
-                      "Android",
-                      "iOS",
-                      "windows",
-                      "osx",
-                      "linux",
-                      "Browser"
-                    ]
-                  },
-                  "appName": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "language": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "branch": {
-                    "type": "string",
-                    "maxLength": 4096
-                  }
-                },
-                "additionalProperties": false
-              },
-              "is_installed": {
-                "type": "boolean"
-              },
-              "save_folder": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "title": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "canRunOffline": {
-                "type": "boolean"
-              },
-              "thirdPartyManagedApp": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "is_mac_native": {
-                "type": "boolean"
-              },
-              "mac_arch": {
-                "type": "string",
-                "enum": [
-                  "32",
-                  "64",
-                  "unknown"
-                ]
-              },
-              "is_linux_native": {
-                "type": "boolean"
-              },
-              "is_windows_native": {
-                "type": "boolean"
-              },
-              "metacritic_score": {
-                "type": "number"
-              },
-              "description": {
-                "type": "string",
-                "maxLength": 262144
-              },
-              "version": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "overrides": {
-                "type": "object",
-                "properties": {
-                  "title": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "art_cover": {
-                    "type": "string",
-                    "maxLength": 65536
-                  },
-                  "art_square": {
-                    "type": "string",
-                    "maxLength": 65536
-                  }
-                },
-                "additionalProperties": false
-              },
-              "runner": {
-                "type": "string",
-                "const": "sideload"
-              },
-              "browserUrl": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "customUserAgent": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "launchFullScreen": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "app_name",
-              "art_cover",
-              "art_square",
-              "install",
-              "is_installed",
-              "title",
-              "canRunOffline",
-              "runner"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "gameInfo",
+          "type": "SideloadGameInfo",
+          "strict": true,
+          "note": "the strict sideload game info the Add Game dialog builds: `runner` is `sideload`; `app_name` (non-empty), `title`, `art_cover`, `art_square`, `install`, `is_installed` and `canRunOffline` are required; every member is typed and bounded and no member outside the schema is accepted. An invalid payload runs nothing"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "addShortcut",
@@ -1102,52 +776,34 @@
     {
       "channel": "getDefaultSavePath",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          },
-          {
-            "maxItems": 1024,
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "maxLength": 4096
-                },
-                "location": {
-                  "type": "string",
-                  "maxLength": 4096
-                }
-              },
-              "required": [
-                "name",
-                "location"
-              ],
-              "additionalProperties": false
-            }
-          }
-        ],
-        "items": false,
-        "minItems": 3,
-        "maxItems": 3
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        },
+        {
+          "name": "alreadyDefined",
+          "type": "GOGCloudSavesLocation[]",
+          "maxItems": 1024,
+          "note": "each `{ name, location }` and no other member: a name of at most 4096 UTF-16 units, a location of at most 4096 with no NUL byte; only the GOG answer reads it. The Documents folder the GOG answer needs is read by the shell, never sent"
+        }
+      ],
+      "returns": "string | GOGCloudSavesLocation[]"
     },
     {
       "channel": "getEngineState",

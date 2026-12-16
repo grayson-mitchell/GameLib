@@ -162,9 +162,8 @@ jest.mock('backend/config', () => {
 
 // ── backend/storeManagers mock — the boundary all 13 gamedetails/dispatch.ts
 // bodies call into. Six scriptable managers (one per Runner), mirroring
-// downloadQueueFlows.test.ts's own boundary role. `addNewApp` (Plan 05,
-// REQ-34.2-09) is the sideload-only entry the new send-kind channel below
-// dispatches to ─────────────────────────────────────────────────────────────
+// downloadQueueFlows.test.ts's own boundary role. (`addNewApp` left this boundary in 92.3-11: it is a
+// native `sideload` send now.) ─────────────────────────────────────────────────
 jest.mock('backend/storeManagers', () => {
   const makeManager = () => ({
     getGame: jest.fn(),
@@ -176,7 +175,6 @@ jest.mock('backend/storeManagers', () => {
     getListOfGames: jest.fn(),
     getCyberpunkMods: jest.fn(),
     setCyberpunkModConfig: jest.fn(),
-    addNewApp: jest.fn(),
     // F-34.5-G6-10 (34.5-43): getInstallInfo -- late-discovered channel.
     getInstallInfo: jest.fn()
   })
@@ -237,7 +235,6 @@ jest.mock('../../utils/aborthandler/aborthandler', () => {
 })
 
 // ── Imports (after mocks) ────────────────────────────────────────────────────
-import { sideloadGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
 import { createTestStoreRoot } from '../../testUtils/testStoreRoot'
 import { createTestHostServices } from '../../testUtils/testHostServices'
 import type { BootServices } from '../../services/types'
@@ -338,7 +335,6 @@ let mockedSendGameStatusUpdate: jest.Mock
 let mockedSendProgressUpdate: jest.Mock
 
 type ManagerMock = Record<
-  | 'addNewApp'
   | 'changeGameInstallPath'
   | 'changeVersionPinnedStatus'
   | 'getCyberpunkMods'
@@ -1094,24 +1090,6 @@ describe('send-kind channels (REQ-34.2-08/REQ-34.2-01/REQ-34.2-09)', () => {
     expect(storedOverrides).toEqual({})
   })
 
-  // ── REQ-34.2-09: addNewApp ────────────────────────────────────────────────
-
-  it('REQ-34.2-09 addNewApp (send) reaches the sideload manager only, with the GameInfo fixture intact', async () => {
-    const gameInfoFixture = sideloadGameInfoFixture({
-      app_name: 'sideload-app-1',
-      title: 'Sideload Game'
-    })
-
-    const { input } = boot()
-    writeSend(input, 'ana-1', 'addNewApp', [gameInfoFixture])
-    await flush()
-
-    expect(sideloadManager.addNewApp).toHaveBeenCalledWith(gameInfoFixture)
-    expect(legendaryManager.getGame).not.toHaveBeenCalled()
-    expect(gogManager.getGame).not.toHaveBeenCalled()
-    expect(steamManager.getGame).not.toHaveBeenCalled()
-  })
-
   // ── REQ-34.2-01: changeGameVersionPinnedStatus's 3 positional args ───────
 
   it('REQ-34.2-01 changeGameVersionPinnedStatus (send) unwraps its 3 positional args in order — status=true', async () => {
@@ -1143,23 +1121,24 @@ describe('send-kind channels (REQ-34.2-08/REQ-34.2-01/REQ-34.2-09)', () => {
 
   // ── Kind gate ──────────────────────────────────────────────────────────
 
-  it('REQ-34.2-01/REQ-34.2-08/REQ-34.2-09 kind gate: all 3 send channels are registered exactly once as listeners, never as handlers', async () => {
+  it('REQ-34.2-01/REQ-34.2-08 kind gate: both send channels are registered exactly once as listeners, never as handlers, and addNewApp is registered nowhere (native since 92.3-11)', async () => {
     boot()
     await flush()
 
     for (const channel of [
       'setGameMetadataOverride',
-      'changeGameVersionPinnedStatus',
-      'addNewApp'
+      'changeGameVersionPinnedStatus'
     ]) {
       expect(listenerRegistry.get(channel)?.length).toBe(1)
       expect(handlerRegistry.get(channel)).toBeUndefined()
     }
+    expect(listenerRegistry.get('addNewApp')).toBeUndefined()
+    expect(handlerRegistry.get('addNewApp')).toBeUndefined()
   })
 
   // ── Crash containment ──────────────────────────────────────────────────
 
-  it('REQ-34.2-08/REQ-34.2-09 crash containment: a throwing addNewApp AND a throwing notifier both leave the sidecar alive — health still resolves, zero unhandledRejection events', async () => {
+  it('REQ-34.2-08 crash containment: a throwing notifier leaves the sidecar alive — health still resolves, zero unhandledRejection events', async () => {
     const unhandledRejections: unknown[] = []
     const onUnhandledRejection = (reason: unknown): void => {
       unhandledRejections.push(reason)
@@ -1171,16 +1150,9 @@ describe('send-kind channels (REQ-34.2-08/REQ-34.2-01/REQ-34.2-09)', () => {
     })
 
     try {
-      sideloadManager.addNewApp.mockImplementation(() => {
-        throw new Error('boom-addNewApp')
-      })
-
       const { input, frames } = boot({
         host: createTestHostServices({ pushFrontendMessage: pushSpy })
       })
-
-      writeSend(input, 'ana-throw-1', 'addNewApp', [{ app_name: 'boom-app' }])
-      await flush()
 
       writeSend(input, 'sgmo-throw-1', 'setGameMetadataOverride', [
         { appName: 'Boom', title: 'Boom Title' }
@@ -1200,14 +1172,13 @@ describe('send-kind channels (REQ-34.2-08/REQ-34.2-01/REQ-34.2-09)', () => {
 
   // ── Idempotency ────────────────────────────────────────────────────────
 
-  it('REQ-34.2-01/REQ-34.2-08/REQ-34.2-09 registration: one boot registers each of the 3 send channels exactly once', async () => {
+  it('REQ-34.2-01/REQ-34.2-08 registration: one boot registers each of the 2 send channels exactly once', async () => {
     boot()
     await flush()
 
     for (const channel of [
       'setGameMetadataOverride',
-      'changeGameVersionPinnedStatus',
-      'addNewApp'
+      'changeGameVersionPinnedStatus'
     ]) {
       // registerGameDetailsFlows() runs once at handlers.ts module scope —
       // this pins that assumption directly against the runtime registry.

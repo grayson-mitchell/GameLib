@@ -10,7 +10,7 @@
  *
  * 92.3-06 gave the two ops the 92.3 sideload router calls over `rustInvoke` (`sideload_stop`, `sideload_uninstall`) a channel each.
  * `sideload_game_info` and `sideload_list_of_games` stay CLI-only by design (Decision F: the router reads the read-only
- * `sideloadedStore` view); `sideload_add_new_app` goes native in 92.3-11.
+ * `sideloadedStore` view); `sideload_add_new_app` is a native-only op (92.3-11: the `addNewApp` send).
  *
  * An arm counts only when its right-hand side dispatches the arm's own op: the shared `sideload_dispatch::rpc_sideload_op("<op>", args)`
  * whose string literal equals the arm's snake name and is in `ops`. Registration alone is not wiring.
@@ -120,16 +120,17 @@ function extractUnbounded(source: string): string[] {
   )
 }
 
-/** The ops whose app channel is native (not `rustInvoke`), with the plan that gives each one. Empty: none of the router's ops is. */
-const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {}
+/** The ops whose app channel is native (not `rustInvoke`), with the plan that gives each one: no constant, tuple or arm, by design. */
+const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
+  sideload_add_new_app: '92.3-11: addNewApp, a native `sideload` send'
+}
 
 /**
  * Ops that stay in `CLI_ONLY_OPS` by design, with no channel (92.3-06, Decision F): the router reads the read-only `sideloadedStore`
- * view for `sideload_game_info` and `sideload_list_of_games`; `sideload_add_new_app` goes native in 92.3-11. The parity rules hold for
- * them as for any CLI-only op: no constant, tuple or arm.
+ * view for `sideload_game_info` and `sideload_list_of_games`. The parity rules hold for them as for any CLI-only op: no constant,
+ * tuple or arm.
  */
 const CLI_ONLY_BY_DESIGN: Readonly<Record<string, string>> = {
-  sideload_add_new_app: 'native in 92.3-11',
   sideload_game_info:
     'router reads the read-only sideloadedStore view, Decision F',
   sideload_list_of_games:

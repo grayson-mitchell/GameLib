@@ -44,13 +44,13 @@ use gamelib_legendary::watch as legendary_watch;
 
 use crate::ipc_contract::{
     LegendaryApplyMacArchArgs, LegendaryChangeInstallPathArgs, LegendaryClearCacheArgs,
-    LegendaryDefaultSavePathArgs, LegendaryExtraInfoArgs, LegendaryForceUninstallArgs,
-    LegendaryGameInfoArgs, LegendaryGamesListArgs, LegendaryGetInstallInfoArgs,
-    LegendaryImportArgs, LegendaryInstallArgs, LegendaryIsLoggedInArgs, LegendaryLaunchOptionsArgs,
-    LegendaryLibraryInitArgs, LegendaryLibrarySnapshotArgs, LegendaryListUpdateableArgs,
-    LegendaryLoginArgs, LegendaryLogoutArgs, LegendaryMoveInstallArgs, LegendaryProbeArgs,
-    LegendaryRefreshArgs, LegendaryRefreshInstalledArgs, LegendaryRepairArgs,
-    LegendarySyncSavesArgs, LegendaryUninstallArgs, LegendaryUpdateArgs,
+    LegendaryExtraInfoArgs, LegendaryForceUninstallArgs, LegendaryGameInfoArgs,
+    LegendaryGamesListArgs, LegendaryGetInstallInfoArgs, LegendaryImportArgs, LegendaryInstallArgs,
+    LegendaryIsLoggedInArgs, LegendaryLaunchOptionsArgs, LegendaryLibraryInitArgs,
+    LegendaryLibrarySnapshotArgs, LegendaryListUpdateableArgs, LegendaryLoginArgs,
+    LegendaryLogoutArgs, LegendaryMoveInstallArgs, LegendaryProbeArgs, LegendaryRefreshArgs,
+    LegendaryRefreshInstalledArgs, LegendaryRepairArgs, LegendarySyncSavesArgs,
+    LegendaryUninstallArgs, LegendaryUpdateArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -301,7 +301,7 @@ const MIRROR_REPLY_BOUND: Duration = Duration::from_secs(2);
 /// Before a library-changing op replies, waits (bounded by [`MIRROR_REPLY_BOUND`]) until every frame queued so far is out, so the
 /// frame reaches the sidecar ahead of the reply on the one ordered pipe. Reads and every other op do not wait. When the writer
 /// does not go idle in time the reply is still sent, with a fixed line: no title, path or argument.
-fn wait_for_mirror_frames(ctx: &LegendaryCtx, op: &str) {
+pub(crate) fn wait_for_mirror_frames(ctx: &LegendaryCtx, op: &str) {
     if !LIBRARY_CHANGING_OPS.contains(&op) {
         return;
     }
@@ -601,7 +601,6 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "legendary_move_install" => LegendaryMoveInstallArgs::from_args(args).map(|_| ()),
         "legendary_import" => LegendaryImportArgs::from_args(args).map(|_| ()),
         "legendary_sync_saves" => LegendarySyncSavesArgs::from_args(args).map(|_| ()),
-        "legendary_default_save_path" => LegendaryDefaultSavePathArgs::from_args(args).map(|_| ()),
         "legendary_clear_cache" => LegendaryClearCacheArgs::from_args(args).map(|_| ()),
         "legendary_cleanup" => LegendaryCleanupArgs::from_args(args).map(|_| ()),
         "legendary_change_install_path" => {
@@ -1385,10 +1384,6 @@ pub(crate) mod tests {
                 "legendary_change_install_path",
                 vec![json!({ "appName": "abc", "newPath": "/srv/games/abc" })],
             ),
-            (
-                "legendary_default_save_path",
-                vec![json!({ "appName": "abc" })],
-            ),
             ("legendary_clear_cache", vec![json!("all")]),
             ("legendary_cleanup", vec![]),
         ]
@@ -1601,24 +1596,24 @@ pub(crate) mod tests {
         (Arc::new(ctx), runner)
     }
 
-    /// 91.2-09 (research gap 1): the `legendary_default_save_path` arm appends the runner host, reaches the crate op and answers the
-    /// path the stub run wrote into `installed.json`.
+    /// 91.2-09 (research gap 1), 92.3-11: the crate's `legendary_default_save_path` op, called as the native `getDefaultSavePath` handler
+    /// calls it (`[{ appName }, host]`, the host the shell's own), reaches the stub run and answers the path it wrote into
+    /// `installed.json`.
     #[test]
-    fn legendary_dispatch_default_save_path_appends_the_host_and_answers_the_path_the_run_wrote() {
+    fn legendary_dispatch_default_save_path_takes_the_host_and_answers_the_path_the_run_wrote() {
         let home = FakeHome::new("legendary-shell-default-save-path-");
         let (ctx, runner) = default_save_path_ctx(&home, 1, "/Volumes/Oracle/Saves/Demo");
-        let answer = rpc_legendary_op_over(
-            Some(&ctx),
+        let answer = gamelib_legendary::dispatch_sync(
             "legendary_default_save_path",
-            &[json!({ "appName": APP })],
-            host,
+            &[json!({ "appName": APP }), host()],
+            &ctx,
         )
         .unwrap();
         assert_eq!(answer, json!("/Volumes/Oracle/Saves/Demo"));
         {
             let hosts = runner.hosts.lock().unwrap();
             assert_eq!(hosts.len(), 1, "one sync-saves run");
-            assert_eq!(hosts[0].path, "/host/bin", "the shell's PATH was appended");
+            assert_eq!(hosts[0].path, "/host/bin", "the shell's PATH was passed");
         }
         let calls = runner.inner.calls();
         assert!(
@@ -1628,11 +1623,10 @@ pub(crate) mod tests {
             "the run is observed under <app>-savePath: {calls:?}"
         );
         // A bad call is the fixed text, before any run.
-        let err = rpc_legendary_op_over(
-            Some(&ctx),
+        let err = gamelib_legendary::dispatch_sync(
             "legendary_default_save_path",
-            &[json!({ "appName": APP, "extra": 1 })],
-            host,
+            &[json!({ "appName": APP, "extra": 1 }), host()],
+            &ctx,
         )
         .unwrap_err();
         assert_eq!(err, "legendary_default_save_path:bad-args");
@@ -1654,11 +1648,10 @@ pub(crate) mod tests {
                     let barrier = Arc::clone(&barrier);
                     scope.spawn(move || {
                         barrier.wait();
-                        rpc_legendary_op_over(
-                            Some(&ctx),
+                        gamelib_legendary::dispatch_sync(
                             "legendary_default_save_path",
-                            &[json!({ "appName": APP })],
-                            host,
+                            &[json!({ "appName": APP }), host()],
+                            &ctx,
                         )
                     })
                 })

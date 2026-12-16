@@ -54,7 +54,6 @@ function makeManagerDouble() {
     changeGameInstallPath: jest.fn(),
     getLaunchOptions: jest.fn(),
     changeVersionPinnedStatus: jest.fn(),
-    addNewApp: jest.fn(),
     getCyberpunkMods: jest.fn(),
     setCyberpunkModConfig: jest.fn()
   }
@@ -144,18 +143,10 @@ import {
   repair,
   changeInstallPath,
   getLaunchOptions,
-  changeGameVersionPinnedStatus,
-  addNewApp
+  changeGameVersionPinnedStatus
 } from '../dispatch'
 import { createAbortRegistry } from '../../utils/aborthandler/aborthandler'
 import { setGameMetadataOverride, createMetadataOverrides } from '../overrides'
-
-const OTHER_RUNNERS_FOR_SIDELOAD = [
-  'steam',
-  'legendary',
-  'gog',
-  'nile'
-] as const
 
 // IN-04(b) (gap cycle 1, closed 2026-08-23): `gamepage.json` used to be read
 // and `JSON.parse`d TWICE for the same value -- once in the `beforeAll` that
@@ -700,21 +691,10 @@ describe('backend/gamedetails/dispatch.ts (REQ-34.2-01/REQ-34.2-09)', () => {
 
   // `readConfig` is a native `legendary` channel since 91.2-06 (gap 3): no dispatch body, no LegendaryUser import here.
 
-  // ── pinned-manager dispatch (`getGameOverride` and `getGameSdl` are native `legendary` channels since 91.1-21),
-  // addNewApp -> sideload -- and to no other runner. ───────────────────────────────
+  // ── pinned-manager dispatch (`getGameOverride` and `getGameSdl` are native `legendary` channels since 91.1-21;
+  // `addNewApp` is a native `sideload` send since 92.3-11, so this module has no dispatch body for it). ──────────────
   // Phase 92.1 (92.1-09, D-21): `getAvailableCyberpunkMods` and `setCyberpunkModConfig` are native `gog` channels, so this module has no
   // dispatch body for either.
-
-  it('REQ-34.2-09 addNewApp dispatches to sideload and to no other runner', () => {
-    const args = { app_name: 'my-sideload-app' }
-
-    addNewApp(dispatchDeps, args as never)
-
-    expect(managerMocks.sideload.addNewApp).toHaveBeenCalledWith(args)
-    for (const runner of OTHER_RUNNERS_FOR_SIDELOAD) {
-      expect(managerMocks[runner].addNewApp).not.toHaveBeenCalled()
-    }
-  })
 })
 
 describe('backend/gamedetails/overrides.ts (REQ-34.2-08)', () => {
