@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "92.2"
-current_phase_name: Amazon, sideload and sign-in probe, Rust side
+current_phase: "92.3"
+current_phase_name: Amazon and sideload cut-over, ManagerHooks deletion and the gate
 status: executing
 stopped_at: 92.2-22 blocked at the pre-push scan (Tasks 2 and 3 done)
-last_updated: "2026-12-16T10:54:35.055Z"
+last_updated: "2026-12-16T11:42:53.788Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 92.2 execution started
-state_head: 5b14965026fe28acdd3baf56602a6ed2083f232b
+state_head: c964dfc855bd4e981afa759868a6d2bf235ffbdc
 progress:
   total_phases: 42
   completed_phases: 31
-  total_plans: 883
+  total_plans: 895
   completed_plans: 861
   percent: 74
 ---
@@ -76,7 +76,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 92.2 (Amazon, sideload and sign-in probe, Rust side) — EXECUTING
+Phase: 92.3 (Amazon and sideload cut-over, ManagerHooks deletion and the gate) — READY TO EXECUTE
 Plan: 12 of 22
 Status: Ready to execute
 Last activity: 2026-12-16 — Phase 92.2 execution started

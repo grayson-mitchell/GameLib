@@ -205,7 +205,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 92: GOG runner (Rust side)** — completed 2026-12-15, 36/36 plans (split 2026-11-27, `92-CONTEXT.md` D-01; re-split 2026-12-11, D-20; 92.1 and 92.2 share the CONTEXT)
 - [x] **Phase 92.1: GOG cut-over and TS deletion** — completed 2026-12-15, 18/18 plans (D-20; two pre-92 CI reds carved out, STO-02 stays Pending until the 92.2 gate)
 - [ ] **Phase 92.2: Amazon, sideload and sign-in probe, Rust side** — planned, 22 plans over 10 waves (was 92.1 before D-20)
-- [ ] **Phase 92.3: Amazon and sideload cut-over, ManagerHooks deletion and the gate** — not planned
+- [ ] **Phase 92.3: Amazon and sideload cut-over, ManagerHooks deletion and the gate** — planned 2026-12-16: 21 plans in 11 waves (unattended run; live checks left pending for the operator)
 - [ ] **Phase 93: Download manager** — not planned
 - [x] **Phase 94: Humble Bundle and shortcuts** — 37/37 plans (32 in 18 waves + 5 gap closure 94-33..37 for CR-01, WR-04/05); completed 2026-12-08, re-verified passed 6/6, UAT item 6 passed live on signed v0.15.3 (SVC-04, SVC-05; D-01, D-02)
 - [x] **Phase 95: Steam bridge install** — complete 2026-12-09: 22 plans (15 in 8 waves, plus 7 UAT gap-closure plans); no live gate (D-05)
@@ -1961,10 +1961,51 @@ Plans:
   3. Schedules, `82-STATE-OWNERSHIP` and knip follow the deletion, and three-OS CI is green
   4. The operator gate for GOG, Amazon and sideload together (`92.2-HUMAN-UAT.md`, kept at that path; only `run_by:` and the CONDITIONAL literals change) passes on a signed build installed over the previous signed build (D-02)
 
-**Plans:** 0 plans
+**Plans:** 21 plans
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 92.3 to break down)
+**Wave 1**
+- [ ] 92.3-01-PLAN.md — Reconcile the inherited 92.3 checklist against these plans, install the one shell `NileCtx`, and give every nile op the
+- [ ] 92.3-02-PLAN.md — Make the nile crate the owner of the Amazon account copy the app reads after a restart, and retire the probe's duplicate
+- [ ] 92.3-03-PLAN.md — Fix, in the crate and before the shell routes to it, the sideload quirks 92.2-14 copied from the TypeScript as "a later
+- [ ] 92.3-04-PLAN.md — Record what the TypeScript nile and sideload managers answer for the reads the thin routers will serve themselves, and
+- [ ] 92.3-05-PLAN.md — Pin the 92.2-owned gate literals to the Rust code that will emit them once the TypeScript is gone, and write down every
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 92.3-06-PLAN.md — Install the shell's sideload context with real ports and give the two sideload ops the router needs a channel each, with
+- [ ] 92.3-07-PLAN.md — Give the sidecar its read-only nile mirror, the typed shims for every nile channel, and the progress and awaiting-user
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 92.3-08-PLAN.md — Build the shell's sign-in owner, complete but switched off
+- [ ] 92.3-09-PLAN.md — Build the thin nile and sideload routers that will replace the TypeScript managers, held to what those managers
+- [ ] 92.3-10-PLAN.md — Give `RoutedHooks` its nile and sideload arms over the 92.2 crates' hooks, switch sideload launches to Rust now, and have
+- [ ] 92.3-11-PLAN.md — Make the two remaining cross-runner TypeScript dispatchers with no Steam leg native, and delete what they leave behind
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 92.3-12-PLAN.md — Switch Amazon and sideloaded games from the TypeScript managers to the thin routers over Rust, with the Rust nile
+- [ ] 92.3-13-PLAN.md — Move the removal census from the TypeScript routers into the shell, for every GOG, Epic, Amazon and sideload removal and
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 92.3-14-PLAN.md — Switch sign-in ownership from the TypeScript probe pass to the shell's Rust owner, make the outcome read native, and remove
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 92.3-15-PLAN.md — Make the Amazon sign-in channels and `getNileVersion` native over the nile crate, make Epic's last two sidecar auth
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 92.3-16-PLAN.md — Delete the TypeScript sideload manager behind a delete gate, after proving that every uninstall-safety case its tests
+- [ ] 92.3-17-PLAN.md — Decide and carry out 92.2-HANDOFF `## 92.3` item 18a
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 92.3-18-PLAN.md — Delete the TypeScript nile manager, its oracle harness and its launch helpers behind a delete gate, and remove the
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 92.3-19-PLAN.md — Delete the TypeScript sign-in probe, the boot step that seeded it, its DI fields, and the shims only it called, behind a
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 92.3-20-PLAN.md — Make every schedule, ownership cell, ceiling and baseline agree with the tree 92.3-16 to 92.3-19 left, and prove the whole
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 92.3-21-PLAN.md — Close 92.3
 
 ### Phase 93: Download manager
 
