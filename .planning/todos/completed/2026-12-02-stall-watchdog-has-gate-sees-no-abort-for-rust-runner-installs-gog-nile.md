@@ -12,6 +12,9 @@ files:
 severity: medium
 platform: any
 ready: code
+status: CLOSED
+closed: 2026-12-17
+closed_by: '92.3-09 (07348ef161 and 7f276ec85a, the nile abort id in the TS registry) and 92.3-12 (07348ef161, the nile router constructed); the GOG half was 92.1'
 ---
 
 ## Problem
@@ -31,3 +34,11 @@ Either give GOG and Nile the same registration around their runner installs, or 
 running for this id" instead of the TS-only `has()` (the forward already answers whether Rust held the id). The second
 removes the per-runner chore. Phase 93 deletes the watchdog with the TS download manager, so the first is enough if it
 is done before then and the live stall is not reproducible.
+
+## Resolution
+
+2026-12-17, Phase 92.3 plan 21. The nile half is closed: 92.3-09's thin nile router holds the app name in the TS abort
+registry (`withAbortRegistered`) while the Rust install, update or repair runs, so the watchdog's `aborts.has()` is true and
+`call()` forwards the abort to Rust (`7f276ec85a`), and 92.3-12 constructed that router at boot (`07348ef161`). The GOG half was
+closed in 92.1. The watchdog itself is deleted with the TypeScript download manager in Phase 93. No live stall was
+reproduced; the proof is the router's automated abort tests.
