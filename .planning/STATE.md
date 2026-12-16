@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "92.2"
 current_phase_name: Amazon, sideload and sign-in probe, Rust side
 status: executing
-stopped_at: Completed 92.2-17-PLAN.md
-last_updated: "2026-12-16T09:37:37.444Z"
+stopped_at: Completed 92.2-21-PLAN.md (merged from worktree wt/92.2-21)
+last_updated: "2026-12-16T09:59:43.142Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 92.2 execution started
-state_head: cf336755f6a13cffadfb17a29528f0345670b114
+state_head: 59d19dbf4814aaf693f17cce37f7632e5a55abda
 progress:
   total_phases: 42
   completed_phases: 31
   total_plans: 874
-  completed_plans: 857
+  completed_plans: 858
   percent: 74
 ---
 
@@ -2917,8 +2917,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-16T09:37:16.037Z
-Stopped at: Completed 92.2-17-PLAN.md
+Last session: 2026-12-16T09:59:16.230Z
+Stopped at: Completed 92.2-21-PLAN.md (merged from worktree wt/92.2-21)
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
