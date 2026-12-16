@@ -1961,7 +1961,7 @@ Plans:
   3. Schedules, `82-STATE-OWNERSHIP` and knip follow the deletion, and three-OS CI is green
   4. The operator gate for GOG, Amazon and sideload together (`92.2-HUMAN-UAT.md`, kept at that path; only `run_by:` and the CONDITIONAL literals change) passes on a signed build installed over the previous signed build (D-02)
 
-**Plans:** 5/21 plans executed
+**Plans:** 6/21 plans executed
 
 Plans:
 **Wave 1**
@@ -1973,7 +1973,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 92.3-06-PLAN.md — Install the shell's sideload context with real ports and give the two sideload ops the router needs a channel each, with
-- [ ] 92.3-07-PLAN.md — Give the sidecar its read-only nile mirror, the typed shims for every nile channel, and the progress and awaiting-user
+- [x] 92.3-07-PLAN.md — Give the sidecar its read-only nile mirror, the typed shims for every nile channel, and the progress and awaiting-user
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 92.3-08-PLAN.md — Build the shell's sign-in owner, complete but switched off
