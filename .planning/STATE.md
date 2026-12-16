@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "92.2"
 current_phase_name: Amazon, sideload and sign-in probe, Rust side
 status: executing
-stopped_at: Completed 92.2-15-PLAN.md
-last_updated: "2026-12-16T07:06:07.961Z"
+stopped_at: Completed 92.2-16-PLAN.md
+last_updated: "2026-12-16T07:57:59.046Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 92.2 execution started
-state_head: 7e52810715ee9a6f4178aebfe14dbd2b4961322f
+state_head: 448758f6d364f6b913efc1697207a1198487c115
 progress:
   total_phases: 42
   completed_phases: 31
   total_plans: 874
-  completed_plans: 855
+  completed_plans: 856
   percent: 74
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 92.2 (Amazon, sideload and sign-in probe, Rust side) — EXECUTING
-Plan: 9 of 22
+Plan: 10 of 22
 Status: Ready to execute
 Last activity: 2026-12-16 — Phase 92.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
@@ -1018,6 +1018,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92.2 P09 | 25 min | 3 tasks | 142 files |
 | Phase 92.2 P13 | 34 min | 3 tasks | 23 files |
 | Phase 92.2 P15 | 45 min | 3 tasks | 10 files |
+| Phase 92.2 P16 | about 3h | 3 tasks | 21 files |
 
 ## Accumulated Context
 
@@ -2451,6 +2452,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 92.2]: 92.2-13: nile's ProgressParser reads each piece alone as the TS did (166/166/1/0 updates by cut on the real install capture), mixed first update and falsy-zero re-read kept as parity; no deltas
 - [Phase 92.2]: 92.2-15: the failure signal of a nile run is its exit status (parity); an ERROR line on an exit-0 run is not a failure, pinned at the runner seam. T-92.2-27 wording corrected: a non-zero exit is never reported as success.
 - [Phase 92.2]: 92.2-15: NileRunner is call_runner-shaped like GogRunner; NileCtx::new installs CallRunnerSeam; run_nile takes argv, abort id, prefix, sanitizer and observe from NileCommand. nile_version is a CLI-only runner host op.
+- [Phase 92.2]: 92.2-16: an undecryptable nile token probes as expired (classify_probe_output only; classify_nile_output unchanged), a stored session in the way of a new sign-in is signed out and asked again once, and nile_logout always clears current_user.json
 
 ### Pending Todos
 
@@ -2911,8 +2913,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-16T07:05:46.441Z
-Stopped at: Completed 92.2-15-PLAN.md
+Last session: 2026-12-16T07:57:37.576Z
+Stopped at: Completed 92.2-16-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
