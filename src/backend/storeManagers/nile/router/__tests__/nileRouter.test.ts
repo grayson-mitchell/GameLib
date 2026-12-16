@@ -349,6 +349,29 @@ describe('NileRouterGame.uninstall: the shortcut inputs are read before Rust rem
     expect(removeNonSteamGame).not.toHaveBeenCalled()
   })
 
+  test.each([
+    ['removeShortcuts', () => removeShortcuts],
+    ['removeNonSteamGame', () => removeNonSteamGame]
+  ])(
+    '92.3 WR-08: a %s that rejects after Rust removed the game is logged, still runs the other step and answers the uninstall',
+    async (_name, failing) => {
+      failing().mockRejectedValue(new Error('rust-invoke-failed'))
+      const r = rig({ nile_uninstall: run({ stdout: 'removed' }) })
+      seed(r.mirror, [installedEntry()])
+      await expect(r.game().uninstall({})).resolves.toEqual(
+        run({ stdout: 'removed' })
+      )
+      expect(removeShortcuts).toHaveBeenCalledTimes(1)
+      expect(removeNonSteamGame).toHaveBeenCalledTimes(1)
+      expect(logWarning).toHaveBeenCalledTimes(1)
+      expect(logWarning.mock.calls[0]?.[0]).toEqual([
+        'Could not clean up the shortcuts of',
+        APP,
+        expect.any(Error)
+      ])
+    }
+  )
+
   test('the uninstall answers the TS ExecResult unchanged and sends nothing else to Rust', async () => {
     const r = rig({ nile_uninstall: run({ stdout: 'removed' }) })
     seed(r.mirror, [installedEntry()])

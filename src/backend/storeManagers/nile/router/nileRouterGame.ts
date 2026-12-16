@@ -292,7 +292,8 @@ export class NileRouterGame implements Game {
    * The uninstall in Rust (`nile_uninstall`: nile's removal, the install state, the renderer refresh), then the TS post-steps that act
    * on TS-owned state: the desktop shortcuts and the Steam non-Steam entry, only when the run neither failed nor aborted. The
    * shortcut inputs (the entry's `installPath` and the rest) are read BEFORE the call: after it the library holds no install path
-   * (92.2-20).
+   * (92.2-20). Rust has already removed the game when they run, so a post-step that rejects is logged and never turned into a
+   * failed uninstall, and one step's rejection never skips the other (92.3 WR-08).
    */
   async uninstall(_args?: RemoveArgs): Promise<ExecResult> {
     const before = structuredClone(this.getGameInfo())
@@ -304,8 +305,16 @@ export class NileRouterGame implements Game {
       await nileUninstall(this.deps, [this.appName])
     )
     if (answer.error || answer.abort) return answer
-    await removeShortcutsUtil(this.deps, asBefore)
-    await removeNonSteamGame(this.deps, asBefore)
+    for (const step of [removeShortcutsUtil, removeNonSteamGame]) {
+      try {
+        await step(this.deps, asBefore)
+      } catch (error) {
+        logWarning(
+          ['Could not clean up the shortcuts of', this.appName, error],
+          LogPrefix.Nile
+        )
+      }
+    }
     return answer
   }
 

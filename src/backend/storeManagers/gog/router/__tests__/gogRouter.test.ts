@@ -388,6 +388,28 @@ describe('GogRouterGame: uninstall and move hand Rust only the protected roots (
     expect(r.calls[0]?.args[2]).not.toHaveProperty('knownTitles')
   })
 
+  test.each([
+    ['removeShortcuts', () => removeShortcuts],
+    ['removeNonSteamGame', () => removeNonSteamGame]
+  ])(
+    '92.3 WR-08: a %s that rejects after Rust removed the game is logged, still runs the other step and answers the uninstall',
+    async (_name, failing) => {
+      failing().mockRejectedValue(new Error('rust-invoke-failed'))
+      const r = rig({ [RUST_GOG_UNINSTALL]: run({ stdout: 'removed' }) })
+      await expect(r.game().uninstall({})).resolves.toEqual(
+        run({ stdout: 'removed' })
+      )
+      expect(removeShortcuts).toHaveBeenCalledTimes(1)
+      expect(removeNonSteamGame).toHaveBeenCalledTimes(1)
+      expect(logWarning).toHaveBeenCalledTimes(1)
+      expect(logWarning.mock.calls[0]?.[0]).toEqual([
+        'Could not clean up the shortcuts of',
+        APP,
+        expect.any(Error)
+      ])
+    }
+  )
+
   test('uninstall rejects with what the transport rejected with (no TS fallback)', async () => {
     const r = rig({
       [RUST_GOG_UNINSTALL]: new Error('gog_uninstall:failed')

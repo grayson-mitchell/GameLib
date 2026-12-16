@@ -438,7 +438,8 @@ export class GogRouterGame implements Game {
   /**
    * The uninstall in Rust (`gog_uninstall`: the removal under the census, the install record, the renderer refresh), then the TS
    * post-steps that act on TS-owned state: the desktop shortcuts and the Steam non-Steam entry. A `refused` or `failed` answer runs
-   * neither, and sends no notice: Rust has already sent it.
+   * neither, and sends no notice: Rust has already sent it. Rust has already removed the game when they run, so a post-step that
+   * rejects is logged and never turned into a failed uninstall, and one step's rejection never skips the other (92.3 WR-08).
    */
   async uninstall({ shouldRemovePrefix }: RemoveArgs): Promise<ExecResult> {
     const answer = uninstallAnswer.parse(
@@ -449,8 +450,16 @@ export class GogRouterGame implements Game {
       ])
     )
     if (answer.refused || answer.failed) return answer
-    await removeShortcutsUtil(this.deps, this)
-    await removeNonSteamGame(this.deps, this)
+    for (const step of [removeShortcutsUtil, removeNonSteamGame]) {
+      try {
+        await step(this.deps, this)
+      } catch (error) {
+        logWarning(
+          ['Could not clean up the shortcuts of', this.appName, error],
+          LogPrefix.Gog
+        )
+      }
+    }
     return answer
   }
 
