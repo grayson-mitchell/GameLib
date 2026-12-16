@@ -669,6 +669,16 @@ pub struct Script {
 /// Builds the world of a case: the roots, the context, the seed applied in the oracle's order (the warm library, the home
 /// files), and the store recording that starts after it.
 pub fn world(name: &str, case: &Value, script: Script) -> Result<World, String> {
+    world_with(name, case, script, Shutdown::new())
+}
+
+/// [`world`] over a given shutdown token (the shutdown test passes the process-wide one).
+pub fn world_with(
+    name: &str,
+    case: &Value,
+    script: Script,
+    shutdown: Shutdown,
+) -> Result<World, String> {
     let platform = platform_of(name, case)?;
     let root = tempfile::tempdir().map_err(|e| e.to_string())?;
     let home = root.path().join("home");
@@ -699,7 +709,6 @@ pub fn world(name: &str, case: &Value, script: Script) -> Result<World, String> 
         asked: Mutex::new(Vec::new()),
     });
     let runner = ReplayRunner::new(script.replies);
-    let shutdown = Shutdown::new();
     let engine = Arc::new(
         EngineCtx::new(
             Arc::new(StoreHost::new()),

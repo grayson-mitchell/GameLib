@@ -43,13 +43,16 @@ const IMPORT_CASES: usize = 9;
 
 /// The names `golden/install/deltas.json` holds: each is where Rust differs from the TypeScript, with its reason.
 const DELTAS: &[&str] = &[
+    "nile-fuel-json5-key-order-is-sorted",
+    "nile-install-refuses-an-app-in-flight",
     "nile-install-shortcuts-run-after-the-op",
     "nile-progress-and-setup-bus-events-are-sidecar-frames",
     "nile-stop-is-the-abort-not-the-tracked-kill",
+    "nile-store-writes-that-change-nothing-are-not-events",
 ];
 
-/// The one case the tracer commit replays; `None` is every case (set by 92.2-18 task 2).
-const ONLY: Option<&str> = Some("install-real--darwin");
+/// A case to replay alone while debugging; `None` is every case.
+const ONLY: Option<&str> = None;
 
 fn base_name(name: &str) -> &str {
     name.split("--").next().unwrap_or(name)
