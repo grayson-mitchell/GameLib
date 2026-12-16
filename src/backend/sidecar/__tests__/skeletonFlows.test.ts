@@ -265,6 +265,11 @@ describe('sidecar Steam skeleton flows (read + action, end to end)', () => {
     expect(gogRefresh?.args).toEqual([])
     answer(gogRefresh?.id, { stdout: '', stderr: '' })
     await flush()
+    // 92.3-12: so is the Amazon manager (the thin router over Rust): its refresh is one Rust call, answered with the empty run.
+    const nileRefresh = rustFrame('nile_refresh')
+    expect(nileRefresh?.args).toEqual([])
+    answer(nileRefresh?.id, { stdout: '', stderr: '' })
+    await flush()
 
     // Nothing the TypeScript Refresh did is left: no CM refresh, no owner apply, no game push from the sidecar.
     for (const gone of [

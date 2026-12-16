@@ -12,12 +12,12 @@
 //! the launch context's abort table and shutdown token, so the TS abort registry's forward to `launch_runner_abort` ends a Rust
 //! nile run. Building it spawns nothing and waits on nothing. An op before [`install`] answers `<op>:not-ready`.
 //!
-//! **The boot task ([`start_boot`]) is built and unit-tested here but NOT called (92.3-01).** The TypeScript nile manager still
-//! serves the app, and two library writers would race on the stored `nile_library` list, so 92.3-12 calls [`start_boot`] in the
-//! same commit that turns the TypeScript nile boot off. It holds one `nile-boot-task` registrant, reads nile's two files into the
-//! library (`nile_library_load`, one mirror frame) and then runs the sync the TS `init()` started unawaited (`nile_refresh`, a
-//! no-op when signed out), each under [`BOOT_INIT_TIMEOUT`] and the shutdown token. The TS init's one-time copy of a pre-existing
-//! global nile config folder (a Heroic-era layout) is not ported: this project has no installed base to migrate.
+//! **The boot task ([`start_boot`], 92.3-12).** [`install`] starts it, once, as GOG's does: the sidecar no longer constructs the
+//! TypeScript nile manager (`createStoreManagers` builds the thin router), so this is the only nile library writer. It holds one
+//! `nile-boot-task` registrant, reads nile's two files into the library (`nile_library_load`, one mirror frame) and then runs the
+//! sync the TS `init()` started unawaited (`nile_refresh`, a no-op when signed out), each under [`BOOT_INIT_TIMEOUT`] and the
+//! shutdown token. The TS init's one-time copy of a pre-existing global nile config folder (a Heroic-era layout) is not ported:
+//! this project has no installed base to migrate (confirmed at the switch).
 //!
 //! **Ordering with the mirror (D-14).** An op that changes the library replies only after the mirror writer handed its frames to
 //! the sidecar ([`wait_for_mirror_frames`], bounded at [`MIRROR_REPLY_BOUND`]), so a reader that awaits the op and then reads the
@@ -80,16 +80,33 @@ pub(crate) fn build_ctx(launch: Arc<LaunchCtx>, platform: Platform) -> NileCtx {
 /// Builds the one context and stores it. Called from `run_setup` after the GOG context; without a launch context there is nothing
 /// to build over and every nile channel keeps answering not-ready. A second call is ignored (the first context stays). The
 /// context carries the shell's login window: the sign-out's cookie step drives it, and without one that step is skipped and
-/// says so. Spawns nothing and waits on nothing: the boot task ([`start_boot`]) is started by 92.3-12, in the commit that turns
-/// the TypeScript nile boot off.
+/// says so. Returns at once: it starts the one bounded boot task ([`start_boot`], 92.3-12), which loads and refreshes the Rust
+/// library from boot on.
 pub(crate) fn install(app: &AppHandle) {
     let Some(launch) = launch_dispatch::launch_ctx() else {
         return;
     };
     let ctx = build_ctx(Arc::clone(launch), platform())
         .with_login_window(Arc::new(humble_login::ShellLoginWindow::new(app.clone())));
-    // A second call keeps the first context.
-    drop(NILE_CTX.set(Arc::new(ctx)));
+    // A second call keeps the first context, and its boot task.
+    drop(install_over(
+        &NILE_CTX,
+        Arc::new(ctx),
+        gamelib_core::shutdown::global().clone(),
+    ));
+}
+
+/// Stores `ctx` in `slot` and starts its boot task, once: a second call finds the slot taken, keeps the first context and starts
+/// nothing (two boots would be two library writers). Split from [`install`] so a unit test can run it over its own slot.
+fn install_over(
+    slot: &OnceLock<Arc<NileCtx>>,
+    ctx: Arc<NileCtx>,
+    shutdown: gamelib_core::shutdown::Shutdown,
+) -> Option<tauri::async_runtime::JoinHandle<()>> {
+    if slot.set(Arc::clone(&ctx)).is_err() {
+        return None;
+    }
+    Some(start_boot(ctx, shutdown))
 }
 
 /// The generated decode of each channel's own arguments (the contract's strict zod tuples, read as the shell's `from_args`), by
@@ -324,9 +341,8 @@ async fn boot(ctx: Arc<NileCtx>, shutdown: gamelib_core::shutdown::Shutdown) {
     .await;
 }
 
-/// Starts [`boot`] on the shell's async runtime and returns at once. The handle ends when the work does. NOT CALLED in 92.3-01:
-/// 92.3-12 calls it from [`install`]'s caller in the commit that turns the TypeScript nile boot off.
-#[allow(dead_code)]
+/// Starts [`boot`] on the shell's async runtime and returns at once. The handle ends when the work does. Called once, by
+/// [`install_over`].
 pub(crate) fn start_boot(
     ctx: Arc<NileCtx>,
     shutdown: gamelib_core::shutdown::Shutdown,
@@ -877,17 +893,77 @@ pub(crate) mod tests {
         assert!(started.elapsed() < Duration::from_secs(5));
     }
 
-    /// The boot task is built and tested but NOT started: the TypeScript nile manager keeps serving the app until 92.3-12 switches
-    /// both in one commit (two library writers would race on the stored list). The READY hook is wired.
+    /// The boot task is started by `install` (once) and the READY hook is wired. Nothing else calls it: `main.rs` and `sidecar.rs`
+    /// reach the boot only through `install` and the READY resend.
     #[test]
-    fn nile_dispatch_the_boot_is_not_called_and_the_ready_hook_is_wired() {
+    fn nile_dispatch_the_boot_is_started_by_install_and_the_ready_hook_is_wired() {
         let main = include_str!("main.rs");
         let sidecar = include_str!("sidecar.rs");
         assert!(!main.contains("nile_dispatch::start_boot"));
         assert!(!sidecar.contains("nile_dispatch::start_boot"));
-        assert!(!production_source().contains("start_boot(ctx"));
+        let production = production_source();
+        assert!(production.contains("Some(start_boot(ctx, shutdown))"));
+        assert_eq!(production.matches("start_boot(ctx").count(), 1);
+        assert!(production.contains("install_over(\n        &NILE_CTX,"));
         assert!(sidecar.contains("crate::nile_dispatch::on_sidecar_ready_nile();"));
         assert!(main.contains("nile_dispatch::install(app.handle());"));
+    }
+
+    /// `install` over a context starts the boot once: the task loads the stored library into the mirror and releases its registrant
+    /// when it ends. A second install keeps the first context and starts no second boot.
+    #[test]
+    fn nile_dispatch_install_starts_the_boot_once_and_a_second_install_starts_none() {
+        let home = FakeHome::new("nile-shell-install-boot-");
+        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::new(RecordingLogSink::default());
+        let ctx = mirror_ctx(&home, &seen, &sink, || {});
+        seed_installed(&ctx, &["amzn1.adg.product.0001", "amzn1.adg.product.0002"]);
+        let slot: OnceLock<Arc<NileCtx>> = OnceLock::new();
+        let shutdown = ctx.shutdown().clone();
+
+        let first = install_over(&slot, Arc::clone(&ctx), shutdown.clone())
+            .expect("the first install starts the boot");
+        tauri::async_runtime::block_on(first).expect("the boot task ended");
+        assert_eq!(gamelib_nile::mirror::snapshot(&ctx).installed.len(), 2);
+        assert!(gamelib_nile::mirror::wait_idle(
+            &ctx,
+            Duration::from_secs(5)
+        ));
+        assert!(
+            !nile_frames(&seen).is_empty(),
+            "the boot's load queued a frame"
+        );
+        // The sidecar's READY then asks for the whole picture: the first full frame, at the rev the boot reached, is the one the
+        // crate's writer logs (`nile library mirror: full frame sent rev=<n> entries=<n>`).
+        on_sidecar_ready_nile_over(Some(&ctx));
+        assert!(gamelib_nile::mirror::wait_idle(
+            &ctx,
+            Duration::from_secs(5)
+        ));
+        assert!(
+            sink.lines
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|line| line.starts_with(gamelib_nile::mirror::FULL_FRAME_LOG)),
+            "the first full frame after the boot was not logged"
+        );
+        let budget = gamelib_core::shutdown::ExitBudget::DEFAULT.drain_budget();
+        assert_eq!(
+            shutdown.drain(budget),
+            Vec::<&'static str>::new(),
+            "the boot's registrant is released when it finishes"
+        );
+
+        let other = bare_ctx(&home);
+        assert!(
+            install_over(&slot, other, shutdown).is_none(),
+            "a second install starts no second boot"
+        );
+        assert!(
+            Arc::ptr_eq(slot.get().unwrap(), &ctx),
+            "the first context stays"
+        );
     }
 
     /// The call sites are pinned in the source: a test cannot start `run_setup`, and the install must follow the GOG one.

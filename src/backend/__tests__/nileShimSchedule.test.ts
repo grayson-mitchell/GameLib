@@ -20,7 +20,7 @@
  * Callers. A row lists the non-test files that call its export. The check is two-way: every file that imports a row's file must be
  * listed by some row of that file, and every listed caller must import the file and call the export (a class row is also satisfied by a
  * caller that names it outside its import). The router pair (92.3-09) is the caller of every shim except the mirror's pull;
- * `NileRouterLibrary` records `callers: []` until 92.3-12 constructs it. There is no `PENDING_CALLERS` allowance, the one 92.1-17 deleted.
+ * `NileRouterLibrary` lists `storeManagers/index.ts`, which constructs it (92.3-12). There is no `PENDING_CALLERS` allowance, the one 92.1-17 deleted.
  *
  * Floors: the walk reads the non-test .ts/.tsx files under src/backend (389 at the 97.3-16 floor; never lower it), the `nilerust/`
  * directory and the schedule itself.
@@ -57,6 +57,7 @@ const LIBRARY_SHIM_FILE = `${NILERUST_DIR}/libraryShims.ts`
 const PROGRESS_FRAMES_FILE = `${NILERUST_DIR}/progressFrames.ts`
 const BOOTSTRAP_FILE = 'src/backend/sidecar/bootstrap.ts'
 const HANDLERS_FILE = 'src/backend/sidecar/handlers.ts'
+const STORE_MANAGERS_INDEX_FILE = 'src/backend/storeManagers/index.ts'
 const NILE_RUNTIME_FILE = 'src/backend/storeManagers/nile/nileRuntime.ts'
 const MIRROR_DIR = 'src/backend/storeManagers/nile/mirror'
 const MIRROR_FILE = `${MIRROR_DIR}/NileLibraryMirror.ts`
@@ -171,8 +172,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   routerShim('nileStop', 'RUST_NILE_STOP', [ROUTER_GAME_FILE]),
   routerShim('nileStopGame', 'RUST_NILE_STOP_GAME', [ROUTER_GAME_FILE]),
   routerShim('nileUninstall', 'RUST_NILE_UNINSTALL', [ROUTER_GAME_FILE]),
-  // 92.3-09 (D-21): the thin router pair over the shims and the mirror. 92.3-12 constructs `NileRouterLibrary` (nothing imports it
-  // until then) and `NileRouterGame` is built by its `getGame`; they go with the legendary and GOG routers in 98 (H2: the cross-runner
+  // 92.3-09 (D-21): the thin router pair over the shims and the mirror. 92.3-12 constructs `NileRouterLibrary` in `createStoreManagers`
+  // (`storeManagers/index.ts`) and `NileRouterGame` is built by its `getGame`; they go with the legendary and GOG routers in 98 (H2: the cross-runner
   // channels keep a Steam TypeScript leg).
   {
     name: 'NileRouterGame',
@@ -185,7 +186,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     name: 'NileRouterLibrary',
     file: ROUTER_LIBRARY_FILE,
     shape: 'relocated',
-    callers: [],
+    callers: [STORE_MANAGERS_INDEX_FILE],
     deletedBy: 98
   },
   // 92.3-07 (D-14): the read-only library mirror and its bounded boot pull. Their last readers are the router pair's members, which go

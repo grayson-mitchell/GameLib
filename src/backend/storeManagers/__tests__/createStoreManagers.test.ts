@@ -24,7 +24,8 @@ import { createStoreManagers } from '..'
 import { GogRouterGame } from '../gog/router/gogRouterGame'
 import { GogRouterLibrary } from '../gog/router/gogRouterLibrary'
 import { LegendaryRouterLibrary } from '../legendary/router/legendaryRouterLibrary'
-import NileLibraryManager from '../nile/library'
+import { NileRouterGame } from '../nile/router/nileRouterGame'
+import { NileRouterLibrary } from '../nile/router/nileRouterLibrary'
 import SideloadLibraryManager from '../sideload/library'
 import SteamLibraryManager from '../steam/library'
 
@@ -111,6 +112,25 @@ describe('createStoreManagers: late-bound map (RESEARCH Pattern B)', () => {
     expect((game as GogRouterGame).deps).toBe(depsOf(built.library.gog))
   })
 
+  it('library.nile is the Rust-backed router (92.3-12); the TS manager is constructed by nothing (deleted in 92.3-16)', () => {
+    const built: Built = build()
+    expect(built.library.nile).toBeInstanceOf(NileRouterLibrary)
+    expect(Object.getPrototypeOf(built.library.nile)).toBe(
+      NileRouterLibrary.prototype
+    )
+  })
+
+  it('the nile slot hands out router games: getGame answers a NileRouterGame', () => {
+    const built: Built = build()
+    const game = built.library.nile.getGame('amzn1.adg.product.x') as unknown
+    expect(game).toBeInstanceOf(NileRouterGame)
+  })
+
+  it('buildLaunchHooks answers nile: {} (the setup runs in Rust through the prefix hook, 92.3-10)', () => {
+    const built: Built = build()
+    expect(built.launchHooks.nile).toEqual({})
+  })
+
   it('managers reach the launcher that was built beside them', () => {
     const built = build()
     expect(depsOf(built.library.gog).launcher).toBe(built.launcher)
@@ -129,7 +149,7 @@ describe('createStoreManagers: late-bound map (RESEARCH Pattern B)', () => {
     expect(() => new SideloadLibraryManager(deps)).not.toThrow()
     expect(() => new GogRouterLibrary(deps)).not.toThrow()
     expect(() => new LegendaryRouterLibrary(deps)).not.toThrow()
-    expect(() => new NileLibraryManager(deps)).not.toThrow()
+    expect(() => new NileRouterLibrary(deps)).not.toThrow()
     expect(() => new SteamLibraryManager(deps)).not.toThrow()
   })
 
@@ -218,6 +238,27 @@ describe('createStoreManagers: nothing is constructed at import (source gate)', 
     // Every `new` sits inside a function body (indented), never at column 0.
     expect(src).not.toMatch(/^(const|let|export const)[^\n]*\bnew\s/m)
     expect(src).toMatch(/export function createStoreManagers/)
+  })
+
+  it('storeManagers/index.ts reaches the nile TypeScript only through the router; nileSetup and the TS manager are not imported (92.3-12)', () => {
+    const src = read('../index.ts')
+    const nileImports = [
+      ...src.matchAll(/from 'backend\/storeManagers\/nile\/([^']+)'/g)
+    ].map((match) => match[1] ?? '')
+    expect(nileImports).toEqual(['router/nileRouterLibrary'])
+    expect(src).not.toMatch(/new NileLibraryManager/)
+    expect(src).not.toMatch(/nileSetup/)
+  })
+
+  it('the boot sequence starts no TypeScript nile library load or refresh: bootstrap.ts imports neither the TS manager nor its setup and never calls initAll (92.3-12)', () => {
+    const src = readFileSync(
+      join(__dirname, '../../sidecar/bootstrap.ts'),
+      'utf-8'
+    )
+    expect(src).not.toMatch(/storeManagers\/nile\/(library|setup|games|user)/)
+    expect(src).not.toMatch(/initAll\(/)
+    // The one nile read the boot starts is the bounded pull of Rust's library into the mirror.
+    expect(src).toMatch(/hydrateNileLibraryMirror\(/)
   })
 
   it('storeManagers/index.ts reaches the GOG TypeScript only through the router and the mirror (92.1-12)', () => {
@@ -352,7 +393,7 @@ describe('createStoreManagers: autoUpdate reaches a queue created later (blocker
 })
 
 describe('createStoreManagers: spawn and stop share one runner registry (checker warning 2, 88.2-22)', () => {
-  it('legendary and nile stop paths end the Rust run with the spawn filter (88.2-22)', async () => {
+  it('the legendary stop path ends the Rust run with the spawn filter (88.2-22) and the nile router stops through the nile ops (92.3-12)', async () => {
     const sent: Array<[string, unknown[]]> = []
     const built = build({
       requestRustInvoke: ((channel: string, args: unknown[]) => {
@@ -366,7 +407,10 @@ describe('createStoreManagers: spawn and stop share one runner registry (checker
 
     expect(sent).toEqual([
       ['launch_tracked_kill', [{ runner: 'legendary', key: 'app-l' }]],
-      ['launch_tracked_kill', [{ runner: 'nile', key: 'app-n' }]]
+      // 92.3-12: the nile router ends the run in Rust: `nile_stop` (an install, update or repair under the app name) and then
+      // `nile_stop_game` (the tracked game run, and with `stopWine` its wine server), instead of the TS manager's own kill.
+      ['nile_stop', ['app-n']],
+      ['nile_stop_game', ['app-n', false]]
     ])
   })
 

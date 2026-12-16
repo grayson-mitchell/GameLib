@@ -3,9 +3,9 @@
 //! The funnel and the runner's error handler ask the TS library managers for a few things (`ManagerHooks`). Legendary's
 //! five are answered in Rust now (`gamelib_legendary::launch::LegendaryHooks`), and so are GOG's five (92.1-08,
 //! `gamelib_gog::launch::GogHooks` over the GOG context the ops use) and sideload's (92.3-10, `gamelib_sideload::launch::
-//! SideloadHooks` over the sideload context `sideload_dispatch` installs). Nile's arm (`gamelib_nile::launch::NileHooks`, whose
-//! launch steps run nile's prefix setup) is built and proven but not routed to: [`NILE_ON_RUST`] stays `false` until 92.3-12 loads
-//! the Rust nile library. Every other runner, and every hook a Rust side does not take, still reaches the sidecar.
+//! SideloadHooks` over the sideload context `sideload_dispatch` installs) and nile's (92.3-12, `gamelib_nile::launch::NileHooks`,
+//! whose launch steps run nile's prefix setup; routed to in the commit the Rust nile library boots, so no nile launch ever reaches
+//! a library that has not loaded). Every other runner, and every hook a Rust side does not take, still reaches the sidecar.
 //! [`RoutedHooks`] sits in front of all of them and is the only place that decides. It overrides
 //! every trait method on purpose: a method left to the trait default would answer `unavailable` for a runner whose TS manager
 //! really implements it, and nothing else would notice (RESEARCH Pitfall 9). The static test below calls each method for each
@@ -63,14 +63,9 @@ use crate::{
     single_instance, wine_dispatch,
 };
 
-/// Whether the nile runner's five funnel ops are answered by [`NileHooks`] (92.3-10). They are not yet: the arm is built and
-/// proven, but it must not answer before the Rust nile library has loaded, and that load starts in 92.3-12, in the commit that
-/// turns the TypeScript nile boot off. 92.3-12 flips this to `true` in that same commit, so no nile launch ever reaches a Rust
-/// library that has not loaded. `side_table_is_pinned` fails on the flip until its Nile row is changed with it.
-pub(crate) const NILE_ON_RUST: bool = false;
-
-/// The hooks a launch context carries: legendary's, GOG's and sideload's in Rust (nile's built and held, see [`NILE_ON_RUST`]), the
-/// rest over the sidecar.
+/// The hooks a launch context carries: legendary's, GOG's, sideload's and nile's in Rust, the rest over the sidecar. The nile arm
+/// was held behind a `NILE_ON_RUST` switch (92.3-10) until the Rust nile library booted; 92.3-12 turned the switch on in the commit
+/// that starts the boot and the switch is gone, so `side()` routes `RunnerName::Nile` outright.
 pub(crate) struct RoutedHooks {
     legendary: Arc<dyn ManagerHooks>,
     gog: Arc<dyn ManagerHooks>,
@@ -97,14 +92,13 @@ impl RoutedHooks {
     }
 
     /// The side that answers one of the five ops a Rust side takes (`game_title`, `force_uninstall`, `launch_facts`,
-    /// `launch`, `sync_saves`): each runner's own for legendary, GOG and sideload, the sidecar for steam, and for nile until
-    /// [`NILE_ON_RUST`] flips (92.3-12, with the Rust nile boot).
+    /// `launch`, `sync_saves`): each runner's own for legendary, GOG, sideload and nile (92.3-12), the sidecar for steam.
     fn side(&self, runner: RunnerName) -> &Arc<dyn ManagerHooks> {
         match runner {
             RunnerName::Legendary => &self.legendary,
             RunnerName::Gog => &self.gog,
             RunnerName::Sideload => &self.sideload,
-            RunnerName::Nile if NILE_ON_RUST => &self.nile,
+            RunnerName::Nile => &self.nile,
             _ => &self.sidecar,
         }
     }
@@ -404,7 +398,7 @@ impl NileLaunchSource for NileShellSource {
     }
 }
 
-/// Nile's launch hooks over the running shell. Built into the router; answers only once [`NILE_ON_RUST`] is `true`.
+/// Nile's launch hooks over the running shell. Built into the router (92.3-12 routes the nile runner to it).
 pub(crate) fn nile_hooks() -> Arc<dyn ManagerHooks> {
     Arc::new(NileHooks::new(Arc::new(NileShellSource)))
 }
@@ -485,7 +479,7 @@ mod tests {
                     &self.gog
                 }
                 (Takes::Funnel, RunnerName::Sideload) => &self.sideload,
-                (Takes::Funnel, RunnerName::Nile) if NILE_ON_RUST => &self.nile,
+                (Takes::Funnel, RunnerName::Nile) => &self.nile,
                 _ => &self.sidecar,
             }
         }
@@ -563,24 +557,22 @@ mod tests {
             [call("side-app", RunnerName::Sideload)],
             "a sideload launch reaches the sideload side only (92.3-10)"
         );
-        assert!(
-            sides.nile.calls().is_empty(),
-            "the nile side is built and not routed to until 92.3-12"
+        assert_eq!(
+            sides.nile.calls(),
+            [call("nile-app", RunnerName::Nile)],
+            "a nile launch reaches the nile side only (92.3-12)"
         );
         assert_eq!(
             sides.sidecar.calls(),
-            [
-                call("nile-app", RunnerName::Nile),
-                call("steam-app", RunnerName::Steam),
-            ],
-            "nile and steam reach the sidecar"
+            [call("steam-app", RunnerName::Steam)],
+            "steam reaches the sidecar"
         );
     }
 
     /// Who answers a method.
     #[derive(Clone, Copy)]
     enum Takes {
-        /// Each Rust runner's own side (legendary, GOG, sideload; nile's once [`NILE_ON_RUST`]); the sidecar for every other.
+        /// Each Rust runner's own side (legendary, GOG, sideload, nile); the sidecar for every other.
         Funnel,
         /// GOG's side for the gog runner; the sidecar for every other runner, legendary and sideload included.
         GogOnly,
@@ -1036,11 +1028,10 @@ mod tests {
         }
     }
 
-    /// The nile arm is built and answers from the crate over its context, and the router holds it: `NILE_ON_RUST` is the one
-    /// switch 92.3-12 flips with the Rust nile boot, so until then a nile hook reaches the sidecar and never this arm.
+    /// The nile arm answers from the crate over its context, and the router sends the nile runner's five funnel ops to it (92.3-12:
+    /// the Rust nile library boots in the same commit), never to the sidecar.
     #[test]
-    fn the_nile_arm_answers_from_the_crate_over_its_context_and_the_router_holds_it_until_92_3_12()
-    {
+    fn the_nile_arm_answers_from_the_crate_over_its_context_and_the_router_routes_nile_to_it() {
         let home = gamelib_testutil::FakeHome::new("hooks-nile-arm");
         let nile = Arc::new(NileHooks::new(Arc::new(TestNileSource {
             ctx: Some(nile_dispatch::tests::bare_ctx(&home)),
@@ -1063,12 +1054,14 @@ mod tests {
             Arc::new(RecordingHooks::new()),
             sidecar.clone(),
         );
-        assert!(!NILE_ON_RUST, "92.3-12 flips this with the Rust nile boot");
-        let _ = ready(routed.launch_facts(RunnerName::Nile, "app"));
-        assert_eq!(
-            sidecar.calls().len(),
-            1,
-            "nile still answers from the sidecar"
+        // The router reaches the nile arm: the crate's fixed refusal comes back, and the sidecar was never asked.
+        assert!(matches!(
+            ready(routed.launch_facts(RunnerName::Nile, "amzn1.adg.product.0001")),
+            Err(HookError("failed"))
+        ));
+        assert!(
+            sidecar.calls().is_empty(),
+            "nile no longer answers from the sidecar"
         );
     }
 
@@ -1126,14 +1119,14 @@ mod tests {
     /// Which runner's hooks answer where, written out cell by cell (92.3-10, T-92.3-31): a hook routed to the wrong side is a
     /// launch answered by the wrong manager, and nothing else would notice. The columns are the hooks in the trait's order.
     ///
-    /// - Nile is the sidecar's in every cell until 92.3-12 flips [`NILE_ON_RUST`] in the commit the Rust nile library boots; that
-    ///   commit changes this row with it, so no nile launch ever reaches a Rust library that has not loaded.
+    /// - Nile's five funnel ops are the nile arm's (92.3-12, in the commit the Rust nile library boots, so no nile launch reaches a
+    ///   library that has not loaded); its presence, `persist_bottle_wine_version` and `wine_settings_write` stay the sidecar's.
     /// - Steam is the sidecar's in every cell (90.x/98: no Rust steam manager hooks yet).
     /// - `update_gog_playtime` carries no runner, and only GOG posts a playtime session, so it is GOG's in every row.
     /// - `wine_settings_write` and `persist_bottle_wine_version` are the sidecar's in every row (Phase 98 moves the stores).
     #[test]
     fn side_table_is_pinned() {
-        use Side::{Gog as G, Legendary as L, Sidecar as S, Sideload as D};
+        use Side::{Gog as G, Legendary as L, Nile as N, Sidecar as S, Sideload as D};
         const HOOKS: [&str; 10] = [
             "game_title",
             "force_uninstall",
@@ -1149,8 +1142,7 @@ mod tests {
         let table: [(RunnerName, [Side; 10]); 5] = [
             (RunnerName::Legendary, [L, L, L, L, L, S, S, S, G, S]),
             (RunnerName::Gog, [G, G, G, G, G, G, G, S, G, S]),
-            // 92.3-12 turns the five funnel ops to `Side::Nile` with the Rust nile boot.
-            (RunnerName::Nile, [S, S, S, S, S, S, S, S, G, S]),
+            (RunnerName::Nile, [N, N, N, N, N, S, S, S, G, S]),
             (RunnerName::Sideload, [D, D, D, D, D, S, S, S, G, S]),
             // 90.x/98.
             (RunnerName::Steam, [S, S, S, S, S, S, S, S, G, S]),
@@ -1178,8 +1170,6 @@ mod tests {
             }
         }
         assert_eq!(cells, 50, "every cell ran");
-        // The switch the Nile row waits on: the table above says sidecar, so it must still be off.
-        assert!(!NILE_ON_RUST, "flip the Nile row with the switch");
     }
 
     /// The names of the methods declared between `start` and `end` in `source`.
