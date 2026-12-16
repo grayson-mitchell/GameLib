@@ -55,11 +55,11 @@ const FIXTURES_ROOT = join(
 /**
  * The files committed so far: 236 files of `golden/` (92.2-04, -05 and -10: auth, classify, hooks, launch and runner)
  * and, from 92.2-03, the transcripts: each real case has `chunks.json` and `meta.json` and two twins (6 files per
- * case), the transcripts MANIFEST.json and leak-hashes.json. 7 real cases are committed (`version`, `auth-login-data`,
- * `list-updates-none-installed`, `auth-expired`, `library-sync`, `list-updates`, `install-info`); the eighth,
- * `library-sync-network-down`, raises it to 236 + 8 * 6 + 2. A half-scanned tree fails. Later plans raise it.
+ * case), the transcripts MANIFEST.json and leak-hashes.json. 8 real cases are committed (`version`, `auth-login-data`,
+ * `list-updates-none-installed`, `auth-expired`, `library-sync`, `list-updates`, `install-info`,
+ * `library-sync-network-down`), so the floor is 236 + 8 * 6 + 2. A half-scanned tree fails. Later plans raise it.
  */
-const FILES_FLOOR = 236 + 7 * 6 + 2
+const FILES_FLOOR = 236 + 8 * 6 + 2
 
 /** The files under `golden/` at 92.2-03's start; the carry-forward from 92.2-04 is that this tree is scanned too. */
 const GOLDEN_FLOOR = 236

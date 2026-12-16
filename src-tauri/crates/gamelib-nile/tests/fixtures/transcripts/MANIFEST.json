@@ -4,10 +4,11 @@
     "auth-login-data",
     "install-info",
     "library-sync",
+    "library-sync-network-down",
     "list-updates",
     "list-updates-none-installed",
     "version"
   ],
-  "count": 7,
-  "floor": 7
+  "count": 8,
+  "floor": 8
 }
