@@ -228,3 +228,43 @@ async fn a_failed_auth_run_leaks_no_login_data_and_no_register_values() {
         }
     }
 }
+
+/// The failure signal of a nile run is its exit status (92.2-15, carry-forward from 92.2-13): a run that exits 0 and
+/// prints an `ERROR [...]` line is handed back without an error, as `golden/install` `install-error-line` pins it
+/// (`status: done`), while a non-zero exit is an error. The runner adds no reading of its own to the line; the one flow
+/// that reads an ERROR line (`importGame`, `ERROR [IMPORT]`) does so from the text the run returns.
+#[tokio::test]
+async fn an_error_line_on_an_exit_zero_run_is_not_a_failure_but_a_non_zero_exit_is() {
+    let rig = Rig::new();
+    let command = NileCommand::Install {
+        base_path: "/games".to_string(),
+        max_workers: None,
+        app: "oracle-app-0001".to_string(),
+    };
+    let line = "ERROR [DOWNLOAD]:\tsynthetic: one file failed\n";
+
+    let clean = scripted(rig.tmp.path(), "error-line-clean-exit", "", line, 0);
+    let ok = run_nile(
+        &rig.ctx,
+        &command,
+        RunOptions::default(),
+        &runner_host(&rig, &clean),
+        Arc::new(NullSink),
+    )
+    .await
+    .expect("the run started");
+    assert_eq!(ok.error, None, "the exit status is the failure signal");
+    assert!(ok.stderr.contains("ERROR [DOWNLOAD]"), "{:?}", ok.stderr);
+
+    let failed = scripted(rig.tmp.path(), "error-line-bad-exit", "", line, 1);
+    let bad = run_nile(
+        &rig.ctx,
+        &command,
+        RunOptions::default(),
+        &runner_host(&rig, &failed),
+        Arc::new(NullSink),
+    )
+    .await
+    .expect("the run started");
+    assert_eq!(bad.error.as_deref(), Some("Process exited with code 1"));
+}
