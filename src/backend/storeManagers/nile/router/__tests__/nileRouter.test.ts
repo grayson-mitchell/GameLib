@@ -28,6 +28,13 @@ import { NileRouterLibrary } from '../nileRouterLibrary'
 
 const APP = 'oracle-app-0001'
 
+interface Managers {
+  [runner: string]: {
+    getListOfGames: () => unknown[]
+    getGame?: (id: string) => { getGameInfo: () => { title: string } }
+  }
+}
+
 interface Call {
   channel: string
   args: unknown[]
@@ -36,6 +43,7 @@ interface Call {
 /** A scripted Rust: each channel answers its script entry (a value, a function of the args, or an Error to reject with). */
 function rig(
   answers: Record<string, unknown> = {},
+  libraryManagers: Managers = {},
   config: Record<string, unknown> = {}
 ) {
   const calls: Call[] = []
@@ -55,7 +63,6 @@ function rig(
   const settings = { wineVersion: { name: 'w' } } as unknown as GameSettings
   const aborts = { create: jest.fn(), delete: jest.fn() }
   const sendFrontendMessage = jest.fn()
-  const libraryManagers: Record<string, unknown> = {}
   const deps = {
     requestRustInvoke,
     nileRuntime,
@@ -121,6 +128,7 @@ let logWarning: jest.SpyInstance
 let logInfo: jest.SpyInstance
 let removeShortcuts: jest.SpyInstance
 let removeNonSteamGame: jest.SpyInstance
+let addShortcuts: jest.SpyInstance
 
 beforeEach(() => {
   logInfo = jest.spyOn(logger, 'logInfo').mockImplementation(() => undefined)
@@ -134,7 +142,9 @@ beforeEach(() => {
   removeNonSteamGame = jest
     .spyOn(shortcuts, 'removeNonSteamGame')
     .mockResolvedValue(undefined)
-  jest.spyOn(shortcuts, 'addShortcuts').mockResolvedValue(undefined)
+  addShortcuts = jest
+    .spyOn(shortcuts, 'addShortcuts')
+    .mockResolvedValue(undefined)
   jest.replaceProperty(environment, 'isMac', false)
   jest.replaceProperty(environment, 'isWindows', false)
   jest.replaceProperty(environment, 'isLinux', false)
@@ -349,6 +359,358 @@ describe('NileRouterGame.uninstall: the shortcut inputs are read before Rust rem
   })
 })
 
+// ---- the Game members ------------------------------------------------------------------------------------------------------
+
+/** Lets the fire-and-forget promise chains the router starts settle. */
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
+
+describe('NileRouterGame members', () => {
+  describe('importGame', () => {
+    test('a done import sends nile_import and starts addShortcuts without awaiting it', async () => {
+      const r = rig({ nile_import: run({ stdout: 'ok' }) })
+      // An add that never settles: an awaited one would hang the import.
+      addShortcuts.mockReturnValue(new Promise(() => undefined))
+      expect(await r.game().importGame('/games/A')).toEqual(
+        run({ stdout: 'ok' })
+      )
+      expect(r.calls).toEqual([
+        { channel: 'nile_import', args: [APP, '/games/A'] }
+      ])
+      expect(addShortcuts).toHaveBeenCalledTimes(1)
+    })
+
+    test.each([
+      ['failed', { error: 'ERROR [IMPORT]' }],
+      ['aborted', { abort: true }]
+    ])('a %s import adds no shortcuts', async (_name, over) => {
+      const r = rig({ nile_import: run(over) })
+      expect(await r.game().importGame('/games/A')).toEqual(run(over))
+      expect(addShortcuts).not.toHaveBeenCalled()
+    })
+
+    test('a shortcut failure after a done import is logged and never fails it', async () => {
+      const r = rig({ nile_import: run() })
+      addShortcuts.mockRejectedValue(new Error('no desktop'))
+      expect(await r.game().importGame('/games/A')).toEqual(run())
+      await flush()
+      expect(logWarning).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('install and update run under the abort registry', () => {
+    test('install sends the typed hand-off, holds the app name in the registry for the run only, then adds shortcuts', async () => {
+      const held: boolean[] = []
+      const r: Rig = rig(
+        {
+          nile_install: () => {
+            held.push(
+              r.aborts.create.mock.calls.length === 1 &&
+                r.aborts.delete.mock.calls.length === 0
+            )
+            return { status: 'done' }
+          }
+        },
+        {},
+        { maxWorkers: 4 }
+      )
+      expect(
+        await r.game().install({
+          path: '/games',
+          platformToInstall: 'Windows'
+        } as Parameters<NileRouterGame['install']>[0])
+      ).toEqual({ status: 'done' })
+      expect(r.calls).toEqual([
+        {
+          channel: 'nile_install',
+          args: [
+            {
+              appName: APP,
+              path: '/games',
+              platformToInstall: 'Windows',
+              maxWorkers: 4
+            }
+          ]
+        }
+      ])
+      expect(held).toEqual([true])
+      expect(r.aborts.create).toHaveBeenCalledWith(APP)
+      expect(r.aborts.delete).toHaveBeenCalledWith(APP)
+      expect(addShortcuts).toHaveBeenCalledTimes(1)
+    })
+
+    test('an unset worker count and platform are left out of the install request, not sent as undefined', async () => {
+      const r = rig({ nile_install: { status: 'done' } })
+      await r
+        .game()
+        .install({ path: '/games' } as Parameters<NileRouterGame['install']>[0])
+      expect(r.calls[0]?.args).toEqual([{ appName: APP, path: '/games' }])
+    })
+
+    test('the registry entry goes when the call rejects, and the install rejects with it (no TS fallback)', async () => {
+      const r = rig({ nile_install: new Error('nile_install:failed') })
+      await expect(
+        r
+          .game()
+          .install({ path: '/games' } as Parameters<
+            NileRouterGame['install']
+          >[0])
+      ).rejects.toThrow('nile_install:failed')
+      expect(r.aborts.delete).toHaveBeenCalledWith(APP)
+      expect(addShortcuts).not.toHaveBeenCalled()
+    })
+
+    test.each([
+      [{ status: 'abort' }, { status: 'abort' }],
+      [
+        { status: 'error', error: 'setup failed' },
+        { status: 'error', error: 'setup failed' }
+      ],
+      [{ status: 'error' }, { status: 'error' }]
+    ])('install %j answers %j and adds no shortcuts', async (rust, want) => {
+      const r = rig({ nile_install: rust })
+      expect(
+        await r
+          .game()
+          .install({ path: '/games' } as Parameters<
+            NileRouterGame['install']
+          >[0])
+      ).toEqual(want)
+      expect(addShortcuts).not.toHaveBeenCalled()
+    })
+
+    test('update sends [appName, maxWorkers | null] under the registry and adds shortcuts after a done', async () => {
+      const r = rig({ nile_update: { status: 'done' } }, {}, { maxWorkers: 2 })
+      expect(await r.game().update()).toEqual({ status: 'done' })
+      expect(r.calls).toEqual([{ channel: 'nile_update', args: [APP, 2] }])
+      expect(r.aborts.create).toHaveBeenCalledWith(APP)
+      expect(r.aborts.delete).toHaveBeenCalledWith(APP)
+      expect(addShortcuts).toHaveBeenCalledTimes(1)
+      const unset = rig({ nile_update: { status: 'abort' } })
+      expect(await unset.game().update()).toEqual({ status: 'abort' })
+      expect(unset.calls[0]?.args).toEqual([APP, null])
+    })
+
+    test('repair runs under the registry and answers the run unchanged', async () => {
+      const r = rig({ nile_repair: run({ error: 'verify failed' }) })
+      expect(await r.game().repair()).toEqual(run({ error: 'verify failed' }))
+      expect(r.calls).toEqual([{ channel: 'nile_repair', args: [APP] }])
+      expect(r.aborts.create).toHaveBeenCalledWith(APP)
+      expect(r.aborts.delete).toHaveBeenCalledWith(APP)
+    })
+  })
+
+  describe('moveInstall hands Rust the census and no runner host', () => {
+    const installed = (app_name: string, install_path: string) => ({
+      app_name,
+      is_installed: true,
+      install: { install_path }
+    })
+    const managers = (): Managers => ({
+      legendary: {
+        getListOfGames: () => [installed('Other', '/Games/Epic/Other')]
+      },
+      nile: {
+        getListOfGames: () => [
+          installed(APP, '/Games/Amazon/Self'),
+          installed('sibling', '/Games/Amazon/Sibling')
+        ]
+      }
+    })
+
+    test('sends [appName, path, { knownInstalls, protectedRoots }] with the other installs and maps the status', async () => {
+      const r = rig({ nile_move_install: { status: 'done' } }, managers())
+      expect(await r.game().moveInstall('/new')).toEqual({ status: 'done' })
+      expect(r.calls).toEqual([
+        {
+          channel: 'nile_move_install',
+          args: [
+            APP,
+            '/new',
+            {
+              knownInstalls: [
+                { key: 'legendary:Other', path: '/Games/Epic/Other' },
+                { key: 'nile:sibling', path: '/Games/Amazon/Sibling' }
+              ],
+              protectedRoots: expect.arrayContaining([
+                '/home/u',
+                '/games'
+              ]) as unknown
+            }
+          ]
+        }
+      ])
+      const bad = rig(
+        { nile_move_install: { status: 'error', error: 'nope' } },
+        managers()
+      )
+      expect(await bad.game().moveInstall('/new')).toEqual({
+        status: 'error',
+        error: 'nope'
+      })
+    })
+
+    test('a store that cannot list sends knownInstalls null, which Rust refuses the move on', async () => {
+      const broken: Managers = {
+        ...managers(),
+        legendary: {
+          getListOfGames: (): never => {
+            throw new Error('no list')
+          }
+        }
+      }
+      const r = rig({ nile_move_install: { status: 'error' } }, broken)
+      await r.game().moveInstall('/new')
+      expect(r.calls[0]?.args[2]).toEqual({
+        knownInstalls: null,
+        protectedRoots: expect.any(Array) as unknown
+      })
+    })
+
+    test('the census is built when the call starts', async () => {
+      const list = managers()
+      const r = rig({ nile_move_install: { status: 'done' } }, list)
+      const pending = r.game().moveInstall('/new')
+      list.legendary = {
+        getListOfGames: () => [installed('late', '/Games/Epic/late')]
+      }
+      await pending
+      const sent = r.calls[0]?.args[2] as { knownInstalls: { key: string }[] }
+      expect(sent.knownInstalls.map((k) => k.key)).toEqual([
+        'legendary:Other',
+        'nile:sibling'
+      ])
+    })
+  })
+
+  describe('stop, forceUninstall and the fixed members', () => {
+    test('stop ends a run under the app name, then the tracked game run with the wine flag', async () => {
+      const r = rig({ nile_stop: { aborted: false }, nile_stop_game: null })
+      await r.game().stop(false)
+      expect(r.calls).toEqual([
+        { channel: 'nile_stop', args: [APP] },
+        { channel: 'nile_stop_game', args: [APP, false] }
+      ])
+      const wine = rig({ nile_stop: { aborted: false }, nile_stop_game: null })
+      await wine.game().stop()
+      expect(wine.calls[1]?.args).toEqual([APP, true])
+    })
+
+    test('a rejected nile_stop is logged and nile_stop_game still runs', async () => {
+      const r = rig({ nile_stop: new Error('lost'), nile_stop_game: null })
+      await expect(r.game().stop()).resolves.toBeUndefined()
+      expect(r.of('nile_stop_game')).toHaveLength(1)
+      expect(logWarning).toHaveBeenCalledTimes(1)
+    })
+
+    test('forceUninstall is one shim call and a rejection is logged, never thrown', async () => {
+      const r = rig({ nile_force_uninstall: null })
+      await r.game().forceUninstall()
+      expect(r.calls).toEqual([
+        { channel: 'nile_force_uninstall', args: [APP] }
+      ])
+      const bad = rig({ nile_force_uninstall: new Error('io') })
+      await expect(bad.game().forceUninstall()).resolves.toBeUndefined()
+      expect(logError).toHaveBeenCalledTimes(1)
+    })
+
+    test('isNative is the host, whatever the title; syncSaves, launch and the output hook are the TS answers', async () => {
+      const r = rig()
+      expect(r.game('anything').isNative()).toBe(false)
+      jest.replaceProperty(environment, 'isWindows', true)
+      expect(r.game('anything').isNative()).toBe(true)
+      expect(await r.game().syncSaves()).toBe('')
+      expect(await r.game().launch({} as never)).toBe(false)
+      r.game().onInstallOrUpdateOutput('installing', '', 0)
+      expect(logWarning).toHaveBeenCalledTimes(2)
+      expect(r.calls).toEqual([])
+    })
+
+    test('getExtraInfo reads the description and release date off the mirror entry', async () => {
+      const r = rig()
+      seed(r.mirror, [
+        entry({
+          description: 'A game',
+          extra: { reqs: [], releaseDate: '2020' }
+        })
+      ])
+      expect(await r.game().getExtraInfo()).toEqual({
+        reqs: [],
+        about: { description: 'A game', shortDescription: 'A game' },
+        releaseDate: '2020'
+      })
+      expect(r.calls).toEqual([])
+    })
+  })
+})
+
+describe('NileRouterLibrary members', () => {
+  test('getGame answers a router game for the title', () => {
+    const r = rig()
+    expect(r.library().getGame('x')).toBeInstanceOf(NileRouterGame)
+  })
+
+  test('init, getLaunchOptions and the mirror reads send nothing to Rust', async () => {
+    const r = rig()
+    seed(r.mirror, [entry()])
+    await r.library().init()
+    expect(r.library().getLaunchOptions()).toEqual([])
+    expect(r.library().getListOfGames()).toHaveLength(1)
+    expect(r.calls).toEqual([])
+  })
+
+  test('refresh and refreshInstalled are one shim call each', async () => {
+    const r = rig({
+      nile_refresh: run({ stdout: 'synced' }),
+      nile_refresh_installed: null
+    })
+    expect(await r.library().refresh()).toEqual(run({ stdout: 'synced' }))
+    await r.library().refreshInstalled()
+    expect(r.calls).toEqual([
+      { channel: 'nile_refresh', args: [] },
+      { channel: 'nile_refresh_installed', args: [] }
+    ])
+  })
+
+  test('getInstallInfo and listUpdateableGames answer what Rust answers; a failure rejects', async () => {
+    const r = rig({
+      nile_install_info: { manifest: { download_size: 1, disk_size: 2 } },
+      nile_list_updates: ['a', 'b']
+    })
+    expect(await r.library().getInstallInfo(APP)).toEqual({
+      manifest: { download_size: 1, disk_size: 2 }
+    })
+    expect(await r.library().listUpdateableGames()).toEqual(['a', 'b'])
+    expect(r.calls.map((c) => [c.channel, c.args])).toEqual([
+      ['nile_install_info', [APP]],
+      ['nile_list_updates', []]
+    ])
+    const bad = rig({
+      nile_install_info: new Error('nile_install_info:failed')
+    })
+    await expect(bad.library().getInstallInfo(APP)).rejects.toThrow(
+      'nile_install_info:failed'
+    )
+  })
+
+  test('changeGameInstallPath is awaited; the sync members start their shim call and log a rejection', async () => {
+    const r = rig({
+      nile_change_install_path: null,
+      nile_change_version_pinned_status: new Error('x'),
+      nile_install_state: new Error('y')
+    })
+    await r.library().changeGameInstallPath(APP, '/new')
+    r.library().changeVersionPinnedStatus(APP, true)
+    r.library().installState(APP, false)
+    await flush()
+    expect(r.calls).toEqual([
+      { channel: 'nile_change_install_path', args: [APP, '/new'] },
+      { channel: 'nile_change_version_pinned_status', args: [APP, true] },
+      { channel: 'nile_install_state', args: [APP, false] }
+    ])
+    expect(logWarning).toHaveBeenCalledTimes(2)
+  })
+})
+
 // ---- the member-surface guard --------------------------------------------------------------------------------------------
 
 /**
@@ -504,5 +866,47 @@ describe('member-surface guard (T-92.1-17 shape)', () => {
       'src/backend/planted.ts#fetchFuelJSON',
       'src/backend/planted.ts#runRunnerCommand'
     ])
+  })
+})
+
+// ---- the source shape ----------------------------------------------------------------------------------------------------
+
+describe('source shape (the router holds no state, so two members on one title share nothing)', () => {
+  const routerFiles = walkStripped(['src/backend/storeManagers/nile/router'], {
+    ext: /\.ts$/
+  }).files
+
+  test('anti-vacuity: both router files were scanned', () => {
+    expect(routerFiles.map((f) => f.path).sort()).toEqual([
+      'src/backend/storeManagers/nile/router/nileRouterGame.ts',
+      'src/backend/storeManagers/nile/router/nileRouterLibrary.ts'
+    ])
+  })
+
+  test('neither file has a module-level let, setTimeout, setInterval or new Map(', () => {
+    for (const f of routerFiles) {
+      expect({ file: f.path, hit: /^let\s/m.test(f.code) }).toEqual({
+        file: f.path,
+        hit: false
+      })
+      expect(f.code).not.toMatch(/\bsetTimeout\b/)
+      expect(f.code).not.toMatch(/\bsetInterval\b/)
+      expect(f.code).not.toMatch(/new Map\(/)
+    }
+  })
+
+  test('neither file imports the TypeScript manager it replaces, a store or a process spawner, or sets a store key', () => {
+    for (const f of routerFiles) {
+      expect(f.code).not.toMatch(
+        /nile\/(games|library|user|setup|stores|windowsPostInstall)['/]/
+      )
+      expect(f.code).not.toMatch(/child_process|spawn|nileConfigStore/)
+      expect(f.code).not.toMatch(/\.set\(/)
+    }
+  })
+
+  test('the source-shape detector sees a planted module-level let and a Map', () => {
+    expect(/^let\s/m.test('const a = 1\nlet cache\n')).toBe(true)
+    expect(/new Map\(/.test('const m = new Map()')).toBe(true)
   })
 })
