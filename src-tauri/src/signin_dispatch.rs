@@ -12,10 +12,12 @@
 //!   calls its op in process through the dispatcher that owns it, on a short-lived thread of its own (the crates' synchronous
 //!   entry points refuse a thread inside a runtime), and ends its run by the abort id `gamelib-signin` names (Humble and Steam
 //!   run no abortable child).
-//! - [`observe_frame`] is the tap in `engine_dispatch::send_frame_to_sidecar`: every sign-in frame Rust sends passes it. While the
-//!   owner is inactive it changes nothing; once [`activate`] ran (at the sidecar's READY line, `sidecar.rs`) it notes `signedIn` and
-//!   `signedOut`, applies a `verdict` (the Amazon library refresh's included) with the epoch captured at receipt, consumes the GOG,
-//!   Amazon and Humble frames and forwards only the Steam frame, whose TypeScript listener drops the leases and does nothing else.
+//! - [`observe_frame`] is the tap in `engine_dispatch::send_frame_to_sidecar`: every sign-in frame Rust sends passes it. The GOG,
+//!   Amazon and Humble frames are always consumed (the sidecar has no schema or listener for them since 92.3-14, so a forwarded one
+//!   was refused as `no_schema`, 92.3 WR-01); only the Steam frame goes on, whose TypeScript listener drops the leases and does
+//!   nothing else. While the owner is inactive (or not built) nothing is recorded: the first pass at [`activate`] re-derives the
+//!   state. Once [`activate`] ran (at the sidecar's READY line, `sidecar.rs`) it notes `signedIn` and `signedOut` and applies a
+//!   `verdict` (the Amazon library refresh's included) with the epoch captured at receipt.
 //! - [`observe_connectivity`] and [`get_sign_in_probe_outcomes`] are the other two doors: the sidecar's `connectivity-changed`
 //!   message (the online monitor stays TypeScript) feeds the pass's non-online to online edge, and the native
 //!   `getSignInProbeOutcomes` invoke answers the outcome map.
@@ -597,7 +599,7 @@ enum Change {
     Verdict(SignInProbeOutcome),
 }
 
-/// The store a tapped channel belongs to, and whether the owner consumes the frame once active.
+/// The store a tapped channel belongs to, and whether the frame still goes on to the sidecar (active or not, 92.3 WR-01).
 fn tapped(channel: &str) -> Option<(SignInStore, Forward)> {
     match channel {
         "gogSignInChanged" => Some((SignInStore::Gog, Forward::No)),
@@ -763,15 +765,17 @@ impl SignInOwner {
         }
     }
 
-    /// The tap. Inactive: every frame is forwarded and nothing is recorded. Active: `signedIn` and `signedOut` are noted, a
-    /// `verdict` is applied with the epoch captured now, the GOG, Amazon and Humble frames are consumed, and the Steam frame
-    /// still goes on (its TypeScript listener drops the leases on `signedOut`). A malformed frame is dropped with one fixed line.
+    /// The tap. The GOG, Amazon and Humble frames are consumed and the Steam frame still goes on (its TypeScript listener drops
+    /// the leases on `signedOut`), active or not. Inactive: nothing is recorded (92.3 WR-01: a frame before READY, such as the
+    /// boot refresh's Amazon verdict, has no sidecar consumer and nothing to fence; the first pass re-derives the state). Active:
+    /// `signedIn` and `signedOut` are noted and a `verdict` is applied with the epoch captured now. A malformed frame is dropped
+    /// with one fixed line.
     fn observe(&self, channel: &str, args: &[Value]) -> Forward {
         let Some((store, forward)) = tapped(channel) else {
             return Forward::Yes;
         };
         if !self.is_active() {
-            return Forward::Yes;
+            return forward;
         }
         let change = if store == SignInStore::Humble {
             parse_humble_note(args)
@@ -857,11 +861,12 @@ pub(crate) fn observe_connectivity(status: &str) {
 }
 
 /// The tap `engine_dispatch::send_frame_to_sidecar` calls before it forwards a frame. Answers whether the frame still goes to the
-/// sidecar. With no owner, or an inactive one, always `Yes`.
+/// sidecar. With no owner yet, as with an inactive one, nothing is recorded and the GOG, Amazon and Humble frames are consumed all
+/// the same (the sidecar has no consumer for them); every other frame goes on.
 pub(crate) fn observe_frame(channel: &str, args: &[Value]) -> Forward {
     match SIGNIN.get() {
         Some(owner) => owner.observe(channel, args),
-        None => Forward::Yes,
+        None => tapped(channel).map_or(Forward::Yes, |(_, forward)| forward),
     }
 }
 
@@ -1414,24 +1419,40 @@ pub(crate) mod tests {
         "humbleSignInChanged",
     ];
 
-    /// Inactive: every channel is forwarded unchanged, malformed frames included, and nothing is recorded or logged.
+    /// Inactive (before READY): nothing is recorded or logged, malformed frames included. 92.3 WR-01: the GOG, Amazon and Humble
+    /// frames are consumed all the same, because the sidecar has no schema or listener for them (a forwarded one was refused as
+    /// `no_schema`); only the Steam frame and non-sign-in frames go on. An early Amazon verdict (the boot refresh can finish before
+    /// READY) touches no flag and no outcome.
     #[test]
-    fn signin_dispatch_an_inactive_tap_forwards_everything_and_records_nothing() {
+    fn signin_dispatch_an_inactive_tap_consumes_gog_nile_and_humble_and_records_nothing() {
         let home = FakeHome::new("signin-shell-inactive-");
         let (owner, emitter, lines) = tap_owner(&home);
         for channel in CHANNELS {
+            let want = if channel == "steamSignInChanged" {
+                Forward::Yes
+            } else {
+                Forward::No
+            };
             assert_eq!(
                 owner.observe(channel, &[json!({ "kind": "signedIn" })]),
-                Forward::Yes
+                want,
+                "{channel}"
             );
-            assert_eq!(owner.observe(channel, &[json!("junk")]), Forward::Yes);
+            assert_eq!(owner.observe(channel, &[json!("junk")]), want, "{channel}");
         }
+        let verdict = json!({ "kind": "verdict", "outcome": "expired" });
+        assert_eq!(owner.observe("nileSignInChanged", &[verdict]), Forward::No);
+        assert_eq!(owner.flags.expired(VerdictStore::Nile), None);
         assert_eq!(owner.observe("showDialog", &[]), Forward::Yes);
         assert!(owner.outcomes.snapshot().is_empty());
         assert!(emitter.0.lock().unwrap().is_empty());
         assert!(lines.all().is_empty());
-        // No owner at all (the module-level tap before `install`) forwards too.
-        assert_eq!(observe_frame("gogSignInChanged", &[]), Forward::Yes);
+        // No owner at all (the module-level tap before `install`) consumes the same three and forwards the rest.
+        assert_eq!(observe_frame("gogSignInChanged", &[]), Forward::No);
+        assert_eq!(observe_frame("nileSignInChanged", &[]), Forward::No);
+        assert_eq!(observe_frame("humbleSignInChanged", &[]), Forward::No);
+        assert_eq!(observe_frame("steamSignInChanged", &[]), Forward::Yes);
+        assert_eq!(observe_frame("showDialog", &[]), Forward::Yes);
     }
 
     /// 92.3-15 (D-25, Decision E): Epic's native `login` and `logoutLegendary` note the owner in process, because legendary's own frames
