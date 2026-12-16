@@ -1,7 +1,7 @@
 //! `probeNileSession` (`signInProbe/runnerProbes.ts`) in Rust (92.2-16, D-22): `nile list-updates --json` under the abort id
 //! `signin-probe-nile`, its output captured (bounded) and classified, and the answer `{ outcome, epoch }` with the sign-in
-//! epoch captured before the run, so the TS pass (92.2-11's nile `VerdictSource`, answering `WithEpoch`) can tell a probe
-//! that a sign-out or a sign-in overtook.
+//! epoch captured before the run, so the shell's probe pass (answering `WithEpoch`) can tell a probe that a sign-out or a
+//! sign-in overtook. The pass applies the answer; the probe sends no frame (delta `nile-probe-answers-only`).
 //!
 //! The run is [`NileCommand::SignInProbe`]: the same argv as `list-updates`, with the `Sign-in probe` log prefix, an
 //! observed stream and the error handler skipped, as `golden/parsers` records the probe's call. The classifier is
@@ -19,8 +19,8 @@
 //! one shape: an observed, errored, un-aborted run whose output holds both the traceback header and the padding error. It
 //! sits above `classify_nile_output`, which stays byte for byte the TS classifier `golden/classify` pins.
 //!
-//! The verdict frame is sent only when the epoch has not moved: a probe a sign-in or sign-out overtook is stale, and the
-//! caller fences on the epoch it is handed.
+//! **Delta `nile-probe-answers-only`.** The TS pass applied its own answer; 92.2-16 also sent a `verdict` frame. 92.3 keeps
+//! only the answer: a probe a sign-in or sign-out overtook is stale, and the caller fences on the epoch it is handed.
 
 use std::sync::{Arc, Mutex};
 
@@ -30,7 +30,6 @@ use gamelib_launch::runner::stream::OutputSink;
 use gamelib_signin::SignInProbeOutcome;
 
 use super::epoch;
-use super::frame::{send_sign_in_change, NileSignInChange};
 use crate::command::NileCommand;
 use crate::ctx::NileCtx;
 use crate::parse::classify::{classify_nile_output, ClassifierInput, OutputCapture};
@@ -110,9 +109,6 @@ pub async fn probe_session(ctx: &NileCtx, host: &RunnerHost) -> ProbeAnswer {
             })
         }
     };
-    if epoch(ctx) == began_at {
-        send_sign_in_change(ctx, NileSignInChange::Verdict(outcome));
-    }
     ProbeAnswer {
         outcome,
         epoch: began_at,
