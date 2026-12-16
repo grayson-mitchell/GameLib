@@ -154,6 +154,7 @@ mod shell_state;
 mod shortcuts_dispatch;
 mod sidecar;
 mod sideload_dispatch;
+mod signin_dispatch;
 mod single_instance;
 // Wired by the services assembly (`steamsvc_dispatch`, 90-14). The dev-vault and keyring constructors the
 // production path does not name are reached by tests only.
@@ -2043,6 +2044,11 @@ fn run_setup(
         // writes, the Steam shortcut, the recent-games list and the guarded removal, each through the dispatcher that owns it).
         // Building it reads nothing and spawns nothing; a sideload channel before this answers not ready.
         sideload_dispatch::install(app.handle());
+        // Phase 92.3 (92.3-08, D-22): the sign-in owner, built complete and switched OFF. It holds the five probe sources, the real flag
+        // store and the outcome map, and the frame tap in `send_frame_to_sidecar` sees every sign-in frame, but until 92.3-14 switches
+        // ownership from the TypeScript in one commit the tap forwards everything unchanged and no pass starts. Building it reads
+        // nothing, spawns nothing and waits on nothing.
+        signin_dispatch::install(app.handle());
         // Phase 90 (90-14, SC2, D-10): the Steam services, over the store host and the known-fix context just built.
         // Two store opens and nothing else; a `steamsvc_*` channel before this answers not ready.
         if steamsvc_dispatch::install_steamsvc(
@@ -2633,6 +2639,7 @@ mod tests {
         "shortcuts_dispatch.rs",
         "sidecar.rs",
         "sideload_dispatch.rs",
+        "signin_dispatch.rs",
         "single_instance.rs",
         "single_instance/unix_socket.rs",
         "single_instance/windows_pipe.rs",
@@ -2719,6 +2726,7 @@ mod tests {
         include_str!("shortcuts_dispatch.rs"),
         include_str!("sidecar.rs"),
         include_str!("sideload_dispatch.rs"),
+        include_str!("signin_dispatch.rs"),
         include_str!("single_instance.rs"),
         include_str!("single_instance/unix_socket.rs"),
         include_str!("single_instance/windows_pipe.rs"),
