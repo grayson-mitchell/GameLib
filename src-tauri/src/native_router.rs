@@ -27,6 +27,7 @@ use crate::legendary_native;
 use crate::log_dispatch;
 use crate::log_upload::{self, PasteClient};
 use crate::native_handlers;
+use crate::nile_native;
 use crate::relay_commands::echo_channel;
 use crate::sideload_dispatch;
 use crate::signin_dispatch;
@@ -491,6 +492,12 @@ pub(crate) const LEGENDARY_SLICE: &str = "legendary";
 /// FIFO worker too (a sign-out waits for the earlier one).
 pub(crate) const GOG_SLICE: &str = "gog";
 
+/// The slice that owns the Amazon-only channels in `nativeChannels.json` (Phase 92.3, 92.3-15, D-21): the sign-in window's data, the
+/// sign-in, sign-out and stored-account reads and the nile version, answered from Rust over the installed `NileCtx`. Invoke channels
+/// only, so it has no send queue (Amazon's sign-out is an invoke, as the renderer awaits it).
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const NILE_SLICE: &str = "nile";
+
 /// The slice that owns the Steam sign-in, redeem, identity, client-setup and synced-at channels in
 /// `nativeChannels.json` (Phase 90, 90-15): the invoke handlers drive the installed `gamelib-steamsvc` services on
 /// the async runtime (never `block_on`, P-06). It has one send, `logoutSteam`, so it has a FIFO worker too (a sign-out
@@ -843,6 +850,21 @@ impl NativeRouter {
         // Phase 92.1 (92.1-13, D-21): the GOG sign-in, the same slice, over the crate's `gog_login` (the authorization code handed over as it
         // is, the runner host appended by the shell). The code never reaches a log line or an answer. The sidecar no longer registers it.
         invoke.insert("authGOG", gog_native::auth_gog);
+        // Phase 92.3 (92.3-15, D-21): the Amazon sign-in window's data, the `nile` slice over the crate's `nile_login_data` (the runner host
+        // appended by the shell). A stored session that is in the way is removed by the crate and asked again, so the window opens. The
+        // sidecar no longer registers it (one owner).
+        invoke.insert("getAmazonLoginData", nile_native::get_amazon_login_data);
+        // The rest of Amazon's sign-in, the same slice: the register data the window captured goes to the crate's `nile_login` (a refusal is
+        // `{ status: "failed" }`; no value is logged or echoed), the sign-out is `nile_logout` (its cookie wipe over the shell's login window),
+        // the stored account is `nile_user_data` and the version is `nile --version`. The sidecar no longer registers any of them.
+        invoke.insert("authAmazon", nile_native::auth_amazon);
+        invoke.insert("logoutAmazon", nile_native::logout_amazon);
+        invoke.insert("getAmazonUserInfo", nile_native::get_amazon_user_info);
+        invoke.insert("getNileVersion", nile_native::get_nile_version);
+        // Decision E (92.3-15): Epic's last two sidecar auth channels, the `legendary` slice over the crate's `legendary_login` and
+        // `legendary_logout`. The sign-in and the sign-out are noted to the sign-in owner in process. The sidecar no longer registers them.
+        invoke.insert("login", legendary_native::login);
+        invoke.insert("logoutLegendary", legendary_native::logout_legendary);
         // Phase 90 (90-15, SC1, D-06): the QR sign-in the renderer's login window drives, run by the `steamsvc`
         // slice over the installed services. The sidecar no longer registers either (one owner, D-06).
         invoke.insert("steamStartQR", steamsvc_dispatch::steam_start_qr);
@@ -1590,7 +1612,8 @@ mod tests {
             .collect();
         // 91.1-20's three Epic sign-in state reads, 91.1-21's `getGameOverride`, `getGameSdl` and `egsSync`, 91.1-22's eight EOS overlay channels
         // and 91.2-06's `readConfig`.
-        assert_eq!(legendary.len(), 15, "{legendary:?}");
+        // 92.3-15 adds Epic's last two sidecar auth channels, `login` and `logoutLegendary`.
+        assert_eq!(legendary.len(), 17, "{legendary:?}");
         for name in [
             "isLoggedIn",
             "getUserInfo",
@@ -1607,6 +1630,8 @@ mod tests {
             "disableEosOverlay",
             "isEosOverlayEnabled",
             "readConfig",
+            "login",
+            "logoutLegendary",
         ] {
             assert!(legendary.contains(&name), "{legendary:?}");
         }
@@ -1868,6 +1893,56 @@ mod tests {
             Some(Ok(()))
         );
         assert_eq!(router.route_send("addNewApp", &[]), Some(Ok(())));
+    }
+
+    /// 92.3-15 (D-21): the Amazon-only channels, invoke-only on the `nile` slice.
+    const NILE_CHANNELS: &[&str] = &[
+        "getAmazonLoginData",
+        "authAmazon",
+        "logoutAmazon",
+        "getAmazonUserInfo",
+        "getNileVersion",
+    ];
+
+    #[test]
+    fn native_manifest_nile_channels_are_registered_in_the_nile_slice() {
+        let m = manifest();
+        let channels = m["channels"].as_object().expect("channels object");
+        let router = router();
+        let nile: Vec<&str> = channels
+            .iter()
+            .filter(|(_, spec)| spec["slice"] == NILE_SLICE)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        for name in NILE_CHANNELS {
+            assert!(nile.contains(name), "{name}: {nile:?}");
+        }
+        assert_eq!(nile.len(), NILE_CHANNELS.len(), "{nile:?}");
+        for name in nile {
+            // The nile slice is invoke-only: no send queue exists for it.
+            assert_eq!(m["channels"][name]["kind"], "invoke", "{name}");
+            assert!(
+                router.invoke_handler(name).is_some(),
+                "{name} has no handler"
+            );
+            assert!(router.send_validator(name).is_none(), "{name}");
+        }
+        assert!(!router.queues.contains_key(NILE_SLICE));
+        // Every `invalid` vector is rejected with the fixed invalid-args marker, and every `valid` one passes validation (the unit-test
+        // shell has no installed nile context, so the answer is the fixed not-ready word and never the marker).
+        let ctx = router.ctx();
+        for name in NILE_CHANNELS {
+            let handler = router.invoke_handler(name).expect(name);
+            for args in vectors(&m["channels"][*name], "invalid") {
+                let err = run(handler, &ctx, &args).expect_err(name);
+                assert_eq!(tail(&err)["channel"], *name, "{err}");
+            }
+            for args in vectors(&m["channels"][*name], "valid") {
+                let err = run(handler, &ctx, &args).expect_err(name);
+                assert!(!err.starts_with(IPC_INVALID_ARGS_MARKER), "{name}: {err}");
+                assert!(err.ends_with(":not-ready"), "{name}: {err}");
+            }
+        }
     }
 
     #[test]

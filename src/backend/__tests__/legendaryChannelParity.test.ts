@@ -198,8 +198,6 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_LEGENDARY_INSTALL: 'unbounded',
   RUST_LEGENDARY_IS_LOGGED_IN: 'bounded',
   RUST_LEGENDARY_LIBRARY_SNAPSHOT: 'bounded',
-  RUST_LEGENDARY_LOGIN: 'unbounded',
-  RUST_LEGENDARY_LOGOUT: 'unbounded',
   RUST_LEGENDARY_PROBE: 'bounded',
   RUST_LEGENDARY_UPDATE: 'unbounded'
 }

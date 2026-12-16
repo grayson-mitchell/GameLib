@@ -42,7 +42,7 @@
  * wired, EMPTY contracts, so plans 05-12 could each touch exactly one module file instead of
  * contending for this file's import/call blocks. All four are populated now. Every seam's
  * channel list, source line, and registration kind is pinned in its own module's header
- * docstring (`runnerAuthFlowRegistration.ts`, plans 34.5-06/34.5-10/REQ-34.5-04;
+ * docstring (`runnerAuthFlowRegistration.ts`, plans 34.5-06/34.5-10/REQ-34.5-04, deleted by Phase 92.3 plan 15;
  * `wineToolsFlowRegistration.ts`, plans 34.5-05/34.5-09/REQ-34.5-03;
  * `shortcutsFlowRegistration.ts`, plans 34.5-08/34.5-11/REQ-34.5-05, deleted by Phase 94 plan 22;
  * `runnerMiscFlowRegistration.ts`, plans 34.5-07/34.5-12/REQ-34.5-06/-07/-08/-09),
@@ -83,7 +83,6 @@ import { registerShellFilesFlows } from './shellFilesFlowRegistration'
 import { registerClipboardFlows } from './clipboardFlowRegistration'
 import { registerLoginWindowSeam } from './loginSeamRegistration'
 import { registerOAuthLoginFlows } from './oauthLoginFlowRegistration'
-import { registerRunnerAuthFlows } from './runnerAuthFlowRegistration'
 import { registerEngineWineResolvers } from './engineWineResolvers'
 import { registerSteamLibraryMirror } from 'backend/storeManagers/steam/mirror/SteamLibraryMirror'
 import { registerSteamMacArchVerdictListener } from 'backend/storeManagers/steam/mirror/oneWayFrames'
@@ -352,28 +351,8 @@ export function registerHandlers(deps: {
     ipc,
     loginWindowSeam: deps.services.loginWindowSeam
   })
-  // Phase 34.5 Plan 04 (REQ-34.5-13): the four slice-34.5 clusters — runner auth/sign-out,
-  // Wine tools, shortcuts, runner misc. Declared here as EMPTY seams by plan 34.5-04 and
-  // filled in one module at a time by the cluster plans (34.5-05 through 34.5-12); all four
-  // are populated now. No ordering constraint relative to the other calls above (own channel
-  // names, no cross-module runtime dependency at registration time), placed alongside them,
-  // before `registerStoreWriteHandlers()`.
-  registerRunnerAuthFlows({
-    ipc,
-    managers: deps.services.managers,
-    stores: deps.services.stores,
-    appInfo: deps.services.appInfo,
-    dialogs: deps.services.host.dialogs,
-    appState: deps.services.host.appState,
-    notifications: deps.services.host.notifications,
-    onlineMonitor: deps.services.onlineMonitor,
-    signIn: deps.services.signInProbe,
-    loginWindowSeam: deps.services.loginWindowSeam,
-    nileRuntime: deps.services.nileRuntime,
-    paths: deps.services.paths,
-    sendFrontendMessage: deps.services.host.sendFrontendMessage,
-    requestRustInvoke: deps.services.host.requestRustInvoke
-  })
+  // The runner auth channels (`login`, `logoutLegendary`, `authAmazon`, `getAmazonUserInfo`, `logoutAmazon` and the GOG pair before them) are
+  // native channels of the Rust shell (92.3-15 retired the last of them with `runnerAuthFlowRegistration.ts`): nothing registers them here.
   // Phase 87 (D-23): the scheduled resolvers of the engine and wine services (the DXVK toggles as of 87-34, the
   // Winetricks apply and catalog reads as of 87-35, the wine commands, the tool buttons and the wine releases
   // listener as of 87-36, which deleted the wine tools cluster's own registration). `winetricksTarget` and

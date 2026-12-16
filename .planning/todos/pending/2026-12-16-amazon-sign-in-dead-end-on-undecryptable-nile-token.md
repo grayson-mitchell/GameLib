@@ -7,7 +7,7 @@ files:
   - src-tauri/crates/gamelib-nile/
 severity: major
 platform: any
-ready: blocked
+ready: live-gate
 ---
 
 ## Problem
@@ -66,3 +66,5 @@ checklist, with the live gate). The TypeScript `NileUser.getLoginData` still has
 ## Reopened (2026-12-16, orchestrator)
 
 92.2-16 fixed this in the Rust ops, but the app still signs in through the TS `NileUser.getLoginData`. The dead end remains in the running app until 92.3 repoints the Amazon auth channels at the Rust ops. It is `ready: blocked` on that repoint. Then run the live gate carried in 92.2-22's `## 92.3` checklist (sign in with a real stale `current_user.json`) and close this todo.
+
+92.3-15 (2026-12-17): the app path is repointed to Rust (`getAmazonLoginData` native over `nile_login_data`); automated proof in `nile_native` tests; live check is `92.3-HUMAN-UAT.md` item 1, pending.

@@ -82,7 +82,6 @@ import { defined } from 'backend/testUtils/indexed'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
-import { registerRunnerAuthFlows } from '../runnerAuthFlowRegistration'
 import { registerRunnerMiscFlows } from '../runnerMiscFlowRegistration'
 // Phase 34.6 Plan 09 (REQ-34.6-02/04/08/13): `enrichmentFlowRegistration.ts` is NOT one of this
 // slice's own declared-but-originally-empty modules (it is Phase 34.2 Plan 06's own module) — it
@@ -150,7 +149,6 @@ const flowDeps = {
 }
 handlerRegistry.clear()
 listenerRegistry.clear()
-registerRunnerAuthFlows(flowDeps)
 registerRunnerMiscFlows(flowDeps)
 // Phase 34.6 Plan 09 (REQ-34.6-02/04/08/13): `enrichmentFlowRegistration.ts` joins the snapshot
 // too, so the 5 `steamgriddb.*` names it now registers can flip from Describe 7's absence
@@ -189,15 +187,8 @@ function restoreCanonicalRegistrations(): void {
 }
 
 // ── Declared channel sets (this plan's own <interfaces> block — 11/9/7/11) ─────────────────────
-const RUNNER_AUTH_CHANNELS = [
-  'login',
-  'logoutLegendary',
-  // Phase 92.1 Plan 13 (D-21): `authGOG` and `logoutGOG` left this list -- both are native `gog` channels.
-  'getAmazonLoginData',
-  'authAmazon',
-  'getAmazonUserInfo',
-  'logoutAmazon'
-]
+// Phase 92.3 Plan 15 (D-21): the `runnerAuth` module is deleted -- its last five channels (`login`, `logoutLegendary`, `authAmazon`,
+// `getAmazonUserInfo`, `logoutAmazon`) are native `legendary` and `nile` channels.
 
 // Phase 87 Plan 36 (D-23): the wine tools cluster's own registration is gone. `runWineCommand`, `callTool`,
 // `runWineCommandForGame`, the DXVK toggles and the Winetricks reads are scheduled resolvers, registered by
@@ -213,7 +204,7 @@ const RUNNER_MISC_CHANNELS = [
   'getLegendaryVersion',
   // Phase 92.1 Plan 04 (D-21): `getGogdlVersion` and `getGOGLinuxInstallersLangs` left this list -- they are native `gog` channels.
   'getCometVersion',
-  'getNileVersion',
+  // Phase 92.3 Plan 15 (D-21): `getNileVersion` left this list -- it is a native `nile` channel.
   // Phase 87 Plan 36 (D-23): `callTool` left this list -- it is a scheduled resolver.
   // Phase 91.1 Plan 21 (D-22): `egsSync` left this list -- it is a native `legendary` channel.
   'syncSaves',
@@ -265,11 +256,7 @@ const ENRICHMENT_CHANNELS = [
   // 16 (D-17): `itad.getKeyStatus` and `itad.setApiKey` left this list -- they are native `info` channels.
 ]
 
-const ALL_CHANNELS = [
-  ...RUNNER_AUTH_CHANNELS,
-  ...RUNNER_MISC_CHANNELS,
-  ...ENRICHMENT_CHANNELS
-]
+const ALL_CHANNELS = [...RUNNER_MISC_CHANNELS, ...ENRICHMENT_CHANNELS]
 
 const MODULES: ReadonlyArray<{
   name: string
@@ -277,12 +264,6 @@ const MODULES: ReadonlyArray<{
   file: string
   declaredChannels: readonly string[]
 }> = [
-  {
-    name: 'registerRunnerAuthFlows',
-    register: () => registerRunnerAuthFlows(flowDeps),
-    file: 'runnerAuthFlowRegistration.ts',
-    declaredChannels: RUNNER_AUTH_CHANNELS
-  },
   {
     name: 'registerRunnerMiscFlows',
     register: () => registerRunnerMiscFlows(flowDeps),
@@ -531,7 +512,7 @@ describe('completeness — all 66 channels are registered with the right kind, a
     restoreCanonicalRegistrations()
   })
 
-  it('exactly 15 channels are handle-kind and exactly 0 are listen-kind (Phase 92.3 Plan 11: 16/0 -> 15/0, getDefaultSavePath is a native `app-shell` channel; Phase 92.1 Plan 13: 17/1 -> 16/0, authGOG and logoutGOG are native `gog` channels; Phase 92.1 Plan 09: 18/1 -> 17/1, syncGOGSaves is a native `gog` channel; Phase 92.1 Plan 04: 21/1 -> 18/1, getGogdlVersion, getGOGLinuxInstallersLangs and getGogDiscounts are native `gog` channels; Phase 91.1 Plan 22: 29/1 -> 21/1, the eight EOS overlay channels are native `legendary` channels; Phase 91.1 Plan 21: 30/1 -> 29/1, `egsSync` is a native `legendary` channel; Phase 91.1 Plan 20: 33/1 -> 30/1, isLoggedIn, getUserInfo and getEpicGamesStatus are native `legendary` channels; 88/94 merge: 39/2 -> 33/1, the removals of both phases together; Phase 94 Plan 22: 40/2 -> 35/1, the shortcuts module is deleted: addShortcut, removeShortcut, addToSteam, removeFromSteam and isAddedToSteam are scheduled resolvers and processShortcut moved to appShellFlowRegistration.ts; Phase 94 Plan 11: 41/2 -> 40/2, shortcutsExists is a scheduled resolver; Phase 88 Plan 08: 41/2 -> 39/2, getKnownFixes and getGamelibFixStatus are native `knownfix` channels; Phase 87 Plan 36: 44/2 -> 41/2, runWineCommandForGame, runWineCommand and callTool are scheduled resolvers; Phase 87 Plan 35: 49/2 -> 44/2, the five Winetricks channels are scheduled resolvers or native `wine` channels; Phase 87 Plan 34: 52/2 -> 49/2, the three DXVK toggles are scheduled resolvers; Phase 87 Plan 26: 53/2 -> 52/2, getAlternativeWine is a native `wine` channel; Phase 87 Plan 24: 54/2 -> 53/2, wine.isValidVersion is a native `wine` channel; Phase 87 Plan 20: 57/2 -> 54/2, installWineVersion, refreshWineVersionInfo and removeWineVersion are native `wine` channels; Phase 87 Plan 18: 58/2 -> 57/2, downloadRuntime is a native `wine` channel; Phase 87 Plan 17: 59/2 -> 58/2, isRuntimeInstalled is a native `wine` channel; Phase 86 Plan 22: 60/2 -> 59/2, getWikiGameInfo is a native `info` channel; Phase 86 Plan 16: 65/2 -> 60/2, the five ITAD channels are native `info` channels; Phase 86 Plan 15: 70/2 -> 65/2, the five steamgriddb.* channels are native `info` channels; Phase 47 Plan 12: 70/2 -> 72/2, +2 invoke itad.getKeyStatus/itad.setApiKey; Quick 261029-mkz, d601ff705: 68/2 -> 70/2, +2 invoke getRunsForMeMap/setRunsForMe, +0 send; Quick 261027-ch9, a2385f6bf: 67/2 -> 68/2, +1 invoke getGamelibFixStatus, +0 send; Quick 261012-ca6, 2026-10-12: 65/4 -> 67/2, +2 invoke -2 send, kind-swapped not added, total channels unchanged; Phase 34.6 Plan 10: 59/5 -> 62/5, +3 invoke +0 send; Phase 45 Plan 01, 2026-10-10: 62/5 -> 65/5, +3 invoke winetricksApply/winetricksQueueState/winetricksCancelRemaining +0 send; Phase 45 Plan 02, 2026-10-10: 65/5 -> 65/4, +0 invoke -1 send — winetricksInstall retired outright, not kind-swapped)', () => {
+  it('exactly 8 channels are handle-kind and exactly 0 are listen-kind (Phase 92.3 Plan 15: 14/0 -> 8/0, the `runnerAuth` module is deleted and getNileVersion is a native `nile` channel; Phase 92.3 Plan 15: 15/0 -> 14/0, getAmazonLoginData is a native `nile` channel; Phase 92.3 Plan 11: 16/0 -> 15/0, getDefaultSavePath is a native `app-shell` channel; Phase 92.1 Plan 13: 17/1 -> 16/0, authGOG and logoutGOG are native `gog` channels; Phase 92.1 Plan 09: 18/1 -> 17/1, syncGOGSaves is a native `gog` channel; Phase 92.1 Plan 04: 21/1 -> 18/1, getGogdlVersion, getGOGLinuxInstallersLangs and getGogDiscounts are native `gog` channels; Phase 91.1 Plan 22: 29/1 -> 21/1, the eight EOS overlay channels are native `legendary` channels; Phase 91.1 Plan 21: 30/1 -> 29/1, `egsSync` is a native `legendary` channel; Phase 91.1 Plan 20: 33/1 -> 30/1, isLoggedIn, getUserInfo and getEpicGamesStatus are native `legendary` channels; 88/94 merge: 39/2 -> 33/1, the removals of both phases together; Phase 94 Plan 22: 40/2 -> 35/1, the shortcuts module is deleted: addShortcut, removeShortcut, addToSteam, removeFromSteam and isAddedToSteam are scheduled resolvers and processShortcut moved to appShellFlowRegistration.ts; Phase 94 Plan 11: 41/2 -> 40/2, shortcutsExists is a scheduled resolver; Phase 88 Plan 08: 41/2 -> 39/2, getKnownFixes and getGamelibFixStatus are native `knownfix` channels; Phase 87 Plan 36: 44/2 -> 41/2, runWineCommandForGame, runWineCommand and callTool are scheduled resolvers; Phase 87 Plan 35: 49/2 -> 44/2, the five Winetricks channels are scheduled resolvers or native `wine` channels; Phase 87 Plan 34: 52/2 -> 49/2, the three DXVK toggles are scheduled resolvers; Phase 87 Plan 26: 53/2 -> 52/2, getAlternativeWine is a native `wine` channel; Phase 87 Plan 24: 54/2 -> 53/2, wine.isValidVersion is a native `wine` channel; Phase 87 Plan 20: 57/2 -> 54/2, installWineVersion, refreshWineVersionInfo and removeWineVersion are native `wine` channels; Phase 87 Plan 18: 58/2 -> 57/2, downloadRuntime is a native `wine` channel; Phase 87 Plan 17: 59/2 -> 58/2, isRuntimeInstalled is a native `wine` channel; Phase 86 Plan 22: 60/2 -> 59/2, getWikiGameInfo is a native `info` channel; Phase 86 Plan 16: 65/2 -> 60/2, the five ITAD channels are native `info` channels; Phase 86 Plan 15: 70/2 -> 65/2, the five steamgriddb.* channels are native `info` channels; Phase 47 Plan 12: 70/2 -> 72/2, +2 invoke itad.getKeyStatus/itad.setApiKey; Quick 261029-mkz, d601ff705: 68/2 -> 70/2, +2 invoke getRunsForMeMap/setRunsForMe, +0 send; Quick 261027-ch9, a2385f6bf: 67/2 -> 68/2, +1 invoke getGamelibFixStatus, +0 send; Quick 261012-ca6, 2026-10-12: 65/4 -> 67/2, +2 invoke -2 send, kind-swapped not added, total channels unchanged; Phase 34.6 Plan 10: 59/5 -> 62/5, +3 invoke +0 send; Phase 45 Plan 01, 2026-10-10: 62/5 -> 65/5, +3 invoke winetricksApply/winetricksQueueState/winetricksCancelRemaining +0 send; Phase 45 Plan 02, 2026-10-10: 65/5 -> 65/4, +0 invoke -1 send — winetricksInstall retired outright, not kind-swapped)', () => {
     const handleChannels = [...handlerRegistry.keys()]
     const listenChannels = [...listenerRegistry.entries()]
       .filter(([, listeners]) => listeners.length > 0)
@@ -577,7 +558,8 @@ describe('completeness — all 66 channels are registered with the right kind, a
     // Phase 92.1 Plan 09 (D-21): `syncGOGSaves` is a native `gog` channel too -- 18-1=17.
     // Phase 92.1 Plan 13 (D-21): `authGOG` is a native `gog` channel too -- 17-1=16.
     // Phase 92.3 Plan 11: `getDefaultSavePath` is a native `app-shell` channel too -- 16-1=15.
-    expect(handleChannels.length).toBe(15)
+    // Phase 92.3 Plan 15: `getAmazonLoginData` is a native `nile` channel too -- 15-1=14.
+    expect(handleChannels.length).toBe(8)
     // Phase 92.1 Plan 13 (D-21): `logoutGOG`, the one listen-kind channel, is a native `gog` send too -- 1-1=0.
     expect(listenChannels.length).toBe(0)
   })
@@ -609,7 +591,7 @@ describe('completeness — all 66 channels are registered with the right kind, a
     }
   )
 
-  it('per-module declared counts are exactly 6 / 6 / 3, totalling 15 (Phase 92.3 Plan 11: registerRunnerMiscFlows 7 -> 6, getDefaultSavePath is a native `app-shell` channel; Phase 92.1 Plan 13: registerRunnerAuthFlows 8 -> 6, authGOG and logoutGOG are native `gog` channels; Phase 92.1 Plan 09: registerRunnerMiscFlows 8 -> 7, syncGOGSaves is a native `gog` channel; Phase 92.1 Plan 04: registerRunnerMiscFlows 10 -> 8, getGogdlVersion and getGOGLinuxInstallersLangs are native `gog` channels, and enrichment 4 -> 3, getGogDiscounts is one too; Phase 91.1 Plan 22: the EOS overlay module (8) leaves the list, all eight channels are native `legendary` channels; Phase 91.1 Plan 21: registerRunnerMiscFlows 11 -> 10, `egsSync` is a native `legendary` channel; Phase 91.1 Plan 20: registerRunnerAuthFlows 11 -> 8, isLoggedIn, getUserInfo and getEpicGamesStatus are native `legendary` channels; 88/94 merge: the removals of both phases together; Phase 94 Plan 22: registerShortcutsFlows 6 -> 0 and the module is deleted; Phase 94 Plan 11: registerShortcutsFlows 7 -> 6, shortcutsExists is a scheduled resolver; Phase 88 Plan 08: enrichment 6 -> 4, getKnownFixes and getGamelibFixStatus are native `knownfix` channels; Phase 87 Plan 36: registerWineToolsFlows 2 -> 0 and the module is deleted, callTool leaves registerRunnerMiscFlows 12 -> 11, all three are scheduled resolvers; Phase 87 Plan 35: registerWineToolsFlows 4 -> 2, winetricksAvailable and winetricksInstalled are scheduled resolvers; Phase 87 Plan 34: registerWineToolsFlows 7 -> 4, the three DXVK toggles are scheduled resolvers; Phase 87 Plan 26: registerWineToolsFlows 8 -> 7, getAlternativeWine is a native `wine` channel; Phase 87 Plan 24: registerWineToolsFlows 9 -> 8, wine.isValidVersion is a native `wine` channel; Phase 87 Plan 20: registerWineToolsFlows 12 -> 9, installWineVersion, refreshWineVersionInfo and removeWineVersion are native `wine` channels; Phase 87 Plan 18: registerRunnerMiscFlows 13 -> 12, downloadRuntime is a native `wine` channel; Phase 87 Plan 17: registerRunnerMiscFlows 14 -> 13, isRuntimeInstalled is a native `wine` channel; Phase 86 Plan 22: enrichment 7 -> 6, getWikiGameInfo is a native `info` channel; Phase 86 Plan 16: enrichment 12 -> 7, the five ITAD channels are native `info` channels; Phase 86 Plan 15: enrichment 17 -> 12, the five steamgriddb.* channels are native `info` channels; Phase 86 Plan 12: enrichment 18 -> 17, getAnticheatInfo is a native `info` channel; Phase 86 Plan 08: enrichment 19 -> 18, removeRecent is a native `info` channel; Phase 47 Plan 12: enrichment 17 -> 19; Quick 261029-mkz, d601ff705: enrichment 15 -> 17; Quick 261027-ch9, a2385f6bf: enrichment 14 -> 15; Phase 34.6 Plan 10: registerRunnerMiscFlows grew 11 -> 14; Phase 45 Plan 02 retired winetricksInstall from registerWineToolsFlows, 13 -> 12)', () => {
+  it('per-module declared counts are exactly 5 / 3, totalling 8 (Phase 92.3 Plan 15: the `runnerAuth` module is deleted, its five channels are native, and registerRunnerMiscFlows 6 -> 5, getNileVersion is a native `nile` channel; Phase 92.3 Plan 15: registerRunnerAuthFlows 6 -> 5, getAmazonLoginData is a native `nile` channel; Phase 92.3 Plan 11: registerRunnerMiscFlows 7 -> 6, getDefaultSavePath is a native `app-shell` channel; Phase 92.1 Plan 13: registerRunnerAuthFlows 8 -> 6, authGOG and logoutGOG are native `gog` channels; Phase 92.1 Plan 09: registerRunnerMiscFlows 8 -> 7, syncGOGSaves is a native `gog` channel; Phase 92.1 Plan 04: registerRunnerMiscFlows 10 -> 8, getGogdlVersion and getGOGLinuxInstallersLangs are native `gog` channels, and enrichment 4 -> 3, getGogDiscounts is one too; Phase 91.1 Plan 22: the EOS overlay module (8) leaves the list, all eight channels are native `legendary` channels; Phase 91.1 Plan 21: registerRunnerMiscFlows 11 -> 10, `egsSync` is a native `legendary` channel; Phase 91.1 Plan 20: registerRunnerAuthFlows 11 -> 8, isLoggedIn, getUserInfo and getEpicGamesStatus are native `legendary` channels; 88/94 merge: the removals of both phases together; Phase 94 Plan 22: registerShortcutsFlows 6 -> 0 and the module is deleted; Phase 94 Plan 11: registerShortcutsFlows 7 -> 6, shortcutsExists is a scheduled resolver; Phase 88 Plan 08: enrichment 6 -> 4, getKnownFixes and getGamelibFixStatus are native `knownfix` channels; Phase 87 Plan 36: registerWineToolsFlows 2 -> 0 and the module is deleted, callTool leaves registerRunnerMiscFlows 12 -> 11, all three are scheduled resolvers; Phase 87 Plan 35: registerWineToolsFlows 4 -> 2, winetricksAvailable and winetricksInstalled are scheduled resolvers; Phase 87 Plan 34: registerWineToolsFlows 7 -> 4, the three DXVK toggles are scheduled resolvers; Phase 87 Plan 26: registerWineToolsFlows 8 -> 7, getAlternativeWine is a native `wine` channel; Phase 87 Plan 24: registerWineToolsFlows 9 -> 8, wine.isValidVersion is a native `wine` channel; Phase 87 Plan 20: registerWineToolsFlows 12 -> 9, installWineVersion, refreshWineVersionInfo and removeWineVersion are native `wine` channels; Phase 87 Plan 18: registerRunnerMiscFlows 13 -> 12, downloadRuntime is a native `wine` channel; Phase 87 Plan 17: registerRunnerMiscFlows 14 -> 13, isRuntimeInstalled is a native `wine` channel; Phase 86 Plan 22: enrichment 7 -> 6, getWikiGameInfo is a native `info` channel; Phase 86 Plan 16: enrichment 12 -> 7, the five ITAD channels are native `info` channels; Phase 86 Plan 15: enrichment 17 -> 12, the five steamgriddb.* channels are native `info` channels; Phase 86 Plan 12: enrichment 18 -> 17, getAnticheatInfo is a native `info` channel; Phase 86 Plan 08: enrichment 19 -> 18, removeRecent is a native `info` channel; Phase 47 Plan 12: enrichment 17 -> 19; Quick 261029-mkz, d601ff705: enrichment 15 -> 17; Quick 261027-ch9, a2385f6bf: enrichment 14 -> 15; Phase 34.6 Plan 10: registerRunnerMiscFlows grew 11 -> 14; Phase 45 Plan 02 retired winetricksInstall from registerWineToolsFlows, 13 -> 12)', () => {
     const counts = MODULES.map((m) => m.declaredChannels.length)
     // Measured (jest failure ACTUAL) and independently re-derived (64 prior total + 3 new = 67,
     // then -1 for winetricksInstall's retirement = 66, then +1 getGamelibFixStatus = 67, then +2 getRunsForMeMap/setRunsForMe = 69, then +2 itad.getKeyStatus/itad.setApiKey = 71) — agree.
@@ -641,8 +623,10 @@ describe('completeness — all 66 channels are registered with the right kind, a
     // Phase 92.1 Plan 09 (D-21): 19 - 1 (`syncGOGSaves`) = 18; registerRunnerMiscFlows 8 -> 7.
     // Phase 92.1 Plan 13 (D-21): 18 - 2 (`authGOG`, `logoutGOG`) = 16; registerRunnerAuthFlows 8 -> 6.
     // Phase 92.3 Plan 11: 16 - 1 (`getDefaultSavePath`) = 15; registerRunnerMiscFlows 7 -> 6.
-    expect(counts).toEqual([6, 6, 3])
-    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(15)
+    // Phase 92.3 Plan 15 (D-21): 15 - 1 (`getAmazonLoginData`) = 14; registerRunnerAuthFlows 6 -> 5.
+    // Phase 92.3 Plan 15 (D-21): 14 - 5 (the deleted `runnerAuth` module) - 1 (`getNileVersion`) = 8; registerRunnerMiscFlows 6 -> 5.
+    expect(counts).toEqual([5, 3])
+    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(8)
   })
 
   afterAll(() => {

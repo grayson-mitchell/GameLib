@@ -27,7 +27,6 @@
 import type { SignInProbeOutcome } from 'common/signInState'
 import { NileUser } from 'backend/storeManagers/nile/user'
 import { probeNileSession } from 'backend/signInProbe/runnerProbes'
-import { getNileVersion } from 'backend/utils/helperBinaries'
 import {
   assertManifest,
   expectEmptyCasesToFail,
@@ -52,6 +51,23 @@ import {
   type DriveContext,
   type LibraryCase
 } from './libraryRig'
+
+/**
+ * `getNileVersion` as it stood before 92.3-15 made it the native `nile_version` channel: the one `--version` run the oracle records. A local copy,
+ * so the oracle keeps its recording while `utils/helperBinaries` no longer carries the function (92.3-16 deletes this suite with the TypeScript it proves).
+ */
+async function getNileVersion(deps: {
+  libraryManagers: {
+    nile: { runRunnerCommand: (...args: any[]) => Promise<any> }
+  }
+}): Promise<string> {
+  const { stdout, error } = await deps.libraryManagers['nile'].runRunnerCommand(
+    ['--version'],
+    { abortId: 'nile-version' }
+  )
+  if (error) return 'invalid'
+  return stdout
+}
 
 const FAMILY = 'parsers'
 /** The count of goldens this file records (8 transcripts x 3 platforms x 4 modes); lowering the committed MANIFEST alone cannot weaken the guard. */

@@ -10,7 +10,6 @@ import { stripSourceComments } from '../../testUtils/stripSourceComments'
 
 const REGISTRATIONS = [
   'registerDevEpicCookieSweepFlow',
-  'registerRunnerAuthFlows',
   'registerEngineWineResolvers',
   // Phase 94 Plan 22: the shortcuts registration is deleted; the `processShortcut` hotkey listener is the once-only
   // registration that moved (`appShellFlowRegistration.ts`), and handlers.ts calls it exactly once.
@@ -45,9 +44,9 @@ describe('registrations are called once per boot (D-66.4-01)', () => {
   })
 
   it('reports a duplicated call', () => {
-    const seeded = `${handlersSource}\nregisterRunnerAuthFlows({})\n`
+    const seeded = `${handlersSource}\nregisterStoreWriteHandlers({})\n`
     expect(callCountViolations(seeded, REGISTRATIONS)).toEqual([
-      'registerRunnerAuthFlows'
+      'registerStoreWriteHandlers'
     ])
   })
 

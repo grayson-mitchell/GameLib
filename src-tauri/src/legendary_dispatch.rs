@@ -47,10 +47,9 @@ use crate::ipc_contract::{
     LegendaryExtraInfoArgs, LegendaryForceUninstallArgs, LegendaryGameInfoArgs,
     LegendaryGamesListArgs, LegendaryGetInstallInfoArgs, LegendaryImportArgs, LegendaryInstallArgs,
     LegendaryIsLoggedInArgs, LegendaryLaunchOptionsArgs, LegendaryLibraryInitArgs,
-    LegendaryLibrarySnapshotArgs, LegendaryListUpdateableArgs, LegendaryLoginArgs,
-    LegendaryLogoutArgs, LegendaryMoveInstallArgs, LegendaryProbeArgs, LegendaryRefreshArgs,
-    LegendaryRefreshInstalledArgs, LegendaryRepairArgs, LegendarySyncSavesArgs,
-    LegendaryUninstallArgs, LegendaryUpdateArgs,
+    LegendaryLibrarySnapshotArgs, LegendaryListUpdateableArgs, LegendaryMoveInstallArgs,
+    LegendaryProbeArgs, LegendaryRefreshArgs, LegendaryRefreshInstalledArgs, LegendaryRepairArgs,
+    LegendarySyncSavesArgs, LegendaryUninstallArgs, LegendaryUpdateArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -402,36 +401,6 @@ pub(crate) fn rpc_legendary_update(args: &[Value]) -> Result<Value, String> {
     rpc_legendary_update_over(legendary_ctx(), args, launch_dispatch::runner_host)
 }
 
-/// The body of the `legendary_logout` arm over a given context and host: no argument (the generated decode and an arity check,
-/// so a stray argument is the fixed `legendary_logout:bad-args`), then the crate over `[host]`. Answers `null` on a clean
-/// sign-out, and the crate's fixed text when credentials or session cookies may remain (`credentials-remain`, a cookie step's
-/// word, `cancelled`): the sidecar's handler rethrows it, so sign-out never reports success with Epic data left (T-91.1-26).
-pub(crate) fn rpc_legendary_logout_over(
-    ctx: Option<&Arc<LegendaryCtx>>,
-    args: &[Value],
-    host: impl FnOnce() -> Value,
-) -> Result<Value, String> {
-    LegendaryLogoutArgs::from_args(args)?;
-    if !args.is_empty() {
-        return Err("legendary_logout:bad-args".to_string());
-    }
-    dispatch_over(
-        ctx,
-        "legendary_logout",
-        "legendary_logout:not-ready",
-        &[],
-        host,
-    )
-}
-
-/// The `legendary_logout` `rustInvoke` arm (91.1-12, D-10): `legendary auth --delete`, the storage and cookie wipe through the
-/// shell's login window, and the credential cleanup, answered as `null` or an error text. The wipe waits on the login window
-/// and the network, so the sidecar lists the channel as unbounded (`UNBOUNDED_RUST_CHANNELS`); the app shutdown ends it (the
-/// crate holds its own `legendary-logout` registrant). The shell appends the runner host.
-pub(crate) fn rpc_legendary_logout(args: &[Value]) -> Result<Value, String> {
-    rpc_legendary_logout_over(legendary_ctx(), args, launch_dispatch::runner_host)
-}
-
 /// The OS user name the stored Epic account carries (`os.userInfo().username`, which the TS read in `getUserInfo`): on Unix the
 /// passwd entry of the effective user (libuv's `uv_os_get_passwd` does the same), falling back to `USER` and `LOGNAME`; on Windows
 /// `USERNAME`. Empty when none can be found: the account is still stored, only its `user` field is empty. Read once per login,
@@ -481,34 +450,6 @@ fn passwd_user_name() -> Option<String> {
     }
 }
 
-/// The longest exchange code the arm hands legendary (T-91.1-25): Epic issues 32 hex characters, so 512 bytes is generous and a
-/// value beyond it is not a code. The generated contract carries no string bounds, so the cap is held here.
-const LOGIN_CODE_MAX_BYTES: usize = 512;
-
-/// The body of the `legendary_login` arm over a given context, OS user and host: the generated decode (one string, the exchange
-/// code) and an arity check first, so a bad call is the fixed `legendary_login:bad-args` and never echoes the code, then the crate
-/// over `[{ code, osUser }, host]`. The OS user and the host are the shell's own facts, read only once the context is there.
-/// Answers `{ status: "done" | "failed", data }`, `data` the account or `null` (where the TS answered `undefined`). An empty code
-/// answers `failed` without a runner call; the code never reaches a log line, an answer or an error.
-pub(crate) fn rpc_legendary_login_over(
-    ctx: Option<&Arc<LegendaryCtx>>,
-    args: &[Value],
-    os_user: impl FnOnce() -> String,
-    host: impl FnOnce() -> Value,
-) -> Result<Value, String> {
-    let decoded = LegendaryLoginArgs::from_args(args)?;
-    if args.len() != 1 || decoded.code.len() > LOGIN_CODE_MAX_BYTES {
-        return Err("legendary_login:bad-args".to_string());
-    }
-    dispatch_over_with(
-        ctx,
-        "legendary_login",
-        "legendary_login:not-ready",
-        || vec![serde_json::json!({ "code": decoded.code, "osUser": os_user() })],
-        host,
-    )
-}
-
 /// The body of the `legendary_probe` arm: no argument, then the crate over `[host]`. Answers `"healthy"`, `"expired"` or
 /// `"unknown"` (never an error: a run that could not start is `"unknown"`).
 pub(crate) fn rpc_legendary_probe_over(
@@ -541,20 +482,6 @@ pub(crate) fn rpc_legendary_is_logged_in_over(
     }
     let ctx = ctx.ok_or_else(|| "legendary_is_logged_in:not-ready".to_string())?;
     gamelib_legendary::dispatch_sync("legendary_is_logged_in", &[], ctx)
-}
-
-/// The `legendary_login` `rustInvoke` arm (91.1-12, D-11): `legendary auth --code <code>`, then the expiry flag cleared and the
-/// account read and stored, answered as `{ status, data }`. The sidecar's handler notes the sign-in (D-25). The call can run as long
-/// as legendary's own network exchange, which the TS it replaces did not bound either, so the sidecar lists the channel as unbounded
-/// (`UNBOUNDED_RUST_CHANNELS`): a 60 s cut-off would report a failed sign-in for an account that then signs in. The abort id
-/// `legendary-login` and the shutdown token end it. The shell appends the OS user and the runner host.
-pub(crate) fn rpc_legendary_login(args: &[Value]) -> Result<Value, String> {
-    rpc_legendary_login_over(
-        legendary_ctx(),
-        args,
-        os_user_name,
-        launch_dispatch::runner_host,
-    )
 }
 
 /// The `legendary_probe` `rustInvoke` arm (91.1-12): `legendary status --json` under the abort id `signin-probe-legendary`,
@@ -1144,118 +1071,6 @@ pub(crate) mod tests {
             }],
             meta: json!({ "source": "synthetic", "exit": { "code": exit_code, "signal": null } }),
         })
-    }
-
-    #[test]
-    fn legendary_dispatch_login_bad_args_answer_the_fixed_text_before_and_after_install_and_never_echo_the_code(
-    ) {
-        let home = FakeHome::new("legendary-shell-login-badargs-");
-        let installed = bare_ctx(&home);
-        let secret = "SECRET-exchange-code-31337";
-        let cases: Vec<(&str, Vec<Value>)> = vec![
-            ("no argument", vec![]),
-            ("an object", vec![json!({ "code": secret, "osUser": "x" })]),
-            ("a number", vec![json!(secret.len())]),
-            ("two arguments", vec![json!(secret), json!(secret)]),
-            (
-                "a code over the cap",
-                vec![json!(format!(
-                    "{secret}{}",
-                    "x".repeat(LOGIN_CODE_MAX_BYTES)
-                ))],
-            ),
-        ];
-        for (label, args) in &cases {
-            for ctx in [None, Some(&installed)] {
-                let err = rpc_legendary_login_over(ctx, args, || "someone".to_string(), host)
-                    .unwrap_err();
-                assert_eq!(err, "legendary_login:bad-args", "{label}");
-                assert!(
-                    !err.contains(secret),
-                    "{label}: the answer echoed the input"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn legendary_dispatch_login_before_install_answers_not_ready_and_takes_neither_the_user_nor_the_host(
-    ) {
-        let taken = std::cell::Cell::new(0);
-        let err = rpc_legendary_login_over(
-            None,
-            &[json!("a-code")],
-            || {
-                taken.set(taken.get() + 1);
-                "someone".to_string()
-            },
-            || {
-                taken.set(taken.get() + 1);
-                host()
-            },
-        )
-        .unwrap_err();
-        assert_eq!(err, "legendary_login:not-ready");
-        assert_eq!(
-            taken.get(),
-            0,
-            "the shell read its facts for a call that could not run"
-        );
-        // The real arm reads the process-wide context, which no unit test installs.
-        assert_eq!(
-            rpc_legendary_login(&[json!("a-code")]).unwrap_err(),
-            "legendary_login:not-ready"
-        );
-    }
-
-    #[test]
-    fn legendary_dispatch_login_over_a_scripted_runner_answers_done_with_the_shells_user_and_host()
-    {
-        let home = FakeHome::new("legendary-shell-login-");
-        let (ctx, recording) = recording_ctx(
-            &home,
-            vec![run_step("auth", 0, "[cli] INFO: Successfully logged in\n")],
-        );
-        std::fs::create_dir_all(&ctx.paths.config_dir).unwrap();
-        std::fs::write(
-            &ctx.paths.user_json,
-            json!({ "account_id": "acct-1", "displayName": "Player One" }).to_string(),
-        )
-        .unwrap();
-        let code = "a-fresh-exchange-code";
-        let answer = rpc_legendary_login_over(
-            Some(&ctx),
-            &[json!(code)],
-            || "the-os-user".to_string(),
-            host,
-        )
-        .unwrap();
-        assert_eq!(answer["status"], json!("done"));
-        assert_eq!(answer["data"]["user"], json!("the-os-user"));
-        assert_eq!(answer["data"]["account_id"], json!("acct-1"));
-        assert_eq!(answer["data"]["displayName"], json!("Player One"));
-        assert!(
-            !answer.to_string().contains(code),
-            "the answer carried the code"
-        );
-        let hosts = recording.hosts.lock().unwrap();
-        assert_eq!(hosts.len(), 1, "login ran more than one legendary command");
-        assert_eq!(
-            hosts[0].path, "/host/bin",
-            "the shell's PATH was not appended"
-        );
-    }
-
-    #[test]
-    fn legendary_dispatch_login_with_an_empty_code_answers_failed_with_null_data_and_runs_nothing()
-    {
-        let home = FakeHome::new("legendary-shell-login-empty-");
-        let (ctx, recording) = recording_ctx(&home, Vec::new());
-        let answer =
-            rpc_legendary_login_over(Some(&ctx), &[json!("")], || "someone".to_string(), host)
-                .unwrap();
-        assert_eq!(answer, json!({ "status": "failed", "data": null }));
-        assert!(recording.hosts.lock().unwrap().is_empty(), "legendary ran");
     }
 
     #[test]
@@ -2094,9 +1909,8 @@ pub(crate) mod tests {
         assert!(!source.contains("format!("));
         assert!(!source.contains("shell_log"));
         // The arms append the shell's runner host, never one the sidecar sent.
-        assert_eq!(source.matches("launch_dispatch::runner_host)").count(), 5);
-        // The login arm appends the shell's OS user and the shell's runner host, taken only once the context is there.
-        assert!(source.contains("os_user_name,\n        launch_dispatch::runner_host,"));
+        assert_eq!(source.matches("launch_dispatch::runner_host)").count(), 4);
+        // The login and logout channels are native (`legendary_native.rs`, 92.3-15): this file has no OS-user arm left.
     }
 
     #[test]
@@ -2104,11 +1918,8 @@ pub(crate) mod tests {
         let source = production_source();
         assert!(source.contains("LegendaryInstallArgs::from_args(args)?;"));
         assert!(source.contains("LegendaryUpdateArgs::from_args(args)?;"));
-        assert!(source.contains("LegendaryLogoutArgs::from_args(args)?;"));
         assert!(source.contains("LegendaryProbeArgs::from_args(args)?;"));
         assert!(source.contains("LegendaryIsLoggedInArgs::from_args(args)?;"));
-        // The login decode keeps its result: the code is read from it, never from the raw arguments.
-        assert!(source.contains("LegendaryLoginArgs::from_args(args)?;"));
     }
 
     /// 91.1-12 (D-10): the context the app installs carries the shell's real login window, so the Rust wipe clears the same
@@ -2120,44 +1931,6 @@ pub(crate) mod tests {
         assert!(source.contains(
             ".with_login_window(Arc::new(humble_login::ShellLoginWindow::new(app.clone())))"
         ));
-    }
-
-    #[test]
-    fn legendary_dispatch_logout_bad_args_and_not_ready_answer_the_fixed_text() {
-        let home = FakeHome::new("legendary-shell-logout-badargs-");
-        let installed = bare_ctx(&home);
-        let secret = "SECRET-logout-argument-77";
-        for args in [vec![json!(secret)], vec![json!({ "appName": secret })]] {
-            for ctx in [None, Some(&installed)] {
-                let err = rpc_legendary_logout_over(ctx, &args, host).unwrap_err();
-                assert_eq!(err, "legendary_logout:bad-args");
-                assert!(!err.contains(secret), "the answer echoed the input");
-            }
-        }
-        assert_eq!(
-            rpc_legendary_logout_over(None, &[], host).unwrap_err(),
-            "legendary_logout:not-ready"
-        );
-        // The real arm reads the process-wide context, which no unit test installs.
-        assert_eq!(
-            rpc_legendary_logout(&[]).unwrap_err(),
-            "legendary_logout:not-ready"
-        );
-    }
-
-    /// T-91.1-26: a context with no login window cannot wipe Epic's cookies, so the sign-out reports it instead of resolving.
-    /// The run still got the shell's host (`auth --delete` goes first), and the answer is a fixed word with no path in it.
-    #[test]
-    fn legendary_dispatch_logout_without_a_login_window_reports_the_failure_and_the_run_saw_the_host(
-    ) {
-        let home = FakeHome::new("legendary-shell-logout-nowindow-");
-        let (ctx, recording) = scripted_ctx(&home);
-        let err = rpc_legendary_logout_over(Some(&ctx), &[], host).unwrap_err();
-        // The window's fixed word (`no-window`), as the TS threw for a missing seam: no path, no cookie data.
-        assert_eq!(err, "no-window");
-        let hosts = recording.hosts.lock().unwrap();
-        assert!(!hosts.is_empty(), "the sign-out ran no legendary command");
-        assert!(hosts.iter().all(|seen| seen.path == "/host/bin"));
     }
 
     /// Boot over a fake home with no legendary files (a signed-out user): the call returns at once, the init reads two

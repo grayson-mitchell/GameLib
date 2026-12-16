@@ -918,15 +918,16 @@ describe('shadowing: a per-suite os mock is INERT (quick task 260905-jg4)', () =
       .map(backendRelative)
   }
 
-  it('leg 1: the shadowed population is real and large — at least 20 backend suites declare an os mock in code', () => {
+  it('leg 1: the shadowed population is real and large — at least 19 backend suites declare an os mock in code', () => {
     // A FLOOR, not an exact pin. An exact count would go red every time a
     // suite is added or removed, which is how a pin gets "fixed" by being
     // loosened rather than read (this repo has that lesson recorded twice).
     // The floor is what the claim actually needs: that this is a population,
     // not a one-off, so deleting the rule's documentation would mislead many
     // readers rather than one.
+    // 20 -> 19 (2026-12-17, Phase 92.3 Plan 15): `runnerAuthFlows.test.ts`, one of the declarers, is deleted with `runnerAuthFlowRegistration.ts`.
     const declarers = shadowedDeclarers()
-    expect(declarers.length).toBeGreaterThanOrEqual(20)
+    expect(declarers.length).toBeGreaterThanOrEqual(19)
 
     // ...and every one of them is genuinely shadowed, because none of them IS
     // the effective registration. The effective one is not a `*.test.ts` file

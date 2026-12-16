@@ -34,7 +34,7 @@
  *     - `getLegendaryVersion`         -> utils/ipc_handler.ts:18 (DONE — plan 34.5-07)
  *     - `getGogdlVersion`             -> native `gog` slice since Phase 92.1 (92.1-04, D-21); no handle here
  *     - `getCometVersion`             -> utils/ipc_handler.ts:20 (DONE — plan 34.5-07; D-04's channel)
- *     - `getNileVersion`              -> utils/ipc_handler.ts:21 (DONE — plan 34.5-07)
+ *     - `getNileVersion`              -> native `nile` slice since Phase 92.3 (92.3-15, D-21); no handle here
  *     - `callTool`                    -> tools/ipc_handler.ts:25 (DONE — plan 34.5-12 Task 1)
  *     - `egsSync`                     -> native `legendary` slice since Phase 91.1 (91.1-21, D-22); no handle here
  *     - `getGOGLinuxInstallersLangs`  -> native `gog` slice since Phase 92.1 (92.1-04, D-21); no handle here
@@ -81,11 +81,7 @@
 
 import { isStore } from 'common/storeCapabilities'
 import type { IpcRegistry } from './ipcRegistry'
-import {
-  getCometVersion,
-  getLegendaryVersion,
-  getNileVersion
-} from '../utils/helperBinaries'
+import { getCometVersion, getLegendaryVersion } from '../utils/helperBinaries'
 import type { Runner } from 'common/types'
 import type { Game } from 'common/types/game_manager'
 import type { AppPaths } from '../process/context'
@@ -103,13 +99,13 @@ interface RunnerMiscDeps {
 }
 
 /**
- * Registers this cluster's 6 invoke-kind channels. Called once from `handlers.ts` — this module
+ * Registers this cluster's 5 invoke-kind channels. Called once from `handlers.ts` — this module
  * owns no side effects at import time; the caller decides when registration onto the handler
  * registry happens.
  *
- * The module is complete at 6 (7 before Phase 92.3 Plan 11 moved `getDefaultSavePath` to the native `app-shell` slice, 10 before Phase 92.1 Plan 04 moved `getGogdlVersion` and `getGOGLinuxInstallersLangs` to the native `gog` slice, 11 before Phase 91.1 Plan 21 moved `egsSync` to the native `legendary` slice, 14 before Phase 87 Plans 17 and 18 moved `isRuntimeInstalled` and
+ * The module is complete at 5 (6 before Phase 92.3 Plan 15 moved `getNileVersion` to the native `nile` slice, 7 before Phase 92.3 Plan 11 moved `getDefaultSavePath` to the native `app-shell` slice, 10 before Phase 92.1 Plan 04 moved `getGogdlVersion` and `getGOGLinuxInstallersLangs` to the native `gog` slice, 11 before Phase 91.1 Plan 21 moved `egsSync` to the native `legendary` slice, 14 before Phase 87 Plans 17 and 18 moved `isRuntimeInstalled` and
  * `downloadRuntime` to the native `wine` slice, 12 before Plan 36 made `callTool` a scheduled resolver):
- * the three remaining runner-CLI-version probes (plan 34.5-07) and two saves-sync channels
+ * the two remaining runner-CLI-version probes (plan 34.5-07) and two saves-sync channels
  * (plan 34.5-12), plus the late-discovered channels `getAchievements` and `getPlaytimeFromRunner`
  * (Phase 34.6 Plan 10, D-14).
  */
@@ -124,7 +120,6 @@ export function registerRunnerMiscFlows(
   // ── Runner CLI version probes (main.ts / utils/ipc_handler.ts:18-21) ──────
   // Pure pass-through reads, exactly as the Electron source registers them — no caching, no
   // timeouts, no error wrapping the Electron path does not already have.
-  const versionDeps = { libraryManagers: deps.managers.library }
   deps.ipc.handle('getLegendaryVersion', () =>
     getLegendaryVersion({
       runner: deps.runner,
@@ -143,7 +138,8 @@ export function registerRunnerMiscFlows(
       paths: deps.paths
     })
   )
-  deps.ipc.handle('getNileVersion', () => getNileVersion(versionDeps))
+  // Phase 92.3 (92.3-15, D-21): `getNileVersion` is a native `nile` channel (the Rust `nile_version`, `nile --version` run through the
+  // crate's runner); this module registers no handle for it (one owner, D-12).
 
   // ── Wine runtime channels (wine/runtimes/ipc_handler.ts:4,6) ──────────────
   // No wave-1 precondition: `runtimePath` (`process/appPaths.ts`) resolves from

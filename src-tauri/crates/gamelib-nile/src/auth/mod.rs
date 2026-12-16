@@ -1,6 +1,8 @@
 //! The `auth` op slice: Amazon sign-in, sign-out, the stored account and the sign-in probe (92.2-16, D-13, D-14, D-22).
-//! In 92.2 every op here is CLI-only (D-20): a name goes in `cli_only_ops` until 92.3 gives it a shell arm and moves it
-//! to `ops`.
+//! In 92.2 every op here was CLI-only (D-20): a name goes in `cli_only_ops` until 92.3 gives it a shell channel and moves it
+//! to `ops`. 92.3-15 moved them all: `nile_login_data`, `nile_login`, `nile_logout` and `nile_user_data` are the shell's native
+//! `getAmazonLoginData`, `authAmazon`, `logoutAmazon` and `getAmazonUserInfo`, and `nile_is_logged_in`, `nile_probe_session`
+//! and `nile_user_data` also have a `rustInvoke` arm.
 //!
 //! To add an op, put its name in `cli_only_ops` (and in `runner_host_ops` when its arguments end in the runner host),
 //! each list sorted and `nile_`-prefixed, and add its `"nile_..." => {` arm to [`route`]. Nothing outside this module
@@ -44,8 +46,7 @@ pub use probe::{probe_session, ProbeAnswer};
 
 pub const SLICE: OpSlice = OpSlice {
     module: "auth",
-    ops: &[],
-    cli_only_ops: &[
+    ops: &[
         "nile_is_logged_in",
         "nile_login",
         "nile_login_data",
@@ -53,6 +54,7 @@ pub const SLICE: OpSlice = OpSlice {
         "nile_probe_session",
         "nile_user_data",
     ],
+    cli_only_ops: &[],
     runner_host_ops: &[
         "nile_login",
         "nile_login_data",

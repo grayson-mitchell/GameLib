@@ -43,6 +43,7 @@ import type {
 import type { CatalogLocaleSettings, CatalogProduct } from '../discounts'
 import type { GOGCloudSavesLocation, UserData as GOGUserData } from '../gog'
 import type { GameOverride, SelectiveDownload } from '../legendary'
+import type { NileLoginData, NileRegisterData, NileUserData } from '../nile'
 import type { SideloadGameInfo } from '../sideload'
 import type { StoreSearchDeal, StoreSearchResponse } from '../storeSearch'
 import type { GetLogFileArgs } from './logger'
@@ -403,6 +404,31 @@ export interface NativeAsync {
   authGOG: (
     code: string
   ) => Promise<{ status: 'done' | 'error'; data?: GOGUserData }>
+  // Phase 92.3 (92.3-15, D-21): the Amazon sign-in window's PKCE login data, answered by the Rust `nile` slice over the crate's
+  // `nile_login_data` (takes no argument; any other argument is rejected with the invalid-args marker). A stored session that is in the way
+  // (including a token nile can no longer decrypt) is removed and nile is asked again, so the window opens. A failure rejects with a fixed
+  // `nile_login_data:<word>`. Nothing the data holds reaches a log line.
+  getAmazonLoginData: () => Promise<NileLoginData>
+  // Phase 92.3 (92.3-15, D-21): the rest of the Amazon sign-in, answered by the Rust `nile` slice. `authAmazon` takes the register data the login
+  // window captured (four non-empty texts of at most 4096 UTF-16 units each, no other member; any other argument is rejected with the
+  // invalid-args marker) and runs the crate's `nile_login`: `done` carries the signed-in account, `failed` is a refusal or a run that could
+  // not start. The data is a credential and reaches no log line or answer. `logoutAmazon` runs `nile_logout` (credentials and cookies; it
+  // rejects with the crate's fixed text if something may remain). `getAmazonUserInfo` is the stored account (`undefined` for none) and
+  // `getNileVersion` is `nile --version`, `invalid` when it could not be read.
+  authAmazon: (
+    data: NileRegisterData
+  ) => Promise<{ status: 'done' | 'failed'; user?: NileUserData }>
+  logoutAmazon: () => Promise<void>
+  getAmazonUserInfo: () => Promise<NileUserData | undefined>
+  getNileVersion: () => Promise<string>
+  // Phase 92.3 (92.3-15, D-21): Epic's last two sidecar auth channels, answered by the Rust `legendary` slice over the crate's `legendary_login`
+  // and `legendary_logout`. `login` takes the Epic authorization code (1 to 4096 UTF-16 units; anything else is rejected with the invalid-args
+  // marker): `done` carries the account when it could be read, `failed` is a refused code or a run that could not start. The code reaches no log
+  // line or answer. `logoutLegendary` rejects with the crate's fixed text while credentials or session cookies may remain (T-91.1-26).
+  login: (
+    sid: string
+  ) => Promise<{ status: 'done' | 'failed'; data?: UserInfo }>
+  logoutLegendary: () => Promise<void>
   // Phase 90 (90-15, SC1, D-06): the Steam QR sign-in the login window drives, answered by the Rust `steamsvc`
   // slice over the installed `gamelib-steamsvc` services (`SignIn::start_qr` and `poll_qr`). Neither takes an
   // argument. A start is `done` with the challenge to draw, or `error`; a poll is `waiting` (with `challengeUrl`

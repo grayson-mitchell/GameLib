@@ -749,6 +749,20 @@ impl SignInOwner {
         self.pass.on_connectivity(status);
     }
 
+    /// [`note_sign_in_succeeded`] on this owner: nothing while it is off.
+    fn note_sign_in_succeeded(&self, store: SignInStore) {
+        if self.is_active() {
+            self.outcomes.note_sign_in_succeeded(store);
+        }
+    }
+
+    /// [`note_signed_out`] on this owner: nothing while it is off.
+    fn note_signed_out(&self, store: SignInStore) {
+        if self.is_active() {
+            self.outcomes.note_signed_out(store);
+        }
+    }
+
     /// The tap. Inactive: every frame is forwarded and nothing is recorded. Active: `signedIn` and `signedOut` are noted, a
     /// `verdict` is applied with the epoch captured now, the GOG, Amazon and Humble frames are consumed, and the Steam frame
     /// still goes on (its TypeScript listener drops the leases on `signedOut`). A malformed frame is dropped with one fixed line.
@@ -832,6 +846,22 @@ pub(crate) fn observe_frame(channel: &str, args: &[Value]) -> Forward {
     }
 }
 
+/// A sign-in the shell ran itself completed (Epic's native `login`, 92.3-15, D-25): the store's epoch moves and its outcome is
+/// `healthy`, published once. Does nothing without an owner or while the owner is off, as the tap does.
+pub(crate) fn note_sign_in_succeeded(store: SignInStore) {
+    if let Some(owner) = SIGNIN.get() {
+        owner.note_sign_in_succeeded(store);
+    }
+}
+
+/// A sign-out the shell ran itself finished (Epic's native `logoutLegendary`, 92.3-15, D-25): the store's epoch moves and its
+/// outcome is dropped, published once. Does nothing without an owner or while the owner is off.
+pub(crate) fn note_signed_out(store: SignInStore) {
+    if let Some(owner) = SIGNIN.get() {
+        owner.note_signed_out(store);
+    }
+}
+
 /// The current outcome map (what `getSignInProbeOutcomes` answers): empty before the owner exists and before a pass or a note
 /// records anything.
 pub(crate) fn outcomes_snapshot() -> std::collections::BTreeMap<SignInStore, SignInProbeOutcome> {
@@ -889,7 +919,7 @@ pub(crate) fn get_sign_in_probe_outcomes(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use gamelib_signin::run_pass;
     use gamelib_store::host::StoreHost;
@@ -1301,6 +1331,35 @@ mod tests {
         (owner, emitter, lines)
     }
 
+    /// An owner switched on without a pass (92.3-15): the proof seam for a test that drives a real Rust op into the tap, as
+    /// `engine_dispatch::send_frame_to_sidecar` does, and reads what `getSignInProbeOutcomes` answers.
+    pub(crate) struct ActiveTap {
+        owner: SignInOwner,
+    }
+
+    impl ActiveTap {
+        pub(crate) fn over(home: &FakeHome) -> Self {
+            let (owner, _, _) = tap_owner(home);
+            owner.active.store(true, Ordering::SeqCst);
+            Self { owner }
+        }
+
+        /// One frame through the tap: `Yes` when it would go on to the sidecar, `No` when the owner consumed it.
+        pub(crate) fn observe(&self, channel: &str, args: &[Value]) -> Forward {
+            self.owner.observe(channel, args)
+        }
+
+        /// What the native `getSignInProbeOutcomes` answers over this owner's map.
+        pub(crate) fn outcomes_answer(&self) -> Result<Value, String> {
+            outcomes_answer(
+                self.owner.outcomes.snapshot(),
+                &AtomicBool::new(false),
+                || {},
+                &[],
+            )
+        }
+    }
+
     const CHANNELS: [&str; 4] = [
         "gogSignInChanged",
         "nileSignInChanged",
@@ -1326,6 +1385,39 @@ mod tests {
         assert!(lines.all().is_empty());
         // No owner at all (the module-level tap before `install`) forwards too.
         assert_eq!(observe_frame("gogSignInChanged", &[]), Forward::Yes);
+    }
+
+    /// 92.3-15 (D-25, Decision E): Epic's native `login` and `logoutLegendary` note the owner in process, because legendary's own frames
+    /// carry no outcome. Inactive, a note changes nothing; active, a sign-in is `healthy` and moves the epoch, a sign-out drops the entry
+    /// and moves it, and the outcome map is published each time.
+    #[test]
+    fn signin_dispatch_epic_notes_are_ignored_while_off_and_recorded_once_on() {
+        let home = FakeHome::new("signin-shell-epic-notes-");
+        let (owner, emitter, _) = tap_owner(&home);
+        owner.note_sign_in_succeeded(SignInStore::Legendary);
+        owner.note_signed_out(SignInStore::Legendary);
+        assert!(owner.outcomes.snapshot().is_empty());
+        assert_eq!(owner.epochs.capture(SignInStore::Legendary), 0);
+        assert!(emitter.0.lock().unwrap().is_empty());
+
+        owner.active.store(true, Ordering::SeqCst);
+        owner.note_sign_in_succeeded(SignInStore::Legendary);
+        assert_eq!(
+            owner.outcomes.snapshot().get(&SignInStore::Legendary),
+            Some(&SignInProbeOutcome::Healthy)
+        );
+        assert_eq!(owner.epochs.capture(SignInStore::Legendary), 1);
+        assert_eq!(emitter.0.lock().unwrap().len(), 1, "one publish per note");
+
+        owner.note_signed_out(SignInStore::Legendary);
+        assert_eq!(owner.outcomes.snapshot().get(&SignInStore::Legendary), None);
+        assert_eq!(owner.epochs.capture(SignInStore::Legendary), 2);
+        assert_eq!(emitter.0.lock().unwrap().len(), 2);
+        // Another store is untouched.
+        assert_eq!(owner.epochs.capture(SignInStore::Nile), 0);
+        // With no owner installed (the unit-test process never installs one) the module-level notes are no-ops.
+        note_sign_in_succeeded(SignInStore::Legendary);
+        note_signed_out(SignInStore::Legendary);
     }
 
     /// Active: GOG, Amazon and Humble frames are noted and consumed; the Steam frame is noted and forwarded (its lease drop).

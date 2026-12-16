@@ -139,10 +139,7 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // (`nativeChannels.json`, slice `logger`) and the module registered nothing, so it was deleted
   // (84-05 had already moved its other five channels: send 3 -> 0, invoke 3 -> 2).
   'oauthLoginFlowRegistration.ts': { invoke: 1, send: 0 },
-  // Phase 91.1 Plan 20 (D-22): invoke 10 -> 7 -- `isLoggedIn`, `getUserInfo` and `getEpicGamesStatus` are native `legendary`
-  // channels.
-  // Phase 92.1 Plan 13 (D-21): invoke 7 -> 6, send 1 -> 0 -- `authGOG` and the `logoutGOG` send are native `gog` channels.
-  'runnerAuthFlowRegistration.ts': { invoke: 6, send: 0 },
+  // `runnerAuthFlowRegistration.ts` is deleted (Phase 92.3 Plan 15, D-21): its last five channels are native `nile` and `legendary` channels.
   // Phase 34.6 Plan 10 (2026-08-24): invoke 11 -> 14 -- getAchievements/getDefaultSavePath/
   // getPlaytimeFromRunner ported byte-equivalently from main.ts (D-14); send count unchanged.
   // Phase 87 Plan 17 (D-14): invoke 14 -> 13 -- `isRuntimeInstalled` is a native `wine` channel.
@@ -152,7 +149,7 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 92.1 Plan 04 (D-21): invoke 10 -> 8 -- `getGogdlVersion` and `getGOGLinuxInstallersLangs` are native `gog` channels.
   // Phase 92.1 Plan 09 (D-21): invoke 8 -> 7 -- `syncGOGSaves` is a native `gog` channel.
   // Phase 92.3 Plan 11: invoke 7 -> 6 -- `getDefaultSavePath` is a native `app-shell` channel.
-  'runnerMiscFlowRegistration.ts': { invoke: 6, send: 0 },
+  'runnerMiscFlowRegistration.ts': { invoke: 5, send: 0 },
   // Phase 84 Plan 05 / 84-05 (2026-11-21): invoke 11 -> 10 -- `getLogContent` is served by the Rust
   // native router (`nativeChannels.json`, slice `logger`); its registration is deleted here.
   // Phase 88.1 Plan 10 (D-19): invoke 10 -> 9 -- `getSystemInfo` is a native `info` channel.
@@ -379,8 +376,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  * Lowered 108 -> 97 by 92.1-13 (2026-12-14): the family counts 107 after 92.1-04 to 92.1-13 made the GOG-only channels (the
  * version, installer languages, branch password, discounts, save sync, REDmod and the sign-in pair) native `gog` channels; the floor
  * keeps the 10-wide margin.
+ *
+ * Lowered 97 -> 84 by 92.3-15 (2026-12-17): the family counts 94 after `getAmazonLoginData` and `getNileVersion` (the nile slice) and the
+ * five channels of the deleted `runnerAuthFlowRegistration.ts` went native; the floor keeps the 10-wide margin.
  */
-const REGISTRATIONS_FLOOR = 97
+const REGISTRATIONS_FLOOR = 84
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -452,7 +452,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=97 registrations, >=15 modules with at least one)', () => {
+    it('the registration counter finds the family (>=84 registrations, >=14 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send
@@ -465,7 +465,8 @@ describe('sidecar flow-registration census (IN-01)', () => {
       expect(totals.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(
         REGISTRATIONS_FLOOR
       )
-      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(15)
+      // 15 -> 14 (2026-12-17, Phase 92.3 Plan 15): `runnerAuthFlowRegistration.ts` is deleted.
+      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(14)
     })
 
     it('registerFnDocstring returns real prose for a module known to have one, and null when the block is absent', () => {

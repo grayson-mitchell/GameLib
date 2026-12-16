@@ -20,22 +20,27 @@ use std::sync::Arc;
 
 use gamelib_legendary::ctx::LegendaryCtx;
 use gamelib_log::Level;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::launch_dispatch::runner_host;
 use crate::legendary_dispatch::{legendary_ctx, os_user_name};
 use crate::native_router::{invalid_args, NativeCtx, NativeFuture};
+use crate::signin_dispatch;
 
 /// D-53 (91.2-06): the line logged, once per boot, the first time a channel answers on the native path, so the app log shows
 /// the answer came from Rust and not the sidecar. The text is fixed: the channel name and nothing the answer holds (T-91.2-14).
 const IS_LOGGED_IN_NOTE: &str = "isLoggedIn answered on the native path";
 const GET_USER_INFO_NOTE: &str = "getUserInfo answered on the native path";
 const GET_EPIC_GAMES_STATUS_NOTE: &str = "getEpicGamesStatus answered on the native path";
+const LOGIN_NOTE: &str = "login answered on the native path";
+const LOGOUT_LEGENDARY_NOTE: &str = "logoutLegendary answered on the native path";
 
 /// Whether each of the three channels has logged its [`IS_LOGGED_IN_NOTE`] line in this process.
 static IS_LOGGED_IN_NOTED: AtomicBool = AtomicBool::new(false);
 static GET_USER_INFO_NOTED: AtomicBool = AtomicBool::new(false);
 static GET_EPIC_GAMES_STATUS_NOTED: AtomicBool = AtomicBool::new(false);
+static LOGIN_NOTED: AtomicBool = AtomicBool::new(false);
+static LOGOUT_LEGENDARY_NOTED: AtomicBool = AtomicBool::new(false);
 
 /// Awaits `answer` and, when it is a successful answer (not a rejected argument, a not-ready context or a failure) and `noted`
 /// has not been set, sets it and logs `line` at Info under the Legendary prefix through the context. Only the first answer of a
@@ -560,6 +565,170 @@ pub(crate) fn read_config(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFutur
         os_user_name,
         args,
     ))
+}
+
+/// What an Epic sign-in or sign-out tells the shell's sign-in owner (D-25, Decision E): a completed sign-in proves the session and a
+/// sign-out ends it, so the outcome map and the epoch move. Legendary's own frames carry no outcome, so the handlers note it here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EpicNote {
+    SignedIn,
+    SignedOut,
+}
+
+/// The production note: the owner records it (and does nothing while it is not yet on).
+fn note_owner(note: EpicNote) {
+    match note {
+        EpicNote::SignedIn => {
+            signin_dispatch::note_sign_in_succeeded(gamelib_signin::SignInStore::Legendary)
+        }
+        EpicNote::SignedOut => {
+            signin_dispatch::note_signed_out(gamelib_signin::SignInStore::Legendary)
+        }
+    }
+}
+
+/// The longest exchange code the sign-in hands legendary (T-91.1-25): Epic issues 32 hex characters, so 512 bytes is generous and a
+/// value beyond it is not a code. The renderer's schema bound (4096 UTF-16 units) is checked first; a text between the two is answered
+/// as a failed sign-in, as the sidecar's rejected call was.
+const LOGIN_CODE_MAX_BYTES: usize = 512;
+
+/// A crate failure text reduced to its fixed word (`legendary_login:<word>`), or `unknown`: nothing else of a failure reaches a log line.
+fn login_failure_word(error: &str) -> String {
+    match error.strip_prefix("legendary_login:") {
+        Some(word)
+            if !word.is_empty() && word.chars().all(|c| c.is_ascii_lowercase() || c == '-') =>
+        {
+            format!("legendary_login:{word}")
+        }
+        _ => "unknown".to_string(),
+    }
+}
+
+/// The body of the native `login` handler over a given context, runner host, OS user source and note: the one argument is the Epic
+/// authorization code (`nonEmptyString(4096)`), validated first, then the crate's `legendary_login` (`[{ code, osUser }, host]`) runs.
+/// Answers the TypeScript's shape, `{ status: "done" | "failed", data? }` (`data` the account, absent for none). A failed call (not an
+/// answer: a shutdown, a panic) is `{ status: "failed" }` with one fixed line; a `done` answer is noted to the owner. The code goes to the
+/// crate and nothing else: no log line, answer or error holds it (T-92.3-46).
+async fn login_over(
+    ctx: Option<Arc<LegendaryCtx>>,
+    host: impl FnOnce() -> Value,
+    os_user: fn() -> String,
+    note: &(dyn Fn(EpicNote) + Send + Sync),
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    let code = parse_one_text("login", &args, 1, false)?;
+    let ctx = ctx.ok_or_else(|| "legendary_login:not-ready".to_string())?;
+    if code.len() > LOGIN_CODE_MAX_BYTES {
+        ctx.log(
+            Level::Warning,
+            "login rejected: the code is not an exchange code",
+        );
+        return Ok(json!({ "status": "failed" }));
+    }
+    let call = [json!({ "code": code, "osUser": os_user() }), host()];
+    let answer = match gamelib_legendary::dispatch("legendary_login", &call, &ctx).await {
+        Ok(answer) => answer,
+        Err(error) => {
+            let line = format!(
+                "login: the sign-in call failed: {}",
+                login_failure_word(&error)
+            );
+            ctx.log(Level::Warning, &line);
+            return Ok(json!({ "status": "failed" }));
+        }
+    };
+    if answer.get("status") != Some(&json!("done")) {
+        return Ok(json!({ "status": "failed" }));
+    }
+    // D-25: a completed sign-in proves the session, so the owner is told; only a `done` answer counts.
+    note(EpicNote::SignedIn);
+    match answer.get("data") {
+        Some(data) if data.is_object() => Ok(json!({ "status": "done", "data": data })),
+        _ => Ok(json!({ "status": "done" })),
+    }
+}
+
+/// [`login_over`] with the D-53 once-per-boot line, logged on the first completed sign-in (`status` is `done`).
+async fn login_noting(
+    ctx: Option<Arc<LegendaryCtx>>,
+    host: impl FnOnce() -> Value,
+    os_user: fn() -> String,
+    note: &(dyn Fn(EpicNote) + Send + Sync),
+    noted: &AtomicBool,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    let result = login_over(ctx.clone(), host, os_user, note, args).await;
+    if let (Ok(answer), Some(ctx)) = (&result, ctx) {
+        if answer.get("status") == Some(&json!("done")) && !noted.swap(true, Ordering::SeqCst) {
+            ctx.log(Level::Info, LOGIN_NOTE);
+        }
+    }
+    result
+}
+
+/// The native `login` handler (slice `legendary`, Decision E): signs in with the authorization code the Epic login window returned.
+pub(crate) fn login(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        login_noting(
+            legendary_ctx().cloned(),
+            runner_host,
+            os_user_name,
+            &note_owner,
+            &LOGIN_NOTED,
+            args,
+        )
+        .await
+    })
+}
+
+/// The body of the native `logoutLegendary` handler over a given context, runner host and note: no argument, then the crate's
+/// `legendary_logout` (`[host]`) runs `legendary auth --delete`, the storage and cookie wipe and the credential cleanup. The owner is
+/// told of the sign-out whether or not the call failed (the TypeScript noted before its rethrow, D-25), and a failure rejects with the
+/// crate's fixed text: sign-out never reports success while Epic credentials or session cookies are known to remain (T-91.1-26).
+async fn logout_over(
+    ctx: Option<Arc<LegendaryCtx>>,
+    host: impl FnOnce() -> Value,
+    note: &(dyn Fn(EpicNote) + Send + Sync),
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    parse_no_args("logoutLegendary", &args)?;
+    let result = match ctx {
+        Some(ctx) => gamelib_legendary::dispatch("legendary_logout", &[host()], &ctx).await,
+        None => Err("legendary_logout:not-ready".to_string()),
+    };
+    note(EpicNote::SignedOut);
+    result
+}
+
+/// [`logout_over`] with the D-53 once-per-boot line, over the given once-flag.
+async fn logout_noting(
+    ctx: Option<Arc<LegendaryCtx>>,
+    host: impl FnOnce() -> Value,
+    note: &(dyn Fn(EpicNote) + Send + Sync),
+    noted: &AtomicBool,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    noting_first_answer(
+        ctx.clone(),
+        noted,
+        LOGOUT_LEGENDARY_NOTE,
+        logout_over(ctx, host, note, args),
+    )
+    .await
+}
+
+/// The native `logoutLegendary` handler (slice `legendary`, Decision E): signs out of Epic.
+pub(crate) fn logout_legendary(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        logout_noting(
+            legendary_ctx().cloned(),
+            runner_host,
+            &note_owner,
+            &LOGOUT_LEGENDARY_NOTED,
+            args,
+        )
+        .await
+    })
 }
 
 #[cfg(test)]
@@ -1614,5 +1783,229 @@ mod tests {
             [json!("eos-overlay"), json!("install"), json!("-y")]
         );
         assert!(runner.misses().is_empty());
+    }
+
+    /// Every note the handlers made, in order.
+    fn recorded_notes() -> (
+        Arc<Mutex<Vec<EpicNote>>>,
+        impl Fn(EpicNote) + Send + Sync + 'static,
+    ) {
+        let notes = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&notes);
+        (notes, move |note| sink.lock().unwrap().push(note))
+    }
+
+    fn auth_step(exit: i64) -> RunnerScriptStep {
+        RunnerScriptStep::for_subcommand("auth", "inline").with_inline(Transcript {
+            case_id: "inline".to_string(),
+            chunks: vec![Chunk {
+                pipe: Pipe::Stdout,
+                text: "[cli] INFO: done\n".to_string(),
+            }],
+            meta: json!({ "exit": { "code": exit } }),
+        })
+    }
+
+    const LOGIN_SECRET: &str = "SECRET-exchange-code-31337";
+
+    #[test]
+    fn login_rejects_a_malformed_code_before_and_after_install_and_never_echoes_it() {
+        let home = FakeHome::new("legendary-native-login-badargs-");
+        let (installed, runner) = egl_ctx(&home, vec![]);
+        let (notes, note) = recorded_notes();
+        let cases: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![json!("")],
+            vec![json!(5)],
+            vec![json!(null)],
+            vec![json!({ "code": LOGIN_SECRET })],
+            vec![json!(LOGIN_SECRET), json!(LOGIN_SECRET)],
+            vec![long_text(4097)],
+        ];
+        for args in cases {
+            for ctx in [None, Some(Arc::clone(&installed))] {
+                let err = block_on(login_over(
+                    ctx,
+                    || panic!("a rejected call asks for no runner host"),
+                    tester,
+                    &note,
+                    args.clone(),
+                ))
+                .unwrap_err();
+                assert!(err.contains("login"), "{err}");
+                assert!(!err.contains(LOGIN_SECRET), "{err}");
+            }
+        }
+        assert!(runner.calls().is_empty(), "a rejected call ran legendary");
+        assert!(notes.lock().unwrap().is_empty());
+        // A valid code with no context is the fixed not-ready word, and asks for no host.
+        assert_eq!(
+            block_on(login_over(
+                None,
+                || panic!("not ready asks for no host"),
+                tester,
+                &note,
+                vec![json!(LOGIN_SECRET)],
+            )),
+            Err("legendary_login:not-ready".to_string())
+        );
+    }
+
+    #[test]
+    fn login_with_a_code_over_the_exchange_code_cap_answers_failed_and_runs_nothing() {
+        let home = FakeHome::new("legendary-native-login-cap-");
+        let (ctx, runner) = egl_ctx(&home, vec![]);
+        let (notes, note) = recorded_notes();
+        let answer = block_on(login_over(
+            Some(ctx),
+            host,
+            tester,
+            &note,
+            vec![long_text(LOGIN_CODE_MAX_BYTES + 1)],
+        ))
+        .unwrap();
+        assert_eq!(answer, json!({ "status": "failed" }));
+        assert!(runner.calls().is_empty() && runner.misses().is_empty());
+        assert!(notes.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn login_over_a_scripted_runner_answers_done_with_the_account_and_notes_the_sign_in_once() {
+        let home = FakeHome::new("legendary-native-login-");
+        let (ctx, runner) = egl_ctx(&home, vec![auth_step(0)]);
+        signed_in(
+            &ctx,
+            r#"{"account_id":"acct-1","displayName":"Player One"}"#,
+        );
+        let (notes, note) = recorded_notes();
+        let noted = AtomicBool::new(false);
+        let answer = block_on(login_noting(
+            Some(Arc::clone(&ctx)),
+            host,
+            || "the-os-user".to_string(),
+            &note,
+            &noted,
+            vec![json!(LOGIN_SECRET)],
+        ))
+        .unwrap();
+        assert_eq!(answer["status"], json!("done"));
+        assert_eq!(answer["data"]["user"], json!("the-os-user"));
+        assert_eq!(answer["data"]["account_id"], json!("acct-1"));
+        assert!(!answer.to_string().contains(LOGIN_SECRET));
+        assert_eq!(*notes.lock().unwrap(), vec![EpicNote::SignedIn]);
+        assert_eq!(runner.calls().len(), 1, "{:?}", runner.calls());
+        assert!(noted.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn login_that_legendary_refuses_answers_failed_and_notes_nothing() {
+        let home = FakeHome::new("legendary-native-login-refused-");
+        let (ctx, _runner) = egl_ctx(&home, vec![auth_step(1)]);
+        let (notes, note) = recorded_notes();
+        let noted = AtomicBool::new(false);
+        let answer = block_on(login_noting(
+            Some(ctx),
+            host,
+            tester,
+            &note,
+            &noted,
+            vec![json!(LOGIN_SECRET)],
+        ))
+        .unwrap();
+        assert_eq!(answer["status"], json!("failed"));
+        assert!(
+            notes.lock().unwrap().is_empty(),
+            "a failed sign-in was noted"
+        );
+        assert!(
+            !noted.load(Ordering::SeqCst),
+            "no native path line for a refusal"
+        );
+    }
+
+    #[test]
+    fn login_logs_its_native_path_line_once_and_never_the_code() {
+        let home = FakeHome::new("legendary-native-login-note-");
+        let sink = Arc::new(LinesSink::default());
+        std::fs::write(
+            home.root().join("config.json"),
+            json!({ "version": "v0", "defaultSettings": { "altLegendaryBin": "/opt/legendary/legendary" } })
+                .to_string(),
+        )
+        .unwrap();
+        let runner = ScriptedRunner::new(vec![auth_step(0), auth_step(0)], Vec::new());
+        let launch = unique_launch(&home).with_log_sink(sink.clone());
+        let ctx = Arc::new(build_ctx(Arc::new(launch), Platform::Mac, None).with_runner(runner));
+        signed_in(&ctx, r#"{"account_id":"acct-1","displayName":"P"}"#);
+        let (_notes, note) = recorded_notes();
+        let noted = AtomicBool::new(false);
+        for _ in 0..2 {
+            block_on(login_noting(
+                Some(Arc::clone(&ctx)),
+                host,
+                tester,
+                &note,
+                &noted,
+                vec![json!(LOGIN_SECRET)],
+            ))
+            .unwrap();
+        }
+        let lines = native_lines(&sink);
+        assert_eq!(
+            lines,
+            vec!["Legendary INFO login answered on the native path".to_string()],
+            "{lines:?}"
+        );
+        for line in sink.lines() {
+            assert!(
+                !line.contains(LOGIN_SECRET),
+                "a log line holds the code: {line}"
+            );
+        }
+    }
+
+    #[test]
+    fn logout_rejects_an_argument_and_is_not_ready_before_install() {
+        let home = FakeHome::new("legendary-native-logout-badargs-");
+        let installed = bare_ctx(&home);
+        let secret = "SECRET-logout-argument-77";
+        let (notes, note) = recorded_notes();
+        for ctx in [None, Some(installed)] {
+            for args in [vec![json!(secret)], vec![json!({ "appName": secret })]] {
+                let err = block_on(logout_over(
+                    ctx.clone(),
+                    || panic!("a rejected call asks for no runner host"),
+                    &note,
+                    args,
+                ))
+                .unwrap_err();
+                assert!(err.contains("logoutLegendary"), "{err}");
+                assert!(!err.contains(secret), "{err}");
+            }
+        }
+        // A rejected argument is not a sign-out: nothing is noted.
+        assert!(notes.lock().unwrap().is_empty());
+        // Not ready: the crate cannot run, the sign-out still ends the session in the owner's books (the TS noted before its rethrow).
+        assert_eq!(
+            block_on(logout_over(None, || panic!("no host"), &note, vec![])),
+            Err("legendary_logout:not-ready".to_string())
+        );
+        assert_eq!(*notes.lock().unwrap(), vec![EpicNote::SignedOut]);
+    }
+
+    /// T-91.1-26: a context with no login window cannot wipe Epic's cookies, so the sign-out rejects with the crate's fixed word
+    /// instead of resolving, and the owner is told of the sign-out all the same.
+    #[test]
+    fn logout_without_a_login_window_rejects_with_the_fixed_word_and_still_notes_the_sign_out() {
+        let home = FakeHome::new("legendary-native-logout-nowindow-");
+        let (ctx, runner) = egl_ctx(&home, vec![auth_step(0)]);
+        let (notes, note) = recorded_notes();
+        let err = block_on(logout_over(Some(ctx), host, &note, vec![])).unwrap_err();
+        assert_eq!(err, "no-window");
+        assert!(
+            !runner.calls().is_empty(),
+            "the sign-out ran no legendary command"
+        );
+        assert_eq!(*notes.lock().unwrap(), vec![EpicNote::SignedOut]);
     }
 }

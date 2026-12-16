@@ -115,7 +115,7 @@ const ENTRY_POINTS = [
   // gained its own direct `getDefaultSavePath` import from `../save_sync` (a different edge than
   // the `syncGOGSaves` path this note ruled out). See `BASELINE_ELECTRON_REACHING_MODULES`'s
   // `save_sync.ts` entry below for the measured before/after.
-  join(REPO_ROOT, 'src/backend/sidecar/runnerAuthFlowRegistration.ts'),
+  // Phase 92.3 Plan 15: `runnerAuthFlowRegistration.ts` is deleted (its last channels are native), so it is no longer an entry point.
   // Phase 94 Plan 22: `shortcutsFlowRegistration.ts` is deleted (its channels are scheduled resolvers answered by
   // Rust, and the hotkey channel moved to `appShellFlowRegistration.ts`, already an entry point), so it is no
   // longer an entry point (the walk throws on an entry it cannot read).

@@ -296,7 +296,8 @@ describe('66.1 end state: no direct child_process', () => {
     // 20 -> 18 (2026-12-07, Phase 94 Plan 29): `humbleFlowRegistration.ts` and `humbleLoginFlowRegistration.ts` are
     // deleted (every Humble renderer channel is native); the measured count is 18.
     // 18 -> 17 (2026-12-09, Phase 91.1 Plan 22): `eosOverlayFlowRegistration.ts` is deleted (all eight EOS overlay channels are native).
-    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 17)
+    // 17 -> 16 (Phase 92.3 Plan 15): `runnerAuthFlowRegistration.ts` is deleted (its last five channels are native).
+    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 16)
   })
 
   it('launcher, runner front doors and every registration import no child_process', () => {
@@ -502,7 +503,6 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
   // `sidecar/shortcutsFlowRegistration.ts` (D-27, SC4), one of the five.
   it.each([
     'src/backend/sidecar/devEpicCookieSweepRegistration.ts',
-    'src/backend/sidecar/runnerAuthFlowRegistration.ts',
     'src/backend/sidecar/storeWriteHandlers.ts'
   ])('%s has no module state', (file) => {
     expect(moduleStateOf()[file]).toBeUndefined()
@@ -693,7 +693,6 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     'src/backend/sidecar/enrichmentFlowRegistration.ts',
     'src/backend/sidecar/ipcValidation.ts',
     'src/backend/sidecar/outboundHttpRegistry.ts',
-    'src/backend/sidecar/runnerAuthFlowRegistration.ts',
     'src/backend/sidecar/sidecarRpc.ts',
     'src/backend/sidecar/storeWriteHandlers.ts',
     'src/backend/store/storeEmbedSeam.ts',
@@ -786,7 +785,8 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     // Phase 92.1 Plan 16 deleted storeManagers/gog/{library,presence,resumeProgress,user}.ts with the GOG TypeScript (D-19): 40 -> 36.
     // Phase 97.3 Plan 14 deleted gameDrmLaunch.ts, bridge/drm/runnerClone.ts, bridge/drm/runnerEntitlements.ts, bridge/overlay/overlayLaunch.ts
     // and bridge/overlay/overlayRunnerClone.ts (SC4) and took their entries out of the list: 32 -> 27.
-    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 27)
+    // Phase 92.3 Plan 15 deleted sidecar/runnerAuthFlowRegistration.ts and took its entry out of the list: 27 -> 26.
+    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 26)
   })
 
   it.each(OWNED_66_4)('%s is absent from the census', (file) => {

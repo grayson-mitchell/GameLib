@@ -40,7 +40,23 @@ import {
   type NileRunnerStep
 } from 'backend/testUtils/nileOracle/scriptedRunner'
 import type { AppSettings } from 'common/types'
-import { getNileVersion } from 'backend/utils/helperBinaries'
+
+/**
+ * `getNileVersion` as it stood before 92.3-15 made it the native `nile_version` channel: the one `--version` run the oracle records. A local copy,
+ * so the oracle keeps its recording while `utils/helperBinaries` no longer carries the function (92.3-16 deletes this suite with the TypeScript it proves).
+ */
+async function getNileVersion(deps: {
+  libraryManagers: {
+    nile: { runRunnerCommand: (...args: any[]) => Promise<any> }
+  }
+}): Promise<string> {
+  const { stdout, error } = await deps.libraryManagers['nile'].runRunnerCommand(
+    ['--version'],
+    { abortId: 'nile-version' }
+  )
+  if (error) return 'invalid'
+  return stdout
+}
 
 const FAMILY = 'runner'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */

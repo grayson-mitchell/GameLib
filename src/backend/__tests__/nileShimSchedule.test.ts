@@ -160,10 +160,14 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   routerShim('nileInstallState', 'RUST_NILE_INSTALL_STATE', [
     ROUTER_LIBRARY_FILE
   ]),
+  // 92.3-15 (the carry-forward of 92.3-08): the three sign-in reads. They have no TypeScript caller yet (the sign-in owner calls the crate in
+  // process), so each row lists none.
+  routerShim('nileIsLoggedIn', 'RUST_NILE_IS_LOGGED_IN'),
   routerShim('nileListUpdates', 'RUST_NILE_LIST_UPDATES', [
     ROUTER_LIBRARY_FILE
   ]),
   routerShim('nileMoveInstall', 'RUST_NILE_MOVE_INSTALL', [ROUTER_GAME_FILE]),
+  routerShim('nileProbeSession', 'RUST_NILE_PROBE_SESSION'),
   routerShim('nileRefresh', 'RUST_NILE_REFRESH', [ROUTER_LIBRARY_FILE]),
   routerShim('nileRefreshInstalled', 'RUST_NILE_REFRESH_INSTALLED', [
     ROUTER_LIBRARY_FILE
@@ -172,6 +176,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   routerShim('nileStop', 'RUST_NILE_STOP', [ROUTER_GAME_FILE]),
   routerShim('nileStopGame', 'RUST_NILE_STOP_GAME', [ROUTER_GAME_FILE]),
   routerShim('nileUninstall', 'RUST_NILE_UNINSTALL', [ROUTER_GAME_FILE]),
+  routerShim('nileUserData', 'RUST_NILE_USER_DATA'),
   // 92.3-09 (D-21): the thin router pair over the shims and the mirror. 92.3-12 constructs `NileRouterLibrary` in `createStoreManagers`
   // (`storeManagers/index.ts`) and `NileRouterGame` is built by its `getGame`; they go with the legendary and GOG routers in 98 (H2: the cross-runner
   // channels keep a Steam TypeScript leg).
@@ -435,7 +440,7 @@ describe('nileShimSchedule', () => {
     const channels = Object.keys(transport).filter((k) =>
       k.startsWith('RUST_NILE_')
     )
-    expect(channels).toHaveLength(17)
+    expect(channels).toHaveLength(20)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )
@@ -465,7 +470,7 @@ describe('nileShimSchedule', () => {
         'registerNileLibraryChangedListener'
       ])
     )
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(17)
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(20)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)
