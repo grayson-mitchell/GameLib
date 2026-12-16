@@ -3,20 +3,23 @@
  *
  * Once the sideload stop and uninstall run in Rust, the TypeScript that reaches them survives only as a scheduled shape with a deletion
  * phase. This test lists every survivor, so one cannot exist unscheduled and cannot outlive its row. It is the `gogShimSchedule.test.ts`
- * shape (reusing the 86 and 87 scans in `infoPortGate`), cut to the one row shape sideload has so far:
+ * shape (reusing the 86 and 87 scans in `infoPortGate`), with the row shapes sideload needs:
  *
  * - shim: one returned typed `requestRustInvoke(RUST_SIDELOAD_*` call whose arguments are built from the shim's parameters (the 86 shape
  *   rule, `checkShimShape`). `deletedBy` is 98, the phase of the router pair (the cross-runner channels keep a Steam TypeScript leg until
  *   98; operator decision 2026-12-15, H2): the shims' only callers are the thin sideload router (92.3-09), which goes with it.
+ * - relocated: the thin router pair (92.3-09), checked by file, export and callers; 98 deletes it with the legendary and GOG routers.
+ * - view: the read-only `sideloadedStore` view the router reads the library through (Decision F), checked as a relocated row is; the
+ *   `sideloadedStore` cell moves to 98 with it (92.3-20).
  *
  * Discovery, in both directions against the schedule (by file and name): every exported value binding (a function or a const, never a
- * type) under `src/backend/sideloadrust/`, and every function outside it holding a `requestRustInvoke(RUST_SIDELOAD_*` call. The planted
- * fixtures keep each detector proven rather than vacuous (82 D-05).
+ * type) under `src/backend/sideloadrust/` and under the router directory, and every function outside it holding a
+ * `requestRustInvoke(RUST_SIDELOAD_*` call. The planted fixtures keep each detector proven rather than vacuous (82 D-05).
  *
  * Callers. A row lists the non-test files that call its export. The check is two-way: every file that imports a row's file must be
- * listed by some row of that file, and every listed caller must import the file and call the export. There is no allowance
- * (`PENDING_CALLERS`): the shims have no caller in 92.3-06, so each row lists none, and the router that calls them (92.3-09) adds itself
- * to the `callers` of the rows it calls in the commit that creates it.
+ * listed by some row of that file, and every listed caller must import the file and call the export (a class or view row is also
+ * satisfied by a caller that names it outside its import). There is no allowance (`PENDING_CALLERS`): the router pair (92.3-09) is the
+ * caller of every shim and lists itself on the rows it calls; `SideloadRouterLibrary` lists none until 92.3-12 constructs it.
  *
  * Floors: the walk reads the non-test .ts/.tsx files under src/backend (389 measured on 2026-12-15, 97.3-16, as `gogShimSchedule` has
  * it; the floor sits at that number so later deletions cannot trip it; never lower it), the `sideloadrust/` directory and the schedule.
@@ -36,15 +39,29 @@ import {
   roadmapText,
   withDeclaredSubphases
 } from 'backend/testUtils/roadmapPhases'
-import { readFileSync } from 'fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'fs'
+import { tmpdir } from 'os'
 import { join } from 'path'
 
 const BACKEND_FILES_FLOOR = 389
 const SIDELOADRUST_FILES_FLOOR = 1
-const SCHEDULE_ROWS_FLOOR = 2
+const SCHEDULE_ROWS_FLOOR = 5
 const SIDELOADRUST_DIR = 'src/backend/sideloadrust'
 const CHANNEL_PREFIXES = ['RUST_SIDELOAD_'] as const
 const LIBRARY_SHIM_FILE = `${SIDELOADRUST_DIR}/libraryShims.ts`
+const ROUTER_DIR = 'src/backend/storeManagers/sideload/router'
+const ROUTER_GAME_FILE = `${ROUTER_DIR}/sideloadRouterGame.ts`
+const ROUTER_LIBRARY_FILE = `${ROUTER_DIR}/sideloadRouterLibrary.ts`
+const VIEW_FILE = `${ROUTER_DIR}/sideloadedStoreView.ts`
+
+/** Directories outside `sideloadrust/` whose every exported value the schedule must list (the router pair and the view, 92.3-09). */
+const SURVIVOR_DIRS: readonly string[] = [ROUTER_DIR]
 
 /** The phases a row may be deleted by: 98 and 99, plus every `92.N` the ROADMAP declares. */
 export const ALLOWED_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
@@ -55,8 +72,8 @@ export const ALLOWED_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
 /** The phase that creates these rows: a row cannot be deleted by it or by an earlier one. */
 const LAST_CREATING_PHASE = 92.3
 
-type Shape = 'shim'
-const SHAPES: readonly Shape[] = ['shim']
+type Shape = 'shim' | 'relocated' | 'view'
+const SHAPES: readonly Shape[] = ['shim', 'relocated', 'view']
 
 interface ScheduleRow {
   /** The exported name. */
@@ -64,8 +81,8 @@ interface ScheduleRow {
   /** Repo-relative file holding it. */
   file: string
   shape: Shape
-  /** The `RUST_SIDELOAD_*` constant its one typed call sends. */
-  channel: string
+  /** Shims: the `RUST_SIDELOAD_*` constant its one typed call sends. */
+  channel?: string
   /** Repo-relative non-test files that call this export. */
   callers: readonly string[]
   /** The phase that deletes this row, one of `ALLOWED_DELETED_BY`. */
@@ -73,8 +90,8 @@ interface ScheduleRow {
 }
 
 /**
- * One router-called shim row. Its caller is the thin sideload router (92.3-09), which goes with the legendary router in 98, so the row
- * goes in 98.
+ * One router-called shim row. Its caller is the thin sideload router game (92.3-09), which goes with the legendary router in 98, so the
+ * row goes in 98.
  */
 const routerShim = (
   name: string,
@@ -90,24 +107,60 @@ const routerShim = (
 })
 
 /**
- * Rows are added by the plan that creates the survivor, in the same commit. Each row needs its file, name, shape, channel and callers.
+ * Rows are added by the plan that creates the survivor, in the same commit. Each row needs its file, name, shape, callers and (a shim) channel.
  * The router (92.3-09) adds its own file to the `callers` of the rows it calls.
  */
 export const SCHEDULE: readonly ScheduleRow[] = [
-  routerShim('sideloadStop', 'RUST_SIDELOAD_STOP'),
-  routerShim('sideloadUninstall', 'RUST_SIDELOAD_UNINSTALL')
+  routerShim('sideloadStop', 'RUST_SIDELOAD_STOP', [ROUTER_GAME_FILE]),
+  routerShim('sideloadUninstall', 'RUST_SIDELOAD_UNINSTALL', [
+    ROUTER_GAME_FILE
+  ]),
+  // 92.3-09 (D-21, Decision F): the thin router pair and the read-only `sideloadedStore` view. 92.3-12 constructs `SideloadRouterLibrary`
+  // (nothing imports it until then) and `SideloadRouterGame` is built by its `getGame`; both go with the view in 98 (H2).
+  {
+    name: 'SideloadRouterGame',
+    file: ROUTER_GAME_FILE,
+    shape: 'relocated',
+    callers: [ROUTER_LIBRARY_FILE],
+    deletedBy: 98
+  },
+  {
+    name: 'SideloadRouterLibrary',
+    file: ROUTER_LIBRARY_FILE,
+    shape: 'relocated',
+    callers: [],
+    deletedBy: 98
+  },
+  {
+    name: 'sideloadedStoreView',
+    file: VIEW_FILE,
+    shape: 'view',
+    callers: [ROUTER_GAME_FILE, ROUTER_LIBRARY_FILE],
+    deletedBy: 98
+  }
 ]
+
+/** The shim rows alone: the rows the planted shim fixtures are compared against. */
+const SHIM_ROWS: readonly ScheduleRow[] = SCHEDULE.filter(
+  (r) => r.shape === 'shim'
+)
 
 const key = (file: string, name: string): string => `${file}#${name}`
 
 const inShimDir = (path: string): boolean =>
   path.startsWith(`${SIDELOADRUST_DIR}/`)
 
+const inSurvivorDir = (path: string): boolean =>
+  SURVIVOR_DIRS.some((dir) => path.startsWith(`${dir}/`))
+
 /** `file#name` for every survivor the schedule must list, found in `files`. */
 function discover(files: readonly StrippedFile[]): string[] {
   const found = new Set<string>()
   for (const f of files) {
-    if (inShimDir(f.path) && /\.tsx?$/.test(f.path)) {
+    if (
+      (inShimDir(f.path) || inSurvivorDir(f.path)) &&
+      /\.tsx?$/.test(f.path)
+    ) {
       for (const name of findExportedValues(f.path, f.code)) {
         found.add(key(f.path, name))
       }
@@ -142,10 +195,21 @@ function diff(
 const callsName = (code: string, name: string): boolean =>
   new RegExp(`\\b${name}\\s*\\(`).test(code)
 
+/** True when `code` names `name` outside its import statements (a type annotation or a `new` counts). */
+const namesName = (code: string, name: string): boolean =>
+  new RegExp(`\\b${name}\\b`).test(
+    code.replace(/import\s[^;]*?from\s*['"][^'"]*['"]/g, '')
+  )
+
+/** Whether a caller reaches the row's export: a shim or a view must be called; a class row may be only named. */
+const reachesName = (code: string, row: ScheduleRow): boolean =>
+  callsName(code, row.name) ||
+  (row.shape === 'relocated' && namesName(code, row.name))
+
 /**
  * Why the rows' `callers` are not the callers of their export, in either direction:
  * - a non-test file that imports a row's file but is listed by no row of that file;
- * - a listed caller that does not import the file, or imports it without calling the export.
+ * - a listed caller that does not import the file, or imports it without reaching the export (a relocated row: without naming it).
  */
 function callerProblems(
   schedule: readonly ScheduleRow[],
@@ -170,15 +234,30 @@ function callerProblems(
           problems.push(
             `${key(file, row.name)}: listed caller ${caller} does not import the file`
           )
-        } else if (!callsName(source?.code ?? '', row.name)) {
+        } else if (!reachesName(source?.code ?? '', row)) {
           problems.push(
-            `${key(file, row.name)}: listed caller ${caller} imports the file but never calls ${row.name}`
+            `${key(file, row.name)}: listed caller ${caller} imports the file but never ${row.shape === 'relocated' ? 'names' : 'calls'} ${row.name}`
           )
         }
       }
     }
   }
   return problems
+}
+
+/** Why a relocated or view row is unsound: its file must exist and export its name. */
+function structuralProblems(
+  row: ScheduleRow,
+  base: string = REPO_ROOT
+): string[] {
+  const label = `${row.name} (${row.shape})`
+  const filePath = join(base, row.file)
+  if (!existsSync(filePath))
+    return [`${label}: file ${row.file} does not exist`]
+  const source = readFileSync(filePath, 'utf8')
+  return findExportedValues(row.file, source).includes(row.name)
+    ? []
+    : [`${label}: ${row.file} does not export '${row.name}'`]
 }
 
 function shapeProblems(schedule: readonly ScheduleRow[]): string[] {
@@ -241,17 +320,32 @@ describe('sideloadShimSchedule', () => {
       k.startsWith('RUST_SIDELOAD_')
     )
     expect(channels).toHaveLength(2)
-    const rowChannels = SCHEDULE.map((r) => r.channel)
+    const rowChannels = SHIM_ROWS.map((r) => r.channel)
     expect([...rowChannels].sort()).toEqual([...channels].sort())
   })
 
-  it('the shims are scheduled for 98 with the router pair (deletedBy: 98)', () => {
+  it('the shims, the router pair and the view are scheduled for 98 (deletedBy: 98)', () => {
     expect(
       SCHEDULE.filter((r) => r.deletedBy === 98)
         .map((r) => r.name)
         .sort()
-    ).toEqual(['sideloadStop', 'sideloadUninstall'])
+    ).toEqual([
+      'SideloadRouterGame',
+      'SideloadRouterLibrary',
+      'sideloadStop',
+      'sideloadUninstall',
+      'sideloadedStoreView'
+    ])
     expect(SCHEDULE.every((r) => r.deletedBy === 98)).toBe(true)
+    expect(
+      SCHEDULE.filter((r) => r.shape !== 'shim')
+        .map((r) => `${r.shape}:${r.name}`)
+        .sort()
+    ).toEqual([
+      'relocated:SideloadRouterGame',
+      'relocated:SideloadRouterLibrary',
+      'view:sideloadedStoreView'
+    ])
   })
 
   it('every row has a unique file and name', () => {
@@ -265,7 +359,7 @@ describe('sideloadShimSchedule', () => {
 
   it('every shim row has the shape it claims and sends its row channel', () => {
     const calls = findRustCalls(allWalk.files, CHANNEL_PREFIXES)
-    for (const row of SCHEDULE) {
+    for (const row of SHIM_ROWS) {
       const source = readFileSync(join(REPO_ROOT, row.file), 'utf8')
       expect({
         row: row.name,
@@ -280,6 +374,16 @@ describe('sideloadShimSchedule', () => {
       expect({ row: row.name, channel: sent?.constant }).toEqual({
         row: row.name,
         channel: row.channel
+      })
+    }
+  })
+
+  it('every relocated and view row exists and exports its name', () => {
+    for (const row of SCHEDULE) {
+      if (row.shape === 'shim') continue
+      expect({ row: row.name, problems: structuralProblems(row) }).toEqual({
+        row: row.name,
+        problems: []
       })
     }
   })
@@ -310,7 +414,7 @@ describe('sideloadShimSchedule detector (planted fixtures)', () => {
       key(`${SIDELOADRUST_DIR}/extra.ts`, 'other'),
       key(LIBRARY_SHIM_FILE, 'sideloadStop')
     ])
-    expect(diff(found, scheduledKeys(SCHEDULE))).toEqual({
+    expect(diff(found, scheduledKeys(SHIM_ROWS))).toEqual({
       unscheduled: [key(`${SIDELOADRUST_DIR}/extra.ts`, 'other')],
       orphaned: [key(LIBRARY_SHIM_FILE, 'sideloadUninstall')]
     })
@@ -334,7 +438,12 @@ describe('sideloadShimSchedule detector (planted fixtures)', () => {
       "import { sideloadStop } from 'backend/sideloadrust/libraryShims'\nexport const x = () => sideloadStop(d, 'a')"
     )
     const files = [planted(LIBRARY_SHIM_FILE, SHIM), importer]
-    expect(callerProblems(SCHEDULE, files)).toEqual([
+    expect(
+      callerProblems(
+        SHIM_ROWS.map((r) => ({ ...r, callers: [] })),
+        files
+      )
+    ).toEqual([
       `${LIBRARY_SHIM_FILE}: ${importer.path} imports the file but no row lists it as a caller`
     ])
     const listed: ScheduleRow[] = [
@@ -377,6 +486,36 @@ describe('sideloadShimSchedule detector (planted fixtures)', () => {
       deletedByProblems([{ ...routerShim('a', 'X'), deletedBy: 12 }]).length
     ).toBe(1)
     expect(deletedByProblems([routerShim('a', 'X')])).toEqual([])
+  })
+
+  it('a relocated or view row whose file or export is missing is refused, and a reaching caller of a view must call it', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sideload-shim-schedule-'))
+    try {
+      writeFileSync(join(dir, 'a.ts'), 'export const real = 1\n')
+      const row = (name: string, file: string): ScheduleRow => ({
+        name,
+        file,
+        shape: 'view',
+        callers: [],
+        deletedBy: 98
+      })
+      expect(structuralProblems(row('real', 'a.ts'), dir)).toEqual([])
+      expect(structuralProblems(row('gone', 'a.ts'), dir)).toEqual([
+        "gone (view): a.ts does not export 'gone'"
+      ])
+      expect(structuralProblems(row('real', 'b.ts'), dir)).toEqual([
+        'real (view): file b.ts does not exist'
+      ])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+    const view = SCHEDULE.find((r) => r.shape === 'view')
+    expect(
+      view && reachesName('const v = x as sideloadedStoreView', view)
+    ).toBe(false)
+    expect(view && reachesName('const v = sideloadedStoreView(d)', view)).toBe(
+      true
+    )
   })
 
   it('self-test: an empty walk fails the schedule floors', () => {
