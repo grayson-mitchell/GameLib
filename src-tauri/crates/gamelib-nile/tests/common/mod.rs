@@ -13,6 +13,7 @@ use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
 use gamelib_engine::fetch::{
     DownloadOutcome, Fetch, FetchError, FetchFuture, FetchRequest, FetchResponse, Progress,
 };
+use gamelib_engine::sinks::EngineUi;
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
@@ -111,24 +112,38 @@ pub fn launch_ctx_at(
     log: Option<Arc<dyn LaunchLogSink>>,
     public_dir: Option<PathBuf>,
 ) -> Arc<LaunchCtx> {
+    launch_ctx_ui(app_folder, user_data, shutdown, log, public_dir, None)
+}
+
+/// [`launch_ctx_at`] with a UI whose `send_to_sidecar` sees the frames an op sends (`nileSignInChanged`).
+pub fn launch_ctx_ui(
+    app_folder: &Path,
+    user_data: &Path,
+    shutdown: Shutdown,
+    log: Option<Arc<dyn LaunchLogSink>>,
+    public_dir: Option<PathBuf>,
+    ui: Option<Arc<dyn EngineUi>>,
+) -> Arc<LaunchCtx> {
     let root = app_folder;
-    let engine = Arc::new(
-        EngineCtx::new(
-            Arc::new(StoreHost::new()),
-            Arc::new(SystemClock),
-            EnginePlatform::Linux,
-            EnginePaths {
-                app_folder: root.to_path_buf(),
-                user_data: user_data.to_path_buf(),
-                tools_path: root.join("tools"),
-                user_home: root.join("home"),
-                temp: root.join("temp"),
-            },
-            shutdown,
-        )
-        .with_fetch(Arc::new(StatusPageUp))
-        .with_online(true),
-    );
+    let engine = EngineCtx::new(
+        Arc::new(StoreHost::new()),
+        Arc::new(SystemClock),
+        EnginePlatform::Linux,
+        EnginePaths {
+            app_folder: root.to_path_buf(),
+            user_data: user_data.to_path_buf(),
+            tools_path: root.join("tools"),
+            user_home: root.join("home"),
+            temp: root.join("temp"),
+        },
+        shutdown,
+    )
+    .with_fetch(Arc::new(StatusPageUp))
+    .with_online(true);
+    let engine = Arc::new(match ui {
+        Some(ui) => engine.with_ui(ui),
+        None => engine,
+    });
     let knownfix = Arc::new(KnownFixCtx::new(
         engine.clone(),
         None,
@@ -159,25 +174,51 @@ pub fn launch_ctx_at(
 
 impl Rig {
     pub fn new() -> Rig {
-        Rig::build(Shutdown::new(), None, true)
+        Rig::build(Shutdown::new(), None, true, None)
     }
 
     pub fn with_shutdown(shutdown: Shutdown) -> Rig {
-        Rig::build(shutdown, None, true)
+        Rig::build(shutdown, None, true, None)
     }
 
     /// A rig with no `altNileBin` and no bundled binary: nile cannot be resolved.
     pub fn without_binary() -> Rig {
-        Rig::build(Shutdown::new(), None, false)
+        Rig::build(Shutdown::new(), None, false, None)
     }
 
     /// A rig whose launch context logs to a recording sink.
     pub fn logged() -> (Rig, Arc<RecordingLog>) {
         let log = Arc::new(RecordingLog::default());
-        (Rig::build(Shutdown::new(), Some(log.clone()), true), log)
+        (
+            Rig::build(Shutdown::new(), Some(log.clone()), true, None),
+            log,
+        )
     }
 
-    fn build(shutdown: Shutdown, log: Option<Arc<RecordingLog>>, alt_bin: bool) -> Rig {
+    /// A rig whose launch context logs to a recording sink and whose UI is `ui` (the frames an op sends).
+    pub fn observed(ui: Arc<dyn EngineUi>) -> (Rig, Arc<RecordingLog>) {
+        let log = Arc::new(RecordingLog::default());
+        (
+            Rig::build(Shutdown::new(), Some(log.clone()), true, Some(ui)),
+            log,
+        )
+    }
+
+    /// [`Rig::observed`] with no `altNileBin` and no bundled binary: nile cannot be resolved.
+    pub fn observed_without_binary(ui: Arc<dyn EngineUi>) -> (Rig, Arc<RecordingLog>) {
+        let log = Arc::new(RecordingLog::default());
+        (
+            Rig::build(Shutdown::new(), Some(log.clone()), false, Some(ui)),
+            log,
+        )
+    }
+
+    fn build(
+        shutdown: Shutdown,
+        log: Option<Arc<RecordingLog>>,
+        alt_bin: bool,
+        ui: Option<Arc<dyn EngineUi>>,
+    ) -> Rig {
         let home = FakeHome::new("nile-runner-stub-");
         let root = home.root().to_path_buf();
         // The user's alternative binary: what `getNileBin` reads first.
@@ -190,7 +231,7 @@ impl Rig {
         }
         let sink = log.map(|l| l as Arc<dyn LaunchLogSink>);
         let ctx = NileCtx::new(
-            launch_ctx(&root, shutdown, sink),
+            launch_ctx_ui(&root, &root, shutdown, sink, None, ui),
             NilePaths::derive(&root, &root, &root.join("tools")),
             Platform::Linux,
         );

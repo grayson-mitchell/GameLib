@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use gamelib_core::clock::Clock;
 use gamelib_core::emitter::FrontendEmitter;
+use gamelib_core::login_window::{LoginWindow, NoLoginWindow};
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::sinks::EngineUi;
 use gamelib_launch::ctx::LaunchCtx;
@@ -82,6 +83,11 @@ pub struct NileCtx {
     runner: Arc<dyn NileRunner>,
     /// The one HTTP seam: the launch context's information `Http` unless a test replaces it.
     http: Arc<dyn Http>,
+    /// The shell's login window seam (the sign-out's cookie clear). [`NoLoginWindow`] until the shell installs one.
+    login_window: Arc<dyn LoginWindow>,
+    /// Whether [`NileCtx::with_login_window`] was called: the CLI installs none, and the sign-out then skips its cookie
+    /// step and says so.
+    login_window_installed: bool,
     auth: Arc<AuthState>,
     library: Arc<LibraryState>,
     mirror: Arc<MirrorState>,
@@ -96,6 +102,8 @@ impl NileCtx {
             launch,
             paths,
             platform,
+            login_window: Arc::new(NoLoginWindow),
+            login_window_installed: false,
             auth: Arc::default(),
             library: Arc::default(),
             mirror: Arc::default(),
@@ -121,6 +129,23 @@ impl NileCtx {
     /// Replaces the HTTP seam (a `Replay` in a test).
     pub fn with_http(mut self, http: Arc<dyn Http>) -> NileCtx {
         self.http = http;
+        self
+    }
+
+    /// The shell's login window seam.
+    pub fn login_window(&self) -> &dyn LoginWindow {
+        self.login_window.as_ref()
+    }
+
+    /// Whether the shell (or a test) installed a login window.
+    pub fn has_login_window(&self) -> bool {
+        self.login_window_installed
+    }
+
+    /// Fills the login window seam (the shell, over its Rust-owned login windows; a recording window in a test).
+    pub fn with_login_window(mut self, window: Arc<dyn LoginWindow>) -> NileCtx {
+        self.login_window = window;
+        self.login_window_installed = true;
         self
     }
 

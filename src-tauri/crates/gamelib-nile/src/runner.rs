@@ -260,7 +260,7 @@ pub fn call_args(
         abort_id: Some(command.abort_id()),
         track_key: None,
         cwd: None,
-        skip_error_handler: false,
+        skip_error_handler: command.skips_error_handler(),
         observe: command.observes(),
         spawn_class: spawn_class_for(command),
     })

@@ -51,6 +51,9 @@ pub enum NileCommand {
     LibrarySync,
     /// `list-updates --json`.
     ListUpdates,
+    /// `list-updates --json` as the sign-in probe runs it (`probeNileSession`, `runnerProbes.ts`): the same argv under
+    /// its own abort id, the `Sign-in probe` log prefix, an observed stream and the error handler skipped.
+    SignInProbe,
     /// `install --info --json <app>`.
     InstallInfo { app: String },
     /// `install --base-path <path> [--max-workers <n>] <app>`.
@@ -101,7 +104,9 @@ impl NileCommand {
         match self {
             NileCommand::Version => words(&["--version"]),
             NileCommand::LibrarySync => words(&["library", "sync"]),
-            NileCommand::ListUpdates => words(&["list-updates", "--json"]),
+            NileCommand::ListUpdates | NileCommand::SignInProbe => {
+                words(&["list-updates", "--json"])
+            }
             NileCommand::InstallInfo { app } => {
                 let mut argv = words(&["install", "--info", "--json"]);
                 argv.push(app.clone());
@@ -165,6 +170,7 @@ impl NileCommand {
             NileCommand::Version => "nile-version".to_string(),
             NileCommand::LibrarySync => "nile-refresh".to_string(),
             NileCommand::ListUpdates => "nile-list-updates".to_string(),
+            NileCommand::SignInProbe => "signin-probe-nile".to_string(),
             NileCommand::LoginData => "nile-auth".to_string(),
             NileCommand::Register { .. } => "nile-login".to_string(),
             NileCommand::Logout => "nile-logout".to_string(),
@@ -186,6 +192,7 @@ impl NileCommand {
             NileCommand::Verify { app, .. } => ("Repairing", app),
             NileCommand::Uninstall { app } => ("Uninstalling", app),
             NileCommand::Update { app, .. } => ("Updating", app),
+            NileCommand::SignInProbe => return Some("Sign-in probe".to_string()),
             _ => return None,
         };
         Some(format!("{verb} {app}"))
@@ -205,7 +212,16 @@ impl NileCommand {
     pub fn observes(&self) -> bool {
         matches!(
             self,
-            NileCommand::Install { .. } | NileCommand::Update { .. } | NileCommand::LibrarySync
+            NileCommand::Install { .. }
+                | NileCommand::Update { .. }
+                | NileCommand::LibrarySync
+                | NileCommand::SignInProbe
         )
+    }
+
+    /// Whether the TS passes `skipErrorHandler: true`: only the sign-in probe, whose failures are its answer and not a
+    /// dialog.
+    pub fn skips_error_handler(&self) -> bool {
+        matches!(self, NileCommand::SignInProbe)
     }
 }
