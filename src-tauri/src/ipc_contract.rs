@@ -303,6 +303,7 @@ pub(crate) enum RustInvokeChannel {
     GogAchievements,
     GogAchievementsClear,
     GogPlaytimeGet,
+    NileLibrarySnapshot,
     ShortcutsExist,
     ShortcutsAdd,
     ShortcutsRemove,
@@ -594,6 +595,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::GogAchievements,
         RustInvokeChannel::GogAchievementsClear,
         RustInvokeChannel::GogPlaytimeGet,
+        RustInvokeChannel::NileLibrarySnapshot,
         RustInvokeChannel::ShortcutsExist,
         RustInvokeChannel::ShortcutsAdd,
         RustInvokeChannel::ShortcutsRemove,
@@ -885,6 +887,7 @@ impl RustInvokeChannel {
             "gog_achievements" => Some(RustInvokeChannel::GogAchievements),
             "gog_achievements_clear" => Some(RustInvokeChannel::GogAchievementsClear),
             "gog_playtime_get" => Some(RustInvokeChannel::GogPlaytimeGet),
+            "nile_library_snapshot" => Some(RustInvokeChannel::NileLibrarySnapshot),
             "shortcuts_exist" => Some(RustInvokeChannel::ShortcutsExist),
             "shortcuts_add" => Some(RustInvokeChannel::ShortcutsAdd),
             "shortcuts_remove" => Some(RustInvokeChannel::ShortcutsRemove),
@@ -1178,6 +1181,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::GogAchievements => "gog_achievements",
             RustInvokeChannel::GogAchievementsClear => "gog_achievements_clear",
             RustInvokeChannel::GogPlaytimeGet => "gog_playtime_get",
+            RustInvokeChannel::NileLibrarySnapshot => "nile_library_snapshot",
             RustInvokeChannel::ShortcutsExist => "shortcuts_exist",
             RustInvokeChannel::ShortcutsAdd => "shortcuts_add",
             RustInvokeChannel::ShortcutsRemove => "shortcuts_remove",
@@ -6967,6 +6971,15 @@ impl GogPlaytimeGetArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_playtime_get:bad-args".to_string())?.clone()).map_err(|_| "gog_playtime_get:bad-args".to_string())?;
         Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct NileLibrarySnapshotArgs;
+
+impl NileLibrarySnapshotArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
     }
 }
 

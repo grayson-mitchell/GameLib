@@ -2007,6 +2007,10 @@ export const RUST_GOG_ACHIEVEMENTS_CLEAR = 'gog_achievements_clear' as const
  * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_playtime_get` op (`getGOGPlaytime`). It takes `[appName]` and answers the total played (`time_sum`), or `null`. The shell appends the runner host. Its caller is the 92.1 router.
  */
 export const RUST_GOG_PLAYTIME_GET = 'gog_playtime_get' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the boot pull of the Amazon library mirror. `nile_library_snapshot` takes `[]` and answers `{ rev, entries, installed }`: the whole Rust library state at one `rev`, in the state's order, `installed` as `{ appName, info }` pairs (the same picture a `full` `nileLibraryChanged` frame carries). A read of memory (no runner, no network), so the channel is bounded. Its caller is the 92.3 router's mirror pull (92.3-07); until then nothing calls it.
+ */
+export const RUST_NILE_LIBRARY_SNAPSHOT = 'nile_library_snapshot' as const
 
 /**
  * Rust-side channel name: open a fail-closed child `WebviewWindow` on any https URL
@@ -2514,6 +2518,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_GOG_ACHIEVEMENTS,
   RUST_GOG_ACHIEVEMENTS_CLEAR,
   RUST_GOG_PLAYTIME_GET,
+  RUST_NILE_LIBRARY_SNAPSHOT,
   RUST_SHORTCUTS_EXIST,
   RUST_SHORTCUTS_ADD,
   RUST_SHORTCUTS_REMOVE,

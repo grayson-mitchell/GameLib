@@ -113,7 +113,7 @@ impl Change {
 
 pub const SLICE: OpSlice = OpSlice {
     module: "library",
-    ops: &[],
+    ops: &["nile_library_snapshot"],
     cli_only_ops: &[
         "nile_change_install_path",
         "nile_change_version_pinned_status",
@@ -124,7 +124,6 @@ pub const SLICE: OpSlice = OpSlice {
         "nile_install_state",
         "nile_library_list",
         "nile_library_load",
-        "nile_library_snapshot",
         "nile_list_updates",
         "nile_refresh",
         "nile_refresh_installed",

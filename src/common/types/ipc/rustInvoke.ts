@@ -246,6 +246,7 @@ import {
   RUST_GOG_ACHIEVEMENTS,
   RUST_GOG_ACHIEVEMENTS_CLEAR,
   RUST_GOG_PLAYTIME_GET,
+  RUST_NILE_LIBRARY_SNAPSHOT,
   RUST_LAUNCH_SETUP_ENV_VARS,
   RUST_LAUNCH_SETUP_WINE_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS,
@@ -2400,7 +2401,11 @@ export const rustInvokeArgs = {
   [RUST_GOG_ACHIEVEMENTS_CLEAR]: z.tuple([
     z.string().nullish().meta({ title: 'appName' })
   ]),
-  [RUST_GOG_PLAYTIME_GET]: z.tuple([z.string().meta({ title: 'appName' })])
+  [RUST_GOG_PLAYTIME_GET]: z.tuple([z.string().meta({ title: 'appName' })]),
+  // Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon library ops. The crate decodes every value strictly again
+  // (deny_unknown_fields, the plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host to
+  // the ops that take one.
+  [RUST_NILE_LIBRARY_SNAPSHOT]: empty
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */

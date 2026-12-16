@@ -7,8 +7,9 @@
 //! [`dispatch`], which answers `unknown op: <op>` for a name in no slice.
 //!
 //! The op tables are the union of the slices in [`SLICES`], so a plan that adds an op edits only its own module. In
-//! 92.2 every op is CLI-only (D-20): `ops` stays empty until 92.3 gives an op a shell arm.
-//! `runner_host_ops` lists the CLI-only ops that run nile, because the CLI appends the runner host to exactly those.
+//! 92.2 every op was CLI-only (D-20); 92.3 gives an op its shell arm (`nile_dispatch.rs`) and moves it from `cli_only_ops`
+//! to `ops`. `runner_host_ops` lists the ops that run nile, because the shell (for an op with a channel) and the CLI
+//! (for every op) append the runner host to exactly those.
 //!
 //! This crate may depend on `gamelib-launch`, `gamelib-proc`, `gamelib-store`, `gamelib-core`, `gamelib-engine`,
 //! `gamelib-info`, `gamelib-wine`, `gamelib-knownfix`, `gamelib-log`, `gamelib-safety` and `gamelib-signin`; none of them
@@ -77,7 +78,7 @@ fn union(pick: impl Fn(&OpSlice) -> &'static [&'static str]) -> Vec<&'static str
     all
 }
 
-/// Ops that have an app channel (README section 2): the sorted union of every slice's `ops`. Empty in 92.2 (D-20).
+/// Ops that have an app channel (README section 2): the sorted union of every slice's `ops`. Empty in 92.2 (D-20); 92.3 fills it.
 pub fn ops() -> Vec<&'static str> {
     union(|s| s.ops)
 }
