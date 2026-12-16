@@ -1,10 +1,9 @@
-import SideloadLibraryManager from 'backend/storeManagers/sideload/library'
+import { SideloadRouterLibrary } from 'backend/storeManagers/sideload/router/sideloadRouterLibrary'
 import { GogRouterLibrary } from 'backend/storeManagers/gog/router/gogRouterLibrary'
 import { LegendaryRouterLibrary } from 'backend/storeManagers/legendary/router/legendaryRouterLibrary'
-import NileLibraryManager from 'backend/storeManagers/nile/library'
+import { NileRouterLibrary } from 'backend/storeManagers/nile/router/nileRouterLibrary'
 import SteamLibraryManager from 'backend/storeManagers/steam/library'
 
-import nileSetup from 'backend/storeManagers/nile/setup'
 import { createLauncher } from 'backend/launchrust/launcher'
 import type { Launcher } from 'backend/launchrust/launcher'
 import type { ManagerDeps, StoreManagers } from 'backend/services/types'
@@ -62,11 +61,9 @@ export function buildLaunchHooks(
           deps.stores.legendary.legendaryConfigStore.get_nodefault('expired')
         )
     },
-    nile: {
-      prepareLaunch: async (appName) => {
-        await nileSetup(deps, appName)
-      }
-    },
+    // 92.3-12: Amazon's launch is Rust's funnel too. The nile setup (prefix and runtime) runs in Rust through the prefix hook (92.3-10),
+    // and every funnel op is routed to `NileHooks` by `RoutedHooks`, so `launchManagerCall` never asks the sidecar for nile.
+    nile: {},
     // 96.3-09 (PD-11): every Steam Play is Rust's `steamlaunch_play`, never the funnel, so the steam persist hook was
     // unreachable. The Steam bottle's engine write is the native install-form channel (steamlaunch slice).
     steam: {}
@@ -174,12 +171,16 @@ export function createStoreManagers(
     requestRustInvoke: deps.requestRustInvoke
   })
   Object.assign(library, {
-    sideload: new SideloadLibraryManager(managerDeps),
+    // 92.3-12: the thin router over the Rust-written `sideloadedStore` view serves every live reader (sideloadRouter.test.ts member-surface
+    // guard); the TS manager is constructed by nothing (deleted in 92.3-18).
+    sideload: new SideloadRouterLibrary(managerDeps),
     // The router serves every live reader (gogRouter.test.ts member-surface guard); the TS manager is deleted (92.1-16).
     gog: new GogRouterLibrary(managerDeps),
     // The router serves every live reader (legendaryRouter.test.ts member-surface guard); the TS manager is deleted (91.2-14).
     legendary: new LegendaryRouterLibrary(managerDeps),
-    nile: new NileLibraryManager(managerDeps),
+    // 92.3-12: the thin router over the Rust-fed mirror serves every live reader (nileRouter.test.ts member-surface guard); Rust's
+    // boot (`nile_dispatch::start_boot`) is the one library owner, and the TS manager is constructed by nothing (deleted in 92.3-16).
+    nile: new NileRouterLibrary(managerDeps),
     steam: new SteamLibraryManager(managerDeps)
   } satisfies Record<Runner, LibraryManager>)
 

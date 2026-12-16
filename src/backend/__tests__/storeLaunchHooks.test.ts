@@ -2,16 +2,9 @@
  * 62-14: the per-runner hook table is behaviour-identical to the runner
  * branches launcher.ts used to carry.
  */
-const nileSetupMock = jest.fn()
 const getNodefaultMock = jest.fn()
 const sendFrontendMessageMock = jest.fn()
 
-jest.mock('backend/storeManagers/nile/setup', () => ({
-  __esModule: true,
-  default: (...a: unknown[]) => nileSetupMock(...a)
-}))
-
-import type LogWriter from 'backend/logger/targetWriter'
 import { buildLaunchHooks } from 'backend/storeManagers'
 import {
   createTestManagerDeps,
@@ -32,8 +25,6 @@ const storeLaunchHooks = buildLaunchHooks(
   })
 )
 
-const logWriter = {} as LogWriter
-
 beforeEach(() => jest.clearAllMocks())
 
 describe('storeLaunchHooks', () => {
@@ -47,13 +38,14 @@ describe('storeLaunchHooks', () => {
     ])
   })
 
-  test('nile prepareLaunch runs nileSetup(appName)', async () => {
-    await storeLaunchHooks.nile.prepareLaunch!('n1', logWriter)
-    expect(nileSetupMock).toHaveBeenCalledWith(expect.anything(), 'n1')
+  // 92.3-12: the nile setup runs in Rust through the prefix hook (92.3-10), so the nile arm is empty like GOG's.
+  test('nile answers {} (no nileSetup arm: nile setup is Rust, 92.3-10, 92.3-12)', () => {
+    expect(storeLaunchHooks.nile).toEqual({})
   })
 
-  test('gog, legendary, steam and sideload have no prepareLaunch (Epic setup is Rust, 91.2-28; GOG setup is Rust, 92.1-12)', () => {
+  test('gog, legendary, nile, steam and sideload have no prepareLaunch (Epic setup is Rust, 91.2-28; GOG setup is Rust, 92.1-12; nile setup is Rust, 92.3-12)', () => {
     expect(storeLaunchHooks.gog.prepareLaunch).toBeUndefined()
+    expect(storeLaunchHooks.nile.prepareLaunch).toBeUndefined()
     expect(storeLaunchHooks.legendary.prepareLaunch).toBeUndefined()
     expect(storeLaunchHooks.steam.prepareLaunch).toBeUndefined()
     expect(storeLaunchHooks.sideload.prepareLaunch).toBeUndefined()

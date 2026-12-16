@@ -19,7 +19,7 @@
  * Callers. A row lists the non-test files that call its export. The check is two-way: every file that imports a row's file must be
  * listed by some row of that file, and every listed caller must import the file and call the export (a class or view row is also
  * satisfied by a caller that names it outside its import). There is no allowance (`PENDING_CALLERS`): the router pair (92.3-09) is the
- * caller of every shim and lists itself on the rows it calls; `SideloadRouterLibrary` lists none until 92.3-12 constructs it.
+ * caller of every shim and lists itself on the rows it calls; `SideloadRouterLibrary` lists `storeManagers/index.ts`, which constructs it (92.3-12).
  *
  * Floors: the walk reads the non-test .ts/.tsx files under src/backend (389 measured on 2026-12-15, 97.3-16, as `gogShimSchedule` has
  * it; the floor sits at that number so later deletions cannot trip it; never lower it), the `sideloadrust/` directory and the schedule.
@@ -58,6 +58,7 @@ const LIBRARY_SHIM_FILE = `${SIDELOADRUST_DIR}/libraryShims.ts`
 const ROUTER_DIR = 'src/backend/storeManagers/sideload/router'
 const ROUTER_GAME_FILE = `${ROUTER_DIR}/sideloadRouterGame.ts`
 const ROUTER_LIBRARY_FILE = `${ROUTER_DIR}/sideloadRouterLibrary.ts`
+const STORE_MANAGERS_INDEX_FILE = 'src/backend/storeManagers/index.ts'
 const VIEW_FILE = `${ROUTER_DIR}/sideloadedStoreView.ts`
 
 /** Directories outside `sideloadrust/` whose every exported value the schedule must list (the router pair and the view, 92.3-09). */
@@ -115,8 +116,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   routerShim('sideloadUninstall', 'RUST_SIDELOAD_UNINSTALL', [
     ROUTER_GAME_FILE
   ]),
-  // 92.3-09 (D-21, Decision F): the thin router pair and the read-only `sideloadedStore` view. 92.3-12 constructs `SideloadRouterLibrary`
-  // (nothing imports it until then) and `SideloadRouterGame` is built by its `getGame`; both go with the view in 98 (H2).
+  // 92.3-09 (D-21, Decision F): the thin router pair and the read-only `sideloadedStore` view. 92.3-12 constructs `SideloadRouterLibrary` in
+  // `createStoreManagers` (`storeManagers/index.ts`) and `SideloadRouterGame` is built by its `getGame`; both go with the view in 98 (H2).
   {
     name: 'SideloadRouterGame',
     file: ROUTER_GAME_FILE,
@@ -128,7 +129,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     name: 'SideloadRouterLibrary',
     file: ROUTER_LIBRARY_FILE,
     shape: 'relocated',
-    callers: [],
+    callers: [STORE_MANAGERS_INDEX_FILE],
     deletedBy: 98
   },
   {
