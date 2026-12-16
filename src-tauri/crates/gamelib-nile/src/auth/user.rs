@@ -7,15 +7,15 @@
 //!
 //! Where Rust differs from the TS (each a named delta in `golden/auth/deltas.json`):
 //!
-//! - `nile-user-data-answers-name-and-user-id-only`: the TS answered and stored the whole parsed object; Rust answers
+//! - `nile-user-data-answers-name-and-user-id-only`: the TS answered the whole parsed object; Rust answers
 //!   `{ name, user_id }` and nothing else, and a file with no `user_id` (nile before 1.2.0 nested it under
 //!   `extensions.customer_info`) is no account (the TS answered the nested object, which the UI could not read);
 //! - `nile-user-data-corrupt-file-is-signed-out`: a `current_user.json` that is empty or not JSON made the TS throw
 //!   `Unexpected end of JSON input` out of the sign-in; Rust logs a fixed line and answers no account, so the sign-in
 //!   goes on and replaces the file;
-//! - `nile-user-data-writes-no-store`: the TS wrote the object to `nileConfigStore` (`userData`) and logged `Saved user
-//!   data to config file`; Rust has no store to write here (the library plan owns `nileConfigStore`, and 92.3 wires the
-//!   writes), so it logs nothing for a good file.
+//! - `nile-user-data-stores-name-and-user-id-only`: the TS stored the whole parsed object in `nileConfigStore`
+//!   (`userData`) and logged `Saved user data to config file`; Rust stores `{ name, user_id }` and nothing else (the copy
+//!   the app reads after a restart, once the TS writer is gone, 92.3-02) and logs nothing for a good file.
 
 use gamelib_log::{Level, Prefix};
 use serde::Serialize;
@@ -79,10 +79,15 @@ pub fn read_account(ctx: &NileCtx) -> Account {
     })
 }
 
-/// `NileUser.getUserData`: the signed-in account, or `None` with the TS's line for each reason.
+/// `NileUser.getUserData`: the signed-in account, or `None` with the TS's line for each reason. An account that is read
+/// is also written to `nileConfigStore.userData` as `{ name, user_id }` (the TS did the same inside `getUserData`). A
+/// store that cannot be written is not worded: `current_user.json` is the account, the copy only survives a restart.
 pub fn user_data(ctx: &NileCtx) -> Option<NileUser> {
     match read_account(ctx) {
-        Account::Present(user) => Some(user),
+        Account::Present(user) => {
+            let _ = crate::library::stores::write_user_data(ctx, &user.name, &user.user_id);
+            Some(user)
+        }
         Account::Missing => {
             log(ctx, Level::Error, "current_user.json does not exist");
             None

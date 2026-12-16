@@ -34,13 +34,5 @@
   },
   "result": "expired",
   "epoch": 0,
-  "frames": [
-    [
-      "nileSignInChanged",
-      {
-        "kind": "verdict",
-        "outcome": "expired"
-      }
-    ]
-  ]
+  "frames": []
 }

@@ -1,10 +1,12 @@
 //! The `nileSignInChanged` one-way frame (D-14, D-22): Rust tells the TypeScript sign-in owner that the Amazon sign-in
 //! state moved.
 //!
-//! The owner of the sign-in notes (`noteSignInSucceeded`, `noteSignedOut`, `applySignInVerdict`) is still TS until the
-//! probe pass is ported, so a change goes to the sidecar as one ack-less frame, in `gogSignInChanged`'s shape:
-//! `{kind: "signedIn" | "signedOut" | "verdict", outcome?}`. The payload is labels only: a kind and, for a verdict, one of
-//! the three outcome words. Nothing in it is a token, an account name or an id.
+//! The owner of the sign-in notes (`noteSignInSucceeded`, `noteSignedOut`, `applySignInVerdict`) is the shell's sign-in
+//! owner (92.3-08, 92.3-14, delta `nile-sign-in-outcome-notes-are-the-shells`): a change goes to the sidecar as one ack-less
+//! frame, in `gogSignInChanged`'s shape: `{kind: "signedIn" | "signedOut" | "verdict", outcome?}`. The sign-in and the
+//! sign-out send theirs; the probe sends none and answers (delta `nile-probe-answers-only`), and a library refresh that proves
+//! the credential sends the `verdict`. The payload is labels only: a kind and, for a verdict, one of the three outcome
+//! words. Nothing in it is a token, an account name or an id.
 //!
 //! A frame sent while no UI is installed (the CLI, a headless run) is dropped, which costs a status push and never a
 //! state: the next probe re-derives the verdict, and the Rust sign-in epoch has already fenced a stale one. Sending
@@ -25,7 +27,7 @@ pub enum NileSignInChange {
     SignedIn,
     /// A sign-out ran, or a stale account was removed: the TS `noteSignedOut('nile')`.
     SignedOut,
-    /// A probe concluded: the TS `applySignInVerdict`.
+    /// A library refresh proved the credential: the TS `applySignInVerdict`. The probe op does not send it.
     Verdict(SignInProbeOutcome),
 }
 

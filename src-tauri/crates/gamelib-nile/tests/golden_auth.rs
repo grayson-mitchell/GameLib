@@ -15,8 +15,9 @@
 //! two flows no golden reaches are pinned by `login_stub.rs`. The log targets are the shell's to hand (as `nile_version`),
 //! so they are not compared. The nile stores are compared where Rust owns them (92.2-17): the expiry flag a sign-in clears
 //! and a sign-out clears, and after a sign-out the account copy gone, the install-info cache empty and the stored list
-//! holding only the installed games. The TS stores that stay the TS owner's (`userData` as a written copy, `probeOutcomes`)
-//! are not: only the account they held is compared.
+//! holding only the installed games. A sign-in or an account read leaves `nileConfigStore.userData` holding exactly the two
+//! fields Rust answered (92.3-02, delta `nile-user-data-stores-name-and-user-id-only`), and no copy when it answered none.
+//! `probeOutcomes` stays the sign-in owner's and is not compared.
 //!
 //! A comparison is proved able to fail: a case with one field edited fails naming the case and the field.
 
@@ -71,10 +72,11 @@ const DELTAS: &[&str] = &[
     "nile-probe-undecryptable-token-is-expired",
     "nile-register-error-line-fails-the-sign-in",
     "nile-register-refusal-log-redacts-register-values",
-    "nile-sign-in-outcome-notes-stay-with-the-ts-until-92-3",
+    "nile-probe-answers-only",
+    "nile-sign-in-outcome-notes-are-the-shells",
     "nile-user-data-answers-name-and-user-id-only",
     "nile-user-data-corrupt-file-is-signed-out",
-    "nile-user-data-writes-no-store",
+    "nile-user-data-stores-name-and-user-id-only",
     "nile-login-data-errors-are-fixed-words",
 ];
 
@@ -633,6 +635,23 @@ fn seed_nile_stores(name: &str, case: &Value, ctx: &NileCtx) -> Result<(), Strin
     Ok(())
 }
 
+/// The account copy a sign-in or an account read leaves in `nileConfigStore`: exactly `{ name, user_id }` of the account
+/// Rust answered, and no `userData` key when it answered none.
+fn check_user_data_copy(name: &str, answered: Option<&Value>, ctx: &NileCtx) -> Result<(), String> {
+    let stored = stores::config_store(ctx)
+        .map_err(|_| format!("{name}: the config store did not open"))?
+        .get(stores::USER_DATA_KEY)
+        .map(|copy| copy.to_value());
+    let want =
+        answered.map(|account| json!({ "name": account["name"], "user_id": account["user_id"] }));
+    same_case(
+        name,
+        "nileConfigStore.userData",
+        stored.unwrap_or(Value::Null),
+        want.unwrap_or(Value::Null),
+    )
+}
+
 /// What a sign-in or sign-out leaves in the nile stores: the flag, and for a sign-out the account copy and the caches.
 fn check_nile_stores(name: &str, case: &Value, ctx: &NileCtx) -> Result<(), String> {
     same_case(
@@ -860,7 +879,7 @@ fn rust_expects(name: &str, case: &Value) -> Result<Expect, String> {
         .ok_or_else(|| format!("{name}: no log"))?
         .iter()
         .map(|l| l.as_str().unwrap_or_default().to_string())
-        // delta nile-user-data-writes-no-store
+        // delta nile-user-data-stores-name-and-user-id-only
         .filter(|line| line != "INFO Nile: Saved user data to config file")
         .collect();
     let mac = case["platform"] == "darwin";
@@ -1027,6 +1046,7 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
         same_case(name, "currentUserFile", json!(present), json!(kept))?;
     }
 
+    let answered_user = user.clone();
     // The account the TS stored is the account Rust answered (a case with no stored account answers none).
     if !case["delta"].is_string() && base_name(name) != "user-data-nested-legacy" {
         let stored = case["state"]["userData"].clone();
@@ -1036,6 +1056,9 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
     }
 
     check_nile_stores(name, case, &replay.ctx)?;
+    if case["entry"] != "NileUser.logout" {
+        check_user_data_copy(name, answered_user.as_ref(), &replay.ctx)?;
+    }
 
     // A sign-out empties the wiki cache the info crate owns.
     if case["entry"] == "NileUser.logout" {
