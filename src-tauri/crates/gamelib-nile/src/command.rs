@@ -15,8 +15,10 @@
 //!   words in the argv; [`NileCommand::argv`] keeps that rule here rather than at each call site.
 //! - **Secrets.** The four `register` values are [`Secret`]s: `Debug` prints `<redacted>`. Each sits directly after
 //!   its flag, which is the word the runner's redaction keys on.
-//! - **Launch.** `nile launch` has its own builder (`nileLaunchCommandParts`) and its own plan; it is not a variant
-//!   here.
+//! - **Launch.** `nile launch` has its own builder (`nileLaunchCommandParts`, [`crate::launch::argv`]): the words depend on
+//!   the wine flags, the wrappers and the known fix, so [`NileCommand::Launch`] carries the finished argv and the title
+//!   `Launching <title>` names. It is the one command that starts the user's game, so it is the one `SpawnClass::Game` run
+//!   ([`crate::runner::spawn_class_for`], D-17).
 
 use gamelib_launch::runner::sanitize::LogSanitizer;
 
@@ -84,6 +86,13 @@ pub enum NileCommand {
     },
     /// `auth --logout`.
     Logout,
+    /// `launch ...`: the argv `nileLaunchCommandParts` built (`launch/argv.rs`), the game it starts and its title (for the
+    /// `Launching <title>` log prefix). The game outlives GameLib's helpers, so this run is `SpawnClass::Game`.
+    Launch {
+        argv: Vec<String>,
+        app: String,
+        title: String,
+    },
 }
 
 /// The `--max-workers <n>` words: `maxWorkers ? [...] : []`, so zero is no words.
@@ -160,6 +169,7 @@ impl NileCommand {
                 client_id.expose().to_string(),
             ],
             NileCommand::Logout => words(&["auth", "--logout"]),
+            NileCommand::Launch { argv, .. } => argv.clone(),
         }
     }
 
@@ -179,6 +189,7 @@ impl NileCommand {
             | NileCommand::Import { app, .. }
             | NileCommand::Verify { app, .. }
             | NileCommand::Uninstall { app }
+            | NileCommand::Launch { app, .. }
             | NileCommand::Update { app, .. } => app.clone(),
         }
     }
@@ -193,6 +204,7 @@ impl NileCommand {
             NileCommand::Uninstall { app } => ("Uninstalling", app),
             NileCommand::Update { app, .. } => ("Updating", app),
             NileCommand::SignInProbe => return Some("Sign-in probe".to_string()),
+            NileCommand::Launch { title, .. } => return Some(format!("Launching {title}")),
             _ => return None,
         };
         Some(format!("{verb} {app}"))

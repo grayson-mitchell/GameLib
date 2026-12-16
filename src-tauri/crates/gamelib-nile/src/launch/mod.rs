@@ -1,13 +1,49 @@
-//! The `launch` op slice: the Amazon launch composition (owned by 92.2-17). In 92.2 every op here is CLI-only (D-20): a name goes in
-//! `cli_only_ops` until 92.3 gives it a shell arm and moves it to `ops`.
+//! The nile launch (92.2-19, D-13, D-17): `NileGame.launch` (`nile/games.ts`) in Rust, over the launcher steps of [`steps`], the
+//! argv of [`argv`] and nile as a `SpawnClass::Game` process (D-05: the game outlives GameLib's helpers).
 //!
-//! To add an op, put its name in `cli_only_ops`, sorted and `nile_`-prefixed, and add its `"nile_..." => {` arm to
-//! [`route`]. Nothing outside this module changes: `lib.rs` already lists [`SLICE`], and `tests/scaffold.rs` checks the
-//! lists against the arms. `runner_host_ops` stays empty: no shell arm exists until 92.3 (D-20).
+//! [`nile_launch`] composes the run in the TS order: the per-game settings the engine overlays, the store prepare step, the
+//! known fix, the executable-override warning, the environment (the process's, then the wrapper env, the settings env, the
+//! known-fix env and the wine prepare env, a later source winning), the wrappers, the wine flags (a non-native game: the wine
+//! prepare step, umu's `GAMEID`, the flags and the prefix), the argv, the `playing` status and the run.
+//!
+//! A step that fails (the TS threw) is the launch's exception path, not a refusal: the error is logged once in the general log
+//! and twice in the game's own launch log (`An exception occurred when launching the game:`, then the error), and the launch
+//! answers `false`. The general log line carries no path (Prohibition 1); the game's own log may.
+//!
+//! The answer is `{ launched, rotated }`: `rotated` is whether this writer took the rotation, so the funnel never rotates a log
+//! the manager already rotated.
+//!
+//! The launch is a function, not an op: in 92.2 nothing calls it from the CLI (D-20), and 92.3's `RoutedHooks` nile arm reaches
+//! it through the `ManagerHooks` implementation. The two reads the funnel asks before a launch, [`game_title`] and
+//! [`launch_facts`], sit here beside it.
 
-use serde_json::Value;
+pub mod argv;
+pub mod steps;
 
-use crate::ctx::NileCtx;
+use std::sync::Arc;
+
+use gamelib_engine::config::global_settings;
+use gamelib_engine::jsutil::js_truthy;
+use gamelib_engine::key::engine_key_for;
+use gamelib_launch::builders::wrappers::join as shlex_join;
+use gamelib_launch::runner::call_runner::RunnerHost;
+use gamelib_launch::runner::stream::{LogHandOff, NullSink};
+use gamelib_log::{Level, Prefix};
+use serde_json::{json, Map, Value};
+
+pub use argv::{
+    ignored_exe_warning, launch_command_parts, settle_known_fix, ArgvInputs, KnownFix,
+    LaunchArguments,
+};
+pub use steps::{
+    CommandOutput, GameLogWriter, GamelibLaunchSteps, LaunchError, LaunchHosts, LaunchSteps,
+    PrefixHook, PrepareResult, WineHelperRun, WinePrepareResult,
+};
+
+use crate::command::NileCommand;
+use crate::ctx::{NileCtx, Platform};
+use crate::library::load::get_game_info;
+use crate::runner::{resolve_nile_bin, run_nile, RunOptions};
 use crate::{OpSlice, RouteFuture};
 
 pub const SLICE: OpSlice = OpSlice {
@@ -18,8 +54,9 @@ pub const SLICE: OpSlice = OpSlice {
     route,
 };
 
-/// Answers this slice's ops. A name no arm routes answers the fixed `<op>:unrouted`.
-// The match has only its fallback arm until this slice's plan adds the first op arm.
+/// Answers this slice's ops. The launch is a function ([`nile_launch`]) the funnel's hooks reach, so the slice has no op: a
+/// name no arm routes answers the fixed `<op>:unrouted`.
+// The match has only its fallback arm: the slice has no op until 92.3 gives one a shell arm.
 #[allow(clippy::match_single_binding)]
 pub fn route<'a>(op: &'a str, _args: &'a [Value], _ctx: &'a NileCtx) -> RouteFuture<'a> {
     Box::pin(async move {
@@ -27,4 +64,367 @@ pub fn route<'a>(op: &'a str, _args: &'a [Value], _ctx: &'a NileCtx) -> RouteFut
             _ => Err(format!("{op}:unrouted")),
         }
     })
+}
+
+/// What a funnel `launch` call carries (the shell's own frame), with the process facts the crate may not read itself.
+#[derive(Debug, Clone)]
+pub struct LaunchRequest {
+    pub app_name: String,
+    pub launch_arguments: Option<LaunchArguments>,
+    /// The arguments the caller passed, verbatim.
+    pub args: Vec<String>,
+    /// `isCLINoGui`: the process was started with `--no-gui`.
+    pub no_gui: bool,
+    /// The log hand-off the funnel sent: the target, the writer's switch and whether the rotation is still owed.
+    pub log: LogHandOff,
+    /// The process environment (`process.env`) and `PATH`.
+    pub host: RunnerHost,
+}
+
+/// `{ launched, rotated }`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LaunchOutcome {
+    pub launched: bool,
+    pub rotated: bool,
+}
+
+impl LaunchOutcome {
+    pub fn to_value(self) -> Value {
+        json!({ "launched": self.launched, "rotated": self.rotated })
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------------------------------------
+
+fn log_backend(ctx: &NileCtx, level: Level, text: &str) {
+    ctx.launch.log_sink.general(Prefix::Backend, level, text);
+}
+
+/// Sets `env[key]`, keeping the position an earlier assignment gave the key (a JS object spread).
+fn upsert(env: &mut Vec<(String, String)>, key: String, value: String) {
+    match env.iter_mut().find(|(k, _)| *k == key) {
+        Some(entry) => entry.1 = value,
+        None => env.push((key, value)),
+    }
+}
+
+fn merge(env: &mut Vec<(String, String)>, more: Vec<(String, String)>) {
+    for (key, value) in more {
+        upsert(env, key, value);
+    }
+}
+
+fn text_of<'a>(info: &'a Value, key: &str) -> Option<&'a str> {
+    info.get(key).and_then(Value::as_str)
+}
+
+/// `showDialogBoxModalAuto(deps, { title, message, type: 'ERROR' })`: the main window is raised, then the in-app dialog is sent
+/// with no buttons and no acknowledgement id. A context with no UI (the CLI) shows nothing.
+fn show_error_dialog(ctx: &NileCtx, title: &str, message: &str) {
+    let Some(ui) = ctx.ui() else {
+        return;
+    };
+    ui.raise_main_window();
+    ui.show_dialog(title, message, "ERROR", "");
+}
+
+/// `t('box.error.launchAborted', 'Launch aborted')` and the dialog of a launch that was refused for `message`.
+fn dialog_launch_aborted(ctx: &NileCtx, message: &str) {
+    let title = ctx.launch.engine.i18n.t(
+        "box.error.launchAborted",
+        "Launch aborted",
+        &Map::<String, Value>::new(),
+    );
+    show_error_dialog(ctx, &title, message);
+}
+
+/// `sendGameStatusUpdate`: the renderer's `gameStatusUpdate`. The TS also emitted it on the backend bus, which nothing but a
+/// test listens to.
+fn send_game_status(ctx: &NileCtx, app_name: &str, status: &str) {
+    ctx.emitter().emit(
+        "gameStatusUpdate",
+        vec![json!({ "appName": app_name, "runner": "nile", "status": status })],
+    );
+}
+
+/// `NileGame.isNative`: nile's own games are Windows games, so a game is native only on a Windows host.
+pub fn is_native(ctx: &NileCtx) -> bool {
+    ctx.platform == Platform::Windows
+}
+
+/// `NileGame.getGameInfo`: the library's entry for the app, or (the TS logged it and went on) the empty entry a missing app
+/// gets. The empty entry is a recorded quirk kept byte for byte (D-13): `app_name` and `title` are empty, not the app's.
+pub fn game_info(ctx: &NileCtx, app_name: &str) -> Value {
+    if let Some(entry) = get_game_info(ctx, app_name, false) {
+        return entry.to_value();
+    }
+    crate::library::log(
+        ctx,
+        Level::Error,
+        &format!(
+            "Could not get game info for {app_name}, returning empty object. Something is probably gonna go wrong soon"
+        ),
+    );
+    json!({
+        "app_name": "",
+        "runner": "nile",
+        "art_cover": "",
+        "art_square": "",
+        "install": {},
+        "is_installed": false,
+        "title": "",
+        "canRunOffline": false,
+    })
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// What the funnel asks before a launch
+// ---------------------------------------------------------------------------------------------------------
+
+/// `resolveTitleForGame(game, appName)`: the library's title for the app, the app name when the library has none (an unknown
+/// app is the empty entry `getGameInfo` answers, so its title is empty).
+pub fn game_title(ctx: &NileCtx, app_name: &str) -> String {
+    let info = game_info(ctx, app_name);
+    match text_of(&info, "title") {
+        Some(title) if !title.is_empty() => title.to_string(),
+        _ => app_name.to_string(),
+    }
+}
+
+/// What the funnel asks before a launch (`launch_facts`): the game's entry, its stored settings, whether it is native, the
+/// four global flags the funnel reads and whether the process runs without a window.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LaunchFacts {
+    pub game_info: Value,
+    pub settings: Value,
+    pub is_native: bool,
+    pub minimize_on_launch: bool,
+    pub no_tray_icon: bool,
+    pub disable_logs: bool,
+    pub disable_playtime_sync: bool,
+    pub cli_no_gui: bool,
+}
+
+impl LaunchFacts {
+    /// The shape the funnel's `launch_facts` reply has on the wire.
+    pub fn to_value(&self) -> Value {
+        json!({
+            "gameInfo": self.game_info,
+            "settings": self.settings,
+            "isNative": self.is_native,
+            "global": {
+                "minimizeOnLaunch": self.minimize_on_launch,
+                "noTrayIcon": self.no_tray_icon,
+                "disableLogs": self.disable_logs,
+                "disablePlaytimeSync": self.disable_playtime_sync,
+            },
+            "cliNoGui": self.cli_no_gui,
+        })
+    }
+}
+
+/// `answerFunnelHook`'s `launch_facts` arm: `getGameInfo`, `getSettings`, `isNative` and the global settings, in that order.
+pub fn launch_facts(
+    ctx: &NileCtx,
+    steps: &dyn LaunchSteps,
+    app_name: &str,
+    cli_no_gui: bool,
+) -> LaunchFacts {
+    let info = game_info(ctx, app_name);
+    let settings = steps.game_settings(app_name);
+    let native = is_native(ctx);
+    let global = global_settings(&ctx.launch.engine);
+    let flag = |key: &str| global.get(key).is_some_and(js_truthy);
+    LaunchFacts {
+        game_info: info,
+        settings,
+        is_native: native,
+        minimize_on_launch: flag("minimizeOnLaunch"),
+        no_tray_icon: flag("noTrayIcon"),
+        disable_logs: flag("disableLogs"),
+        disable_playtime_sync: flag("disablePlaytimeSync"),
+        cli_no_gui,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The launch
+// ---------------------------------------------------------------------------------------------------------
+
+/// `NileGame.launch` behind the funnel's `launch` arm: the launch, with a throw out of it logged and answered `false`.
+pub async fn nile_launch(
+    ctx: &NileCtx,
+    steps: &dyn LaunchSteps,
+    request: LaunchRequest,
+) -> LaunchOutcome {
+    let writer = GameLogWriter::from_hand_off(ctx.launch.log_sink.clone(), &request.log);
+    let launched = match launch_inner(ctx, steps, &request, &writer).await {
+        Ok(launched) => launched,
+        Err(error) => {
+            log_backend(ctx, Level::Error, &error.general);
+            writer.error("An exception occurred when launching the game:");
+            writer.error(&error.writer);
+            false
+        }
+    };
+    LaunchOutcome {
+        launched,
+        rotated: writer.rotation_claimed(),
+    }
+}
+
+async fn launch_inner(
+    ctx: &NileCtx,
+    steps: &dyn LaunchSteps,
+    request: &LaunchRequest,
+    writer: &GameLogWriter,
+) -> Result<bool, LaunchError> {
+    let app_name = request.app_name.as_str();
+
+    let first = game_info(ctx, app_name);
+    let stored = steps.game_settings(app_name);
+    let key = engine_key_for(text_of(&first, "runner").unwrap_or_default(), app_name);
+    let settings = steps.launch_settings(key.as_deref(), &stored);
+    let info = game_info(ctx, app_name);
+    let install_path = info["install"]["install_path"]
+        .as_str()
+        .filter(|p| !p.is_empty());
+
+    let prepared = steps.prepare_launch(&settings, writer, &info).await?;
+    if !prepared.success {
+        writer.error(&format!(
+            "Launch aborted: {}",
+            prepared.failure_reason.as_deref().unwrap_or("undefined")
+        ));
+        dialog_launch_aborted(ctx, prepared.failure_reason.as_deref().unwrap_or_default());
+        return Ok(false);
+    }
+
+    // nile 1.2.0's launch takes no executable option: its own fuel.json Main.Command runs. Every source of an override is
+    // ignored and logged once.
+    let reply = steps
+        .known_fix_launch_overrides(app_name, install_path)
+        .await;
+    let known_fix = settle_known_fix(ctx, app_name, reply);
+    if let Some(warning) =
+        ignored_exe_warning(request.launch_arguments.as_ref(), &settings, &known_fix)
+    {
+        writer.warning(&warning);
+    }
+
+    // The environment: the launcher's own sources, a later one winning. What the run is handed is what the launcher added
+    // (the process's own variables reach the child through the host).
+    let mut added: Vec<(String, String)> = Vec::new();
+    merge(&mut added, steps.wrapper_env(app_name).await?);
+    if ctx.platform != Platform::Windows {
+        merge(&mut added, steps.env(&settings, install_path).await?);
+    }
+    merge(&mut added, steps.known_fix_env(app_name).await?);
+
+    let wrappers = steps
+        .wrappers(
+            &settings,
+            prepared.mango_hud_command.as_deref(),
+            prepared.game_mode_bin.as_deref(),
+            prepared.game_scope_command.as_deref(),
+        )
+        .await?;
+    let wrapper_text = shlex_join(wrappers.iter().map(String::as_str));
+    let mut wine_flags: Vec<String> = if wrappers.is_empty() {
+        Vec::new()
+    } else {
+        vec!["--wrapper".to_string(), wrapper_text.clone()]
+    };
+
+    if !is_native(ctx) {
+        // -> We're using Wine/Proton on Linux or CX on Mac
+        let wine = steps.prepare_wine_launch(app_name, writer).await?;
+        if !wine.success {
+            writer.error(&format!(
+                "Launch aborted: {}",
+                wine.failure_reason.as_deref().unwrap_or("undefined")
+            ));
+            if let Some(reason) = wine.failure_reason.as_deref().filter(|r| !r.is_empty()) {
+                dialog_launch_aborted(ctx, reason);
+            }
+            return Ok(false);
+        }
+        merge(&mut added, wine.env_vars);
+
+        if steps.umu_supported(&settings) {
+            let umu_id = match steps.umu_id(app_name).await {
+                Ok(id) => id,
+                Err(error) => {
+                    log_backend(
+                        ctx,
+                        Level::Warning,
+                        &format!(
+                            "umu id lookup for {app_name} failed, launching without GAMEID: {}",
+                            error.general
+                        ),
+                    );
+                    None
+                }
+            };
+            if let Some(id) = umu_id.filter(|id| !id.is_empty()) {
+                upsert(&mut added, "GAMEID".into(), id);
+            }
+        }
+
+        wine_flags = steps.wine_flags(&settings, &wrapper_text)?;
+        wine_flags.push("--wine-prefix".to_string());
+        wine_flags.push(
+            settings
+                .get("winePrefix")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+        );
+    }
+
+    let argv = launch_command_parts(ArgvInputs {
+        app_name,
+        wine_flags,
+        launch_arguments: request.launch_arguments.as_ref(),
+        settings: &settings,
+        known_fix_args: &known_fix.launch_args,
+        caller_args: &request.args,
+    })?;
+
+    send_game_status(ctx, app_name, "playing");
+
+    // A run that cannot begin (no nile to start) leaves the launch log's rotation with the writer: the hand-off to a run claims it
+    // only for a run that starts.
+    if let Err(error) = resolve_nile_bin(ctx) {
+        return Err(LaunchError::new(format!("Error: {}", error.text())));
+    }
+    let title = text_of(&info, "title").unwrap_or_default().to_string();
+    let command = NileCommand::Launch {
+        argv,
+        app: app_name.to_string(),
+        title,
+    };
+    // The game is a `SpawnClass::Game` child (`run_nile` routes `NileCommand::Launch` to `SpawnClassArg::Game`, D-05): it
+    // outlives GameLib's helpers.
+    let result = run_nile(
+        ctx,
+        &command,
+        RunOptions {
+            log_targets: writer.hand_off().into_iter().collect(),
+            env: added,
+            wrappers,
+            // A game runs until the user ends it: no silence bound.
+            idle_timeout: None,
+        },
+        &request.host,
+        Arc::new(NullSink),
+    )
+    .await
+    .map_err(|error| LaunchError::new(format!("Error: {}", error.text())))?;
+    if let Some(error) = &result.error {
+        crate::library::log(ctx, Level::Error, &format!("Error launching game: {error}"));
+    }
+    Ok(result.error.is_none())
 }
