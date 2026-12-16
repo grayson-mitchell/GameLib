@@ -363,7 +363,18 @@ const DELETED_RECORDERS: readonly string[] = [
   // 97.3-13: the recorders of the session reactions and the overlay attach watch (their goldens stay under
   // `gamelib-steambridge/tests/fixtures/golden/`, replayed by the crate).
   'src/backend/__tests__/oracle/steamBridgeSessionReactions.oracle.test.ts',
-  'src/backend/__tests__/oracle/steamBridgeOverlayWatch.oracle.test.ts'
+  'src/backend/__tests__/oracle/steamBridgeOverlayWatch.oracle.test.ts',
+  // 97.3-18: the last bridge recorders and the harness and tree helpers they shared. No bridge golden can be re-recorded
+  // now; a behaviour change is a named delta in the family's deltas.json.
+  'src/backend/__tests__/oracle/steamBridgeBottledFacts.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeVerdict.oracle.test.ts',
+  'src/backend/__tests__/oracle/steamBridgeWalk.oracle.test.ts',
+  'src/backend/testUtils/steamBridgeOracle/fixtureTrees.ts',
+  'src/backend/testUtils/steamBridgeOracle/harness.ts',
+  'src/backend/testUtils/steamBridgeOracle/treeSpec.ts',
+  'src/backend/testUtils/steamBridgeOracle/__tests__/fixtureTrees.test.ts',
+  'src/backend/testUtils/steamBridgeOracle/__tests__/harness.test.ts',
+  'src/backend/testUtils/steamBridgeOracle/__tests__/treeSpec.test.ts'
 ]
 
 /** The goldens the deleted recorders wrote: kept, so the Rust replays have their fixtures. */
@@ -1065,7 +1076,8 @@ describe('steam launch port complete: the 96.4 row census (96.4-07, D-964-02)', 
  * inline. `97.1`, `97.2`, `97.30`, `970` and `98` are not. Comment lines are skipped. What stays is each file's planted
  * detector fixture; `PHASE_97_FIXTURES` is that allowance.
  */
-const PHASE_97_ROW = /(?!)/
+const PHASE_97_ROW =
+  /(?:^|[\s{(,])[\w$]+['"]?: (?:[^\n]*?\?\? )?97(?:\.3)?(?![\d.])/
 
 /** The 97 and 97.3 rows in a schedule's text, own-line or inline, comment lines excluded. */
 function phase97Rows(text: string): number {
@@ -1090,7 +1102,7 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  * The own-line `deletedBy` rows the census files held when the census landed (97.3-18). A moved or emptied schedule reads
  * fewer and fails; a plan that deletes rows lowers this by exactly the rows it deletes.
  */
-const PHASE_97_ROWS_FLOOR = 0
+const PHASE_97_ROWS_FLOOR = 254
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

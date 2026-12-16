@@ -179,7 +179,7 @@ const DELETED_ORACLE_RUNNERS: readonly string[] = [
   // they only kept a MANIFEST in step with a case list, which the Rust loader (tests/common/mod.rs) already enforces.
   // Their helper_protocol, helper_ready, helper_spawn and other_session goldens stay KEPT and replay in
   // golden_helper_protocol.rs, golden_helper_ready.rs, golden_helper_spawn.rs and golden_other_session.rs. BottledFacts,
-  // harness.ts and the verdict, walk, originals and install-root oracles stay (97).
+  // harness.ts and the verdict and walk oracles went last, in 97.3-18 (steamLaunchPortComplete's DELETED_RECORDERS).
   'src/backend/__tests__/oracle/steamBridgeHelperProtocol.oracle.test.ts',
   'src/backend/__tests__/oracle/steamBridgeHelperReady.oracle.test.ts',
   'src/backend/__tests__/oracle/steamBridgeHelperSpawn.oracle.test.ts',
@@ -208,7 +208,7 @@ interface Forbidden {
 const FORBIDDEN: readonly Forbidden[] = [
   // Word-bounded, so `steambridgePlaceShim` and `steambridgeResolveLaunchExe` (the shims) never match. `placeShimForGame`
   // alone also skips a following colon: `placeShimForGame: ...` is a log prefix the Rust walk emits verbatim and
-  // `golden_walk` / `steamBridgeWalk.oracle.test.ts` pin in the walk goldens, so it stays in bridgeScan.ts and
+  // `golden_walk` pins in the walk goldens, so it stays in bridgeScan.ts and
   // shimOriginals.ts. A call, an import or a mention in code still matches.
   { name: 'placeShimForGame', re: /\bplaceShimForGame\b(?!:)/ },
   { name: 'placeShimForGameInner', re: /\bplaceShimForGameInner\b/ },
