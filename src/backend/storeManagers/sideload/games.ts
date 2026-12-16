@@ -39,7 +39,7 @@ import type LogWriter from 'backend/logger/targetWriter'
 import { engineKeyFor } from 'backend/enginewine/twin'
 import { launchSettingsFor } from 'backend/launchEngineStep'
 import { trackedKill } from 'backend/launchrust/runner'
-import { bestEffortTrackedKill } from 'backend/storeManagers/storeManagerCommon/bestEffortKill'
+import { bestEffortTrackedKill } from 'backend/storeManagers/bestEffortKill'
 
 export default class SideloadGame implements Game {
   private readonly id: string

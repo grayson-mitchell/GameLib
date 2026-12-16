@@ -84,12 +84,19 @@ const MIRROR_FRAMES_FILE = `${MIRROR_DIR}/oneWayFrames.ts`
 const PROGRESS_FRAMES_FILE = `${GOGRUST_DIR}/progressFrames.ts`
 const HANDLERS_FILE = 'src/backend/sidecar/handlers.ts'
 const GOG_RUNTIME_FILE = 'src/backend/storeManagers/gog/gogRuntime.ts'
+const BEST_EFFORT_KILL_FILE = 'src/backend/storeManagers/bestEffortKill.ts'
+const LEGENDARY_ROUTER_GAME_FILE =
+  'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts'
+const NILE_GAMES_FILE = 'src/backend/storeManagers/nile/games.ts'
+const SIDELOAD_GAMES_FILE = 'src/backend/storeManagers/sideload/games.ts'
 
 /**
  * Directories outside `gogrust/` whose every exported value the schedule must list (the thin router and the mirror, added by the plans
  * that create them: 92.1-06 `storeManagers/gog/mirror/`, 92.1-07 `storeManagers/gog/router/`).
  */
 const SURVIVOR_DIRS: readonly string[] = [MIRROR_DIR, ROUTER_DIR]
+/** Single files outside those directories whose every exported value the schedule must list (92.3-04: the relocated kill helper). */
+const SURVIVOR_FILES: readonly string[] = [BEST_EFFORT_KILL_FILE]
 
 /** The thin router pair's callers: the one file each shim row below is called from (92.1-07). */
 const GAME_CALLERS = [ROUTER_GAME_FILE] as const
@@ -360,6 +367,20 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: [SERVICE_TYPES_FILE, STORE_MANAGERS_FILE],
     deletedBy: 98
   },
+  // 92.3-04 (Decision G): the shared best-effort kill helper, moved out of `storeManagerCommon/` before 92.3-16 and 92.3-18 delete it. The GOG and
+  // Epic router games' `stop()` keep it until the pair goes in 98; the nile and sideload game files call it until 92.3-16 and 92.3-18 delete them.
+  {
+    name: 'bestEffortTrackedKill',
+    file: BEST_EFFORT_KILL_FILE,
+    shape: 'relocated',
+    callers: [
+      ROUTER_GAME_FILE,
+      LEGENDARY_ROUTER_GAME_FILE,
+      NILE_GAMES_FILE,
+      SIDELOAD_GAMES_FILE
+    ],
+    deletedBy: 98
+  },
   // 92.1-06 (D-14): the read-only library mirror and its bounded boot pull. Their last readers are the cross-runner router members,
   // which go in 98 with the router pair (H2).
   {
@@ -436,7 +457,8 @@ const key = (file: string, name: string): string => `${file}#${name}`
 const inShimDir = (path: string): boolean => path.startsWith(`${GOGRUST_DIR}/`)
 
 const inSurvivorDir = (path: string): boolean =>
-  SURVIVOR_DIRS.some((dir) => path.startsWith(`${dir}/`))
+  SURVIVOR_DIRS.some((dir) => path.startsWith(`${dir}/`)) ||
+  SURVIVOR_FILES.includes(path)
 
 /** `file#name` for every survivor the schedule must list, found in `files`. */
 function discover(files: readonly StrippedFile[]): string[] {
@@ -680,6 +702,7 @@ describe('gogShimSchedule', () => {
       'GogLibraryMirror',
       'GogRouterGame',
       'GogRouterLibrary',
+      'bestEffortTrackedKill',
       'hydrateGogLibraryMirror',
       'registerGogInstallAwaitingUserListener',
       'registerGogLibraryChangedListener',
