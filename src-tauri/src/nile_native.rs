@@ -358,8 +358,11 @@ mod tests {
     use tauri::async_runtime::block_on;
 
     use crate::ipc_contract::IPC_INVALID_ARGS_MARKER;
-    use crate::legendary_dispatch::tests::launch_over;
+    use crate::legendary_dispatch::tests::{launch_over, launch_over_with};
     use crate::nile_dispatch::build_ctx;
+    use crate::signin_dispatch::tests::ActiveTap;
+    use crate::signin_dispatch::Forward;
+    use gamelib_engine::sinks::EngineUi;
 
     /// What a context logged, as the message text only.
     #[derive(Default)]
@@ -808,5 +811,139 @@ mod tests {
         // A run that fails answers `invalid`, as the TypeScript did.
         let failing = block_on(nile_version_over(Some(ctx), host, Vec::new())).unwrap();
         assert_eq!(failing, json!("invalid"));
+    }
+
+    /// What the crate sends the sidecar, through the sign-in owner's tap exactly as `engine_dispatch::send_frame_to_sidecar` does: a frame
+    /// the owner consumes goes no further, the rest is recorded as forwarded.
+    struct TapUi {
+        tap: Arc<ActiveTap>,
+        forwarded: Mutex<Vec<String>>,
+    }
+
+    impl EngineUi for TapUi {
+        fn notify(&self, _title: &str, _body: &str) {}
+        fn show_dialog(&self, _title: &str, _body: &str, _kind: &str, _ack_id: &str) -> bool {
+            false
+        }
+        fn raise_main_window(&self) {}
+        fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+            if self.tap.observe(channel, &args) == Forward::Yes {
+                self.forwarded.lock().unwrap().push(channel.to_string());
+            }
+        }
+    }
+
+    /// [`test_ctx`] with `ui` as the engine's UI, so the crate's frames reach it.
+    fn test_ctx_with_ui(
+        home: &FakeHome,
+        sink: &Arc<RecordingLogSink>,
+        runner: Arc<ScriptedRunner>,
+        ui: Arc<dyn EngineUi>,
+    ) -> Arc<NileCtx> {
+        std::fs::write(
+            home.root().join("config.json"),
+            json!({ "version": "v0", "defaultSettings": { "altNileBin": "/opt/nile/nile" } })
+                .to_string(),
+        )
+        .unwrap();
+        let launch = Arc::try_unwrap(launch_over_with(home.root(), Some(ui)))
+            .ok()
+            .expect("the launch context has one owner")
+            .with_log_sink(sink.clone());
+        Arc::new(
+            build_ctx(Arc::new(launch), gamelib_nile::ctx::Platform::Linux).with_runner(runner),
+        )
+    }
+
+    /// 92.3-15 proof, in place of the dev-app check: a native `authAmazon` that succeeds writes the two-field `userData`, and the crate's
+    /// `signedIn` frame, sent through the app's own tap, leaves Amazon healthy in the outcome map that the native `getSignInProbeOutcomes`
+    /// answers. The frame is consumed (the sidecar is not told twice), and a native `logoutAmazon` drops the entry the same way.
+    #[test]
+    fn a_native_amazon_sign_in_reaches_the_sign_in_owner_through_the_tap_and_the_native_outcome_answer(
+    ) {
+        let home = FakeHome::new("nile-native-e2e-");
+        let tap = Arc::new(ActiveTap::over(&home));
+        let ui = Arc::new(TapUi {
+            tap: tap.clone(),
+            forwarded: Mutex::new(Vec::new()),
+        });
+        let sink = Arc::new(RecordingLogSink::default());
+        let runner = ScriptedRunner::new(vec![("", REGISTER_SUCCESS), ("", "")]);
+        let ctx = test_ctx_with_ui(&home, &sink, runner, ui.clone());
+        write_account(&ctx);
+
+        // Before: nothing is recorded for Amazon.
+        assert_eq!(tap.outcomes_answer().unwrap(), json!({}));
+
+        let noted = AtomicBool::new(false);
+        let answer = block_on(auth_amazon_noting(
+            Some(ctx.clone()),
+            host,
+            &noted,
+            vec![register_data()],
+        ))
+        .unwrap();
+        assert_eq!(answer["status"], "done");
+        assert_eq!(
+            answer["user"],
+            json!({ "name": "Player One", "user_id": "amzn-1" })
+        );
+
+        // The account copy is exactly the two fields (no token, no email).
+        let stored = gamelib_nile::library::stores::config_store(&ctx)
+            .ok()
+            .and_then(|store| store.get(gamelib_nile::library::stores::USER_DATA_KEY))
+            .expect("userData is stored");
+        assert_eq!(
+            stored,
+            gamelib_store::json::Json::from(json!({ "name": "Player One", "user_id": "amzn-1" }))
+        );
+
+        // The owner saw the `signedIn` frame: Amazon is healthy, and the native outcome answer says so.
+        assert_eq!(tap.outcomes_answer().unwrap(), json!({ "nile": "healthy" }));
+        assert!(
+            ui.forwarded.lock().unwrap().is_empty(),
+            "the owner consumes the Amazon frame"
+        );
+
+        // A native sign-out drops the entry through the same tap.
+        let out = block_on(logout_amazon_over(Some(ctx), host, Vec::new())).unwrap();
+        assert_eq!(out, Value::Null);
+        assert_eq!(tap.outcomes_answer().unwrap(), json!({}));
+        assert!(ui.forwarded.lock().unwrap().is_empty());
+    }
+
+    /// 92.3-15 proof: a signed-in Amazon account survives a restart. A second context over the same profile (a restarted GameLib) answers
+    /// the native `getAmazonUserInfo` with the same two fields, and the crate's `nile_is_logged_in` is true.
+    #[test]
+    fn a_second_context_over_the_same_profile_answers_the_same_account_and_is_logged_in() {
+        let home = FakeHome::new("nile-native-restart-");
+        let sink = Arc::new(RecordingLogSink::default());
+        let first = test_ctx(
+            &home,
+            &sink,
+            ScriptedRunner::new(vec![("", REGISTER_SUCCESS)]),
+        );
+        write_account(&first);
+        let noted = AtomicBool::new(false);
+        let done = block_on(auth_amazon_noting(
+            Some(first.clone()),
+            host,
+            &noted,
+            vec![register_data()],
+        ))
+        .unwrap();
+        assert_eq!(done["status"], "done");
+        drop(first);
+
+        let second = test_ctx(&home, &sink, ScriptedRunner::new(vec![]));
+        let account = block_on(user_info_over(Some(second.clone()), Vec::new())).unwrap();
+        assert_eq!(
+            account,
+            json!({ "name": "Player One", "user_id": "amzn-1" })
+        );
+        let logged_in =
+            block_on(gamelib_nile::dispatch("nile_is_logged_in", &[], &second)).unwrap();
+        assert_eq!(logged_in, json!(true));
     }
 }

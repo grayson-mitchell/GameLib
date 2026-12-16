@@ -919,7 +919,7 @@ pub(crate) fn get_sign_in_probe_outcomes(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use gamelib_signin::run_pass;
     use gamelib_store::host::StoreHost;
@@ -1329,6 +1329,35 @@ mod tests {
         let (owner, emitter, lines, _, _) =
             owner_over(vec![legendary_stub(json!("healthy"))], home);
         (owner, emitter, lines)
+    }
+
+    /// An owner switched on without a pass (92.3-15): the proof seam for a test that drives a real Rust op into the tap, as
+    /// `engine_dispatch::send_frame_to_sidecar` does, and reads what `getSignInProbeOutcomes` answers.
+    pub(crate) struct ActiveTap {
+        owner: SignInOwner,
+    }
+
+    impl ActiveTap {
+        pub(crate) fn over(home: &FakeHome) -> Self {
+            let (owner, _, _) = tap_owner(home);
+            owner.active.store(true, Ordering::SeqCst);
+            Self { owner }
+        }
+
+        /// One frame through the tap: `Yes` when it would go on to the sidecar, `No` when the owner consumed it.
+        pub(crate) fn observe(&self, channel: &str, args: &[Value]) -> Forward {
+            self.owner.observe(channel, args)
+        }
+
+        /// What the native `getSignInProbeOutcomes` answers over this owner's map.
+        pub(crate) fn outcomes_answer(&self) -> Result<Value, String> {
+            outcomes_answer(
+                self.owner.outcomes.snapshot(),
+                &AtomicBool::new(false),
+                || {},
+                &[],
+            )
+        }
     }
 
     const CHANNELS: [&str; 4] = [
