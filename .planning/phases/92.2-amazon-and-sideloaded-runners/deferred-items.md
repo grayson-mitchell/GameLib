@@ -5,3 +5,12 @@
 - `pnpm find-deadcode` reports three new knip findings, all from 92.2-03's capture tooling: `meta/nileRedact.ts` exports `joinPipe` and `leakHash` with no importer, and `meta/captureNileTranscripts.ts` is reported as an unused file (its entry is the `capture:nile` script). Fix by tagging a justified export `@public` or by registering the entry in the knip config. Owner: whoever next touches 92.2-03's tooling.
   status: resolved
   **Resolved in 92.2-06:** `meta/captureNileTranscripts.ts` is registered as a knip entry in `knip.jsonc`, `leakHash` is no longer exported (used only inside `meta/nileRedact.ts`), and `joinPipe` is imported by the capture tool now that it is an entry; `pnpm find-deadcode` passes.
+
+## From 92.2-09 (found, not caused by it)
+
+- `pnpm codecheck` (tsc) reports one error in `src/backend/storeManagers/nile/__tests__/oracle/parsers.oracle.test.ts` line 260: `idFor(base)` takes the read-only `TranscriptName` union, and `[...TRANSCRIPTS, ...LIFECYCLE_TRANSCRIPTS]` passes the lifecycle ids too (TS2345). It came in with `26cb366599` (the wave 3 post-merge fix) and the test itself passes at runtime. Fix by widening `idFor`'s parameter to `TranscriptName | (typeof LIFECYCLE_TRANSCRIPTS)[number]`. Owner: whoever next touches `parsers.oracle.test.ts` (92.2-07's file).
+  status: open
+- `pnpm gameinfo-narrowing-ceiling` fails with `src/backend/testUtils/nileOracle/libraryRig.ts has 3, baseline 0`. The three narrowings (`as NileGameInfo[]` and two `as unknown as` reads of the manager's private maps) are 92.2-07's; 92.2-09 only added `export` to five of its helpers. Fix by adding the file to the ceiling's baseline, or by narrowing less. Owner: 92.2-07's follow-up.
+  status: open
+- `pnpm backend-di-ceilings` fails with new `jestMock` violations in `src/backend/__tests__/settingsParityReport.test.ts`, `src/backend/storeManagers/steam/__tests__/bridgeBottleAdapters.test.ts` and `.../sweepInstallCopies.test.ts`. None is a nile oracle file. Owner: whoever added those mocks.
+  status: open
