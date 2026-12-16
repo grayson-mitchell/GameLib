@@ -188,7 +188,7 @@ function writeSeedFile(
 }
 
 /** Applies a seed to a profile and its rig, before any store write is recorded. */
-function applySeed(
+export function applySeed(
   profile: NileOracleProfile,
   rig: NileCaseRig,
   seed: CaseSeed
@@ -231,7 +231,7 @@ function applySeed(
   }
 }
 
-interface StoreWrite {
+export interface StoreWrite {
   store: string
   op: 'set' | 'delete'
   key: string
@@ -239,7 +239,7 @@ interface StoreWrite {
 }
 
 /** Wraps `set` and `delete` of the nile stores; every call goes through to the real store. */
-function recordStoreWrites(rig: NileCaseRig): StoreWrite[] {
+export function recordStoreWrites(rig: NileCaseRig): StoreWrite[] {
   const writes: StoreWrite[] = []
   const { configStore, libraryStore, installStore } = rig.deps.stores.nile
   const wrap = (target: object, store: string) => {
@@ -272,7 +272,7 @@ function recordStoreWrites(rig: NileCaseRig): StoreWrite[] {
 }
 
 /** Every regular file under the nile config dir, `{ "<relative path>": "<text>" }`, paths normalised. */
-function snapshotConfigFiles(
+export function snapshotConfigFiles(
   profile: NileOracleProfile
 ): Record<string, string> {
   const root = deriveNilePaths(profile.paths).nileConfigPath
@@ -296,7 +296,7 @@ function snapshotConfigFiles(
 }
 
 /** The files the entry wrote (new or changed, with their text) and the files it removed. */
-function diffFiles(
+export function diffFiles(
   before: Record<string, string>,
   after: Record<string, string>
 ): { filesWritten: Record<string, string>; filesRemoved: string[] } {
