@@ -179,6 +179,16 @@ pub fn game_info(ctx: &NileCtx, app_name: &str) -> Value {
     })
 }
 
+/// The game log's line for a prepare step that failed. The TS interpolated the reason whatever it was, so a step that failed with
+/// none wrote `Launch aborted: undefined` (a recorded quirk, `deltas.json` `nile-launch-aborted-names-no-undefined`); a reason
+/// that is absent or empty is now no suffix at all.
+fn aborted_line(reason: Option<&str>) -> String {
+    match reason.filter(|reason| !reason.is_empty()) {
+        Some(reason) => format!("Launch aborted: {reason}"),
+        None => "Launch aborted".to_string(),
+    }
+}
+
 /// A proton launch with no umu and no wrappers builds the `--wrapper` value as `<wrapper> "<proton>" waitforexitandrun` over an
 /// empty wrapper, so the TS handed nile a value that began with a space (a recorded quirk, `deltas.json`
 /// `nile-proton-wrapper-has-no-leading-space`). The value is the proton line alone: nile splits it on whitespace, so the space
@@ -309,10 +319,7 @@ async fn launch_inner(
 
     let prepared = steps.prepare_launch(&settings, writer, &info).await?;
     if !prepared.success {
-        writer.error(&format!(
-            "Launch aborted: {}",
-            prepared.failure_reason.as_deref().unwrap_or("undefined")
-        ));
+        writer.error(&aborted_line(prepared.failure_reason.as_deref()));
         dialog_launch_aborted(ctx, prepared.failure_reason.as_deref().unwrap_or_default());
         return Ok(false);
     }
@@ -357,10 +364,7 @@ async fn launch_inner(
         // -> We're using Wine/Proton on Linux or CX on Mac
         let wine = steps.prepare_wine_launch(app_name, writer).await?;
         if !wine.success {
-            writer.error(&format!(
-                "Launch aborted: {}",
-                wine.failure_reason.as_deref().unwrap_or("undefined")
-            ));
+            writer.error(&aborted_line(wine.failure_reason.as_deref()));
             if let Some(reason) = wine.failure_reason.as_deref().filter(|r| !r.is_empty()) {
                 dialog_launch_aborted(ctx, reason);
             }

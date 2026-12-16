@@ -31,12 +31,35 @@ const TRACER: &str = "wine--darwin";
 const LAUNCH_FLOOR: usize = 51;
 
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 1] = ["nile-proton-wrapper-has-no-leading-space"];
+const DELTAS: [&str; 2] = [
+    "nile-proton-wrapper-has-no-leading-space",
+    "nile-launch-aborted-names-no-undefined",
+];
 
 /// What the golden expects after the named differences: each rewrite is one case's, documented in `deltas.json`. A case can be
 /// in several.
 fn apply_deltas(id: &str, expected: &mut Value) {
     delta_proton_wrapper(id, expected);
+    delta_aborted_without_reason(id, expected);
+}
+
+/// `nile-launch-aborted-names-no-undefined`: a wine prepare that failed with no reason wrote `Launch aborted: undefined` to the
+/// game's log (the TS interpolated the missing reason); the Rust line is `Launch aborted`. Case:
+/// wine-prepare-fails-silent--linux.
+fn delta_aborted_without_reason(id: &str, expected: &mut Value) {
+    if id != "wine-prepare-fails-silent--linux" {
+        return;
+    }
+    for line in expected["writerLines"].as_array_mut().into_iter().flatten() {
+        if line["text"] == "Launch aborted: undefined" {
+            line["text"] = json!("Launch aborted");
+        }
+    }
+    for event in expected["timeline"].as_array_mut().into_iter().flatten() {
+        if event == "writer ERROR Launch aborted: undefined" {
+            *event = json!("writer ERROR Launch aborted");
+        }
+    }
 }
 
 /// `nile-proton-wrapper-has-no-leading-space`: the TS handed nile `--wrapper ' "<proton>" waitforexitandrun'` for a proton launch
@@ -315,7 +338,8 @@ async fn the_game_is_a_game_class_child() {
 /// Each named difference is applied to the case it names, and to no other: the rewrite changes the golden.
 #[test]
 fn every_delta_changes_the_case_it_names_and_only_that_one() {
-    const DELTA_CASES: [&str; 3] = [
+    const DELTA_CASES: [&str; 4] = [
+        "wine-prepare-fails-silent--linux",
         "wine-proton--linux",
         "umu-not-installed--linux",
         "umu-disabled--linux",
