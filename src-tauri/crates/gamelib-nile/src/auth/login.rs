@@ -379,8 +379,10 @@ pub async fn login(ctx: &NileCtx, host: &RunnerHost, data: &RegisterArgs) -> Log
     let Some(account) = user::user_data(ctx) else {
         return LoginOutcome::failed();
     };
-    // A completed sign-in proves the session: the expiry flag clears and the epoch moves (`noteSignInSucceeded`). The TS
-    // `userData` copy of the account is not Rust's to keep (delta `nile-user-data-writes-no-store`).
+    // A completed sign-in proves the session: the expiry flag clears and the epoch moves (`noteSignInSucceeded`). The
+    // account was read just above, and reading it wrote the account copy, `userData` in `nileConfigStore`, as
+    // `{ name, user_id }` and nothing else, before the `signedIn` frame below (delta
+    // `nile-user-data-stores-name-and-user-id-only`). A restarted GameLib reads `userData` to show Amazon signed in.
     if crate::library::stores::expired(ctx) {
         crate::library::stores::delete_config_key(ctx, crate::library::stores::EXPIRED_KEY);
     }

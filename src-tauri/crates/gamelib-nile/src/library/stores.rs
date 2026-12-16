@@ -8,9 +8,10 @@
 //! (`new CacheStore(name, null, { kind: 'user-state' })`).
 //!
 //! **Config store.** [`config_store`] opens `nile_store/config.json` through its row in the shared store table (the TS
-//! `TypeCheckedStoreBackend('nileConfigStore', { cwd: 'nile_store' })`, `kind: 'user-state'`). It holds `userData` (the TS
-//! owner's copy of the account, which this crate never writes: the account is `current_user.json`) and `expired` (the
-//! sign-in expiry latch this crate clears and the TS owner sets).
+//! `TypeCheckedStoreBackend('nileConfigStore', { cwd: 'nile_store' })`, `kind: 'user-state'`). It holds `userData` (the
+//! account copy the app reads after a restart: exactly `{ name, user_id }`, written by [`write_user_data`] when an account
+//! is read, 92.3-02, delta `nile-user-data-stores-name-and-user-id-only`) and `expired` (the sign-in expiry latch this
+//! crate clears and the TS owner sets).
 //!
 //! **Writes** go per key through the host with `Origin::Rust`. A store that cannot be opened or written is the fixed
 //! [`StoreUnavailable`]; nothing here words a path.
@@ -44,7 +45,7 @@ pub const LIBRARY_KEY: &str = "library";
 /// The sign-in expiry latch in `nileConfigStore` (`configStore.get('expired')`). Only `true` is ever stored.
 pub const EXPIRED_KEY: &str = "expired";
 
-/// The signed-in account as the TS owner stored it (`configStore.get('userData')`).
+/// The signed-in account copy (`configStore.get('userData')`): `{ name, user_id }` and nothing else.
 pub const USER_DATA_KEY: &str = "userData";
 
 /// The `nile_store` folder's row in the store table (`nileConfigStore` is its `config` file).
@@ -120,6 +121,17 @@ pub fn expired(ctx: &NileCtx) -> bool {
         .ok()
         .and_then(|store| store.get(EXPIRED_KEY))
         .is_some_and(|flag| flag == Json::Bool(true))
+}
+
+/// `configStore.set('userData', ...)`: the account copy, exactly `name` and `user_id` (T-92.2-36, T-92.3-05). Nothing else
+/// of `current_user.json` (a token, an email) ever reaches the store. An identical copy is not written again. Never logs.
+pub fn write_user_data(ctx: &NileCtx, name: &str, user_id: &str) -> Result<(), StoreUnavailable> {
+    let copy = Json::from(serde_json::json!({ "name": name, "user_id": user_id }));
+    let store = config_store(ctx)?;
+    if store.get(USER_DATA_KEY).as_ref() == Some(&copy) {
+        return Ok(());
+    }
+    store.set(USER_DATA_KEY, copy).map_err(|_| StoreUnavailable)
 }
 
 /// `configStore.delete(key)`: removes `key` when it is there. `true` when something was removed. A store that cannot be

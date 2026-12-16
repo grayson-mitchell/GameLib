@@ -8,7 +8,11 @@
 //! - a stale session (`You are already logged in`) is signed out and asked again once, and a session that stays in the
 //!   way ends as the fixed `nile_login_data:stale-session` (the carry-forward of the `amazon-sign-in-dead-end` todo);
 //! - a sign-out whose nile cannot run still clears the account;
-//! - the probe op answers `{ outcome, epoch }` through the real runner.
+//! - the probe op answers `{ outcome, epoch }` through the real runner and sends no frame (92.3-02, delta
+//!   `nile-probe-answers-only`);
+//! - a sign-in and an account read leave `nileConfigStore.userData` holding exactly `{ name, user_id }`, a sign-out
+//!   removes it, and a context opened later on the same profile reads the account signed in (92.3-02, delta
+//!   `nile-user-data-stores-name-and-user-id-only`, T-92.3-05).
 #![cfg(feature = "harness")]
 
 #[allow(dead_code)]
@@ -18,9 +22,12 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use common::*;
+use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::sinks::EngineUi;
 use gamelib_nile::auth::epoch;
+use gamelib_nile::ctx::{NileCtx, NilePaths, Platform};
 use gamelib_nile::dispatch;
+use gamelib_nile::library::stores;
 use serde_json::{json, Value};
 
 /// A one-time code, verifier, serial and client id nothing may log.
@@ -448,4 +455,137 @@ async fn the_account_ops_read_current_user_json_and_nothing_else() {
         .await,
         Err("nile_user_data:bad-args".to_string())
     );
+}
+
+/// What `nileConfigStore.userData` holds, as JSON (`null` when the key is absent).
+fn stored_copy(ctx: &NileCtx) -> Value {
+    stores::config_store(ctx)
+        .unwrap_or_else(|_| panic!("the config store did not open"))
+        .get(stores::USER_DATA_KEY)
+        .map_or(Value::Null, |copy| copy.to_value())
+}
+
+/// A second context over the same profile, as a restarted GameLib would open one.
+fn restarted(rig: &Rig) -> NileCtx {
+    let root = rig.home.root();
+    NileCtx::new(
+        common::launch_ctx(root, Shutdown::new(), None),
+        NilePaths::derive(root, root, &root.join("tools")),
+        Platform::Linux,
+    )
+}
+
+const ACCOUNT: &str = r#"{"user_id":"synthetic-user","name":"Synthetic User"}"#;
+
+/// Delta `nile-user-data-stores-name-and-user-id-only`: a sign-in writes the two-field copy, and a context opened on the
+/// same profile afterwards reads the account signed in.
+#[tokio::test]
+async fn a_sign_in_stores_the_two_field_account_copy_and_a_restart_reads_it() {
+    let (rig, log, _frames) = observed();
+    write_user(&rig);
+    assert_eq!(stored_copy(&rig.ctx), Value::Null);
+    let ok = script(
+        &rig,
+        "register-ok",
+        "",
+        "[AUTH_MANAGER]: Succesfully registered a device with synthetic-device",
+        0,
+    );
+
+    op(&rig, "nile_login", vec![register_args()], &ok)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    let copy = json!({ "name": "Synthetic User", "user_id": "synthetic-user" });
+    assert_eq!(stored_copy(&rig.ctx), copy);
+    // No log line says anything of the copy.
+    assert!(!log.all().iter().any(|line| line.contains("userData")));
+
+    let later = restarted(&rig);
+    assert_eq!(stored_copy(&later), copy);
+    assert_eq!(
+        dispatch("nile_is_logged_in", &[], &later).await,
+        Ok(json!(true))
+    );
+    assert_eq!(dispatch("nile_user_data", &[], &later).await, Ok(copy));
+}
+
+/// T-92.3-05: a current_user.json with more in it (a token, an email) stores the two fields only, key and file.
+#[tokio::test]
+async fn the_account_copy_holds_no_token_email_or_other_field() {
+    let rig = Rig::new();
+    std::fs::create_dir_all(&rig.ctx.paths.nile_config).unwrap();
+    std::fs::write(
+        &rig.ctx.paths.user_json,
+        r#"{"user_id":"u","name":"N","email":"someone@example.invalid","token":"planted-token-8d21","extra":{"a":1}}"#,
+    )
+    .unwrap();
+
+    assert_eq!(
+        dispatch("nile_user_data", &[], &rig.ctx).await,
+        Ok(json!({ "name": "N", "user_id": "u" }))
+    );
+
+    assert_eq!(
+        stored_copy(&rig.ctx),
+        json!({ "name": "N", "user_id": "u" })
+    );
+    let config = rig
+        .ctx
+        .paths
+        .user_data
+        .join("nile_store")
+        .join("config.json");
+    let text = std::fs::read_to_string(config).unwrap();
+    for planted in ["someone@example.invalid", "planted-token-8d21", "extra"] {
+        assert!(
+            !text.contains(planted),
+            "the config store holds `{planted}`"
+        );
+    }
+}
+
+/// A missing, empty or corrupt account file writes nothing and answers signed out.
+#[tokio::test]
+async fn a_missing_or_corrupt_account_file_writes_no_copy() {
+    let rig = Rig::new();
+    assert_eq!(
+        dispatch("nile_user_data", &[], &rig.ctx).await,
+        Ok(Value::Null)
+    );
+    assert_eq!(stored_copy(&rig.ctx), Value::Null);
+    std::fs::create_dir_all(&rig.ctx.paths.nile_config).unwrap();
+    for body in ["", "not json", "{}", r#"{"name":"no id"}"#] {
+        std::fs::write(&rig.ctx.paths.user_json, body).unwrap();
+        assert_eq!(
+            dispatch("nile_user_data", &[], &rig.ctx).await,
+            Ok(Value::Null),
+            "{body:?}"
+        );
+        assert_eq!(stored_copy(&rig.ctx), Value::Null, "{body:?}");
+    }
+}
+
+/// A sign-out removes the copy, so a restart after it reads signed out.
+#[tokio::test]
+async fn a_sign_out_removes_the_account_copy() {
+    let (rig, _log, _frames) = observed();
+    write_user(&rig);
+    dispatch("nile_user_data", &[], &rig.ctx)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_ne!(stored_copy(&rig.ctx), Value::Null);
+    let ok = script(&rig, "logout-ok", "", "", 0);
+
+    op(&rig, "nile_logout", vec![], &ok)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    assert_eq!(stored_copy(&rig.ctx), Value::Null);
+    let later = restarted(&rig);
+    assert_eq!(
+        dispatch("nile_is_logged_in", &[], &later).await,
+        Ok(json!(false))
+    );
+    assert_eq!(stored_copy(&later), Value::Null);
 }
