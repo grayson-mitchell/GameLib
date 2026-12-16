@@ -43,7 +43,10 @@ export const RUST_FILES_FLOOR = 40
 // 317 -> 316 at Phase 97.3 plan 97.3-16: the plan deleted the production files engineSync.ts, selectionView.ts and offlineRefusal.ts, of which this walk read one more than the other; measured 316.
 // 316 -> 314 at 92.3-18: the plan deleted the production files nile/games.ts, library.ts, user.ts, setup.ts, constants.ts, windowsPostInstall.ts,
 // umuGameId.ts and runnerLaunchArgv.ts, of which this walk read two more than the others; measured 314.
-export const BACKEND_FILES_FLOOR = 314
+// 314 -> 297 at 92.3-20 (2026-12-17): the plan deleted production files this walk reads (the Launcher's dead members and what only they
+// imported: launchAdapters.ts, knownFixLaunchReply.ts, launchrust/builders.ts and prepare.ts, info/recentGames.ts, the gog, humble and legendary
+// config stores) and the 92.3-19 sign-in probe files are counted in the same measurement; measured 297.
+export const BACKEND_FILES_FLOOR = 297
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

@@ -153,9 +153,6 @@ export function createStoreManagers(
   }
   const launchHooks = buildLaunchHooks(managerDeps)
   const launcher = createLauncher({
-    libraryManagers: library,
-    launchHooks,
-    config: deps.config,
     requestRustInvoke: deps.requestRustInvoke
   })
   Object.assign(library, {

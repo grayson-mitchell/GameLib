@@ -15,10 +15,7 @@ import {
 } from 'common/knownFixOverlayCatalogue'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
-import {
-  fetchRemoteKnownFixes,
-  readKnownFixLaunchOverrides
-} from '../knownFixes'
+import { fetchRemoteKnownFixes } from '../knownFixes'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
   calls: Array<[string, unknown[]]>
@@ -35,42 +32,11 @@ function fakeTransport(answer: unknown): RustInvokeDeps & {
   }
 }
 
-describe('readKnownFixLaunchOverrides', () => {
-  it('sends one knownfix_launch_overrides call carrying the app, the runner and the install path', async () => {
-    const reply = { launchArgs: ['-windowed'], exeOverride: null }
-    const deps = fakeTransport(reply)
-    expect(
-      await readKnownFixLaunchOverrides(deps, '1234', 'gog', '/games/g1234')
-    ).toBe(reply)
-    expect(deps.calls).toEqual([
-      [
-        RUST_KNOWNFIX_LAUNCH_OVERRIDES,
-        [{ appName: '1234', runner: 'gog', installPath: '/games/g1234' }]
-      ]
-    ])
+// The `readKnownFixLaunchOverrides` shim was deleted in 92.3-20 with its last caller (the TS Amazon launch); the channel stays: Rust's launch
+// funnel and the sidecar's schema check still carry it, so its argument schema stays pinned here.
+describe('the knownfix_launch_overrides channel', () => {
+  it('is named knownfix_launch_overrides', () => {
     expect(RUST_KNOWNFIX_LAUNCH_OVERRIDES).toBe('knownfix_launch_overrides')
-  })
-
-  it('sends an unknown install folder as it is held, and the argument passes the channel schema', async () => {
-    const deps = fakeTransport({ launchArgs: [] })
-    await readKnownFixLaunchOverrides(deps, 'App', 'legendary', undefined)
-    await readKnownFixLaunchOverrides(deps, 'App', 'nile', null)
-    for (const [channel, args] of deps.calls) {
-      expect(channel).toBe(RUST_KNOWNFIX_LAUNCH_OVERRIDES)
-      expect(() =>
-        rustInvokeArgs[RUST_KNOWNFIX_LAUNCH_OVERRIDES].parse(args)
-      ).not.toThrow()
-    }
-    expect(deps.calls[1]?.[1]).toEqual([
-      { appName: 'App', runner: 'nile', installPath: null }
-    ])
-  })
-
-  it('rejects with the transport failure and does not catch it', async () => {
-    const deps = fakeTransport(new Error('knownfix_launch_overrides:not-ready'))
-    await expect(
-      readKnownFixLaunchOverrides(deps, '1', 'gog', '/g')
-    ).rejects.toThrow('not-ready')
   })
 
   it('has a channel schema that refuses a wrong runner, an unknown key and a wrong arity', () => {

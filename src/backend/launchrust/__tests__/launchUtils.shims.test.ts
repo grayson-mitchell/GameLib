@@ -1,5 +1,5 @@
 /**
- * The launch utils shims (Phase 88.1, 88.1-16, D-01): `isEpicServiceOffline` and the wine self-heal reach their Rust ops
+ * The launch utils shims (Phase 88.1, 88.1-16, D-01): `isEpicServiceOffline` reaches its Rust op
  * through `launchrust/launchUtils.ts`. The shape of each shim and the phase that deletes it are pinned by
  * `engineWineShimSchedule.test.ts`; this file pins the channel and the arguments that cross, and that the arguments
  * pass the same zod schema the sidecar checks before the frame is written.
@@ -11,7 +11,7 @@ import {
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
-import { checkWineBeforeLaunchRust, isEpicServiceOffline } from '../launchUtils'
+import { isEpicServiceOffline } from '../launchUtils'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
   calls: Array<[string, unknown[]]>
@@ -74,29 +74,14 @@ const checkArgs = {
   disableLogs: false
 }
 
-describe('checkWineBeforeLaunchRust', () => {
-  it('sends one launch_check_wine_before_launch call carrying the facts object and answers what Rust did', async () => {
-    const reply = { ok: true, persistGameWine: false, log: [] }
-    const deps = fakeTransport(reply)
-    expect(await checkWineBeforeLaunchRust(deps, checkArgs)).toBe(reply)
-    expect(deps.calls).toEqual([
-      [RUST_LAUNCH_CHECK_WINE_BEFORE_LAUNCH, [checkArgs]]
-    ])
-  })
-
+// The `checkWineBeforeLaunchRust` shim went in 92.3-20 with the setups that called it; the channel stays (Rust's launch funnel carries it),
+// so its argument schema stays pinned here.
+describe('the launch_check_wine_before_launch channel', () => {
   it('sends arguments the sidecar schema accepts, and refuses a missing wine and an unknown key', () => {
     const schema = rustInvokeArgs[RUST_LAUNCH_CHECK_WINE_BEFORE_LAUNCH]
     expect(schema.safeParse([checkArgs]).success).toBe(true)
     const { wineVersion: _dropped, ...withoutWine } = checkArgs
     expect(schema.safeParse([withoutWine]).success).toBe(false)
     expect(schema.safeParse([{ ...checkArgs, extra: 1 }]).success).toBe(false)
-  })
-
-  it('rejects when the call could not be made, with no fallback', async () => {
-    const deps = fakeTransport(new Error('not-ready'))
-    await expect(checkWineBeforeLaunchRust(deps, checkArgs)).rejects.toThrow(
-      'not-ready'
-    )
-    expect(deps.calls).toHaveLength(1)
   })
 })

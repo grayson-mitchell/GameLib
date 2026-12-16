@@ -42,7 +42,9 @@ import { join } from 'path'
 // 92.3-18: 389 -> 384. The plan deleted 11 files this walk counts (nile games, library, user, setup, constants, windowsPostInstall; umuGameId;
 // runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
 // 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
-const BACKEND_FILES_FLOOR = 375
+// 92.3-20 (2026-12-17): 375 -> 367. The plan deleted 8 files this walk counts (launchAdapters, knownFixLaunchReply, launchrust/builders and
+// prepare, info/recentGames, the gog, humble and legendary config stores, among them); measured 367.
+const BACKEND_FILES_FLOOR = 367
 const INFO_DIR = 'src/backend/info'
 
 /** The integer phases a row may be deleted by (87..99). */
@@ -80,39 +82,15 @@ const OVERRIDES_CALLERS = [
 const ANTICHEAT_CALLERS = ['src/backend/sidecar/bootstrap.ts'] as const
 
 /**
- * Every importer of `info/wiki.ts` (86-23); `callers` is checked per file, so the two wiki rows share it.
- * The GOG, Epic and Amazon store managers reach `getUmuId` through `resolveLaunchUmuId` (86-27, WR-41),
- * so that helper is the importer and the three managers are not.
+ * Every importer of `info/wiki.ts` (86-23): `utils.ts` (`clearCache`'s wiki cache clear). The umu helper `resolveLaunchUmuId`
+ * (`storeManagerCommon/umuGameId.ts`) went with the Amazon TypeScript (92.3-18), and `getUmuId` with it (92.3-20).
  */
-const WIKI_CALLERS = [
-  'src/backend/storeManagers/storeManagerCommon/umuGameId.ts',
-  'src/backend/utils.ts'
-] as const
+const WIKI_CALLERS = ['src/backend/utils.ts'] as const
 
 const SCHEDULE: readonly ScheduleRow[] = [
-  // 86-09, recent games: both bodies are one typed call into `gamelib-info`. `callers` is checked
-  // per FILE (every importer of `recentGames.ts`), so both rows list both importers: the Steam
-  // router's bridge branch (bridgeLaunchRoute.ts) calls addRecentGame and the sideload uninstall
-  // (sideload/games.ts) calls removeRecentGame. `deletedBy` is per function. 90.2-25 deleted the
-  // third, steam/launchDispatch.ts: Rust's Play writes the recent game itself.
-  {
-    name: 'addRecentGame',
-    file: 'src/backend/info/recentGames.ts',
-    shape: 'shim',
-    channel: 'RUST_INFO_RECENT_ADD',
-    // 97.3-09: bridge/bridgeLaunchRoute.ts (the bridge branch of the router's Play) is deleted; Rust's Play writes the recent game.
-    callers: ['src/backend/storeManagers/sideload/games.ts'],
-    deletedBy: 90
-  },
-  {
-    name: 'removeRecentGame',
-    file: 'src/backend/info/recentGames.ts',
-    shape: 'shim',
-    channel: 'RUST_INFO_RECENT_REMOVE',
-    callers: ['src/backend/storeManagers/sideload/games.ts'],
-    // 92.2-01: the bridge file imports another function of the file; `removeRecentGame`'s one caller is `sideload/games.ts` (92.3).
-    deletedBy: 92.3
-  },
+  // 86-09, recent games: `info/recentGames.ts` held two one-call shims (`addRecentGame`, `removeRecentGame`). 90.2-25 deleted the Steam
+  // launch dispatch caller and 97.3-09 the bridge router's; 92.3-16 deleted the last, the sideload manager (`sideload/games.ts`), so
+  // 92.3-20 deleted both shims and the file, with their rows. Rust's Play and uninstall write the recent game themselves.
   // 86-11, per-game overrides: four one-call shims over `gamelib-info` `overrides`. Every function
   // answers a Promise now, so the two callers gained an `await` (Pitfall 9): `getGameInfo` awaits
   // `attachOverrides` (dispatch.ts) and `setGameMetadataOverride` awaits `setGameOverrides` then
@@ -196,22 +174,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     callers: ['src/backend/sidecar/enrichmentFlowRegistration.ts'],
     deletedBy: 98
   },
-  // 86-23, wiki game info and umu. Both functions live in `info/wiki.ts`, and `callers` is per
-  // FILE, so each row lists every importer: `resolveLaunchUmuId`, the best-effort helper the GOG, Epic and
-  // Amazon store managers call for the Linux launch GAMEID (86-27, WR-41), and `utils.ts` (`clearCache`'s
-  // wiki cache clear). `getUmuId` is a one-call shim; its callers are the last library managers to port,
-  // so phase 92.3 deletes it (`storeManagerCommon/umuGameId.ts` is its one caller, reached from `nile/games.ts` only; `utils.ts` calls `clearWikiGameInfoCache`, not this, re-derived at 92.2-01). `clearWikiGameInfoCache` is a one-call shim behind `clearCache`, a synchronous
-  // function in `utils.ts` that the shell-files, GOG, Nile and Legendary paths call; phase 98 (shell)
-  // deletes it. Phase 94 plan 24 deleted the third row, the `getWikiGameInfo` resolver: the Rust
-  // shortcuts crate reaches the wiki lookup in-process through the shell's `WikiLookup`.
-  {
-    name: 'getUmuId',
-    file: 'src/backend/info/wiki.ts',
-    shape: 'shim',
-    channel: 'RUST_INFO_UMU_GET',
-    callers: WIKI_CALLERS,
-    deletedBy: 92.3
-  },
+  // 86-23, wiki game info. `clearWikiGameInfoCache` is a one-call shim behind `clearCache`, the function in `utils.ts` that the
+  // shell-files, GOG, Nile and Legendary paths call; phase 98 (shell) deletes it. Phase 94 plan 24 deleted the `getWikiGameInfo`
+  // resolver (the Rust shortcuts crate reaches the wiki lookup in-process through the shell's `WikiLookup`), and 92.3-20 deleted the
+  // `getUmuId` shim (its one caller, `storeManagerCommon/umuGameId.ts`, went with 92.3-18).
   {
     name: 'clearWikiGameInfoCache',
     file: 'src/backend/info/wiki.ts',

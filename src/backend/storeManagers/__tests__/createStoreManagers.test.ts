@@ -87,7 +87,7 @@ describe('createStoreManagers: late-bound map (RESEARCH Pattern B)', () => {
       expect(depsOf(built.library[runner]).libraryManagers).toBe(built.library)
     }
     expect(built.launchHooks).toBeDefined()
-    expect(typeof built.launcher.prepareLaunch).toBe('function')
+    expect(typeof built.launcher.launchEventCallback).toBe('function')
   })
 
   it('library.legendary is the Rust-backed router, not the TS manager (91.2-28)', () => {

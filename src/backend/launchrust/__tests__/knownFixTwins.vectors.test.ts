@@ -11,9 +11,8 @@
  * Slices (all under `gamelib-knownfix/tests/fixtures/golden/`):
  *   reader/          every `read` step that asks for `readKnownFixes` is run on the same seeded layers
  *                    (`readKnownFixProfile` was deleted with its Steam bridge caller, 97.3-15)
- *   launch_overrides/ every `overrides` step runs `readKnownFixLaunchOverridesSync` on its seeded tree; every
- *                    `resolve` step runs through it too, as a tier-1 fix carrying that `exeOverride`
- *   overlay_install/ `withKnownFixEnv` (`formatKnownFixEnvLine`, `logKnownFixEnv` and `lastEnvOption` were deleted, 97.3-15)
+ *   launch_overrides/, overlay_install/ were replayed on `readKnownFixLaunchOverridesSync` and `withKnownFixEnv` until 92.3-20 deleted
+ *                    those twins with their last callers; the Rust crate still replays both (`golden_launch_overrides.rs`)
  *   overlay_archive/ moved to `meta/__tests__/steamBridgeArchives.test.ts` with its helpers (97.3-15)
  *
  * A twin that differs from a golden is a todo, never an edit to the twin or the golden (D-20). There are two
@@ -53,11 +52,7 @@ import type {
   Step
 } from 'backend/__tests__/oracle/knownFixReader.cases'
 
-import {
-  readKnownFixes,
-  readKnownFixLaunchOverridesSync,
-  withKnownFixEnv
-} from '../knownFixTwins'
+import { readKnownFixes } from '../knownFixTwins'
 
 const CRATE = 'gamelib-knownfix'
 
@@ -348,10 +343,6 @@ describe('the sideload delta (quick 261129-cn3), which reads only recorded JSON 
       put('remote', 'app1-undefined.json', tier1)
       const deps = { paths: dirs() }
       expect(readKnownFixes(deps, 'app1', 'sideload')).toBeNull()
-      expect(
-        readKnownFixLaunchOverridesSync(deps, 'app1', 'sideload', undefined)
-          .launchArgs
-      ).toEqual([])
       expect(readKnownFixes(deps, '../escape', 'sideload')).toBeNull()
       expect(warn).not.toHaveBeenCalled()
     })
@@ -453,23 +444,6 @@ describe('the two-dot delta (quick 261204-5kv), which reads only recorded JSON a
         expect.stringContaining('resolved outside the known-fixes directory')
       )
     })
-
-    it('uses an exeOverride named ..patched.exe inside the install folder', () => {
-      put(
-        'local',
-        'app1-gog.json',
-        '{"title":"t","exeOverride":"..patched.exe"}'
-      )
-      const install = join(root, 'install')
-      mkdirSync(install, { recursive: true })
-      writeFileSync(join(install, '..patched.exe'), 'x')
-      const deps = { paths: dirs() }
-      expect(
-        readKnownFixLaunchOverridesSync(deps, 'app1', 'gog', install)
-          .exeOverride
-      ).toEqual(resolve(install, '..patched.exe'))
-      expect(warn).not.toHaveBeenCalled()
-    })
   })
 })
 
@@ -512,254 +486,6 @@ describeSkipOnWindows(
         expect(got.answers[0]).toEqual(planted)
         planted.title = `${planted.title} (planted)`
         expect(got.answers[0]).not.toEqual(planted)
-      })
-    })
-
-    describe('readKnownFixLaunchOverridesSync against golden/launch_overrides (88-14)', () => {
-      const SLICE = 'launch_overrides'
-      const LAUNCH_FLOOR = 19
-
-      type LaunchStep = (
-        | { op: 'resolve'; installPath: string; exeOverride: string }
-        | {
-            op: 'overrides'
-            appName: string
-            runner: Runner
-            installPath: string | null
-          }
-      ) & { seed?: SeedEntry[]; remove?: string[] }
-      interface LaunchCase {
-        id: string
-        tree?: SeedEntry[]
-        steps: LaunchStep[]
-      }
-      interface LaunchEvent {
-        step: number
-        level: 'info' | 'warning'
-        text: string
-      }
-      interface LaunchGolden {
-        result: {
-          steps: Array<{
-            op: string
-            resolved?: string | null
-            overrides?: { launchArgs: string[]; exeOverride: string | null }
-          }>
-        }
-        events: LaunchEvent[]
-      }
-
-      // The tree every case starts from: the oracle's own layout (`knownFixLaunch.oracle.test.ts`).
-      const BASE = '<HOME>/games'
-      const TREE: SeedEntry[] = [
-        { path: `${BASE}/install/bin/game.exe`, text: 'x' },
-        { path: `${BASE}/outside/real.exe`, text: 'x' },
-        { path: `${BASE}/outside.exe`, text: 'x' }
-      ]
-      /** The app a `resolve` step is run through: a tier-1 fix in the remote layer carrying its `exeOverride`. */
-      const RESOLVE_APP = 'resolve-app'
-
-      /** macOS prints `/private` in front of a real path the temp dir resolves through; no other host does. */
-      const dropRealpathPrefix = <T>(value: T): T =>
-        JSON.parse(JSON.stringify(value).split('/private<').join('<')) as T
-
-      const golden = (id: string): LaunchGolden => {
-        const dir = join(goldenDir(CRATE, SLICE), 'expected', id)
-        return {
-          result: JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8')),
-          events: JSON.parse(readFileSync(join(dir, 'events.json'), 'utf8'))
-        }
-      }
-
-      /** What the twin answered per step and logged (a `resolve` step logs through the reader, so only its answer counts). */
-      async function runLaunchCase(
-        c: LaunchCase
-      ): Promise<{ answers: unknown[]; events: LaunchEvent[] }> {
-        return withEngineOracleProfile(
-          async (profile) => {
-            const deps = {
-              paths: {
-                ...profile.paths,
-                bundledFixesPath: join(profile.home, 'public', 'fixes')
-              }
-            }
-            const events: LaunchEvent[] = []
-            let step = 0
-            const record =
-              (level: LaunchEvent['level']) =>
-              (message: unknown): void => {
-                events.push({ step, level, text: String(message) })
-              }
-            const warn = jest.spyOn(logger, 'logWarning')
-            warn.mockImplementation(record('warning'))
-            const info = jest.spyOn(logger, 'logInfo')
-            info.mockImplementation(record('info'))
-            const answers: unknown[] = []
-            await withInjected(
-              [
-                injectPlatform('mac'),
-                () => warn.mockRestore(),
-                () => info.mockRestore()
-              ],
-              () =>
-                withPinnedBaseEnv(profile.fake, () => {
-                  c.steps.forEach((s, index) => {
-                    step = index
-                    for (const path of s.remove ?? []) {
-                      rmSync(expandPlaceholders(path, profile), {
-                        recursive: true,
-                        force: true
-                      })
-                    }
-                    if (s.seed) seedProfile(profile, s.seed)
-                    if (s.op === 'resolve') {
-                      seedProfile(profile, [
-                        fix('remote', RESOLVE_APP, 'gog', 1, {
-                          title: 't',
-                          exeOverride: s.exeOverride
-                        })
-                      ])
-                    }
-                    const got = readKnownFixLaunchOverridesSync(
-                      deps,
-                      s.op === 'resolve' ? RESOLVE_APP : s.appName,
-                      s.op === 'resolve' ? 'gog' : s.runner,
-                      s.installPath === null
-                        ? undefined
-                        : expandPlaceholders(s.installPath, profile)
-                    )
-                    answers.push(
-                      s.op === 'resolve'
-                        ? (got.exeOverride ?? null)
-                        : {
-                            launchArgs: got.launchArgs,
-                            exeOverride: got.exeOverride ?? null
-                          }
-                    )
-                  })
-                })
-            )
-            return {
-              answers: dropRealpathPrefix(normalisePaths(answers, profile)),
-              events: dropRealpathPrefix(normalisePaths(events, profile))
-            }
-          },
-          { seed: [...TREE, ...(c.tree ?? [])] }
-        )
-      }
-
-      const cases = loadCases<LaunchCase>(CRATE, SLICE)
-
-      it('visits every recorded case, and both kinds of step are among them', () => {
-        expect(cases.length).toBeGreaterThanOrEqual(LAUNCH_FLOOR)
-        const ops = new Set(cases.flatMap((c) => c.steps.map((s) => s.op)))
-        expect([...ops].sort()).toEqual(['overrides', 'resolve'])
-      })
-
-      it.each(cases)('$id', async (c) => {
-        const expected = golden(c.id)
-        const got = await runLaunchCase(c)
-        c.steps.forEach((s, index) => {
-          const want = expected.result.steps[index]
-          expect(got.answers[index]).toEqual(
-            s.op === 'resolve' ? want?.resolved : want?.overrides
-          )
-        })
-        // Only an `overrides` step's own log lines are the golden's: a `resolve` step is run through the reader.
-        const overridesSteps = new Set(
-          c.steps.flatMap((s, i) => (s.op === 'overrides' ? [i] : []))
-        )
-        expect(got.events.filter((e) => overridesSteps.has(e.step))).toEqual(
-          expected.events.filter((e) => overridesSteps.has(e.step))
-        )
-      })
-
-      it('self-test: a planted mismatch (one expected exe override altered in memory) fails the comparison', async () => {
-        const id =
-          'knownFixLaunch--readknownfixlaunchoverrides-returns-launchargs-and-a-resolved-exeoverride'
-        const c = cases.find((x) => x.id === id)
-        if (!c) throw new Error(`${id} is missing from golden/launch_overrides`)
-        const want = golden(id).result.steps[0]?.overrides
-        const got = await runLaunchCase(c)
-        const planted = JSON.parse(JSON.stringify(want)) as {
-          exeOverride: string
-        }
-        expect(got.answers[0]).toEqual(planted)
-        planted.exeOverride = `${planted.exeOverride}-planted`
-        expect(got.answers[0]).not.toEqual(planted)
-      })
-    })
-
-    describe('the pure env helpers against golden/overlay_install', () => {
-      const OVERLAY_FORMAT =
-        'knownFixOverlays--env-helpers-formatknownfixenvline-logknownfixenv'
-      const OVERLAY_WITH_ENV =
-        'knownFixOverlays--env-helpers-withknownfixenv-appends-without-mutating'
-
-      interface OverlayStep {
-        op: string
-        label?: string
-        entries?: Array<{ key: string; value: string; source: string }>
-        settings?: unknown
-        env?: Record<string, string>
-        result?: unknown
-        isTheSameObject?: boolean
-        originalOptionCountAfter?: number | null
-        originalOptionCountBefore?: number | null
-      }
-      interface OverlayGolden {
-        result: { steps: OverlayStep[] }
-        events: Array<{
-          step: number
-          level: string
-          prefix: string
-          text: string
-        }>
-      }
-      const golden = (id: string): OverlayGolden => {
-        const dir = join(goldenDir(CRATE, 'overlay_install'), 'expected', id)
-        return {
-          result: JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8')),
-          events: JSON.parse(readFileSync(join(dir, 'events.json'), 'utf8'))
-        }
-      }
-
-      it('the two cases are in the committed cases.json', () => {
-        const ids = loadCases(CRATE, 'overlay_install').map((c) => c.id)
-        expect(ids).toContain(OVERLAY_FORMAT)
-        expect(ids).toContain(OVERLAY_WITH_ENV)
-      })
-
-      it('withKnownFixEnv answers what the golden recorded and never mutates its input', () => {
-        const expected = golden(OVERLAY_WITH_ENV)
-        expect(expected.result.steps.length).toBeGreaterThanOrEqual(2)
-        for (const s of expected.result.steps) {
-          const settings = s.settings as GameSettings
-          const before = settings.enviromentOptions?.length ?? null
-          const out = withKnownFixEnv(settings, s.env ?? {})
-          expect(out).toEqual(s.result)
-          expect(out === settings).toBe(s.isTheSameObject)
-          expect(settings.enviromentOptions?.length ?? null).toBe(
-            s.originalOptionCountAfter
-          )
-          expect(before).toBe(s.originalOptionCountBefore)
-        }
-      })
-
-      it('self-test: a planted mismatch (one expected value altered in memory) fails the comparison', () => {
-        const expected = golden(OVERLAY_WITH_ENV)
-        const s = expected.result.steps[1]
-        if (!s) throw new Error('the golden has no second step')
-        const out = withKnownFixEnv(s.settings as GameSettings, s.env ?? {})
-        const planted = JSON.parse(JSON.stringify(s.result)) as {
-          enviromentOptions: Array<{ key: string; value: string }>
-        }
-        expect(out).toEqual(planted)
-        const last =
-          planted.enviromentOptions[planted.enviromentOptions.length - 1]
-        if (!last) throw new Error('the golden answered no options')
-        last.value = `${last.value}-planted`
-        expect(out).not.toEqual(planted)
       })
     })
   }
