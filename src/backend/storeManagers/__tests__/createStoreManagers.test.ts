@@ -26,7 +26,8 @@ import { GogRouterLibrary } from '../gog/router/gogRouterLibrary'
 import { LegendaryRouterLibrary } from '../legendary/router/legendaryRouterLibrary'
 import { NileRouterGame } from '../nile/router/nileRouterGame'
 import { NileRouterLibrary } from '../nile/router/nileRouterLibrary'
-import SideloadLibraryManager from '../sideload/library'
+import { SideloadRouterGame } from '../sideload/router/sideloadRouterGame'
+import { SideloadRouterLibrary } from '../sideload/router/sideloadRouterLibrary'
 import SteamLibraryManager from '../steam/library'
 
 const flush = () => new Promise((resolve) => setImmediate(resolve))
@@ -126,6 +127,20 @@ describe('createStoreManagers: late-bound map (RESEARCH Pattern B)', () => {
     expect(game).toBeInstanceOf(NileRouterGame)
   })
 
+  it('library.sideload is the Rust-backed router (92.3-12); the TS manager is constructed by nothing (deleted in 92.3-18)', () => {
+    const built: Built = build()
+    expect(built.library.sideload).toBeInstanceOf(SideloadRouterLibrary)
+    expect(Object.getPrototypeOf(built.library.sideload)).toBe(
+      SideloadRouterLibrary.prototype
+    )
+  })
+
+  it('the sideload slot hands out router games: getGame answers a SideloadRouterGame', () => {
+    const built: Built = build()
+    const game = built.library.sideload.getGame('app-s') as unknown
+    expect(game).toBeInstanceOf(SideloadRouterGame)
+  })
+
   it('buildLaunchHooks answers nile: {} (the setup runs in Rust through the prefix hook, 92.3-10)', () => {
     const built: Built = build()
     expect(built.launchHooks.nile).toEqual({})
@@ -146,7 +161,7 @@ describe('createStoreManagers: late-bound map (RESEARCH Pattern B)', () => {
       }
     ) as ManagerDeps['libraryManagers']
     const deps = createTestManagerDeps({ libraryManagers: throwing })
-    expect(() => new SideloadLibraryManager(deps)).not.toThrow()
+    expect(() => new SideloadRouterLibrary(deps)).not.toThrow()
     expect(() => new GogRouterLibrary(deps)).not.toThrow()
     expect(() => new LegendaryRouterLibrary(deps)).not.toThrow()
     expect(() => new NileRouterLibrary(deps)).not.toThrow()
@@ -248,6 +263,23 @@ describe('createStoreManagers: nothing is constructed at import (source gate)', 
     expect(nileImports).toEqual(['router/nileRouterLibrary'])
     expect(src).not.toMatch(/new NileLibraryManager/)
     expect(src).not.toMatch(/nileSetup/)
+  })
+
+  it('storeManagers/index.ts reaches the sideload TypeScript only through the router (92.3-12)', () => {
+    const src = read('../index.ts')
+    const sideloadImports = [
+      ...src.matchAll(/from 'backend\/storeManagers\/sideload\/([^']+)'/g)
+    ].map((match) => match[1] ?? '')
+    expect(sideloadImports).toEqual(['router/sideloadRouterLibrary'])
+    expect(src).not.toMatch(/new SideloadLibraryManager/)
+  })
+
+  it('the boot sequence starts no TypeScript sideload manager: bootstrap.ts imports nothing from storeManagers/sideload/library or games (92.3-12)', () => {
+    const src = readFileSync(
+      join(__dirname, '../../sidecar/bootstrap.ts'),
+      'utf-8'
+    )
+    expect(src).not.toMatch(/storeManagers\/sideload\/(library|games)/)
   })
 
   it('the boot sequence starts no TypeScript nile library load or refresh: bootstrap.ts imports neither the TS manager nor its setup and never calls initAll (92.3-12)', () => {
@@ -414,7 +446,7 @@ describe('createStoreManagers: spawn and stop share one runner registry (checker
     ])
   })
 
-  it('the sideload stop path kills the sideload and wine children for its id', async () => {
+  it('the sideload router stops through one Rust call: it kills no child and shuts no wine itself (92.3-12)', async () => {
     const sent: Array<[string, unknown[]]> = []
     const spawnAsync = jest.fn(() =>
       Promise.resolve({ code: 0, stdout: '', stderr: '' })
@@ -422,39 +454,15 @@ describe('createStoreManagers: spawn and stop share one runner registry (checker
     const built = build({
       spawnAsync,
       requestRustInvoke: ((channel: string, args: unknown[]) => {
-        // launchSettingsFor asks Rust for the effective settings before it stops wine.
-        if (channel === 'engine_launch_settings_get')
-          return Promise.resolve({
-            wineVersion: { wineserver: '/nonexistent/wineserver' },
-            winePrefix: '/nonexistent/prefix'
-          })
         sent.push([channel, args])
         return Promise.resolve(1)
       }) as unknown as ManagerDeps['requestRustInvoke']
     })
-    const game = built.library.sideload.getGame('app-s')
-    jest.spyOn(game, 'getGameInfo').mockReturnValue({
-      runner: 'sideload',
-      app_name: 'app-s',
-      install: { executable: '/games/s.exe' }
-    } as unknown as GameInfo)
-    jest.spyOn(game, 'isNative').mockReturnValue(false)
-    jest.spyOn(game, 'getSettings').mockResolvedValue({
-      // shutdownWine runs wineserver -k through the injected spawnAsync (faked here).
-      wineVersion: { wineserver: '/nonexistent/wineserver' },
-      winePrefix: '/nonexistent/prefix'
-    } as never)
 
-    await game.stop()
+    await built.library.sideload.getGame('app-s').stop()
 
-    expect(spawnAsync).toHaveBeenCalledWith(
-      '/nonexistent/wineserver',
-      ['-k'],
-      expect.objectContaining({ timeout: 15_000 })
-    )
-    expect(sent).toEqual([
-      ['launch_tracked_kill', [{ runner: 'sideload', key: 'app-s' }]],
-      ['launch_tracked_kill', [{ runner: 'wine', key: 'app-s' }]]
-    ])
+    // `sideload_stop` ends the sideload and wine children under the id in Rust (92.3-03); the TS stop spawned `wineserver -k` itself.
+    expect(sent).toEqual([['sideload_stop', ['app-s']]])
+    expect(spawnAsync).not.toHaveBeenCalled()
   })
 })

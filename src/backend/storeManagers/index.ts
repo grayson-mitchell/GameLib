@@ -1,4 +1,4 @@
-import SideloadLibraryManager from 'backend/storeManagers/sideload/library'
+import { SideloadRouterLibrary } from 'backend/storeManagers/sideload/router/sideloadRouterLibrary'
 import { GogRouterLibrary } from 'backend/storeManagers/gog/router/gogRouterLibrary'
 import { LegendaryRouterLibrary } from 'backend/storeManagers/legendary/router/legendaryRouterLibrary'
 import { NileRouterLibrary } from 'backend/storeManagers/nile/router/nileRouterLibrary'
@@ -171,7 +171,9 @@ export function createStoreManagers(
     requestRustInvoke: deps.requestRustInvoke
   })
   Object.assign(library, {
-    sideload: new SideloadLibraryManager(managerDeps),
+    // 92.3-12: the thin router over the Rust-written `sideloadedStore` view serves every live reader (sideloadRouter.test.ts member-surface
+    // guard); the TS manager is constructed by nothing (deleted in 92.3-18).
+    sideload: new SideloadRouterLibrary(managerDeps),
     // The router serves every live reader (gogRouter.test.ts member-surface guard); the TS manager is deleted (92.1-16).
     gog: new GogRouterLibrary(managerDeps),
     // The router serves every live reader (legendaryRouter.test.ts member-surface guard); the TS manager is deleted (91.2-14).
