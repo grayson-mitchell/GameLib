@@ -3,7 +3,14 @@
  * only: nothing here spawns nile or touches a real config.
  */
 import { spawn } from 'child_process'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'fs'
 import { tmpdir } from 'os'
 import { createFakeHomeProfile } from '../../src/backend/testUtils/fakeHomeProfile'
 import { join } from 'path'
@@ -12,6 +19,9 @@ import {
   assertArgvInsideProfile,
   assertInsideProfile,
   diskSpaceRefusal,
+  disposeLiveProfiles,
+  liveProfile,
+  liveProfileCount,
   parseCaptureTitle,
   parseLifecycleArgs,
   profilePids,
@@ -322,4 +332,22 @@ describe('runRecorded in game mode (the launch step never waits for a game that 
       profile.dispose()
     }
   }, 40_000)
+})
+
+describe('live profiles (WR-24: a SIGINT or SIGTERM disposes them, as the finally it skips would)', () => {
+  it('registers a profile, unregisters it on its own dispose, and the signal path removes the rest with their copies', () => {
+    const before = liveProfileCount()
+    const kept = liveProfile('gamelib-nile-live-test-')
+    const disposedEarly = liveProfile('gamelib-nile-live-test-')
+    writeFileSync(join(kept.root, 'user.json'), '{"tokens": "<copy>"}')
+    expect(liveProfileCount()).toBe(before + 2)
+
+    disposedEarly.dispose()
+    expect(liveProfileCount()).toBe(before + 1)
+    expect(existsSync(disposedEarly.root)).toBe(false)
+
+    disposeLiveProfiles()
+    expect(liveProfileCount()).toBe(0)
+    expect(existsSync(kept.root)).toBe(false)
+  })
 })

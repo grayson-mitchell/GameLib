@@ -270,6 +270,12 @@ interface RunOptions {
 
 /** The process groups of runs still going: a SIGINT or SIGTERM of this tool ends them (the children are detached). */
 const activeGroups = new Set<number>()
+type Profile = ReturnType<typeof createFakeHomeProfile>
+/**
+ * The scratch profiles not yet disposed. `process.exit` skips every `finally`, so a SIGINT or SIGTERM disposes them
+ * itself: a profile holds a copy of the signed-in nile config (92.2 review WR-24).
+ */
+const liveProfiles = new Set<Profile>()
 let signalHandlersInstalled = false
 
 function installSignalHandlers(): void {
@@ -278,10 +284,49 @@ function installSignalHandlers(): void {
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.on(signal, () => {
       for (const pid of activeGroups) signalGroup(pid, 'SIGKILL')
+      disposeLiveProfiles()
       process.exit(130)
     })
   }
 }
+
+/** Ends what still runs under each live profile (a bottle's wineserver is in no run's group), then disposes it. */
+export function disposeLiveProfiles(): void {
+  for (const profile of [...liveProfiles]) {
+    try {
+      for (const pid of profilePids(profile.root)) {
+        try {
+          process.kill(pid, 'SIGKILL')
+        } catch {
+          // Gone already.
+        }
+      }
+    } catch {
+      // No pgrep: the dispose below still removes the copy.
+    }
+    try {
+      profile.dispose()
+    } catch {
+      // Best effort on the way out; the next profile is still disposed.
+    }
+  }
+}
+
+/** `createFakeHomeProfile`, registered so a SIGINT or SIGTERM disposes it; its own `dispose` unregisters it. */
+export function liveProfile(prefix: string): Profile {
+  installSignalHandlers()
+  const profile = createFakeHomeProfile({ prefix })
+  liveProfiles.add(profile)
+  const dispose = profile.dispose.bind(profile)
+  profile.dispose = () => {
+    liveProfiles.delete(profile)
+    dispose()
+  }
+  return profile
+}
+
+/** How many profiles are live: the self-test's window on the registry. */
+export const liveProfileCount = (): number => liveProfiles.size
 
 /**
  * Run nile with stdin closed, recording each `data` event with the delay since the previous one. The child leads its
@@ -638,7 +683,7 @@ async function captureCase(
   session: Session,
   options: { write: boolean } = { write: true }
 ): Promise<Recorded> {
-  const profile = createFakeHomeProfile({ prefix: 'gamelib-nile-capture-' })
+  const profile = liveProfile('gamelib-nile-capture-')
   try {
     const configDir = join(profile.root, 'nile_config')
     copyConfig(def.config, configDir)
@@ -875,7 +920,7 @@ function writeSyntheticNetworkDown(session: Session): void {
       delayMs: 0
     }
   ]
-  const profile = createFakeHomeProfile({ prefix: 'gamelib-nile-capture-' })
+  const profile = liveProfile('gamelib-nile-capture-')
   try {
     finishCase({
       id: 'library-sync-network-down',
@@ -1606,7 +1651,7 @@ async function runLifecycle(
   options: LifecycleOptions,
   session: Session
 ): Promise<string[]> {
-  const profile = createFakeHomeProfile({ prefix: 'gamelib-nile-lifecycle-' })
+  const profile = liveProfile('gamelib-nile-lifecycle-')
   try {
     const configDir = join(profile.root, 'nile_config')
     copyConfig('signed-in', configDir)
