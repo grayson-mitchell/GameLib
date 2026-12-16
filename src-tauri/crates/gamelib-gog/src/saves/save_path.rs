@@ -16,7 +16,9 @@
 //!    Documents) leaves the location **out** with a warning (never a guess: the list can reach `gogdl save-sync` verbatim);
 //!    an unknown variable is inserted literally with a warning;
 //! 5. the path is resolved: through `winepath` for a title that is not native (Wine already resolves links, so no realpath),
-//!    otherwise [`expand_path_variables`], a trim, a normalize and the real path of one that exists.
+//!    otherwise [`expand_path_variables`], a trim, a normalize and the real path of one that exists. A location that resolves to
+//!    nothing (an empty `winepath` answer) is left out with a warning, as in step 4 (92.2-21, the `golden/saves` delta
+//!    `gog-save-path-empty-wine-path-leaves-the-location-out`): the TS kept `""` and `gogdl save-sync ""` ran.
 //!
 //! No shell is run and no environment is read here: `$VAR`, `${VAR}`, `%VAR%` and a leading `~` expand from the runner host
 //! the op was handed (threat T-92-116), and nothing else is interpreted. The JavaScript `replace` of a variable's text honours
@@ -611,6 +613,22 @@ pub async fn default_gog_save_paths(
                 .await
                 .map_err(|()| FAILED.to_string())?
         };
+        // 92.2-21 (HANDOFF [92-22] LaunchSaveWine, `golden/saves` delta `gog-save-path-empty-wine-path-leaves-the-location-out`): a
+        // location that resolved to nothing (`winepath` answered an empty string, which the launch crate's `get_wine_path` does when
+        // the Wine call fails) is left out, never kept as `""`: the list reaches `gogdl save-sync` verbatim, so `""` would be run.
+        // The line names the location, never a path (quirk (b)).
+        if absolute.is_empty() {
+            log(
+                ctx,
+                Prefix::Gog,
+                Level::Warning,
+                &format!(
+                    "Leaving out save location \"{}\": its path resolved to nothing, so it was not synced",
+                    location.name
+                ),
+            );
+            continue;
+        }
         resolved.push(SaveLocation {
             name: location.name.clone(),
             location: absolute,

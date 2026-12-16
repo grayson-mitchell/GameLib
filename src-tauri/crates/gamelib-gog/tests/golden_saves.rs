@@ -111,7 +111,19 @@ const DELTAS: &[(&str, &[&str])] = &[
         "gog-save-path-remote-config-failure-line-names-the-axios-category",
         &["path--darwin--remote-config-failure"],
     ),
+    (
+        "gog-save-path-empty-wine-path-leaves-the-location-out",
+        &[EMPTY_WINE_CASE],
+    ),
 ];
+
+/// The one case no recording holds (92.2-21, HANDOFF [92-22] LaunchSaveWine): `winepath` answers `""`. The oracle never seeded
+/// that answer, so the case is derived in memory by [`synthetic_cases`] from [`EMPTY_WINE_BASE`] with its one answer changed,
+/// which is what the TypeScript would have recorded (it pushed the location with `""`). Its expectation is that recording plus the
+/// delta, like every other case.
+const EMPTY_WINE_CASE: &str = "path--darwin--wine-empty-answer";
+/// The recorded case [`EMPTY_WINE_CASE`] is derived from: one title run through Wine, one location.
+const EMPTY_WINE_BASE: &str = "path--darwin--wine-default";
 
 fn in_delta(key: &str, name: &str) -> bool {
     DELTAS
@@ -145,6 +157,10 @@ const TRANSFORMS: &[(&str, Transform)] = &[
     (
         "gog-save-path-remote-config-failure-line-names-the-axios-category",
         axios_category,
+    ),
+    (
+        "gog-save-path-empty-wine-path-leaves-the-location-out",
+        empty_wine_path_left_out,
     ),
 ];
 
@@ -212,6 +228,29 @@ fn logs_no_path(case: &mut Value) {
 }
 
 /// The parse failure of a manifest is logged without V8's excerpt.
+/// 92.2-21: a location whose resolved path is `""` is left out, with one warning that names the location and no path.
+fn empty_wine_path_left_out(case: &mut Value) {
+    let mut left_out: Vec<String> = Vec::new();
+    if let Some(list) = case["result"].as_array_mut() {
+        list.retain(|location| {
+            let empty = location["location"] == json!("");
+            if empty {
+                left_out.push(location["name"].as_str().unwrap_or_default().to_string());
+            }
+            !empty
+        });
+    }
+    for name in left_out {
+        case["log"].as_array_mut().expect("log").push(json!([
+            "warning",
+            "Gog",
+            format!(
+                "Leaving out save location \"{name}\": its path resolved to nothing, so it was not synced"
+            )
+        ]));
+    }
+}
+
 fn manifest_excerpt(case: &mut Value) {
     for line in case["log"].as_array_mut().expect("log").iter_mut() {
         let text = line[2].as_str().unwrap_or_default().to_string();
@@ -232,6 +271,28 @@ fn axios_category(case: &mut Value) {
             ));
         }
     }
+}
+
+/// The cases no recording holds: derived in memory from a recorded one, as the TypeScript would have recorded them.
+fn synthetic_cases() -> Vec<(String, Value)> {
+    let base = golden_cases(FAMILY)
+        .into_iter()
+        .find(|(name, _)| name == EMPTY_WINE_BASE)
+        .unwrap_or_else(|| panic!("{EMPTY_WINE_BASE} is recorded"))
+        .1;
+    let mut case = base;
+    case["case"] = json!(EMPTY_WINE_CASE);
+    // The TS pushed the location with the empty answer: `winepath` answers the case's own result locations, in order, and the seed says this one answers `""`.
+    case["result"][0]["location"] = json!("");
+    case["input"]["seed"]["winepath"] = json!("empty");
+    vec![(EMPTY_WINE_CASE.to_string(), case)]
+}
+
+/// Every case the deltas can name: the recorded ones and the derived ones.
+fn all_cases() -> Vec<(String, Value)> {
+    let mut cases = golden_cases(FAMILY);
+    cases.extend(synthetic_cases());
+    cases
 }
 
 /// The recording with the deltas applied.
@@ -900,6 +961,9 @@ fn build_world(name: &str, case: &Value) -> Result<World, String> {
     // The `winepath` answers: the case's own result locations, in order; a title whose `winepath` rejects answers nothing.
     let answers: VecDeque<Result<String, ()>> = if seed["winepath"] == json!("rejects") {
         VecDeque::from([Err(())])
+    } else if seed["winepath"] == json!("empty") {
+        // 92.2-21: the derived case's one answer is `""` (its expected result no longer lists the location).
+        VecDeque::from([Ok(String::new())])
     } else {
         case["result"]
             .as_array()
@@ -1283,6 +1347,32 @@ async fn golden_saves_replays_every_path_and_sync_case_to_the_floor() {
     assert_eq!(replayed.len(), count, "every case is compared");
 }
 
+/// 92.2-21 (HANDOFF [92-22]): `winepath` answered `""` for the only location, so the location is left out (the TS kept it and
+/// `gogdl save-sync ""` ran), with the fixed warning, and the run still asked `winepath` exactly once. The derived case differs
+/// from its recording (the answer the TS got) in the result and the log only.
+#[tokio::test(start_paused = true)]
+async fn an_empty_wine_path_leaves_the_location_out_and_no_empty_location_is_synced() {
+    let (name, golden) = synthetic_cases().remove(0);
+    assert_eq!(golden["result"][0]["location"], json!(""), "the TS kept it");
+    let expected = expected_case(&name, &golden);
+    assert_eq!(expected["result"], json!([]), "Rust leaves it out");
+    assert_eq!(
+        expected["log"],
+        json!([[
+            "warning",
+            "Gog",
+            "Leaving out save location \"__default\": its path resolved to nothing, so it was not synced"
+        ]])
+    );
+    assert_eq!(
+        expected["winepath"], golden["winepath"],
+        "the question is still asked once"
+    );
+    replay_case(&name, &golden)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+}
+
 /// Every case file is a `path--` or a `sync--` one and is replayed exactly once.
 #[tokio::test(start_paused = true)]
 async fn golden_saves_partition_replays_each_case_once() {
@@ -1313,7 +1403,7 @@ fn deltas_json_names_exactly_the_deltas_this_file_names() {
     let mut named: Vec<&str> = DELTAS.iter().map(|(k, _)| *k).collect();
     named.sort_unstable();
     assert_eq!(in_file, named);
-    let cases: Vec<String> = golden_cases(FAMILY).into_iter().map(|(n, _)| n).collect();
+    let cases: Vec<String> = all_cases().into_iter().map(|(n, _)| n).collect();
     for (key, names) in DELTAS {
         assert!(!names.is_empty(), "{key} names no case");
         for case in *names {
@@ -1440,7 +1530,7 @@ async fn a_direction_outside_the_four_is_refused_before_credentials_and_before_a
 /// Every delta key is applied by exactly one transform, to exactly the cases it names.
 #[test]
 fn each_delta_key_is_applied_by_one_transform_to_the_cases_it_names() {
-    let cases = golden_cases(FAMILY);
+    let cases = all_cases();
     assert_eq!(TRANSFORMS.len(), DELTAS.len(), "one transform per key");
     for (key, names) in DELTAS {
         let transforms: Vec<&Transform> = TRANSFORMS
@@ -1473,7 +1563,7 @@ fn each_delta_key_is_applied_by_one_transform_to_the_cases_it_names() {
 #[tokio::test(start_paused = true)]
 async fn no_save_log_line_carries_a_path() {
     let mut checked = 0;
-    for (name, golden) in golden_cases(FAMILY) {
+    for (name, golden) in all_cases() {
         let case = expected_case(&name, &golden);
         let world = build_world(&name, &case).unwrap();
         let driven = drive(&world, &name, &case).await.unwrap();
