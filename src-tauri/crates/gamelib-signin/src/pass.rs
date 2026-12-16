@@ -107,12 +107,19 @@ impl PassDeps {
     }
 }
 
-/// The stores that answer signed in. Every source is asked at once; one that fails counts as signed out for this
-/// pass only and the others still probe.
+/// The stores that answer signed in. Every source is asked at once; one that fails, or has not answered within
+/// [`SIGN_IN_PROBE_BOUND_MS`], counts as signed out for this pass only and the others still probe. The bound keeps a read
+/// that never settles (a lost shell reply, a view awaiting its seed) from holding the pass, and with it the owner's
+/// single-flight latch, until exit (Convention 4 rule 4: nothing started at boot waits without a limit; WR-19).
 async fn logged_in_sources(deps: &PassDeps) -> Vec<Arc<dyn VerdictSource>> {
+    let bound = Duration::from_millis(SIGN_IN_PROBE_BOUND_MS);
     let answers = join_all(deps.sources.iter().map(|source| async move {
-        let asked = AssertUnwindSafe(source.is_logged_in()).catch_unwind().await;
-        matches!(asked, Ok(Ok(true)))
+        let asked = tokio::time::timeout(
+            bound,
+            AssertUnwindSafe(source.is_logged_in()).catch_unwind(),
+        )
+        .await;
+        matches!(asked, Ok(Ok(Ok(true))))
     }))
     .await;
     deps.sources

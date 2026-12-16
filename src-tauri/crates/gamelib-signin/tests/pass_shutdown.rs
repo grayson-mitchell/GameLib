@@ -13,6 +13,7 @@ use gamelib_signin::source::BoxFuture;
 use gamelib_signin::store::{FlagStore, SignInStore, VerdictStore};
 use gamelib_signin::{
     run_pass, Epochs, Outcomes, Pass, PassDeps, ProbeAnswer, SourceError, VerdictSource,
+    SIGN_IN_PROBE_BOUND_MS,
 };
 use serde_json::Value;
 use tokio::time::{timeout, Instant};
@@ -21,6 +22,7 @@ use tokio::time::{timeout, Instant};
 struct Hung {
     store: SignInStore,
     hang_logged_in: bool,
+    reads: Arc<AtomicUsize>,
     starts: Arc<AtomicUsize>,
     aborts: Arc<AtomicUsize>,
 }
@@ -32,6 +34,7 @@ impl VerdictSource for Hung {
 
     fn is_logged_in(&self) -> BoxFuture<'_, Result<bool, SourceError>> {
         let hang = self.hang_logged_in;
+        self.reads.fetch_add(1, Ordering::SeqCst);
         Box::pin(async move {
             if hang {
                 std::future::pending::<()>().await;
@@ -76,6 +79,7 @@ struct Rig {
     shutdown: Shutdown,
     outcomes: Arc<Outcomes>,
     frames: Arc<Frames>,
+    reads: Arc<AtomicUsize>,
     starts: Arc<AtomicUsize>,
     aborts: Arc<AtomicUsize>,
 }
@@ -85,6 +89,7 @@ fn rig(hang_logged_in: bool) -> Rig {
     let epochs = Arc::new(Epochs::new());
     let frames = Arc::new(Frames::default());
     let outcomes = Arc::new(Outcomes::new(epochs.clone(), frames.clone()));
+    let reads = Arc::new(AtomicUsize::new(0));
     let starts = Arc::new(AtomicUsize::new(0));
     let aborts = Arc::new(AtomicUsize::new(0));
     let sources = SignInStore::ALL
@@ -93,6 +98,7 @@ fn rig(hang_logged_in: bool) -> Rig {
             Arc::new(Hung {
                 store,
                 hang_logged_in,
+                reads: reads.clone(),
                 starts: starts.clone(),
                 aborts: aborts.clone(),
             }) as Arc<dyn VerdictSource>
@@ -109,6 +115,7 @@ fn rig(hang_logged_in: bool) -> Rig {
         shutdown,
         outcomes,
         frames,
+        reads,
         starts,
         aborts,
     }
@@ -212,4 +219,53 @@ async fn the_owner_starts_nothing_and_holds_nothing_after_the_token_is_cancelled
     owner.request_with(rig.deps.clone());
     settle().await;
     assert!(rig.shutdown.drain(Duration::ZERO).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_signed_in_read_that_never_settles_ends_at_the_bound_and_releases_the_owner() {
+    // WR-19: with the token never cancelled, a hung `is_logged_in` must not hold the pass (and the owner's latch) forever.
+    let stuck = rig(true);
+    let began = Instant::now();
+    let labels = timeout(
+        Duration::from_millis(SIGN_IN_PROBE_BOUND_MS + 1_000),
+        run_pass(&stuck.deps),
+    )
+    .await
+    .expect("the pass ended at the bound");
+    assert!(began.elapsed() >= Duration::from_millis(SIGN_IN_PROBE_BOUND_MS));
+    assert!(
+        labels.is_empty(),
+        "a hung read counts as signed out: {labels:?}"
+    );
+    assert_eq!(
+        stuck.starts.load(Ordering::SeqCst),
+        0,
+        "no store was probed"
+    );
+    assert!(
+        stuck.shutdown.drain(Duration::ZERO).is_empty(),
+        "the registrant is released once the pass returned"
+    );
+
+    // The owner: a pass stuck on the reads ends at the bound and releases the latch, so a later request starts a fresh
+    // pass (five more reads) instead of coalescing into one that never ends.
+    let owned = rig(true);
+    let owner = Pass::new();
+    owner.request_with(owned.deps.clone());
+    settle().await;
+    assert_eq!(
+        owned.reads.load(Ordering::SeqCst),
+        5,
+        "the first pass asked every store"
+    );
+    tokio::time::sleep(Duration::from_millis(SIGN_IN_PROBE_BOUND_MS + 1_000)).await;
+    settle().await;
+    owner.request_with(owned.deps.clone());
+    settle().await;
+    assert_eq!(
+        owned.reads.load(Ordering::SeqCst),
+        10,
+        "the latch was released at the bound, so the request ran a fresh pass"
+    );
+    owned.shutdown.token().cancel();
 }
