@@ -1914,7 +1914,7 @@ Plans:
   3. The probe pass is a Rust leaf crate (`gamelib-signin`) with every TS vector ported, and the Rust cross-store census exists
   4. Every flagged schedule row (F-L, F-S, F-D, F-U) and every GOG router row is retargeted to its surviving caller's phase (cross-runner channels to 98), each with its reason
 
-**Plans:** 12/22 plans executed
+**Plans:** 13/22 plans executed
 
 Plans:
 **Wave 1**
@@ -1930,7 +1930,7 @@ Plans:
 - [x] 92.2-08-PLAN.md — gamelib-signin crate: epochs, verdict, outcomes replay; CI pin
 - [x] 92.2-10-PLAN.md — Launch rig; golden/launch and golden/hooks for nile
 **Wave 4**
-- [ ] 92.2-09-PLAN.md — golden/install and golden/setup
+- [x] 92.2-09-PLAN.md — golden/install and golden/setup
 - [x] 92.2-11-PLAN.md — The Rust sign-in pass (bound, fence, sources, shutdown)
 - [x] 92.2-12-PLAN.md — Sideload and storeManagerCommon goldens (library, uninstall, launch, hooks)
 **Wave 5**

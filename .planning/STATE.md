@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "92.2"
 current_phase_name: Amazon, sideload and sign-in probe, Rust side
 status: executing
-stopped_at: Completed 92.2-06-PLAN.md
-last_updated: "2026-12-16T04:56:18.542Z"
+stopped_at: Completed 92.2-09-PLAN.md
+last_updated: "2026-12-16T05:29:59.931Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 92.2 execution started
-state_head: 3c66ba48bd47df3ffff64a57faf39cb0680d9cc5
+state_head: d714fd44180149f431a589f1e50ac374d4434717
 progress:
   total_phases: 42
   completed_phases: 31
   total_plans: 874
-  completed_plans: 852
+  completed_plans: 853
   percent: 74
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 92.2 (Amazon, sideload and sign-in probe, Rust side) — EXECUTING
-Plan: 6 of 22
+Plan: 7 of 22
 Status: Ready to execute
 Last activity: 2026-12-16 — Phase 92.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
@@ -1015,6 +1015,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92.2 P03 | 8h47m | 3 tasks | 57 files |
 | Phase 92.2 P07 | 20 min | 3 tasks | 269 files |
 | Phase 92.2 P06 | ~3h (two operator-gated launches) | 2 tasks | 56 files |
+| Phase 92.2 P09 | 25 min | 3 tasks | 142 files |
 
 ## Accumulated Context
 
@@ -2443,6 +2444,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 92.2]: 92.2-07: golden/library refresh-concurrent records the TypeScript's two spawns (no single flight); 92.2-17's Rust single flight is a deliberate delta it records itself
 - [Phase 92.2]: 92.2-06: nile launch is recorded real on CrossOver (Caravan SandWitch, 60 s cap); a launched game is cleaned up by scoped wineserver -k, then by scratch-profile reap, never by name
 - [Phase 92.2]: 92.2-06: nile has no resume; install-resumed re-downloads from 0, so 92.2-16/17 must not assume partial progress survives an interrupt
+- [Phase 92.2]: 92.2-09: golden/install (75) and golden/setup (60) record the TypeScript's install, update, repair, import and post-install; the progress parser's cut-sensitivity (split-mid-line gives no progress) and an ERROR line on exit 0 not failing install() are pinned as recorded, for 92.2-18 to reproduce or change deliberately
 
 ### Pending Todos
 
@@ -2903,8 +2905,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-16T04:55:57.104Z
-Stopped at: Completed 92.2-06-PLAN.md
+Last session: 2026-12-16T05:29:37.821Z
+Stopped at: Completed 92.2-09-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
