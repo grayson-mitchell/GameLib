@@ -64,7 +64,6 @@ import {
   sep
 } from 'node:path'
 
-import { nileLaunchCommandParts } from '../src/backend/storeManagers/runnerLaunchArgv'
 import { createFakeHomeProfile } from '../src/backend/testUtils/fakeHomeProfile'
 import {
   MARKER_LIBRARY_SYNC_SUCCESS,
@@ -1619,6 +1618,24 @@ function writeSyntheticLaunch(ctx: LifecycleCtx, argv: string[]): string[] {
     }
   })
   return ['launch (synthetic)']
+}
+
+/**
+ * The argv of nile's `launch` subcommand, as the TypeScript manager's `nileLaunchCommandParts` composed it (92.3-18 moved it
+ * here, its one remaining caller, when that manager was deleted). Only the three inputs this tool passes are kept: the wine flags,
+ * the title id and the passthrough game args, which go behind a `--` end-of-options marker (and only when there are any), so
+ * the runner can never parse one as its own option. The user's launcher args and a launch option's parameters had no caller here.
+ */
+function nileLaunchCommandParts({
+  wineFlag,
+  id,
+  args
+}: {
+  wineFlag: string[]
+  id: string
+  args: string[]
+}): string[] {
+  return ['launch', ...wineFlag, id, ...(args.length ? ['--', ...args] : [])]
 }
 
 /**

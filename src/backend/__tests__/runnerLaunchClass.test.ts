@@ -1,17 +1,15 @@
 /**
  * Which runner spawns are Game class (Phase 88.2, 88.2-21, D-05, T-88.2-29). A game outlives GameLib's helpers, so Rust spawns
  * it as `SpawnClass::Game` (never reaped at exit); every other runner spawn (installs, auth, lists, the Steam bridge) stays
- * Helper. Exactly one launch spawn in the manager code says so, through the new `CallRunnerOptions.spawnClass: 'game'` (Epic's
- * launch is Rust's funnel since 91.1, and its TypeScript `launch()` was deleted in 91.2-14; GOG's went the same way with
- * `gog/games.ts` in 92.1-16; sideload's `launchGame` in `storeManagerCommon/games.ts` went with the sideload TypeScript in 92.3-16):
- *
- * - nile's `launch()` runner call.
+ * Helper. No launch spawn in the manager code says so any more: every runner's launch is Rust's funnel (Epic's since 91.1, its TypeScript
+ * `launch()` deleted in 91.2-14; GOG's `gog/games.ts` in 92.1-16; sideload's `launchGame` in `storeManagerCommon/games.ts` in
+ * 92.3-16; nile's `launch()` in `nile/games.ts` in 92.3-18). The adapter still carries `spawnClass` for the Rust-side callers.
  *
  * Two kinds of proof, because a manager's `launch()` cannot be driven without a launcher, a prefix and a game:
  * - behaviour: the real runner adapter, over a fake `requestRustInvoke`, sends `spawnClass: 'game'` on `launch_runner_call`
  *   and `launch_wine_command` when the caller sets it and sends nothing (the helper default) when it does not, and every
  *   request passes the same zod schema the sidecar checks before the frame is written;
- * - source: each launch site names the class, and no other call in the manager code does.
+ * - source: no call in the manager code names the class.
  */
 import { readFileSync, readdirSync, statSync } from 'fs'
 import { join } from 'path'
@@ -109,20 +107,6 @@ describe('the runner adapter carries the spawn class (D-05)', () => {
 
 const MANAGERS = join(__dirname, '..', 'storeManagers')
 
-/** The source of one manager file, comments stripped. */
-function source(...parts: string[]): string {
-  return stripSourceComments(readFileSync(join(MANAGERS, ...parts), 'utf8'))
-}
-
-/** From `marker` to the next method (or exported declaration) of the same file: the body of one launch function. */
-function bodyFrom(text: string, marker: string): string {
-  const start = text.indexOf(marker)
-  if (start < 0) throw new Error(`no ${marker}`)
-  const rest = text.slice(start + marker.length)
-  const next = rest.search(/\n(?: {2}(?:async |get |set )?\w+\(|export )/)
-  return next < 0 ? rest : rest.slice(0, next)
-}
-
 /** Every non-test `.ts` file under `dir`. */
 function walk(dir: string): string[] {
   const out: string[] = []
@@ -138,18 +122,8 @@ function walk(dir: string): string[] {
   return out
 }
 
-const GAME_CLASS = /spawnClass:\s*'game'/g
-
-describe('the launch sites name the game class (T-88.2-29)', () => {
-  it('nile launch() sets it on its runner call', () => {
-    const body = bodyFrom(source('nile', 'games.ts'), 'async launch(')
-    expect(body).toContain('nile.runRunnerCommand(')
-    expect(body.match(GAME_CLASS)).toHaveLength(1)
-  })
-})
-
 describe('no other call sets the game class (T-88.2-29)', () => {
-  it('only the nile launch site names spawnClass in the manager code: no install, auth, list or bridge call does', () => {
+  it('no manager file names spawnClass: no launch, install, auth, list or bridge call does', () => {
     const counts: Record<string, number> = {}
     for (const file of walk(MANAGERS)) {
       const found = stripSourceComments(readFileSync(file, 'utf8')).match(
@@ -157,7 +131,7 @@ describe('no other call sets the game class (T-88.2-29)', () => {
       )
       if (found) counts[file.slice(MANAGERS.length + 1)] = found.length
     }
-    expect(counts).toEqual({ 'nile/games.ts': 1 })
+    expect(counts).toEqual({})
   })
 
   it.each(['gog', 'nile'] as const)(

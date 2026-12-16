@@ -63,7 +63,6 @@
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import type { AbortRegistry } from 'backend/utils/aborthandler/aborthandler'
 import { legendaryIsLoggedIn } from 'backend/legendaryrust/auth'
-import { NileUser } from 'backend/storeManagers/nile/user'
 import type { RequestRustInvoke } from 'backend/host'
 import {
   humbleSignInView,
@@ -215,8 +214,15 @@ export function createSignInProbePassDeps(
         abortId: SIGN_IN_PROBE_ABORT_IDS.gog
       },
       nile: {
-        isLoggedIn: () => Boolean(NileUser.isLoggedIn(deps)),
-        probe: () => probeNileSession(deps),
+        // 92.3-18: the signed-in flag is the config store's `userData`, read here as `NileUser.isLoggedIn` read it (that module
+        // is deleted with the TypeScript nile manager; this whole pass goes in 92.3-19).
+        isLoggedIn: () =>
+          Boolean(deps.stores.nile.configStore.get_nodefault('userData')),
+        // 92.3-18: the router has no `runRunnerCommand`, so this reads `unknown` (see `NileProbeRunner`); gone with the pass in 92.3-19.
+        probe: () =>
+          probeNileSession(
+            deps as unknown as Parameters<typeof probeNileSession>[0]
+          ),
         abortId: SIGN_IN_PROBE_ABORT_IDS.nile
       },
       // 94-29 (D-24): Rust's Humble owner reads the session, decides and APPLIES the verdict; the pass reads the

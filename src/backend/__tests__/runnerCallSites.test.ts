@@ -1,4 +1,6 @@
 /**
+ * (92.3-18: the nile TypeScript manager is deleted; the Amazon stop is Rust's `nile_stop_game` and the router's, held by `nileRouter.test.ts`, and
+ * the one nile auth call that passed `nileAuth` went to Rust with `nile/user.ts`, so its call-site check is gone with it.)
  * (92.3-16: the sideload TypeScript manager is deleted; the sideload stop is Rust's `sideload_stop` and the router's, held by
  * `sideloadRouter.test.ts` and the crate's `stop.rs`.)
  *
@@ -8,8 +10,8 @@
  *   `killTracked` took. The deps are the test builders', whose `runner` throws on any unscripted member, so a `stop()` that
  *   still reached the TS registry would fail here rather than pass quietly. The Steam direct launch keeps the TS
  *   `killTracked` (Phase 90's), and a source check pins that.
- * - D-02: the auth runner call that is left (nile's) passes the name of a Rust sanitizer, never a function; gog's two went to Rust with the
- *   GOG TypeScript (92.1-16).
+ * - D-02: the auth runner calls pass the name of a Rust sanitizer, never a function; gog's two went to Rust with the GOG TypeScript
+ *   (92.1-16) and nile's one with the nile TypeScript (92.3-18).
  * - the 82 amendment: the launcher's folder-missing prompt is Rust's (golden/funnel); gog's own deleted-folder call went to Rust with the GOG
  *   TypeScript (92.1-16, golden/launch).
  */
@@ -22,7 +24,6 @@ import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import { createTestManagerDeps } from 'backend/testUtils/testServices'
 import type { ManagerDeps } from 'backend/services/types'
 import { LegendaryRouterGame } from 'backend/storeManagers/legendary/router/legendaryRouterGame'
-import NileGame from 'backend/storeManagers/nile/games'
 
 const BACKEND = join(__dirname, '..')
 const source = (relative: string) =>
@@ -63,16 +64,10 @@ describe("the managers' stop() ends a Rust-launched game through trackedKill (D-
     expect(kills(invokes)).toEqual([[{ runner: 'legendary', key: 'app-l' }]])
   })
 
-  it('nile stop sends { runner: nile, key: id }', async () => {
-    const { deps, invokes } = rig()
-    await new NileGame('app-n', deps).stop(false)
-    expect(kills(invokes)).toEqual([[{ runner: 'nile', key: 'app-n' }]])
-  })
-
   it('the manager files no longer reach the TS registry', () => {
     for (const file of [
       'storeManagers/legendary/router/legendaryRouterGame.ts',
-      'storeManagers/nile/games.ts',
+      'storeManagers/nile/router/nileRouterGame.ts',
       'storeManagers/sideload/router/sideloadRouterGame.ts'
     ]) {
       expect(source(file)).not.toMatch(/runner\s*\.\s*killTracked/)
@@ -127,27 +122,6 @@ describe("a rejected tracked kill does not stop the managers' stop() from shutti
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0]?.[1]).toBe(LogPrefix.Legendary)
   })
-
-  it('nile stop(true) logs the rejection and still runs the wineserver kill', async () => {
-    const { deps, invokes } = rig({ rejectKills: true })
-    const warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => {})
-    const spawnAsync = stubSpawn(deps)
-    const game = new NileGame('app-n', deps)
-    jest.spyOn(game, 'getGameInfo').mockReturnValue({
-      runner: 'nile',
-      app_name: 'app-n'
-    } as never)
-    jest.spyOn(game, 'isNative').mockReturnValue(false)
-    jest.spyOn(game, 'getSettings').mockResolvedValue(WINE_SETTINGS as never)
-
-    await expect(game.stop(true)).resolves.toBeUndefined()
-
-    expect(kills(invokes)).toHaveLength(1)
-    expect(wineserverKills(spawnAsync)).toHaveLength(1)
-    expect(wineserverKills(spawnAsync)[0]?.[1]).toEqual(['-k'])
-    expect(warn).toHaveBeenCalledTimes(1)
-    expect(warn.mock.calls[0]?.[1]).toBe(LogPrefix.Nile)
-  })
 })
 
 describe('the auth runner calls pass the name of a Rust sanitizer (D-02, T-88.2-33)', () => {
@@ -155,13 +129,6 @@ describe('the auth runner calls pass the name of a Rust sanitizer (D-02, T-88.2-
     expect(readFileSync(join(BACKEND, '../common/types.ts'), 'utf8')).toMatch(
       /logSanitizer\?: 'gogAuth' \| 'nileAuth'/
     )
-  })
-
-  it('nile passes nileAuth at its one auth call', () => {
-    const nile = source('storeManagers/nile/user.ts')
-    expect(nile.match(/logSanitizer: 'nileAuth'/g)).toHaveLength(1)
-    // No call hands the runner a function any more.
-    expect(nile).not.toMatch(/logSanitizer:\s*authLogSanitizer/)
   })
 })
 

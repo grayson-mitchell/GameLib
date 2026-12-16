@@ -54,12 +54,6 @@ const CENSUS: CensusFile[] = [
   },
   // 94-30: the `src/backend/humble/expirationAlerts.ts` entry is deleted with the file (the expiration alerts are Rust's).
   {
-    file: 'src/backend/storeManagers/nile/setup.ts',
-    plain: ['gamelib:box.nile.setupFailed.message'],
-    escaped: [],
-    inert: []
-  },
-  {
     file: 'src/backend/downloadmanager/utils.ts',
     plain: [],
     escaped: ['gamelib:box.error.install.failed'],
@@ -207,7 +201,7 @@ function walkSteam(dir: string, out: string[]): void {
 }
 
 describe('plain-text interpolation census (quick 261204-bjt)', () => {
-  it('the table holds 3 plain, 2 escaped and 4 inert calls', () => {
+  it('the table holds 2 plain, 2 escaped and 4 inert calls', () => {
     const count = (pick: (f: CensusFile) => string[]) =>
       CENSUS.reduce((sum, f) => sum + pick(f).length, 0)
     expect({
@@ -223,7 +217,8 @@ describe('plain-text interpolation census (quick 261204-bjt)', () => {
       // 96.4-03: 17 plain; `exitedBeforeStartText` (1 plain) was deleted, Rust renders the notice.
       // 97.3-09: 7 files, 3 plain; gameEngineDialogs.ts, launchOverlay.ts and the engine notices of bridgeLaunchNotices.ts are deleted.
       // 97.3-13: 6 files, 2 plain; bridgeLaunchNotices.ts (its one DRM-failure notice, 1 plain) is deleted with the session reactions.
-    }).toEqual({ files: 6, plain: 2, escaped: 2, inert: 4 })
+      // 92.3-18: 5 files, 1 plain; nile/setup.ts (its one setupFailed.message call, 1 plain) is deleted with the TypeScript nile manager.
+    }).toEqual({ files: 5, plain: 1, escaped: 2, inert: 4 })
   })
 
   it('every steam file with an options-carrying translate call is classified', () => {

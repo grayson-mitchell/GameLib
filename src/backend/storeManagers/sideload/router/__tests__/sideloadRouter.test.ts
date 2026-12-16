@@ -506,7 +506,9 @@ function missingMembers(files: readonly StrippedFile[]): string[] {
 
 const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 97.3-16: the walk read 389 files (anti-vacuity only; never lower it).
-const FILES_FLOOR = 389
+// 92.3-18: 389 -> 384. The plan deleted 11 files this walk counts (nile games, library, user, setup, constants, windowsPostInstall; umuGameId;
+// runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
+const FILES_FLOOR = 384
 
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

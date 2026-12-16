@@ -48,8 +48,8 @@ function expectAllWrapped(body: string): number {
 describe('store manager launch-path overlay census', () => {
   const managers: Array<[string, string[]]> = [
     // Epic's launch is Rust's funnel (91.1); the router's `stop` is the one TypeScript launch-path body left (91.2-14).
-    ['legendary/router/legendaryRouterGame.ts', ['async stop(']],
-    ['nile/games.ts', ['async launch(', 'async stop(']]
+    // The nile TypeScript manager is deleted (92.3-18): Amazon's launch and stop are Rust's.
+    ['legendary/router/legendaryRouterGame.ts', ['async stop(']]
   ]
 
   it.each(managers)(
@@ -63,10 +63,7 @@ describe('store manager launch-path overlay census', () => {
     }
   )
 
-  it.each([
-    ['legendary', 'legendary/router/legendaryRouterGame.ts'],
-    ['nile', 'nile/games.ts']
-  ])(
+  it.each([['legendary', 'legendary/router/legendaryRouterGame.ts']])(
     '%s getSettings() itself stays on stored values (Settings screen, Pitfall 4)',
     (_name, file) => {
       const body = bodyOf(read(file), 'async getSettings(')

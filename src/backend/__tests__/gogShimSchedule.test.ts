@@ -56,7 +56,9 @@ import { dirname, join } from 'path'
 
 // 97.3-14: 400 -> 390; the DRM / overlay / bridge-runtime closure left the walk reading 393 files (anti-vacuity only).
 // 97.3-16: 390 -> 389 (engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests are deleted; measured 389).
-const BACKEND_FILES_FLOOR = 389
+// 92.3-18: 389 -> 384. The plan deleted 11 files this walk counts (nile games, library, user, setup, constants, windowsPostInstall; umuGameId;
+// runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
+const BACKEND_FILES_FLOOR = 384
 const GOGRUST_FILES_FLOOR = 6
 const SCHEDULE_ROWS_FLOOR = 28
 const GOGRUST_DIR = 'src/backend/gogrust'
@@ -87,7 +89,6 @@ const GOG_RUNTIME_FILE = 'src/backend/storeManagers/gog/gogRuntime.ts'
 const BEST_EFFORT_KILL_FILE = 'src/backend/storeManagers/bestEffortKill.ts'
 const LEGENDARY_ROUTER_GAME_FILE =
   'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts'
-const NILE_GAMES_FILE = 'src/backend/storeManagers/nile/games.ts'
 
 /**
  * Directories outside `gogrust/` whose every exported value the schedule must list (the thin router and the mirror, added by the plans
@@ -360,12 +361,12 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 98
   },
   // 92.3-04 (Decision G): the shared best-effort kill helper, moved out of `storeManagerCommon/` before 92.3-16 and 92.3-18 delete it. The GOG and
-  // Epic router games' `stop()` keep it until the pair goes in 98; the nile game file calls it until 92.3-18 deletes it (92.3-16 deleted the sideload one).
+  // Epic router games' `stop()` keep it until the pair goes in 98; the nile and sideload game files that called it are deleted (92.3-18 and 92.3-16).
   {
     name: 'bestEffortTrackedKill',
     file: BEST_EFFORT_KILL_FILE,
     shape: 'relocated',
-    callers: [ROUTER_GAME_FILE, LEGENDARY_ROUTER_GAME_FILE, NILE_GAMES_FILE],
+    callers: [ROUTER_GAME_FILE, LEGENDARY_ROUTER_GAME_FILE],
     deletedBy: 98
   },
   // 92.1-06 (D-14): the read-only library mirror and its bounded boot pull. Their last readers are the cross-runner router members,

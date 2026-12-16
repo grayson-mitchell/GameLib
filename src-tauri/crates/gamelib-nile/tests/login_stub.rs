@@ -166,6 +166,47 @@ async fn a_register_that_works_signs_in_and_leaks_nothing() {
     assert_nothing_leaks(&log);
 }
 
+/// 92.3-18 (T-92.3-64): the register data is logged as the two lengths and two presence flags, never a value. This is the
+/// guarantee the deleted TypeScript `nileCredentialRedaction.test.ts` named ("the redacted register-data log carries code_len
+/// and code_verifier_len instead of the raw values"), held here by the production runner seam: the line exists (so the
+/// no-leak scan below is not vacuous) and carries the planted values' lengths. The other two guarantees of that file are held by
+/// `a_register_that_works_signs_in_and_leaks_nothing` and `a_refusal_that_echoes_every_value_is_a_failure_and_leaks_nothing`
+/// (no raw code or verifier in any line) and `login_data_is_answered_and_only_its_host_and_lengths_are_logged` (the login data
+/// as the URL host, never the URL).
+#[tokio::test]
+async fn the_register_data_is_logged_as_lengths_and_presence_never_a_value() {
+    let (rig, log, _frames) = observed();
+    write_user(&rig);
+    let ok = script(
+        &rig,
+        "register-lengths",
+        "",
+        "[AUTH_MANAGER]: Succesfully registered a device with synthetic-device",
+        0,
+    );
+
+    op(&rig, "nile_login", vec![register_args()], &ok)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    let lines = log.all();
+    let line = lines
+        .iter()
+        .find(|line| line.contains("Got register data (redacted)"))
+        .unwrap_or_else(|| panic!("no redacted register-data line in {lines:?}"));
+    assert!(
+        line.contains(&format!("\"code_len\": {}", CODE.len())),
+        "{line}"
+    );
+    assert!(
+        line.contains(&format!("\"code_verifier_len\": {}", VERIFIER.len())),
+        "{line}"
+    );
+    assert!(line.contains("\"serial_present\": true"), "{line}");
+    assert!(line.contains("\"client_id_present\": true"), "{line}");
+    assert_nothing_leaks(&log);
+}
+
 #[tokio::test]
 async fn a_refusal_that_echoes_every_value_is_a_failure_and_leaks_nothing() {
     let (rig, log, frames) = observed();
