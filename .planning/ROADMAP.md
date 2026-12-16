@@ -1961,13 +1961,13 @@ Plans:
   3. Schedules, `82-STATE-OWNERSHIP` and knip follow the deletion, and three-OS CI is green
   4. The operator gate for GOG, Amazon and sideload together (`92.2-HUMAN-UAT.md`, kept at that path; only `run_by:` and the CONDITIONAL literals change) passes on a signed build installed over the previous signed build (D-02)
 
-**Plans:** 3/21 plans executed
+**Plans:** 4/21 plans executed
 
 Plans:
 **Wave 1**
 - [ ] 92.3-01-PLAN.md — Reconcile the inherited 92.3 checklist against these plans, install the one shell `NileCtx`, and give every nile op the
 - [x] 92.3-02-PLAN.md — Make the nile crate the owner of the Amazon account copy the app reads after a restart, and retire the probe's duplicate
-- [ ] 92.3-03-PLAN.md — Fix, in the crate and before the shell routes to it, the sideload quirks 92.2-14 copied from the TypeScript as "a later
+- [x] 92.3-03-PLAN.md — Fix, in the crate and before the shell routes to it, the sideload quirks 92.2-14 copied from the TypeScript as "a later
 - [x] 92.3-04-PLAN.md — Record what the TypeScript nile and sideload managers answer for the reads the thin routers will serve themselves, and
 - [x] 92.3-05-PLAN.md — Pin the 92.2-owned gate literals to the Rust code that will emit them once the TypeScript is gone, and write down every
 
