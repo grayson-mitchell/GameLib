@@ -274,3 +274,33 @@ async fn the_crate_launch_facts_refusal_is_fixed_text() {
     );
     assert!(!error.general.contains("TypeError"));
 }
+
+/// Delta `sideload-launch-honours-launch-arguments`, through the wire: the frame's `launchArguments` reach the game's command (a
+/// wine launch here: the parameters follow the executable), and a frame's option that is not an object is refused at the wire.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_frames_launch_option_reaches_the_game() {
+    let cases = golden_cases(FAMILY);
+    let (_, golden) = cases
+        .iter()
+        .find(|(name, _)| name == TRACER)
+        .expect("the tracer case is committed");
+    let rig = build_rig(TRACER, golden).unwrap();
+    let hooks = SideloadHooks::new(Arc::new(rig.source(false)));
+    let mut payload = rig.world.roots.expand_value(&rig.world.input["payload"]);
+    payload["launchArguments"] = json!({ "type": "basic", "parameters": "-windowed" });
+    let answered = answer(&hooks, "launch", &payload).await.expect("answers");
+    assert_eq!(answered["launched"], json!(true));
+    let timeline = rig.world.recorded.timeline.lock().unwrap().clone();
+    assert!(
+        timeline
+            .iter()
+            .any(|event| event.starts_with("wine ") && event.ends_with(" -windowed")),
+        "{timeline:?}"
+    );
+
+    payload["launchArguments"] = json!("not an object");
+    assert_eq!(
+        answer(&hooks, "launch", &payload).await,
+        Err(hook_refusal("launch"))
+    );
+}
