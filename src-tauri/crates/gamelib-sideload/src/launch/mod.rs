@@ -17,6 +17,9 @@
 //! the TS answered `{}` from `getGameInfo` and threw a `TypeError` at the destructure of `install`): `launch_facts` fails and
 //! `launch` answers `launched: false` before it opens a log or starts anything.
 //!
+//! The result of a native game's run is read (delta `sideload-launch-reads-the-run-result`): a run that failed to start answers
+//! `launched: false` with one fixed line, where the TS answered `launched: true` whatever the run said.
+//!
 //! **Quirk kept on purpose (parity):** a game whose entry has a `browserUrl` throws `Browser games are not supported in this
 //! build`.
 
@@ -138,6 +141,10 @@ pub const UNKNOWN_APP_REFUSAL: &str = "the game is not in the sideload library";
 fn unknown_game() -> LaunchError {
     LaunchError::new(format!("Error: {UNKNOWN_APP_REFUSAL}"))
 }
+
+/// The line of a native game whose run did not start (delta `sideload-launch-reads-the-run-result`), in the general log and the
+/// game's own launch log. It carries nothing the run said: no path and no argument.
+const RUN_FAILED_LINE: &str = "Error launching game: the run did not start";
 
 /// The entry's `install` object: an app the library lacks (an empty entry) has none.
 fn install_of(info: &Value) -> Option<&Value> {
@@ -450,12 +457,22 @@ async fn launch_inner(
             // D-05: the game outlives GameLib's helpers, so it is a `SpawnClass::Game` process.
             spawn_class: SpawnClassArg::Game,
         };
-        // The TS never read the run's result: a game that failed to start still answered `launched: true`.
-        let _ = steps.run_game(args, &request.host).await;
+        // The run's result is read (delta `sideload-launch-reads-the-run-result`; the TS dropped it, so a game that failed to
+        // start still answered `launched: true`): an abort is the player ending the game, an error a game that did not run.
+        let run = steps.run_game(args, &request.host).await;
 
         // TODO (as the TS): check and revert to previous permissions.
         if changes_permissions(ctx, &executable) {
             steps.make_executable(&executable)?;
+        }
+        if run.abort.unwrap_or(false) {
+            return Ok(true);
+        }
+        if run.error.is_some() {
+            // Fixed text: the run's own error can carry a path or an argument.
+            log_backend(ctx, Level::Error, RUN_FAILED_LINE);
+            writer.error(RUN_FAILED_LINE);
+            return Ok(false);
         }
         return Ok(true);
     }

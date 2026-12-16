@@ -1015,7 +1015,7 @@ impl LaunchSteps for ScriptedSteps {
                 stderr: reply["stderr"].as_str().unwrap_or_default().to_string(),
                 full_command: String::new(),
                 error: reply["error"].as_str().map(str::to_string),
-                abort: None,
+                abort: reply["abort"].as_bool(),
             }
         })
     }

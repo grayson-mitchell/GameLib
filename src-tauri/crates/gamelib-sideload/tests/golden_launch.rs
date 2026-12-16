@@ -182,3 +182,64 @@ async fn the_game_is_a_game_class_child() {
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0]["spawnClass"], json!("game"));
 }
+
+/// A launch of a copy of `case` after `edit`: the rig, and what the launch answered.
+async fn launch_edited(case: &str, edit: impl FnOnce(&mut Value)) -> (Rig, Value) {
+    let cases = golden_cases(FAMILY);
+    let (_, golden) = cases
+        .iter()
+        .find(|(name, _)| name == case)
+        .unwrap_or_else(|| panic!("the case {case} is committed"));
+    let mut copy = golden.clone();
+    edit(&mut copy);
+    let rig = build_rig(case, &copy).expect("the rig builds");
+    let answer = launch(&rig.world.ctx, rig.steps.as_ref(), request_of(&rig))
+        .await
+        .to_value();
+    (rig, answer)
+}
+
+/// Delta `sideload-launch-reads-the-run-result`: a native run that failed to start is not a launch.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_run_that_failed_to_start_answers_not_launched() {
+    let (rig, answer) = launch_edited("runner-fails--linux", |g| {
+        g["input"]["reply"] =
+            json!([{ "result": { "error": "synthetic run failure at /secret/path --token" } }]);
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(false));
+    let lines = rig.world.recorded.log_lines();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.ends_with("Error launching game: the run did not start")),
+        "{lines:?}"
+    );
+    let written = rig.world.recorded.writer_lines.lock().unwrap().clone();
+    assert!(
+        written
+            .iter()
+            .any(|l| l["text"] == "Error launching game: the run did not start"),
+        "{written:?}"
+    );
+    // The run's own error is never worded: no path, no argument.
+    let everything = format!("{lines:?}{written:?}");
+    assert!(!everything.contains("/secret/path") && !everything.contains("--token"));
+    assert_eq!(
+        rig.records.runner_calls.lock().unwrap().len(),
+        1,
+        "the run was asked for once"
+    );
+}
+
+/// An aborted run is the player ending the game: still a launch. A clean run is one too (the recorded case).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_aborted_run_and_a_clean_run_are_launched() {
+    let (_, aborted) = launch_edited("runner-fails--linux", |g| {
+        g["input"]["reply"] = json!([{ "result": { "error": "killed", "abort": true } }]);
+    })
+    .await;
+    assert_eq!(aborted["launched"], json!(true));
+    let (_, clean) = launch_edited("runner-fails--linux", |_| {}).await;
+    assert_eq!(clean["launched"], json!(true));
+}
