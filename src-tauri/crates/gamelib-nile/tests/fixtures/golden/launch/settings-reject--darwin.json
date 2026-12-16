@@ -15,7 +15,12 @@
       "winePrefix": "/opt/oracle-prefix"
     },
     "settings": {},
-    "launcher": {}
+    "launcher": {},
+    "channels": {
+      "engine_launch_settings_get": {
+        "answer": "not an object"
+      }
+    }
   },
   "reply": [],
   "runnerCalls": [],

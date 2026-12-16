@@ -29,6 +29,7 @@
 import {
   assertManifest,
   expectEmptyCasesToFail,
+  listTranscriptIds,
   syncManifest,
   writeOrCompareGolden,
   type OraclePlatform
@@ -42,10 +43,11 @@ import {
   type Outcome
 } from 'backend/testUtils/nileOracle/launchRig'
 import type { GameSettings, LaunchOption, WineInstallation } from 'common/types'
+import { transcriptFor } from './libraryRig'
 
 const FAMILY = 'launch'
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
-const LAUNCH_FLOOR = 48
+const LAUNCH_FLOOR = 51
 
 // ---------------------------------------------------------------------------------------------
 // Synthetic replies, labelled as such (D-05). None of them is a capture.
@@ -65,6 +67,10 @@ interface LaunchCase {
   quirk?: string
   replyNote: string
   rig: Omit<LaunchRigOptions, 'platform'>
+  /** The `stopWine` argument a stop case passed (recorded in the input; the Rust replay reads it back). */
+  stopWine?: boolean
+  /** The 92.2-06 lifecycle transcripts this case feeds (`launch` here; the check at the end proves each is fed). */
+  feeds?: readonly string[]
   /** Runs after the rig is built and before the entry (writes the files the case needs). */
   prepare?: (rig: LaunchRig) => void
   launch?: LaunchInput
@@ -163,6 +169,27 @@ const RUNNER_FAILED: NileRunnerStep = {
   }
 }
 
+/**
+ * The lifecycle transcripts of 92.2-06 this family owns (`parsers.oracle.test.ts` names them as owned by the launch and
+ * uninstall ports), each with its `--linux` and `--win32` twin. The uninstall port's is not this family's. Every id is fed by a
+ * case below; the check at the end of the file proves it.
+ */
+const OWNED_TRANSCRIPTS = ['launch'] as const
+
+/** The real capture of `nile launch` (the platform's twin): the game runs until the capture's cap ends it with SIGTERM. */
+const realLaunch = (platform: OraclePlatform): NileRunnerStep => {
+  const id = transcriptFor('launch', platform)
+  return {
+    label: id,
+    transcript: id,
+    match: isLaunch,
+    ...(platform === 'win32' ? { crlf: true } : {})
+  }
+}
+
+const REAL_LAUNCH_NOTE =
+  'the real nile launch capture of 92.2-06 (the platform twin): nile prints its launcher lines and the capture ends the run with SIGTERM at its cap, so the run answers `Process terminated with signal SIGTERM` and the launch answers not launched'
+
 const EXE_NOTE =
   'synthetic nile launch answer (D-05): the game exits cleanly; the warning is the TS line that ignores an executable override (todo 2026-11-28, r52-D1)'
 
@@ -180,10 +207,31 @@ const stopCase = (
     entry: 'NileGame.stop',
     replyNote: STOP_NOTE,
     run: (rig) => rig.call(() => rig.game().stop(stopWine)),
+    ...(stopWine === undefined ? {} : { stopWine }),
     ...rest,
     rig: { runnerSteps: [], ...rest.rig }
   })
 }
+
+/**
+ * What a case's extra Rust channels answer, as the golden records them: the answer, or the text of the throw. The Rust replay
+ * reads this back to script the same channel (the two this family overrides take no arguments).
+ */
+const describeChannels = (
+  channels: NonNullable<LaunchRigOptions['channels']>
+): Record<string, { answer: unknown } | { throws: string }> =>
+  Object.fromEntries(
+    Object.entries(channels).map(([channel, answer]) => {
+      try {
+        return [channel, { answer: answer([]) }]
+      } catch (error) {
+        return [
+          channel,
+          { throws: error instanceof Error ? error.message : String(error) }
+        ]
+      }
+    })
+  )
 
 const CASES: LaunchCase[] = [
   // The wine path, per wine kind.
@@ -417,6 +465,16 @@ const CASES: LaunchCase[] = [
       runnerSteps: [RUNNER_FAILED]
     }
   })),
+  // The real capture of the launch (92.2-06): fed to the launch, the way the install oracle feeds its own.
+  ...everywhere('launch-real', (platform) => ({
+    replyNote: REAL_LAUNCH_NOTE,
+    feeds: ['launch'],
+    rig: {
+      gameSettings: platformSettings(platform),
+      launcher: platformLauncher(platform),
+      runnerSteps: [realLaunch(platform)]
+    }
+  })),
   launchCase('launcher-throws', 'darwin', {
     replyNote:
       'no nile call: a launcher step throws and the funnel turns it into `launched: false` (the exception lines are the TS)',
@@ -518,6 +576,13 @@ describe('golden/launch', () => {
               ...(c.rig.knownFix ? { knownFix: c.rig.knownFix } : {}),
               ...(c.rig.umuId ? { umuId: c.rig.umuId } : {}),
               ...(c.rig.umuInstalled ? { umuInstalled: true } : {}),
+              ...(c.rig.engineOverlay
+                ? { engineOverlay: c.rig.engineOverlay }
+                : {}),
+              ...(c.rig.channels
+                ? { channels: describeChannels(c.rig.channels) }
+                : {}),
+              ...(c.stopWine === undefined ? {} : { stopWine: c.stopWine }),
               ...(c.quirk ? { quirk: c.quirk } : {})
             },
             outcome,
@@ -527,6 +592,25 @@ describe('golden/launch', () => {
       },
       { ...c.rig, platform: c.platform }
     )
+  })
+
+  it('feeds every lifecycle transcript this family owns, its twins included', () => {
+    const fed = new Set(
+      CASES.flatMap((c) =>
+        (c.feeds ?? []).map((base) => transcriptFor(base, c.platform))
+      )
+    )
+    const owned = OWNED_TRANSCRIPTS.flatMap((base) =>
+      PLATFORMS.map((platform) => transcriptFor(base, platform))
+    )
+    expect(owned.filter((id) => !fed.has(id))).toEqual([])
+    const committed = new Set(listTranscriptIds())
+    expect(owned.filter((id) => !committed.has(id))).toEqual([])
+    // A case that feeds a transcript this family does not own would hide a missing claim.
+    const claimed = new Set<string>(OWNED_TRANSCRIPTS)
+    expect(
+      CASES.flatMap((c) => c.feeds ?? []).filter((id) => !claimed.has(id))
+    ).toEqual([])
   })
 
   it('records the manifest and holds one golden per case', () => {

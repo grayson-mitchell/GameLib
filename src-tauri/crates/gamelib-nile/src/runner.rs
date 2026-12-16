@@ -9,7 +9,7 @@
 //! same words, `golden/runner` pins them), resolves the binary (the `altNileBin` global setting first, else the bundled
 //! one: `gamelib_info::sysinfo::versions::resolve_runner_bin`, the TS `getNileBin`), sets `NILE_CONFIG_PATH` to the
 //! parent of nile's config folder (nile appends `nile` to it) and hands the call to the context's [`NileRunner`]. Every
-//! nile run is a helper: nile never starts a game (that is `launch`, 92.2-19). The run never logs stdout.
+//! nile run is a helper except `launch`, which is the one `SpawnClass::Game` run (92.2-19). The run never logs stdout.
 //!
 //! The runner host (the environment a child inherits and the `PATH`) is never read here: the shell or the CLI appends
 //! it to the op's arguments.
@@ -211,10 +211,13 @@ pub fn resolve_nile_bin(ctx: &NileCtx) -> Result<(Option<String>, String), RunEr
     )
 }
 
-/// The spawn class a nile command runs as: always `Helper`. A helper dies with GameLib (D-17); nile never starts the
-/// user's game from GameLib (the game is started by the launch flow, 92.2-19, not by a nile command).
-pub fn spawn_class_for(_command: &NileCommand) -> SpawnClassArg {
-    SpawnClassArg::Helper
+/// The spawn class a nile command runs as: `Helper` for every command but `launch`. A helper dies with GameLib (D-17);
+/// `launch` starts the user's game, which must outlive GameLib's helpers (D-05, D-17), so it is `Game`.
+pub fn spawn_class_for(command: &NileCommand) -> SpawnClassArg {
+    match command {
+        NileCommand::Launch { .. } => SpawnClassArg::Game,
+        _ => SpawnClassArg::Helper,
+    }
 }
 
 /// `env.NAME = value` on an object: an existing name keeps its place and takes the new value, a new one is appended.

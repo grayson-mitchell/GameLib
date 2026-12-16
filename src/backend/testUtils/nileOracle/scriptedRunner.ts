@@ -330,7 +330,7 @@ export async function settle(entry: () => Promise<unknown>): Promise<Settled> {
 }
 
 /** The labelled reply of a step as a golden records it (never the full transcript text). */
-function replyOf(step: NileRunnerStep): Record<string, unknown> {
+export function replyOf(step: NileRunnerStep): Record<string, unknown> {
   const recorded: Record<string, unknown> = { label: step.label }
   if (step.argv) recorded.argv = [...step.argv]
   if (step.reply) recorded.result = step.reply

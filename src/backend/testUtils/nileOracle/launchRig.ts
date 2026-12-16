@@ -61,6 +61,7 @@ import {
 } from './harness'
 import {
   createNileCaseRig,
+  replyOf,
   type NileCaseRig,
   type NileRunnerStep
 } from './scriptedRunner'
@@ -804,10 +805,7 @@ async function buildRig(
         entry: meta.entry,
         input: profile.normaliseValue(meta.input),
         reply: profile.normaliseValue(
-          caseRig.script.map((scripted) => ({
-            label: scripted.label,
-            ...(scripted.reply ? { result: scripted.reply } : {})
-          }))
+          caseRig.script.map((scripted) => replyOf(scripted))
         ),
         runnerCalls: rest.runnerCalls,
         delivered: rest.delivered,
