@@ -322,6 +322,21 @@ describe('the leak hashes', () => {
     ).toEqual([])
   })
 
+  it('finds an identifier glued to a separator, and not one glued to letters (WR-23)', () => {
+    expect(leakLabelsIn(`the id was ${USER_ID}.`, hashes)).toEqual([
+      'account id hash'
+    ])
+    expect(leakLabelsIn(`x_${USER_ID}`, hashes)).toEqual(['account id hash'])
+    expect(leakLabelsIn(`${USER_ID}-suffix`, hashes)).toEqual([
+      'account id hash'
+    ])
+    expect(leakLabelsIn(`file_${ACCOUNT_HASH}_enc`, hashes)).toEqual([
+      'account hash hash'
+    ])
+    expect(leakLabelsIn(`${USER_ID}zz`, hashes)).toEqual([])
+    expect(leakLabelsIn('x_amzn1.account.OTHER.', hashes)).toEqual([])
+  })
+
   it('scans a tree and reports file and label', () => {
     const found = scanForLeaks(
       {

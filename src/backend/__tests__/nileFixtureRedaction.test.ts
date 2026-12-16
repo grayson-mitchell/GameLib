@@ -247,13 +247,30 @@ interface LeakHashes {
   nameSha256?: string[]
 }
 
-/** The runs a hash is compared against: every `[A-Za-z0-9._-]` run, and every alphanumeric part of it. */
+/** The most `.`/`-`/`_`-separated segments a sub-run spans: an account id is three (`amzn1.account.<id>`). */
+const MAX_RUN_SEGMENTS = 8
+
+/**
+ * The runs of a text a hash is compared against: every `[A-Za-z0-9._-]` run, and every contiguous sub-run of its
+ * alphanumeric segments joined by the separators between them (up to MAX_RUN_SEGMENTS segments; a lone segment from 3
+ * characters). So an id glued to a `.`, `-` or `_` (`amzn1.account.X.` at the end of a sentence, `x_amzn1.account.X`)
+ * still yields the id itself (92.2 review WR-23).
+ */
 function candidateRuns(text: string): Set<string> {
   const runs = new Set<string>()
   for (const match of text.matchAll(/[A-Za-z0-9][A-Za-z0-9._-]*/g)) {
-    runs.add(match[0].toLowerCase())
-    for (const part of match[0].matchAll(/[A-Za-z0-9]+/g)) {
-      if (part[0].length >= 3) runs.add(part[0].toLowerCase())
+    const run = match[0].toLowerCase()
+    runs.add(run)
+    const parts = [...run.matchAll(/[a-z0-9]+/g)].map((part) => ({
+      start: part.index ?? 0,
+      end: (part.index ?? 0) + part[0].length
+    }))
+    for (let first = 0; first < parts.length; first++) {
+      const last = Math.min(parts.length, first + MAX_RUN_SEGMENTS)
+      for (let end = first; end < last; end++) {
+        const sub = run.slice(parts[first].start, parts[end].end)
+        if (end > first || sub.length >= 3) runs.add(sub)
+      }
     }
   }
   return runs
@@ -755,6 +772,17 @@ describe('Phase 92.2 nile fixture redaction scan', () => {
       ])
       // Not a run on its own: the hash with letters glued on.
       expect(findViolations(`id ${accountHash}zz`, hashes)).toEqual([])
+      // Glued to a separator it is still a run (WR-23): the id at the end of a sentence, under a prefix, before a suffix.
+      expect(findViolations(`hash ${accountHash}.`, hashes)).toEqual([
+        'account hash hash'
+      ])
+      expect(findViolations(`x_${accountHash}-y`, hashes)).toEqual([
+        'account hash hash'
+      ])
+      expect(findViolations(`by plantgamer_2.`, hashes)).toEqual(['name hash'])
+      expect(findViolations(`x_${userId}.`, hashes)).toContain(
+        'account id hash'
+      )
       expect(findViolations(`id ${accountHash}`)).toEqual([])
     })
 
