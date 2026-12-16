@@ -150,7 +150,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 91.1 Plan 21 (D-22): invoke 11 -> 10 -- `egsSync` is a native `legendary` channel.
   // Phase 92.1 Plan 04 (D-21): invoke 10 -> 8 -- `getGogdlVersion` and `getGOGLinuxInstallersLangs` are native `gog` channels.
   // Phase 92.1 Plan 09 (D-21): invoke 8 -> 7 -- `syncGOGSaves` is a native `gog` channel.
-  'runnerMiscFlowRegistration.ts': { invoke: 7, send: 0 },
+  // Phase 92.3 Plan 11: invoke 7 -> 6 -- `getDefaultSavePath` is a native `app-shell` channel.
+  'runnerMiscFlowRegistration.ts': { invoke: 6, send: 0 },
   // Phase 84 Plan 05 / 84-05 (2026-11-21): invoke 11 -> 10 -- `getLogContent` is served by the Rust
   // native router (`nativeChannels.json`, slice `logger`); its registration is deleted here.
   // Phase 88.1 Plan 10 (D-19): invoke 10 -> 9 -- `getSystemInfo` is a native `info` channel.

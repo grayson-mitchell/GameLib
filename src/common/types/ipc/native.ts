@@ -558,6 +558,14 @@ export interface NativeAsync {
   getSteamDeleteRoute: (
     appName?: string | null
   ) => Promise<{ gamelibDelete: boolean; delegated: boolean }>
+  // Phase 92.3 (92.3-11): the save-sync dialog's default save location for a title, answered by the Rust `app-shell` slice. Legendary
+  // answers the path legendary computes (an empty text when it stored none), GOG answers the title's `{ name, location }` list (the
+  // Documents folder is read by the shell, never sent), and every other runner answers `''`. `alreadyDefinedGogSaves` is read only for GOG.
+  getDefaultSavePath: (
+    appName: string,
+    runner: Runner,
+    alreadyDefinedGogSaves: GOGCloudSavesLocation[]
+  ) => Promise<string | GOGCloudSavesLocation[]>
 }
 
 export interface NativeSync {

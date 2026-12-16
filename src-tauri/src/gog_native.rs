@@ -108,7 +108,7 @@ fn parse_no_args(channel: &'static str, args: &[Value]) -> Result<(), String> {
 
 /// One text, as `z.string().min(min).max(max)` checked it: at least `min` and at most `max` UTF-16 units. A rejection is the fixed
 /// invalid-args marker naming the argument's path and the zod code, never the value.
-fn check_text<'a>(
+pub(crate) fn check_text<'a>(
     channel: &'static str,
     path: &'static str,
     value: &'a Value,
@@ -464,17 +464,42 @@ struct SyncSavesRequest {
     locations: Vec<Value>,
 }
 
-/// One save location of `syncGOGSaves`, as `z.strictObject({ name: z.string().max(4096), location: pathString })` checked it: the two
-/// members and no other, the name at most [`TEXT_MAX_UTF16`] units, the location at most that many and with no NUL byte. A rejection
-/// names a fixed path and the zod code, never a value.
-fn check_save_location(channel: &'static str, location: &Value) -> Result<(), String> {
+/// The argument paths a save-location list reports in a rejection: the list itself, one location, and its two members. A fixed set per
+/// channel (the marker names a path, never a value), so a channel that takes the list at another position names that position.
+pub(crate) struct SaveLocationPaths {
+    pub(crate) list: &'static str,
+    pub(crate) location: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) path: &'static str,
+}
+
+/// `syncGOGSaves` takes the list first.
+const SYNC_LOCATION_PATHS: SaveLocationPaths = SaveLocationPaths {
+    list: "0",
+    location: "0",
+    name: "0.name",
+    path: "0.location",
+};
+
+/// One save location, as `z.strictObject({ name: z.string().max(4096), location: pathString })` checked it: the two members and no
+/// other, the name at most [`TEXT_MAX_UTF16`] units, the location at most that many and with no NUL byte. A rejection names a fixed
+/// path and the zod code, never a value.
+fn check_save_location(
+    channel: &'static str,
+    location: &Value,
+    paths: &SaveLocationPaths,
+) -> Result<(), String> {
     let Value::Object(members) = location else {
-        return Err(invalid_args(channel, &["0"], &["invalid_type"]));
+        return Err(invalid_args(channel, &[paths.location], &["invalid_type"]));
     };
     if members.keys().any(|key| key != "name" && key != "location") {
-        return Err(invalid_args(channel, &["0"], &["unrecognized_keys"]));
+        return Err(invalid_args(
+            channel,
+            &[paths.location],
+            &["unrecognized_keys"],
+        ));
     }
-    for (key, path) in [("name", "0.name"), ("location", "0.location")] {
+    for (key, path) in [("name", paths.name), ("location", paths.path)] {
         match members.get(key) {
             Some(value) => {
                 let text = check_text(channel, path, value, 0, TEXT_MAX_UTF16)?;
@@ -486,6 +511,25 @@ fn check_save_location(channel: &'static str, location: &Value) -> Result<(), St
         }
     }
     Ok(())
+}
+
+/// A list of save locations, as `z.array(location).max(1024)` checked it: an array of at most [`SAVE_LOCATIONS_MAX`] locations, each
+/// one [`check_save_location`] accepts. Answers the locations as the renderer sent them.
+pub(crate) fn check_save_locations<'a>(
+    channel: &'static str,
+    value: &'a Value,
+    paths: &SaveLocationPaths,
+) -> Result<&'a [Value], String> {
+    let Value::Array(locations) = value else {
+        return Err(invalid_args(channel, &[paths.list], &["invalid_type"]));
+    };
+    if locations.len() > SAVE_LOCATIONS_MAX {
+        return Err(invalid_args(channel, &[paths.list], &["too_big"]));
+    }
+    for location in locations {
+        check_save_location(channel, location, paths)?;
+    }
+    Ok(locations)
 }
 
 /// The arguments of `syncGOGSaves`, `[locations, appName, direction]`, checked before anything runs: the list of locations (at most
@@ -500,15 +544,7 @@ fn parse_sync_gog_saves(args: &[Value]) -> Result<SyncSavesRequest, String> {
             invalid_args(channel, &["(args)"], &["invalid_type"])
         });
     };
-    let Value::Array(locations) = locations else {
-        return Err(invalid_args(channel, &["0"], &["invalid_type"]));
-    };
-    if locations.len() > SAVE_LOCATIONS_MAX {
-        return Err(invalid_args(channel, &["0"], &["too_big"]));
-    }
-    for location in locations {
-        check_save_location(channel, location)?;
-    }
+    let locations = check_save_locations(channel, locations, &SYNC_LOCATION_PATHS)?;
     let app_name = check_text(channel, "1", app_name, 1, TEXT_MAX_UTF16)?;
     if !is_plain_app_name(app_name) {
         return Err(invalid_args(channel, &["1"], &["invalid_value"]));
@@ -522,7 +558,7 @@ fn parse_sync_gog_saves(args: &[Value]) -> Result<SyncSavesRequest, String> {
     Ok(SyncSavesRequest {
         app_name: app_name.to_string(),
         direction: direction.clone(),
-        locations: locations.clone(),
+        locations: locations.to_vec(),
     })
 }
 

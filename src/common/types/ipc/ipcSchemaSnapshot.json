@@ -1102,52 +1102,34 @@
     {
       "channel": "getDefaultSavePath",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          },
-          {
-            "maxItems": 1024,
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "maxLength": 4096
-                },
-                "location": {
-                  "type": "string",
-                  "maxLength": 4096
-                }
-              },
-              "required": [
-                "name",
-                "location"
-              ],
-              "additionalProperties": false
-            }
-          }
-        ],
-        "items": false,
-        "minItems": 3,
-        "maxItems": 3
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        },
+        {
+          "name": "alreadyDefined",
+          "type": "GOGCloudSavesLocation[]",
+          "maxItems": 1024,
+          "note": "each `{ name, location }` and no other member: a name of at most 4096 UTF-16 units, a location of at most 4096 with no NUL byte; only the GOG answer reads it. The Documents folder the GOG answer needs is read by the shell, never sent"
+        }
+      ],
+      "returns": "string | GOGCloudSavesLocation[]"
     },
     {
       "channel": "getEngineState",

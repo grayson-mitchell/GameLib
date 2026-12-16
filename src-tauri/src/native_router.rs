@@ -573,6 +573,9 @@ impl NativeRouter {
     pub(crate) fn with_shutdown(ctx: Arc<NativeCtx>, shutdown: Shutdown) -> Self {
         let mut invoke: HashMap<&'static str, InvokeHandler> = HashMap::new();
         invoke.insert("getHeroicVersion", native_handlers::get_heroic_version);
+        // Phase 92.3 (92.3-11): the save-sync dialog's default save location, answered for every runner by the `app-shell` slice: legendary and
+        // GOG over their crates' ops (the Documents folder the shell reads itself), every other runner `''`. The sidecar no longer registers it.
+        invoke.insert("getDefaultSavePath", native_handlers::get_default_save_path);
         let mut send: HashMap<&'static str, SendRoute> = HashMap::new();
         send.insert(
             "openExternalUrl",
@@ -1670,6 +1673,35 @@ mod tests {
         for args in vectors(&m["channels"]["logoutGOG"], "invalid") {
             assert!(validate(&args).is_err(), "{args:?}");
         }
+    }
+
+    #[test]
+    fn native_manifest_get_default_save_path_is_an_app_shell_invoke_for_every_runner() {
+        let m = manifest();
+        let spec = &m["channels"]["getDefaultSavePath"];
+        assert_eq!(spec["kind"], "invoke");
+        assert_eq!(spec["slice"], APP_SHELL_SLICE);
+        let router = router();
+        let handler = router
+            .invoke_handler("getDefaultSavePath")
+            .expect("getDefaultSavePath has a handler");
+        assert!(router.send_validator("getDefaultSavePath").is_none());
+        let ctx = router.ctx();
+        // The manifest holds a valid vector for each of the five runners; the three with no save-path question answer `''` whatever is
+        // installed, and the other two answer the op's fixed not-ready word in the unit-test shell (no context is installed).
+        let mut answered = Vec::new();
+        for args in vectors(spec, "valid") {
+            let runner = args[1].as_str().expect("runner").to_string();
+            match run(handler, &ctx, &args) {
+                Ok(answer) => {
+                    assert_eq!(answer, json!(""), "{runner}");
+                    answered.push(runner);
+                }
+                Err(err) => assert!(err.ends_with(":not-ready"), "{runner}: {err}"),
+            }
+        }
+        answered.sort();
+        assert_eq!(answered, ["nile", "sideload", "steam"]);
     }
 
     #[test]

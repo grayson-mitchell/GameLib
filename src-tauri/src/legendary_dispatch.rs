@@ -301,7 +301,7 @@ const MIRROR_REPLY_BOUND: Duration = Duration::from_secs(2);
 /// Before a library-changing op replies, waits (bounded by [`MIRROR_REPLY_BOUND`]) until every frame queued so far is out, so the
 /// frame reaches the sidecar ahead of the reply on the one ordered pipe. Reads and every other op do not wait. When the writer
 /// does not go idle in time the reply is still sent, with a fixed line: no title, path or argument.
-fn wait_for_mirror_frames(ctx: &LegendaryCtx, op: &str) {
+pub(crate) fn wait_for_mirror_frames(ctx: &LegendaryCtx, op: &str) {
     if !LIBRARY_CHANGING_OPS.contains(&op) {
         return;
     }

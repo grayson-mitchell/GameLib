@@ -1529,6 +1529,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "getAnticheatInfo",
     "getAvailableCyberpunkMods",
     "getDefaultEngine",
+    "getDefaultSavePath",
     "getEosOverlayStatus",
     "getEpicGamesStatus",
     "getGOGLinuxInstallersLangs",

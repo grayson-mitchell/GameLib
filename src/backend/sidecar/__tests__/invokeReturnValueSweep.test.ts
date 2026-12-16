@@ -52,8 +52,9 @@ const MODULES: ModuleSpec[] = [
     // Phase 91.1 Plan 21 (D-22): 11 -> 10. `egsSync` is a native `legendary` channel.
     // Phase 92.1 Plans 04 and 09 (D-21): 10 -> 7. `getGogdlVersion`, `getGOGLinuxInstallersLangs` and `syncGOGSaves` are native `gog`
     // channels (92.1-13 settles the count those plans left stale).
+    // Phase 92.3 Plan 11: 7 -> 6. `getDefaultSavePath` is a native `app-shell` channel.
     path: join(__dirname, '../runnerMiscFlowRegistration.ts'),
-    expectedCount: 7
+    expectedCount: 6
   }
 ]
 
@@ -184,8 +185,9 @@ describe('invoke-return-value sweep anti-rot gate (F-34.5-G6-08 / U-34.5-15)', (
   // (the `runnerAuth` spec above, 10 -> 7).
   // Phase 91.1 Plan 21 (D-22): 18 -> 17, `egsSync` is a native `legendary` channel (the `runnerMisc` spec above, 11 -> 10).
   // Phase 92.1 Plans 04, 09 and 13 (D-21): 17 -> 13, the three GOG channels of `runnerMisc` and `authGOG` are native `gog` channels.
-  it('extracts exactly 13 channels total', () => {
-    expect(allChannels).toHaveLength(13)
+  // Phase 92.3 Plan 11: 13 -> 12, `getDefaultSavePath` is a native `app-shell` channel (the `runnerMisc` spec above, 7 -> 6).
+  it('extracts exactly 12 channels total', () => {
+    expect(allChannels).toHaveLength(12)
   })
 
   it.each(MODULES)('$name has exactly $expectedCount channels', (spec) => {

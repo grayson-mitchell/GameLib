@@ -175,12 +175,23 @@ fn posix_normalize(path: &str) -> String {
 /// `$HOME` (followed by `/` or the closing quote) or `/`; anything else is skipped. A backslash escapes the
 /// next character, a trailing slash is stripped, and a later valid line overrides an earlier one.
 pub fn user_dirs_desktop(content: &str, home: &Path) -> Option<PathBuf> {
+    user_dirs_value("XDG_DESKTOP_DIR", content, home)
+}
+
+/// The Linux Documents folder `user-dirs.dirs` names (`XDG_DOCUMENTS_DIR`), read by the same rules as
+/// [`user_dirs_desktop`] (92.3-11: the shell's `getDefaultSavePath` reads Documents itself).
+pub fn user_dirs_documents(content: &str, home: &Path) -> Option<PathBuf> {
+    user_dirs_value("XDG_DOCUMENTS_DIR", content, home)
+}
+
+/// The value of one `XDG_*_DIR` key of `user-dirs.dirs`, by [`user_dirs_desktop`]'s rules.
+fn user_dirs_value(key: &str, content: &str, home: &Path) -> Option<PathBuf> {
     let mut found: Option<String> = None;
     for piece in content.split('\n') {
         let line = piece.strip_suffix('\r').unwrap_or(piece);
-        // `^\s*(XDG_[A-Z]+_DIR)\s*=\s*"(.*)"\s*$`, for the one key this crate reads.
+        // `^\s*(XDG_[A-Z]+_DIR)\s*=\s*"(.*)"\s*$`, for the one key asked.
         let rest = line.trim_start_matches(is_js_space);
-        let Some(rest) = rest.strip_prefix("XDG_DESKTOP_DIR") else {
+        let Some(rest) = rest.strip_prefix(key) else {
             continue;
         };
         let Some(rest) = rest.trim_start_matches(is_js_space).strip_prefix('=') else {
@@ -238,6 +249,19 @@ pub fn linux_desktop_dir(
         return Some(PathBuf::from(dir));
     }
     user_dirs_content.and_then(|content| user_dirs_desktop(content, home))
+}
+
+/// The Linux Documents folder the TS `resolveKnownFolder('documents')` answers, minus its final `<home>/Documents`
+/// fallback: the exported `XDG_DOCUMENTS_DIR` (an empty value counts as unset), then `user-dirs.dirs`.
+pub fn linux_documents_dir(
+    exported: Option<&str>,
+    user_dirs_content: Option<&str>,
+    home: &Path,
+) -> Option<PathBuf> {
+    if let Some(dir) = exported.filter(|dir| !dir.is_empty()) {
+        return Some(PathBuf::from(dir));
+    }
+    user_dirs_content.and_then(|content| user_dirs_documents(content, home))
 }
 
 #[cfg(test)]
@@ -316,6 +340,30 @@ mod tests {
             ),
             Some(PathBuf::from("/b"))
         );
+    }
+
+    #[test]
+    fn user_dirs_documents_reads_its_own_key_and_the_exported_variable_wins() {
+        let home = Path::new("/home/u");
+        let content = "XDG_DESKTOP_DIR=\"$HOME/Bureau\"\nXDG_DOCUMENTS_DIR=\"$HOME/Dokumente\"\n";
+        assert_eq!(
+            user_dirs_documents(content, home),
+            Some(PathBuf::from("/home/u/Dokumente"))
+        );
+        assert_eq!(user_dirs_documents("XDG_DESKTOP_DIR=\"/d\"", home), None);
+        assert_eq!(
+            user_dirs_desktop(content, home),
+            Some(PathBuf::from("/home/u/Bureau"))
+        );
+        assert_eq!(
+            linux_documents_dir(Some("/exported"), Some(content), home),
+            Some(PathBuf::from("/exported"))
+        );
+        assert_eq!(
+            linux_documents_dir(Some(""), Some(content), home),
+            Some(PathBuf::from("/home/u/Dokumente"))
+        );
+        assert_eq!(linux_documents_dir(None, None, home), None);
     }
 
     #[test]

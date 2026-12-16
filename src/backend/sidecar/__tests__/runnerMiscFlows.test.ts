@@ -7,7 +7,7 @@
  *   1. Registration kind — all 13 channels (`getLegendaryVersion`, `getGogdlVersion`,
  *      `getCometVersion`, `getNileVersion` from plan
  *      34.5-07; `callTool`, `getGOGLinuxInstallersLangs`, `syncSaves`, `syncGOGSaves`
- *      from plan 34.5-12; `getAchievements`, `getDefaultSavePath`, `getPlaytimeFromRunner` from
+ *      from plan 34.5-12; `getAchievements`, `getDefaultSavePath` (native since 92.3-11), `getPlaytimeFromRunner` from
  *      Phase 34.6 Plan 10) are `ipcMain.handle`, never `ipcMain.on`, asserted in both directions
  *      (mirrors `humbleLoginFlows.test.ts`'s Describe 1 template). Also proves the four channels
  *      `utils/ipc_handler.ts` ALSO registers (`abort`, `getSystemInfo`,
@@ -67,8 +67,8 @@
  * late-discovered channels this plan ports.
  *   5. Late-discovered channel dispatch (Phase 34.6 Plan 10, REQ-34.6-04/08/09) —
  *      `getAchievements` defaults `lang` to `'en-US'` when absent and resolves `[]` when the
- *      game has no `getAchievements` method; `getDefaultSavePath` dispatches by runner (legendary and
- *      gog over their Rust shims, the other runners `''`); `getPlaytimeFromRunner` resolves `undefined`
+ *      game has no `getAchievements` method; (`getDefaultSavePath`, which dispatched by runner here, is a native
+ *      `app-shell` channel since 92.3-11); `getPlaytimeFromRunner` resolves `undefined`
  *      (not `null`, not `0`) both when `disablePlaytimeSync` is set (without touching
  *      `libraryManagerMap`) and for a non-`gog` runner.
  */
@@ -97,12 +97,6 @@ jest.mock('backend/utils', () => ({
   isEpicServiceOffline: jest.fn(() => Promise.resolve(false)),
   sendGameStatusUpdate: jest.fn()
 }))
-
-// ── The Rust transport and the known folders — the `getDefaultSavePath` dispatch (92.1-14) sends the legendary and gog
-// default-save-path calls through `requestRustInvoke`, and reads the Documents folder from `paths.knownFolder` (win32: the
-// registry read, also over `requestRustInvoke`). Bare `jest.fn()`s configured per test (`resetMocks: true`). ─────────────────
-const mockRequestRustInvoke = jest.fn()
-const mockKnownFolder = jest.fn()
 
 // ── ../../config — `the global config.getSettings()` is the curated import target for
 // `getPlaytimeFromRunner`'s `disablePlaytimeSync` read (the same
@@ -196,14 +190,13 @@ registerRunnerMiscFlows({
   sendFrontendMessage: (...a: unknown[]) => mockSendFrontendMessage(...a),
   managers: managerSlice,
   runner: { run: jest.fn() },
-  requestRustInvoke: (...a: unknown[]) => mockRequestRustInvoke(...a),
-  paths: { knownFolder: (...a: unknown[]) => mockKnownFolder(...a) },
+  paths: {},
   config: { getSettings: () => mockGlobalConfigGet().getSettings() }
 } as unknown as Parameters<typeof registerRunnerMiscFlows>[0])
 
 // ── Describe 1: Registration kind ──────────────────────────────────────────────────────────────
 
-describe('registration kind — all 7 channels are registered with the correct kind, both directions', () => {
+describe('registration kind — all 6 channels are registered with the correct kind, both directions', () => {
   const VERSION_CHANNELS = [
     'getLegendaryVersion',
     'getCometVersion',
@@ -219,11 +212,8 @@ describe('registration kind — all 7 channels are registered with the correct k
   const SAVES_SYNC_CHANNELS = ['syncSaves']
   // Phase 34.6 Plan 10 (REQ-34.6-04/08/09): the last 3 of the phase's 24 late-discovered/deferred
   // channels.
-  const LATE_DISCOVERED_CHANNELS = [
-    'getAchievements',
-    'getDefaultSavePath',
-    'getPlaytimeFromRunner'
-  ]
+  // Phase 92.3 Plan 11: `getDefaultSavePath` is a native `app-shell` channel, so this module registers it no more.
+  const LATE_DISCOVERED_CHANNELS = ['getAchievements', 'getPlaytimeFromRunner']
 
   it.each(VERSION_CHANNELS)(
     'REQ-34.5-06 %s is registered as ipcMain.handle, and NOT as ipcMain.on',
@@ -240,6 +230,11 @@ describe('registration kind — all 7 channels are registered with the correct k
       expect((listenerRegistry.get(channel) ?? []).length).toBe(0)
     }
   )
+
+  it('Phase 92.3 (92.3-11) getDefaultSavePath is a native `app-shell` channel: this module registers no handle for it', () => {
+    expect(handlerRegistry.has('getDefaultSavePath')).toBe(false)
+    expect((listenerRegistry.get('getDefaultSavePath') ?? []).length).toBe(0)
+  })
 
   it.each(['isRuntimeInstalled', 'downloadRuntime'])(
     'Phase 87 (D-14) %s is a native `wine` channel: this module registers no handle for it',
@@ -265,14 +260,14 @@ describe('registration kind — all 7 channels are registered with the correct k
     }
   )
 
-  it('the module is complete: exactly these 7 channels are handle-kind, and no channel from this module is send-kind', () => {
-    const allSeven = [
+  it('the module is complete: exactly these 6 channels are handle-kind, and no channel from this module is send-kind', () => {
+    const allSix = [
       ...VERSION_CHANNELS,
       ...SAVES_SYNC_CHANNELS,
       ...LATE_DISCOVERED_CHANNELS
     ]
-    expect(allSeven).toHaveLength(7)
-    for (const channel of allSeven) {
+    expect(allSix).toHaveLength(6)
+    for (const channel of allSix) {
       expect(handlerRegistry.has(channel)).toBe(true)
       expect((listenerRegistry.get(channel) ?? []).length).toBe(0)
     }
@@ -340,10 +335,8 @@ describe('callTool is registered elsewhere, never here (Phase 87 Plan 36)', () =
 })
 
 // ── Describe 5: Late-discovered channel dispatch (Phase 34.6 Plan 10, REQ-34.6-04/08/09) ───────
-describe('late-discovered channel dispatch — getAchievements, getDefaultSavePath, getPlaytimeFromRunner', () => {
+describe('late-discovered channel dispatch — getAchievements, getPlaytimeFromRunner', () => {
   const getAchievementsHandler = () => handlerRegistry.get('getAchievements')!
-  const getDefaultSavePathHandler = () =>
-    handlerRegistry.get('getDefaultSavePath')!
   const getPlaytimeFromRunnerHandler = () =>
     handlerRegistry.get('getPlaytimeFromRunner')!
 
@@ -385,118 +378,6 @@ describe('late-discovered channel dispatch — getAchievements, getDefaultSavePa
 
       expect(result).toEqual([])
     })
-  })
-
-  describe('getDefaultSavePath', () => {
-    const alreadyDefinedGogSaves = [{ name: 'saves', location: '/x' }]
-
-    it('92.1-14 sends a GOG title to gogDefaultSavePaths with the Documents folder read here, and answers its reply', async () => {
-      const reply = [{ name: 'saves', location: '/x' }]
-      mockKnownFolder.mockReturnValue('/home/u/Documents')
-      mockRequestRustInvoke.mockResolvedValue(reply)
-
-      const result = await getDefaultSavePathHandler()(
-        undefined,
-        'fake-app',
-        'gog',
-        alreadyDefinedGogSaves
-      )
-
-      expect(mockKnownFolder).toHaveBeenCalledWith('documents')
-      expect(mockRequestRustInvoke).toHaveBeenCalledTimes(1)
-      expect(mockRequestRustInvoke).toHaveBeenCalledWith(
-        'gog_default_save_paths',
-        [
-          {
-            appName: 'fake-app',
-            alreadyDefined: alreadyDefinedGogSaves,
-            documents: '/home/u/Documents'
-          }
-        ]
-      )
-      expect(result).toBe(reply)
-    })
-
-    it('92.1-14 (T-92.1-35) sends documents: null when the Documents read fails', async () => {
-      mockKnownFolder.mockImplementation(() => {
-        throw new Error('no documents folder')
-      })
-      mockRequestRustInvoke.mockResolvedValue([])
-
-      await getDefaultSavePathHandler()(undefined, 'fake-app', 'gog', [])
-
-      expect(mockRequestRustInvoke).toHaveBeenCalledWith(
-        'gog_default_save_paths',
-        [{ appName: 'fake-app', alreadyDefined: [], documents: null }]
-      )
-    })
-
-    it('92.1-14 reads the win32 Documents folder from the registry, not from knownFolder', async () => {
-      mockRequestRustInvoke.mockImplementation((channel: string) =>
-        channel === 'windows_shell_folder_read'
-          ? Promise.resolve({ type: 'REG_SZ', data: 'D:\\Redirected\\Docs' })
-          : Promise.resolve([])
-      )
-      const original = overrideProcessPlatform('win32')
-      try {
-        await getDefaultSavePathHandler()(undefined, 'fake-app', 'gog', [])
-      } finally {
-        Object.defineProperty(process, 'platform', { value: original })
-      }
-
-      expect(mockKnownFolder).not.toHaveBeenCalled()
-      expect(mockRequestRustInvoke).toHaveBeenLastCalledWith(
-        'gog_default_save_paths',
-        [
-          {
-            appName: 'fake-app',
-            alreadyDefined: [],
-            documents: 'D:\\Redirected\\Docs'
-          }
-        ]
-      )
-    })
-
-    it('92.1-14 sends legendary to legendaryDefaultSavePath and answers the path', async () => {
-      mockRequestRustInvoke.mockResolvedValue('/saves/legendary')
-
-      const result = await getDefaultSavePathHandler()(
-        undefined,
-        'fake-app',
-        'legendary',
-        []
-      )
-
-      expect(mockRequestRustInvoke).toHaveBeenCalledTimes(1)
-      expect(mockRequestRustInvoke).toHaveBeenCalledWith(
-        'legendary_default_save_path',
-        [{ appName: 'fake-app' }]
-      )
-      expect(result).toBe('/saves/legendary')
-    })
-
-    it('92.1-14 rejects a legendary reply that is not a path', async () => {
-      mockRequestRustInvoke.mockResolvedValue(null)
-
-      await expect(
-        getDefaultSavePathHandler()(undefined, 'fake-app', 'legendary', [])
-      ).rejects.toThrow('legendary_default_save_path:bad-reply')
-    })
-
-    it.each(['nile', 'sideload', 'steam'])(
-      '92.1-14 answers an empty string for %s with no Rust call',
-      async (runner) => {
-        const result = await getDefaultSavePathHandler()(
-          undefined,
-          'fake-app',
-          runner,
-          []
-        )
-
-        expect(result).toBe('')
-        expect(mockRequestRustInvoke).not.toHaveBeenCalled()
-      }
-    )
   })
 
   describe('getPlaytimeFromRunner', () => {

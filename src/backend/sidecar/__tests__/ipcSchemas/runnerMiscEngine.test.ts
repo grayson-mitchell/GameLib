@@ -9,8 +9,6 @@ import {
   type FixtureTable
 } from 'backend/testUtils/ipcSchemaFixtures'
 
-const loc = { name: 'Saves', location: '/home/u/saves' }
-
 const runnerMiscTable: FixtureTable<typeof runnerMiscAsyncArgs> = {
   callTool: {
     valid: [
@@ -72,17 +70,7 @@ const runnerMiscTable: FixtureTable<typeof runnerMiscAsyncArgs> = {
       [{ path: '/s\0', appName: 'abc', runner: 'gog' }]
     ]
   },
-  getDefaultSavePath: {
-    valid: [
-      ['abc', 'gog', [loc]],
-      ['abc', 'legendary', []]
-    ],
-    invalid: [
-      ['abc', 'legendary'],
-      ['abc', 'epic', []],
-      ['', 'gog', []]
-    ]
-  },
+  // Phase 92.3 (92.3-11): `getDefaultSavePath` is a native `app-shell` channel; its vectors are in `nativeChannels.json`.
   getPlaytimeFromRunner: {
     valid: [['gog', 'abc']],
     invalid: [['abc', 'gog'], ['gog'], ['gog', '']]
