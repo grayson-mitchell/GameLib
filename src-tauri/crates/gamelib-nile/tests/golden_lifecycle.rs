@@ -744,14 +744,17 @@ async fn a_move_case_with_one_field_edited_fails_naming_the_case_and_the_field()
                 }),
             );
         }
+        // The unedited case replays, so an edit's failure is the edit's (WR-10).
+        replay_case(&name, &case)
+            .await
+            .unwrap_or_else(|e| panic!("{name} unedited: {e}"));
         for (field, edit) in failing {
             let error = replay_case(&name, &edit)
                 .await
                 .expect_err("an edited case does not replay");
-            assert!(
-                error.starts_with(&format!("{name}: ")),
-                "{name} {field}: {error}"
-            );
+            // The failure names the case and the compared field the edit touched, not merely the case.
+            let names = format!("{name}: {field}");
+            assert!(error.starts_with(&names), "{name} {field}: {error}");
         }
     }
 }
