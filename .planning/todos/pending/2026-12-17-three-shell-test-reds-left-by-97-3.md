@@ -1,0 +1,24 @@
+---
+created: 2026-12-17
+title: Three gamelib-shell tests left red by phase 97.3
+area: testing
+severity: medium
+platform: any
+ready: code
+files:
+  - src-tauri/src/legendary_dispatch.rs
+  - src-tauri/src/steambridge_dispatch.rs
+  - src-tauri/src/engine_dispatch.rs
+---
+
+## Problem
+
+`cargo test --bin gamelib-shell` has three reds that were already red before phase 92.3 (at `81f4cbb6f4`). All three were caused by 97.3 changes whose tests were not updated. Found during the 92.3 wave-2 regression check on 2026-12-17.
+
+1. `legendary_dispatch::tests::legendary_dispatch_the_mirror_is_fed_by_the_shells_real_sidecar_sink_and_the_ready_line_resends` (legendary_dispatch.rs:2042). It looks for `.with_ui(Arc::clone(&ui))` in `engine_dispatch.rs`, which `275bfc4166` (97.3-16) removed.
+2. `steambridge_dispatch::tests::steambridge_bottle_stop_runs_the_stop_family_and_refuses_a_bad_payload` (:4548). `6d0795de6b` (97.3-11) dropped `facts` from `SteambridgeBottleStopArgs`. The test still sends it, so the call answers `bad-args` where the test expects `not-ready`.
+3. `steambridge_dispatch::tests::steambridge_dispatch_channels_are_the_ts_channels_and_name_crate_ops` (:2898). `steambridge_bridge_bottle_settings` (`73459a6cc1`) and `steambridge_dialog_displayed` (`907b58b063`) are in the contract but missing from the crate's `OPS` list.
+
+## Solution
+
+For each one, decide whether the test or the code is wrong, then fix it. For item 1, check that the UI wiring the test guarded still exists in another form. For item 3, add the channels to `OPS` if the crate really serves them.
