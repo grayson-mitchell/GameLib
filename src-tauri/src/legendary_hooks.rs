@@ -1089,6 +1089,99 @@ mod tests {
         ));
     }
 
+    /// A side of the router, named.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Side {
+        Legendary,
+        Gog,
+        Nile,
+        Sideload,
+        Sidecar,
+    }
+
+    /// The side that answered `method` for `runner` on a fresh router: the one recorder that was asked, and only that one.
+    fn side_that_answered(method: &str, runner: RunnerName) -> Side {
+        let sides = Sides::new();
+        call(&sides.routed, method, runner);
+        let asked: Vec<(Side, &Arc<RecordingHooks>)> = [
+            (Side::Legendary, &sides.legendary),
+            (Side::Gog, &sides.gog),
+            (Side::Nile, &sides.nile),
+            (Side::Sideload, &sides.sideload),
+            (Side::Sidecar, &sides.sidecar),
+        ]
+        .into_iter()
+        .filter(|(_, side)| !side.calls().is_empty())
+        .collect();
+        assert_eq!(
+            asked.len(),
+            1,
+            "{method} for {} was not answered by exactly one side",
+            runner.as_str()
+        );
+        assert_eq!(asked[0].1.calls().len(), 1, "{method} {}", runner.as_str());
+        asked[0].0
+    }
+
+    /// Which runner's hooks answer where, written out cell by cell (92.3-10, T-92.3-31): a hook routed to the wrong side is a
+    /// launch answered by the wrong manager, and nothing else would notice. The columns are the hooks in the trait's order.
+    ///
+    /// - Nile is the sidecar's in every cell until 92.3-12 flips [`NILE_ON_RUST`] in the commit the Rust nile library boots; that
+    ///   commit changes this row with it, so no nile launch ever reaches a Rust library that has not loaded.
+    /// - Steam is the sidecar's in every cell (90.x/98: no Rust steam manager hooks yet).
+    /// - `update_gog_playtime` carries no runner, and only GOG posts a playtime session, so it is GOG's in every row.
+    /// - `wine_settings_write` and `persist_bottle_wine_version` are the sidecar's in every row (Phase 98 moves the stores).
+    #[test]
+    fn side_table_is_pinned() {
+        use Side::{Gog as G, Legendary as L, Sidecar as S, Sideload as D};
+        const HOOKS: [&str; 10] = [
+            "game_title",
+            "force_uninstall",
+            "launch_facts",
+            "launch",
+            "sync_saves",
+            "set_presence",
+            "clear_presence",
+            "persist_bottle_wine_version",
+            "update_gog_playtime",
+            "wine_settings_write",
+        ];
+        let table: [(RunnerName, [Side; 10]); 5] = [
+            (RunnerName::Legendary, [L, L, L, L, L, S, S, S, G, S]),
+            (RunnerName::Gog, [G, G, G, G, G, G, G, S, G, S]),
+            // 92.3-12 turns the five funnel ops to `Side::Nile` with the Rust nile boot.
+            (RunnerName::Nile, [S, S, S, S, S, S, S, S, G, S]),
+            (RunnerName::Sideload, [D, D, D, D, D, S, S, S, G, S]),
+            // 90.x/98.
+            (RunnerName::Steam, [S, S, S, S, S, S, S, S, G, S]),
+        ];
+        assert_eq!(
+            table.iter().map(|(runner, _)| *runner).collect::<Vec<_>>(),
+            RUNNERS,
+            "a row for every runner"
+        );
+        assert_eq!(
+            HOOKS.to_vec(),
+            ROUTES.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+            "a column for every hook, in the trait's order"
+        );
+        let mut cells = 0;
+        for (runner, row) in table {
+            for (method, want) in HOOKS.into_iter().zip(row) {
+                assert_eq!(
+                    side_that_answered(method, runner),
+                    want,
+                    "{method} for {}",
+                    runner.as_str()
+                );
+                cells += 1;
+            }
+        }
+        assert_eq!(cells, 50, "every cell ran");
+        // The switch the Nile row waits on: the table above says sidecar, so it must still be off.
+        assert!(!NILE_ON_RUST, "flip the Nile row with the switch");
+    }
+
     /// The names of the methods declared between `start` and `end` in `source`.
     fn method_names<'a>(source: &'a str, start: &str, end: &str) -> Vec<&'a str> {
         let from = source.find(start).unwrap_or_else(|| panic!("no {start}"));
