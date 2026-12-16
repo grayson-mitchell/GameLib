@@ -10,7 +10,6 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { SteamCmLicense } from './steamCmTypes'
 import type {
   AcquireAuthenticatedOpts,
-  AuthSessionReason,
   AuthSessionRefusal
 } from './sessionTypes'
 
