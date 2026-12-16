@@ -354,7 +354,8 @@ fn app_name_of(object: &Map<String, Value>, key: &str) -> Option<String> {
 /// One ISO instant, as `Date.prototype.toISOString` writes it (and the offset forms a `Date` reads).
 fn is_instant(text: &str) -> bool {
     let bytes = text.as_bytes();
-    if text.is_empty() || text.len() > 64 || bytes.len() < 20 {
+    // An instant is ASCII: anything else is refused before a byte index can land inside a character (a slice there panics).
+    if !text.is_ascii() || text.len() > 64 || bytes.len() < 20 {
         return false;
     }
     let digits = |from: usize, to: usize| bytes[from..to].iter().all(u8::is_ascii_digit);
@@ -363,7 +364,9 @@ fn is_instant(text: &str) -> bool {
         && bytes[10] == b'T'
         && bytes[13] == b':'
         && bytes[16] == b':';
-    let rest = &text[19..];
+    let Some(rest) = text.get(19..) else {
+        return false;
+    };
     let zone = rest.strip_prefix('.').map_or(rest, |fraction| {
         fraction.trim_start_matches(|c: char| c.is_ascii_digit())
     });
@@ -668,6 +671,30 @@ mod tests {
             .build()
             .unwrap()
             .block_on(future)
+    }
+
+    #[test]
+    fn is_instant_refuses_a_multi_byte_character_instead_of_panicking() {
+        // 18 ASCII bytes, then a two-byte character over bytes 18 and 19: byte 19 is not a character boundary.
+        assert!(!is_instant("2024-01-01T00:00:0\u{e9}"));
+        assert!(!is_instant("2024-01-01T00:00:00\u{e9}Z"));
+        assert!(!is_instant("2024-01-01T00:00:00.5\u{e9}"));
+        assert!(!is_instant(
+            "\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}"
+        ));
+        assert!(is_instant("2024-01-01T00:00:00.000Z"));
+        assert!(is_instant("2024-01-01T00:00:00+02:00"));
+    }
+
+    #[test]
+    fn an_update_gog_playtime_frame_with_a_multi_byte_instant_is_refused() {
+        let hooks = NileHooks::new(Arc::new(NoContext));
+        let frame = json!({
+            "appName": "app",
+            "start": "2024-01-01T00:00:0\u{e9}",
+            "end": "2024-01-01T00:00:00.000Z",
+        });
+        assert!(block(answer(&hooks, "update_gog_playtime", &frame)).is_err());
     }
 
     #[test]
