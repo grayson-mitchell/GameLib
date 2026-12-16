@@ -226,7 +226,9 @@ describe('rustInvokeArgs', () => {
     // 97.3-10 (2026-12-15): 305 -> 304, launch_flight_end retired end to end (no flight is handed to TS any more).
     // 97.3-12 (2026-12-15): 304 -> 305, steambridge_bridge_bottle_settings (the composed bridge bottle settings of one app).
     // 97.3-17 (2026-12-15): 305 -> 287, steambridge_launch and 17 more channels without a TS sender retired end to end.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(287)
+    // 92.3-01 (2026-12-17): 287 -> 304, the seventeen Amazon channels (nile_library_snapshot and sixteen more) the 92.3 router reaches over `rustInvoke`.
+    // 92.3-06 (2026-12-17): 304 -> 306, sideload_stop and sideload_uninstall (the sideload router's stop and uninstall).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(306)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
