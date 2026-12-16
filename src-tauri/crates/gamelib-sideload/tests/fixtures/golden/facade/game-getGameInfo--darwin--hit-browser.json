@@ -1,0 +1,90 @@
+{
+  "family": "facade",
+  "case": "game-getGameInfo--darwin--hit-browser",
+  "platform": "darwin",
+  "call": {
+    "target": "game",
+    "member": "getGameInfo",
+    "args": [
+      "sideload-facade-browser"
+    ]
+  },
+  "seed": {
+    "library": [
+      {
+        "runner": "sideload",
+        "app_name": "sideload-facade-windows",
+        "title": "Facade Windows",
+        "install": {
+          "executable": "<HOME>/Games/Facade Windows/game.exe",
+          "platform": "Windows",
+          "is_dlc": false
+        },
+        "folder_name": "<HOME>/Games/Facade Windows",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "is_installed": true,
+        "canRunOffline": true
+      },
+      {
+        "runner": "sideload",
+        "app_name": "sideload-facade-mac",
+        "title": "Facade Mac",
+        "install": {
+          "executable": "<HOME>/Games/Facade Mac/game.app/Contents/MacOS/game",
+          "platform": "Mac",
+          "is_dlc": false
+        },
+        "folder_name": "<HOME>/Games/Facade Mac/game.app/Contents/MacOS",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "is_installed": true,
+        "canRunOffline": true
+      },
+      {
+        "runner": "sideload",
+        "app_name": "sideload-facade-linux",
+        "title": "Facade Linux",
+        "install": {
+          "executable": "<HOME>/Games/Facade Linux/game",
+          "platform": "linux",
+          "is_dlc": false
+        },
+        "folder_name": "<HOME>/Games/Facade Linux",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "is_installed": true,
+        "canRunOffline": true
+      },
+      {
+        "runner": "sideload",
+        "app_name": "sideload-facade-browser",
+        "title": "Facade Browser",
+        "install": {
+          "platform": "Browser",
+          "is_dlc": false
+        },
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "is_installed": true,
+        "canRunOffline": false,
+        "browserUrl": "https://example.invalid/facade-browser"
+      }
+    ]
+  },
+  "result": {
+    "runner": "sideload",
+    "app_name": "sideload-facade-browser",
+    "title": "Facade Browser",
+    "install": {
+      "platform": "Browser",
+      "is_dlc": false
+    },
+    "art_cover": "https://example.invalid/cover.png",
+    "art_square": "https://example.invalid/square.png",
+    "is_installed": true,
+    "canRunOffline": false,
+    "browserUrl": "https://example.invalid/facade-browser"
+  },
+  "logs": []
+}

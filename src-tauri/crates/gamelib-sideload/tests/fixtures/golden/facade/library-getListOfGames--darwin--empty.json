@@ -1,0 +1,15 @@
+{
+  "family": "facade",
+  "case": "library-getListOfGames--darwin--empty",
+  "platform": "darwin",
+  "call": {
+    "target": "library",
+    "member": "getListOfGames",
+    "args": []
+  },
+  "seed": {
+    "library": []
+  },
+  "result": [],
+  "logs": []
+}
