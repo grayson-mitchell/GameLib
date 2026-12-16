@@ -19,11 +19,12 @@ use std::sync::Arc;
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::stream::NullSink;
 use gamelib_log::{Level, Prefix};
-use gamelib_store::json::{parse, to_compact_bytes, Json, Obj};
+use gamelib_store::json::{parse, Json, Obj};
 
 use super::load::{
     deep_equal, get_install_metadata, nile_install_fields, read_installed_file, record_id,
-    refresh_installed, refresh_installed_change, text, InstalledFile, CORRUPT_INSTALLED,
+    refresh_installed, refresh_installed_change, text, write_installed_file, InstalledFile,
+    CORRUPT_INSTALLED,
 };
 use super::stores::{self, NileCache};
 use super::{log, Change};
@@ -363,8 +364,7 @@ fn update_installed_path(ctx: &NileCtx, app_name: &str, new_app_path: &str) -> C
             }
         }
     }
-    if std::fs::write(path, to_compact_bytes(&Json::Arr(records))).is_err() {
-        log(ctx, Level::Error, "Could not write installed.json");
+    if !write_installed_file(ctx, records) {
         return change;
     }
     log(

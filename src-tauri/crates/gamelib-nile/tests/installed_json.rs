@@ -98,3 +98,52 @@ fn a_move_edits_only_the_apps_record_and_keeps_every_other_record() {
     let installed = load::get_install_metadata(&rig.ctx, "app-1").unwrap();
     assert_eq!(installed.to_value()["path"], "/moved/app-1");
 }
+
+/// WR-07: a write that fails is reported as a write failure, never as a corrupt file, and the file is left as it was (the
+/// write goes through the atomic writer, so a failed one never truncates).
+#[cfg(unix)]
+#[test]
+fn a_failed_write_is_reported_as_a_write_failure_and_leaves_the_file() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (rig, log) = Rig::logged();
+    let bytes = br#"[{"id":"app-1","path":"/games/app-1"},{"id":"app-2","path":"/games/app-2"}]"#;
+    seed_installed(&rig, bytes);
+    let dir = rig.ctx.paths.nile_config.clone();
+    let file = rig.ctx.paths.installed_json.clone();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o444)).unwrap();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+
+    install_info::change_install_path(&rig.ctx, "app-1", "/moved/app-1");
+    load::remove_from_installed_config(&rig.ctx, "app-2");
+
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(
+        installed_bytes(&rig),
+        bytes.to_vec(),
+        "the file is as it was"
+    );
+    let lines = log.all();
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|l| l.contains("Could not write installed.json"))
+            .count(),
+        2,
+        "both writers report the write: {lines:?}"
+    );
+    assert!(
+        !lines.iter().any(|l| l.contains("Corrupted installed.json")),
+        "a write failure is not a corrupt file: {lines:?}"
+    );
+    let left: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(
+        left.iter()
+            .all(|n| n == "installed.json" || n == "library.json"),
+        "no temp file is left: {left:?}"
+    );
+}

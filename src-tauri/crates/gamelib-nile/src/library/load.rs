@@ -25,6 +25,7 @@ use std::path::Path;
 use gamelib_info::js::remove_special_characters;
 use gamelib_info::sysinfo::format::filesize;
 use gamelib_log::Level;
+use gamelib_store::atomic::{write_atomic, Durability};
 use gamelib_store::json::{parse, to_compact_bytes, Json, Num, Obj};
 
 use super::{log, Change, LibraryInner};
@@ -145,6 +146,23 @@ pub(crate) fn read_installed_file(path: &Path) -> InstalledFile {
 /// `nile-corrupt-installed-json-log-has-no-parser-text`).
 pub(crate) const CORRUPT_INSTALLED: &str =
     "Corrupted installed.json file, cannot load installed games";
+
+/// The line logged when `installed.json` could not be written: a write problem, never reported as a corrupt file.
+pub(crate) const UNWRITABLE_INSTALLED: &str = "Could not write installed.json";
+
+/// Writes `installed.json` atomically (a sibling temp file renamed over it, through the store crate's one atomic writer), so
+/// a crash, a full disk or a concurrent nile never leaves a truncated file the readers would then call corrupt (92.2 review
+/// WR-07). `false`, after logging [`UNWRITABLE_INSTALLED`], when it could not be written; the file is then as it was.
+pub(crate) fn write_installed_file(ctx: &NileCtx, records: Vec<Json>) -> bool {
+    let bytes = to_compact_bytes(&Json::Arr(records));
+    match write_atomic(&ctx.paths.installed_json, &bytes, Durability::Synced) {
+        Ok(()) => true,
+        Err(_) => {
+            log(ctx, Level::Error, UNWRITABLE_INSTALLED);
+            false
+        }
+    }
+}
 
 /// `getInstallMetadata`: the record of `app_name` in `installed.json`, read from the file.
 pub fn get_install_metadata(ctx: &NileCtx, app_name: &str) -> Option<Json> {
@@ -358,9 +376,7 @@ fn remove_from_installed_config_change(ctx: &NileCtx, app_name: &str) -> Change 
                 .into_iter()
                 .filter(|record| record_id(record) != Some(app_name))
                 .collect();
-            if std::fs::write(path, to_compact_bytes(&Json::Arr(kept))).is_err() {
-                log(ctx, Level::Error, CORRUPT_INSTALLED);
-            }
+            write_installed_file(ctx, kept);
         }
     }
     change
