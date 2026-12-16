@@ -1,0 +1,117 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 133,
+    "text": "INFO [CLI]:\t Found: Caravan SandWitch\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1429,
+    "text": "INFO [DOWNLOAD]:\t Download size: 3.04GB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1,
+    "text": "INFO [PROGRESS]:\t = Progress: 0.00 0/3268445776, Running for: 00:00:00, ETA: 00:00:00\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t = Downloaded: 0.00 MiB, Written: 0.00 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 0.00 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 0.00 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 0.00 17092057/3268445776, Running for: 00:00:01, ETA: 00:00:00\nINFO [PROGRESS]:\t = Downloaded: 16.30 MiB, Written: 16.30 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 16.25 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 16.25 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1002,
+    "text": "INFO [PROGRESS]:\t = Progress: 0.52 42333178/3268445776, Running for: 00:00:02, ETA: 00:06:21\nINFO [PROGRESS]:\t = Downloaded: 40.37 MiB, Written: 40.37 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 24.03 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.03 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 1.30 66450426/3268445776, Running for: 00:00:03, ETA: 00:03:49\nINFO [PROGRESS]:\t = Downloaded: 63.37 MiB, Written: 63.37 MiB\nINFO [PROGRESS]:\t  + Download\t- 22.94 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 22.94 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 2.03 89814865/3268445776, Running for: 00:00:04, ETA: 00:03:13\nINFO [PROGRESS]:\t = Downloaded: 85.65 MiB, Written: 85.65 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 22.26 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.26 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 2.75 116065320/3268445776, Running for: 00:00:05, ETA: 00:02:57\nINFO [PROGRESS]:\t = Downloaded: 110.69 MiB, Written: 110.69 MiB\nINFO [PROGRESS]:\t  + Download\t- 24.97 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 24.97 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 3.55 137036840/3268445776, Running for: 00:00:06, ETA: 00:02:43\nINFO [PROGRESS]:\t = Downloaded: 130.69 MiB, Written: 130.69 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 19.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1002,
+    "text": "INFO [PROGRESS]:\t = Progress: 4.19 162202664/3268445776, Running for: 00:00:07, ETA: 00:02:40\nINFO [PROGRESS]:\t = Downloaded: 154.69 MiB, Written: 154.69 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.94 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 23.94 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1002,
+    "text": "INFO [PROGRESS]:\t = Progress: 4.96 190514216/3268445776, Running for: 00:00:08, ETA: 00:02:33\nINFO [PROGRESS]:\t = Downloaded: 181.69 MiB, Written: 181.69 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 26.96 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 26.96 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1002,
+    "text": "INFO [PROGRESS]:\t = Progress: 5.83 215680040/3268445776, Running for: 00:00:09, ETA: 00:02:25\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t = Downloaded: 205.69 MiB, Written: 205.69 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.96 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 23.96 MiB/s\n"
+  }
+]

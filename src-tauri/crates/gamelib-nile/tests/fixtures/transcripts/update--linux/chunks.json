@@ -1,0 +1,17 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 134,
+    "text": "INFO [CLI]:\t Found: Caravan SandWitch\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 894,
+    "text": "INFO [DOWNLOAD]:\t Game is up to date\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [CLI]:\t Download complete\n"
+  }
+]

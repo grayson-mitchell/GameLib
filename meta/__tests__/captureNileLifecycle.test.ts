@@ -2,8 +2,10 @@
  * 92.2-06 (D-05, D-18, T-92.2-13, T-92.2-14): the pure parts of `pnpm capture:nile -- --lifecycle`. Synthetic inputs
  * only: nothing here spawns nile or touches a real config.
  */
+import { spawn } from 'child_process'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'fs'
 import { tmpdir } from 'os'
+import { createFakeHomeProfile } from '../../src/backend/testUtils/fakeHomeProfile'
 import { join } from 'path'
 import {
   LIFECYCLE_STEPS,
@@ -11,7 +13,10 @@ import {
   assertInsideProfile,
   diskSpaceRefusal,
   parseCaptureTitle,
-  parseLifecycleArgs
+  parseLifecycleArgs,
+  profilePids,
+  reapProfileProcesses,
+  runRecorded
 } from '../captureNileTranscripts'
 
 const TITLE = { appName: 'amzn1.adg.product.synthetic-1', launch: false }
@@ -116,6 +121,27 @@ describe('assertArgvInsideProfile (the refusal lifecycleRun makes before any spa
     ).toThrow('outside-profile')
   })
 
+  it('accepts a named read-only executable outside the profile, and only that path', () => {
+    const wine = join(parent, 'CrossOver', 'bin', 'wine')
+    expect(() =>
+      assertArgvInsideProfile(
+        ['launch', '--wine', wine, '--wine-prefix', join(root, 'bottle')],
+        root,
+        [wine]
+      )
+    ).not.toThrow()
+    expect(() =>
+      assertArgvInsideProfile(
+        ['launch', '--wine', wine, '--wine-prefix', join(parent, 'Bottles')],
+        root,
+        [wine]
+      )
+    ).toThrow('outside-profile')
+    expect(() =>
+      assertArgvInsideProfile(['launch', '--wine', wine], root)
+    ).toThrow('outside-profile')
+  })
+
   it('refuses a --flag=/outside spelling', () => {
     expect(() =>
       assertArgvInsideProfile(['--wine-prefix=/tmp-elsewhere/x'], root)
@@ -143,6 +169,18 @@ describe('parseCaptureTitle', () => {
 })
 
 describe('parseLifecycleArgs', () => {
+  it('names the seven lifecycle steps in the order they run', () => {
+    expect([...LIFECYCLE_STEPS]).toEqual([
+      'install',
+      'interrupted',
+      'verify',
+      'update',
+      'import',
+      'launch',
+      'uninstall'
+    ])
+  })
+
   it('defaults to every step', () => {
     expect(parseLifecycleArgs(['--lifecycle'], TITLE)).toEqual({
       title: TITLE,
@@ -201,4 +239,85 @@ describe('diskSpaceRefusal', () => {
     expect(diskSpaceRefusal(100 * GIB, undefined)).toContain('download_size')
     expect(diskSpaceRefusal(100 * GIB, 0)).toContain('download_size')
   })
+})
+
+describe("reapProfileProcesses (the launch step's cleanup, scoped to the scratch profile)", () => {
+  const alive = (pid: number): boolean => {
+    try {
+      process.kill(pid, 0)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  it('finds and ends a reparented process of the profile by environment and cwd, and leaves a bystander alone', async () => {
+    const profile = createFakeHomeProfile({ prefix: 'nile-reap-test-' })
+    const root = profile.root
+    // A stand-in for the game: its own session (so a group signal to the runner never reaches it), HOME and cwd inside
+    // the profile.
+    const game = spawn('sleep', ['300'], {
+      cwd: root,
+      env: profile.childEnv(),
+      detached: true,
+      stdio: 'ignore'
+    })
+    // A bystander: the same binary, neither HOME nor cwd in the profile.
+    const bystander = spawn('sleep', ['300'], {
+      detached: true,
+      stdio: 'ignore'
+    })
+    game.unref()
+    bystander.unref()
+    try {
+      const gamePid = game.pid as number
+      const bystanderPid = bystander.pid as number
+      expect(profilePids(root)).toContain(gamePid)
+      expect(profilePids(root)).not.toContain(bystanderPid)
+      const reaped = await reapProfileProcesses(root, 3000)
+      expect(reaped).toBeGreaterThanOrEqual(1)
+      for (let waited = 0; waited < 2000 && alive(gamePid); waited += 100) {
+        await new Promise((done) => setTimeout(done, 100))
+      }
+      expect(alive(gamePid)).toBe(false)
+      expect(alive(bystanderPid)).toBe(true)
+    } finally {
+      for (const child of [game, bystander]) {
+        try {
+          process.kill(child.pid as number, 'SIGKILL')
+        } catch {
+          // Gone already.
+        }
+      }
+      profile.dispose()
+    }
+  })
+})
+
+describe('runRecorded in game mode (the launch step never waits for a game that holds its pipes)', () => {
+  it('ends at the cap, records nothing after it, and reaps the escaped process by the profile', async () => {
+    const profile = createFakeHomeProfile({ prefix: 'nile-game-test-' })
+    try {
+      // `sh` starts a child in a NEW session (as wine's servers and the game do: out of the run's process group,
+      // holding its stdout and stderr) and keeps running itself. A `close`-based run would wait 300 s for it.
+      const started = Date.now()
+      const run = await runRecorded(
+        [
+          '-c',
+          "echo before; python3 -c \"import subprocess; subprocess.Popen(['sleep', '300'], start_new_session=True)\"; sleep 300"
+        ],
+        profile.childEnv({ PATH: process.env.PATH ?? '' }),
+        profile.root,
+        { bin: '/bin/sh', timeoutMs: 1500, game: true }
+      )
+      expect(Date.now() - started).toBeLessThan(20_000)
+      expect(run.chunks.map((chunk) => chunk.text).join('')).toBe('before\n')
+      expect(profilePids(profile.root).length).toBeGreaterThanOrEqual(1)
+      await reapProfileProcesses(profile.root, 3000)
+      expect(profilePids(profile.root)).toEqual([])
+    } finally {
+      await reapProfileProcesses(profile.root, 1000)
+      profile.dispose()
+    }
+  }, 40_000)
 })

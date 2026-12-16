@@ -1,0 +1,1342 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 130,
+    "text": "INFO [CLI]:\t Found: Caravan SandWitch\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1687,
+    "text": "INFO [DOWNLOAD]:\t Download size: 3.04GB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t = Progress: 0.00 0/3268445776, Running for: 00:00:00, ETA: 00:00:00\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t = Downloaded: 0.00 MiB, Written: 0.00 MiB\nINFO [PROGRESS]:\t  + Download\t- 0.00 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 0.00 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 0.00 19922944/3268445776, Running for: 00:00:01, ETA: 00:00:00\nINFO [PROGRESS]:\t = Downloaded: 19.00 MiB, Written: 19.00 MiB\nINFO [PROGRESS]:\t  + Download\t- 18.96 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 18.96 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 0.61 45088768/3268445776, Running for: 00:00:02, ETA: 00:05:27\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t = Downloaded: 43.00 MiB, Written: 43.00 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.88 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 23.88 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 1.38 70254592/3268445776, Running for: 00:00:03, ETA: 00:03:35\nINFO [PROGRESS]:\t = Downloaded: 67.00 MiB, Written: 67.00 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.92 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 23.92 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 2.15 93323264/3268445776, Running for: 00:00:04, ETA: 00:03:02\nINFO [PROGRESS]:\t = Downloaded: 89.00 MiB, Written: 89.00 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.89 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 21.89 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1002,
+    "text": "INFO [PROGRESS]:\t = Progress: 2.86 115343360/3268445776, Running for: 00:00:05, ETA: 00:02:50\nINFO [PROGRESS]:\t = Downloaded: 110.00 MiB, Written: 110.00 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 20.96 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 20.96 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 3.53 139460608/3268445776, Running for: 00:00:06, ETA: 00:02:44\nINFO [PROGRESS]:\t = Downloaded: 133.00 MiB, Written: 133.00 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 22.99 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.99 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 4.27 165675008/3268445776, Running for: 00:00:07, ETA: 00:02:37\nINFO [PROGRESS]:\t = Downloaded: 158.00 MiB, Written: 158.00 MiB\nINFO [PROGRESS]:\t  + Download\t- 24.98 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 24.98 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 5.07 189792256/3268445776, Running for: 00:00:08, ETA: 00:02:30\nINFO [PROGRESS]:\t = Downloaded: 181.00 MiB, Written: 181.00 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 22.93 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.93 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 5.81 209483709/3268445776, Running for: 00:00:09, ETA: 00:02:26\nINFO [PROGRESS]:\t = Downloaded: 199.78 MiB, Written: 199.78 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 18.69 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 18.69 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 6.41 233350780/3268445776, Running for: 00:00:10, ETA: 00:02:26\nINFO [PROGRESS]:\t = Downloaded: 222.54 MiB, Written: 222.54 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 22.74 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.74 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 7.14 260613756/3268445776, Running for: 00:00:11, ETA: 00:02:23\nINFO [PROGRESS]:\t = Downloaded: 248.54 MiB, Written: 248.54 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 25.87 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 25.87 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 7.97 286828156/3268445776, Running for: 00:00:12, ETA: 00:02:18\nINFO [PROGRESS]:\t = Downloaded: 273.54 MiB, Written: 273.54 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 24.88 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.88 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 8.78 310945404/3268445776, Running for: 00:00:13, ETA: 00:02:15\nINFO [PROGRESS]:\t = Downloaded: 296.54 MiB, Written: 296.54 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 22.93 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.93 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 9.51 330868348/3268445776, Running for: 00:00:14, ETA: 00:02:13\nINFO [PROGRESS]:\t = Downloaded: 315.54 MiB, Written: 315.54 MiB\nINFO [PROGRESS]:\t  + Download\t- 18.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 18.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 10.12 360162803/3268445776, Running for: 00:00:15, ETA: 00:02:13\nINFO [PROGRESS]:\t = Downloaded: 343.48 MiB, Written: 343.48 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 27.82 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 27.82 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 11.02 386377203/3268445776, Running for: 00:00:16, ETA: 00:02:09\nINFO [PROGRESS]:\t = Downloaded: 368.48 MiB, Written: 368.48 MiB\nINFO [PROGRESS]:\t  + Download\t- 24.88 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 24.88 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 11.82 413640179/3268445776, Running for: 00:00:17, ETA: 00:02:07\nINFO [PROGRESS]:\t = Downloaded: 394.48 MiB, Written: 394.48 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 25.87 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 25.87 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 12.66 435660275/3268445776, Running for: 00:00:18, ETA: 00:02:04\nINFO [PROGRESS]:\t = Downloaded: 415.48 MiB, Written: 415.48 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 20.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 13.33 463114580/3268445776, Running for: 00:00:19, ETA: 00:02:03\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t = Downloaded: 441.66 MiB, Written: 441.66 MiB\nINFO [PROGRESS]:\t  + Download\t- 26.17 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 26.17 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 14.17 490261529/3268445776, Running for: 00:00:20, ETA: 00:02:01\nINFO [PROGRESS]:\t = Downloaded: 467.55 MiB, Written: 467.55 MiB\nINFO [PROGRESS]:\t  + Download\t- 25.79 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 25.79 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1006,
+    "text": "INFO [PROGRESS]:\t = Progress: 15.00 515427353/3268445776, Running for: 00:00:21, ETA: 00:01:59\nINFO [PROGRESS]:\t = Downloaded: 491.55 MiB, Written: 491.55 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 23.88 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 23.88 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 15.77 542681577/3268445776, Running for: 00:00:22, ETA: 00:01:57\nINFO [PROGRESS]:\t = Downloaded: 517.54 MiB, Written: 517.54 MiB\nINFO [PROGRESS]:\t  + Download\t- 25.91 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 25.91 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 16.60 567138777/3268445776, Running for: 00:00:23, ETA: 00:01:55\nINFO [PROGRESS]:\t = Downloaded: 540.87 MiB, Written: 540.87 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.29 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 23.29 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 17.35 585907161/3268445776, Running for: 00:00:24, ETA: 00:01:54\nINFO [PROGRESS]:\t = Downloaded: 558.76 MiB, Written: 558.76 MiB\nINFO [PROGRESS]:\t  + Download\t- 17.81 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 17.81 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 17.93 611286489/3268445776, Running for: 00:00:25, ETA: 00:01:54\nINFO [PROGRESS]:\t = Downloaded: 582.97 MiB, Written: 582.97 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 24.08 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.08 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 18.70 630160857/3268445776, Running for: 00:00:26, ETA: 00:01:53\nINFO [PROGRESS]:\t = Downloaded: 600.97 MiB, Written: 600.97 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 17.91 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 17.91 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1004,
+    "text": "INFO [PROGRESS]:\t = Progress: 19.28 649035225/3268445776, Running for: 00:00:27, ETA: 00:01:53\nINFO [PROGRESS]:\t = Downloaded: 618.97 MiB, Written: 618.97 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 17.93 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 17.93 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 19.86 674201049/3268445776, Running for: 00:00:28, ETA: 00:01:53\nINFO [PROGRESS]:\t = Downloaded: 642.97 MiB, Written: 642.97 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 23.88 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 23.88 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1006,
+    "text": "INFO [PROGRESS]:\t = Progress: 20.63 697269721/3268445776, Running for: 00:00:29, ETA: 00:01:52\nINFO [PROGRESS]:\t = Downloaded: 664.97 MiB, Written: 664.97 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 21.89 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.89 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1000,
+    "text": "INFO [PROGRESS]:\t = Progress: 21.33 719289817/3268445776, Running for: 00:00:30, ETA: 00:01:51\nINFO [PROGRESS]:\t = Downloaded: 685.97 MiB, Written: 685.97 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 21.00 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.00 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 22.01 743065561/3268445776, Running for: 00:00:31, ETA: 00:01:50\nINFO [PROGRESS]:\t = Downloaded: 708.64 MiB, Written: 708.64 MiB\nINFO [PROGRESS]:\t  + Download\t- 22.56 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 22.56 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 22.73 766134233/3268445776, Running for: 00:00:32, ETA: 00:01:49\nINFO [PROGRESS]:\t = Downloaded: 730.64 MiB, Written: 730.64 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 21.98 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.98 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1004,
+    "text": "INFO [PROGRESS]:\t = Progress: 23.44 788435905/3268445776, Running for: 00:00:33, ETA: 00:01:48\nINFO [PROGRESS]:\t = Downloaded: 751.91 MiB, Written: 751.91 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 21.19 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.19 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 24.12 810073279/3268445776, Running for: 00:00:34, ETA: 00:01:47\nINFO [PROGRESS]:\t = Downloaded: 772.55 MiB, Written: 772.55 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.58 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 20.58 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 24.78 832218207/3268445776, Running for: 00:00:35, ETA: 00:01:46\nINFO [PROGRESS]:\t = Downloaded: 793.67 MiB, Written: 793.67 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 21.09 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.09 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 25.46 852141151/3268445776, Running for: 00:00:36, ETA: 00:01:45\nINFO [PROGRESS]:\t = Downloaded: 812.67 MiB, Written: 812.67 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 18.95 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 18.95 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 26.07 876346487/3268445776, Running for: 00:00:37, ETA: 00:01:45\nINFO [PROGRESS]:\t = Downloaded: 835.75 MiB, Written: 835.75 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.02 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 23.02 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 26.81 903835255/3268445776, Running for: 00:00:38, ETA: 00:01:44\nINFO [PROGRESS]:\t = Downloaded: 861.96 MiB, Written: 861.96 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 26.08 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 26.08 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1004,
+    "text": "INFO [PROGRESS]:\t = Progress: 27.65 926903927/3268445776, Running for: 00:00:39, ETA: 00:01:42\nINFO [PROGRESS]:\t = Downloaded: 883.96 MiB, Written: 883.96 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 21.92 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.92 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 28.36 949972599/3268445776, Running for: 00:00:40, ETA: 00:01:41\nINFO [PROGRESS]:\t = Downloaded: 905.96 MiB, Written: 905.96 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.97 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 21.97 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 29.06 978284151/3268445776, Running for: 00:00:41, ETA: 00:01:40\nINFO [PROGRESS]:\t = Downloaded: 932.96 MiB, Written: 932.96 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 26.86 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 26.86 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 29.93 1005547127/3268445776, Running for: 00:00:42, ETA: 00:01:38\nINFO [PROGRESS]:\t = Downloaded: 958.96 MiB, Written: 958.96 MiB\nINFO [PROGRESS]:\t  + Download\t- 25.87 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 25.87 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 30.77 1031761527/3268445776, Running for: 00:00:43, ETA: 00:01:37\nINFO [PROGRESS]:\t = Downloaded: 983.96 MiB, Written: 983.96 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 24.97 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.97 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1002,
+    "text": "INFO [PROGRESS]:\t = Progress: 31.57 1051684471/3268445776, Running for: 00:00:44, ETA: 00:01:35\nINFO [PROGRESS]:\t = Downloaded: 1002.96 MiB, Written: 1002.96 MiB\nINFO [PROGRESS]:\t  + Download\t- 18.97 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 18.97 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 32.18 1074444454/3268445776, Running for: 00:00:45, ETA: 00:01:35\nINFO [PROGRESS]:\t = Downloaded: 1024.67 MiB, Written: 1024.67 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 21.60 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.60 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 32.87 1095415974/3268445776, Running for: 00:00:46, ETA: 00:01:34\nINFO [PROGRESS]:\t = Downloaded: 1044.67 MiB, Written: 1044.67 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 19.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 33.51 1119533222/3268445776, Running for: 00:00:47, ETA: 00:01:33\nINFO [PROGRESS]:\t = Downloaded: 1067.67 MiB, Written: 1067.67 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 22.89 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.89 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 34.25 1142601894/3268445776, Running for: 00:00:48, ETA: 00:01:32\nINFO [PROGRESS]:\t = Downloaded: 1089.67 MiB, Written: 1089.67 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 21.89 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.89 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 34.96 1164621990/3268445776, Running for: 00:00:49, ETA: 00:01:31\nINFO [PROGRESS]:\t = Downloaded: 1110.67 MiB, Written: 1110.67 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.98 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 20.98 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 35.63 1187841190/3268445776, Running for: 00:00:50, ETA: 00:01:30\nINFO [PROGRESS]:\t = Downloaded: 1132.81 MiB, Written: 1132.81 MiB\nINFO [PROGRESS]:\t  + Download\t- 22.06 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 22.06 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 36.34 1207764134/3268445776, Running for: 00:00:51, ETA: 00:01:29\nINFO [PROGRESS]:\t = Downloaded: 1151.81 MiB, Written: 1151.81 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 18.97 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 18.97 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1006,
+    "text": "INFO [PROGRESS]:\t = Progress: 36.95 1231881382/3268445776, Running for: 00:00:52, ETA: 00:01:29\nINFO [PROGRESS]:\t = Downloaded: 1174.81 MiB, Written: 1174.81 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 22.88 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.88 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1000,
+    "text": "INFO [PROGRESS]:\t = Progress: 37.69 1252852902/3268445776, Running for: 00:00:53, ETA: 00:01:27\nINFO [PROGRESS]:\t = Downloaded: 1194.81 MiB, Written: 1194.81 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 20.00 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 20.00 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1004,
+    "text": "INFO [PROGRESS]:\t = Progress: 38.33 1274872998/3268445776, Running for: 00:00:54, ETA: 00:01:27\nINFO [PROGRESS]:\t = Downloaded: 1215.81 MiB, Written: 1215.81 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.91 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 20.91 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 39.01 1293747366/3268445776, Running for: 00:00:55, ETA: 00:01:26\nINFO [PROGRESS]:\t = Downloaded: 1233.81 MiB, Written: 1233.81 MiB\nINFO [PROGRESS]:\t  + Download\t- 17.91 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 17.91 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 39.58 1314718886/3268445776, Running for: 00:00:56, ETA: 00:01:25\nINFO [PROGRESS]:\t = Downloaded: 1253.81 MiB, Written: 1253.81 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 19.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1004,
+    "text": "INFO [PROGRESS]:\t = Progress: 40.22 1340486062/3268445776, Running for: 00:00:57, ETA: 00:01:25\nINFO [PROGRESS]:\t = Downloaded: 1278.39 MiB, Written: 1278.39 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 24.48 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.48 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1002,
+    "text": "INFO [PROGRESS]:\t = Progress: 41.01 1366700462/3268445776, Running for: 00:00:58, ETA: 00:01:23\nINFO [PROGRESS]:\t = Downloaded: 1303.39 MiB, Written: 1303.39 MiB\nINFO [PROGRESS]:\t  + Download\t- 24.97 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 24.97 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 41.81 1390643214/3268445776, Running for: 00:00:59, ETA: 00:01:22\nINFO [PROGRESS]:\t = Downloaded: 1326.22 MiB, Written: 1326.22 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 22.75 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.75 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 42.55 1415809038/3268445776, Running for: 00:01:00, ETA: 00:01:21\nINFO [PROGRESS]:\t = Downloaded: 1350.22 MiB, Written: 1350.22 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.88 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 23.88 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1004,
+    "text": "INFO [PROGRESS]:\t = Progress: 43.32 1443072014/3268445776, Running for: 00:01:01, ETA: 00:01:20\nINFO [PROGRESS]:\t = Downloaded: 1376.22 MiB, Written: 1376.22 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 25.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 25.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 44.15 1471383566/3268445776, Running for: 00:01:02, ETA: 00:01:18\nINFO [PROGRESS]:\t = Downloaded: 1403.22 MiB, Written: 1403.22 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 26.88 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 26.88 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 45.02 1496549390/3268445776, Running for: 00:01:03, ETA: 00:01:17\nINFO [PROGRESS]:\t = Downloaded: 1427.22 MiB, Written: 1427.22 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.88 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 23.88 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 45.79 1522890382/3268445776, Running for: 00:01:04, ETA: 00:01:16\nINFO [PROGRESS]:\t = Downloaded: 1452.34 MiB, Written: 1452.34 MiB\nINFO [PROGRESS]:\t  + Download\t- 25.00 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 25.00 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 46.59 1547007630/3268445776, Running for: 00:01:05, ETA: 00:01:14\nINFO [PROGRESS]:\t = Downloaded: 1475.34 MiB, Written: 1475.34 MiB\nINFO [PROGRESS]:\t  + Download\t- 22.93 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 22.93 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 47.33 1574270606/3268445776, Running for: 00:01:06, ETA: 00:01:13\nINFO [PROGRESS]:\t = Downloaded: 1501.34 MiB, Written: 1501.34 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 25.87 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 25.87 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1004,
+    "text": "INFO [PROGRESS]:\t = Progress: 48.17 1596290702/3268445776, Running for: 00:01:07, ETA: 00:01:12\nINFO [PROGRESS]:\t = Downloaded: 1522.34 MiB, Written: 1522.34 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.92 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 20.92 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1000,
+    "text": "INFO [PROGRESS]:\t = Progress: 48.84 1621456526/3268445776, Running for: 00:01:08, ETA: 00:01:11\nINFO [PROGRESS]:\t = Downloaded: 1546.34 MiB, Written: 1546.34 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 24.00 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.00 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 49.61 1647489774/3268445776, Running for: 00:01:09, ETA: 00:01:10\nINFO [PROGRESS]:\t = Downloaded: 1571.17 MiB, Written: 1571.17 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 24.70 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.70 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 50.41 1670558446/3268445776, Running for: 00:01:10, ETA: 00:01:09\nINFO [PROGRESS]:\t = Downloaded: 1593.17 MiB, Written: 1593.17 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.97 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 21.97 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 51.11 1693139614/3268445776, Running for: 00:01:11, ETA: 00:01:08\nINFO [PROGRESS]:\t = Downloaded: 1614.70 MiB, Written: 1614.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.47 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 21.47 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 51.80 1720402590/3268445776, Running for: 00:01:12, ETA: 00:01:07\nINFO [PROGRESS]:\t = Downloaded: 1640.70 MiB, Written: 1640.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 25.87 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 25.87 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1002,
+    "text": "INFO [PROGRESS]:\t = Progress: 52.64 1744519838/3268445776, Running for: 00:01:13, ETA: 00:01:05\nINFO [PROGRESS]:\t = Downloaded: 1663.70 MiB, Written: 1663.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 22.94 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 22.94 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 53.37 1771782814/3268445776, Running for: 00:01:14, ETA: 00:01:04\nINFO [PROGRESS]:\t = Downloaded: 1689.70 MiB, Written: 1689.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 25.92 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 25.92 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 54.21 1800094366/3268445776, Running for: 00:01:15, ETA: 00:01:03\nINFO [PROGRESS]:\t = Downloaded: 1716.70 MiB, Written: 1716.70 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 26.87 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 26.87 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 55.07 1821065886/3268445776, Running for: 00:01:16, ETA: 00:01:02\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t = Downloaded: 1736.70 MiB, Written: 1736.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 19.95 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.95 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 55.72 1842037406/3268445776, Running for: 00:01:17, ETA: 00:01:01\nINFO [PROGRESS]:\t = Downloaded: 1756.70 MiB, Written: 1756.70 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 19.91 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.91 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 56.36 1865106078/3268445776, Running for: 00:01:18, ETA: 00:01:00\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t = Downloaded: 1778.70 MiB, Written: 1778.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.89 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.89 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 57.06 1886077598/3268445776, Running for: 00:01:19, ETA: 00:00:59\nINFO [PROGRESS]:\t = Downloaded: 1798.70 MiB, Written: 1798.70 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 19.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 57.71 1908097694/3268445776, Running for: 00:01:20, ETA: 00:00:58\nINFO [PROGRESS]:\t = Downloaded: 1819.70 MiB, Written: 1819.70 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 20.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 20.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 58.38 1930495026/3268445776, Running for: 00:01:21, ETA: 00:00:57\nINFO [PROGRESS]:\t = Downloaded: 1841.06 MiB, Written: 1841.06 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.25 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 21.25 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 59.06 1954612274/3268445776, Running for: 00:01:22, ETA: 00:00:57\nINFO [PROGRESS]:\t = Downloaded: 1864.06 MiB, Written: 1864.06 MiB\nINFO [PROGRESS]:\t  + Download\t- 22.89 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 22.89 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 59.80 1980826674/3268445776, Running for: 00:01:23, ETA: 00:00:55\nINFO [PROGRESS]:\t = Downloaded: 1889.06 MiB, Written: 1889.06 MiB\nINFO [PROGRESS]:\t  + Download\t- 24.88 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 24.88 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 60.60 2003568850/3268445776, Running for: 00:01:24, ETA: 00:00:54\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t = Downloaded: 1910.75 MiB, Written: 1910.75 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.59 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.59 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 61.30 2024540370/3268445776, Running for: 00:01:25, ETA: 00:00:53\nINFO [PROGRESS]:\t = Downloaded: 1930.75 MiB, Written: 1930.75 MiB\nINFO [PROGRESS]:\t  + Download\t- 19.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 19.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 61.94 2050542484/3268445776, Running for: 00:01:26, ETA: 00:00:53\nINFO [PROGRESS]:\t = Downloaded: 1955.55 MiB, Written: 1955.55 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 24.67 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.67 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1004,
+    "text": "INFO [PROGRESS]:\t = Progress: 62.74 2072562580/3268445776, Running for: 00:01:27, ETA: 00:00:51\nINFO [PROGRESS]:\t = Downloaded: 1976.55 MiB, Written: 1976.55 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.92 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 20.92 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 63.41 2093489416/3268445776, Running for: 00:01:28, ETA: 00:00:50\nINFO [PROGRESS]:\t = Downloaded: 1996.51 MiB, Written: 1996.51 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 19.86 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.86 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 64.05 2116558088/3268445776, Running for: 00:01:29, ETA: 00:00:50\nINFO [PROGRESS]:\t = Downloaded: 2018.51 MiB, Written: 2018.51 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 21.89 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.89 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1002,
+    "text": "INFO [PROGRESS]:\t = Progress: 64.76 2138578184/3268445776, Running for: 00:01:30, ETA: 00:00:49\nINFO [PROGRESS]:\t = Downloaded: 2039.51 MiB, Written: 2039.51 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.96 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 20.96 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 65.43 2164121640/3268445776, Running for: 00:01:31, ETA: 00:00:48\nINFO [PROGRESS]:\t = Downloaded: 2063.87 MiB, Written: 2063.87 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 24.33 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.33 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 66.21 2188211932/3268445776, Running for: 00:01:32, ETA: 00:00:47\nINFO [PROGRESS]:\t = Downloaded: 2086.84 MiB, Written: 2086.84 MiB\nINFO [PROGRESS]:\t  + Download\t- 22.95 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 22.95 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 66.95 2210232028/3268445776, Running for: 00:01:33, ETA: 00:00:46\nINFO [PROGRESS]:\t = Downloaded: 2107.84 MiB, Written: 2107.84 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 20.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 20.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 67.62 2232252124/3268445776, Running for: 00:01:34, ETA: 00:00:45\nINFO [PROGRESS]:\t = Downloaded: 2128.84 MiB, Written: 2128.84 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.99 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 20.99 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1002,
+    "text": "INFO [PROGRESS]:\t = Progress: 68.30 2256369372/3268445776, Running for: 00:01:35, ETA: 00:00:44\nINFO [PROGRESS]:\t = Downloaded: 2151.84 MiB, Written: 2151.84 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 22.95 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.95 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 69.03 2276292316/3268445776, Running for: 00:01:36, ETA: 00:00:43\nINFO [PROGRESS]:\t = Downloaded: 2170.84 MiB, Written: 2170.84 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 18.91 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 18.91 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 69.64 2298312412/3268445776, Running for: 00:01:37, ETA: 00:00:42\nINFO [PROGRESS]:\t = Downloaded: 2191.84 MiB, Written: 2191.84 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 20.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1006,
+    "text": "INFO [PROGRESS]:\t = Progress: 70.32 2318746081/3268445776, Running for: 00:01:38, ETA: 00:00:41\nINFO [PROGRESS]:\t = Downloaded: 2211.33 MiB, Written: 2211.33 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 19.39 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.39 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1004,
+    "text": "INFO [PROGRESS]:\t = Progress: 70.94 2341937313/3268445776, Running for: 00:01:39, ETA: 00:00:40\nINFO [PROGRESS]:\t = Downloaded: 2233.45 MiB, Written: 2233.45 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 22.02 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.02 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 71.65 2359963311/3268445776, Running for: 00:01:40, ETA: 00:00:39\nINFO [PROGRESS]:\t = Downloaded: 2250.64 MiB, Written: 2250.64 MiB\nINFO [PROGRESS]:\t  + Download\t- 17.11 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 17.11 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1002,
+    "text": "INFO [PROGRESS]:\t = Progress: 72.20 2382315103/3268445776, Running for: 00:01:41, ETA: 00:00:39\nINFO [PROGRESS]:\t = Downloaded: 2271.95 MiB, Written: 2271.95 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.29 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 21.29 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 72.89 2404335199/3268445776, Running for: 00:01:42, ETA: 00:00:38\nINFO [PROGRESS]:\t = Downloaded: 2292.95 MiB, Written: 2292.95 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 20.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 20.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 73.56 2424849640/3268445776, Running for: 00:01:43, ETA: 00:00:37\nINFO [PROGRESS]:\t = Downloaded: 2312.52 MiB, Written: 2312.52 MiB\nINFO [PROGRESS]:\t  + Download\t- 19.47 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.47 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 74.19 2447535336/3268445776, Running for: 00:01:44, ETA: 00:00:36\nINFO [PROGRESS]:\t = Downloaded: 2334.15 MiB, Written: 2334.15 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.53 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 21.53 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 74.88 2471652584/3268445776, Running for: 00:01:45, ETA: 00:00:35\nINFO [PROGRESS]:\t = Downloaded: 2357.15 MiB, Written: 2357.15 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 22.89 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.89 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1000,
+    "text": "INFO [PROGRESS]:\t = Progress: 75.62 2493197032/3268445776, Running for: 00:01:46, ETA: 00:00:34\nINFO [PROGRESS]:\t = Downloaded: 2377.70 MiB, Written: 2377.70 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 20.54 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 20.54 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 76.28 2520538287/3268445776, Running for: 00:01:47, ETA: 00:00:33\nINFO [PROGRESS]:\t = Downloaded: 2403.77 MiB, Written: 2403.77 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 25.94 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 25.94 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 77.12 2544890603/3268445776, Running for: 00:01:48, ETA: 00:00:32\nINFO [PROGRESS]:\t = Downloaded: 2427.00 MiB, Written: 2427.00 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 23.11 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 23.11 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 77.86 2566910699/3268445776, Running for: 00:01:49, ETA: 00:00:31\nINFO [PROGRESS]:\t = Downloaded: 2448.00 MiB, Written: 2448.00 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 20.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 78.54 2587827595/3268445776, Running for: 00:01:50, ETA: 00:00:30\nINFO [PROGRESS]:\t = Downloaded: 2467.94 MiB, Written: 2467.94 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 19.85 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.85 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1002,
+    "text": "INFO [PROGRESS]:\t = Progress: 79.18 2607988619/3268445776, Running for: 00:01:51, ETA: 00:00:29\nINFO [PROGRESS]:\t = Downloaded: 2487.17 MiB, Written: 2487.17 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 19.18 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.18 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1004,
+    "text": "INFO [PROGRESS]:\t = Progress: 79.79 2633154443/3268445776, Running for: 00:01:52, ETA: 00:00:28\nINFO [PROGRESS]:\t = Downloaded: 2511.17 MiB, Written: 2511.17 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.91 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 23.91 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 80.56 2657852219/3268445776, Running for: 00:01:53, ETA: 00:00:27\nINFO [PROGRESS]:\t = Downloaded: 2534.73 MiB, Written: 2534.73 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.44 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 23.44 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 81.32 2680303609/3268445776, Running for: 00:01:54, ETA: 00:00:26\nINFO [PROGRESS]:\t = Downloaded: 2556.14 MiB, Written: 2556.14 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.31 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 21.31 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 82.01 2702465552/3268445776, Running for: 00:01:55, ETA: 00:00:25\nINFO [PROGRESS]:\t = Downloaded: 2577.27 MiB, Written: 2577.27 MiB\nINFO [PROGRESS]:\t  + Download\t- 21.03 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 21.03 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 82.68 2726385090/3268445776, Running for: 00:01:56, ETA: 00:00:24\nINFO [PROGRESS]:\t = Downloaded: 2600.08 MiB, Written: 2600.08 MiB\nINFO [PROGRESS]:\t  + Download\t- 22.70 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 22.70 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 83.42 2749981546/3268445776, Running for: 00:01:57, ETA: 00:00:23\nINFO [PROGRESS]:\t = Downloaded: 2622.59 MiB, Written: 2622.59 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 22.44 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.44 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 84.14 2775636801/3268445776, Running for: 00:01:58, ETA: 00:00:22\nINFO [PROGRESS]:\t = Downloaded: 2647.05 MiB, Written: 2647.05 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 24.46 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.46 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1000,
+    "text": "INFO [PROGRESS]:\t = Progress: 84.92 2799217803/3268445776, Running for: 00:01:59, ETA: 00:00:21\nINFO [PROGRESS]:\t = Downloaded: 2669.54 MiB, Written: 2669.54 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 22.48 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 22.48 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 85.64 2824545731/3268445776, Running for: 00:02:00, ETA: 00:00:20\nINFO [PROGRESS]:\t = Downloaded: 2693.70 MiB, Written: 2693.70 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 24.03 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 24.03 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 86.42 2847614403/3268445776, Running for: 00:02:01, ETA: 00:00:19\nINFO [PROGRESS]:\t = Downloaded: 2715.70 MiB, Written: 2715.70 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 21.93 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.93 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 87.12 2872780227/3268445776, Running for: 00:02:02, ETA: 00:00:18\nINFO [PROGRESS]:\t = Downloaded: 2739.70 MiB, Written: 2739.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.88 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 23.88 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 87.89 2895848899/3268445776, Running for: 00:02:03, ETA: 00:00:17\nINFO [PROGRESS]:\t = Downloaded: 2761.70 MiB, Written: 2761.70 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 21.97 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.97 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 88.60 2916820419/3268445776, Running for: 00:02:04, ETA: 00:00:16\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t = Downloaded: 2781.70 MiB, Written: 2781.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 19.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 89.24 2941986243/3268445776, Running for: 00:02:05, ETA: 00:00:15\nINFO [PROGRESS]:\t = Downloaded: 2805.70 MiB, Written: 2805.70 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 23.88 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 23.88 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1004,
+    "text": "INFO [PROGRESS]:\t = Progress: 90.01 2966103491/3268445776, Running for: 00:02:06, ETA: 00:00:14\nINFO [PROGRESS]:\t = Downloaded: 2828.70 MiB, Written: 2828.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 22.91 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 22.91 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 90.75 2989172163/3268445776, Running for: 00:02:07, ETA: 00:00:12\nINFO [PROGRESS]:\t = Downloaded: 2850.70 MiB, Written: 2850.70 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 21.99 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.99 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 91.46 3015386563/3268445776, Running for: 00:02:08, ETA: 00:00:12\nINFO [PROGRESS]:\t = Downloaded: 2875.70 MiB, Written: 2875.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 24.88 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 24.88 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1002,
+    "text": "INFO [PROGRESS]:\t = Progress: 92.26 3036358083/3268445776, Running for: 00:02:09, ETA: 00:00:10\nINFO [PROGRESS]:\t = Downloaded: 2895.70 MiB, Written: 2895.70 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 19.96 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 19.96 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1004,
+    "text": "INFO [PROGRESS]:\t = Progress: 92.90 3059426755/3268445776, Running for: 00:02:10, ETA: 00:00:09\nINFO [PROGRESS]:\t = Downloaded: 2917.70 MiB, Written: 2917.70 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 21.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 21.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1002,
+    "text": "INFO [PROGRESS]:\t = Progress: 93.60 3080398275/3268445776, Running for: 00:02:11, ETA: 00:00:08\nINFO [PROGRESS]:\t = Downloaded: 2937.70 MiB, Written: 2937.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 19.96 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 19.96 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 94.25 3100321219/3268445776, Running for: 00:02:12, ETA: 00:00:08\nINFO [PROGRESS]:\t = Downloaded: 2956.70 MiB, Written: 2956.70 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 18.90 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 18.90 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1002,
+    "text": "INFO [PROGRESS]:\t = Progress: 94.86 3125487043/3268445776, Running for: 00:02:13, ETA: 00:00:07\nINFO [PROGRESS]:\t = Downloaded: 2980.70 MiB, Written: 2980.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 23.95 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 23.95 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1003,
+    "text": "INFO [PROGRESS]:\t = Progress: 95.63 3147507139/3268445776, Running for: 00:02:14, ETA: 00:00:06\nINFO [PROGRESS]:\t = Downloaded: 3001.70 MiB, Written: 3001.70 MiB\nINFO [PROGRESS]:\t  + Download\t- 20.95 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 20.95 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 96.30 3172672963/3268445776, Running for: 00:02:15, ETA: 00:00:05\nINFO [PROGRESS]:\t = Downloaded: 3025.70 MiB, Written: 3025.70 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 23.98 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 23.98 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 878,
+    "text": "INFO [CLI]:\t Download complete\n"
+  }
+]

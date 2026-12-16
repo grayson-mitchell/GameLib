@@ -2,14 +2,19 @@
   "ids": [
     "auth-expired",
     "auth-login-data",
+    "import",
     "install",
     "install-info",
+    "install-interrupted",
+    "install-resumed",
     "library-sync",
     "library-sync-network-down",
     "list-updates",
     "list-updates-none-installed",
+    "update",
+    "verify",
     "version"
   ],
-  "count": 9,
-  "floor": 9
+  "count": 14,
+  "floor": 14
 }

@@ -47,6 +47,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  rmSync,
   statSync,
   statfsSync,
   writeFileSync
@@ -63,6 +64,7 @@ import {
   sep
 } from 'node:path'
 
+import { nileLaunchCommandParts } from '../src/backend/storeManagers/runnerLaunchArgv'
 import { createFakeHomeProfile } from '../src/backend/testUtils/fakeHomeProfile'
 import {
   MARKER_LIBRARY_SYNC_SUCCESS,
@@ -254,8 +256,16 @@ interface RunOptions {
    * far.
    */
   killWhen?: (printed: string) => boolean
-  /** Run this binary instead of nile (the launch step runs nile itself; kept for a helper that is not nile). */
+  /** Run this binary instead of nile (a CrossOver helper: `cxbottle`, `wineserver`). */
   bin?: string
+  /**
+   * A run that starts a GAME (the launch step). Its stdout and stderr are inherited by the game's own processes, which
+   * outlive nile and leave its process group, so `close` may never come: such a run (1) stops recording the moment it
+   * is stopped, so nothing the game prints after the cap is in the transcript, (2) ends on nile's `exit` (after a short
+   * grace for the last chunk) and not on `close`, and (3) is force-ended, its pipes destroyed, `HARD_KILL_MS` + 5 s
+   * after the stop whatever the game does. The caller reaps the game's processes by the scratch profile.
+   */
+  game?: boolean
 }
 
 /** The process groups of runs still going: a SIGINT or SIGTERM of this tool ends them (the children are detached). */
@@ -278,7 +288,7 @@ function installSignalHandlers(): void {
  * own process group (`detached: true`), so a timeout reaches whatever it started: SIGTERM to the group, SIGKILL 10 s
  * later. Every timer is cleared when the child closes.
  */
-function runRecorded(
+export function runRecorded(
   argv: string[],
   env: NodeJS.ProcessEnv,
   cwd: string,
@@ -298,9 +308,17 @@ function runRecorded(
     })
     installSignalHandlers()
     if (child.pid !== undefined) activeGroups.add(child.pid)
-    const done = (): void => {
+    let finished = false
+    const finish = (code: number | null, signal: string | null): void => {
+      if (finished) return
+      finished = true
       for (const timer of timers) clearTimeout(timer)
       if (child.pid !== undefined) activeGroups.delete(child.pid)
+      if (options.game === true) {
+        child.stdout.destroy()
+        child.stderr.destroy()
+      }
+      resolveRun({ chunks, exit: { code, signal } })
     }
     const stop = (): void => {
       if (stopping) return
@@ -309,10 +327,19 @@ function runRecorded(
       timers.push(
         setTimeout(() => signalGroup(child.pid, 'SIGKILL'), HARD_KILL_MS)
       )
+      if (options.game === true) {
+        timers.push(
+          setTimeout(
+            () => finish(child.exitCode, child.signalCode),
+            HARD_KILL_MS + 5000
+          )
+        )
+      }
     }
     timers.push(setTimeout(stop, options.timeoutMs ?? CASE_TIMEOUT_MS))
     let scheduled = false
     const record = (pipe: Chunk['pipe']) => (text: string) => {
+      if (options.game === true && stopping) return
       const at = Date.now()
       chunks.push({ pipe, text, delayMs: at - last })
       last = at
@@ -327,13 +354,17 @@ function runRecorded(
     child.stdout.on('data', record('stdout'))
     child.stderr.on('data', record('stderr'))
     child.on('error', (error) => {
-      done()
+      finished = true
+      for (const timer of timers) clearTimeout(timer)
+      if (child.pid !== undefined) activeGroups.delete(child.pid)
       reject(error)
     })
-    child.on('close', (code, signal) => {
-      done()
-      resolveRun({ chunks, exit: { code, signal } })
-    })
+    if (options.game === true) {
+      child.on('exit', (code, signal) => {
+        timers.push(setTimeout(() => finish(code, signal), 500))
+      })
+    }
+    child.on('close', (code, signal) => finish(code, signal))
   })
 }
 
@@ -903,23 +934,36 @@ export function assertInsideProfile(path: string, root: string): string {
   return path
 }
 
-/** Every absolute path argument of a run must sit inside the scratch profile (T-92.2-13). */
+/**
+ * Every absolute path argument of a run must sit inside the scratch profile (T-92.2-13). `readOnly` names the
+ * absolute paths that may sit outside it, exactly: the CrossOver `wine` binary a launch runs, which is executed and
+ * never written. Anything else outside, next to one of those, is still refused.
+ */
 export function assertArgvInsideProfile(
   argv: readonly string[],
-  root: string
+  root: string,
+  readOnly: readonly string[] = []
 ): void {
   for (const arg of argv) {
     // `--flag=/abs/path` carries its path after the `=`.
     const value =
       arg.startsWith('-') && arg.includes('=') ? arg.split('=')[1] : arg
-    if (value !== undefined && isAbsolute(value)) {
-      assertInsideProfile(value, root)
-    }
+    if (value === undefined || !isAbsolute(value)) continue
+    if (readOnly.includes(value)) continue
+    assertInsideProfile(value, root)
   }
 }
 
 /** The steps, in the order a full lifecycle runs them. */
-export const LIFECYCLE_STEPS = ['install'] as const
+export const LIFECYCLE_STEPS = [
+  'install',
+  'interrupted',
+  'verify',
+  'update',
+  'import',
+  'launch',
+  'uninstall'
+] as const
 export type LifecycleStep = (typeof LIFECYCLE_STEPS)[number]
 
 /** `CAPTURE_TITLE.json`: which title the lifecycle cases are of, and whether it may be launched once. */
@@ -1012,6 +1056,18 @@ export function diskSpaceRefusal(
   return undefined
 }
 
+/** The case ids the lifecycle arm writes (`--list` names them; `--lifecycle` records them). */
+const LIFECYCLE_CASE_IDS = [
+  'install',
+  'install-interrupted',
+  'install-resumed',
+  'verify',
+  'update',
+  'import',
+  'launch',
+  'uninstall'
+] as const
+
 const INSTALL_TIMEOUT_MS = 1_800_000
 const STEP_TIMEOUT_MS = 600_000
 
@@ -1031,10 +1087,15 @@ interface LifecycleCtx {
 const sleep = (ms: number): Promise<void> =>
   new Promise((done) => setTimeout(done, ms))
 
-/** The pids of every process whose command line names the profile root (either spelling of it). */
-function profilePids(root: string): number[] {
+/**
+ * The pids of every process of the scratch profile: those whose command line names the profile root (either spelling
+ * of it), those whose ENVIRONMENT does (`ps -E`: every child inherits `HOME=<profile>`, so a wine process whose command
+ * line is only a Windows path is still found) and those whose working directory is under it (`lsof -d cwd`).
+ */
+export function profilePids(root: string): number[] {
   const pids = new Set<number>()
-  for (const spelling of new Set([root, realpathSync(root)])) {
+  const spellings = new Set([root, realpathSync(root)])
+  for (const spelling of spellings) {
     try {
       const out = execFileSync(
         'pgrep',
@@ -1051,7 +1112,77 @@ function profilePids(root: string): number[] {
       // pgrep exits 1 when nothing matches.
     }
   }
+  try {
+    const out = execFileSync('ps', ['-axeww', '-o', 'pid=,command='], {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024
+    })
+    for (const line of out.split('\n')) {
+      const match = /^\s*(\d+)\s/.exec(line)
+      const pid = match ? Number(match[1]) : 0
+      if (pid <= 0 || pid === process.pid) continue
+      for (const spelling of spellings) {
+        if (line.includes(`HOME=${spelling}`)) pids.add(pid)
+      }
+    }
+  } catch {
+    // ps unavailable: the pgrep result stands.
+  }
+  try {
+    // `lsof -d cwd`: processes whose working directory is under the profile (`-F pn`: `p<pid>` then `n<path>`).
+    const out = execFileSync('lsof', ['-a', '-d', 'cwd', '-F', 'pn'], {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024
+    })
+    let current = 0
+    for (const line of out.split('\n')) {
+      if (line.startsWith('p')) current = Number(line.slice(1))
+      else if (
+        line.startsWith('n') &&
+        current > 0 &&
+        current !== process.pid &&
+        [...spellings].some(
+          (spelling) =>
+            line.slice(1) === spelling || line.startsWith(`n${spelling}${sep}`)
+        )
+      ) {
+        pids.add(current)
+      }
+    }
+  } catch {
+    // lsof exits 1 when it lists nothing, and may be absent: the other sources stand.
+  }
+  // The `ps` and `pgrep` above name the root in their own command line; they are gone by now.
+  pids.delete(process.pid)
   return [...pids]
+}
+
+/** SIGTERM every process of the profile, then SIGKILL what is left after `graceMs`; returns how many were reaped. */
+export async function reapProfileProcesses(
+  root: string,
+  graceMs = 5000
+): Promise<number> {
+  const first = profilePids(root)
+  for (const pid of first) {
+    try {
+      process.kill(pid, 'SIGTERM')
+    } catch {
+      // Gone already.
+    }
+  }
+  for (let waited = 0; waited < graceMs; waited += 250) {
+    if (profilePids(root).length === 0) return first.length
+    await sleep(250)
+  }
+  for (const pid of profilePids(root)) {
+    signalGroup(pid, 'SIGKILL')
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch {
+      // Gone already.
+    }
+  }
+  return first.length
 }
 
 /**
@@ -1189,6 +1320,283 @@ async function stepInstall(ctx: LifecycleCtx): Promise<string[]> {
   return ['install']
 }
 
+/** A nile_config copy of its own (the interrupted run must not see the capture title as installed). */
+function freshConfig(ctx: LifecycleCtx, name: string): string {
+  const dir = join(ctx.profile.root, name)
+  copyConfig('signed-in', dir)
+  writeFileSync(join(dir, 'nile', 'installed.json'), '[]')
+  return dir
+}
+
+/** The text a run printed, both pipes in arrival order. */
+const printedBy = (run: Recorded): string =>
+  run.chunks.map((chunk) => chunk.text).join('')
+
+/** The last `Progress: NN.NN` percent in `printed`, or 0. */
+function lastPercent(printed: string): number {
+  const all = [...printed.matchAll(/Progress: (\d+\.\d+) /g)]
+  return Number(all[all.length - 1]?.[1] ?? 0)
+}
+
+/** The install folder a later step works on; those steps need `install` in the same invocation. */
+function installedPath(ctx: LifecycleCtx, step: string): string {
+  if (ctx.state.installPath === undefined) {
+    throw new Refusal(`${step}: needs the install step in the same run`)
+  }
+  return ctx.state.installPath
+}
+
+/**
+ * `install-interrupted` and `install-resumed`: the install argv on a fresh base and a nile_config copy of its own,
+ * stopped (SIGTERM to the run's group) once the progress reaches 5 %, then run again to completion. The scratch base is removed at
+ * the end of the step.
+ */
+async function stepInterrupted(ctx: LifecycleCtx): Promise<string[]> {
+  const { appName } = ctx.options.title
+  const base = join(ctx.profile.root, 'installs-interrupted')
+  assertInsideProfile(base, ctx.profile.root)
+  mkdirSync(base, { recursive: true })
+  const configDir = freshConfig(ctx, 'nile_config-interrupted')
+  const env = { ...ctx.env, NILE_CONFIG_PATH: configDir }
+  const argv = ['install', '--base-path', base, appName]
+  const stepCtx = { ...ctx, env, configDir }
+  try {
+    const first = await lifecycleRun(stepCtx, 'install-interrupted', argv, {
+      timeoutMs: INSTALL_TIMEOUT_MS,
+      killWhen: (printed) => lastPercent(printed) >= 5
+    })
+    if (first.exit.code === 0) {
+      throw refusal(
+        ctx,
+        'install-interrupted: the download finished before it could be stopped',
+        first
+      )
+    }
+    if (lastPercent(printedBy(first)) < 5) {
+      throw refusal(
+        ctx,
+        'install-interrupted: the run ended before any progress',
+        first
+      )
+    }
+    const second = await lifecycleRun(stepCtx, 'install-resumed', argv, {
+      timeoutMs: INSTALL_TIMEOUT_MS
+    })
+    if (second.exit.code !== 0) {
+      throw refusal(
+        ctx,
+        'install-resumed: the resumed download did not succeed',
+        second
+      )
+    }
+    writeLifecycleCase(ctx, 'install-interrupted', argv, first, {
+      stoppedAtPercent: lastPercent(printedBy(first))
+    })
+    writeLifecycleCase(ctx, 'install-resumed', argv, second, {
+      resumeOf: 'install-interrupted'
+    })
+    return ['install-interrupted', 'install-resumed']
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
+}
+
+/** `verify --path <install> <appName>`, as `games.ts` `repair` builds it. */
+async function stepVerify(ctx: LifecycleCtx): Promise<string[]> {
+  const installPath = installedPath(ctx, 'verify')
+  const argv = ['verify', '--path', installPath, ctx.options.title.appName]
+  const run = await lifecycleRun(ctx, 'verify', argv, {
+    timeoutMs: INSTALL_TIMEOUT_MS
+  })
+  if (run.exit.code !== 0) {
+    throw refusal(ctx, 'verify: nile did not succeed', run)
+  }
+  writeLifecycleCase(ctx, 'verify', argv, run)
+  return ['verify']
+}
+
+/** `update <appName>`, as `games.ts` `update` builds it (no `--max-workers`); an up-to-date title's answer is the case. */
+async function stepUpdate(ctx: LifecycleCtx): Promise<string[]> {
+  installedPath(ctx, 'update')
+  const argv = ['update', ctx.options.title.appName]
+  const run = await lifecycleRun(ctx, 'update', argv, {
+    timeoutMs: INSTALL_TIMEOUT_MS
+  })
+  if (run.exit.code !== 0) {
+    throw refusal(ctx, 'update: nile did not succeed', run)
+  }
+  writeLifecycleCase(ctx, 'update', argv, run)
+  return ['update']
+}
+
+/**
+ * `import --path <install> <appName>` on a copy whose `installed.json` lacks the title: the install of the `install`
+ * step is made "not installed" and imported back.
+ */
+async function stepImport(ctx: LifecycleCtx): Promise<string[]> {
+  const installPath = installedPath(ctx, 'import')
+  writeFileSync(join(ctx.configDir, 'nile', 'installed.json'), '[]')
+  const argv = ['import', '--path', installPath, ctx.options.title.appName]
+  const run = await lifecycleRun(ctx, 'import', argv)
+  if (run.exit.code !== 0) {
+    throw refusal(ctx, 'import: nile did not succeed', run)
+  }
+  if (installedEntry(ctx)?.path === undefined) {
+    throw refusal(ctx, 'import: the scratch installed.json holds no entry', run)
+  }
+  writeLifecycleCase(ctx, 'import', argv, run)
+  return ['import']
+}
+
+/** `uninstall <appName>`, as `games.ts` `uninstall` builds it. */
+async function stepUninstall(ctx: LifecycleCtx): Promise<string[]> {
+  const installPath = installedPath(ctx, 'uninstall')
+  const argv = ['uninstall', ctx.options.title.appName]
+  const run = await lifecycleRun(ctx, 'uninstall', argv)
+  if (run.exit.code !== 0) {
+    throw refusal(ctx, 'uninstall: nile did not succeed', run)
+  }
+  if (installedEntry(ctx) !== undefined) {
+    throw refusal(ctx, 'uninstall: the title is still in installed.json', run)
+  }
+  writeLifecycleCase(ctx, 'uninstall', argv, run, {
+    installFolderRemoved: !existsSync(installPath)
+  })
+  ctx.state.installPath = undefined
+  return ['uninstall']
+}
+
+/** CrossOver's `bin` directory: where the app is installed, system-wide first, then the operator's `~/Applications`. */
+function crossoverBinDir(): string | undefined {
+  const tail = join(
+    'CrossOver.app',
+    'Contents',
+    'SharedSupport',
+    'CrossOver',
+    'bin'
+  )
+  return [
+    join('/Applications', tail),
+    join(homedir(), 'Applications', tail)
+  ].find((dir) => existsSync(join(dir, 'wine')))
+}
+
+const LAUNCH_BOTTLE = 'GameLib-nile-capture'
+const LAUNCH_CAP_MS = 60_000
+
+const SYNTHETIC_LAUNCH_BASIS =
+  'built from the `launch` argv `runnerLaunchArgv.ts` composes; CAPTURE_TITLE.json said `launch: false` (or CrossOver is missing), so no real launch line was recorded and its exact shape is owed live (92.3 gate item 2)'
+
+/** A launch case with no real run behind it: labelled synthetic and owed live. */
+function writeSyntheticLaunch(ctx: LifecycleCtx, argv: string[]): string[] {
+  finishCase({
+    id: 'launch',
+    argv,
+    run: {
+      chunks: [
+        {
+          pipe: 'stderr',
+          text: 'INFO [LAUNCH]:\t Launching the game\n',
+          delayMs: 0
+        }
+      ],
+      exit: { code: null, signal: 'SIGTERM' }
+    },
+    session: ctx.session,
+    profileRoot: ctx.profile.root,
+    synthetic: true,
+    extraMeta: {
+      basis: SYNTHETIC_LAUNCH_BASIS,
+      owedLiveGate: '92.3 gate item 2'
+    }
+  })
+  return ['launch (synthetic)']
+}
+
+/**
+ * `launch`: the TypeScript's `nileLaunchCommandParts` on a CrossOver bottle made inside the profile
+ * (`cxbottle --create --template win10_64`, HOME inside the profile so the bottle is too), capped at 60 s and then
+ * ended: the run's group gets SIGTERM, the bottle's wineserver is killed, and nothing of the profile may outlive the
+ * step. Real only when CAPTURE_TITLE.json says `launch: true`.
+ */
+async function stepLaunch(ctx: LifecycleCtx): Promise<string[]> {
+  installedPath(ctx, 'launch')
+  const { appName, launch } = ctx.options.title
+  const binDir = crossoverBinDir()
+  const bottleDir = join(
+    ctx.profile.root,
+    'Library',
+    'Application Support',
+    'CrossOver',
+    'Bottles',
+    LAUNCH_BOTTLE
+  )
+  const argv = nileLaunchCommandParts({
+    wineFlag: [
+      '--wine',
+      join(binDir ?? '<CROSSOVER>/bin', 'wine'),
+      '--wine-prefix',
+      bottleDir
+    ],
+    id: appName,
+    args: []
+  })
+  if (!launch || binDir === undefined) return writeSyntheticLaunch(ctx, argv)
+
+  const cxEnv = {
+    ...ctx.env,
+    CX_ROOT: dirname(binDir),
+    CX_BOTTLE: LAUNCH_BOTTLE
+  }
+  assertInsideProfile(bottleDir, ctx.profile.root)
+  assertArgvInsideProfile(argv, ctx.profile.root, [join(binDir, 'wine')])
+  let run: Recorded | undefined
+  let reaped = 0
+  try {
+    const created = await runRecorded(
+      ['--create', '--bottle', LAUNCH_BOTTLE, '--template', 'win10_64'],
+      cxEnv,
+      ctx.profile.root,
+      { bin: join(binDir, 'cxbottle'), timeoutMs: 240_000 }
+    )
+    if (
+      created.exit.code !== 0 ||
+      !existsSync(join(bottleDir, 'cxbottle.conf'))
+    ) {
+      throw refusal(
+        ctx,
+        'launch: CrossOver could not create the scratch bottle',
+        created
+      )
+    }
+    run = await runRecorded(argv, cxEnv, ctx.profile.root, {
+      timeoutMs: LAUNCH_CAP_MS,
+      game: true
+    })
+  } finally {
+    // The bottle's wineserver first, scoped to the scratch prefix alone (WINEPREFIX = the scratch bottle; it ends every
+    // client of that bottle and no other server), then anything of the profile still alive, found by environment,
+    // command line and working directory. Never a name-based kill.
+    await runRecorded(
+      ['-k'],
+      { ...cxEnv, WINEPREFIX: bottleDir },
+      ctx.profile.root,
+      {
+        bin: join(binDir, 'wineserver'),
+        timeoutMs: 30_000
+      }
+    ).catch(() => undefined)
+    reaped = await reapProfileProcesses(ctx.profile.root)
+    await assertNoProcessesLeft(ctx.profile.root, 'launch')
+  }
+  writeLifecycleCase(ctx, 'launch', argv, run, {
+    engine: 'crossover',
+    capMs: LAUNCH_CAP_MS,
+    processesReapedAfterCap: reaped
+  })
+  return ['launch']
+}
+
 /**
  * The lifecycle cases on the title CAPTURE_TITLE.json names, in one fresh profile with a scratch copy of the real
  * `nile_config` whose `installed.json` is emptied at once (the real one names the operator's own install folder; the
@@ -1221,6 +1629,13 @@ async function runLifecycle(
     const written: string[] = []
     for (const step of options.steps) {
       if (step === 'install') written.push(...(await stepInstall(ctx)))
+      else if (step === 'interrupted')
+        written.push(...(await stepInterrupted(ctx)))
+      else if (step === 'verify') written.push(...(await stepVerify(ctx)))
+      else if (step === 'update') written.push(...(await stepUpdate(ctx)))
+      else if (step === 'import') written.push(...(await stepImport(ctx)))
+      else if (step === 'launch') written.push(...(await stepLaunch(ctx)))
+      else if (step === 'uninstall') written.push(...(await stepUninstall(ctx)))
     }
     return written
   } finally {
@@ -1239,6 +1654,7 @@ async function main(argv: string[]): Promise<number> {
   const session = readSession()
   if (argv.includes('--list')) {
     for (const def of buildCases(session)) console.log(def.id)
+    for (const id of LIFECYCLE_CASE_IDS) console.log(`${id} (--lifecycle)`)
     return 0
   }
 

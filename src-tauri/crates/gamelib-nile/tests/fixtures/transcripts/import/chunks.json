@@ -1,0 +1,22 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 143,
+    "text": "INFO [CLI]:\t Searching for amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [IMPORT]:\t \tVerifying local files\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 4493,
+    "text": "INFO [IMPORT]:\t \tImporting Caravan SandWitch\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1,
+    "text": "INFO [IMPORT]:\t Imported Caravan SandWitch\n"
+  }
+]

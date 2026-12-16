@@ -1,0 +1,92 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 132,
+    "text": "INFO [CLI]:\t Found: Caravan SandWitch\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1037,
+    "text": "INFO [DOWNLOAD]:\t Download size: 3.04GB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t = Progress: 0.00 0/3268445776, Running for: 00:00:00, ETA: 00:00:00\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t = Downloaded: 0.00 MiB, Written: 0.00 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 0.00 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 0.00 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 0.00 0/3268445776, Running for: 00:00:01, ETA: 00:00:00\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t = Downloaded: 0.00 MiB, Written: 0.00 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 0.00 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 0.00 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1006,
+    "text": "INFO [PROGRESS]:\t = Progress: 0.00 0/3268445776, Running for: 00:00:02, ETA: 00:00:00\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t = Downloaded: 0.00 MiB, Written: 0.00 MiB\nINFO [PROGRESS]:\t  + Download\t- 0.00 MiB/s\nINFO [PROGRESS]:\t  + Disk\t- 0.00 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1005,
+    "text": "INFO [PROGRESS]:\t = Progress: 0.00 0/3268445776, Running for: 00:00:03, ETA: 00:00:00\nINFO [PROGRESS]:\t = Downloaded: 0.00 MiB, Written: 0.00 MiB\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Download\t- 0.00 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 0.00 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1001,
+    "text": "INFO [PROGRESS]:\t = Progress: 0.00 0/3268445776, Running for: 00:00:04, ETA: 00:00:00\nINFO [PROGRESS]:\t = Downloaded: 0.00 MiB, Written: 0.00 MiB\nINFO [PROGRESS]:\t  + Download\t- 0.00 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 0,
+    "text": "INFO [PROGRESS]:\t  + Disk\t- 0.00 MiB/s\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 14,
+    "text": "INFO [CLI]:\t Download complete\n"
+  }
+]
