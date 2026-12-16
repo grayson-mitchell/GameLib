@@ -611,7 +611,7 @@
     {
       "number": "91",
       "name": "Epic (legendary) runner",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "91.1",
@@ -621,21 +621,26 @@
     {
       "number": "91.2",
       "name": "Epic stub cut-over, TS deletion and the live gate",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "92",
       "name": "GOG runner (Rust side)",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "92.1",
       "name": "GOG cut-over and TS deletion",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "92.2",
-      "name": "Amazon and sideloaded runners",
+      "name": "Amazon, sideload and sign-in probe, Rust side",
+      "status": "in_progress"
+    },
+    {
+      "number": "92.3",
+      "name": "Amazon and sideload cut-over, ManagerHooks deletion and the gate",
       "status": "pending"
     },
     {
@@ -706,7 +711,7 @@
     {
       "number": "97.2",
       "name": "Steam bridge overlay and session reactions in Rust",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "97.3",
@@ -736,8 +741,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 61 of 66 · 73% · ready to verify"
+    "label": "Advance to the next step",
+    "reason": "Phase 47 of 67 · 74% · executing"
   },
-  "updated_at": "2026-12-14T12:05:32.382Z"
+  "updated_at": "2026-12-16T03:37:15.831Z"
 }

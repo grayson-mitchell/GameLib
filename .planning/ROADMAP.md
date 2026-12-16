@@ -1914,29 +1914,29 @@ Plans:
   3. The probe pass is a Rust leaf crate (`gamelib-signin`) with every TS vector ported, and the Rust cross-store census exists
   4. Every flagged schedule row (F-L, F-S, F-D, F-U) and every GOG router row is retargeted to its surviving caller's phase (cross-runner channels to 98), each with its reason
 
-**Plans:** 22 plans
+**Plans:** 10/22 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 92.2-01-PLAN.md — Retarget every deletedBy 92.2 row to 92.3 or its surviving caller's phase (GOG routers and cross-runner channels to 98, H2)
-- [ ] 92.2-02-PLAN.md — gamelib-nile and gamelib-nile-cli scaffold, slices, stub, three-OS CI pin
+- [x] 92.2-01-PLAN.md — Retarget every deletedBy 92.2 row to 92.3 or its surviving caller's phase (GOG routers and cross-runner channels to 98, H2)
+- [x] 92.2-02-PLAN.md — gamelib-nile and gamelib-nile-cli scaffold, slices, stub, three-OS CI pin
 **Wave 2**
-- [ ] 92.2-03-PLAN.md — capture:nile read-only transcripts, nileRedact fork, leak scans, network-down (operator)
-- [ ] 92.2-04-PLAN.md — TS nile oracle harness; golden/runner and golden/auth
-- [ ] 92.2-05-PLAN.md — Sign-in probe vectors (verdict, epochs, outcomes, pass) and nile classify goldens
+- [x] 92.2-03-PLAN.md — capture:nile read-only transcripts, nileRedact fork, leak scans, network-down (operator)
+- [x] 92.2-04-PLAN.md — TS nile oracle harness; golden/runner and golden/auth
+- [x] 92.2-05-PLAN.md — Sign-in probe vectors (verdict, epochs, outcomes, pass) and nile classify goldens
 **Wave 3**
 - [ ] 92.2-06-PLAN.md — Lifecycle capture on the operator's Amazon title (install, interrupted, verify, update, import, uninstall, launch if permitted)
 - [ ] 92.2-07-PLAN.md — golden/library and golden/parsers
-- [ ] 92.2-08-PLAN.md — gamelib-signin crate: epochs, verdict, outcomes replay; CI pin
-- [ ] 92.2-10-PLAN.md — Launch rig; golden/launch and golden/hooks for nile
+- [x] 92.2-08-PLAN.md — gamelib-signin crate: epochs, verdict, outcomes replay; CI pin
+- [x] 92.2-10-PLAN.md — Launch rig; golden/launch and golden/hooks for nile
 **Wave 4**
 - [ ] 92.2-09-PLAN.md — golden/install and golden/setup
-- [ ] 92.2-11-PLAN.md — The Rust sign-in pass (bound, fence, sources, shutdown)
-- [ ] 92.2-12-PLAN.md — Sideload and storeManagerCommon goldens (library, uninstall, launch, hooks)
+- [x] 92.2-11-PLAN.md — The Rust sign-in pass (bound, fence, sources, shutdown)
+- [x] 92.2-12-PLAN.md — Sideload and storeManagerCommon goldens (library, uninstall, launch, hooks)
 **Wave 5**
 - [ ] 92.2-13-PLAN.md — nile NileCommand argv, line/progress/JSON parsers, probe classifiers
 **Wave 6**
-- [ ] 92.2-14-PLAN.md — gamelib-sideload crate (no binary, no CLI): library, uninstall via gamelib-safety, launch, SideloadHooks
+- [x] 92.2-14-PLAN.md — gamelib-sideload crate (no binary, no CLI): library, uninstall via gamelib-safety, launch, SideloadHooks
 - [ ] 92.2-15-PLAN.md — run_nile over call_runner, nile_version, golden/runner replay, shutdown and idle bounds
 **Wave 7**
 - [ ] 92.2-16-PLAN.md — nile auth: login data, register, logout, user data, probe with epoch, nileSignInChanged
