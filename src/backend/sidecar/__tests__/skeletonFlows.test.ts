@@ -302,6 +302,22 @@ describe('sidecar Steam skeleton flows (read + action, end to end)', () => {
     return calls
   }
 
+  /** Answers each `steamlaunch_route` read with `reply` (97.3-02: the router's prepareBridgeLaunch reads the route before
+   *  Play); returns those frames. */
+  function answerSteamRoute(
+    input: import('stream').PassThrough,
+    frames: Array<Record<string, unknown>>,
+    reply: Record<string, unknown>
+  ): Array<Record<string, unknown>> {
+    const calls = frames.filter(
+      (frame) =>
+        frame.kind === 'rustInvoke' && frame.channel === 'steamlaunch_route'
+    )
+    for (const call of calls)
+      input.write(`${JSON.stringify({ id: call.id, ...reply })}\n`)
+    return calls
+  }
+
   // Test 2 (action flow): dispatching a `launch` invoke frame for a numeric-appId steam game is one Rust Play with
   // that appId (90.2-24). Rust builds and opens the steam://rungameid/<id> URL itself (the Rust launch golden set holds
   // it), so the sidecar emits no openExternal frame of its own, and a launched Play answers done.
@@ -310,6 +326,14 @@ describe('sidecar Steam skeleton flows (read + action, end to end)', () => {
     writeInvoke(input, 'launch-1', 'launch', [
       { appName: '999002', runner: 'steam' }
     ])
+    await flush()
+    // 97.3-02: the route is read first; a native route skips the bridge update gate.
+    expect(
+      answerSteamRoute(input, frames, {
+        ok: true,
+        result: { kind: 'native' }
+      }).map((frame) => frame.args)
+    ).toEqual([[{ appId: '999002', op: 'launch' }]])
     await flush()
     const calls = answerSteamPlay(input, frames, { ok: true, result: true })
     await flush()
@@ -332,6 +356,12 @@ describe('sidecar Steam skeleton flows (read + action, end to end)', () => {
     writeInvoke(input, 'launch-2', 'launch', [
       { appName: '../../etc/passwd', runner: 'steam' }
     ])
+    await flush()
+    // 97.3-02: Rust's route read refuses the appId too; the pre-step answers 'launch' on any failure, so Play still runs.
+    answerSteamRoute(input, frames, {
+      ok: false,
+      error: 'steamlaunch_route: appId is not a u32'
+    })
     await flush()
     answerSteamPlay(input, frames, {
       ok: false,

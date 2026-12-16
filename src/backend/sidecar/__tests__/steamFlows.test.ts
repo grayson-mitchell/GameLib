@@ -110,7 +110,8 @@ import {
   RUST_INFO_RECENT_ADD,
   RUST_MAIN_WINDOW_HIDE,
   RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
-  RUST_STEAMLAUNCH_PLAY
+  RUST_STEAMLAUNCH_PLAY,
+  RUST_STEAMLAUNCH_ROUTE
 } from 'common/types/sidecarTransport'
 
 // D-08: every case boots the sidecar once, in a fresh module registry. Module
@@ -271,6 +272,11 @@ describe('sidecar Steam flows — runner-aware launch dispatch (gap cycle 6, pla
     frames: Array<Record<string, unknown>>,
     answer: unknown
   ) => answerRust(input, frames, RUST_STEAMLAUNCH_PLAY, answer)
+  // 97.3-02: the router's prepareBridgeLaunch reads the route before Play; a native route skips the bridge update gate.
+  const answerNativeRoute = (
+    input: import('stream').PassThrough,
+    frames: Array<Record<string, unknown>>
+  ) => answerRust(input, frames, RUST_STEAMLAUNCH_ROUTE, { kind: 'native' })
 
   // Test C (Steam parity, 90.2-24 SC3): a Steam launch invoke is the Steam router's Play, one `steamlaunch_play` call
   // with the appId. The steam:// URL, the flight and the watch are Rust's now (golden launch family), so the sidecar
@@ -280,6 +286,10 @@ describe('sidecar Steam flows — runner-aware launch dispatch (gap cycle 6, pla
     writeInvoke(input, 'launch-steam-1', 'launch', [
       { appName: '999002', runner: 'steam' }
     ])
+    await flush()
+    expect(answerNativeRoute(input, frames).map((frame) => frame.args)).toEqual(
+      [[{ appId: '999002', op: 'launch' }]]
+    )
     await flush()
     const plays = answerSteamPlay(input, frames, true)
     await flush()
@@ -314,6 +324,8 @@ describe('sidecar Steam flows — runner-aware launch dispatch (gap cycle 6, pla
     writeInvoke(input, 'launch-steam-recent-1', 'launch', [
       { appName: '999003', runner: 'steam' }
     ])
+    await flush()
+    expect(answerNativeRoute(input, frames)).toHaveLength(1)
     await flush()
     expect(answerSteamPlay(input, frames, true)).toHaveLength(1)
     await flush()
