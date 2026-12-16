@@ -106,6 +106,9 @@ pub struct SideloadCtx {
     /// The host operating system.
     pub platform: Platform,
     ports: Arc<dyn SideloadPorts>,
+    /// Held for every read-modify-write of `games` (92.3 WR-04): an add and an uninstall's drop each re-read the list and write
+    /// it back under it, so neither writes over the other's change. Shared by every clone. Never held across an `.await`.
+    library_lock: Arc<std::sync::Mutex<()>>,
 }
 
 impl SideloadCtx {
@@ -115,6 +118,7 @@ impl SideloadCtx {
             launch,
             platform,
             ports: Arc::new(LocalPorts),
+            library_lock: Arc::default(),
         }
     }
 
@@ -122,6 +126,12 @@ impl SideloadCtx {
     pub fn with_ports(mut self, ports: Arc<dyn SideloadPorts>) -> SideloadCtx {
         self.ports = ports;
         self
+    }
+
+    /// The lock every read-modify-write of `games` holds (92.3 WR-04). A poisoned lock is still a lock: the list is re-read under
+    /// it, so a writer that panicked left nothing half-applied to guard against.
+    pub(crate) fn library_guard(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.library_lock.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The shell-owned calls.

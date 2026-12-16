@@ -199,11 +199,51 @@ pub async fn add_new_app(ctx: &SideloadCtx, input: SideloadGameInput) -> Result<
         }
     }
 
-    let mut games = read_games(ctx)?;
-    let existing = games
-        .iter()
-        .position(|g| app_name_of(g) == Some(input.app_name.as_str()));
+    // 92.3 WR-04: the read, the change and the write are one step under the library lock, so an uninstall that drops another game
+    // meanwhile cannot write over this add (or this add over its drop). The lock is released before any `.await`.
+    let added = {
+        let _guard = ctx.library_guard();
+        let mut games = read_games(ctx)?;
+        let existing = games
+            .iter()
+            .position(|g| app_name_of(g) == Some(input.app_name.as_str()));
+        let added = apply_entry(&mut games, existing, entry);
+        // A new game is stored first, so the shortcut writer reads its entry (delta `sideload-shortcut-add-follows-the-stored-game`).
+        write_games(ctx, games)?;
+        added
+    };
+    ctx.send("refreshLibrary", vec![json!("sideload")]);
+    if added {
+        let added = tokio::time::timeout(
+            SHORTCUT_ADD_BOUND,
+            ctx.ports().add_shortcuts(&input.app_name),
+        )
+        .await;
+        let failure = match added {
+            Ok(Ok(())) => None,
+            Ok(Err(error)) => Some(error),
+            Err(_) => Some("timed out".to_string()),
+        };
+        if let Some(error) = failure {
+            warn(
+                ctx,
+                &format!(
+                    "Could not add shortcuts for {} Error: {error}",
+                    input.app_name
+                ),
+            );
+        }
+    }
+    Ok(())
+}
 
+/// The entry applied to `games`: an app the library has (`existing`) is edited in place (`{ ...current, ...game }`), a new one is
+/// appended. Answers whether it was new.
+fn apply_entry(
+    games: &mut Vec<Json>,
+    existing: Option<usize>,
+    entry: Vec<(&'static str, Option<Json>)>,
+) -> bool {
     match existing {
         // Edit the app in place: `{ ...current, ...game }`.
         Some(at) => {
@@ -219,6 +259,7 @@ pub async fn add_new_app(ctx: &SideloadCtx, input: SideloadGameInput) -> Result<
                     }
                 }
             }
+            false
         }
         None => {
             let mut object = Obj::new();
@@ -228,36 +269,9 @@ pub async fn add_new_app(ctx: &SideloadCtx, input: SideloadGameInput) -> Result<
                 }
             }
             games.push(Json::Obj(object));
-            // A new game: stored first, so the shortcut writer reads its entry (delta
-            // `sideload-shortcut-add-follows-the-stored-game`).
-            write_games(ctx, games)?;
-            ctx.send("refreshLibrary", vec![json!("sideload")]);
-            let added = tokio::time::timeout(
-                SHORTCUT_ADD_BOUND,
-                ctx.ports().add_shortcuts(&input.app_name),
-            )
-            .await;
-            let failure = match added {
-                Ok(Ok(())) => None,
-                Ok(Err(error)) => Some(error),
-                Err(_) => Some("timed out".to_string()),
-            };
-            if let Some(error) = failure {
-                warn(
-                    ctx,
-                    &format!(
-                        "Could not add shortcuts for {} Error: {error}",
-                        input.app_name
-                    ),
-                );
-            }
-            return Ok(());
+            true
         }
     }
-
-    write_games(ctx, games)?;
-    ctx.send("refreshLibrary", vec![json!("sideload")]);
-    Ok(())
 }
 
 /// `SideloadLibraryManager.getListOfGames`.

@@ -10,6 +10,10 @@
 //! calls run BEFORE the entry is dropped from `games`, so the shortcut ports read the game's title from it (the TypeScript ran them
 //! after, told the empty sentinel, and removed nothing). Their order among the shell calls is unchanged.
 //!
+//! **The drop (92.3 WR-04).** The entry is dropped from a fresh read of `games` under the library lock `add_new_app` also holds,
+//! never from the snapshot taken at the start (an add that landed meanwhile would be written over), and a library that cannot be
+//! written is a failed uninstall with the entry kept, never `done`.
+//!
 //! **Fail closed.** A census that could not be read (`known_installs: None`, `knownInstalls: null` on the wire) is `unknown` to
 //! the guard and refuses. A rejected call or a reply that does not answer its request (the wrong items, an `overall` that is not
 //! the fold of them, a removal whose outcome disagrees with its verdict) reads as `unknown` / `failed`, never as permission
@@ -317,6 +321,32 @@ fn push_refusal(
     ctx.send("removalRefusedNotice", vec![Value::Object(payload)]);
 }
 
+/// The fixed line of an uninstall whose library write failed (92.3 WR-04): no path, no title.
+const LIBRARY_WRITE_FAILED_LINE: &str =
+    "uninstall failed: the sideload library could not be written, the entry stays";
+
+/// Drops `app_name` from `games`, re-reading the list under the library lock so a concurrent add is kept. `Err` when the store
+/// cannot be opened or the write is refused. A list without the entry is left as it is.
+fn drop_entry(ctx: &SideloadCtx, app_name: &str) -> Result<(), ()> {
+    let _guard = ctx.library_guard();
+    let store = library_store(ctx).map_err(|_| ())?;
+    let fresh: Vec<Json> = match store.get("games") {
+        Some(Json::Arr(list)) => list,
+        _ => return Ok(()),
+    };
+    if !fresh
+        .iter()
+        .any(|g| text_of(g, "app_name") == Some(app_name))
+    {
+        return Ok(());
+    }
+    let kept: Vec<Json> = fresh
+        .into_iter()
+        .filter(|g| text_of(g, "app_name") != Some(app_name))
+        .collect();
+    store.set("games", Json::Arr(kept)).map_err(|_| ())
+}
+
 fn send_status(ctx: &SideloadCtx, app_name: &str, status: &str) {
     ctx.send(
         "gameStatusUpdate",
@@ -448,14 +478,17 @@ pub async fn uninstall(
         ));
     }
 
-    // The entry goes from `games`.
-    let kept: Vec<Json> = games
-        .iter()
-        .filter(|g| text_of(g, "app_name") != Some(app_name))
-        .cloned()
-        .collect();
-    if let Ok(store) = library_store(ctx) {
-        let _ = store.set("games", Json::Arr(kept));
+    // The entry goes from `games` (92.3 WR-04). The list is re-read under the library lock right before the write: the snapshot
+    // above is seconds old by now (the checks, the delete and the bookkeeping all crossed the shell), and filtering it would
+    // write over a game `add_new_app` stored meanwhile. A store that cannot be opened or written is a failed uninstall, not
+    // `done`: the entry stays, so a retry works.
+    if drop_entry(ctx, app_name).is_err() {
+        ctx.log(Prefix::Backend, Level::Warning, LIBRARY_WRITE_FAILED_LINE);
+        push_refusal(ctx, "failed", "bad-reply", title.as_deref(), app_name, None);
+        for warning in warnings {
+            ctx.log(Prefix::Backend, Level::Warning, &warning);
+        }
+        return UninstallResult::failed("bad-reply");
     }
 
     if let Some(ui) = ctx.ui() {

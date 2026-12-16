@@ -404,3 +404,169 @@ fn library_titles(world: &World) -> Vec<String> {
         })
         .unwrap_or_default()
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// 92.3 WR-04: the library write at the end of an uninstall
+// ---------------------------------------------------------------------------------------------------------
+
+/// What the uninstall's first bookkeeping call (`remove_recent`) does while the uninstall is between its snapshot of `games` and its
+/// drop of the entry.
+#[derive(Clone, Copy)]
+enum Meanwhile {
+    /// `add_new_app` stores another game (a concurrent add, through the crate's real op).
+    AddsAGame,
+    /// The library folder is made read-only, so the drop's write is refused.
+    LocksTheLibrary,
+}
+
+/// Ports whose `remove_recent` does [`Meanwhile`] over the same context; every other call answers `Ok` (no folder is deleted: the
+/// cases run without `deleteFiles`).
+struct MidUninstall {
+    ctx: std::sync::OnceLock<gamelib_sideload::ctx::SideloadCtx>,
+    meanwhile: Meanwhile,
+}
+
+impl gamelib_sideload::ctx::SideloadPorts for MidUninstall {
+    fn remove_recent<'a>(
+        &'a self,
+        _app_name: &'a str,
+    ) -> gamelib_sideload::ctx::PortFuture<'a, Result<(), String>> {
+        Box::pin(async move {
+            let ctx = self
+                .ctx
+                .get()
+                .expect("the context is set before the uninstall");
+            match self.meanwhile {
+                Meanwhile::AddsAGame => {
+                    let input: gamelib_sideload::library::SideloadGameInput =
+                        serde_json::from_value(json!({
+                            "app_name": "sideload-added-meanwhile",
+                            "title": "Added Meanwhile",
+                            "install": { "executable": "/nowhere/added/game", "platform": "linux" }
+                        }))
+                        .unwrap();
+                    gamelib_sideload::library::add_new_app(ctx, input).await
+                }
+                Meanwhile::LocksTheLibrary => {
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        let dir = ctx.library_path().parent().unwrap().to_path_buf();
+                        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555))
+                            .unwrap();
+                        std::fs::set_permissions(
+                            ctx.library_path(),
+                            std::fs::Permissions::from_mode(0o444),
+                        )
+                        .unwrap();
+                    }
+                    Ok(())
+                }
+            }
+        })
+    }
+
+    fn remove_shortcuts<'a>(
+        &'a self,
+        _app_name: &'a str,
+    ) -> gamelib_sideload::ctx::PortFuture<'a, Result<(), String>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn remove_steam_shortcut<'a>(
+        &'a self,
+        _app_name: &'a str,
+    ) -> gamelib_sideload::ctx::PortFuture<'a, Result<(), String>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// The keep-files case over [`MidUninstall`] ports: the answer and the world after it.
+async fn uninstall_while(meanwhile: Meanwhile) -> (World, UninstallResult) {
+    let cases = golden_cases(FAMILY);
+    let (name, golden) = cases
+        .iter()
+        .find(|(case, _)| case == "uninstall-keep-files--linux")
+        .expect("the keep-files case is committed");
+    let ports = std::sync::Arc::new(MidUninstall {
+        ctx: std::sync::OnceLock::new(),
+        meanwhile,
+    });
+    let world = build_world(name, golden).unwrap().with_ports(ports.clone());
+    assert!(ports.ctx.set(world.ctx.clone()).is_ok());
+    let result = uninstall(&world.ctx, common::APP, false, inputs_of(&world)).await;
+    (world, result)
+}
+
+fn app_names(world: &World) -> Vec<String> {
+    common::library_now(world)
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .filter_map(|g| g["app_name"].as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// A game added while the uninstall of another one is in flight survives the uninstall's write: the drop re-reads `games` under
+/// the library lock instead of writing back its seconds-old snapshot.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_game_added_during_an_uninstall_is_kept_by_its_library_write() {
+    let (world, result) = uninstall_while(Meanwhile::AddsAGame).await;
+    assert_eq!(result, UninstallResult::default(), "answered done");
+    assert_eq!(
+        app_names(&world),
+        vec!["sideload-added-meanwhile".to_string()],
+        "the uninstalled entry is gone and the added one stays"
+    );
+}
+
+/// A library write that is refused is a failed uninstall, not `done`: the entry stays so a retry works, the failure notice is
+/// sent, no `done` status or success notification goes out, and the line names no path.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refused_library_write_fails_the_uninstall_and_keeps_the_entry() {
+    let (world, result) = uninstall_while(Meanwhile::LocksTheLibrary).await;
+    // Unlock first, so the temp profile can be cleaned up whatever is asserted below.
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let path = world.ctx.library_path();
+        std::fs::set_permissions(
+            path.parent().unwrap(),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
+    assert!(result.failed, "{result:?}");
+    assert!(!result.refused);
+    assert_eq!(
+        app_names(&world),
+        vec![common::APP.to_string()],
+        "the entry stays"
+    );
+    let emits = world.recorded.emits.lock().unwrap().clone();
+    let statuses: Vec<&Value> = emits
+        .iter()
+        .filter(|e| e["channel"] == "gameStatusUpdate")
+        .map(|e| &e["args"][0]["status"])
+        .collect();
+    assert!(!statuses.iter().any(|s| *s == "done"), "{statuses:?}");
+    let notices: Vec<&Value> = emits
+        .iter()
+        .filter(|e| e["channel"] == "removalRefusedNotice")
+        .map(|e| &e["args"][0])
+        .collect();
+    assert_eq!(notices.len(), 1, "{emits:?}");
+    assert_eq!(notices[0]["outcome"], "failed");
+    let lines = world.recorded.log_lines();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.ends_with("the sideload library could not be written, the entry stays")),
+        "{lines:?}"
+    );
+    assert!(!lines.iter().any(|l| l.contains("finished uninstalling")));
+    assert!(!format!("{lines:?}").contains(&world.roots.home.display().to_string()));
+}
