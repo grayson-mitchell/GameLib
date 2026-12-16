@@ -456,9 +456,15 @@ const gogMacArchVerdictFrame = z.strictObject({
 // Phase 88.2 (88.2-20, D-26) and 88.3 (88.3-08): the shell's ManagerHooks call into the TS managers, `[op, payload]`. The
 // op names the manager action and the payload is one strict object per op. 88.2's two ops carry `{ runner, appName }`
 // (`game_title`, the title to show a person; `force_uninstall`, remove a game whose folder is gone from the installed
-// list); 88.3's eight funnel ops carry the payloads `launch_dispatch.rs` sends (88.3-06). The runner is one of the five
-// names and the app name is bounded as the crate bounds it (non-empty, 256), so a forged call is refused at the boundary.
-// Never renderer-reachable.
+// list); 88.3's eight funnel ops carry the payloads `launch_dispatch.rs` sends (88.3-06). The app name is bounded as the crate
+// bounds it (non-empty, 256), so a forged call is refused at the boundary. Never renderer-reachable.
+//
+// Phase 92.3 (92.3-18, 92.2-HANDOFF item 5): Steam is the only runner whose game ops the sidecar still answers. Rust answers
+// the five game ops (`game_title`, `force_uninstall`, `launch_facts`, `launch`, `sync_saves`) for legendary, GOG, sideload and
+// nile itself (`RoutedHooks`, an exhaustive match with no arm that falls through to the sidecar), so those payloads carry
+// `runner: 'steam'` and a call for another runner is refused here. The wine write-back (`persist_bottle_wine_version`) stays
+// open to every runner until Phase 98 moves the settings stores, and presence goes to the sidecar for every runner but GOG
+// (GOG's presence is Rust's, 92.1-10).
 const managerHookRunner = z.enum([
   'gog',
   'legendary',
@@ -466,8 +472,14 @@ const managerHookRunner = z.enum([
   'sideload',
   'steam'
 ])
+const steamHookRunner = z.literal('steam')
+const presenceHookRunner = z.enum(['legendary', 'nile', 'sideload', 'steam'])
 const managerHookGame = z.strictObject({
-  runner: managerHookRunner,
+  runner: steamHookRunner,
+  appName: nonEmptyString(256)
+})
+const presenceHookGame = z.strictObject({
+  runner: presenceHookRunner,
   appName: nonEmptyString(256)
 })
 const hookGameOps = ['game_title', 'force_uninstall'] as const
@@ -498,7 +510,7 @@ const hookLogHandOff = z.strictObject({
   target: z.strictObject({
     kind: z.literal('game'),
     appName: nonEmptyString(256),
-    runner: managerHookRunner,
+    runner: steamHookRunner,
     type: z.literal('launch')
   }),
   disabled: z.boolean(),
@@ -507,7 +519,7 @@ const hookLogHandOff = z.strictObject({
 
 const hookLaunchPayload = z
   .strictObject({
-    runner: managerHookRunner,
+    runner: steamHookRunner,
     appName: nonEmptyString(256),
     // The Play's launch option, opaque here (a `LaunchOption` the manager reads); an absent one is absent, never null.
     launchArguments: z.record(z.string(), z.unknown()).optional(),
@@ -522,7 +534,7 @@ const hookLaunchPayload = z
   )
 
 const hookSyncSavesPayload = z.strictObject({
-  runner: managerHookRunner,
+  runner: steamHookRunner,
   appName: nonEmptyString(256),
   direction: z.enum(['--skip-upload', '--skip-download']),
   // The game settings' `savesPath` as stored: a game with none sends null (the TS passed undefined).
@@ -534,7 +546,7 @@ const hookSyncSavesPayload = z.strictObject({
     .max(256)
 })
 
-const hookClearPresencePayload = z.strictObject({ runner: managerHookRunner })
+const hookClearPresencePayload = z.strictObject({ runner: presenceHookRunner })
 
 // The wine values are opaque here and narrowed to a wine installation by the handler (T-88.1-40, T-88.3-18).
 const hookPersistBottleWinePayload = z.strictObject({
@@ -560,7 +572,7 @@ const funnelHookCall = z.union([
   z.tuple([z.literal('launch_facts'), managerHookGame]),
   z.tuple([z.literal('launch'), hookLaunchPayload]),
   z.tuple([z.literal('sync_saves'), hookSyncSavesPayload]),
-  z.tuple([z.literal('set_presence'), managerHookGame]),
+  z.tuple([z.literal('set_presence'), presenceHookGame]),
   z.tuple([z.literal('clear_presence'), hookClearPresencePayload]),
   z.tuple([
     z.literal('persist_bottle_wine_version'),

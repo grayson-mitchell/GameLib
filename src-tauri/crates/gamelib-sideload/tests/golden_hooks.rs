@@ -1,8 +1,10 @@
 //! The Rust replay of `golden/hooks` (92.2-12 recorded it from the deployed `launchManagerCall` handler over the sideload
 //! manager, D-13): every case, through [`gamelib_sideload::launch::hooks::answer`] over [`SideloadHooks`] and a rig source.
 //!
-//! The frame is validated strictly, per op, before any hook is touched: the ten `refusal--*` cases are refused with the one
-//! text the TS threw (it names the op, cut to 32 characters, and nothing else). A hook that cannot answer is the fixed `failed`
+//! The frame is validated strictly, per op, before any hook is touched, and a refused frame is the one text the TS threw (it names
+//! the op, cut to 32 characters, and nothing else; [`hook_refusal`], below). The ten `refusal--*` goldens that recorded those
+//! refusals are deleted (92.3-18, 92.2-HANDOFF item 5) with the TS funnel cases that answered them: the sidecar no longer answers a
+//! sideload frame, so no sideload frame is validated there. A hook that cannot answer is the fixed `failed`
 //! (T-88.2-14), so the recording's own `TypeError` text for an app the library lacks does not cross: the answer is a failure in
 //! both. The hooks the sideload manager does not define (`set_presence`, `clear_presence`, `persist_bottle_wine_version`,
 //! `update_gog_playtime`) answer `false`, as the TS did, and the two it stubs (`force_uninstall`, `sync_saves`) log the TS
@@ -22,8 +24,9 @@ use gamelib_sideload::testing::{assert_floor, golden_cases, golden_dir, manifest
 use serde_json::{json, Value};
 
 const FAMILY: &str = "hooks";
-/// The cases the oracle records (`CASE_FLOOR` of `hooks.oracle.test.ts`): the committed MANIFEST says no fewer.
-const CASE_FLOOR: usize = 34;
+/// The cases the oracle recorded (`CASE_FLOOR` of `hooks.oracle.test.ts`): the committed MANIFEST says no fewer. 34 - 10 = 24 at
+/// 92.3-18, which deleted the ten `refusal--*` goldens by name (the MANIFEST count 36 - 10 = 26).
+const CASE_FLOOR: usize = 24;
 const TRACER: &str = "launch--linux--launched";
 
 fn check(condition: bool, what: impl FnOnce() -> String) -> Result<(), String> {
@@ -100,18 +103,15 @@ async fn every_hooks_golden_replays() {
     assert_floor(FAMILY, cases.len(), count);
 }
 
-/// The ten refusals of the corpus are all replayed and are all refusals.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn the_refusals_are_all_replayed() {
-    let cases = golden_cases(FAMILY);
-    let refusals: Vec<_> = cases
-        .iter()
-        .filter(|(name, _)| name.starts_with("refusal--"))
+/// The ten `refusal--*` goldens are gone (92.3-18): none comes back, so no replay case can read one.
+#[test]
+fn no_refusal_golden_remains() {
+    let refusals: Vec<String> = golden_cases(FAMILY)
+        .into_iter()
+        .map(|(name, _)| name)
+        .filter(|name| name.starts_with("refusal--"))
         .collect();
-    assert_eq!(refusals.len(), 10, "the refusals of the corpus");
-    for (name, golden) in refusals {
-        run_case(name, golden).await.unwrap();
-    }
+    assert!(refusals.is_empty(), "{refusals:?}");
 }
 
 /// A comparison that cannot fail proves nothing (82 D-05): editing a copy of a case makes the replay fail.
@@ -138,14 +138,6 @@ async fn a_changed_recording_fails_the_replay() {
             "an edited recording passed"
         );
     }
-    let refusal = cases
-        .iter()
-        .find(|(name, _)| name == "refusal--unknown-op")
-        .map(|(_, g)| g.clone())
-        .unwrap();
-    let mut copy = refusal;
-    copy["threw"] = json!("Error: launchManagerCall: unknown op 'other'");
-    assert!(run_case("refusal--unknown-op", &copy).await.is_err());
 }
 
 #[test]

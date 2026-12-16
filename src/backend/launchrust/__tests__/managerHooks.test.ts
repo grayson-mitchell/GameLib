@@ -15,12 +15,14 @@ import { answerFunnelHook, hookRefusal } from '../funnelHooks'
 import type { FunnelHookDeps } from '../funnelHooks'
 
 const RUNNERS = ['gog', 'legendary', 'nile', 'sideload', 'steam'] as const
+/** The runners whose game ops Rust answers (92.3-18): the sidecar refuses a game-op call that names one. */
+const NON_STEAM = ['gog', 'legendary', 'nile', 'sideload'] as const
 const WINE = { bin: '/w/bin/wine', name: 'Wine-Test', type: 'wine' }
 const OTHER_WINE = { bin: '/o/bin/wine', name: 'Wine-Other', type: 'crossover' }
 const GAME_TARGET: LogFrameTarget = {
   kind: 'game',
   appName: 'some-app',
-  runner: 'gog',
+  runner: 'steam',
   type: 'launch'
 }
 
@@ -96,14 +98,15 @@ function rigOver(game: FakeGame, isCLINoGui = false): Rig {
     RUNNERS.map((runner) => [runner, { getGame }])
   ) as unknown as FunnelHookDeps['libraryManagers']
   const hooks: Rig['hooks'] = {
-    gog: {
-      setPresence: jest.fn(async () => undefined),
-      clearPresence: jest.fn(async () => undefined)
-    },
+    // GOG's presence is Rust's (92.1-10): the schema refuses it here, so its hooks stay empty. Steam's carry the mocks.
+    gog: {},
     legendary: {},
     nile: {},
     sideload: {},
-    steam: {}
+    steam: {
+      setPresence: jest.fn(async () => undefined),
+      clearPresence: jest.fn(async () => undefined)
+    }
   }
   const setSetting = jest.fn()
   const gameSetSetting = jest.fn()
@@ -161,7 +164,7 @@ describe('registerLaunchManagerHooks (88.2-20)', () => {
     expect(
       sidecarInternalInvokeArgs.launchManagerCall.safeParse([
         'game_title',
-        { runner: 'gog', appName: 'a' }
+        { runner: 'steam', appName: 'a' }
       ]).success
     ).toBe(true)
   })
@@ -170,7 +173,7 @@ describe('registerLaunchManagerHooks (88.2-20)', () => {
     const game = fakeGame('Some Game')
     const { call, getGame } = registered(game)
     await expect(
-      call('game_title', { runner: 'legendary', appName: 'some-app' })
+      call('game_title', { runner: 'steam', appName: 'some-app' })
     ).resolves.toBe('Some Game')
     expect(getGame).toHaveBeenCalledTimes(1)
     expect(getGame).toHaveBeenCalledWith('some-app')
@@ -181,7 +184,7 @@ describe('registerLaunchManagerHooks (88.2-20)', () => {
     const game = fakeGame('Some Game')
     const { call, getGame } = registered(game)
     await expect(
-      call('force_uninstall', { runner: 'gog', appName: 'some-app' })
+      call('force_uninstall', { runner: 'steam', appName: 'some-app' })
     ).resolves.toBe(true)
     expect(game.forceUninstall).toHaveBeenCalledTimes(1)
     expect(getGame).toHaveBeenCalledWith('some-app')
@@ -193,7 +196,7 @@ describe('registerLaunchManagerHooks (88.2-20)', () => {
     game.forceUninstall.mockRejectedValue(new Error('disk gone'))
     const { call } = registered(game)
     await expect(
-      call('force_uninstall', { runner: 'gog', appName: 'a' })
+      call('force_uninstall', { runner: 'steam', appName: 'a' })
     ).rejects.toThrow('disk gone')
   })
 
@@ -215,7 +218,7 @@ describe('registerLaunchManagerHooks (88.2-20)', () => {
 
     it('an unknown op is refused naming the op only', async () => {
       const message = await refusal(fakeGame('T'), 'delete_everything', {
-        runner: 'gog',
+        runner: 'steam',
         appName: SECRET
       })
       expect(message).toBe("launchManagerCall: unknown op 'delete_everything'")
@@ -224,11 +227,11 @@ describe('registerLaunchManagerHooks (88.2-20)', () => {
 
     it('an op that is not a string, or is long or odd, is named safely or not at all', async () => {
       const game = fakeGame('T')
-      expect(await refusal(game, 7, { runner: 'gog', appName: SECRET })).toBe(
+      expect(await refusal(game, 7, { runner: 'steam', appName: SECRET })).toBe(
         'launchManagerCall: unknown op'
       )
       const odd = await refusal(game, `${SECRET}${'x'.repeat(100)}`, {
-        runner: 'gog',
+        runner: 'steam',
         appName: 'a'
       })
       expect(odd).not.toContain('/')
@@ -236,20 +239,22 @@ describe('registerLaunchManagerHooks (88.2-20)', () => {
       expect(await refusal(game)).toBe('launchManagerCall: unknown op')
     })
 
-    it('a runner outside the five names is refused without echoing the payload', async () => {
+    it('a runner other than steam is refused without echoing the payload', async () => {
       for (const op of ['game_title', 'force_uninstall']) {
-        const message = await refusal(fakeGame('T'), op, {
-          runner: SECRET,
-          appName: SECRET
-        })
-        expect(message).toBe(`launchManagerCall: bad arguments for ${op}`)
-        expect(message).not.toContain(SECRET)
+        for (const runner of ['gog', 'legendary', 'nile', 'sideload', SECRET]) {
+          const message = await refusal(fakeGame('T'), op, {
+            runner,
+            appName: SECRET
+          })
+          expect(message).toBe(`launchManagerCall: bad arguments for ${op}`)
+          expect(message).not.toContain(SECRET)
+        }
       }
     })
 
     it('an empty app name is refused without echoing the payload', async () => {
       const message = await refusal(fakeGame('T'), 'force_uninstall', {
-        runner: 'gog',
+        runner: 'steam',
         appName: ''
       })
       expect(message).toBe(
@@ -259,10 +264,10 @@ describe('registerLaunchManagerHooks (88.2-20)', () => {
 
     it('a payload with an extra key, a missing key or an extra argument is refused', async () => {
       for (const args of [
-        ['game_title', { runner: 'gog', appName: SECRET, extra: SECRET }],
-        ['game_title', { runner: 'gog' }],
+        ['game_title', { runner: 'steam', appName: SECRET, extra: SECRET }],
+        ['game_title', { runner: 'steam' }],
         ['game_title', { appName: SECRET }],
-        ['game_title', { runner: 'gog', appName: 'a' }, SECRET],
+        ['game_title', { runner: 'steam', appName: 'a' }, SECRET],
         ['game_title', SECRET],
         ['game_title']
       ]) {
@@ -277,7 +282,7 @@ describe('registerLaunchManagerHooks (88.2-20)', () => {
     it('a game with no title answers its app name, as the TypeScript dialog did', async () => {
       const { call } = registered(fakeGame(undefined))
       await expect(
-        call('game_title', { runner: 'gog', appName: 'no-title-app' })
+        call('game_title', { runner: 'steam', appName: 'no-title-app' })
       ).resolves.toBe('no-title-app')
     })
 
@@ -293,7 +298,7 @@ describe('registerLaunchManagerHooks (88.2-20)', () => {
 /** The `launch` op's frame, as `launch_dispatch.rs` builds it (88.3-06), the log hand-off carrying `rotate`. */
 function launchFrame(rotate: boolean, extra: Record<string, unknown> = {}) {
   return {
-    runner: 'gog',
+    runner: 'steam',
     appName: 'some-app',
     log: { target: GAME_TARGET, disabled: false, rotate },
     ...extra
@@ -434,17 +439,17 @@ describe('the launch op: one rotation between the funnel and the manager (88.3-0
 
 /** Every funnel op with a payload that is good for it, and one case that is not, for the refusal sweep. */
 const GOOD: Record<string, unknown> = {
-  launch_facts: { runner: 'gog', appName: 'some-app' },
+  launch_facts: { runner: 'steam', appName: 'some-app' },
   launch: launchFrame(false),
   sync_saves: {
-    runner: 'gog',
+    runner: 'steam',
     appName: 'some-app',
     direction: '--skip-upload',
     savesPath: '/saves',
     gogSaves: []
   },
-  set_presence: { runner: 'gog', appName: 'some-app' },
-  clear_presence: { runner: 'gog' },
+  set_presence: { runner: 'steam', appName: 'some-app' },
+  clear_presence: { runner: 'steam' },
   persist_bottle_wine_version: {
     runner: 'steam',
     appName: '480',
@@ -545,11 +550,11 @@ describe('the funnel ops answer exactly what the TS funnel called (88.3-08, D-26
   it('set_presence and clear_presence call the store hook and answer true, false for a store with none', async () => {
     const { call, rig } = registered(fakeGame('T'))
     await expect(call('set_presence', GOOD.set_presence)).resolves.toBe(true)
-    expect(rig.hooks.gog.setPresence).toHaveBeenCalledWith('some-app')
+    expect(rig.hooks.steam.setPresence).toHaveBeenCalledWith('some-app')
     await expect(call('clear_presence', GOOD.clear_presence)).resolves.toBe(
       true
     )
-    expect(rig.hooks.gog.clearPresence).toHaveBeenCalledTimes(1)
+    expect(rig.hooks.steam.clearPresence).toHaveBeenCalledTimes(1)
     await expect(
       call('set_presence', { runner: 'legendary', appName: 'a' })
     ).resolves.toBe(false)
@@ -560,7 +565,7 @@ describe('the funnel ops answer exactly what the TS funnel called (88.3-08, D-26
 
   it('a presence hook that rejects rejects the call', async () => {
     const { call, rig } = registered(fakeGame('T'))
-    rig.hooks.gog.setPresence?.mockRejectedValue(new Error('presence down'))
+    rig.hooks.steam.setPresence?.mockRejectedValue(new Error('presence down'))
     await expect(call('set_presence', GOOD.set_presence)).rejects.toThrow(
       'presence down'
     )
@@ -653,10 +658,24 @@ describe('the funnel ops answer exactly what the TS funnel called (88.3-08, D-26
 describe('a funnel op that is not good for its op is refused naming the op only (T-88.3-18, T-88.3-19)', () => {
   const SECRET = '/Users/someone/secret-profile-path'
   const BAD: Record<string, unknown[]> = {
-    launch_facts: [{ runner: SECRET, appName: 'a' }, { runner: 'gog' }],
+    // 92.3-18: Rust answers the five game ops for every runner but Steam, so the sidecar refuses any other runner.
+    launch_facts: [
+      { runner: SECRET, appName: 'a' },
+      { runner: 'steam' },
+      ...NON_STEAM.map((runner) => ({ runner, appName: 'a' }))
+    ],
     launch: [
       { ...launchFrame(false), extra: SECRET },
-      { runner: 'gog', appName: 'some-app' },
+      { runner: 'steam', appName: 'some-app' },
+      ...NON_STEAM.map((runner) => ({
+        ...launchFrame(false),
+        runner,
+        log: {
+          target: { ...GAME_TARGET, runner },
+          disabled: false,
+          rotate: false
+        }
+      })),
       { ...launchFrame(false), args: [SECRET, 3] },
       {
         ...launchFrame(false),
@@ -670,10 +689,21 @@ describe('a funnel op that is not good for its op is refused naming the op only 
     sync_saves: [
       { ...(GOOD.sync_saves as object), direction: SECRET },
       { ...(GOOD.sync_saves as object), gogSaves: [SECRET] },
+      { runner: 'steam', appName: 'a' },
+      ...NON_STEAM.map((runner) => ({ ...(GOOD.sync_saves as object), runner }))
+    ],
+    // GOG's presence is Rust's (92.1-10), so the sidecar refuses a GOG presence call.
+    set_presence: [
+      { runner: 'steam', appName: '' },
+      { appName: SECRET },
       { runner: 'gog', appName: 'a' }
     ],
-    set_presence: [{ runner: 'gog', appName: '' }, { appName: SECRET }],
-    clear_presence: [{ runner: SECRET }, { runner: 'gog', appName: 'a' }, {}],
+    clear_presence: [
+      { runner: SECRET },
+      { runner: 'steam', appName: 'a' },
+      { runner: 'gog' },
+      {}
+    ],
     persist_bottle_wine_version: [
       { runner: 'steam', appName: SECRET, extra: 1, wine: WINE },
       { appName: 'a', wine: WINE }
@@ -741,13 +771,72 @@ describe('a funnel op that is not good for its op is refused naming the op only 
   })
 })
 
+describe('the sidecar is asked about Steam games only (92.3-18, 92.2-HANDOFF item 5)', () => {
+  const schema = sidecarInternalInvokeArgs.launchManagerCall
+
+  it('each of the five game ops takes a steam runner and refuses every other runner at the boundary', () => {
+    for (const op of [
+      'game_title',
+      'force_uninstall',
+      'launch_facts',
+      'launch',
+      'sync_saves'
+    ] as const) {
+      const good = GOOD[op] ?? { runner: 'steam', appName: 'some-app' }
+      expect(schema.safeParse([op, good]).success).toBe(true)
+      for (const runner of NON_STEAM) {
+        const forged = {
+          ...(good as Record<string, unknown>),
+          runner,
+          ...(op === 'launch'
+            ? {
+                log: {
+                  target: { ...GAME_TARGET, runner },
+                  disabled: false,
+                  rotate: false
+                }
+              }
+            : {})
+        }
+        expect(schema.safeParse([op, forged]).success).toBe(false)
+      }
+    }
+  })
+
+  it('the wine write-back and the wine settings write stay open to every runner (until Phase 98)', () => {
+    for (const runner of RUNNERS) {
+      expect(
+        schema.safeParse([
+          'persist_bottle_wine_version',
+          { runner, appName: '480', wine: WINE }
+        ]).success
+      ).toBe(true)
+    }
+    expect(
+      schema.safeParse(['wine_settings_write', GOOD.wine_settings_write])
+        .success
+    ).toBe(true)
+  })
+
+  it('presence goes to the sidecar for every runner but GOG, whose presence is Rust', () => {
+    for (const runner of RUNNERS) {
+      expect(
+        schema.safeParse(['set_presence', { runner, appName: 'a' }]).success
+      ).toBe(runner !== 'gog')
+      expect(schema.safeParse(['clear_presence', { runner }]).success).toBe(
+        runner !== 'gog'
+      )
+    }
+  })
+})
+
 describe('answerFunnelHook and hookRefusal, called directly (88.3-08)', () => {
   it('answers a call without the handler, and the refusal text names the op only', async () => {
     const rig = rigOver(fakeGame('T'))
     await expect(
-      answerFunnelHook(rig.deps, ['clear_presence', { runner: 'gog' }])
+      answerFunnelHook(rig.deps, ['clear_presence', { runner: 'steam' }])
     ).resolves.toBe(true)
-    expect(rig.hooks.gog.clearPresence).toHaveBeenCalledTimes(1)
+    expect(rig.hooks.steam.clearPresence).toHaveBeenCalledTimes(1)
     expect(hookRefusal('launch')).toBe(
       'launchManagerCall: bad arguments for launch'
     )

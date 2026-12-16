@@ -1,9 +1,10 @@
 //! The Rust replay of `golden/hooks` (92.2-10 recorded it from the deployed `launchManagerCall` handler over the nile manager,
 //! D-13): every case, through [`gamelib_nile::launch::answer`] over [`NileHooks`] and a rig source.
 //!
-//! The frame is validated strictly, per op, before any hook is touched: the ten `refusal--*` cases are refused with the one text
-//! the TS threw (it names the op, cut to 32 characters, and nothing else), except `refusal--persist-bad-wine`, which the TS never
-//! refused (nile has no such hook, so the op answers `false`). A hook that cannot answer is the fixed `failed` (T-88.2-14). The
+//! The frame is validated strictly, per op, before any hook is touched, and a refused frame is the one text the TS threw (it names
+//! the op, cut to 32 characters, and nothing else; [`hook_refusal`], below). The ten `refusal--*` goldens that recorded those
+//! refusals are deleted (92.3-18, 92.2-HANDOFF item 5) with the TS funnel cases that answered them: the sidecar no longer answers a
+//! nile frame, so no nile frame is validated there. A hook that cannot answer is the fixed `failed` (T-88.2-14). The
 //! hooks nile does not define (`set_presence`, `clear_presence`, `persist_bottle_wine_version`, `update_gog_playtime`) answer
 //! `false`, as the TS did, `sync_saves` answers `true` and does nothing, and `force_uninstall` drops the game from nile's own
 //! `installed.json` and answers `true`.
@@ -26,8 +27,9 @@ use launch_golden::{build_world, compare_effects, same_on_host};
 use serde_json::{json, Value};
 
 const FAMILY: &str = "hooks";
-/// The cases the oracle records (`CASE_FLOOR` of `hooks.oracle.test.ts`): the committed MANIFEST says no fewer.
-const CASE_FLOOR: usize = 36;
+/// The cases the oracle recorded (`CASE_FLOOR` of `hooks.oracle.test.ts`): the committed MANIFEST says no fewer. 36 - 10 = 26 at
+/// 92.3-18, which deleted the ten `refusal--*` goldens by name.
+const CASE_FLOOR: usize = 26;
 const TRACER: &str = "launch--linux--launched";
 
 /// The differences `deltas.json` names; the file holds exactly these.
@@ -138,24 +140,15 @@ async fn every_hooks_golden_replays() {
     assert_floor(FAMILY, cases.len(), count);
 }
 
-/// The ten refusal-named cases of the corpus are all replayed. Nine are refusals; the tenth, `refusal--persist-bad-wine`, is
-/// the recorded quirk that nile has no such hook, so the op answers `false` and refuses nothing.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn the_refusals_are_all_replayed() {
-    let cases = golden_cases(FAMILY);
-    let refusals: Vec<_> = cases
-        .iter()
-        .filter(|(name, _)| name.starts_with("refusal--"))
+/// The ten `refusal--*` goldens are gone (92.3-18): none comes back, so no replay case can read one.
+#[test]
+fn no_refusal_golden_remains() {
+    let refusals: Vec<String> = golden_cases(FAMILY)
+        .into_iter()
+        .map(|(name, _)| name)
+        .filter(|name| name.starts_with("refusal--"))
         .collect();
-    assert_eq!(refusals.len(), 10, "the refusals of the corpus");
-    let mut refused = 0;
-    for (name, golden) in refusals {
-        run_case(name, golden).await.unwrap();
-        if golden["threw"].is_string() {
-            refused += 1;
-        }
-    }
-    assert_eq!(refused, 9, "nine are refused and the tenth answers false");
+    assert!(refusals.is_empty(), "{refusals:?}");
 }
 
 /// A comparison that cannot fail proves nothing (82 D-05): editing a copy of a case makes the replay fail.
@@ -178,14 +171,6 @@ async fn a_changed_recording_fails_the_replay() {
             "an edited recording passed"
         );
     }
-    let refusal = golden_cases(FAMILY)
-        .into_iter()
-        .find(|(name, _)| name == "refusal--unknown-op")
-        .map(|(_, g)| g)
-        .unwrap();
-    let mut copy = refusal;
-    copy["threw"] = json!("Error: launchManagerCall: unknown op 'other'");
-    assert!(run_case("refusal--unknown-op", &copy).await.is_err());
 }
 
 #[test]
