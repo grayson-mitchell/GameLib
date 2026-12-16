@@ -594,22 +594,42 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
                 recorded.abort,
             )
         } else {
-            let code = reply["transcript"]["meta"]["exit"]["code"].as_i64();
-            match code {
-                Some(code) if code != 0 => {
-                    let message = format!("Process exited with code {code}");
-                    (String::new(), message.clone(), Some(message), None)
+            let derived = derived_result(case, reply, at);
+            // The golden is the expectation (WR-09); the result derived from the transcript only proves the golden is
+            // consistent with it, so a golden and a Rust runner that agreed with each other but not with the recording
+            // would fail here.
+            let returned = &case["result"]["returned"];
+            let entry = case["entry"].as_str().unwrap_or_default();
+            if RETURNS_THE_RUN.contains(&entry) {
+                let recorded = exec_of(returned);
+                let recorded = (
+                    recorded.stdout,
+                    recorded.stderr,
+                    recorded.error,
+                    recorded.abort,
+                );
+                same(
+                    name,
+                    at,
+                    "the golden's result, against its transcript",
+                    json!(derived),
+                    json!(recorded),
+                )?;
+                recorded
+            } else {
+                // A flow's own answer (`{ status, error }`) carries the run's error text as the recording saw it. A flow
+                // whose answer carries nothing of the run (`refresh` answers its own constant) leaves the derived result
+                // as the only record of it.
+                if let Some(error) = returned["error"].as_str() {
+                    same(
+                        name,
+                        at,
+                        "the golden's error, against its transcript",
+                        json!(derived.2),
+                        json!(error),
+                    )?;
                 }
-                _ => {
-                    let (mut out, mut err) = (String::new(), String::new());
-                    for piece in delivered_pieces(&case["delivered"][at]) {
-                        match piece.pipe {
-                            Pipe::Stdout => out.push_str(&piece.text),
-                            Pipe::Stderr => err.push_str(&piece.text),
-                        }
-                    }
-                    (trimmed(&out), trimmed(&err), None, None)
-                }
+                derived
             }
         };
         same(
@@ -666,6 +686,37 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
         check_call(name, 0, args, &calls[0], &again.roots, false)?;
     }
     Ok(())
+}
+
+/// The entries whose recorded answer is the run's own `ExecResult`, so the golden holds what the call must hand back.
+const RETURNS_THE_RUN: [&str; 3] = [
+    "NileGame.importGame",
+    "NileGame.uninstall",
+    "NileGame.repair",
+];
+
+/// The result a transcript reply derives: the runner's failure for a non-zero exit, else the trimmed pipes it delivered.
+fn derived_result(
+    case: &Value,
+    reply: &Value,
+    at: usize,
+) -> (String, String, Option<String>, Option<bool>) {
+    match reply["transcript"]["meta"]["exit"]["code"].as_i64() {
+        Some(code) if code != 0 => {
+            let message = format!("Process exited with code {code}");
+            (String::new(), message.clone(), Some(message), None)
+        }
+        _ => {
+            let (mut out, mut err) = (String::new(), String::new());
+            for piece in delivered_pieces(&case["delivered"][at]) {
+                match piece.pipe {
+                    Pipe::Stdout => out.push_str(&piece.text),
+                    Pipe::Stderr => err.push_str(&piece.text),
+                }
+            }
+            (trimmed(&out), trimmed(&err), None, None)
+        }
+    }
 }
 
 /// Replays `cases`; `Ok` carries the number compared.
