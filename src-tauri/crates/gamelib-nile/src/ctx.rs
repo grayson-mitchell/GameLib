@@ -17,7 +17,7 @@ use crate::auth::AuthState;
 use crate::http::Http;
 use crate::library::LibraryState;
 use crate::mirror::MirrorState;
-use crate::runner::{NileRunner, Unwired};
+use crate::runner::{CallRunnerSeam, NileRunner};
 
 /// The host operating system, handed in by the caller (no `cfg!` of this crate's own decides behaviour).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,7 +78,7 @@ pub struct NileCtx {
     pub paths: NilePaths,
     /// The host operating system.
     pub platform: Platform,
-    /// The one seam every nile run goes through (D-17): [`Unwired`] until the production runner is installed.
+    /// The one seam every nile run goes through (D-17): [`CallRunnerSeam`] unless a test replaces it.
     runner: Arc<dyn NileRunner>,
     /// The one HTTP seam: the launch context's information `Http` unless a test replaces it.
     http: Arc<dyn Http>,
@@ -91,11 +91,11 @@ impl NileCtx {
     /// Holds what it is given. Spawns no process and waits on nothing (D-17).
     pub fn new(launch: Arc<LaunchCtx>, paths: NilePaths, platform: Platform) -> NileCtx {
         NileCtx {
+            runner: Arc::new(CallRunnerSeam::new(launch.clone())),
             http: launch.info.http.clone(),
             launch,
             paths,
             platform,
-            runner: Arc::new(Unwired),
             auth: Arc::default(),
             library: Arc::default(),
             mirror: Arc::default(),

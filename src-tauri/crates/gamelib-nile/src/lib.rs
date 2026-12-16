@@ -7,8 +7,8 @@
 //! [`dispatch`], which answers `unknown op: <op>` for a name in no slice.
 //!
 //! The op tables are the union of the slices in [`SLICES`], so a plan that adds an op edits only its own module. In
-//! 92.2 every op is CLI-only (D-20): `ops` stays empty and so does `runner_host_ops` until 92.3 gives an op a shell
-//! arm.
+//! 92.2 every op is CLI-only (D-20): `ops` stays empty until 92.3 gives an op a shell arm.
+//! `runner_host_ops` lists the CLI-only ops that run nile, because the CLI appends the runner host to exactly those.
 //!
 //! This crate may depend on `gamelib-launch`, `gamelib-proc`, `gamelib-store`, `gamelib-core`, `gamelib-engine`,
 //! `gamelib-info`, `gamelib-wine`, `gamelib-knownfix`, `gamelib-log`, `gamelib-safety` and `gamelib-signin`; none of them

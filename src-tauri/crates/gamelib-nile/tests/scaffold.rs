@@ -13,9 +13,11 @@ use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
+use gamelib_launch::runner::stream::OutputSink;
 use gamelib_nile::ctx::{NileCtx, NilePaths, Platform};
 use gamelib_nile::http::{Http, HttpError, HttpFuture, Request};
-use gamelib_nile::runner::{NileCall, NileReply, NileRunner, SeamFuture};
+use gamelib_nile::runner::{NileRunner, SeamFuture};
 use gamelib_nile::testing::{assert_floor, host_form, plain_root};
 use gamelib_nile::{
     cli_only_ops, dispatch, dispatch_sync, guarded, ops, runner_host_ops, OpSlice, SLICES, TEST_OPS,
@@ -484,9 +486,13 @@ fn the_derived_layout_matches_the_typescript_one() {
 
 #[test]
 fn every_nile_op_is_cli_only_until_92_3() {
-    // D-20: no shell arm exists, so no op has an app channel and none takes the runner host from the shell.
+    // D-20: no shell arm exists, so no op has an app channel and none takes the runner host from the shell. An op that
+    // runs nile is still listed in `runner_host_ops` (92.2-15): the CLI appends the host for exactly those, and each is
+    // a CLI-only op.
     assert!(ops().is_empty(), "{:?}", ops());
-    assert!(runner_host_ops().is_empty(), "{:?}", runner_host_ops());
+    for op in runner_host_ops() {
+        assert!(cli_only_ops().contains(&op), "{op} is not CLI-only");
+    }
 }
 
 #[test]
@@ -509,11 +515,19 @@ fn building_a_context_spawns_and_waits_on_nothing() {
 struct Scripted;
 
 impl NileRunner for Scripted {
-    fn call<'a>(&'a self, _call: NileCall) -> SeamFuture<'a, NileReply> {
+    fn run<'a>(
+        &'a self,
+        _args: RunnerCallArgs,
+        _host: &'a RunnerHost,
+        _sink: Arc<dyn OutputSink>,
+    ) -> SeamFuture<'a, ExecResult> {
         Box::pin(async {
-            NileReply {
+            ExecResult {
                 stdout: "scripted".into(),
-                ..NileReply::default()
+                stderr: String::new(),
+                full_command: String::new(),
+                error: None,
+                abort: None,
             }
         })
     }
@@ -546,15 +560,35 @@ fn each_with_builder_replaces_its_slot_and_the_defaults_are_the_launch_ones() {
     let rt = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
-    // The default runner runs nothing and says so; a replacement answers instead.
-    let got = rt.block_on(base.runner().call(NileCall::default()));
-    assert_eq!(got.error.as_deref(), Some("nile runner not wired"));
+    // The default runner is the production seam; a replacement is a different object and answers instead.
+    let default_runner: *const dyn NileRunner = base.runner();
     let scripted = base.clone().with_runner(Arc::new(Scripted));
-    let got = rt.block_on(scripted.runner().call(NileCall::default()));
-    assert_eq!(got.stdout, "scripted");
+    assert!(!std::ptr::addr_eq(
+        scripted.runner() as *const dyn NileRunner,
+        default_runner
+    ));
+    let host = RunnerHost::default();
+    let sink: Arc<dyn OutputSink> = Arc::new(gamelib_launch::runner::stream::NullSink);
+    // A context with no nile binary (no alternative, no public directory) refuses to build a call, with the fixed
+    // text and before any runner is asked.
+    let refused = gamelib_nile::runner::call_args(
+        &scripted,
+        &gamelib_nile::command::NileCommand::Version,
+        gamelib_nile::runner::RunOptions::default(),
+    );
+    assert_eq!(refused.unwrap_err().text(), "runner binary not found");
+    let args: RunnerCallArgs = serde_json::from_value(json!({
+        "commandParts": [],
+        "runner": { "name": "nile", "bin": "nile", "logPrefix": "Nile" }
+    }))
+    .unwrap();
+    let result = rt.block_on(scripted.runner().run(args, &host, sink));
+    assert_eq!(result.stdout, "scripted");
     // The original is untouched by a builder on a clone.
-    let got = rt.block_on(base.runner().call(NileCall::default()));
-    assert!(got.error.is_some());
+    assert!(std::ptr::addr_eq(
+        base.runner() as *const dyn NileRunner,
+        default_runner
+    ));
 }
 
 #[test]

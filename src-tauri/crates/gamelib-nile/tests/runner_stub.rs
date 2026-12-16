@@ -1,0 +1,230 @@
+//! The production runner seam end to end (92.2-15, D-02, D-17): a nile command run by the crate through
+//! `CallRunnerSeam` (so `gamelib_launch::runner::call_runner` over a `SpawnClass::Helper` child) against
+//! `gamelib-nile-stub`, the stand-in binary that replays a script.
+//!
+//! The stub is the user's alternative binary (`altNileBin` of the global settings, the way a real user points GameLib
+//! at their own nile), so the crate resolves it exactly as it resolves the real one. The script it replays and the
+//! files it writes reach it through the runner host's environment, which is the environment a real child inherits.
+#![cfg(feature = "harness")]
+
+#[allow(dead_code)]
+mod common;
+
+use std::sync::Arc;
+
+use common::*;
+use gamelib_core::process::Pipe;
+use gamelib_launch::runner::call_runner::RunnerHost;
+use gamelib_launch::runner::stream::{LogHandOff, NullSink};
+use gamelib_nile::command::{NileCommand, Secret};
+use gamelib_nile::dispatch;
+use gamelib_nile::runner::{run_nile, RunError, RunOptions};
+use gamelib_nile::testing::load_transcript_named;
+use serde_json::json;
+
+/// The trimmed stdout of the real `version` transcript: what the op answers.
+fn version_answer() -> String {
+    load_transcript_named("version")
+        .pipe_text(Pipe::Stdout)
+        .trim()
+        .to_string()
+}
+
+/// The version transcript as the stub replays it: one stdout chunk, exit 0.
+fn version_script(rig: &Rig) -> std::path::PathBuf {
+    let transcript = load_transcript_named("version");
+    scripted(
+        rig.tmp.path(),
+        "version",
+        &transcript.pipe_text(Pipe::Stdout),
+        &transcript.pipe_text(Pipe::Stderr),
+        0,
+    )
+}
+
+fn runner_host(rig: &Rig, script: &std::path::Path) -> RunnerHost {
+    serde_json::from_value(rig.host(script)).unwrap()
+}
+
+/// The tracer: `nile_version` runs the stub through `run_nile` and `CallRunnerSeam` and answers what the real
+/// transcript printed.
+#[tokio::test]
+async fn nile_version_runs_the_stub_through_the_production_seam() {
+    let rig = Rig::new();
+    let script = version_script(&rig);
+
+    let answer = dispatch("nile_version", &[rig.host(&script)], &rig.ctx)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    assert_eq!(answer, json!(version_answer()));
+    assert_eq!(answer, json!("1.2.0 Robert Speedwagon"));
+    // The stub saw the argv `runRunnerCommand` sends and the config folder of the context as `NILE_CONFIG_PATH`
+    // (the parent of nile's own config folder: nile appends `nile` to it, D-02).
+    let record = rig.recorded();
+    assert_eq!(record["argv"], json!(["--version"]));
+    assert_eq!(
+        record["nileConfigPath"],
+        json!(rig.ctx.paths.config_dir.to_string_lossy())
+    );
+    assert_eq!(rig.spawn_count(), 1);
+}
+
+/// The caller's own variables reach the child, and `NILE_CONFIG_PATH` replaces one the caller set (the TS assigns
+/// the key last).
+#[tokio::test]
+async fn the_config_path_is_the_contexts_even_when_the_caller_sets_one() {
+    let rig = Rig::new();
+    let script = version_script(&rig);
+    let options = RunOptions {
+        env: vec![("NILE_CONFIG_PATH".to_string(), "/elsewhere".to_string())],
+        ..RunOptions::default()
+    };
+    run_nile(
+        &rig.ctx,
+        &NileCommand::Version,
+        options,
+        &runner_host(&rig, &script),
+        Arc::new(NullSink),
+    )
+    .await
+    .expect("the run started");
+    assert_eq!(
+        rig.recorded()["nileConfigPath"],
+        json!(rig.ctx.paths.config_dir.to_string_lossy())
+    );
+}
+
+/// No `altNileBin` and no bundled binary: the op answers `invalid` (the TS `getNileVersion` did on an error) and the
+/// run reports the resolver's fixed text, never a path.
+#[tokio::test]
+async fn nile_version_without_a_binary_answers_invalid() {
+    let rig = Rig::without_binary();
+    let script = version_script(&rig);
+
+    let answer = dispatch("nile_version", &[rig.host(&script)], &rig.ctx)
+        .await
+        .unwrap();
+    assert_eq!(answer, json!("invalid"));
+    assert_eq!(rig.spawn_count(), 0, "nothing was spawned");
+
+    let err = run_nile(
+        &rig.ctx,
+        &NileCommand::Version,
+        RunOptions::default(),
+        &runner_host(&rig, &script),
+        Arc::new(NullSink),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err, RunError::Binary("runner binary not found".to_string()));
+    assert!(!err.text().contains('/'), "{}", err.text());
+}
+
+/// A failing `nile_version` (the stub exits non-zero) answers `invalid` too.
+#[tokio::test]
+async fn nile_version_of_a_failing_run_answers_invalid() {
+    let rig = Rig::new();
+    let script = scripted(rig.tmp.path(), "failing", "", "boom\n", 3);
+
+    let answer = dispatch("nile_version", &[rig.host(&script)], &rig.ctx)
+        .await
+        .unwrap();
+    assert_eq!(answer, json!("invalid"));
+    assert_eq!(rig.spawn_count(), 1, "the run did start");
+}
+
+/// T-92.2-31: a failed `auth` run that printed its PKCE login data and a `register` run whose code, verifier, serial
+/// and client id are on the argv put none of those literals in a log line or the result's `error`. The sanitizer and
+/// the argv redaction follow the command, so the caller passes neither.
+#[tokio::test]
+async fn a_failed_auth_run_leaks_no_login_data_and_no_register_values() {
+    let (rig, log) = Rig::logged();
+    let login_data = scripted(
+        rig.tmp.path(),
+        "login-data",
+        "{\"url\":\"https://example.invalid/PLANTED-url\",\"client_id\":\"client-PLANTED-1\",\
+         \"code_verifier\":\"verifier-PLANTED-2\",\"serial\":\"serial-PLANTED-3\"}\n",
+        "",
+        1,
+    );
+    // The runner's own log writer, as the golden records it, so the child's stdout does reach a log.
+    let runner_log: LogHandOff = serde_json::from_value(
+        json!({ "target": { "kind": "runner", "runner": "nile" }, "disabled": false, "rotate": true }),
+    )
+    .unwrap();
+    let options = RunOptions {
+        log_targets: vec![runner_log],
+        ..RunOptions::default()
+    };
+    let auth = run_nile(
+        &rig.ctx,
+        &NileCommand::LoginData,
+        options.clone(),
+        &runner_host(&rig, &login_data),
+        Arc::new(NullSink),
+    )
+    .await
+    .expect("the run started");
+    assert!(auth.error.is_some(), "the stub exited 1");
+
+    let register_script = scripted(rig.tmp.path(), "register", "", "invalid grant\n", 1);
+    let registered = run_nile(
+        &rig.ctx,
+        &NileCommand::Register {
+            code: Secret::new("code-PLANTED-4"),
+            code_verifier: Secret::new("verifier-PLANTED-5"),
+            serial: Secret::new("serial-PLANTED-6"),
+            client_id: Secret::new("client-PLANTED-7"),
+        },
+        options,
+        &runner_host(&rig, &register_script),
+        Arc::new(NullSink),
+    )
+    .await
+    .expect("the run started");
+    assert!(registered.error.is_some(), "the stub exited 1");
+    // The stub did receive the values (the run is real), so the redaction below is not vacuous.
+    let argv = rig.recorded()["argv"].to_string();
+    for planted in [
+        "code-PLANTED-4",
+        "verifier-PLANTED-5",
+        "serial-PLANTED-6",
+        "client-PLANTED-7",
+    ] {
+        assert!(argv.contains(planted), "{planted} never reached the child");
+    }
+
+    let lines = log.all().join("\n");
+    assert!(
+        lines.contains("Running command"),
+        "the run was logged at all: {lines}"
+    );
+    // The printed login data reached the runner's log (so the check below is not vacuous), its values sanitized.
+    assert!(
+        lines.contains("code_verifier"),
+        "the stdout was not logged: {lines}"
+    );
+    for planted in [
+        "PLANTED-url",
+        "client-PLANTED-1",
+        "verifier-PLANTED-2",
+        "serial-PLANTED-3",
+        "code-PLANTED-4",
+        "verifier-PLANTED-5",
+        "serial-PLANTED-6",
+        "client-PLANTED-7",
+    ] {
+        assert!(!lines.contains(planted), "{planted} reached a log: {lines}");
+        for result in [&auth, &registered] {
+            assert!(
+                !result
+                    .error
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains(planted),
+                "{planted} reached the error"
+            );
+        }
+    }
+}
