@@ -1,0 +1,108 @@
+{
+  "family": "auth",
+  "case": "login-data-already-logged-in--darwin",
+  "platform": "darwin",
+  "delta": "nile-login-data-recovers-a-stale-session",
+  "note": "Rust delta golden: no TS recording holds it. nile 1.2.0 prints `ERROR [CLI]: You are already logged in` on stderr, exits 0 and prints nothing on stdout while current_user.json exists (found 2026-12-16 with a token nile could not decrypt). The TS threw `Unexpected end of JSON input`.",
+  "entry": "NileUser.getLoginData",
+  "input": {},
+  "seed": {
+    "currentUser": "stale"
+  },
+  "reply": [
+    {
+      "label": "synthetic: nile refuses a second login while current_user.json exists",
+      "argv": [
+        "auth",
+        "--login",
+        "--non-interactive"
+      ],
+      "result": {
+        "stdout": "",
+        "stderr": "ERROR [CLI]:\tYou are already logged in"
+      }
+    },
+    {
+      "label": "synthetic: the retry after the stale account is gone mints fresh data",
+      "argv": [
+        "auth",
+        "--login",
+        "--non-interactive"
+      ],
+      "result": {
+        "stdout": "{\"url\":\"https://example.invalid/ap/signin?synthetic=1\",\"client_id\":\"synthetic-client-0001\",\"code_verifier\":\"synthetic-verifier-0001\",\"serial\":\"synthetic-serial-0001\"}",
+        "stderr": ""
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "auth",
+        "--login",
+        "--non-interactive"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/darwin/nile",
+        "logPrefix": "Nile"
+      },
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logSanitizer": "nileAuth",
+      "abortId": "nile-auth"
+    },
+    {
+      "commandParts": [
+        "auth",
+        "--login",
+        "--non-interactive"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/darwin/nile",
+        "logPrefix": "Nile"
+      },
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logSanitizer": "nileAuth",
+      "abortId": "nile-auth"
+    }
+  ],
+  "result": {
+    "returned": {
+      "url": "https://example.invalid/ap/signin?synthetic=1",
+      "client_id": "synthetic-client-0001",
+      "code_verifier": "synthetic-verifier-0001",
+      "serial": "synthetic-serial-0001"
+    }
+  },
+  "state": {
+    "userFile": "removed"
+  },
+  "frames": [
+    [
+      "nileSignInChanged",
+      {
+        "kind": "signedOut"
+      }
+    ]
+  ],
+  "epoch": 1,
+  "seamCalls": [],
+  "log": [
+    "DEBUG Nile: Getting login data from Nile",
+    "WARNING Nile: Nile holds a stored sign-in that is in the way of a new one: signing it out",
+    "INFO Nile: Register data received (redacted): {\n  \"url_host\": \"example.invalid\",\n  \"code_verifier_len\": 23,\n  \"serial_present\": true,\n  \"client_id_present\": true\n}"
+  ]
+}

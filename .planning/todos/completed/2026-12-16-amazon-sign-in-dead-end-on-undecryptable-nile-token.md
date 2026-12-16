@@ -39,3 +39,26 @@ The user has no in-app way out. The workaround used was moving `current_user.jso
   in clear the stale `current_user.json`/`.enc` pair, so the login window opens.
 - Natural home: 92.2-16 (nile sign-in ported to Rust). The `auth-expired` capture from 92.2-03 records
   the corrupted-token traceback and can serve as the fixture.
+
+## Resolution (2026-12-16, 92.2-16)
+
+Fixed in the Rust nile sign-in (`gamelib-nile/src/auth/`), checked against the real nile 1.2.0 on the operator's Mac with a
+scratch config:
+
+- `nile_login_data` treats `You are already logged in` (empty stdout, exit 0, which the real binary prints with a tab and a
+  space after `ERROR [CLI]:`) as a stored session in the way of a new sign-in: it removes `current_user.json`, moves the
+  sign-in epoch, sends `nileSignInChanged {kind: signedOut}`, and asks nile again once. Live: a scratch config with a stale
+  `current_user.json` answered real login data on the second run; no verifier, serial or client id reached the log. Delta
+  `nile-login-data-recovers-a-stale-session` (golden `golden/auth/deltas/login-data-already-logged-in--darwin.json`).
+- `nile_probe_session` answers `expired` for the undecryptable-token traceback (`ValueError: Padding is incorrect`), so the
+  user is offered a new sign-in. Live: a random `.enc` and one installed game gave `expired` from the real nile. Delta
+  `nile-probe-undecryptable-token-is-expired` (golden `golden/auth/deltas/probe-undecryptable-token--darwin.json`, the real
+  `auth-expired` capture).
+- `nile_logout` removes `current_user.json` after the run whatever the run did, so a sign-out whose `nile auth --logout`
+  crashes on the same token no longer leaves the account behind. Live: the real nile exited 1 and the file was gone. Delta
+  `nile-logout-removes-a-leftover-account-file`.
+- A corrupt `current_user.json` is no account (`nile-user-data-corrupt-file-is-signed-out`) instead of a thrown
+  `Unexpected end of JSON input`.
+
+The app reaches these only when 92.3 points the Amazon auth channels at the Rust ops (carried into 92.2-22's `## 92.3`
+checklist, with the live gate). The TypeScript `NileUser.getLoginData` still has the bug until then.

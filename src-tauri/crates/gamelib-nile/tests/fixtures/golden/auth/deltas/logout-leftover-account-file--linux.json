@@ -1,0 +1,66 @@
+{
+  "family": "auth",
+  "case": "logout-leftover-account-file--linux",
+  "platform": "linux",
+  "delta": "nile-logout-removes-a-leftover-account-file",
+  "note": "Rust delta golden: `nile auth --logout` needs the stored token, so with a token nile cannot decrypt it fails (exit 1, a Python traceback) and leaves current_user.json behind. The TS never looked at the file; the user stayed unable to sign in.",
+  "entry": "NileUser.logout",
+  "input": {
+    "cookieJar": 3
+  },
+  "seed": {
+    "currentUser": "stale"
+  },
+  "reply": [
+    {
+      "label": "synthetic: nile cannot decrypt the token and exits 1",
+      "argv": [
+        "auth",
+        "--logout"
+      ],
+      "result": {
+        "stdout": "",
+        "stderr": "Process exited with code 1",
+        "error": "Process exited with code 1"
+      }
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "auth",
+        "--logout"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/linux",
+        "logPrefix": "Nile"
+      },
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-logout"
+    }
+  ],
+  "result": {
+    "returned": null
+  },
+  "state": {
+    "userFile": "removed"
+  },
+  "frames": [
+    [
+      "nileSignInChanged",
+      {
+        "kind": "signedOut"
+      }
+    ]
+  ],
+  "epoch": 1,
+  "seamCalls": [],
+  "log": []
+}

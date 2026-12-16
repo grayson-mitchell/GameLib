@@ -1,0 +1,451 @@
+//! Nile sign-in, sign-out and the probe end to end through the production runner seam against `gamelib-nile-stub`
+//! (92.2-16, D-13, T-92.2-34, T-92.2-35): what `golden/auth` cannot reach because its runner is scripted, and what no
+//! recording holds.
+//!
+//! - no register value (the one-time code, the verifier, the serial, the client id) and no login-data secret reaches any
+//!   log line, on a sign-in that works, on one nile refuses, and on one whose refusal echoes all four (T-92.2-34);
+//! - an ERROR-level line on a run that exits 0 fails the sign-in even beside the success line (T-92.2-35);
+//! - a stale session (`You are already logged in`) is signed out and asked again once, and a session that stays in the
+//!   way ends as the fixed `nile_login_data:stale-session` (the carry-forward of the `amazon-sign-in-dead-end` todo);
+//! - a sign-out whose nile cannot run still clears the account;
+//! - the probe op answers `{ outcome, epoch }` through the real runner.
+#![cfg(feature = "harness")]
+
+#[allow(dead_code)]
+mod common;
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use common::*;
+use gamelib_engine::sinks::EngineUi;
+use gamelib_nile::auth::epoch;
+use gamelib_nile::dispatch;
+use serde_json::{json, Value};
+
+/// A one-time code, verifier, serial and client id nothing may log.
+const CODE: &str = "planted-code-5c1e9a";
+const VERIFIER: &str = "planted-verifier-71b3d0";
+const SERIAL: &str = "planted-serial-0a44f2";
+const CLIENT_ID: &str = "planted-client-93de68";
+const URL_SECRET: &str = "planted-challenge-b27c";
+
+#[derive(Default)]
+struct Frames {
+    sent: Mutex<Vec<Value>>,
+}
+
+impl EngineUi for Frames {
+    fn notify(&self, _title: &str, _body: &str) {}
+
+    fn show_dialog(&self, _title: &str, _body: &str, _kind: &str, _ack_id: &str) -> bool {
+        false
+    }
+
+    fn raise_main_window(&self) {}
+
+    fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+        self.sent.lock().unwrap().push(json!([
+            channel,
+            args.first().cloned().unwrap_or(Value::Null)
+        ]));
+    }
+}
+
+fn frame(kind: &str) -> Value {
+    json!(["nileSignInChanged", { "kind": kind }])
+}
+
+fn observed() -> (Rig, Arc<RecordingLog>, Arc<Frames>) {
+    let frames = Arc::new(Frames::default());
+    let ui: Arc<dyn EngineUi> = frames.clone();
+    let (rig, log) = Rig::observed(ui);
+    (rig, log, frames)
+}
+
+fn register_args() -> Value {
+    json!({ "code": CODE, "code_verifier": VERIFIER, "serial": SERIAL, "client_id": CLIENT_ID })
+}
+
+fn write_user(rig: &Rig) {
+    std::fs::create_dir_all(&rig.ctx.paths.nile_config).unwrap();
+    std::fs::write(
+        &rig.ctx.paths.user_json,
+        r#"{"user_id":"synthetic-user","name":"Synthetic User"}"#,
+    )
+    .unwrap();
+}
+
+fn user_file_exists(rig: &Rig) -> bool {
+    rig.ctx.paths.user_json.exists()
+}
+
+fn login_data_json() -> String {
+    json!({
+        "url": format!("https://example.invalid/ap/signin?challenge={URL_SECRET}"),
+        "client_id": CLIENT_ID,
+        "code_verifier": VERIFIER,
+        "serial": SERIAL,
+    })
+    .to_string()
+}
+
+/// No log line holds any of the planted values.
+fn assert_nothing_leaks(log: &RecordingLog) {
+    for line in log.all() {
+        for secret in [CODE, VERIFIER, SERIAL, CLIENT_ID, URL_SECRET] {
+            assert!(
+                !line.contains(secret),
+                "a log line holds `{secret}`: {line}"
+            );
+        }
+    }
+}
+
+fn script(rig: &Rig, name: &str, stdout: &str, stderr: &str, code: i64) -> std::path::PathBuf {
+    scripted(rig.tmp.path(), name, stdout, stderr, code)
+}
+
+async fn op(rig: &Rig, name: &str, args: Vec<Value>, script: &Path) -> Result<Value, String> {
+    let mut all = args;
+    all.push(rig.host(script));
+    dispatch(name, &all, &rig.ctx).await
+}
+
+#[tokio::test]
+async fn a_register_that_works_signs_in_and_leaks_nothing() {
+    let (rig, log, frames) = observed();
+    write_user(&rig);
+    let ok = script(
+        &rig,
+        "register-ok",
+        "",
+        "[AUTH_MANAGER]: Succesfully registered a device with synthetic-device",
+        0,
+    );
+
+    let answer = op(&rig, "nile_login", vec![register_args()], &ok)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    assert_eq!(
+        answer,
+        json!({ "status": "done", "user": { "name": "Synthetic User", "user_id": "synthetic-user" } })
+    );
+    // The stub saw the register argv with the four values the window produced.
+    assert_eq!(
+        rig.recorded()["argv"],
+        json!([
+            "register",
+            "--code",
+            CODE,
+            "--code-verifier",
+            VERIFIER,
+            "--serial",
+            SERIAL,
+            "--client-id",
+            CLIENT_ID
+        ])
+    );
+    assert!(log
+        .all()
+        .iter()
+        .any(|line| line.contains("Authentication successful")));
+    assert_eq!(*frames.sent.lock().unwrap(), vec![frame("signedIn")]);
+    assert_eq!(epoch(&rig.ctx), 1);
+    assert_nothing_leaks(&log);
+}
+
+#[tokio::test]
+async fn a_refusal_that_echoes_every_value_is_a_failure_and_leaks_nothing() {
+    let (rig, log, frames) = observed();
+    write_user(&rig);
+    let echo = format!(
+        "ERROR [AUTH_MANAGER]:\tthe code {CODE} with {VERIFIER} on {SERIAL} for {CLIENT_ID} was refused"
+    );
+    let refused = script(&rig, "register-refused", "", &echo, 0);
+
+    let answer = op(&rig, "nile_login", vec![register_args()], &refused)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    assert_eq!(answer, json!({ "status": "failed" }));
+    let all = log.all();
+    let failure = all
+        .iter()
+        .find(|line| line.contains("Authentication failed"))
+        .expect("the refusal is logged");
+    assert!(failure.contains("<redacted>"), "{failure}");
+    assert!(frames.sent.lock().unwrap().is_empty());
+    assert_eq!(epoch(&rig.ctx), 0);
+    assert_nothing_leaks(&log);
+}
+
+/// T-92.2-35: the success line beside an ERROR-level line is not a proven sign-in.
+#[tokio::test]
+async fn an_error_line_beside_the_success_line_fails_the_sign_in() {
+    let (rig, log, frames) = observed();
+    write_user(&rig);
+    let both = script(
+        &rig,
+        "register-both",
+        "",
+        "[AUTH_MANAGER]: Succesfully registered a device with x\nERROR [AUTH_MANAGER]:\tsomething went wrong afterwards",
+        0,
+    );
+
+    let answer = op(&rig, "nile_login", vec![register_args()], &both)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    assert_eq!(answer, json!({ "status": "failed" }));
+    assert!(frames.sent.lock().unwrap().is_empty());
+    assert_eq!(epoch(&rig.ctx), 0);
+    assert!(!log
+        .all()
+        .iter()
+        .any(|line| line.contains("Authentication successful")));
+}
+
+#[tokio::test]
+async fn login_data_is_answered_and_only_its_host_and_lengths_are_logged() {
+    let (rig, log, _frames) = observed();
+    let printed = script(&rig, "login-data", &login_data_json(), "", 0);
+
+    let answer = op(&rig, "nile_login_data", vec![], &printed)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    assert_eq!(answer["code_verifier"], json!(VERIFIER));
+    assert_eq!(
+        rig.recorded()["argv"],
+        json!(["auth", "--login", "--non-interactive"])
+    );
+    assert!(log
+        .all()
+        .iter()
+        .any(|line| line.contains("Register data received (redacted)")
+            && line.contains("\"url_host\": \"example.invalid\"")));
+    assert_nothing_leaks(&log);
+}
+
+#[tokio::test]
+async fn login_data_failures_are_fixed_words() {
+    let (rig, log, _frames) = observed();
+    // Exits non-zero.
+    let crashed = script(&rig, "crashed", "", "boom", 1);
+    assert_eq!(
+        op(&rig, "nile_login_data", vec![], &crashed).await,
+        Err("nile_login_data:run-failed".to_string())
+    );
+    // Exits 0 and prints something else.
+    let junk = script(&rig, "junk", &format!("not json {VERIFIER}"), "", 0);
+    assert_eq!(
+        op(&rig, "nile_login_data", vec![], &junk).await,
+        Err("nile_login_data:not-login-data".to_string())
+    );
+    assert_nothing_leaks(&log);
+
+    // No nile binary at all.
+    let rig = Rig::without_binary();
+    let any = script(&rig, "any", "", "", 0);
+    assert_eq!(
+        op(&rig, "nile_login_data", vec![], &any).await,
+        Err("nile_login_data:not-run".to_string())
+    );
+}
+
+/// The carry-forward of the `amazon-sign-in-dead-end` todo, against the real runner: nile says a session is stored and
+/// prints nothing, the stored account is signed out, nile is asked again; here the stub says the same again, so the
+/// answer is the fixed `stale-session` and the account file is gone.
+#[tokio::test]
+async fn a_stored_session_in_the_way_is_signed_out_and_asked_again_once() {
+    let (rig, log, frames) = observed();
+    write_user(&rig);
+    let stale = script(
+        &rig,
+        "already-logged-in",
+        "",
+        "ERROR [CLI]:\tYou are already logged in",
+        0,
+    );
+
+    let answer = op(&rig, "nile_login_data", vec![], &stale).await;
+
+    assert_eq!(answer, Err("nile_login_data:stale-session".to_string()));
+    assert!(!user_file_exists(&rig), "the stale account file is removed");
+    assert_eq!(rig.spawn_count(), 2, "nile is asked again, once");
+    assert_eq!(*frames.sent.lock().unwrap(), vec![frame("signedOut")]);
+    assert_eq!(epoch(&rig.ctx), 1);
+    assert_nothing_leaks(&log);
+}
+
+/// Sign-out when nile cannot decrypt its token: the run fails with a traceback and the account file stays behind. It is
+/// removed, so the user can sign in again.
+#[tokio::test]
+async fn a_sign_out_whose_nile_crashes_still_clears_the_account_file() {
+    let (rig, _log, frames) = observed();
+    write_user(&rig);
+    let traceback = script(
+        &rig,
+        "logout-crash",
+        "",
+        "Traceback (most recent call last):\nValueError: Padding is incorrect.\n",
+        1,
+    );
+
+    let answer = op(&rig, "nile_logout", vec![], &traceback)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    assert_eq!(answer, Value::Null);
+    assert!(!user_file_exists(&rig));
+    assert_eq!(*frames.sent.lock().unwrap(), vec![frame("signedOut")]);
+    assert_eq!(epoch(&rig.ctx), 1);
+}
+
+/// Delta `nile-logout-cleanup-runs-after-a-run-that-could-not-start`.
+#[tokio::test]
+async fn a_sign_out_whose_nile_cannot_start_still_signs_out() {
+    let (frames, ui) = {
+        let frames = Arc::new(Frames::default());
+        let ui: Arc<dyn EngineUi> = frames.clone();
+        (frames, ui)
+    };
+    // Built like `Rig::without_binary` but with a UI and a recording log.
+    let (rig, log) = Rig::observed_without_binary(ui);
+    write_user(&rig);
+    let any = script(&rig, "any", "", "", 0);
+
+    let answer = op(&rig, "nile_logout", vec![], &any)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    assert_eq!(answer, Value::Null);
+    assert!(!user_file_exists(&rig));
+    assert_eq!(rig.spawn_count(), 0);
+    assert_eq!(*frames.sent.lock().unwrap(), vec![frame("signedOut")]);
+    assert!(log
+        .all()
+        .iter()
+        .any(|line| line.contains("Failed to logout: nile could not run")));
+}
+
+#[tokio::test]
+async fn the_probe_op_answers_the_outcome_and_the_epoch_it_began_under() {
+    let (rig, log, frames) = observed();
+    let refused = script(
+        &rig,
+        "probe-refused",
+        "",
+        "Failed to refresh the token <Response [401]>",
+        0,
+    );
+
+    let answer = op(&rig, "nile_probe_session", vec![], &refused)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    assert_eq!(answer, json!({ "outcome": "expired", "epoch": 0 }));
+    assert_eq!(rig.recorded()["argv"], json!(["list-updates", "--json"]));
+    assert_eq!(
+        *frames.sent.lock().unwrap(),
+        vec![json!(["nileSignInChanged", { "kind": "verdict", "outcome": "expired" }])]
+    );
+    // The probe logs nothing of its own.
+    assert!(!log
+        .all()
+        .iter()
+        .any(|line| line.contains("Failed to refresh")));
+
+    // The same nile, healthy: an empty list.
+    let healthy = script(&rig, "probe-healthy", "[]", "", 0);
+    assert_eq!(
+        op(&rig, "nile_probe_session", vec![], &healthy).await,
+        Ok(json!({ "outcome": "healthy", "epoch": 0 }))
+    );
+}
+
+/// The undecryptable token, as the real nile prints it, through the real runner: `expired`, so the user is offered a
+/// new sign-in (delta `nile-probe-undecryptable-token-is-expired`).
+#[tokio::test]
+async fn the_probe_op_calls_an_undecryptable_token_expired() {
+    let rig = Rig::new();
+    let crashed = script(
+        &rig,
+        "probe-padding",
+        "",
+        "Traceback (most recent call last):\n  File \"cli.py\", line 1, in <module>\nValueError: Padding is incorrect.\n",
+        1,
+    );
+    assert_eq!(
+        op(&rig, "nile_probe_session", vec![], &crashed).await,
+        Ok(json!({ "outcome": "expired", "epoch": 0 }))
+    );
+    // A crash that is not the padding error stays unknown.
+    let other = script(
+        &rig,
+        "probe-other",
+        "",
+        "Traceback (most recent call last):\nKeyError: 'x'\n",
+        1,
+    );
+    assert_eq!(
+        op(&rig, "nile_probe_session", vec![], &other).await,
+        Ok(json!({ "outcome": "unknown", "epoch": 0 }))
+    );
+}
+
+#[tokio::test]
+async fn the_probe_without_a_binary_is_unknown_and_never_an_error() {
+    let rig = Rig::without_binary();
+    let any = script(&rig, "any", "", "", 0);
+    assert_eq!(
+        op(&rig, "nile_probe_session", vec![], &any).await,
+        Ok(json!({ "outcome": "unknown", "epoch": 0 }))
+    );
+}
+
+#[tokio::test]
+async fn the_account_ops_read_current_user_json_and_nothing_else() {
+    let rig = Rig::new();
+    let unused = script(&rig, "unused", "", "", 0);
+    let _ = unused;
+    assert_eq!(
+        dispatch("nile_is_logged_in", &[], &rig.ctx).await,
+        Ok(json!(false))
+    );
+    assert_eq!(
+        dispatch("nile_user_data", &[], &rig.ctx).await,
+        Ok(Value::Null)
+    );
+    write_user(&rig);
+    assert_eq!(
+        dispatch("nile_is_logged_in", &[], &rig.ctx).await,
+        Ok(json!(true))
+    );
+    assert_eq!(
+        dispatch("nile_user_data", &[], &rig.ctx).await,
+        Ok(json!({ "name": "Synthetic User", "user_id": "synthetic-user" }))
+    );
+    // A file with more in it answers the two fields only.
+    std::fs::write(
+        &rig.ctx.paths.user_json,
+        r#"{"user_id":"u","name":"N","email":"someone@example.invalid","token":"t"}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        dispatch("nile_user_data", &[], &rig.ctx).await,
+        Ok(json!({ "name": "N", "user_id": "u" }))
+    );
+    // Arguments are refused with the fixed text.
+    assert_eq!(
+        dispatch(
+            "nile_user_data",
+            &[json!("/Users/someone/secret")],
+            &rig.ctx
+        )
+        .await,
+        Err("nile_user_data:bad-args".to_string())
+    );
+}

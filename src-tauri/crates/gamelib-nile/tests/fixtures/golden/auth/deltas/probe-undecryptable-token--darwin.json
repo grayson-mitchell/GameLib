@@ -1,0 +1,46 @@
+{
+  "family": "auth",
+  "case": "probe-undecryptable-token--darwin",
+  "platform": "darwin",
+  "delta": "nile-probe-undecryptable-token-is-expired",
+  "note": "Rust delta golden over the real 92.2-03 auth-expired capture (`ValueError: Padding is incorrect.`, exit 1). golden/classify `probe-transcript-auth-expired` and golden/parsers `auth-expired--whole` record the TS answering unknown; the classifier is unchanged, the probe answers expired for this one shape.",
+  "entry": "probeNileSession",
+  "transcript": "auth-expired",
+  "recorded": {
+    "result": "unknown",
+    "source": "golden/classify probe-transcript-auth-expired"
+  },
+  "runnerCall": {
+    "commandParts": [
+      "list-updates",
+      "--json"
+    ],
+    "runner": {
+      "name": "nile",
+      "bin": "nile",
+      "dir": "<BIN>/<ARCH>/darwin/nile",
+      "logPrefix": "Nile"
+    },
+    "env": [
+      [
+        "NILE_CONFIG_PATH",
+        "<CONFIG>"
+      ]
+    ],
+    "abortId": "signin-probe-nile",
+    "logMessagePrefix": "Sign-in probe",
+    "observe": true,
+    "skipErrorHandler": true
+  },
+  "result": "expired",
+  "epoch": 0,
+  "frames": [
+    [
+      "nileSignInChanged",
+      {
+        "kind": "verdict",
+        "outcome": "expired"
+      }
+    ]
+  ]
+}

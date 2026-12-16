@@ -66,8 +66,12 @@ const FIXTURES_ROOT = join(
  *
  * 92.2-13 adds five transcript-fed `golden/classify` cases (three probe, two library-sync), re-derived from the disk
  * count (`find .../tests/fixtures -type f | wc -l`): 738 + 5 = 743.
+ *
+ * 92.2-16 adds `golden/auth/deltas.json` and the three delta goldens under `golden/auth/deltas/` (the stale-session login
+ * data, the leftover account file on sign-out and the undecryptable-token probe), re-derived from the disk count:
+ * 743 + 4 = 747.
  */
-const FILES_FLOOR = 502 + 16 * 6 + 3 + 76 + 61 + 5
+const FILES_FLOOR = 502 + 16 * 6 + 3 + 76 + 61 + 5 + 4
 
 /** The files under `golden/` at 92.2-03's start; the carry-forward from 92.2-04 is that this tree is scanned too. */
 const GOLDEN_FLOOR = 236
