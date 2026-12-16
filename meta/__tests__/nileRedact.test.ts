@@ -246,17 +246,20 @@ describe('the parser match counts', () => {
     expect(MARKER_LIBRARY_SYNC_SUCCESS).toBe(NILE_LIBRARY_SYNC_SUCCESS_MARKER)
   })
 
-  it('the progress regexes are the ones nile/games.ts applies', () => {
+  // 92.3-18: the TypeScript `nile/games.ts` these regexes were read from is deleted; Rust's `parse/progress.rs` carries each one
+  // verbatim in the comment above its pattern, so the pin moves there.
+  it('the progress regexes are the ones the Rust progress parser documents', () => {
     const source = readFileSync(
       join(
         __dirname,
         '..',
         '..',
+        'src-tauri',
+        'crates',
+        'gamelib-nile',
         'src',
-        'backend',
-        'storeManagers',
-        'nile',
-        'games.ts'
+        'parse',
+        'progress.rs'
       ),
       'utf8'
     )
@@ -267,7 +270,7 @@ describe('the parser match counts', () => {
       'downSpeed',
       'diskSpeed'
     ] as const) {
-      expect(source).toContain(PARSER_REGEXES[key].source.replace(/\\\//g, '/'))
+      expect(source).toContain(`\`/${PARSER_REGEXES[key].source}/m\``)
     }
   })
 

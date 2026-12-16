@@ -211,7 +211,7 @@ describe('createStoreManagers: the GOG launch hooks are Rust (92.1-12)', () => {
     expect(Object.keys(built.launchHooks).sort()).toEqual([...RUNNERS].sort())
   })
 
-  it('a launchManagerCall for runner gog that reaches the sidecar anyway answers the fixed false and runs no TypeScript hook', async () => {
+  it('a launchManagerCall for runner gog that reaches the sidecar anyway is refused at presence and answers the fixed false for the wine write-back, running no TypeScript hook', async () => {
     const built: Built = build()
     const fakes = createTestServices()
     const ipc = createIpcRegistry()
@@ -228,11 +228,14 @@ describe('createStoreManagers: the GOG launch hooks are Rust (92.1-12)', () => {
         undefined,
         ...args
       )
-    // The same answer a runner with no such hook gets (the table has no gog member to ask).
+    // 92.3-18: GOG's presence is Rust's, so the sidecar's schema refuses it (the fixed text, naming the op only).
     await expect(
       call('set_presence', { runner: 'gog', appName: 'some-app' })
-    ).resolves.toBe(false)
-    await expect(call('clear_presence', { runner: 'gog' })).resolves.toBe(false)
+    ).rejects.toThrow('launchManagerCall: bad arguments for set_presence')
+    await expect(call('clear_presence', { runner: 'gog' })).rejects.toThrow(
+      'launchManagerCall: bad arguments for clear_presence'
+    )
+    // The wine write-back stays open to every runner and has no member in the table to ask.
     await expect(
       call('persist_bottle_wine_version', {
         runner: 'gog',

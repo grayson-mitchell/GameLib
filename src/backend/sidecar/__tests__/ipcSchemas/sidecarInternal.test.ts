@@ -19,15 +19,15 @@ import {
 
 const noArgs = { valid: [[]], invalid: [['x']] }
 
-function launchTarget() {
-  return { kind: 'game', appName: 'a', runner: 'gog', type: 'launch' }
+function launchTarget(runner = 'steam') {
+  return { kind: 'game', appName: 'a', runner, type: 'launch' }
 }
 function launchLog() {
   return { target: launchTarget(), disabled: false, rotate: false }
 }
-/** A good `launch` payload for the game `gog`/`a`, with `over` laid on top. */
+/** A good `launch` payload for the game `steam`/`a` (92.3-18: Steam is the only runner whose game ops cross), with `over` laid on top. */
 function launchVector(over: Record<string, unknown> = {}) {
-  return { runner: 'gog', appName: 'a', log: launchLog(), ...over }
+  return { runner: 'steam', appName: 'a', log: launchLog(), ...over }
 }
 
 /** A good `legendaryProgress` progress object, with `over` laid on top (an `undefined` value removes the key). */
@@ -263,9 +263,9 @@ const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
   // each of the eight funnel ops (88.3-06) its own strict payload
   launchManagerCall: {
     valid: [
-      ['game_title', { runner: 'legendary', appName: 'some-app' }],
+      ['game_title', { runner: 'steam', appName: 'some-app' }],
       ['force_uninstall', { runner: 'steam', appName: '480' }],
-      ['launch_facts', { runner: 'gog', appName: 'a' }],
+      ['launch_facts', { runner: 'steam', appName: 'a' }],
       ['launch', launchVector()],
       [
         'launch',
@@ -278,7 +278,7 @@ const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
       [
         'sync_saves',
         {
-          runner: 'gog',
+          runner: 'steam',
           appName: 'a',
           direction: '--skip-upload',
           savesPath: '/saves',
@@ -288,15 +288,16 @@ const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
       [
         'sync_saves',
         {
-          runner: 'legendary',
+          runner: 'steam',
           appName: 'a',
           direction: '--skip-download',
           savesPath: null,
           gogSaves: []
         }
       ],
-      ['set_presence', { runner: 'gog', appName: 'a' }],
-      ['clear_presence', { runner: 'gog' }],
+      // GOG's presence is Rust's (92.1-10): the sidecar takes presence for every other runner.
+      ['set_presence', { runner: 'legendary', appName: 'a' }],
+      ['clear_presence', { runner: 'nile' }],
       [
         'persist_bottle_wine_version',
         { runner: 'steam', appName: '480', wine: { bin: '/w', name: 'n' } }
@@ -315,17 +316,42 @@ const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
     invalid: [
       [],
       ['game_title'],
-      ['delete_everything', { runner: 'gog', appName: 'a' }],
+      ['delete_everything', { runner: 'steam', appName: 'a' }],
       ['game_title', { runner: 'epic', appName: 'a' }],
-      ['game_title', { runner: 'gog', appName: '' }],
-      ['game_title', { runner: 'gog', appName: 'a'.repeat(257) }],
-      ['game_title', { runner: 'gog', appName: 'a', extra: 1 }],
-      ['game_title', { runner: 'gog', appName: 'a' }, 'third'],
+      ['game_title', { runner: 'steam', appName: '' }],
+      ['game_title', { runner: 'steam', appName: 'a'.repeat(257) }],
+      ['game_title', { runner: 'steam', appName: 'a', extra: 1 }],
+      ['game_title', { runner: 'steam', appName: 'a' }, 'third'],
       // a payload that fits another op
-      ['launch', { runner: 'gog', appName: 'a' }],
+      ['launch', { runner: 'steam', appName: 'a' }],
       ['launch_facts', launchVector()],
-      ['clear_presence', { runner: 'gog', appName: 'a' }],
-      ['set_presence', { runner: 'gog' }],
+      ['clear_presence', { runner: 'steam', appName: 'a' }],
+      ['set_presence', { runner: 'steam' }],
+      // 92.3-18: a game op names Steam only; Rust answers it for every other runner, and GOG's presence is Rust's
+      ...['gog', 'legendary', 'nile', 'sideload'].flatMap((runner) => [
+        ['game_title', { runner, appName: 'a' }],
+        ['force_uninstall', { runner, appName: 'a' }],
+        ['launch_facts', { runner, appName: 'a' }],
+        [
+          'launch',
+          launchVector({
+            runner,
+            log: { ...launchLog(), target: launchTarget(runner) }
+          })
+        ],
+        [
+          'sync_saves',
+          {
+            runner,
+            appName: 'a',
+            direction: '--skip-upload',
+            savesPath: '/s',
+            gogSaves: []
+          }
+        ]
+      ]),
+      ['set_presence', { runner: 'gog', appName: 'a' }],
+      ['clear_presence', { runner: 'gog' }],
       // launch
       ['launch', launchVector({ extra: 1 })],
       ['launch', launchVector({ args: [1] })],
@@ -363,7 +389,7 @@ const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
       [
         'sync_saves',
         {
-          runner: 'gog',
+          runner: 'steam',
           appName: 'a',
           direction: '--force',
           savesPath: '/s',
@@ -373,7 +399,7 @@ const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
       [
         'sync_saves',
         {
-          runner: 'gog',
+          runner: 'steam',
           appName: 'a',
           direction: '--skip-upload',
           savesPath: 3,
@@ -383,14 +409,14 @@ const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
       [
         'sync_saves',
         {
-          runner: 'gog',
+          runner: 'steam',
           appName: 'a',
           direction: '--skip-upload',
           savesPath: '/s',
           gogSaves: ['x']
         }
       ],
-      ['sync_saves', { runner: 'gog', appName: 'a' }],
+      ['sync_saves', { runner: 'steam', appName: 'a' }],
       // clear_presence
       ['clear_presence', {}],
       ['clear_presence', { runner: 'epic' }],
@@ -413,7 +439,7 @@ const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
       [
         'update_gog_playtime',
         {
-          runner: 'gog',
+          runner: 'steam',
           appName: 'a',
           start: '2026-11-28T10:00:00.000Z',
           end: '2026-11-28T10:30:00.000Z'
