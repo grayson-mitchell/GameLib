@@ -19,8 +19,8 @@
  *
  * Callers. A row lists the non-test files that call its export. The check is two-way: every file that imports a row's file must be
  * listed by some row of that file, and every listed caller must import the file and call the export (a class row is also satisfied by a
- * caller that names it outside its import). Until the router (92.3-09) exists, a shim that nothing calls yet records `callers: []`;
- * 92.3-09 fills them in the commit that adds the call. There is no `PENDING_CALLERS` allowance, the one 92.1-17 deleted.
+ * caller that names it outside its import). The router pair (92.3-09) is the caller of every shim except the mirror's pull;
+ * `NileRouterLibrary` records `callers: []` until 92.3-12 constructs it. There is no `PENDING_CALLERS` allowance, the one 92.1-17 deleted.
  *
  * Floors: the walk reads the non-test .ts/.tsx files under src/backend (389 at the 97.3-16 floor; never lower it), the `nilerust/`
  * directory and the schedule itself.
@@ -49,7 +49,7 @@ import { dirname, join } from 'path'
 
 const BACKEND_FILES_FLOOR = 389
 const NILERUST_FILES_FLOOR = 3
-const SCHEDULE_ROWS_FLOOR = 22
+const SCHEDULE_ROWS_FLOOR = 24
 const NILERUST_DIR = 'src/backend/nilerust'
 const CHANNEL_PREFIXES = ['RUST_NILE_'] as const
 const FLOWS_FILE = `${NILERUST_DIR}/flows.ts`
@@ -61,9 +61,12 @@ const NILE_RUNTIME_FILE = 'src/backend/storeManagers/nile/nileRuntime.ts'
 const MIRROR_DIR = 'src/backend/storeManagers/nile/mirror'
 const MIRROR_FILE = `${MIRROR_DIR}/NileLibraryMirror.ts`
 const MIRROR_FRAMES_FILE = `${MIRROR_DIR}/oneWayFrames.ts`
+const ROUTER_DIR = 'src/backend/storeManagers/nile/router'
+const ROUTER_GAME_FILE = `${ROUTER_DIR}/nileRouterGame.ts`
+const ROUTER_LIBRARY_FILE = `${ROUTER_DIR}/nileRouterLibrary.ts`
 
-/** Directories outside `nilerust/` whose every exported value the schedule must list (the mirror and its listeners, 92.3-07). */
-const SURVIVOR_DIRS: readonly string[] = [MIRROR_DIR]
+/** Directories outside `nilerust/` whose every exported value the schedule must list (the mirror and its listeners, 92.3-07; the router pair, 92.3-09). */
+const SURVIVOR_DIRS: readonly string[] = [MIRROR_DIR, ROUTER_DIR]
 
 /**
  * The phases a row may be deleted by. 92.3 creates every row, so none can be deleted by it or by an earlier phase: 93 (the download
@@ -94,8 +97,8 @@ interface ScheduleRow {
 }
 
 /**
- * One router-called library or game shim row. Its only callers will be the thin nile router (92.3-09, `callers: []` until it exists),
- * which goes with the legendary router pair in 98 (H2), so the row goes in 98.
+ * One router-called library or game shim row. Its only callers are the thin nile router pair (92.3-09: `NileRouterGame` for the game
+ * ops, `NileRouterLibrary` for the library ops), which goes with the legendary router pair in 98 (H2), so the row goes in 98.
  */
 const routerShim = (
   name: string,
@@ -115,14 +118,14 @@ const routerShim = (
  * needs a channel. `deletedBy` follows the last caller's phase.
  */
 export const SCHEDULE: readonly ScheduleRow[] = [
-  // D-12: the typed download-manager hand-off. 92.3-09's router reaches them from `install` and `update`; 93 deletes them with the
-  // TypeScript download manager. No caller yet.
+  // D-12: the typed download-manager hand-off. 92.3-09's router game reaches them from `install` and `update`; 93 deletes them with the
+  // TypeScript download manager.
   {
     name: 'nileInstall',
     file: FLOWS_FILE,
     shape: 'shim',
     channel: 'RUST_NILE_INSTALL',
-    callers: [],
+    callers: [ROUTER_GAME_FILE],
     deletedBy: 93
   },
   {
@@ -130,31 +133,61 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     file: FLOWS_FILE,
     shape: 'shim',
     channel: 'RUST_NILE_UPDATE',
-    callers: [],
+    callers: [ROUTER_GAME_FILE],
     deletedBy: 93
   },
   // 92.3-07 (D-14): the mirror's boot pull, deleted with the mirror's last readers, the router pair (98, H2).
   routerShim('nileLibrarySnapshot', 'RUST_NILE_LIBRARY_SNAPSHOT', [
     BOOTSTRAP_FILE
   ]),
-  // D-21: the thin router's library and game ops. No caller until 92.3-09 creates the router, which fills the callers.
-  routerShim('nileChangeInstallPath', 'RUST_NILE_CHANGE_INSTALL_PATH'),
+  // D-21: the thin router's library and game ops (92.3-09): the library ops are called by `NileRouterLibrary`, the game ops by `NileRouterGame`.
+  routerShim('nileChangeInstallPath', 'RUST_NILE_CHANGE_INSTALL_PATH', [
+    ROUTER_LIBRARY_FILE
+  ]),
   routerShim(
     'nileChangeVersionPinnedStatus',
-    'RUST_NILE_CHANGE_VERSION_PINNED_STATUS'
+    'RUST_NILE_CHANGE_VERSION_PINNED_STATUS',
+    [ROUTER_LIBRARY_FILE]
   ),
-  routerShim('nileForceUninstall', 'RUST_NILE_FORCE_UNINSTALL'),
-  routerShim('nileImport', 'RUST_NILE_IMPORT'),
-  routerShim('nileInstallInfo', 'RUST_NILE_INSTALL_INFO'),
-  routerShim('nileInstallState', 'RUST_NILE_INSTALL_STATE'),
-  routerShim('nileListUpdates', 'RUST_NILE_LIST_UPDATES'),
-  routerShim('nileMoveInstall', 'RUST_NILE_MOVE_INSTALL'),
-  routerShim('nileRefresh', 'RUST_NILE_REFRESH'),
-  routerShim('nileRefreshInstalled', 'RUST_NILE_REFRESH_INSTALLED'),
-  routerShim('nileRepair', 'RUST_NILE_REPAIR'),
-  routerShim('nileStop', 'RUST_NILE_STOP'),
-  routerShim('nileStopGame', 'RUST_NILE_STOP_GAME'),
-  routerShim('nileUninstall', 'RUST_NILE_UNINSTALL'),
+  routerShim('nileForceUninstall', 'RUST_NILE_FORCE_UNINSTALL', [
+    ROUTER_GAME_FILE
+  ]),
+  routerShim('nileImport', 'RUST_NILE_IMPORT', [ROUTER_GAME_FILE]),
+  routerShim('nileInstallInfo', 'RUST_NILE_INSTALL_INFO', [
+    ROUTER_LIBRARY_FILE
+  ]),
+  routerShim('nileInstallState', 'RUST_NILE_INSTALL_STATE', [
+    ROUTER_LIBRARY_FILE
+  ]),
+  routerShim('nileListUpdates', 'RUST_NILE_LIST_UPDATES', [
+    ROUTER_LIBRARY_FILE
+  ]),
+  routerShim('nileMoveInstall', 'RUST_NILE_MOVE_INSTALL', [ROUTER_GAME_FILE]),
+  routerShim('nileRefresh', 'RUST_NILE_REFRESH', [ROUTER_LIBRARY_FILE]),
+  routerShim('nileRefreshInstalled', 'RUST_NILE_REFRESH_INSTALLED', [
+    ROUTER_LIBRARY_FILE
+  ]),
+  routerShim('nileRepair', 'RUST_NILE_REPAIR', [ROUTER_GAME_FILE]),
+  routerShim('nileStop', 'RUST_NILE_STOP', [ROUTER_GAME_FILE]),
+  routerShim('nileStopGame', 'RUST_NILE_STOP_GAME', [ROUTER_GAME_FILE]),
+  routerShim('nileUninstall', 'RUST_NILE_UNINSTALL', [ROUTER_GAME_FILE]),
+  // 92.3-09 (D-21): the thin router pair over the shims and the mirror. 92.3-12 constructs `NileRouterLibrary` (nothing imports it
+  // until then) and `NileRouterGame` is built by its `getGame`; they go with the legendary and GOG routers in 98 (H2: the cross-runner
+  // channels keep a Steam TypeScript leg).
+  {
+    name: 'NileRouterGame',
+    file: ROUTER_GAME_FILE,
+    shape: 'relocated',
+    callers: [ROUTER_LIBRARY_FILE],
+    deletedBy: 98
+  },
+  {
+    name: 'NileRouterLibrary',
+    file: ROUTER_LIBRARY_FILE,
+    shape: 'relocated',
+    callers: [],
+    deletedBy: 98
+  },
   // 92.3-07 (D-14): the read-only library mirror and its bounded boot pull. Their last readers are the router pair's members, which go
   // in 98 (H2). `nileRuntime.ts` builds the mirror; `bootstrap.ts` runs the pull.
   {
@@ -423,6 +456,8 @@ describe('nileShimSchedule', () => {
     expect(byPhase(98)).toEqual(
       expect.arrayContaining([
         'NileLibraryMirror',
+        'NileRouterGame',
+        'NileRouterLibrary',
         'hydrateNileLibraryMirror',
         'nileLibrarySnapshot',
         'nileUninstall',
@@ -436,6 +471,8 @@ describe('nileShimSchedule', () => {
         .sort()
     ).toEqual([
       'NileLibraryMirror',
+      'NileRouterGame',
+      'NileRouterLibrary',
       'hydrateNileLibraryMirror',
       'registerNileInstallAwaitingUserListener',
       'registerNileLibraryChangedListener',
@@ -506,7 +543,7 @@ describe('nileShimSchedule', () => {
     expect(deletedByProblems(SCHEDULE)).toEqual([])
   })
 
-  it('the rows are called by exactly their listed callers (until 92.3-09 a router shim lists none)', () => {
+  it('the rows are called by exactly their listed callers (every router shim lists the router file that calls it)', () => {
     expect(callerProblems(SCHEDULE, allWalk.files)).toEqual([])
   })
 })
