@@ -316,24 +316,28 @@ pub(crate) trait NileSetupRun: Send + Sync {
 /// (`gamelib_nile::guarded`: a registrant for exactly the work, cancelled at exit, never started once shutdown has begun).
 struct ShellNileSetup;
 
+/// Runs nile's setup for `app_name` over `ctx` (`None`: no nile context installed yet, so nothing starts and it did not run).
+/// Split from [`ShellNileSetup`] so a test can hand it a context of its own.
+async fn run_nile_setup(ctx: Option<&Arc<NileCtx>>, app_name: &str) -> Result<(), ()> {
+    let ctx = ctx.ok_or(())?;
+    let host = decoded::<RunnerHost>(launch_dispatch::runner_host());
+    let ports = gamelib_nile::setup::SetupPorts::production(ctx, &host);
+    gamelib_nile::guarded("nile_hook_prefix_setup", ctx, async {
+        // The TS `prepareLaunch` ignored the Windows programs that did not finish (`install` is what withdraws a game for
+        // them), so the outcome's count is not read here.
+        gamelib_nile::setup::setup(ctx, &ports, app_name, None)
+            .await
+            .map(|_| Value::Null)
+            .map_err(|failure| failure.category().to_string())
+    })
+    .await
+    .map(|_| ())
+    .map_err(|_| ())
+}
+
 impl NileSetupRun for ShellNileSetup {
     fn run<'a>(&'a self, app_name: &'a str) -> SeamFuture<'a, Result<(), ()>> {
-        Box::pin(async move {
-            let ctx = nile_dispatch::nile_ctx().ok_or(())?;
-            let host = decoded::<RunnerHost>(launch_dispatch::runner_host());
-            let ports = gamelib_nile::setup::SetupPorts::production(ctx, &host);
-            gamelib_nile::guarded("nile_hook_prefix_setup", ctx, async {
-                // The TS `prepareLaunch` ignored the Windows programs that did not finish (`install` is what withdraws a game
-                // for them), so the outcome's count is not read here.
-                gamelib_nile::setup::setup(ctx, &ports, app_name, None)
-                    .await
-                    .map(|_| Value::Null)
-                    .map_err(|failure| failure.category().to_string())
-            })
-            .await
-            .map(|_| ())
-            .map_err(|_| ())
-        })
+        Box::pin(async move { run_nile_setup(nile_dispatch::nile_ctx(), app_name).await })
     }
 }
 
@@ -930,6 +934,159 @@ mod tests {
             SideloadShellSource.cli_no_gui(),
             ShellLaunchSource.cli_no_gui()
         );
+    }
+
+    /// Nile's setup, recorded: what the prefix hook asked for, and what it answers.
+    struct RecordingSetup {
+        asked: std::sync::Mutex<Vec<String>>,
+        answer: Result<(), ()>,
+    }
+
+    impl RecordingSetup {
+        fn new(answer: Result<(), ()>) -> Arc<RecordingSetup> {
+            Arc::new(RecordingSetup {
+                asked: std::sync::Mutex::new(Vec::new()),
+                answer,
+            })
+        }
+
+        fn asked(&self) -> Vec<String> {
+            self.asked.lock().unwrap().clone()
+        }
+    }
+
+    impl NileSetupRun for RecordingSetup {
+        fn run<'a>(&'a self, app_name: &'a str) -> SeamFuture<'a, Result<(), ()>> {
+            self.asked.lock().unwrap().push(app_name.to_string());
+            let answer = self.answer;
+            Box::pin(async move { answer })
+        }
+    }
+
+    /// A launch whose prefix gained the game runs the store's prepare hook with the app name, and the hook runs nile's setup for
+    /// that app, once.
+    #[test]
+    fn the_nile_prefix_hook_runs_nile_setup_once_for_the_app() {
+        let setup = RecordingSetup::new(Ok(()));
+        let hook = NilePrefixHook::new(setup.clone());
+        assert!(ready(hook.run("amzn1.adg.product.0001")).is_ok());
+        assert_eq!(setup.asked(), ["amzn1.adg.product.0001"]);
+    }
+
+    /// A setup that failed is the crate's fixed launch error: no app name, no path, nothing of the setup's own text.
+    #[test]
+    fn a_failed_nile_setup_surfaces_as_the_fixed_launch_error_with_no_path() {
+        let setup = RecordingSetup::new(Err(()));
+        let hook = NilePrefixHook::new(setup.clone());
+        let error = ready(hook.run("amzn1.adg.product.0001")).unwrap_err();
+        assert_eq!(error.general, "Error: the nile setup did not finish");
+        assert_eq!(error.writer, error.general);
+        assert!(!error.general.contains('/') && !error.general.contains("amzn1"));
+    }
+
+    /// The production setup is the crate's own `setup` over a nile context: with none installed nothing starts and the hook
+    /// fails; over a context, an app the library lacks is the crate's logged skip, which is not a failure.
+    #[test]
+    fn the_shell_nile_setup_runs_the_crates_setup_only_over_an_installed_context() {
+        assert!(ready(run_nile_setup(None, "amzn1.adg.product.0001")).is_err());
+        assert!(ready(NilePrefixHook::shell().run("amzn1.adg.product.0001")).is_err());
+        let home = gamelib_testutil::FakeHome::new("hooks-nile-setup");
+        let ctx = nile_dispatch::tests::bare_ctx(&home);
+        assert!(ready(run_nile_setup(Some(&ctx), "amzn1.adg.product.0001")).is_ok());
+        // Shutdown has begun: the guarded work is not started, and the hook fails rather than hanging a launch.
+        ctx.launch.engine.shutdown.token().cancel();
+        assert!(ready(run_nile_setup(Some(&ctx), "amzn1.adg.product.0001")).is_err());
+    }
+
+    /// The wiring the unit above cannot see from outside the crate (the steps hold the hook privately): the nile source builds its
+    /// steps through `nile_steps` with the shell's prefix hook, and `nile_steps` fills the crate's hook seam.
+    #[test]
+    fn the_nile_source_builds_its_steps_with_the_prefix_hook_filled() {
+        let this = include_str!("legendary_hooks.rs");
+        let steps_fn = &this[this.find("fn nile_steps(").unwrap()..];
+        let steps_fn = &steps_fn[..steps_fn.find("\n}\n").unwrap()];
+        assert!(steps_fn.contains(".with_prefix_hook(hook)"), "{steps_fn}");
+        let source = &this[this
+            .find("impl NileLaunchSource for NileShellSource")
+            .unwrap()..];
+        let source = &source[..source.find("\n}\n").unwrap()];
+        let steps_method = &source[source.find("fn steps(").unwrap()..];
+        assert!(
+            steps_method.contains("nile_steps(ctx, hosts, Arc::new(NilePrefixHook::shell()))"),
+            "{steps_method}"
+        );
+    }
+
+    /// A nile source over a test context: the shell's own reads the one installed global, which a unit test cannot set.
+    struct TestNileSource {
+        ctx: Option<Arc<NileCtx>>,
+    }
+
+    impl NileLaunchSource for TestNileSource {
+        fn ctx(&self) -> Option<Arc<NileCtx>> {
+            self.ctx.clone()
+        }
+
+        fn hosts(&self) -> NileLaunchHosts {
+            NileShellSource.hosts()
+        }
+
+        fn cli_no_gui(&self) -> bool {
+            false
+        }
+    }
+
+    /// The nile arm is built and answers from the crate over its context, and the router holds it: `NILE_ON_RUST` is the one
+    /// switch 92.3-12 flips with the Rust nile boot, so until then a nile hook reaches the sidecar and never this arm.
+    #[test]
+    fn the_nile_arm_answers_from_the_crate_over_its_context_and_the_router_holds_it_until_92_3_12()
+    {
+        let home = gamelib_testutil::FakeHome::new("hooks-nile-arm");
+        let nile = Arc::new(NileHooks::new(Arc::new(TestNileSource {
+            ctx: Some(nile_dispatch::tests::bare_ctx(&home)),
+        })));
+        // The crate answers a hook it has (a game the library lacks is refused with the fixed word, not `unavailable`).
+        assert!(matches!(
+            ready(nile.launch_facts(RunnerName::Nile, "amzn1.adg.product.0001")),
+            Err(HookError("failed"))
+        ));
+        // And only for its own runner.
+        assert!(matches!(
+            ready(nile.launch_facts(RunnerName::Sideload, "app")),
+            Err(HookError("unavailable"))
+        ));
+        let sidecar = Arc::new(RecordingHooks::new());
+        let routed = RoutedHooks::new(
+            Arc::new(RecordingHooks::new()),
+            Arc::new(RecordingHooks::new()),
+            nile,
+            Arc::new(RecordingHooks::new()),
+            sidecar.clone(),
+        );
+        assert!(!NILE_ON_RUST, "92.3-12 flips this with the Rust nile boot");
+        let _ = ready(routed.launch_facts(RunnerName::Nile, "app"));
+        assert_eq!(
+            sidecar.calls().len(),
+            1,
+            "nile still answers from the sidecar"
+        );
+    }
+
+    /// A nile source with no context installed answers `unavailable` for every hook (the shell installs the context after the
+    /// launch context carries the hooks).
+    #[test]
+    fn the_nile_source_has_no_context_before_install_and_every_nile_hook_answers_unavailable() {
+        assert!(NileShellSource.ctx().is_none());
+        let hooks = nile_hooks();
+        let nile = RunnerName::Nile;
+        assert!(matches!(
+            ready(hooks.game_title(nile, "app")),
+            Err(HookError("unavailable"))
+        ));
+        assert!(matches!(
+            ready(hooks.launch(nile, "app", hand_off("app"))),
+            Err(HookError("unavailable"))
+        ));
     }
 
     /// The names of the methods declared between `start` and `end` in `source`.
