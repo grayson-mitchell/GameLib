@@ -469,7 +469,7 @@ export interface LeakHashes {
 }
 
 /** The lower-case SHA-256 of a value, as `leak-hashes.json` stores it. */
-export const leakHash = (value: string): string =>
+const leakHash = (value: string): string =>
   createHash('sha256').update(value.trim().toLowerCase()).digest('hex')
 
 /** The hashes of `literals`; a missing literal leaves its key out. */

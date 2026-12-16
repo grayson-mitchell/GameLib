@@ -31,6 +31,7 @@
     "meta/buildSteamClientLayerArchive.ts",
     "meta/captureGogTranscripts.ts",
     "meta/captureLegendaryTranscripts.ts",
+    "meta/captureNileTranscripts.ts",
     "meta/captureShellScrollback.ts",
     "meta/checkBuildBinMirror.ts",
     "meta/checkRunnerInvocations.ts",
