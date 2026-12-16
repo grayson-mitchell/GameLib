@@ -415,6 +415,9 @@ impl SideloadPorts for ScriptedPorts {
             if self.case["input"]["shortcuts"].as_str() == Some("rejects") {
                 return Err("synthetic: the shortcut add failed".to_string());
             }
+            if self.case["input"]["shortcuts"].as_str() == Some("hangs") {
+                std::future::pending::<()>().await;
+            }
             Ok(())
         })
     }

@@ -4,7 +4,8 @@
 //! What it compares, each against the recording and named in the failure: the answer (or the text of the throw), the frames sent
 //! to the renderer, the library the store holds afterwards, the general log lines and the shell calls the case reached (here the
 //! shortcut add; its request body is the TypeScript's empty sentinel, which the Rust port does not build, so the replay pins
-//! the call and its place before the store write, the quirk the golden records).
+//! the call). The one delta (`golden/library/deltas.json`, `sideload-shortcut-add-follows-the-stored-game`): the recording
+//! started the shortcut add before the game was stored, Rust after, so the replay asks that the game is stored when it starts.
 //!
 //! Every comparison is proved able to fail by editing a copy of a case (82 D-05).
 mod common;
@@ -147,7 +148,8 @@ async fn run_case(name: &str, golden: &Value) -> Result<(), String> {
         )
     })?;
 
-    // The shell calls: the recording's channels, in order. The shortcut add ran before the game was stored (the quirk).
+    // The shell calls: the recording's channels, in order. The recording's shortcut add ran before the game was stored; Rust's
+    // runs after (delta sideload-shortcut-add-follows-the-stored-game).
     let channels: Vec<String> = golden["rust"]
         .as_array()
         .map(|list| {
@@ -162,8 +164,8 @@ async fn run_case(name: &str, golden: &Value) -> Result<(), String> {
     })?;
     if !channels.is_empty() {
         let stored = *world.ports.stored_at_shortcut_add.lock().unwrap();
-        check(stored == Some(false), || {
-            format!("{name}: the game was already stored when the shortcut add started ({stored:?}); the TypeScript stored it after")
+        check(stored == Some(true), || {
+            format!("{name}: the game was not stored when the shortcut add started ({stored:?}); delta sideload-shortcut-add-follows-the-stored-game stores it first")
         })?;
     }
     Ok(())
@@ -220,4 +222,50 @@ async fn a_changed_recording_fails_the_replay() {
             "an edited recording passed"
         );
     }
+}
+
+#[test]
+fn deltas_json_names_the_shortcut_order_delta() {
+    let bytes = std::fs::read(golden_dir(FAMILY).join("deltas.json")).expect("deltas.json");
+    let deltas: Value = serde_json::from_slice(&bytes).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let keys: Vec<&str> = deltas.keys().map(String::as_str).collect();
+    assert_eq!(keys, ["sideload-shortcut-add-follows-the-stored-game"]);
+    assert!(deltas
+        .values()
+        .all(|r| r.as_str().is_some_and(|r| r.len() > 40)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_shortcut_writer_that_never_answers_does_not_hold_the_add() {
+    // WR-18: the game is stored before the shortcut add starts, and the add is bounded, so a hung writer costs the bound and
+    // a warning, never the game.
+    let cases = golden_cases(FAMILY);
+    let (_, golden) = cases.iter().find(|(name, _)| name == TRACER).unwrap();
+    let mut golden = golden.clone();
+    golden["input"]["shortcuts"] = json!("hangs");
+    let world = build_world(TRACER, &golden).unwrap();
+    let game = world.roots.expand_value(&world.input["gameInfo"]);
+    let input: SideloadGameInput = serde_json::from_value(game).unwrap();
+    let began = tokio::time::Instant::now();
+    library::add_new_app(&world.ctx, input).await.unwrap();
+    assert!(began.elapsed() >= library::SHORTCUT_ADD_BOUND);
+    assert_eq!(
+        *world.ports.stored_at_shortcut_add.lock().unwrap(),
+        Some(true)
+    );
+    let library_now = common::library_now(&world);
+    assert_eq!(
+        library_now.as_array().map(Vec::len),
+        Some(1),
+        "the game is stored"
+    );
+    assert!(
+        world
+            .recorded
+            .log_lines()
+            .iter()
+            .any(|l| l.contains("Could not add shortcuts for") && l.contains("timed out")),
+        "the timeout is logged"
+    );
 }

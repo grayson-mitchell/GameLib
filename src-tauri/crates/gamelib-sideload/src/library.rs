@@ -7,8 +7,11 @@
 //! and then writing JSON does), a new one is appended and its shortcuts are added; the list is written back and the renderer is
 //! told to refresh. A bundle with no `Contents/MacOS` folder throws before anything is written.
 //!
-//! **A quirk copied, 92.2-12's `add-new-app-*` goldens:** the shortcut add starts BEFORE the game is stored, so the shortcut
-//! writer reads an entry that does not exist yet (the empty sentinel: no app name, an empty title).
+//! **Delta `sideload-shortcut-add-follows-the-stored-game`** (`golden/library/deltas.json`, 92.2 review WR-18): the TypeScript
+//! started the shortcut add BEFORE the game was stored, so the shortcut writer read an entry that did not exist yet (the empty
+//! sentinel: no app name, an empty title) and every new sideloaded game got a shortcut with no title. Rust stores the game and
+//! tells the renderer first, then adds the shortcuts, bounded by [`SHORTCUT_ADD_BOUND`] (the TS fired it and went on; a
+//! shortcut writer that hangs must not hold the op), and logs a failure or a timeout as the TS logged a failure.
 //!
 //! The ops that the library manager never implemented answer what the TypeScript answered and log the same warning.
 
@@ -21,6 +24,9 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::ctx::{library_store, Platform, SideloadCtx};
+
+/// How long an add waits for the shell's shortcut writer (icon generation, `shortcuts.vdf`) once the game is stored.
+pub const SHORTCUT_ADD_BOUND: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// The fixed text of an op whose arguments are not the shape.
 pub const BAD_ARGS: &str = "sideload_add_new_app:bad-args";
@@ -222,8 +228,21 @@ pub async fn add_new_app(ctx: &SideloadCtx, input: SideloadGameInput) -> Result<
                 }
             }
             games.push(Json::Obj(object));
-            // The quirk: the shortcut add starts before the game is stored.
-            if let Err(error) = ctx.ports().add_shortcuts(&input.app_name).await {
+            // A new game: stored first, so the shortcut writer reads its entry (delta
+            // `sideload-shortcut-add-follows-the-stored-game`).
+            write_games(ctx, games)?;
+            ctx.send("refreshLibrary", vec![json!("sideload")]);
+            let added = tokio::time::timeout(
+                SHORTCUT_ADD_BOUND,
+                ctx.ports().add_shortcuts(&input.app_name),
+            )
+            .await;
+            let failure = match added {
+                Ok(Ok(())) => None,
+                Ok(Err(error)) => Some(error),
+                Err(_) => Some("timed out".to_string()),
+            };
+            if let Some(error) = failure {
                 warn(
                     ctx,
                     &format!(
@@ -232,6 +251,7 @@ pub async fn add_new_app(ctx: &SideloadCtx, input: SideloadGameInput) -> Result<
                     ),
                 );
             }
+            return Ok(());
         }
     }
 
