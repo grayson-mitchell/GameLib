@@ -651,34 +651,6 @@ pub(crate) fn rpc_launch_setup_env_vars(args: &[Value]) -> Result<Value, String>
     setup_env_vars_over(launch_ctx(), args, wine_dispatch::wine_run_host)
 }
 
-/// The body of the `launch_setup_wine_env_vars` arm over a given context and host: the same decode, object and
-/// arity checks as [`setup_env_vars_over`] over `[gameSettings, gameId | null]`, then the crate over
-/// `[settings, gameId, host]`.
-fn setup_wine_env_vars_over(
-    ctx: Option<&Arc<LaunchCtx>>,
-    args: &[Value],
-    host: impl FnOnce() -> Value,
-) -> Result<Value, String> {
-    let decoded = LaunchSetupWineEnvVarsArgs::from_args(args)?;
-    if args.len() > 2 {
-        return Err("launch_setup_wine_env_vars:bad-args".to_string());
-    }
-    let settings = settings_object(decoded.game_settings, "launch_setup_wine_env_vars")?;
-    let ctx = ctx.ok_or_else(|| "launch_setup_wine_env_vars:not-ready".to_string())?;
-    rpc_launch_op(
-        Some(ctx),
-        "launch_setup_wine_env_vars",
-        &[settings, text_or_null(decoded.game_id), host()],
-    )
-}
-
-/// The `launch_setup_wine_env_vars` `rustInvoke` arm (the wine env shim, wired with its callers in 88.1-08): the
-/// wine environment of a game as a string map, the library folders read from disk. The shell appends
-/// [`wine_dispatch::wine_run_host`]; the sidecar keeps it inside the 60 s `RUST_INVOKE_TIMEOUT_MS`.
-pub(crate) fn rpc_launch_setup_wine_env_vars(args: &[Value]) -> Result<Value, String> {
-    setup_wine_env_vars_over(launch_ctx(), args, wine_dispatch::wine_run_host)
-}
-
 /// The words of a decoded optional list: the array of strings, or `null`.
 fn words_or_null(words: Option<Vec<String>>) -> Value {
     words.map_or(Value::Null, |words| {
@@ -1211,30 +1183,6 @@ pub(crate) fn rpc_launch_wine_command(args: &[Value]) -> Result<Value, String> {
     wine_command_over(launch_ctx(), args, wine_dispatch::wine_run_host)
 }
 
-/// The body of the `launch_wine_path` arm over a given context and host: the generated decode (`{ path, gameSettings,
-/// variant? }`, the settings an object) and an arity check first, then the crate over `[call, host]`.
-fn wine_path_over(
-    ctx: Option<&Arc<LaunchCtx>>,
-    args: &[Value],
-    host: impl FnOnce() -> Value,
-) -> Result<Value, String> {
-    let decoded = LaunchWinePathArgs::from_args(args)?;
-    if args.len() != 1 {
-        return Err("launch_wine_path:bad-args".to_string());
-    }
-    settings_object(decoded.game_settings, "launch_wine_path")?;
-    let ctx = ctx.ok_or_else(|| "launch_wine_path:not-ready".to_string())?;
-    rpc_launch_op(Some(ctx), "launch_wine_path", &[args[0].clone(), host()])
-}
-
-/// The `launch_wine_path` `rustInvoke` arm (88.2-17, D-02, D-19): `getWinePath`, a path translated by `winepath` inside the
-/// game's prefix through the wine command core, answered as text (`""` when `winepath` printed nothing). The shell appends
-/// [`wine_dispatch::wine_run_host`]. It runs a wine command, which can outlast the sidecar's 60 s `RUST_INVOKE_TIMEOUT_MS`
-/// on a cold prefix, so the channel is unbounded.
-pub(crate) fn rpc_launch_wine_path(args: &[Value]) -> Result<Value, String> {
-    wine_path_over(launch_ctx(), args, wine_dispatch::wine_run_host)
-}
-
 /// The body of the `launch_spawn_async` arm over a given context: the generated decode (`[args]` only, one object) and an
 /// arity check first, so a bad call is rejected the same fixed `<op>:bad-args` literal before and after the install and
 /// never echoes the sidecar's value, then the crate, which decodes the object strictly again and bounds the stream id. The
@@ -1324,27 +1272,6 @@ fn games_list_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Value
 /// `RUST_INVOKE_TIMEOUT_MS`.
 pub(crate) fn rpc_launch_games_list(args: &[Value]) -> Result<Value, String> {
     games_list_over(launch_ctx(), args)
-}
-
-/// The body of the `launch_ask_force_uninstall` arm over a given context: the generated decode (`[{ runner, appName }]`, the
-/// runner one of the five names) and an arity check first, so a bad call is rejected the same fixed `<op>:bad-args` literal before
-/// and after the install and never echoes the sidecar's value, then the crate, which decodes the object strictly again, bounds the
-/// app name, asks the user and on Yes goes back to the sidecar through the manager hooks.
-fn ask_force_uninstall_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Result<Value, String> {
-    LaunchAskForceUninstallArgs::from_args(args)?;
-    if args.len() != 1 {
-        return Err("launch_ask_force_uninstall:bad-args".to_string());
-    }
-    rpc_launch_op(ctx, "launch_ask_force_uninstall", args)
-}
-
-/// The `launch_ask_force_uninstall` `rustInvoke` arm (88.2-20, D-26, D-19): `askForceUninstall`, the deleted-folder prompt. It
-/// answers the index of the button the user clicked (`0` No, `1` Yes) or `null` for a dismissal, and removes the game through the
-/// manager hook only after a Yes. It waits on the user and then on the sidecar, on the dispatcher's worker thread for this one
-/// request (never the reply thread), so the sidecar lists the channel as unbounded (`UNBOUNDED_RUST_CHANNELS`) and the shutdown
-/// token and the hook calls' EOF handling end it.
-pub(crate) fn rpc_launch_ask_force_uninstall(args: &[Value]) -> Result<Value, String> {
-    ask_force_uninstall_over(launch_ctx(), args)
 }
 
 #[cfg(test)]
@@ -1540,23 +1467,6 @@ mod tests {
         .unwrap();
         assert_eq!(got["DRI_PRIME"], json!("1"));
         assert_eq!(got["LD_PRELOAD"], json!(""));
-    }
-
-    #[test]
-    fn the_wine_env_arm_builds_the_map_and_is_not_ready_before_the_install() {
-        let home = FakeHome::new("launch-shell-");
-        let ctx = ctx_over(&home);
-        let settings = json!({
-            "wineVersion": {"type": "wine", "bin": "/w/wine", "name": "Wine-9", "wineserver": "/w/wineserver"},
-            "winePrefix": "/p"
-        });
-        assert_eq!(
-            setup_wine_env_vars_over(None, &[settings.clone(), Value::Null], host),
-            Err("launch_setup_wine_env_vars:not-ready".to_string())
-        );
-        let got = setup_wine_env_vars_over(Some(&ctx), &[settings, json!("g1")], host).unwrap();
-        assert!(got.is_object());
-        assert_eq!(got["WINEPREFIX"], json!("/p"));
     }
 
     #[test]
@@ -1951,12 +1861,9 @@ mod tests {
         let ctx = ctx_over(&home);
         let secret = "/Users/someone/secret-profile-path";
         type Arm = fn(Option<&Arc<LaunchCtx>>, &[Value]) -> Result<Value, String>;
-        let arms: [(&str, Arm); 8] = [
+        let arms: [(&str, Arm); 7] = [
             ("launch_setup_env_vars", |c, a| {
                 setup_env_vars_over(c, a, host)
-            }),
-            ("launch_setup_wine_env_vars", |c, a| {
-                setup_wine_env_vars_over(c, a, host)
             }),
             ("launch_setup_wrappers", setup_wrappers_over),
             ("launch_known_fix_env", known_fix_env_over),
@@ -2314,7 +2221,7 @@ mod tests {
     }
 
     #[test]
-    fn the_wine_command_and_path_arms_are_not_ready_before_the_install_and_reject_a_wrong_call_the_same_way_after(
+    fn the_wine_command_arm_is_not_ready_before_the_install_and_rejects_a_wrong_call_the_same_way_after(
     ) {
         let home = FakeHome::new("launch-shell-");
         let ctx = ctx_over(&home);
@@ -2323,14 +2230,6 @@ mod tests {
         assert_eq!(
             wine_command_over(None, &[wine_command_args(&prefix)], host),
             Err("launch_wine_command:not-ready".to_string())
-        );
-        assert_eq!(
-            wine_path_over(
-                None,
-                &[json!({"path": "C:\\x", "gameSettings": missing_wine_settings(&prefix)})],
-                host
-            ),
-            Err("launch_wine_path:not-ready".to_string())
         );
 
         let mut command_settings_text = wine_command_args(&prefix);
@@ -2349,20 +2248,6 @@ mod tests {
             for ctx in [None, Some(&ctx)] {
                 let err = wine_command_over(ctx, args, host).unwrap_err();
                 assert_eq!(err, "launch_wine_command:bad-args", "{args:?}");
-                assert!(!err.contains(secret), "{args:?}");
-            }
-        }
-        let wrong_path: Vec<Vec<Value>> = vec![
-            vec![],
-            vec![json!({"path": secret})],
-            vec![json!({"path": "p", "gameSettings": secret})],
-            vec![json!({"path": "p", "gameSettings": {}, "variant": secret})],
-            vec![json!({"path": "p", "gameSettings": {}}), json!(secret)],
-        ];
-        for args in &wrong_path {
-            for ctx in [None, Some(&ctx)] {
-                let err = wine_path_over(ctx, args, host).unwrap_err();
-                assert_eq!(err, "launch_wine_path:bad-args", "{args:?}");
                 assert!(!err.contains(secret), "{args:?}");
             }
         }
@@ -2386,24 +2271,6 @@ mod tests {
         // The shell's own host carries its wine facts: the process environment.
         let own = wine_dispatch::wine_run_host();
         assert!(own["env"].is_object());
-    }
-
-    #[test]
-    fn the_wine_path_arm_answers_an_empty_path_for_a_wine_that_is_not_installed() {
-        let home = FakeHome::new("launch-shell-");
-        let ctx = ctx_over(&home);
-        let prefix = home.root().join("prefix");
-        let got = wine_path_over(
-            Some(&ctx),
-            &[json!({
-                "path": "C:\\Windows",
-                "gameSettings": missing_wine_settings(&prefix),
-                "variant": "unix"
-            })],
-            host,
-        )
-        .unwrap();
-        assert_eq!(got, json!(""));
     }
 
     /// A spawnAsync call as the sidecar sends it: `/bin/sh -c <script>` with a `PATH` and nothing else in its environment.
@@ -3048,49 +2915,6 @@ mod tests {
         );
         for (_, line) in &lines {
             assert!(!line.contains("some-app"), "{line}");
-        }
-    }
-
-    #[test]
-    fn the_ask_force_uninstall_arm_is_not_ready_before_the_install_and_rejects_a_wrong_call_the_same_way_after(
-    ) {
-        let home = FakeHome::new("launch-shell-");
-        let ctx = ctx_over(&home);
-        let secret = "/Users/someone/secret-profile-path";
-        assert_eq!(
-            ask_force_uninstall_over(None, &[json!({"runner": "legendary", "appName": "a"})]),
-            Err("launch_ask_force_uninstall:not-ready".to_string())
-        );
-        let wrong: Vec<Vec<Value>> = vec![
-            vec![],
-            vec![json!(secret)],
-            vec![json!({"runner": "legendary"})],
-            vec![json!({"appName": secret})],
-            vec![json!({"runner": "epic", "appName": secret})],
-            vec![json!({"runner": 1, "appName": secret})],
-            vec![json!({"runner": "gog", "appName": secret}), json!(secret)],
-        ];
-        for args in &wrong {
-            for ctx in [None, Some(&ctx)] {
-                let err = ask_force_uninstall_over(ctx, args).unwrap_err();
-                assert_eq!(err, "launch_ask_force_uninstall:bad-args", "{args:?}");
-                assert!(!err.contains(secret), "{args:?}");
-            }
-        }
-        // An unknown key passes the generated decode and is the crate's to refuse, which needs the context: the same literal.
-        let err = ask_force_uninstall_over(
-            Some(&ctx),
-            &[json!({"runner": "gog", "appName": secret, "extra": 1})],
-        )
-        .unwrap_err();
-        assert_eq!(err, "launch_ask_force_uninstall:bad-args");
-        assert!(!err.contains(secret));
-        // An app name the crate refuses (empty, or longer than its bound) is the same literal, after the install.
-        for name in [String::new(), "a".repeat(257)] {
-            let err =
-                ask_force_uninstall_over(Some(&ctx), &[json!({"runner": "gog", "appName": name})])
-                    .unwrap_err();
-            assert_eq!(err, "launch_ask_force_uninstall:bad-args");
         }
     }
 

@@ -592,7 +592,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 92.3-06 (2026-12-17): 304 -> 306, sideload_stop and sideload_uninstall (the sideload router's stop and uninstall).
     // 92.3-11 (2026-12-17): 306 -> 304, legendary_default_save_path and gog_default_save_paths (`getDefaultSavePath` went native; 306 - 2 = 304).
     // 92.3-15 (2026-12-17): 304 -> 305, nile_is_logged_in, nile_probe_session and nile_user_data are added (+3) and legendary_login and legendary_logout (`login` and `logoutLegendary` went native) are gone (-2).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(305)
+    // 92.3-17 (2026-12-17): 305 -> 304, info_gog_discounts (item 18a: the native `getGogDiscounts` runs the info crate op in process, so the routed arm had no caller).
+    // 92.3-17 (2026-12-17): 304 -> 301, launch_setup_wine_env_vars, launch_wine_path and launch_ask_force_uninstall (item 18a: no TS caller; the funnel and the crate keep the functions).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(301)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1095,14 +1097,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'info_anticheat_info',
       'info_anticheat_status',
 
-      // Phase 86 plan 18 -- GOG discounts, a pass-through arm into `gamelib-info`. PROVEN:
-      // `golden_discounts.rs` replays every 86-06 TS golden (13 cases, the live ones by count, ids
-      // and a SHA-256 of the products) against the crate's op, and `info_dispatch::tests` drives
-      // the arm's validation and the token's absence from logs. Phase 92.1 plan 04 deleted the TS resolver
-      // (info/discounts.ts), the arm's one caller: the native `getGogDiscounts` handler (`gog_native.rs`) calls the
-      // crate's op in-process, so the sidecar no longer reaches this arm. The arm stays until its contract entry goes.
-      'info_gog_discounts',
-
       // Phase 86 plan 19 -- the CrossOver rating map, a pass-through arm into `gamelib-info`. PROVEN:
       // `golden_crossover.rs` replays every 86-06 TS golden (19 cases: the live index by entry count
       // and canonical-JSON SHA-256, the five rejections leaving the cache bytes identical, the
@@ -1250,7 +1244,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 88.1 plan 07: the managers' game env, wrapper list and tier-1 known-fix env, and the wine env wired with its callers
       // in 88.1-08. PROVEN: `launch_dispatch::tests` drives each arm's decode, not-ready and a real answer on a FakeHome.
       'launch_setup_env_vars',
-      'launch_setup_wine_env_vars',
       'launch_setup_wrappers',
       'launch_known_fix_env',
       // Phase 88.1 plan 08: the prefix check (`launchrust/builders.ts` shim). PROVEN: `launch_dispatch::tests` drives the arm's decode,
@@ -1282,7 +1275,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // `launch_dispatch::tests` drives each arm's decode, not-ready and the fixed bad-args, and a wine that is not installed refused without a spawn; `gamelib-launch`'s
       // `golden_wine_launch.rs` and `golden_wine_path.rs` drive the crate. (`launch_script_run`, a game's launch script, was retired in 88.3-19: the Rust funnel runs it in process.)
       'launch_wine_command',
-      'launch_wine_path',
       // Phase 88.2 plan 17: `spawnAsync`, the tracked kill, the kill of every tracked run and the running-game query (`spawnAsyncRun`, `trackedKill`, `trackedKillAll` and `gamesRunning` in
       // `launchrust/runner.ts`). PROVEN: `launch_dispatch::tests` drives each arm's decode, not-ready and the fixed bad-args, a real `/bin/sh` spawnAsync that answers its result and the OS's text
       // for a program that cannot start, a tracked kill that ends a real run by its key and a kill-all that ends the rest; `gamelib-launch`'s `golden_spawn_async.rs` drives the crate.
@@ -1293,9 +1285,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Quick 261204-l6w: the running-game list the quit dialog names (`gamesList` in `launchrust/runner.ts`). PROVEN: `launch_dispatch::tests` drives the arm's not-ready, the fixed
       // bad-args, `[]` over an empty registry and over helper-only runs (helpers are not games); `gamelib-launch`'s `stub_game.rs` reads the list over a real running game.
       'launch_games_list',
-      // Phase 88.2 plan 20: the deleted-folder prompt (`askForceUninstall` in `launchrust/runner.ts`). PROVEN: `launch_dispatch::tests` drives the arm's decode, not-ready and the fixed bad-args;
-      // `gamelib-launch`'s `ask_force_uninstall` tests drive the crate op and the shell's EOF test drives a Yes over hooks the sidecar never answers.
-      'launch_ask_force_uninstall',
       // Phase 88.3 plan 06: one Play through the Rust launch funnel (`launch_run`, `RUST_LAUNCH_RUN`). PROVEN: `launch_dispatch::tests` drives the arm's decode, not-ready, the fixed bad-args and a full
       // run (native game, scripted manager hooks) that answers `{ status: 'done' }` after `launch_facts` and `launch`; `gamelib-launch`'s `funnel.rs` replays golden/funnel against the crate.
       'launch_run',

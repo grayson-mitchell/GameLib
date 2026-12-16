@@ -159,7 +159,8 @@ registerRunnerMiscFlows(flowDeps)
 registerEnrichmentFlows({
   sendFrontendMessage: jest.fn(),
   ...services,
-  ipc: testIpc
+  ipc: testIpc,
+  requestRustInvoke: services.host.requestRustInvoke
 })
 
 const CANONICAL_HANDLER_ENTRIES: ReadonlyArray<[string, IpcHandler]> = [
@@ -284,7 +285,8 @@ const MODULES: ReadonlyArray<{
       registerEnrichmentFlows({
         sendFrontendMessage: jest.fn(),
         ...services,
-        ipc: testIpc
+        ipc: testIpc,
+        requestRustInvoke: services.host.requestRustInvoke
       }),
     file: 'enrichmentFlowRegistration.ts',
     declaredChannels: ENRICHMENT_CHANNELS

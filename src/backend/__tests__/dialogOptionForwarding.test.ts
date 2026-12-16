@@ -257,20 +257,15 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 88.2 plan 15: launch_runner_call runs one store CLI command to its end, as long as the install or game it hosts takes
     // (the TS callRunner it replaces had no timeout); ended by its abort id, launch_runner_kill or the shutdown. Not a dialog channel.
     'RUST_LAUNCH_RUNNER_CALL',
-    // Phase 88.2 plan 17: launch_wine_command runs one wine command for as long as the game or installer it hosts takes, launch_wine_path
-    // runs winepath through the same core (the TS each replaces had no timeout); ended by the tracked kill or the shutdown. Not dialog
-    // channels. (launch_script_run, a game's launch script, was retired in 88.3-19: the Rust funnel runs the scripts in process.)
+    // Phase 88.2 plan 17: launch_wine_command runs one wine command for as long as the game or installer it hosts takes (the TS it
+    // replaces had no timeout); ended by the tracked kill or the shutdown. Not a dialog channel. (launch_script_run, a game's launch
+    // script, was retired in 88.3-19: the Rust funnel runs the scripts in process. launch_wine_path went in 92.3-17.)
     'RUST_LAUNCH_WINE_COMMAND',
-    'RUST_LAUNCH_WINE_PATH',
     // Phase 88.2 plan 17: launch_spawn_async runs one program (an installer, an archive move) to its end, as long as it takes (the TS
     // spawnAsync it replaces had no timeout unless the caller passed one); ended by the stream-id kill or the shutdown. The four registry
     // channels (launch_tracked_kill, launch_tracked_kill_all, launch_games_running, and launch_games_list from quick
     // 261204-l6w) are bounded and are not listed.
     'RUST_LAUNCH_SPAWN_ASYNC',
-    // Phase 88.2 plan 20: launch_ask_force_uninstall asks the user through a native dialog (a human answers, no limit) whether to
-    // remove a game whose folder is gone, and on Yes waits on the manager hooks; the shutdown ends it. Not a dialog-open channel of
-    // its own.
-    'RUST_LAUNCH_ASK_FORCE_UNINSTALL',
     // Phase 88.3 plan 06: launch_run is one whole Play through the Rust launch funnel; it answers when the game's process is over, which
     // can be hours (the TS launch it replaces had no timeout). The funnel's registrant and the shutdown end it. Not a dialog channel.
     'RUST_LAUNCH_RUN',

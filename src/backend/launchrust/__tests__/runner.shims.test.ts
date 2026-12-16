@@ -8,7 +8,6 @@
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import { sidecarInternalSendArgs } from 'common/types/ipc/sidecarInternal'
 import {
-  RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_GAMES_LIST,
   RUST_LAUNCH_GAMES_RUNNING,
   RUST_LAUNCH_RUNNER_ABORT,
@@ -17,8 +16,7 @@ import {
   RUST_LAUNCH_SPAWN_ASYNC,
   RUST_LAUNCH_TRACKED_KILL,
   RUST_LAUNCH_TRACKED_KILL_ALL,
-  RUST_LAUNCH_WINE_COMMAND,
-  RUST_LAUNCH_WINE_PATH
+  RUST_LAUNCH_WINE_COMMAND
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { createIpcRegistry } from 'backend/sidecar/ipcRegistry'
@@ -393,7 +391,7 @@ describe('the spawned handle', () => {
   })
 })
 
-describe('wineCommandRun and the launch_wine_path schema (88.2-17)', () => {
+describe('wineCommandRun (88.2-17)', () => {
   const wineCall: WineCommandRequest = {
     streamId: 'runner-stream-2',
     gameSettings: { winePrefix: '/prefix' },
@@ -433,22 +431,6 @@ describe('wineCommandRun and the launch_wine_path schema (88.2-17)', () => {
     expect(() => schema.parse([{ ...bare, gameSettings: '/etc/x' }])).toThrow()
     expect(() => schema.parse([{ commandParts: 'x' }])).toThrow()
     expect(() => schema.parse([])).toThrow()
-  })
-
-  // 92.1-17: the `winePathGet` shim went with its last caller (the GOG TypeScript through `getWinePath`); the channel's schema stays,
-  // because the Rust op `launch_wine_path` still answers it.
-  it('the launch_wine_path schema takes the two variants only', () => {
-    const request = {
-      path: 'C:\\x',
-      gameSettings: { winePrefix: '/p' },
-      variant: 'win' as const
-    }
-    expect(RUST_LAUNCH_WINE_PATH).toBe('launch_wine_path')
-    const schema = rustInvokeArgs[RUST_LAUNCH_WINE_PATH]
-    expect(() => schema.parse([request])).not.toThrow()
-    expect(() => schema.parse([{ ...request, variant: 'posix' }])).toThrow()
-    expect(() => schema.parse([{ ...request, extra: 1 }])).toThrow()
-    expect(() => schema.parse([{ path: 'x' }])).toThrow()
   })
 })
 
@@ -560,25 +542,5 @@ describe('spawnAsyncRun, trackedKill, trackedKillAll and gamesRunning (88.2-17)'
     await expect(trackedKillAll(down)).rejects.toThrow('not-ready')
     await expect(gamesList(down)).rejects.toThrow('not-ready')
     expect(down.calls).toHaveLength(3)
-  })
-})
-
-// 92.1-17: the `askForceUninstall` shim went with its last caller (the GOG TypeScript); the channel's schema stays, because the Rust op
-// `launch_ask_force_uninstall` still answers it.
-describe('the launch_ask_force_uninstall schema (88.2-20)', () => {
-  it('the arguments pass the same zod schema the sidecar checks: five runner names, one strict object', () => {
-    expect(RUST_LAUNCH_ASK_FORCE_UNINSTALL).toBe('launch_ask_force_uninstall')
-    const schema = rustInvokeArgs[RUST_LAUNCH_ASK_FORCE_UNINSTALL]
-    for (const runner of ['gog', 'legendary', 'nile', 'sideload', 'steam']) {
-      expect(() => schema.parse([{ runner, appName: 'a' }])).not.toThrow()
-    }
-    expect(() => schema.parse([{ runner: 'epic', appName: 'a' }])).toThrow()
-    expect(() => schema.parse([{ runner: 'gog' }])).toThrow()
-    expect(() => schema.parse([{ runner: 'gog', appName: 1 }])).toThrow()
-    expect(() =>
-      schema.parse([{ runner: 'gog', appName: 'a', extra: 1 }])
-    ).toThrow()
-    expect(() => schema.parse([])).toThrow()
-    expect(() => schema.parse([{ runner: 'gog', appName: 'a' }, 'b'])).toThrow()
   })
 })
