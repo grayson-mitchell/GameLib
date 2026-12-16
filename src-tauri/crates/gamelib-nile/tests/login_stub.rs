@@ -606,8 +606,6 @@ fn restarted(rig: &Rig) -> NileCtx {
     )
 }
 
-const ACCOUNT: &str = r#"{"user_id":"synthetic-user","name":"Synthetic User"}"#;
-
 /// Delta `nile-user-data-stores-name-and-user-id-only`: a sign-in writes the two-field copy, and a context opened on the
 /// same profile afterwards reads the account signed in.
 #[tokio::test]

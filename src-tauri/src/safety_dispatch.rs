@@ -83,11 +83,13 @@ pub(crate) fn titles_over(stores: &CensusStores<'_>, known: &[Known]) -> Value {
 }
 
 /// [`census_over`] over the process's installed contexts.
+#[cfg(test)]
 pub(crate) fn census_for(runner: &str, app_name: &str) -> Option<Vec<Known>> {
     with_installed_stores(|stores| census_over(stores, runner, app_name))
 }
 
 /// [`titles_over`] over the process's installed contexts.
+#[cfg(test)]
 pub(crate) fn titles_for(known: &[Known]) -> Value {
     with_installed_stores(|stores| titles_over(stores, known))
 }

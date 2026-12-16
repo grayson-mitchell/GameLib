@@ -711,7 +711,7 @@ impl SignInOwner {
             Arc::new(ShellFlagStore::production()),
             Arc::new(steampoll_dispatch::TauriFrontendEmitter(app.clone())),
             gamelib_core::shutdown::global().clone(),
-            Arc::new(|line| shell_log(line)),
+            Arc::new(shell_log),
         )
     }
 
@@ -993,8 +993,11 @@ pub(crate) mod tests {
         })
     }
 
-    fn recording_frames() -> (FrameSink, Arc<Mutex<Vec<(String, Vec<Value>)>>>) {
-        let sent: Arc<Mutex<Vec<(String, Vec<Value>)>>> = Arc::default();
+    /// The frames a recording sink was sent, each its channel and its arguments.
+    type SentFrames = Arc<Mutex<Vec<(String, Vec<Value>)>>>;
+
+    fn recording_frames() -> (FrameSink, SentFrames) {
+        let sent: SentFrames = Arc::default();
         let sink = sent.clone();
         (
             Arc::new(move |channel, args| {
@@ -1024,7 +1027,7 @@ pub(crate) mod tests {
         SignInOwner,
         Arc<Recording>,
         Arc<Lines>,
-        Arc<Mutex<Vec<(String, Vec<Value>)>>>,
+        SentFrames,
         Shutdown,
     ) {
         let emitter = Arc::new(Recording::default());
@@ -1908,9 +1911,6 @@ pub(crate) mod tests {
             outcomes_answer(Default::default(), &fresh, || {}, &[]),
             Ok(json!({}))
         );
-        assert!(
-            owner.pass.request() == false,
-            "the read never starts a probe"
-        );
+        assert!(!owner.pass.request(), "the read never starts a probe");
     }
 }

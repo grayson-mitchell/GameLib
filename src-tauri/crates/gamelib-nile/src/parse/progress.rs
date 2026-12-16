@@ -234,11 +234,14 @@ impl ProgressParser {
 mod tests {
     use super::*;
 
+    /// One row of [`JS_SOURCES`]: the key, the live pattern and the documented JS source.
+    type JsSource = (&'static str, fn() -> &'static Regex, &'static str);
+
     /// The five patterns as the TypeScript wrote them (`nile/games.ts`, deleted in 92.3-18): each JS regex's source. This is code, not
     /// the comment above each `pattern!`, so `meta/__tests__/nileRedact.test.ts` pins its `PARSER_REGEXES` against it with comments
     /// stripped, and [`the_documented_js_patterns_capture_what_the_live_patterns_capture`] holds each to the live pattern
     /// (92.3 WR-13: a comment-only pin let the live pattern and its documentation drift apart).
-    const JS_SOURCES: [(&str, fn() -> &'static Regex, &str); 5] = [
+    const JS_SOURCES: [JsSource; 5] = [
         ("percent", percent_re, r"Progress: (\d+\.\d+) "),
         ("eta", eta_re, r"ETA: (\d\d:\d\d:\d\d)"),
         ("bytes", bytes_re, r"Downloaded: (\S+) MiB"),

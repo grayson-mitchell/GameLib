@@ -617,7 +617,7 @@ pub(crate) mod tests {
             json!({ "appName": APP, "path": "/p", "platformToInstall": null, "maxWorkers": null }),
         ] {
             assert!(
-                generated_decode("nile_install", &[sent.clone()]).is_ok(),
+                generated_decode("nile_install", std::slice::from_ref(&sent)).is_ok(),
                 "{sent}"
             );
         }

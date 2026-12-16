@@ -482,11 +482,9 @@ fn strict_object(value: &Value, fields: &[(&str, bool, FieldCheck)]) -> bool {
     members
         .keys()
         .all(|key| fields.iter().any(|(name, _, _)| name == key))
-        && fields.iter().all(|(name, required, check)| {
-            members
-                .get(*name)
-                .map_or(!*required, |present| check(present))
-        })
+        && fields
+            .iter()
+            .all(|(name, required, check)| members.get(*name).map_or(!*required, check))
 }
 
 /// The per-language sizes of a manifest: `z.record(z.string(), z.strictObject({ download_size, disk_size }))`.
