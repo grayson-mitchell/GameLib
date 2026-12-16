@@ -44,6 +44,10 @@ gamelib-gog = { path = "crates/gamelib-gog" }
 # adds the `nile_*` shell arms (`nile_dispatch.rs`), so the shell depends on it now. `gamelib-nile` may depend on the same
 # in-repo crates `gamelib-gog` does; none of them ever depends on it.
 gamelib-nile = { path = "crates/gamelib-nile" }
+# Phase 92.2 (STO-03): Tauri-free sideloaded-game services (`gamelib-sideload`, no binary and no CLI). Phase 92.3 (92.3-06) adds the
+# `sideload_*` shell arms and the real ports (`sideload_dispatch.rs`), so the shell depends on it now. It may depend on the same
+# in-repo crates `gamelib-gog` does; none of them ever depends on it. An in-repo path crate: no registry package enters.
+gamelib-sideload = { path = "crates/gamelib-sideload" }
 # Phase 94 (SVC-04, SVC-05): Tauri-free Humble Bundle and shortcut services, behind the humble_* and
 # shortcuts_* arms from the plans that follow. Neither depends on the other, on `tauri` or on `keyring`.
 # `gamelib-shortcuts` has its own `rust-version` (1.87, for `icns`), like `gamelib-depot`.

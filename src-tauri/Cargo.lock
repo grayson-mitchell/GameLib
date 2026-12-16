@@ -2110,6 +2110,7 @@ dependencies = [
  "gamelib-safety",
  "gamelib-scan",
  "gamelib-shortcuts",
+ "gamelib-sideload",
  "gamelib-steambridge",
  "gamelib-steamcm",
  "gamelib-steamfiles",

@@ -463,7 +463,7 @@ pub(crate) mod tests {
             "nile_move_install" => vec![
                 json!(APP),
                 json!("/new/path"),
-                json!({ "knownInstalls": [{ "key": "gog:1", "path": "/g" }], "protectedRoots": ["/r"] }),
+                json!({ "knownInstalls": [{ "key": "gog:1", "path": "/g" }], "protectedRoots": ["/protected"] }),
             ],
             "nile_stop_game" => vec![json!(APP), json!(true)],
             // `nile_library_snapshot`, `nile_list_updates`, `nile_refresh`, `nile_refresh_installed`.
@@ -530,7 +530,7 @@ pub(crate) mod tests {
     fn nile_dispatch_move_install_reaches_the_crate_as_sent_with_no_host() {
         assert!(!gamelib_nile::runner_host_ops().contains(&"nile_move_install"));
         for census in [
-            json!({ "knownInstalls": [{ "key": "gog:1", "path": "/g" }], "protectedRoots": ["/r"] }),
+            json!({ "knownInstalls": [{ "key": "gog:1", "path": "/g" }], "protectedRoots": ["/protected"] }),
             json!({ "knownInstalls": null, "protectedRoots": [] }),
             json!({ "knownInstalls": [] }),
         ] {

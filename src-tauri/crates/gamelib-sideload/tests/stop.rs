@@ -5,7 +5,7 @@ mod common;
 
 use common::{build_rig, Rig};
 use gamelib_sideload::testing::{golden_cases, golden_dir};
-use gamelib_sideload::{dispatch, dispatch_with_steps, CLI_ONLY_OPS};
+use gamelib_sideload::{dispatch, dispatch_with_steps, ops, CLI_ONLY_OPS};
 use serde_json::{json, Value};
 
 const OP: &str = "sideload_stop";
@@ -83,11 +83,15 @@ async fn dispatch_builds_the_production_steps_and_answers_the_same() {
 }
 
 #[test]
-fn the_op_is_cli_only_until_it_has_a_channel_and_the_delta_is_recorded() {
-    assert!(CLI_ONLY_OPS.contains(&OP));
+fn the_op_has_an_app_channel_and_the_delta_is_recorded() {
+    // 92.3-06 gave it a channel: it moved from `CLI_ONLY_OPS` into `ops`, and each list stays sorted and disjoint.
+    assert!(ops().contains(&OP) && !CLI_ONLY_OPS.contains(&OP));
     let mut sorted = CLI_ONLY_OPS.to_vec();
     sorted.sort_unstable();
     assert_eq!(sorted, CLI_ONLY_OPS, "CLI_ONLY_OPS stays sorted");
+    let mut sorted = ops();
+    sorted.sort_unstable();
+    assert_eq!(sorted, ops(), "ops stays sorted");
     let bytes = std::fs::read(golden_dir("launch").join("deltas.json")).expect("deltas.json");
     let deltas: Value = serde_json::from_slice(&bytes).expect("deltas.json is JSON");
     assert!(

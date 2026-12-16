@@ -372,7 +372,25 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_GOG_MOVE_INSTALL',
     'RUST_GOG_REPAIR',
     'RUST_GOG_IMPORT',
-    'RUST_GOG_SYNC_SAVES'
+    'RUST_GOG_SYNC_SAVES',
+    // Phase 92.3 plan 01: ten long Amazon (nile) library ops. refresh syncs the library and reloads it, install_info and list_updates
+    // run nile and the Amazon network, install and update are downloads as long as the game is big, repair re-verifies and
+    // re-downloads, uninstall runs nile and deletes the install, import reads the game folder and runs nile, move_install copies the
+    // install folder, and force_uninstall waits on the mirror writer; none had a timeout in the TS they replace. The other seven Amazon
+    // channels stay on the generic bound. Not dialog channels.
+    'RUST_NILE_REFRESH',
+    'RUST_NILE_INSTALL_INFO',
+    'RUST_NILE_LIST_UPDATES',
+    'RUST_NILE_INSTALL',
+    'RUST_NILE_UPDATE',
+    'RUST_NILE_REPAIR',
+    'RUST_NILE_UNINSTALL',
+    'RUST_NILE_IMPORT',
+    'RUST_NILE_MOVE_INSTALL',
+    'RUST_NILE_FORCE_UNINSTALL',
+    // Phase 92.3 plan 06: sideload_uninstall removes a game's folder through the guarded removal, which can be many gigabytes. Not a
+    // dialog channel. sideload_stop stays on the generic bound (the tracked kill and the wineserver stop each carry their own).
+    'RUST_SIDELOAD_UNINSTALL'
   ]
 
   test('contains exactly the dialog, depot, Rust CM, safety remove, wine runtime download and wine manager channels', () => {

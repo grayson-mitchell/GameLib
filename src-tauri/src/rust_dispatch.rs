@@ -490,6 +490,12 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::NileStopGame => nile_dispatch::rpc_nile_op("nile_stop_game", args),
         RustInvokeChannel::NileUninstall => nile_dispatch::rpc_nile_op("nile_uninstall", args),
         RustInvokeChannel::NileUpdate => nile_dispatch::rpc_nile_op("nile_update", args),
+        RustInvokeChannel::SideloadStop => {
+            sideload_dispatch::rpc_sideload_op("sideload_stop", args)
+        }
+        RustInvokeChannel::SideloadUninstall => {
+            sideload_dispatch::rpc_sideload_op("sideload_uninstall", args)
+        }
         RustInvokeChannel::LaunchRunnerKill => launch_dispatch::rpc_launch_runner_kill(args),
         RustInvokeChannel::LaunchRunnerAbort => launch_dispatch::rpc_launch_runner_abort(args),
         RustInvokeChannel::LaunchWineCommand => launch_dispatch::rpc_launch_wine_command(args),

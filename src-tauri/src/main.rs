@@ -153,6 +153,7 @@ mod shell_open;
 mod shell_state;
 mod shortcuts_dispatch;
 mod sidecar;
+mod sideload_dispatch;
 mod single_instance;
 // Wired by the services assembly (`steamsvc_dispatch`, 90-14). The dev-vault and keyring constructors the
 // production path does not name are reached by tests only.
@@ -2038,6 +2039,10 @@ fn run_setup(
         // nothing, and the nile boot task is NOT started here: the TypeScript nile manager keeps serving the app until
         // 92.3-12 switches both in one commit. A nile channel before this answers not ready.
         nile_dispatch::install(app.handle());
+        // Phase 92.3 (92.3-06, D-17): the sideload context, over the same launch context, with the shell's real ports (the shortcut
+        // writes, the Steam shortcut, the recent-games list and the guarded removal, each through the dispatcher that owns it).
+        // Building it reads nothing and spawns nothing; a sideload channel before this answers not ready.
+        sideload_dispatch::install(app.handle());
         // Phase 90 (90-14, SC2, D-10): the Steam services, over the store host and the known-fix context just built.
         // Two store opens and nothing else; a `steamsvc_*` channel before this answers not ready.
         if steamsvc_dispatch::install_steamsvc(

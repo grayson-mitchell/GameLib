@@ -2076,6 +2076,14 @@ export const RUST_NILE_UNINSTALL = 'nile_uninstall' as const
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_update` op. It takes `[appName, maxWorkers?]` and answers `{ status: 'done' | 'error' | 'abort', error? }`; `maxWorkers` may be `null` or left out. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a download lasts as long as the game is big. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
  */
 export const RUST_NILE_UPDATE = 'nile_update' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-06, D-20, D-21): the Rust sideload `sideload_stop` op. It takes `[appName]` and answers `null`: `SideloadGame.stop`, the tracked kill of the named game's run and, for a game under wine, its wine run and wineserver. Every step is best effort, and an app the library lacks touches nothing. The shell runs it over the launcher steps it builds from its own process facts (never ones the sidecar sent). Bounded. Its caller is the 92.3 router.
+ */
+export const RUST_SIDELOAD_STOP = 'sideload_stop' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-06, D-20, D-21): the Rust sideload `sideload_uninstall` op. It takes `[{ appName, deleteFiles?, knownInstalls?, protectedRoots?, knownTitles? }]` and answers `{ stdout, stderr }` with `refused` or `failed` set when the removal did not go through: with `deleteFiles` the game's folder is checked and removed through the `gamelib-safety` guard, the library entry leaves the store, and the recent-games and shortcut steps follow. `knownInstalls` is the caller's cross-store census as `[{ key, path }]`, or `null` (also left out) when a store could not be listed, which refuses the removal (92.3-13 moves the census to the shell); `knownTitles` names the games in it for the refusal notice. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a removal of a big install can take long. Its caller is the 92.3 router.
+ */
+export const RUST_SIDELOAD_UNINSTALL = 'sideload_uninstall' as const
 
 /**
  * Rust-side channel name: open a fail-closed child `WebviewWindow` on any https URL
@@ -2600,6 +2608,8 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_NILE_STOP_GAME,
   RUST_NILE_UNINSTALL,
   RUST_NILE_UPDATE,
+  RUST_SIDELOAD_STOP,
+  RUST_SIDELOAD_UNINSTALL,
   RUST_SHORTCUTS_EXIST,
   RUST_SHORTCUTS_ADD,
   RUST_SHORTCUTS_REMOVE,

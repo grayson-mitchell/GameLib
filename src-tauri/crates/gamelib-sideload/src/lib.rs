@@ -8,7 +8,7 @@
 //!
 //! In 92.2 every op is shell-less (D-20): [`ops`] is empty and the ops of [`CLI_ONLY_OPS`] wait for 92.3, which routes the
 //! sideload arm of `RoutedHooks` and the sideload channels here and deletes the TypeScript. `sideload_stop` (92.3-03) is the op
-//! the router's `stop` calls.
+//! the router's `stop` calls; 92.3-06 gave it and `sideload_uninstall` an app channel, so both moved into [`ops`].
 //!
 //! This crate may depend on `gamelib-launch`, `gamelib-safety`, `gamelib-store`, `gamelib-proc`, `gamelib-core`,
 //! `gamelib-engine`, `gamelib-info`, `gamelib-wine`, `gamelib-knownfix` and `gamelib-log`; none of them ever depends on it.
@@ -28,11 +28,14 @@ use serde_json::Value;
 use std::future::Future;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::pin::Pin;
+use std::sync::OnceLock;
 use std::task::{Context, Poll};
+use tokio::runtime::{Builder, Handle, Runtime};
 
-/// Ops that have an app channel: none until 92.3 (D-20).
+/// Ops that have an app channel (the shell's `sideload_dispatch`, which the 92.3 router reaches over `rustInvoke`). Sorted,
+/// `sideload_`-prefixed, and disjoint from [`CLI_ONLY_OPS`].
 pub fn ops() -> Vec<&'static str> {
-    Vec::new()
+    vec!["sideload_stop", "sideload_uninstall"]
 }
 
 /// The ops reachable only from tests until their channel lands (92.3 moves them into [`ops`]). Sorted, `sideload_`-prefixed.
@@ -40,9 +43,12 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "sideload_add_new_app",
     "sideload_game_info",
     "sideload_list_of_games",
-    "sideload_stop",
-    "sideload_uninstall",
 ];
+
+/// Whether `op` is in [`ops`] or [`CLI_ONLY_OPS`].
+fn is_known(op: &str) -> bool {
+    CLI_ONLY_OPS.contains(&op) || ops().contains(&op)
+}
 
 /// [`CLI_ONLY_OPS`] as a list, beside [`ops`].
 pub fn cli_only_ops() -> Vec<&'static str> {
@@ -81,10 +87,43 @@ pub async fn dispatch_with_steps(
     ctx: &SideloadCtx,
     steps: &dyn LaunchSteps,
 ) -> Result<Value, String> {
-    if !CLI_ONLY_OPS.contains(&op) {
+    if !is_known(op) {
         return Err(format!("unknown op: {op}"));
     }
     guarded(op, ctx, route(op, args, ctx, steps)).await
+}
+
+/// The crate-owned runtime the synchronous entry point blocks on. Two workers, like the other service crates': the shell's
+/// `rustInvoke` workers may call in concurrently.
+fn runtime() -> Result<&'static Runtime, String> {
+    static RUNTIME: OnceLock<Result<Runtime, String>> = OnceLock::new();
+    RUNTIME
+        .get_or_init(|| {
+            Builder::new_multi_thread()
+                .worker_threads(2)
+                .thread_name("sideload")
+                .enable_all()
+                .build()
+                .map_err(|e| e.to_string())
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+/// [`dispatch_with_steps`] for a plain thread (the shell's `rustInvoke` worker): blocks on the crate's own runtime. Called from
+/// inside a tokio runtime it answers `<op>:wrong-thread` instead of panicking in `block_on`.
+pub fn dispatch_sync_with_steps(
+    op: &str,
+    args: &[Value],
+    ctx: &SideloadCtx,
+    steps: &dyn LaunchSteps,
+) -> Result<Value, String> {
+    if Handle::try_current().is_ok() {
+        return Err(format!("{op}:wrong-thread"));
+    }
+    runtime()
+        .map_err(|_| format!("{op}:no-runtime"))?
+        .block_on(dispatch_with_steps(op, args, ctx, steps))
 }
 
 async fn route(
