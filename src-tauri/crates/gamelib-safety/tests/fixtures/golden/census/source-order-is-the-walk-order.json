@@ -1,0 +1,59 @@
+{
+  "family": "census",
+  "case": "source-order-is-the-walk-order",
+  "fn": "collectKnownInstalls",
+  "inputSource": "ts-test-vector",
+  "sources": [
+    {
+      "runner": "steam",
+      "games": [
+        {
+          "app_name": "730",
+          "is_installed": true,
+          "install": {
+            "install_path": "/g/steam/730"
+          }
+        }
+      ]
+    },
+    {
+      "runner": "gog",
+      "games": [
+        {
+          "app_name": "gogA",
+          "is_installed": true,
+          "install": {
+            "install_path": "/g/gogA"
+          }
+        }
+      ]
+    },
+    {
+      "runner": "legendary",
+      "games": [
+        {
+          "app_name": "epicA",
+          "is_installed": true,
+          "install": {
+            "install_path": "/g/epicA"
+          }
+        }
+      ]
+    }
+  ],
+  "self": null,
+  "result": [
+    {
+      "key": "steam:730",
+      "path": "/g/steam/730"
+    },
+    {
+      "key": "gog:gogA",
+      "path": "/g/gogA"
+    },
+    {
+      "key": "legendary:epicA",
+      "path": "/g/epicA"
+    }
+  ]
+}

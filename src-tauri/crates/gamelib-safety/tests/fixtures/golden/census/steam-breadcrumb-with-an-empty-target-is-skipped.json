@@ -1,0 +1,39 @@
+{
+  "family": "census",
+  "case": "steam-breadcrumb-with-an-empty-target-is-skipped",
+  "fn": "collectKnownInstalls",
+  "inputSource": "ts-test-vector",
+  "sources": [
+    {
+      "runner": "legendary",
+      "games": []
+    },
+    {
+      "runner": "gog",
+      "games": []
+    },
+    {
+      "runner": "nile",
+      "games": []
+    },
+    {
+      "runner": "sideload",
+      "games": []
+    },
+    {
+      "runner": "steam",
+      "games": [
+        {
+          "app_name": "730",
+          "is_installed": false,
+          "install": {
+            "steamResumeTargetSteamappsDir": "",
+            "steamResumeInstalldir": "Half Game"
+          }
+        }
+      ]
+    }
+  ],
+  "self": null,
+  "result": []
+}

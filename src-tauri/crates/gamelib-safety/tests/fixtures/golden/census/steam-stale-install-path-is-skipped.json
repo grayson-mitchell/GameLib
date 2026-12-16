@@ -1,0 +1,38 @@
+{
+  "family": "census",
+  "case": "steam-stale-install-path-is-skipped",
+  "fn": "collectKnownInstalls",
+  "inputSource": "ts-test-vector",
+  "sources": [
+    {
+      "runner": "legendary",
+      "games": []
+    },
+    {
+      "runner": "gog",
+      "games": []
+    },
+    {
+      "runner": "nile",
+      "games": []
+    },
+    {
+      "runner": "sideload",
+      "games": []
+    },
+    {
+      "runner": "steam",
+      "games": [
+        {
+          "app_name": "732",
+          "is_installed": false,
+          "install": {
+            "install_path": "/g/stale"
+          }
+        }
+      ]
+    }
+  ],
+  "self": null,
+  "result": []
+}

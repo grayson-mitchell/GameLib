@@ -1,0 +1,52 @@
+{
+  "family": "census",
+  "case": "title-keeps-colons-inside-the-app-name",
+  "fn": "titleForKnownKey",
+  "inputSource": "ts-test-vector",
+  "sources": [
+    {
+      "runner": "legendary",
+      "games": []
+    },
+    {
+      "runner": "gog",
+      "games": [
+        {
+          "app_name": "777",
+          "title": "",
+          "is_installed": true,
+          "install": {
+            "install_path": "/g/gog/777"
+          }
+        }
+      ]
+    },
+    {
+      "runner": "nile",
+      "games": []
+    },
+    {
+      "runner": "sideload",
+      "games": []
+    },
+    {
+      "runner": "steam",
+      "games": [
+        {
+          "app_name": "730",
+          "title": "Counter-Strike 2",
+          "is_installed": true,
+          "install": {
+            "install_path": "/g/steam/730"
+          }
+        }
+      ]
+    }
+  ],
+  "titles": [
+    {
+      "key": "sideload:a:b",
+      "title": "a:b"
+    }
+  ]
+}

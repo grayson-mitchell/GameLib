@@ -1,0 +1,46 @@
+{
+  "family": "census",
+  "case": "self-key-that-matches-nothing-excludes-nothing",
+  "fn": "collectKnownInstalls",
+  "inputSource": "ts-test-vector",
+  "sources": [
+    {
+      "runner": "legendary",
+      "games": []
+    },
+    {
+      "runner": "gog",
+      "games": [
+        {
+          "app_name": "42",
+          "is_installed": true,
+          "install": {
+            "install_path": "/g/gog42"
+          }
+        }
+      ]
+    },
+    {
+      "runner": "nile",
+      "games": []
+    },
+    {
+      "runner": "sideload",
+      "games": []
+    },
+    {
+      "runner": "steam",
+      "games": []
+    }
+  ],
+  "self": {
+    "runner": "gog",
+    "appName": "43"
+  },
+  "result": [
+    {
+      "key": "gog:42",
+      "path": "/g/gog42"
+    }
+  ]
+}

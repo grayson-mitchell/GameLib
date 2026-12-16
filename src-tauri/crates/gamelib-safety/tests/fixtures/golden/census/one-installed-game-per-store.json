@@ -1,0 +1,91 @@
+{
+  "family": "census",
+  "case": "one-installed-game-per-store",
+  "fn": "collectKnownInstalls",
+  "inputSource": "ts-test-vector",
+  "sources": [
+    {
+      "runner": "legendary",
+      "games": [
+        {
+          "app_name": "epicA",
+          "is_installed": true,
+          "install": {
+            "install_path": "/g/epicA"
+          }
+        }
+      ]
+    },
+    {
+      "runner": "gog",
+      "games": [
+        {
+          "app_name": "gogA",
+          "is_installed": true,
+          "install": {
+            "install_path": "/g/gogA"
+          }
+        }
+      ]
+    },
+    {
+      "runner": "nile",
+      "games": [
+        {
+          "app_name": "nileA",
+          "is_installed": true,
+          "install": {
+            "install_path": "/g/nileA"
+          }
+        }
+      ]
+    },
+    {
+      "runner": "sideload",
+      "games": [
+        {
+          "app_name": "sideA",
+          "is_installed": true,
+          "install": {
+            "executable": "/sideload/Game/game.exe"
+          }
+        }
+      ]
+    },
+    {
+      "runner": "steam",
+      "games": [
+        {
+          "app_name": "730",
+          "is_installed": true,
+          "install": {
+            "install_path": "/g/steam/730"
+          }
+        }
+      ]
+    }
+  ],
+  "self": null,
+  "result": [
+    {
+      "key": "legendary:epicA",
+      "path": "/g/epicA"
+    },
+    {
+      "key": "gog:gogA",
+      "path": "/g/gogA"
+    },
+    {
+      "key": "nile:nileA",
+      "path": "/g/nileA"
+    },
+    {
+      "key": "sideload:sideA",
+      "path": "/sideload/Game"
+    },
+    {
+      "key": "steam:730",
+      "path": "/g/steam/730"
+    }
+  ]
+}

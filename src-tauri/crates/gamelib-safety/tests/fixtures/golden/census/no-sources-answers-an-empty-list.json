@@ -1,0 +1,9 @@
+{
+  "family": "census",
+  "case": "no-sources-answers-an-empty-list",
+  "fn": "collectKnownInstalls",
+  "inputSource": "ts-test-vector",
+  "sources": [],
+  "self": null,
+  "result": []
+}
