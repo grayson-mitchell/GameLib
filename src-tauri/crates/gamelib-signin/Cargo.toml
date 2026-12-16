@@ -10,8 +10,8 @@ path = "src/lib.rs"
 
 [dependencies]
 # The sign-in probe's state, ported from `src/backend/signInProbe` (Phase 92.2, D-22): per-store epochs, the verdict
-# decide table and the outcomes store. A leaf: only `gamelib-core` (the `FrontendEmitter` seam), serde and tokio (the
-# probe pass of 92.2-11 runs on it). No store crate, no runner crate, no `tauri`: the flag writes arrive through the
+# decide table and the outcomes store. A leaf: only `gamelib-core` (the `FrontendEmitter` seam), serde, serde_json, tokio
+# (the probe pass of 92.2-11 runs on it) and futures-util. No store crate, no runner crate, no `tauri`: the flag writes arrive through the
 # `FlagStore` trait, so 92.3 wires the real stores without touching the decide table.
 gamelib-core = { path = "../gamelib-core" }
 serde = { version = "1", features = ["derive"] }

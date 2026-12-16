@@ -9,8 +9,8 @@
 //! Shutdown contract (Convention 4, D-17): [`run_pass`] holds a `gamelib_core::shutdown` Registrant for its whole
 //! life. When the token is cancelled every in-flight source is aborted, no verdict is applied and the pass returns
 //! at once, so it ends well inside `ExitBudget::DEFAULT`. The pass spawns no child and no timer of its own: the only
-//! timers are the per-probe bound sleeps, dropped with their probe, and the owner's two short-lived tasks are
-//! bounded by the same token.
+//! timers are the bound sleeps of each probe and each signed-in read, dropped with them, and the owner's two short-lived
+//! tasks are bounded by the same token.
 //!
 //! [`Pass`] is the owner: single-flight (a request during a pass queues exactly one re-run), edge-gated (only a
 //! non-online to online edge starts a pass, never a timer) and held back by an optional seed (`when_ready`).
