@@ -108,7 +108,7 @@ impl Roots {
     }
 }
 
-fn map_strings(value: &Value, f: &dyn Fn(&str) -> String) -> Value {
+pub fn map_strings(value: &Value, f: &dyn Fn(&str) -> String) -> Value {
     match value {
         Value::String(text) => Value::String(f(text)),
         Value::Array(items) => Value::Array(items.iter().map(|v| map_strings(v, f)).collect()),

@@ -265,21 +265,39 @@ const importCase = (
   })
 })
 
-/** A move: the game is installed, and `moveInstall` is given a folder under HOME. */
+/** What a move is scripted with: the `rsync --version` answer (a Windows move has none) and each spawn, in order. */
+interface MoveScript {
+  note: string
+  probe?: ProbeAnswer
+  spawns?: readonly SpawnStep[]
+}
+
+/**
+ * A move: the game is installed, and `moveInstall` is given a folder under HOME. The probe and spawn answers are part of the
+ * golden's `input`, so the Rust replay scripts the mover from the recording and not from a copy typed twice.
+ */
 const moveCase = (
   name: string,
   platforms: readonly OraclePlatform[],
-  build: (platform: OraclePlatform) => Partial<InstallCase>
+  script: MoveScript
 ): LifecycleCase => ({
   platforms,
   build: (platform) => ({
     name,
     entry: 'NileGame.moveInstall',
-    input: { platform },
+    input: {
+      platform,
+      note: script.note,
+      probeScript: script.probe === undefined ? [] : [script.probe],
+      spawnScript: script.spawns ?? []
+    },
     seed: INSTALLED_SEED,
     postSteps: true,
-    drive: ({ game, profile }) => game.moveInstall(newBase(profile)),
-    ...build(platform)
+    ...(script.probe === undefined ? {} : { probe: probeReply(script.probe) }),
+    ...(script.spawns === undefined
+      ? {}
+      : { spawn: spawnScript(script.spawns) }),
+    drive: ({ game, profile }) => game.moveInstall(newBase(profile))
   })
 })
 
@@ -362,43 +380,39 @@ const CASES: LifecycleCase[] = [
   },
 
   // --- move: rsync (or mv), then the old folder's rm -rf ------------------------------------
-  moveCase('move-unix', UNIX, () => ({
-    input: { note: 'GNU rsync moves and then rm -rf removes the old folder' },
-    probe: probeReply({ code: 0, stdout: GNU_VERSION }),
-    spawn: spawnScript([
+  moveCase('move-unix', UNIX, {
+    note: 'GNU rsync moves and then rm -rf removes the old folder',
+    probe: { code: 0, stdout: GNU_VERSION },
+    spawns: [
       { command: 'rsync', answer: reply(0, { chunks: GNU_PROGRESS }) },
       { command: 'rm', answer: reply(0) }
-    ])
-  })),
-  moveCase('move-unix-openrsync', ['darwin'], () => ({
-    input: { note: 'openrsync (macOS 15) moves with its own flags' },
-    probe: probeReply({ code: 0, stdout: OPENRSYNC_VERSION }),
-    spawn: spawnScript([
+    ]
+  }),
+  moveCase('move-unix-openrsync', ['darwin'], {
+    note: 'openrsync (macOS 15) moves with its own flags',
+    probe: { code: 0, stdout: OPENRSYNC_VERSION },
+    spawns: [
       { command: 'rsync', answer: reply(0, { chunks: OPEN_PROGRESS }) },
       { command: 'rm', answer: reply(0) }
-    ])
-  })),
-  moveCase('move-unix-mv', UNIX, () => ({
-    input: { note: 'rsync is not there: mv -f moves the folder' },
-    probe: probeReply({ code: 127, stderr: 'rsync: command not found\n' }),
-    spawn: spawnScript([{ command: 'mv', answer: reply(0) }])
-  })),
-  moveCase('move-refused', UNIX, () => ({
-    input: {
-      note: 'rsync works and the old folder cannot be removed (rm -rf exits 1): the TypeScript ignores it and answers done. Rust asks gamelib-safety, which refuses; the move is done either way'
-    },
-    probe: probeReply({ code: 0, stdout: GNU_VERSION }),
-    spawn: spawnScript([
+    ]
+  }),
+  moveCase('move-unix-mv', UNIX, {
+    note: 'rsync is not there: mv -f moves the folder',
+    probe: { code: 127, stderr: 'rsync: command not found\n' },
+    spawns: [{ command: 'mv', answer: reply(0) }]
+  }),
+  moveCase('move-refused', UNIX, {
+    note: 'rsync works and the old folder cannot be removed (rm -rf exits 1): the TypeScript ignores it and answers done. Rust asks gamelib-safety, which refuses; the move is done either way',
+    probe: { code: 0, stdout: GNU_VERSION },
+    spawns: [
       { command: 'rsync', answer: reply(0, { chunks: GNU_PROGRESS }) },
       { command: 'rm', answer: reply(1, { stderr: 'rm: Permission denied\n' }) }
-    ])
-  })),
-  moveCase('move-error', UNIX, () => ({
-    input: {
-      note: 'rsync exits 23 (a partial transfer): an error, the old folder stays and nothing is recorded'
-    },
-    probe: probeReply({ code: 0, stdout: GNU_VERSION }),
-    spawn: spawnScript([
+    ]
+  }),
+  moveCase('move-error', UNIX, {
+    note: 'rsync exits 23 (a partial transfer): an error, the old folder stays and nothing is recorded',
+    probe: { code: 0, stdout: GNU_VERSION },
+    spawns: [
       {
         command: 'rsync',
         answer: reply(23, {
@@ -406,14 +420,14 @@ const CASES: LifecycleCase[] = [
             'rsync error: some files/attrs were not transferred (code 23)\n'
         })
       }
-    ])
-  })),
-  moveCase('move-windows', WINDOWS, () => ({
-    input: { note: 'robocopy exits 1 (files copied)' },
-    spawn: spawnScript([
+    ]
+  }),
+  moveCase('move-windows', WINDOWS, {
+    note: 'robocopy exits 1 (files copied)',
+    spawns: [
       { command: 'robocopy', answer: reply(1, { chunks: ROBOCOPY_PROGRESS }) }
-    ])
-  })),
+    ]
+  }),
   {
     platforms: ALL,
     build: (platform) => ({

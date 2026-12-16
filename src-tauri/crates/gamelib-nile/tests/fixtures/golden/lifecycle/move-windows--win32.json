@@ -4,7 +4,25 @@
   "platform": "win32",
   "entry": "NileGame.moveInstall",
   "input": {
+    "platform": "win32",
     "note": "robocopy exits 1 (files copied)",
+    "probeScript": [],
+    "spawnScript": [
+      {
+        "command": "robocopy",
+        "answer": {
+          "code": 1,
+          "stdout": "\t    New File  \t\t 12.0 m\tC:\\Games\\Oracle\\data\\pak0.bin\n  0.0%\r  25%\r  100%\rC:\\Games\\Oracle\\data\\pak1.bin",
+          "stderr": "",
+          "chunks": [
+            "\t    New File  \t\t 12.0 m\t",
+            "C:\\Games\\Oracle\\data\\pak0.bin",
+            "\n  0.0%\r  25%\r  100%\r",
+            "C:\\Games\\Oracle\\data\\pak1.bin"
+          ]
+        }
+      }
+    ],
     "seed": {
       "warm": {
         "config": {

@@ -4,7 +4,24 @@
   "platform": "darwin",
   "entry": "NileGame.moveInstall",
   "input": {
+    "platform": "darwin",
     "note": "rsync exits 23 (a partial transfer): an error, the old folder stays and nothing is recorded",
+    "probeScript": [
+      {
+        "code": 0,
+        "stdout": "rsync  version 3.2.7  protocol version 31\n"
+      }
+    ],
+    "spawnScript": [
+      {
+        "command": "rsync",
+        "answer": {
+          "code": 23,
+          "stdout": "",
+          "stderr": "rsync error: some files/attrs were not transferred (code 23)\n"
+        }
+      }
+    ],
     "seed": {
       "warm": {
         "config": {

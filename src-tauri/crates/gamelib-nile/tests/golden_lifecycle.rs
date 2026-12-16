@@ -3,7 +3,7 @@
 //!
 //! **What a case compares.** The same fields `golden_install.rs` does (`replay::compare_install_style`): the answer, the nile
 //! calls, the log lines, the renderer's messages, the writes the nile stores took, the files in nile's config folder, the
-//! in-memory library and installed map, and the timeline. A move compares its own calls instead (`compare_move`).
+//! in-memory library and installed map, and the timeline. A move compares the calls its scripted mover saw instead of nile calls (`replay_move`).
 //!
 //! **The post-steps** (T-92.2-46). `golden/lifecycle` names, in `postSteps`, the TypeScript steps the entry ran that are not nile's:
 //! `removeShortcuts` and `removeNonSteamGame` after a done uninstall, `addShortcuts` after a done import. Rust runs none of them
@@ -24,6 +24,15 @@ mod replay;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use gamelib_core::process::Pipe;
+use gamelib_launch::move_install::scripted::{
+    MoveCall, ScriptedMover, ScriptedRemoval, ScriptedRun,
+};
+use gamelib_launch::move_install::{scrub_paths, Outcome};
+use gamelib_launch::runner::call_runner::join_path;
+use gamelib_log::Level;
+use gamelib_nile::game::move_install::{nile_move_install, MoveInputs};
+
 use gamelib_launch::runner::call_runner::{claim_abort_id, RunnerHost};
 use gamelib_nile::game::import::nile_import;
 use gamelib_nile::game::uninstall::{force_uninstall, uninstall};
@@ -33,7 +42,7 @@ use serde_json::{json, Value};
 use replay::*;
 
 /// The recorded cases the replay compares at this stage of the plan (the manifest's count once every kind replays).
-const LIFECYCLE_REPLAY_FLOOR: usize = 21;
+const LIFECYCLE_REPLAY_FLOOR: usize = 34;
 /// The cases the manifest counts.
 const LIFECYCLE_CASES: usize = 34;
 
@@ -41,6 +50,11 @@ const LIFECYCLE_CASES: usize = 34;
 const DELTAS: &[&str] = &[
     "nile-lifecycle-post-steps-are-the-shims",
     "nile-lifecycle-refuses-an-app-in-flight",
+    "nile-move-delete-through-safety",
+    "nile-move-logs-name-no-path",
+    "nile-move-refuses-without-a-census",
+    "nile-move-windows-robocopy-copies-then-deletes-through-safety",
+    "nile-move-windows-destination-is-win32",
 ];
 
 /// What the TypeScript's post-steps were, by case (T-92.2-46): the steps 92.3's shim keeps.
@@ -65,7 +79,11 @@ fn base_name(name: &str) -> &str {
 
 /// The cases this stage of the plan replays.
 fn selected(name: &str) -> bool {
-    !base_name(name).starts_with("move") && ONLY.map_or(true, |only| only == name)
+    ONLY.map_or(true, |only| only == name)
+}
+
+fn is_move(name: &str) -> bool {
+    base_name(name).starts_with("move")
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -171,6 +189,9 @@ async fn drive(name: &str, case: &Value, world: &World) -> Result<Value, String>
 
 async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
     check_post_steps(name, case)?;
+    if is_move(name) {
+        return replay_move(name, case).await;
+    }
     let world = world(name, case, script_of(name, case)?)?;
     let spawns = Arc::new(Spawns::new(world.recorder.clone(), Vec::new()));
 
@@ -183,6 +204,310 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
         ..Expect::recorded(case)
     };
     compare_install_style(name, case, &world, &spawns, &before, &answer, expect)
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The move
+// ---------------------------------------------------------------------------------------------------------
+
+/// The folder the oracle handed `moveInstall`, as the recording spells it.
+const NEW_BASE: &str = "<HOME>/Moved";
+/// The old folder the seeded record points at, as the recording spells it.
+const OLD_PATH: &str = "<HOME>/Games/Caravan SandWitch";
+
+fn exit_code(value: &Value) -> Option<i32> {
+    value.as_i64().map(|c| c as i32)
+}
+
+/// One scripted `rsync --version` (the recording's `input.probeScript`).
+fn probe_run(step: &Value) -> ScriptedRun {
+    let mut run = ScriptedRun::exiting(exit_code(&step["code"]));
+    if let Some(stdout) = step["stdout"].as_str() {
+        run = run.with_chunks(vec![(Pipe::Stdout, stdout.to_string())]);
+    }
+    if let Some(stderr) = step["stderr"].as_str() {
+        run = run.with_stderr(stderr);
+    }
+    if step["timedOut"] == true {
+        run = run.timing_out();
+    }
+    run
+}
+
+/// One scripted spawn (an entry of `input.spawnScript`): the chunks the child printed, its exit and its stderr.
+fn spawn_run(step: &Value) -> ScriptedRun {
+    let answer = &step["answer"];
+    let chunks: Vec<(Pipe, String)> = match answer["chunks"].as_array() {
+        Some(list) => list
+            .iter()
+            .map(|c| (Pipe::Stdout, c.as_str().unwrap_or("").to_string()))
+            .collect(),
+        None => Vec::new(),
+    };
+    ScriptedRun::exiting(exit_code(&answer["code"]))
+        .with_chunks(chunks)
+        .with_stderr(answer["stderr"].as_str().unwrap_or(""))
+}
+
+/// The mover the recording scripted: the probe, each spawn, and the removal the TS `rm -rf` becomes (a `rm` that failed and was
+/// ignored by the TS is a removal that failed here).
+fn mover_of(case: &Value) -> ScriptedMover {
+    let mut mover = ScriptedMover::new();
+    for probe in case["input"]["probeScript"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        mover = mover.probing(probe_run(probe));
+    }
+    let mut removal = ScriptedRemoval::default();
+    for step in case["input"]["spawnScript"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        if step["command"] == "rm" {
+            if step["answer"]["code"] != 0 {
+                removal.outcome = Outcome::Failed;
+            }
+        } else {
+            mover = mover.spawning(spawn_run(step));
+        }
+    }
+    mover.removing(removal)
+}
+
+/// What a move case compares against, in the crate's real paths.
+struct MovePaths {
+    windows: bool,
+    old: String,
+    new_base: String,
+    /// The destination as the recording spells it (`<new base>/<folder name>`), in placeholder form.
+    recorded_destination: String,
+    /// The destination as the mover builds it for the target platform, in real paths.
+    destination: String,
+    home: String,
+}
+
+impl MovePaths {
+    fn of(world: &World, windows: bool) -> MovePaths {
+        let old = world.roots.expand(OLD_PATH);
+        let new_base = world.roots.expand(NEW_BASE);
+        let name = "Caravan SandWitch";
+        MovePaths {
+            windows,
+            destination: join_path(windows, &new_base, name),
+            recorded_destination: format!("{NEW_BASE}/{name}"),
+            old,
+            new_base,
+            home: world
+                .ctx
+                .launch
+                .engine
+                .paths
+                .user_home
+                .to_string_lossy()
+                .into_owned(),
+        }
+    }
+
+    /// The safety request of the old folder's delete (`nile-move-delete-through-safety`): one `game-install` target; the title's
+    /// own record the one known install; the home floor, the destination and the folder the user chose protected.
+    fn request(&self) -> Value {
+        let mut roots = vec![self.home.clone()];
+        for name in ["Desktop", "Documents", "Downloads", "Applications"] {
+            roots.push(
+                std::path::Path::new(&self.home)
+                    .join(name)
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        }
+        roots.push(self.destination.clone());
+        roots.push(self.new_base.clone());
+        json!({
+            "targets": [{
+                "id": APP, "path": self.old, "kind": "game-install", "trustRoot": null, "executable": null
+            }],
+            "knownInstalls": [{ "key": format!("nile:{APP}"), "path": self.old }],
+            "selfKey": format!("nile:{APP}"),
+            "protectedRoots": roots,
+        })
+    }
+
+    /// The recorded value with the destination in the target platform's form (`nile-move-windows-destination-is-win32`): whole
+    /// strings only, never a substring, so a planted edit elsewhere is still seen.
+    fn rewrite(&self, value: &Value) -> Value {
+        if !self.windows {
+            return value.clone();
+        }
+        map_strings(value, &|text| {
+            if text == self.recorded_destination {
+                self.destination.clone()
+            } else {
+                text.to_string()
+            }
+        })
+    }
+}
+
+/// The calls the mover is expected to make: the recorded probes and spawns, with the TS `rm -rf` as the safety check and removal
+/// of the same request, and robocopy as Rust runs it.
+fn expected_calls(paths: &MovePaths, case: &Value) -> Result<Vec<MoveCall>, String> {
+    let expand = |text: &str| text.replace("<HOME>", &paths.home_root());
+    let strings = |value: &Value| -> Vec<String> {
+        value
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|a| expand(a.as_str().unwrap_or("")))
+            .collect()
+    };
+    let mut calls = Vec::new();
+    for probe in case["processCalls"].as_array().into_iter().flatten() {
+        calls.push(MoveCall::Probe {
+            command: probe["command"]
+                .as_str()
+                .ok_or("a probe's command")?
+                .to_string(),
+            args: strings(&probe["argv"]),
+            timeout_ms: probe["options"]["timeoutMs"]
+                .as_u64()
+                .ok_or("a probe's timeout")? as u128,
+        });
+    }
+    for spawn in case["spawnCalls"].as_array().into_iter().flatten() {
+        let command = spawn["command"].as_str().ok_or("a spawn's command")?;
+        let mut args = strings(&spawn["argv"]);
+        if command == "rm" {
+            if args != ["-rf".to_string(), paths.old.clone()] {
+                return Err(format!("the golden's rm is {args:?}"));
+            }
+            calls.push(MoveCall::Check(paths.request()));
+            calls.push(MoveCall::Remove(paths.request()));
+            continue;
+        }
+        if command == "robocopy" {
+            // `nile-move-windows-robocopy-copies-then-deletes-through-safety`: the recorded `/MOVE` is gone, the recorded `/MIR` is
+            // `/E`, and the destination is win32's; after the good exit the old folder goes through safety.
+            args = args
+                .into_iter()
+                .filter(|a| a != "/MOVE")
+                .map(|a| if a == "/MIR" { "/E".to_string() } else { a })
+                .map(|a| {
+                    if a == paths
+                        .recorded_destination
+                        .replace("<HOME>", &paths.home_root())
+                    {
+                        paths.destination.clone()
+                    } else {
+                        a
+                    }
+                })
+                .collect();
+        }
+        calls.push(MoveCall::Spawn {
+            command: command.to_string(),
+            args,
+        });
+        if command == "robocopy" {
+            calls.push(MoveCall::Check(paths.request()));
+            calls.push(MoveCall::Remove(paths.request()));
+        }
+    }
+    Ok(calls)
+}
+
+impl MovePaths {
+    /// What `<HOME>` is in this case.
+    fn home_root(&self) -> String {
+        self.old
+            .strip_suffix("/Games/Caravan SandWitch")
+            .unwrap_or_default()
+            .to_string()
+    }
+}
+
+/// The log lines Rust writes for the recorded ones (`nile-move-logs-name-no-path`): each folder as `<path>`, and, after a
+/// `Finished Moving` whose old-folder delete failed in the TS, the one warning of a removal that failed
+/// (`nile-move-delete-through-safety`).
+fn expected_move_log(paths: &MovePaths, case: &Value) -> Vec<Value> {
+    let origin = format!("{OLD_PATH}/");
+    let scrub = [
+        origin.as_str(),
+        OLD_PATH,
+        paths.recorded_destination.as_str(),
+        NEW_BASE,
+    ];
+    let rm_failed = case["input"]["spawnScript"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|s| s["command"] == "rm" && s["answer"]["code"] != 0);
+    let mut out = Vec::new();
+    for line in case["log"].as_array().into_iter().flatten() {
+        let text = scrub_paths(line.as_str().unwrap_or_default(), &scrub);
+        let finished = text.contains(": Finished Moving ");
+        out.push(json!(text));
+        if finished && rm_failed {
+            out.push(json!(format!(
+                "{} Backend: Left the old install folder in place: delete-failed",
+                Level::Warning.as_str()
+            )));
+        }
+    }
+    out
+}
+
+/// A move case: the recorded `moveInstall` replayed over a scripted mover that spawns and deletes nothing.
+async fn run_move(
+    name: &str,
+    case: &Value,
+    inputs: &MoveInputs,
+) -> Result<(World, ScriptedMover, Value, BTreeMap<String, String>), String> {
+    let world = world(name, case, script_of(name, case)?)?;
+    let mover = mover_of(case);
+    let before = snapshot_files(&world.ctx.paths.nile_config);
+    let paths = MovePaths::of(
+        &world,
+        world.ctx.platform == gamelib_nile::ctx::Platform::Windows,
+    );
+    let answer = nile_move_install(&world.ctx, APP, &paths.new_base, inputs, &mover)
+        .await?
+        .to_value();
+    settle(&world.ctx);
+    Ok((world, mover, answer, before))
+}
+
+async fn replay_move(name: &str, case: &Value) -> Result<(), String> {
+    let (world, mover, answer, before) = run_move(name, case, &MoveInputs::empty()).await?;
+    let windows = world.ctx.platform == gamelib_nile::ctx::Platform::Windows;
+    let paths = MovePaths::of(&world, windows);
+
+    same_case(
+        name,
+        "result",
+        world.roots.normalise_value(&answer),
+        paths.rewrite(&case["result"]["returned"]),
+    )?;
+    compare_calls(name, case, &world)?;
+    let seen = mover.calls();
+    let want = expected_calls(&paths, case).map_err(|e| format!("{name}: spawnCalls: {e}"))?;
+    if seen != want {
+        return Err(format!(
+            "{name}: mover calls: the crate made {seen:?}, the recording gives {want:?}"
+        ));
+    }
+    if !mover.misses().is_empty() || mover.unconsumed() != 0 {
+        return Err(format!("{name}: the mover script was not used exactly"));
+    }
+    compare_log(name, &world, expected_move_log(&paths, case))?;
+    let expect = Expect {
+        progress: Vec::new(),
+        ..Expect::recorded(case)
+    };
+    compare_messages(name, case, &world, &expect)?;
+    compare_state(name, case, &world, &before, &|value| paths.rewrite(value))
 }
 
 async fn replay_cases(cases: &[(String, Value)]) -> Result<usize, String> {
@@ -363,4 +688,220 @@ async fn the_import_and_uninstall_ops_refuse_arguments_that_would_misdirect_the_
         );
     }
     assert!(world.runner.calls().is_empty(), "no nile run started");
+}
+
+fn case_named(case_name: &str) -> (String, Value) {
+    golden_cases("lifecycle")
+        .into_iter()
+        .find(|(n, _)| n == case_name)
+        .unwrap_or_else(|| panic!("{case_name} is on disk"))
+}
+
+#[tokio::test]
+async fn a_move_case_with_one_field_edited_fails_naming_the_case_and_the_field() {
+    for case_name in [
+        "move-unix--darwin",
+        "move-windows--win32",
+        "move-refused--linux",
+        "move-error--darwin",
+    ] {
+        let (name, case) = case_named(case_name);
+        let mut failing: BTreeMap<&str, Value> = BTreeMap::new();
+        failing.insert(
+            "result",
+            edited(&case, |c| {
+                c["result"]["returned"]["status"] = json!("abort")
+            }),
+        );
+        failing.insert(
+            "log",
+            edited(&case, |c| c["log"][0] = json!("INFO Nile: x")),
+        );
+        failing.insert(
+            "spawnCalls",
+            edited(&case, |c| {
+                if let Some(calls) = c["spawnCalls"].as_array_mut() {
+                    calls.pop();
+                    calls.push(json!({"command": "rm", "argv": ["-rf", "/x"]}));
+                }
+            }),
+        );
+        if case_name != "move-error--darwin" {
+            failing.insert(
+                "progress",
+                edited(&case, |c| {
+                    c["progress"][0]["progress"]["percent"] = json!(99)
+                }),
+            );
+            failing.insert(
+                "files.filesWritten",
+                edited(&case, |c| c["files"]["filesWritten"] = json!({})),
+            );
+            failing.insert(
+                "memory",
+                edited(&case, |c| {
+                    c["memory"]["library"][0]["install"]["install_path"] = json!("<HOME>/Elsewhere")
+                }),
+            );
+        }
+        for (field, edit) in failing {
+            let error = replay_case(&name, &edit)
+                .await
+                .expect_err("an edited case does not replay");
+            assert!(
+                error.starts_with(&format!("{name}: ")),
+                "{name} {field}: {error}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_move_without_a_census_moves_nothing_and_says_so() {
+    let (name, case) = case_named("move-unix--darwin");
+    let inputs = MoveInputs {
+        known_installs: None,
+        protected_roots: Vec::new(),
+    };
+    let (world, mover, answer, before) = run_move(&name, &case, &inputs).await.expect("an answer");
+    assert_eq!(
+        answer,
+        json!({ "status": "error", "error": gamelib_nile::game::move_install::NO_CENSUS })
+    );
+    assert!(mover.calls().is_empty(), "no probe, no spawn, no delete");
+    assert!(
+        world.recorder.frontend_on("progressUpdate").is_empty(),
+        "nothing moved, so no progress"
+    );
+    assert_eq!(
+        snapshot_files(&world.ctx.paths.nile_config),
+        before,
+        "the record still points at the old folder"
+    );
+    // A title with no install path answers the mover's own text, census or not.
+    let (name, case) = case_named("move-no-install-path--darwin");
+    let (_, mover, answer, _) = run_move(&name, &case, &inputs).await.expect("an answer");
+    assert_eq!(answer["error"], "No install path found");
+    assert!(mover.calls().is_empty());
+}
+
+#[tokio::test]
+async fn the_callers_census_and_roots_and_the_crates_own_installs_reach_the_safety_request() {
+    let (name, case) = case_named("move-unix--linux");
+    let inputs: MoveInputs = serde_json::from_value(json!({
+        "knownInstalls": [
+            { "key": "gog:abc", "path": "/g/abc" },
+            // The caller's Amazon entries are replaced by what the crate holds.
+            { "key": "nile:stale", "path": "/stale" }
+        ],
+        "protectedRoots": ["/p/root"]
+    }))
+    .expect("inputs");
+    let (_, mover, _, _) = run_move(&name, &case, &inputs).await.expect("an answer");
+    let requests: Vec<Value> = mover
+        .calls()
+        .into_iter()
+        .filter_map(|call| match call {
+            MoveCall::Check(request) => Some(request),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(requests.len(), 1, "one check of the old folder");
+    let known: Vec<(String, String)> = requests[0]["knownInstalls"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|k| {
+            (
+                k["key"].as_str().unwrap().to_string(),
+                k["path"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(known.len(), 2, "{known:?}");
+    assert_eq!(known[0], ("gog:abc".to_string(), "/g/abc".to_string()));
+    assert_eq!(known[1].0, format!("nile:{APP}"));
+    let roots = requests[0]["protectedRoots"].as_array().expect("roots");
+    assert_eq!(
+        roots[0], "/p/root",
+        "the caller's roots come first, then the home floor"
+    );
+    assert!(roots.len() >= 8, "{roots:?}");
+}
+
+#[test]
+fn the_lifecycle_modules_delete_and_rename_nothing_themselves() {
+    // T-92.2-45: every move and delete goes through the launch mover and gamelib-safety. A planted call must be seen.
+    fn offending(source: &str) -> usize {
+        source
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .filter(|line| {
+                [
+                    "remove_dir_all",
+                    "fs::rename",
+                    "remove_file",
+                    "remove_dir(",
+                    "Command::new",
+                ]
+                .iter()
+                .any(|needle| line.contains(needle))
+            })
+            .count()
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/game");
+    for module in ["move_install.rs", "uninstall.rs", "import.rs"] {
+        let source = std::fs::read_to_string(root.join(module)).expect("a module");
+        assert_eq!(
+            offending(&source),
+            0,
+            "{module} deletes or renames by itself"
+        );
+        let planted = format!("{source}\nfn x() {{ let _ = std::fs::remove_dir_all(\"/\"); }}\n");
+        assert_eq!(
+            offending(&planted),
+            1,
+            "the scan sees a planted delete in {module}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_move_of_an_app_in_flight_answers_already_running_and_moves_nothing() {
+    let (name, case) = case_named("move-unix--darwin");
+    let world = world(&name, &case, script_of(&name, &case).unwrap()).unwrap();
+    let mover = mover_of(&case);
+    let claim = claim_abort_id(&world.ctx.launch, APP).expect("the app is free");
+    assert_eq!(
+        nile_move_install(&world.ctx, APP, "/anywhere", &MoveInputs::empty(), &mover)
+            .await
+            .unwrap_err(),
+        "nile_move_install:already-running"
+    );
+    assert!(mover.calls().is_empty());
+    drop(claim);
+}
+
+#[tokio::test]
+async fn the_move_op_refuses_arguments_that_would_misdirect_the_move() {
+    let (name, case) = case_named("move-unix--darwin");
+    let world = world(&name, &case, script_of(&name, &case).unwrap()).unwrap();
+    for args in [
+        vec![json!("-x"), json!("/n"), json!({})],
+        vec![json!(APP), json!(""), json!({})],
+        vec![json!(APP), json!("/n"), json!({ "knownInstall": [] })],
+        vec![
+            json!(APP),
+            json!("/n"),
+            json!({ "knownInstalls": [{ "key": "k" }] }),
+        ],
+        vec![json!(APP), json!("/n")],
+        vec![json!(APP)],
+    ] {
+        assert_eq!(
+            gamelib_nile::dispatch("nile_move_install", &args, &world.ctx).await,
+            Err("nile_move_install:bad-args".to_string()),
+            "{args:?}"
+        );
+    }
 }

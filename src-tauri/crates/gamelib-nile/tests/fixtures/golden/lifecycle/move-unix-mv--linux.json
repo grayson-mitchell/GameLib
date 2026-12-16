@@ -4,7 +4,24 @@
   "platform": "linux",
   "entry": "NileGame.moveInstall",
   "input": {
+    "platform": "linux",
     "note": "rsync is not there: mv -f moves the folder",
+    "probeScript": [
+      {
+        "code": 127,
+        "stderr": "rsync: command not found\n"
+      }
+    ],
+    "spawnScript": [
+      {
+        "command": "mv",
+        "answer": {
+          "code": 0,
+          "stdout": "",
+          "stderr": ""
+        }
+      }
+    ],
     "seed": {
       "warm": {
         "config": {

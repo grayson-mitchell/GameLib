@@ -4,7 +4,37 @@
   "platform": "linux",
   "entry": "NileGame.moveInstall",
   "input": {
+    "platform": "linux",
     "note": "rsync works and the old folder cannot be removed (rm -rf exits 1): the TypeScript ignores it and answers done. Rust asks gamelib-safety, which refuses; the move is done either way",
+    "probeScript": [
+      {
+        "code": 0,
+        "stdout": "rsync  version 3.2.7  protocol version 31\n"
+      }
+    ],
+    "spawnScript": [
+      {
+        "command": "rsync",
+        "answer": {
+          "code": 0,
+          "stdout": "data/pak0.bin\n     12582912  25%   10.50MB/s    0:00:03 (xfr#1, to-chk=2/4)\ndata/pak1.bin\n     25165824 100%   11.00MB/s    0:00:00 (xfr#2, to-chk=1/4)\n",
+          "stderr": "",
+          "chunks": [
+            "data/pak0.bin\n",
+            "     12582912  25%   10.50MB/s    0:00:03 (xfr#1, to-chk=2/4)\n",
+            "data/pak1.bin\n     25165824 100%   11.00MB/s    0:00:00 (xfr#2, to-chk=1/4)\n"
+          ]
+        }
+      },
+      {
+        "command": "rm",
+        "answer": {
+          "code": 1,
+          "stdout": "",
+          "stderr": "rm: Permission denied\n"
+        }
+      }
+    ],
     "seed": {
       "warm": {
         "config": {

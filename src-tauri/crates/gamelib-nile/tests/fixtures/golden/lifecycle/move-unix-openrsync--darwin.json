@@ -4,7 +4,37 @@
   "platform": "darwin",
   "entry": "NileGame.moveInstall",
   "input": {
+    "platform": "darwin",
     "note": "openrsync (macOS 15) moves with its own flags",
+    "probeScript": [
+      {
+        "code": 0,
+        "stdout": "openrsync: protocol version 29\nrsync version 2.6.9 compatible\n"
+      }
+    ],
+    "spawnScript": [
+      {
+        "command": "rsync",
+        "answer": {
+          "code": 0,
+          "stdout": "data/pak0.bin\n     12582912  50%   10.50MB/s    0:00:01\ndata/pak1.bin\n     25165824 100%   11.00MB/s    0:00:00\n",
+          "stderr": "",
+          "chunks": [
+            "data/pak0.bin\n",
+            "     12582912  50%   10.50MB/s    0:00:01\n",
+            "data/pak1.bin\n     25165824 100%   11.00MB/s    0:00:00\n"
+          ]
+        }
+      },
+      {
+        "command": "rm",
+        "answer": {
+          "code": 0,
+          "stdout": "",
+          "stderr": ""
+        }
+      }
+    ],
     "seed": {
       "warm": {
         "config": {

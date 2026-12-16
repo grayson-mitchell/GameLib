@@ -14,9 +14,11 @@
 
 pub mod import;
 pub mod install;
+pub mod move_install;
 pub mod progress_sink;
 pub mod uninstall;
 
+use gamelib_launch::move_install::LaunchMover;
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::stream::LogHandOff;
 use gamelib_log::frame::FrameTarget;
@@ -30,6 +32,7 @@ use crate::library::load::get_game_info;
 use crate::library::log;
 use crate::setup::SetupPorts;
 use crate::{decode, OpSlice, RouteFuture};
+use move_install::MoveInputs;
 
 pub const SLICE: OpSlice = OpSlice {
     module: "game",
@@ -38,6 +41,7 @@ pub const SLICE: OpSlice = OpSlice {
         "nile_force_uninstall",
         "nile_import",
         "nile_install",
+        "nile_move_install",
         "nile_repair",
         "nile_stop",
         "nile_uninstall",
@@ -292,6 +296,19 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a NileCtx) -> RouteFutur
                     return Err(format!("{op}:bad-args"));
                 }
                 Ok(uninstall::force_uninstall(ctx, &app))
+            }
+            // `NileGame.moveInstall`. Arguments `[appName, newInstallPath, {knownInstalls, protectedRoots}]`: the census is the
+            // caller's (`knownInstalls: null` is a census that could not be read, and nothing moves). Answers `{status, error?}`.
+            "nile_move_install" => {
+                let (app, new_path, inputs): (String, String, MoveInputs) =
+                    decode::<(String, String, MoveInputs)>(op, args)?;
+                if !plain_app_name(&app) || new_path.is_empty() {
+                    return Err(format!("{op}:bad-args"));
+                }
+                let mover = LaunchMover::new(ctx.launch.clone());
+                move_install::nile_move_install(ctx, &app, &new_path, &inputs, &mover)
+                    .await
+                    .map(|status| status.to_value())
             }
             _ => Err(format!("{op}:unrouted")),
         }
