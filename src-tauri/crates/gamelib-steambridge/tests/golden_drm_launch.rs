@@ -692,46 +692,6 @@ fn an_exe_outside_the_bottle_stops_the_launch_at_bottle_stage() {
     );
 }
 
-/// Every `.rs` file under `dir`, recursively.
-fn rust_files(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            rust_files(&path, out);
-        } else if path.extension().is_some_and(|ext| ext == "rs") {
-            out.push(path);
-        }
-    }
-}
-
-/// D-13: nothing live builds the DRM seam or the head before the 97.3 cutover. The shell and the steamlaunch crate name none of
-/// `ProdDrmSeam`, `HeadCtx` or `head::run`, and Play (`play.rs`) is the file it was.
-#[test]
-fn nothing_live_names_the_drm_seam_or_the_head() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let mut files = Vec::new();
-    rust_files(&root.join("../../src"), &mut files);
-    rust_files(&root.join("../gamelib-steamlaunch/src"), &mut files);
-    assert!(
-        files.len() > 10,
-        "the scan found the shell and steamlaunch sources"
-    );
-    let live: Vec<_> = files
-        .iter()
-        .filter(|path| {
-            std::fs::read_to_string(path).is_ok_and(|text| {
-                text.contains("ProdDrmSeam")
-                    || text.contains("HeadCtx")
-                    || text.contains("head::run")
-            })
-        })
-        .collect();
-    assert!(live.is_empty(), "named live: {live:?}");
-}
-
 /// A positive other-session reading stops the launch before anything is read or made on disk.
 #[test]
 fn the_other_session_guard_runs_before_the_trace_file_is_made() {
