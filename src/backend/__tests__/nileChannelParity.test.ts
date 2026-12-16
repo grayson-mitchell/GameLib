@@ -11,7 +11,8 @@
  *
  * 92.3-01 brought the contract to 17 channels (the whole set the 92.3 thin router calls over `rustInvoke`). The mirror reads of the
  * router, `nile_library_load` (the shell's boot step), `nile_fuel_json`, `nile_remove_from_installed_config` and `nile_setup`
- * stay CLI-only by design (`CLI_ONLY_BY_DESIGN`); the sign-in ops and `nile_version` stay CLI-only until 92.3-15 makes them native.
+ * stay CLI-only by design (`CLI_ONLY_BY_DESIGN`); 92.3-15 moved the sign-in ops and `nile_version` into `ops`: four are native (`NATIVE_ONLY_OPS`) and
+ * `nile_is_logged_in`, `nile_probe_session` and `nile_user_data` have a `rustInvoke` channel (20 in all).
  *
  * An arm counts only when its right-hand side dispatches the arm's own op: the shared `nile_dispatch::rpc_nile_op("<op>", args)`
  * whose string literal equals the arm's snake name and is in `ops`. Registration alone is not wiring.
@@ -130,11 +131,14 @@ function extractUnbounded(source: string): string[] {
 
 /**
  * The ops of `gamelib-nile`'s `ops` whose app channel is native (not `rustInvoke`), with the plan that gives each its native channel.
- * Such an op has no `RUST_NILE_*` constant, tuple or router arm, by design. Empty in 92.3-01: 92.3-15 adds the sign-in ops (and `nile_version`) as it
- * moves them from `cli_only_ops` to `ops`.
+ * Such an op has no `RUST_NILE_*` constant, tuple or router arm, by design. Empty in 92.3-01: 92.3-15 adds the four ops (`nile_login`, `nile_login_data`, `nile_logout`, `nile_version`) it moves from
+ * `cli_only_ops` to `ops`. `nile_user_data` is not here: it has both the native `getAmazonUserInfo` and a `rustInvoke` channel.
  */
 const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
-  nile_login_data: '92.3-15: getAmazonLoginData, a native `nile` channel'
+  nile_login: '92.3-15: authAmazon, a native `nile` channel',
+  nile_login_data: '92.3-15: getAmazonLoginData, a native `nile` channel',
+  nile_logout: '92.3-15: logoutAmazon, a native `nile` channel',
+  nile_version: '92.3-15: getNileVersion, a native `nile` channel'
 }
 
 /**
@@ -173,6 +177,8 @@ const CLI_ONLY_BY_DESIGN: readonly string[] = [
  *   - force_uninstall: drops the game from `installed.json` and waits (bounded 2 s) for the mirror writer; recorded unbounded by the
  *     plan so a slow disk never ends it early.
  *   - stop_game: the tracked kill and the wineserver stop, each best effort and each with its own bound.
+ *   - is_logged_in, user_data (92.3-15): one file read each.
+ *   - probe_session (92.3-15): `list-updates --json` under the abort id `signin-probe-nile`, which its caller ends; under the generic cap.
  */
 const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_NILE_LIBRARY_SNAPSHOT: 'bounded',
@@ -191,7 +197,10 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_NILE_IMPORT: 'unbounded',
   RUST_NILE_MOVE_INSTALL: 'unbounded',
   RUST_NILE_FORCE_UNINSTALL: 'unbounded',
-  RUST_NILE_STOP_GAME: 'bounded'
+  RUST_NILE_STOP_GAME: 'bounded',
+  RUST_NILE_IS_LOGGED_IN: 'bounded',
+  RUST_NILE_PROBE_SESSION: 'bounded',
+  RUST_NILE_USER_DATA: 'bounded'
 }
 
 /** What the four-way comparison finds wrong, as readable lines: empty when the crate, the wire, the tuples and the arms agree. */

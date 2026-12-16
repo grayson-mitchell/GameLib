@@ -591,7 +591,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 92.3-01 (2026-12-17): 287 -> 304, the seventeen Amazon channels (nile_library_snapshot and sixteen more) the 92.3 router reaches over `rustInvoke`.
     // 92.3-06 (2026-12-17): 304 -> 306, sideload_stop and sideload_uninstall (the sideload router's stop and uninstall).
     // 92.3-11 (2026-12-17): 306 -> 304, legendary_default_save_path and gog_default_save_paths (`getDefaultSavePath` went native; 306 - 2 = 304).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(304)
+    // 92.3-15 (2026-12-17): 304 -> 305, nile_is_logged_in, nile_probe_session and nile_user_data are added (+3) and legendary_login and legendary_logout (`login` and `logoutLegendary` went native) are gone (-2).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(305)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1310,12 +1311,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // `golden_flows_install.rs` replays every recorded TS install and update.
       'legendary_install',
       'legendary_update',
-      // Phase 91.1 plan 12: the Rust Epic sign-out (the `logoutLegendary` handler's shim). PROVEN: `legendary_dispatch::tests` drives its not-ready, the fixed bad-args (no echo) and a
-      // sign-out over a context with no login window answering the window's fixed word with the shell's runner host appended; `gamelib-legendary`'s `golden_logout.rs` replays every recorded TS sign-out.
-      'legendary_logout',
-      // Phase 91.1 plan 12: sign-in, the session probe and the signed-in check. PROVEN: `legendary_dispatch::tests` drives each arm's decode, not-ready and fixed bad-args (the code never echoed),
-      // the OS user and host taken only once the context is there, and the passwd lookup; `gamelib-legendary`'s `golden_login.rs` replays every recorded TS sign-in, user-info and probe case.
-      'legendary_login',
+      // Phase 91.1 plan 12: the session probe and the signed-in check (the Epic sign-out and sign-in of that plan, `legendary_logout` and `legendary_login`, went native in 92.3-15: `login` and
+      // `logoutLegendary`). PROVEN: `legendary_dispatch::tests` drives each arm's decode, not-ready and fixed bad-args; `gamelib-legendary`'s `golden_login.rs` replays every recorded TS user-info and probe case.
       'legendary_probe',
       'legendary_is_logged_in',
       // Phase 91.1 plan 17: the Epic mirror's boot pull. PROVEN: `legendary_dispatch::tests` drives the arm's decode, not-ready and fixed bad-args (no echo), and the snapshot over a seeded context equals the crate's own `mirror::snapshot`.
@@ -1390,6 +1387,11 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'nile_move_install',
       'nile_force_uninstall',
       'nile_stop_game',
+      // Phase 92.3 plan 15 (the carry-forward of 92.3-08): the three Amazon sign-in reads. PROVEN: `nile_dispatch::tests` drives each arm's decode and not-ready word, and `nile_native::tests` the
+      // crate ops they share with the native sign-in channels.
+      'nile_is_logged_in',
+      'nile_probe_session',
+      'nile_user_data',
       // Phase 92.3 plan 06: the sideload ops the 92.3 router reaches over `rustInvoke` (`sideload_dispatch::rpc_sideload_op`). PROVEN: `sideload_dispatch::tests` drives the not-ready and fixed bad-args answers and the crate op over an installed context; `sideloadChannelParity.test.ts` holds the constants, tuples, arms and the crate's `ops` equal both ways.
       'sideload_stop',
       'sideload_uninstall',

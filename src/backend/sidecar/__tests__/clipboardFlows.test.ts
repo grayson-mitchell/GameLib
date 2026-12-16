@@ -89,8 +89,7 @@ const FOREIGN_CHANNELS = [
   'getSystemInfo',
   'hasExecutable',
   'getLegendaryVersion',
-  'getCometVersion',
-  'getNileVersion'
+  'getCometVersion'
 ]
 
 function snapshotForeignChannels(): Record<

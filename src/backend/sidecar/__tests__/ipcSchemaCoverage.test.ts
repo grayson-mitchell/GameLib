@@ -180,7 +180,9 @@ describe('IPC schema coverage (D-15)', () => {
     // invokes went native on the `legendary` slice (118 -> 104 registered, the same 9-wide scan-miss margin).
     // 92.1-09 (2026-12-13): the floor 95 -> 86; `syncGOGSaves`, `getAvailableCyberpunkMods` and `setCyberpunkModConfig` went native on the `gog`
     // slice (98 -> 95 registered with the 92.1-04 and 92.1-06 removals counted, the same 9-wide scan-miss margin).
-    expect(reg.invoke.size).toBeGreaterThan(86)
+    // 92.3-15 (2026-12-17): the floor 86 -> 72; `getAmazonLoginData`, `authAmazon`, `logoutAmazon`, `getAmazonUserInfo`, `getNileVersion`, `login` and
+    // `logoutLegendary` went native on the `nile` and `legendary` slices (88 -> 81 registered, the same 9-wide scan-miss margin).
+    expect(reg.invoke.size).toBeGreaterThan(72)
     expect(reg.send.size).toBeGreaterThan(40)
     expect(reg.push.size).toBeGreaterThan(30)
   })

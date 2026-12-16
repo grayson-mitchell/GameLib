@@ -759,9 +759,7 @@ const MEMBER_CALL =
  */
 const PENDING_MEMBER_CALLERS: Readonly<Record<string, string>> = {
   // The sign-in probe pass moves to Rust in 92.3-08.
-  'src/backend/signInProbe/runnerProbes.ts#runRunnerCommand': '92.3-08',
-  // `getNileVersion` goes native over `nile_version` in 92.3-15.
-  'src/backend/utils/helperBinaries/index.ts#runRunnerCommand': '92.3-15'
+  'src/backend/signInProbe/runnerProbes.ts#runRunnerCommand': '92.3-08'
 }
 
 /** `file#member` for every member of the nile library manager a file calls that the router class lacks. */

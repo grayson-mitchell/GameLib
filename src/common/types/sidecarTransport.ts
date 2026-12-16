@@ -1849,25 +1849,6 @@ export const RUST_LEGENDARY_INSTALL = 'legendary_install' as const
  */
 export const RUST_LEGENDARY_UPDATE = 'legendary_update' as const
 /**
- * Phase 91.1 (STO-01, 91.1-12, D-10): the Rust Epic sign-out. `legendary_logout` takes `[]` and answers `null`: `legendary auth
- * --delete`, the storage and cookie wipe through the shell's login window, then the stored account, the caches and the expiry flag
- * cleared (`LegendaryUser.logout()` in Rust). A failure that may leave credentials or session cookies behind rejects with the
- * crate's fixed text (`legendary_logout:credentials-remain`, a cookie step's word, `legendary_logout:cancelled`), never a path or
- * a cookie value; the shell appends the runner host. The wipe waits on the login window and the network, so the channel is
- * unbounded (`UNBOUNDED_RUST_CHANNELS`); the app shutdown ends it. `noteSignedOut('legendary')` stays with the TS handler (D-25).
- */
-export const RUST_LEGENDARY_LOGOUT = 'legendary_logout' as const
-/**
- * Phase 91.1 (STO-01, 91.1-12, D-11): the Rust Epic sign-in. `legendary_login` takes `[code]` (the Epic authorization code, a
- * non-empty string) and answers `{ status: 'done' | 'failed', data }`: `legendary auth --code <code>`, then the expiry flag cleared and
- * the account read and stored (`LegendaryUser.login()` in Rust); `data` is the account, or `null` where the TS answered `undefined`.
- * The shell appends the OS user name and the runner host. A failed run answers `failed`, never an error, and the code never reaches
- * a log line, an answer or an error. `noteSignInSucceeded('legendary')` stays with the TS handler (D-25). The TS `login` had no timeout,
- * and a 60 s cut-off would report a failed sign-in for an account that then signs in, so the channel is unbounded
- * (`UNBOUNDED_RUST_CHANNELS`); the abort id `legendary-login` and the app shutdown end it.
- */
-export const RUST_LEGENDARY_LOGIN = 'legendary_login' as const
-/**
  * Phase 91.1 (STO-01, 91.1-12): the Rust Epic session probe. `legendary_probe` takes `[]` and answers `'healthy' | 'expired' |
  * 'unknown'`: `legendary status --json` under the abort id `signin-probe-legendary`, its output captured and classified in Rust (a
  * run that could not start is `'unknown'`, never an error). The shell appends the runner host. The TS keeps the outcome bookkeeping
@@ -2067,6 +2048,18 @@ export const RUST_NILE_UNINSTALL = 'nile_uninstall' as const
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_update` op. It takes `[appName, maxWorkers?]` and answers `{ status: 'done' | 'error' | 'abort', error? }`; `maxWorkers` may be `null` or left out. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a download lasts as long as the game is big. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
  */
 export const RUST_NILE_UPDATE = 'nile_update' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-15, D-20, D-21): the Rust Amazon `nile_is_logged_in` op. It takes `[]` and answers a boolean: whether `current_user.json` holds an account (a stored account whose token no longer works is still signed in here; only the probe can tell). No runner and no host. Bounded: one file read. It has no TypeScript caller yet; the shell's sign-in owner calls the crate in process.
+ */
+export const RUST_NILE_IS_LOGGED_IN = 'nile_is_logged_in' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-15, D-20, D-21): the Rust Amazon `nile_probe_session` op, the sign-in probe pass's Amazon arm. It takes `[]` and answers `{ outcome, epoch }`: `list-updates --json` under the abort id `signin-probe-nile`, classified (`healthy`, `expired` or `unknown`), with the sign-in epoch captured before the run. Never an error: a run that could not start is `unknown`. The shell appends the runner host. The caller bounds the run with its abort id, so the channel is under the generic cap. It has no TypeScript caller yet; the shell's sign-in owner calls the crate in process.
+ */
+export const RUST_NILE_PROBE_SESSION = 'nile_probe_session' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-15, D-20, D-21): the Rust Amazon `nile_user_data` op. It takes `[]` and answers `{ name, user_id }` from `current_user.json`, or `null` for no account (the account copy `userData` is written as a side effect, as the TypeScript did). No runner and no host. Bounded: one file read. The renderer's `getAmazonUserInfo` is native over the same op.
+ */
+export const RUST_NILE_USER_DATA = 'nile_user_data' as const
 /**
  * Phase 92.3 (STO-03, 92.3-06, D-20, D-21): the Rust sideload `sideload_stop` op. It takes `[appName]` and answers `null`: `SideloadGame.stop`, the tracked kill of the named game's run and, for a game under wine, its wine run and wineserver. Every step is best effort, and an app the library lacks touches nothing. The shell runs it over the launcher steps it builds from its own process facts (never ones the sidecar sent). Bounded. Its caller is the 92.3 router.
  */
@@ -2549,8 +2542,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,
   RUST_LEGENDARY_LIBRARY_SNAPSHOT,
-  RUST_LEGENDARY_LOGIN,
-  RUST_LEGENDARY_LOGOUT,
   RUST_LEGENDARY_PROBE,
   RUST_LEGENDARY_UPDATE,
   RUST_GOG_LIBRARY_SNAPSHOT,
@@ -2597,6 +2588,9 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_NILE_STOP_GAME,
   RUST_NILE_UNINSTALL,
   RUST_NILE_UPDATE,
+  RUST_NILE_IS_LOGGED_IN,
+  RUST_NILE_PROBE_SESSION,
+  RUST_NILE_USER_DATA,
   RUST_SIDELOAD_STOP,
   RUST_SIDELOAD_UNINSTALL,
   RUST_SHORTCUTS_EXIST,

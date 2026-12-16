@@ -213,8 +213,6 @@ import {
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,
   RUST_LEGENDARY_LIBRARY_SNAPSHOT,
-  RUST_LEGENDARY_LOGIN,
-  RUST_LEGENDARY_LOGOUT,
   RUST_LEGENDARY_PROBE,
   RUST_LEGENDARY_UPDATE,
   RUST_GOG_LIBRARY_SNAPSHOT,
@@ -261,6 +259,9 @@ import {
   RUST_NILE_STOP_GAME,
   RUST_NILE_UNINSTALL,
   RUST_NILE_UPDATE,
+  RUST_NILE_IS_LOGGED_IN,
+  RUST_NILE_PROBE_SESSION,
+  RUST_NILE_USER_DATA,
   RUST_SIDELOAD_STOP,
   RUST_SIDELOAD_UNINSTALL,
   RUST_LAUNCH_SETUP_ENV_VARS,
@@ -2185,13 +2186,6 @@ export const rustInvokeArgs = {
   [RUST_LEGENDARY_UPDATE]: z.tuple([
     z.object({ appName: z.string() }).strict()
   ]),
-  // Phase 91.1 (STO-01, 91.1-12, D-10): the Rust Epic sign-out takes no argument; the shell appends the runner host.
-  [RUST_LEGENDARY_LOGOUT]: empty,
-  // Phase 91.1 (STO-01, 91.1-12, D-11): the Rust Epic sign-in takes the authorization code alone, one string. The contract generator carries
-  // no string bounds (`minLength` and `maxLength` fail it), so the bounds are not here: the handler refuses an empty or non-string code
-  // before it sends, the shell arm refuses one over 512 bytes (far above any code Epic issues, 32 hex characters) as `legendary_login:bad-args`,
-  // and the crate answers `failed` for an empty one. The shell appends the OS user name and the runner host.
-  [RUST_LEGENDARY_LOGIN]: z.tuple([z.string().meta({ title: 'code' })]),
   // Phase 91.1 (STO-01, 91.1-12): the session probe and the signed-in check take no argument; the shell appends the runner host to the
   // probe only.
   [RUST_LEGENDARY_PROBE]: empty,
@@ -2473,6 +2467,10 @@ export const rustInvokeArgs = {
     z.string().meta({ title: 'appName' }),
     z.number().int().nonnegative().nullish().meta({ title: 'maxWorkers' })
   ]),
+  // Phase 92.3 (92.3-15): the sign-in reads take no argument; the shell appends the runner host to the probe only.
+  [RUST_NILE_IS_LOGGED_IN]: empty,
+  [RUST_NILE_PROBE_SESSION]: empty,
+  [RUST_NILE_USER_DATA]: empty,
   [RUST_SIDELOAD_STOP]: z.tuple([z.string().meta({ title: 'appName' })]),
   [RUST_SIDELOAD_UNINSTALL]: z.tuple([sideloadUninstallRequest])
 } satisfies Record<RustInvokeChannel, z.ZodTuple>

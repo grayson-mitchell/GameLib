@@ -348,8 +348,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LaunchRunnerCall => launch_dispatch::rpc_launch_runner_call(args),
         RustInvokeChannel::LegendaryInstall => legendary_dispatch::rpc_legendary_install(args),
         RustInvokeChannel::LegendaryUpdate => legendary_dispatch::rpc_legendary_update(args),
-        RustInvokeChannel::LegendaryLogout => legendary_dispatch::rpc_legendary_logout(args),
-        RustInvokeChannel::LegendaryLogin => legendary_dispatch::rpc_legendary_login(args),
         RustInvokeChannel::LegendaryProbe => legendary_dispatch::rpc_legendary_probe(args),
         RustInvokeChannel::LegendaryIsLoggedIn => {
             legendary_dispatch::rpc_legendary_is_logged_in(args)
@@ -488,6 +486,11 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::NileStopGame => nile_dispatch::rpc_nile_op("nile_stop_game", args),
         RustInvokeChannel::NileUninstall => nile_dispatch::rpc_nile_op("nile_uninstall", args),
         RustInvokeChannel::NileUpdate => nile_dispatch::rpc_nile_op("nile_update", args),
+        RustInvokeChannel::NileIsLoggedIn => nile_dispatch::rpc_nile_op("nile_is_logged_in", args),
+        RustInvokeChannel::NileProbeSession => {
+            nile_dispatch::rpc_nile_op("nile_probe_session", args)
+        }
+        RustInvokeChannel::NileUserData => nile_dispatch::rpc_nile_op("nile_user_data", args),
         RustInvokeChannel::SideloadStop => {
             sideload_dispatch::rpc_sideload_op("sideload_stop", args)
         }

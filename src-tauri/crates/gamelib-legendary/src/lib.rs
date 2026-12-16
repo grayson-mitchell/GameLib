@@ -63,8 +63,6 @@ pub const OPS: &[&str] = &[
     "legendary_library_init",
     "legendary_library_snapshot",
     "legendary_list_updateable",
-    "legendary_login",
-    "legendary_logout",
     "legendary_move_install",
     "legendary_probe",
     "legendary_refresh",
@@ -76,7 +74,8 @@ pub const OPS: &[&str] = &[
 ];
 
 /// Ops reachable only from the CLI, tests and the shell's native channels (the shell calls these in-process, so none has a `rustInvoke`
-/// channel): `legendary_default_save_path` joined them in 92.3-11, when `getDefaultSavePath` went native.
+/// channel): `legendary_default_save_path` joined them in 92.3-11, when `getDefaultSavePath` went native, and `legendary_login` and
+/// `legendary_logout` in 92.3-15, when `login` and `logoutLegendary` did.
 /// Keep sorted, and disjoint from [`OPS`].
 pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_default_save_path",
@@ -91,6 +90,8 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_eos_update_info",
     "legendary_game_override",
     "legendary_game_sdl",
+    "legendary_login",
+    "legendary_logout",
     "legendary_user_info",
 ];
 

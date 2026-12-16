@@ -968,7 +968,6 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'resolveAppPaths.test.ts',
   'rosettaBootWiring.test.ts',
   'rosettaPlatformGate.test.ts',
-  'runnerAuthFlows.test.ts',
   'runnerMiscFlows.test.ts',
   'registrationOncePerBoot.test.ts',
   'runnerSliceRegistration.test.ts',

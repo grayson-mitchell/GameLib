@@ -68,8 +68,7 @@ const LIBRARY_SHIM_CALLERS = [ROUTER_GAME_FILE, ROUTER_LIBRARY_FILE] as const
 const AUTH_CALLERS = [
   'src/backend/signInProbe/pass.ts',
   'src/backend/signInProbe/runnerProbes.ts',
-  'src/backend/sidecar/bootstrap.ts',
-  'src/backend/sidecar/runnerAuthFlowRegistration.ts'
+  'src/backend/sidecar/bootstrap.ts'
 ] as const
 
 /** The phases a row may be deleted by: 88 to 99, with the inserted 90.x and 91.1 phases. */
@@ -135,26 +134,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_LEGENDARY_UPDATE',
     callers: [ROUTER_GAME_FILE],
     deletedBy: 93
-  },
-  // 91.1-12, D-10, D-25: the `logoutLegendary` handler's one call (the Rust `auth::logout`); the handler notes the sign-out.
-  // Phase 99 deletes it with the sidecar (the native sign-out channel of 91.1 replaces the handler).
-  {
-    name: 'legendaryLogout',
-    file: AUTH_FILE,
-    shape: 'shim',
-    channel: 'RUST_LEGENDARY_LOGOUT',
-    callers: AUTH_CALLERS,
-    deletedBy: 99
-  },
-  // 91.1-12, D-11, D-25: the `login` handler's one call (the Rust `auth::login`); the handler notes the sign-in. Phase 99 deletes it
-  // with the sidecar.
-  {
-    name: 'legendaryLogin',
-    file: AUTH_FILE,
-    shape: 'shim',
-    channel: 'RUST_LEGENDARY_LOGIN',
-    callers: AUTH_CALLERS,
-    deletedBy: 99
   },
   // 91.1-12: the boot session probe's run (the Rust `auth::probe`); the TS keeps the outcome bookkeeping and the bound-abort. Phase 99
   // deletes it with the sidecar.
@@ -415,7 +394,7 @@ describe('legendaryShimSchedule', () => {
     })
   })
 
-  it('the install and update shims and the progress listener are scheduled for 93, the sign-in shims for 99, the cache and library shims for 98', () => {
+  it('the install and update shims and the progress listener are scheduled for 93, the probe and signed-in shims for 99, the cache and library shims for 98', () => {
     expect(
       SCHEDULE.filter((r) => r.shape === 'shim').map((r) => [
         r.name,
@@ -424,8 +403,6 @@ describe('legendaryShimSchedule', () => {
     ).toEqual([
       ['legendaryInstall', 93],
       ['legendaryUpdate', 93],
-      ['legendaryLogout', 99],
-      ['legendaryLogin', 99],
       ['legendaryProbe', 99],
       ['legendaryIsLoggedIn', 99],
       ['legendaryClearCache', 98],

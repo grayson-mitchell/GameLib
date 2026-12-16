@@ -7,18 +7,11 @@
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
   RUST_LEGENDARY_IS_LOGGED_IN,
-  RUST_LEGENDARY_LOGIN,
-  RUST_LEGENDARY_LOGOUT,
   RUST_LEGENDARY_PROBE
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
-import {
-  legendaryIsLoggedIn,
-  legendaryLogin,
-  legendaryLogout,
-  legendaryProbe
-} from '../auth'
+import { legendaryIsLoggedIn, legendaryProbe } from '../auth'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
   calls: Array<[string, unknown[]]>
@@ -34,57 +27,6 @@ function fakeTransport(answer: unknown): RustInvokeDeps & {
     }) as unknown as RustInvokeDeps['requestRustInvoke']
   }
 }
-
-describe('legendaryLogin', () => {
-  it('sends one legendary_login call carrying the code alone and answers what Rust did', async () => {
-    const reply = { status: 'done', data: null }
-    const deps = fakeTransport(reply)
-    expect(await legendaryLogin(deps, 'an-exchange-code')).toBe(reply)
-    expect(deps.calls).toEqual([[RUST_LEGENDARY_LOGIN, ['an-exchange-code']]])
-    expect(RUST_LEGENDARY_LOGIN).toBe('legendary_login')
-  })
-
-  it('sends args that pass the channel schema, and the schema refuses a non-string, an object and an extra argument', async () => {
-    const deps = fakeTransport({ status: 'failed', data: null })
-    await legendaryLogin(deps, 'a-code')
-    const schema = rustInvokeArgs[RUST_LEGENDARY_LOGIN]
-    for (const [, args] of deps.calls)
-      expect(() => schema.parse(args)).not.toThrow()
-    expect(() => schema.parse([4])).toThrow()
-    expect(() => schema.parse([{ code: 'a-code', osUser: 'x' }])).toThrow()
-    expect(() => schema.parse(['a-code', 'b'])).toThrow()
-    expect(() => schema.parse([])).toThrow()
-  })
-
-  it('rejects with what the transport rejected with, with no TypeScript fallback', async () => {
-    const deps = fakeTransport(new Error('legendary_login:not-ready'))
-    await expect(legendaryLogin(deps, 'a-code')).rejects.toThrow(
-      'legendary_login:not-ready'
-    )
-    expect(deps.calls).toHaveLength(1)
-  })
-})
-
-describe('legendaryLogout', () => {
-  it('sends one legendary_logout call with no arguments and answers what Rust did', async () => {
-    const deps = fakeTransport(null)
-    expect(await legendaryLogout(deps)).toBeNull()
-    expect(deps.calls).toEqual([[RUST_LEGENDARY_LOGOUT, []]])
-    expect(RUST_LEGENDARY_LOGOUT).toBe('legendary_logout')
-    const schema = rustInvokeArgs[RUST_LEGENDARY_LOGOUT]
-    for (const [, args] of deps.calls)
-      expect(() => schema.parse(args)).not.toThrow()
-    expect(() => schema.parse(['x'])).toThrow()
-  })
-
-  it('rejects with the failure Rust reported: a sign-out that left credentials never resolves', async () => {
-    const deps = fakeTransport(new Error('legendary_logout:credentials-remain'))
-    await expect(legendaryLogout(deps)).rejects.toThrow(
-      'legendary_logout:credentials-remain'
-    )
-    expect(deps.calls).toHaveLength(1)
-  })
-})
 
 describe('legendaryProbe', () => {
   it('sends one legendary_probe call with no arguments and answers the verdict as Rust did', async () => {

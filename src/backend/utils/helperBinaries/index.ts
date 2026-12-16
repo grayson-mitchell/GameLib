@@ -71,17 +71,6 @@ async function getCometVersion(
   return result.stdout.trimEnd()
 }
 
-async function getNileVersion(deps: VersionProbeDeps): Promise<string> {
-  const { stdout, error } = await deps.libraryManagers['nile'].runRunnerCommand(
-    ['--version'],
-    {
-      abortId: 'nile-version'
-    }
-  )
+// `getNileVersion` is a native `nile` channel since Phase 92.3 Plan 15 (the Rust `nile_version`, `nile --version` through the crate's runner).
 
-  if (error) return 'invalid'
-
-  return stdout
-}
-
-export { getLegendaryVersion, getNileVersion, getCometVersion }
+export { getLegendaryVersion, getCometVersion }

@@ -40,10 +40,10 @@ use gamelib_nile::ctx::{NileCtx, NilePaths, Platform};
 
 use crate::ipc_contract::{
     NileChangeInstallPathArgs, NileChangeVersionPinnedStatusArgs, NileForceUninstallArgs,
-    NileImportArgs, NileInstallArgs, NileInstallInfoArgs, NileInstallStateArgs,
-    NileLibrarySnapshotArgs, NileListUpdatesArgs, NileMoveInstallArgs, NileRefreshArgs,
-    NileRefreshInstalledArgs, NileRepairArgs, NileStopArgs, NileStopGameArgs, NileUninstallArgs,
-    NileUpdateArgs,
+    NileImportArgs, NileInstallArgs, NileInstallInfoArgs, NileInstallStateArgs, NileIsLoggedInArgs,
+    NileLibrarySnapshotArgs, NileListUpdatesArgs, NileMoveInstallArgs, NileProbeSessionArgs,
+    NileRefreshArgs, NileRefreshInstalledArgs, NileRepairArgs, NileStopArgs, NileStopGameArgs,
+    NileUninstallArgs, NileUpdateArgs, NileUserDataArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -123,9 +123,11 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "nile_install" => NileInstallArgs::from_args(args).map(|_| ()),
         "nile_install_info" => NileInstallInfoArgs::from_args(args).map(|_| ()),
         "nile_install_state" => NileInstallStateArgs::from_args(args).map(|_| ()),
+        "nile_is_logged_in" => NileIsLoggedInArgs::from_args(args).map(|_| ()),
         "nile_library_snapshot" => NileLibrarySnapshotArgs::from_args(args).map(|_| ()),
         "nile_list_updates" => NileListUpdatesArgs::from_args(args).map(|_| ()),
         "nile_move_install" => NileMoveInstallArgs::from_args(args).map(|_| ()),
+        "nile_probe_session" => NileProbeSessionArgs::from_args(args).map(|_| ()),
         "nile_refresh" => NileRefreshArgs::from_args(args).map(|_| ()),
         "nile_refresh_installed" => NileRefreshInstalledArgs::from_args(args).map(|_| ()),
         "nile_repair" => NileRepairArgs::from_args(args).map(|_| ()),
@@ -133,6 +135,7 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "nile_stop_game" => NileStopGameArgs::from_args(args).map(|_| ()),
         "nile_uninstall" => NileUninstallArgs::from_args(args).map(|_| ()),
         "nile_update" => NileUpdateArgs::from_args(args).map(|_| ()),
+        "nile_user_data" => NileUserDataArgs::from_args(args).map(|_| ()),
         _ => Err([op, ":bad-args"].concat()),
     }
 }
@@ -154,7 +157,8 @@ fn max_args(op: &str) -> usize {
         | "nile_repair"
         | "nile_stop"
         | "nile_uninstall" => 1,
-        // `nile_library_snapshot`, `nile_list_updates`, `nile_refresh`, `nile_refresh_installed` and anything else: none.
+        // `nile_is_logged_in`, `nile_library_snapshot`, `nile_list_updates`, `nile_probe_session`, `nile_refresh`,
+        // `nile_refresh_installed`, `nile_user_data` and anything else: none.
         _ => 0,
     }
 }
@@ -352,6 +356,16 @@ pub(crate) fn start_boot(
 
 #[cfg(test)]
 pub(crate) mod tests {
+    /// The ops of the crate's `ops` whose app channel is native (`nile_native.rs`, 92.3-15), not a `rustInvoke` arm: the shell calls them
+    /// in process, so they have no generated decode here and an `rpc_nile_op` call for one is refused with the fixed `<op>:bad-args`.
+    /// `nile_user_data` is not listed: it has both, the native `getAmazonUserInfo` and a `rustInvoke` arm.
+    const NATIVE_ONLY_OPS: &[&str] = &[
+        "nile_login",
+        "nile_login_data",
+        "nile_logout",
+        "nile_version",
+    ];
+
     use super::*;
 
     use std::sync::Mutex;
@@ -482,19 +496,24 @@ pub(crate) mod tests {
                 json!({ "knownInstalls": [{ "key": "gog:1", "path": "/g" }], "protectedRoots": ["/protected"] }),
             ],
             "nile_stop_game" => vec![json!(APP), json!(true)],
-            // `nile_library_snapshot`, `nile_list_updates`, `nile_refresh`, `nile_refresh_installed`.
+            // `nile_is_logged_in`, `nile_library_snapshot`, `nile_list_updates`, `nile_probe_session`, `nile_refresh`,
+            // `nile_refresh_installed`, `nile_user_data`.
             _ => vec![],
         }
     }
 
-    /// The ops the shell routes: every op in the crate's `ops`.
+    /// The ops the shell routes over `rustInvoke`: every op in the crate's `ops` bar the native-only ones (`nile_native.rs`).
     fn routed_ops() -> Vec<&'static str> {
         gamelib_nile::ops()
+            .into_iter()
+            .filter(|op| !NATIVE_ONLY_OPS.contains(op))
+            .collect()
     }
 
     #[test]
     fn nile_dispatch_every_routed_op_has_a_generated_decode_that_takes_its_sample_arguments() {
-        assert!(routed_ops().len() >= 17, "{:?}", routed_ops());
+        // 17 channels of 92.3-01 plus the three sign-in reads of 92.3-15 (`nile_is_logged_in`, `nile_probe_session`, `nile_user_data`).
+        assert_eq!(routed_ops().len(), 20, "{:?}", routed_ops());
         for op in routed_ops() {
             let args = sample_args(op);
             assert!(generated_decode(op, &args).is_ok(), "{op}");
@@ -531,6 +550,7 @@ pub(crate) mod tests {
                 "nile_install",
                 "nile_install_info",
                 "nile_list_updates",
+                "nile_probe_session",
                 "nile_refresh",
                 "nile_repair",
                 "nile_uninstall",

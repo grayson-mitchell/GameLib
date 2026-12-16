@@ -99,47 +99,16 @@
     {
       "channel": "authAmazon",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "code_verifier": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "serial": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "client_id": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              }
-            },
-            "required": [
-              "code",
-              "code_verifier",
-              "serial",
-              "client_id"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "data",
+          "type": "{ code, code_verifier, serial, client_id }",
+          "strict": true,
+          "note": "the register data the Amazon login window captured, each member 1 to 4096 UTF-16 units: credentials, handed to the crate's `nile_login` and nothing else, never logged or answered; any other shape answers the invalid-args marker"
+        }
+      ],
+      "returns": "{ status: 'done' | 'failed', user?: NileUserData }"
     },
     {
       "channel": "authGOG",
@@ -678,13 +647,9 @@
     {
       "channel": "getAmazonUserInfo",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "NileUserData | null"
     },
     {
       "channel": "getAnticheatInfo",
@@ -1238,13 +1203,9 @@
     {
       "channel": "getNileVersion",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "string"
     },
     {
       "channel": "getPerGameBottleName",
@@ -4186,31 +4147,25 @@
     {
       "channel": "login",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "sid",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "the Epic authorization code the login window returned: a credential, handed to the crate's `legendary_login` and nothing else, never logged or answered"
+        }
+      ],
+      "returns": "{ status: 'done' | 'failed', data?: UserInfo }"
     },
     {
       "channel": "logoutAmazon",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "logoutGOG",
@@ -4222,13 +4177,9 @@
     {
       "channel": "logoutLegendary",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "logoutSteam",

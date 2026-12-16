@@ -215,7 +215,8 @@ describe('66.1 MH-3: registrations take slices', () => {
     // (every Humble renderer channel is native); the scan reads 19.
     // 19 -> 18 (2026-12-09, Phase 91.1 Plan 22): `eosOverlayFlowRegistration.ts` is deleted (all eight EOS overlay channels are native).
     // 18 -> 17 (2026-12-10, Phase 91.2 Plan 15): `installedJsonWatcher.ts` is deleted (91.2-14), the one non-`Registration.ts` file in the scan.
-    expect(allFiles.length).toBeGreaterThanOrEqual(17)
+    // 17 -> 16 (2026-12-17, Phase 92.3 Plan 15): `runnerAuthFlowRegistration.ts` is deleted (its last five channels are native).
+    expect(allFiles.length).toBeGreaterThanOrEqual(16)
     const offenders: string[] = []
     for (const { name, source } of sources) {
       for (const { clause, path } of valueImports(source)) {

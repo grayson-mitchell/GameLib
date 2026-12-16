@@ -5,6 +5,13 @@
 //! session is in the way (including a token it can no longer decrypt, the `amazon-sign-in-dead-end` todo) the crate removes the
 //! stale `current_user.json` and asks nile again, so the window opens instead of dead-ending.
 //!
+//! `authAmazon` (`nile_login`) registers the device with the data the window captured: the four register values (strict, each 1 to
+//! 4096 UTF-16 units) go to the crate and nothing else, and every failure is `{ status: "failed" }` as the TypeScript answered. A
+//! completed sign-in writes the two-field `userData` and the crate's `signedIn` frame reaches the sign-in owner through the tap
+//! (`signin_dispatch`), so this file notes nothing. `logoutAmazon` (`nile_logout`) is the crate's sign-out, including the macOS
+//! cookie wipe over the shell's login window; a sign-out that left credentials or cookies behind rejects with the crate's fixed word.
+//! `getAmazonUserInfo` (`nile_user_data`) is `{ name, user_id }` or `null`, and `getNileVersion` (`nile_version`) is nile's version.
+//!
 //! Each handler validates its arguments first, so a bad call is rejected the same way before and after the context is installed,
 //! then answers `<channel>:not-ready` until [`nile_dispatch::install`] has run. The renderer's arguments never reach a log line or
 //! an error: a rejected call is the fixed invalid-args marker, and no register value, login-data field, token or account is
@@ -16,8 +23,9 @@ use std::sync::Arc;
 
 use gamelib_log::{Level, Prefix};
 use gamelib_nile::ctx::NileCtx;
-use serde_json::Value;
+use serde_json::{json, Value};
 
+use crate::gog_native::check_text;
 use crate::launch_dispatch::runner_host;
 use crate::native_router::{invalid_args, NativeCtx, NativeFuture};
 use crate::nile_dispatch::nile_ctx;
@@ -25,9 +33,28 @@ use crate::nile_dispatch::nile_ctx;
 /// D-53: the line logged, once per boot, the first time a channel answers on the native path, so the app log shows the answer came
 /// from Rust and not the sidecar. The text is fixed: the channel name and nothing the answer holds.
 const GET_AMAZON_LOGIN_DATA_NOTE: &str = "getAmazonLoginData answered on the native path";
+const AUTH_AMAZON_NOTE: &str = "authAmazon answered on the native path";
+const LOGOUT_AMAZON_NOTE: &str = "logoutAmazon answered on the native path";
+const GET_AMAZON_USER_INFO_NOTE: &str = "getAmazonUserInfo answered on the native path";
+const GET_NILE_VERSION_NOTE: &str = "getNileVersion answered on the native path";
 
 /// Whether each channel has logged its note line in this process.
 static GET_AMAZON_LOGIN_DATA_NOTED: AtomicBool = AtomicBool::new(false);
+static AUTH_AMAZON_NOTED: AtomicBool = AtomicBool::new(false);
+static LOGOUT_AMAZON_NOTED: AtomicBool = AtomicBool::new(false);
+static GET_AMAZON_USER_INFO_NOTED: AtomicBool = AtomicBool::new(false);
+static GET_NILE_VERSION_NOTED: AtomicBool = AtomicBool::new(false);
+
+/// The most UTF-16 units a register value may hold (`nonEmptyString(4096)`, the renderer's schema).
+const REGISTER_VALUE_MAX_UTF16: usize = 4096;
+
+/// The four members of the register data the login window captured (`NileRegisterData`), in the order the TypeScript checked them.
+const REGISTER_KEYS: [(&str, &str); 4] = [
+    ("code", "0.code"),
+    ("code_verifier", "0.code_verifier"),
+    ("serial", "0.serial"),
+    ("client_id", "0.client_id"),
+];
 
 /// Awaits `answer` and, when it is a successful answer (not a rejected argument, a not-ready context or a failure) and `noted` has
 /// not been set, sets it and logs `line` at Info under the Nile prefix through the context. Only the first answer of a process
@@ -97,6 +124,221 @@ pub(crate) fn get_amazon_login_data(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> N
         nile_ctx().cloned(),
         runner_host,
         &GET_AMAZON_LOGIN_DATA_NOTED,
+        args,
+    ))
+}
+
+/// The one argument of `authAmazon`, as `z.tuple([z.strictObject({ code, code_verifier, serial, client_id })])` checked it, each member
+/// a non-empty text of at most [`REGISTER_VALUE_MAX_UTF16`] units. Answers the object to hand the crate. The values are credentials, so a
+/// rejection names a fixed path and the zod code, never a value.
+fn parse_auth_amazon(args: &[Value]) -> Result<Value, String> {
+    let channel = "authAmazon";
+    let data = match args {
+        [data] => data,
+        [] => return Err(invalid_args(channel, &["(args)"], &["invalid_type"])),
+        _ => return Err(invalid_args(channel, &["(args)"], &["too_big"])),
+    };
+    let Value::Object(fields) = data else {
+        return Err(invalid_args(channel, &["0"], &["invalid_type"]));
+    };
+    if fields
+        .keys()
+        .any(|key| !REGISTER_KEYS.iter().any(|(name, _)| key == name))
+    {
+        return Err(invalid_args(channel, &["0"], &["unrecognized_keys"]));
+    }
+    let mut checked = serde_json::Map::new();
+    for (name, path) in REGISTER_KEYS {
+        let Some(value) = fields.get(name) else {
+            return Err(invalid_args(channel, &[path], &["invalid_type"]));
+        };
+        check_text(channel, path, value, 1, REGISTER_VALUE_MAX_UTF16)?;
+        checked.insert(name.to_string(), value.clone());
+    }
+    Ok(Value::Object(checked))
+}
+
+/// The failure a sign-in answers: `{ status: "failed" }` (the TypeScript's `{ status: 'failed', user: undefined }`, whose `user` is
+/// absent in JSON).
+fn failed_answer() -> Value {
+    json!({ "status": "failed" })
+}
+
+/// A crate failure text reduced to its fixed word (`nile_login:<word>`), or `unknown`: nothing else of a failure reaches a log line.
+fn failure_word(error: &str, op: &str) -> String {
+    match error
+        .strip_prefix(op)
+        .and_then(|rest| rest.strip_prefix(':'))
+    {
+        Some(word)
+            if !word.is_empty() && word.chars().all(|c| c.is_ascii_lowercase() || c == '-') =>
+        {
+            format!("{op}:{word}")
+        }
+        _ => "unknown".to_string(),
+    }
+}
+
+/// The body of the native `authAmazon` handler over a given context and runner host: validates the register data (strict, bounded),
+/// then runs the crate's `nile_login` (`[data, RunnerHost]`) and answers its `{ status: "done" | "failed", user? }`. Any failure of
+/// the call itself (a shutdown, a panic) is `{ status: "failed" }` with one fixed line; a refused code is the crate's own `failed`
+/// answer. No register value reaches a log line, an answer or an error.
+async fn auth_amazon_over(
+    ctx: Option<Arc<NileCtx>>,
+    host: impl FnOnce() -> Value,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    let data = parse_auth_amazon(&args)?;
+    let ctx = ctx.ok_or_else(|| "authAmazon:not-ready".to_string())?;
+    match gamelib_nile::dispatch("nile_login", &[data, host()], &ctx).await {
+        Ok(answer) => Ok(answer),
+        Err(error) => {
+            let line = format!(
+                "authAmazon: the sign-in call failed: {}",
+                failure_word(&error, "nile_login")
+            );
+            ctx.launch
+                .log_sink
+                .general(Prefix::Nile, Level::Warning, &line);
+            Ok(failed_answer())
+        }
+    }
+}
+
+/// [`auth_amazon_over`] with the D-53 once-per-boot line, logged on the first completed sign-in (`status` is `done`), not on a refusal.
+async fn auth_amazon_noting(
+    ctx: Option<Arc<NileCtx>>,
+    host: impl FnOnce() -> Value,
+    noted: &AtomicBool,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    let result = auth_amazon_over(ctx.clone(), host, args).await;
+    if let (Ok(answer), Some(ctx)) = (&result, ctx) {
+        if answer.get("status") == Some(&json!("done")) && !noted.swap(true, Ordering::SeqCst) {
+            ctx.launch
+                .log_sink
+                .general(Prefix::Nile, Level::Info, AUTH_AMAZON_NOTE);
+        }
+    }
+    result
+}
+
+/// The native `authAmazon` handler (slice `nile`, D-21): signs in with the register data the login window captured.
+pub(crate) fn auth_amazon(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(auth_amazon_noting(
+        nile_ctx().cloned(),
+        runner_host,
+        &AUTH_AMAZON_NOTED,
+        args,
+    ))
+}
+
+/// The body of the native `logoutAmazon` handler over a given context and runner host: no argument, then the crate's `nile_logout`
+/// (`[RunnerHost]`) runs the whole sign-out (nile, the account file, the caches, the macOS cookie wipe). It answers `null`, or the
+/// crate's fixed word (`nile_logout:cookies-remain`, `credentials-remain`, `cancelled`) after the cleanup ran, which rejects: a
+/// sign-out never reports success with Amazon credentials or cookies known to remain.
+async fn logout_amazon_over(
+    ctx: Option<Arc<NileCtx>>,
+    host: impl FnOnce() -> Value,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    parse_no_args("logoutAmazon", &args)?;
+    let ctx = ctx.ok_or_else(|| "logoutAmazon:not-ready".to_string())?;
+    gamelib_nile::dispatch("nile_logout", &[host()], &ctx).await
+}
+
+/// [`logout_amazon_over`] with the D-53 once-per-boot line, over the given once-flag.
+async fn logout_amazon_noting(
+    ctx: Option<Arc<NileCtx>>,
+    host: impl FnOnce() -> Value,
+    noted: &AtomicBool,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    noting_first_answer(
+        ctx.clone(),
+        noted,
+        LOGOUT_AMAZON_NOTE,
+        logout_amazon_over(ctx, host, args),
+    )
+    .await
+}
+
+/// The native `logoutAmazon` handler (slice `nile`, D-21): signs out of Amazon.
+pub(crate) fn logout_amazon(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(logout_amazon_noting(
+        nile_ctx().cloned(),
+        runner_host,
+        &LOGOUT_AMAZON_NOTED,
+        args,
+    ))
+}
+
+/// The body of the native `getAmazonUserInfo` handler over a given context: no argument, then the crate's `nile_user_data` answers
+/// `{ name, user_id }` from `current_user.json`, or `null` (the TypeScript's `undefined`) for no account. No runner host, no run.
+async fn user_info_over(ctx: Option<Arc<NileCtx>>, args: Vec<Value>) -> Result<Value, String> {
+    parse_no_args("getAmazonUserInfo", &args)?;
+    let ctx = ctx.ok_or_else(|| "getAmazonUserInfo:not-ready".to_string())?;
+    gamelib_nile::dispatch("nile_user_data", &[], &ctx).await
+}
+
+/// [`user_info_over`] with the D-53 once-per-boot line, over the given once-flag.
+async fn user_info_noting(
+    ctx: Option<Arc<NileCtx>>,
+    noted: &AtomicBool,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    noting_first_answer(
+        ctx.clone(),
+        noted,
+        GET_AMAZON_USER_INFO_NOTE,
+        user_info_over(ctx, args),
+    )
+    .await
+}
+
+/// The native `getAmazonUserInfo` handler (slice `nile`, D-21): the signed-in Amazon account's name and id, or `null`.
+pub(crate) fn get_amazon_user_info(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(user_info_noting(
+        nile_ctx().cloned(),
+        &GET_AMAZON_USER_INFO_NOTED,
+        args,
+    ))
+}
+
+/// The body of the native `getNileVersion` handler over a given context and runner host: no argument, then the crate's `nile_version`
+/// (`[RunnerHost]`) answers `nile --version`'s trimmed text, or `invalid` when the run failed or could not start.
+async fn nile_version_over(
+    ctx: Option<Arc<NileCtx>>,
+    host: impl FnOnce() -> Value,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    parse_no_args("getNileVersion", &args)?;
+    let ctx = ctx.ok_or_else(|| "getNileVersion:not-ready".to_string())?;
+    gamelib_nile::dispatch("nile_version", &[host()], &ctx).await
+}
+
+/// [`nile_version_over`] with the D-53 once-per-boot line, over the given once-flag.
+async fn nile_version_noting(
+    ctx: Option<Arc<NileCtx>>,
+    host: impl FnOnce() -> Value,
+    noted: &AtomicBool,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    noting_first_answer(
+        ctx.clone(),
+        noted,
+        GET_NILE_VERSION_NOTE,
+        nile_version_over(ctx, host, args),
+    )
+    .await
+}
+
+/// The native `getNileVersion` handler (slice `nile`, D-21): the version `nile --version` prints.
+pub(crate) fn get_nile_version(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(nile_version_noting(
+        nile_ctx().cloned(),
+        runner_host,
+        &GET_NILE_VERSION_NOTED,
         args,
     ))
 }
@@ -337,5 +579,234 @@ mod tests {
         assert_eq!(failed.unwrap_err(), "nile_login_data:not-login-data");
         assert!(!noted.load(Ordering::SeqCst));
         assert_eq!(sink.count_of(GET_AMAZON_LOGIN_DATA_NOTE), 0);
+    }
+
+    /// The register data a login window captures (synthetic credentials).
+    fn register_data() -> Value {
+        json!({
+            "code": "SECRET-code-31337",
+            "code_verifier": "SECRET-verifier-31337",
+            "serial": "SECRET-serial-31337",
+            "client_id": "SECRET-client-31337",
+        })
+    }
+
+    const REGISTER_SECRETS: [&str; 4] = [
+        "SECRET-code-31337",
+        "SECRET-verifier-31337",
+        "SECRET-serial-31337",
+        "SECRET-client-31337",
+    ];
+
+    const REGISTER_SUCCESS: &str =
+        "INFO [AUTH_MANAGER]: Succesfully registered a device\nINFO [CLI]: done";
+
+    fn write_account(ctx: &NileCtx) {
+        std::fs::create_dir_all(&ctx.paths.nile_config).unwrap();
+        std::fs::write(
+            &ctx.paths.user_json,
+            json!({ "name": "Player One", "user_id": "amzn-1" }).to_string(),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn auth_amazon_rejects_every_malformed_payload_with_the_marker_and_never_echoes_a_value() {
+        let big = "x".repeat(REGISTER_VALUE_MAX_UTF16 + 1);
+        let with = |key: &str, value: Value| {
+            let mut data = register_data();
+            data[key] = value;
+            vec![data]
+        };
+        let without = |key: &str| {
+            let mut data = register_data();
+            data.as_object_mut().unwrap().remove(key);
+            vec![data]
+        };
+        let mut extra = register_data();
+        extra["extra"] = json!(1);
+        let cases: Vec<(&str, Vec<Value>)> = vec![
+            ("no argument", vec![]),
+            ("null", vec![Value::Null]),
+            ("a text", vec![json!("SECRET-code-31337")]),
+            ("two arguments", vec![register_data(), register_data()]),
+            ("a missing code", without("code")),
+            ("a missing verifier", without("code_verifier")),
+            ("a missing serial", without("serial")),
+            ("a missing client", without("client_id")),
+            ("an empty code", with("code", json!(""))),
+            ("an empty client", with("client_id", json!(""))),
+            ("a number", with("serial", json!(7))),
+            ("an over-long code", with("code", json!(big.clone()))),
+            ("an over-long client", with("client_id", json!(big))),
+            ("an extra member", vec![extra]),
+        ];
+        let home = FakeHome::new("nile-native-auth-bad-");
+        let sink = Arc::new(RecordingLogSink::default());
+        let ctx = test_ctx(&home, &sink, ScriptedRunner::new(vec![]));
+        for (label, args) in cases {
+            for ctx in [None, Some(ctx.clone())] {
+                let err = block_on(auth_amazon_over(ctx, never_host, args.clone())).unwrap_err();
+                assert!(err.starts_with(IPC_INVALID_ARGS_MARKER), "{label}: {err}");
+                for secret in REGISTER_SECRETS {
+                    assert!(!err.contains(secret), "{label}: the answer echoed a value");
+                }
+            }
+        }
+        // A payload at the bound (4096 UTF-16 units) is valid and, with no context, not ready.
+        let mut at_bound = register_data();
+        at_bound["code"] = json!("x".repeat(REGISTER_VALUE_MAX_UTF16));
+        assert_eq!(
+            block_on(auth_amazon_over(None, never_host, vec![at_bound])).unwrap_err(),
+            "authAmazon:not-ready"
+        );
+        assert!(sink.all().is_empty(), "a rejected call logged");
+    }
+
+    #[test]
+    fn auth_amazon_signs_in_over_a_scripted_register_and_logs_the_native_path_line_once_without_a_value(
+    ) {
+        let home = FakeHome::new("nile-native-auth-");
+        let sink = Arc::new(RecordingLogSink::default());
+        let runner = ScriptedRunner::new(vec![("", REGISTER_SUCCESS), ("", REGISTER_SUCCESS)]);
+        let ctx = test_ctx(&home, &sink, runner.clone());
+        write_account(&ctx);
+        let noted = AtomicBool::new(false);
+        for _ in 0..2 {
+            let answer = block_on(auth_amazon_noting(
+                Some(ctx.clone()),
+                host,
+                &noted,
+                vec![register_data()],
+            ))
+            .unwrap();
+            assert_eq!(answer["status"], "done");
+            assert_eq!(answer["user"]["user_id"], "amzn-1");
+            assert_eq!(answer["user"]["name"], "Player One");
+        }
+        assert_eq!(sink.count_of(AUTH_AMAZON_NOTE), 1);
+        assert_eq!(runner.calls().len(), 2);
+        // The register values reach the run (as arguments), and nothing that was logged or answered holds one.
+        for line in sink.all() {
+            for secret in REGISTER_SECRETS {
+                assert!(!line.contains(secret), "a log line holds a value: {line}");
+            }
+        }
+    }
+
+    #[test]
+    fn auth_amazon_answers_failed_for_a_refused_register_and_logs_no_native_path_line() {
+        let home = FakeHome::new("nile-native-auth-refused-");
+        let sink = Arc::new(RecordingLogSink::default());
+        // Nile refuses the code and echoes it.
+        let runner = ScriptedRunner::new(vec![(
+            "",
+            "ERROR [AUTH_MANAGER]: invalid code SECRET-code-31337",
+        )]);
+        let ctx = test_ctx(&home, &sink, runner);
+        let noted = AtomicBool::new(false);
+        let answer = block_on(auth_amazon_noting(
+            Some(ctx),
+            host,
+            &noted,
+            vec![register_data()],
+        ))
+        .unwrap();
+        assert_eq!(answer["status"], "failed");
+        assert!(answer.get("user").is_none());
+        assert!(!noted.load(Ordering::SeqCst));
+        assert_eq!(sink.count_of(AUTH_AMAZON_NOTE), 0);
+        for line in sink.all() {
+            for secret in REGISTER_SECRETS {
+                assert!(!line.contains(secret), "a log line holds a value: {line}");
+            }
+        }
+    }
+
+    #[test]
+    fn logout_amazon_rejects_an_argument_is_not_ready_before_install_and_signs_out_over_a_scripted_run(
+    ) {
+        for args in [vec![json!(1)], vec![json!("x")], vec![Value::Null]] {
+            let err = block_on(logout_amazon_over(None, never_host, args)).unwrap_err();
+            assert!(err.starts_with(IPC_INVALID_ARGS_MARKER), "{err}");
+        }
+        assert_eq!(
+            block_on(logout_amazon_over(None, never_host, Vec::new())).unwrap_err(),
+            "logoutAmazon:not-ready"
+        );
+
+        let home = FakeHome::new("nile-native-logout-");
+        let sink = Arc::new(RecordingLogSink::default());
+        let runner = ScriptedRunner::new(vec![("", "")]);
+        let ctx = test_ctx(&home, &sink, runner.clone());
+        write_account(&ctx);
+        let noted = AtomicBool::new(false);
+        let answer = block_on(logout_amazon_noting(
+            Some(ctx.clone()),
+            host,
+            &noted,
+            Vec::new(),
+        ))
+        .unwrap();
+        assert_eq!(answer, Value::Null);
+        assert!(!ctx.paths.user_json.exists(), "the account file stays");
+        assert_eq!(
+            runner.calls(),
+            vec![vec!["auth".to_string(), "--logout".to_string()]]
+        );
+        assert_eq!(sink.count_of(LOGOUT_AMAZON_NOTE), 1);
+    }
+
+    #[test]
+    fn get_amazon_user_info_answers_the_stored_account_or_null_and_rejects_an_argument() {
+        for args in [vec![json!(1)], vec![json!("x")], vec![Value::Null]] {
+            let err = block_on(user_info_over(None, args)).unwrap_err();
+            assert!(err.starts_with(IPC_INVALID_ARGS_MARKER), "{err}");
+        }
+        assert_eq!(
+            block_on(user_info_over(None, Vec::new())).unwrap_err(),
+            "getAmazonUserInfo:not-ready"
+        );
+        let home = FakeHome::new("nile-native-userinfo-");
+        let sink = Arc::new(RecordingLogSink::default());
+        let ctx = test_ctx(&home, &sink, ScriptedRunner::new(vec![]));
+        let noted = AtomicBool::new(false);
+        // No account: null.
+        let none = block_on(user_info_noting(Some(ctx.clone()), &noted, Vec::new())).unwrap();
+        assert_eq!(none, Value::Null);
+        write_account(&ctx);
+        let some = block_on(user_info_noting(Some(ctx), &noted, Vec::new())).unwrap();
+        assert_eq!(some, json!({ "name": "Player One", "user_id": "amzn-1" }));
+        assert_eq!(sink.count_of(GET_AMAZON_USER_INFO_NOTE), 1);
+    }
+
+    #[test]
+    fn get_nile_version_answers_the_trimmed_version_or_invalid_and_rejects_an_argument() {
+        for args in [vec![json!(1)], vec![json!("x")], vec![Value::Null]] {
+            let err = block_on(nile_version_over(None, never_host, args)).unwrap_err();
+            assert!(err.starts_with(IPC_INVALID_ARGS_MARKER), "{err}");
+        }
+        assert_eq!(
+            block_on(nile_version_over(None, never_host, Vec::new())).unwrap_err(),
+            "getNileVersion:not-ready"
+        );
+        let home = FakeHome::new("nile-native-version-");
+        let sink = Arc::new(RecordingLogSink::default());
+        let runner = ScriptedRunner::new(vec![("1.2.0\n", "")]);
+        let ctx = test_ctx(&home, &sink, runner.clone());
+        let noted = AtomicBool::new(false);
+        let answer = block_on(nile_version_noting(
+            Some(ctx.clone()),
+            host,
+            &noted,
+            Vec::new(),
+        ))
+        .unwrap();
+        assert_eq!(answer, json!("1.2.0"));
+        assert_eq!(runner.calls(), vec![vec!["--version".to_string()]]);
+        assert_eq!(sink.count_of(GET_NILE_VERSION_NOTE), 1);
+        // A run that fails answers `invalid`, as the TypeScript did.
+        let failing = block_on(nile_version_over(Some(ctx), host, Vec::new())).unwrap();
+        assert_eq!(failing, json!("invalid"));
     }
 }

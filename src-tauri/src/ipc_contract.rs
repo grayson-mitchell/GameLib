@@ -270,8 +270,6 @@ pub(crate) enum RustInvokeChannel {
     LegendaryInstall,
     LegendaryIsLoggedIn,
     LegendaryLibrarySnapshot,
-    LegendaryLogin,
-    LegendaryLogout,
     LegendaryProbe,
     LegendaryUpdate,
     GogLibrarySnapshot,
@@ -318,6 +316,9 @@ pub(crate) enum RustInvokeChannel {
     NileStopGame,
     NileUninstall,
     NileUpdate,
+    NileIsLoggedIn,
+    NileProbeSession,
+    NileUserData,
     SideloadStop,
     SideloadUninstall,
     ShortcutsExist,
@@ -578,8 +579,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::LegendaryInstall,
         RustInvokeChannel::LegendaryIsLoggedIn,
         RustInvokeChannel::LegendaryLibrarySnapshot,
-        RustInvokeChannel::LegendaryLogin,
-        RustInvokeChannel::LegendaryLogout,
         RustInvokeChannel::LegendaryProbe,
         RustInvokeChannel::LegendaryUpdate,
         RustInvokeChannel::GogLibrarySnapshot,
@@ -626,6 +625,9 @@ impl RustInvokeChannel {
         RustInvokeChannel::NileStopGame,
         RustInvokeChannel::NileUninstall,
         RustInvokeChannel::NileUpdate,
+        RustInvokeChannel::NileIsLoggedIn,
+        RustInvokeChannel::NileProbeSession,
+        RustInvokeChannel::NileUserData,
         RustInvokeChannel::SideloadStop,
         RustInvokeChannel::SideloadUninstall,
         RustInvokeChannel::ShortcutsExist,
@@ -886,8 +888,6 @@ impl RustInvokeChannel {
             "legendary_install" => Some(RustInvokeChannel::LegendaryInstall),
             "legendary_is_logged_in" => Some(RustInvokeChannel::LegendaryIsLoggedIn),
             "legendary_library_snapshot" => Some(RustInvokeChannel::LegendaryLibrarySnapshot),
-            "legendary_login" => Some(RustInvokeChannel::LegendaryLogin),
-            "legendary_logout" => Some(RustInvokeChannel::LegendaryLogout),
             "legendary_probe" => Some(RustInvokeChannel::LegendaryProbe),
             "legendary_update" => Some(RustInvokeChannel::LegendaryUpdate),
             "gog_library_snapshot" => Some(RustInvokeChannel::GogLibrarySnapshot),
@@ -934,6 +934,9 @@ impl RustInvokeChannel {
             "nile_stop_game" => Some(RustInvokeChannel::NileStopGame),
             "nile_uninstall" => Some(RustInvokeChannel::NileUninstall),
             "nile_update" => Some(RustInvokeChannel::NileUpdate),
+            "nile_is_logged_in" => Some(RustInvokeChannel::NileIsLoggedIn),
+            "nile_probe_session" => Some(RustInvokeChannel::NileProbeSession),
+            "nile_user_data" => Some(RustInvokeChannel::NileUserData),
             "sideload_stop" => Some(RustInvokeChannel::SideloadStop),
             "sideload_uninstall" => Some(RustInvokeChannel::SideloadUninstall),
             "shortcuts_exist" => Some(RustInvokeChannel::ShortcutsExist),
@@ -1196,8 +1199,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::LegendaryInstall => "legendary_install",
             RustInvokeChannel::LegendaryIsLoggedIn => "legendary_is_logged_in",
             RustInvokeChannel::LegendaryLibrarySnapshot => "legendary_library_snapshot",
-            RustInvokeChannel::LegendaryLogin => "legendary_login",
-            RustInvokeChannel::LegendaryLogout => "legendary_logout",
             RustInvokeChannel::LegendaryProbe => "legendary_probe",
             RustInvokeChannel::LegendaryUpdate => "legendary_update",
             RustInvokeChannel::GogLibrarySnapshot => "gog_library_snapshot",
@@ -1244,6 +1245,9 @@ impl RustInvokeChannel {
             RustInvokeChannel::NileStopGame => "nile_stop_game",
             RustInvokeChannel::NileUninstall => "nile_uninstall",
             RustInvokeChannel::NileUpdate => "nile_update",
+            RustInvokeChannel::NileIsLoggedIn => "nile_is_logged_in",
+            RustInvokeChannel::NileProbeSession => "nile_probe_session",
+            RustInvokeChannel::NileUserData => "nile_user_data",
             RustInvokeChannel::SideloadStop => "sideload_stop",
             RustInvokeChannel::SideloadUninstall => "sideload_uninstall",
             RustInvokeChannel::ShortcutsExist => "shortcuts_exist",
@@ -1508,6 +1512,7 @@ pub(crate) fn is_renderer_channel(name: &str) -> bool {
 /// Renderer invoke channels owned by the Rust native router (Phase 83), sorted. Generated from
 /// src/common/types/ipc/nativeChannels.json.
 pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
+    "authAmazon",
     "authGOG",
     "checkSteamInstalled",
     "deleteUploadedLogFile",
@@ -1519,6 +1524,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "getAllGameOverrides",
     "getAlternativeWine",
     "getAmazonLoginData",
+    "getAmazonUserInfo",
     "getAnticheatInfo",
     "getAvailableCyberpunkMods",
     "getDefaultEngine",
@@ -1537,6 +1543,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "getKnownFixes",
     "getLatestEosOverlayVersion",
     "getLogContent",
+    "getNileVersion",
     "getPerGameBottleName",
     "getPrivateBranchPassword",
     "getSignInProbeOutcomes",
@@ -1579,6 +1586,9 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "itad.setApiKey",
     "listEngineOptions",
     "listSteamLibraryTargets",
+    "login",
+    "logoutAmazon",
+    "logoutLegendary",
     "persistBottleWineVersion",
     "readConfig",
     "redeemSteamKey",
@@ -6501,27 +6511,6 @@ impl LegendaryLibrarySnapshotArgs {
     }
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct LegendaryLoginArgs {
-    pub(crate) code: String,
-}
-
-impl LegendaryLoginArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let code = serde_json::from_value(args.first().ok_or_else(|| "legendary_login:bad-args".to_string())?.clone()).map_err(|_| "legendary_login:bad-args".to_string())?;
-        Ok(Self { code })
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LegendaryLogoutArgs;
-
-impl LegendaryLogoutArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct LegendaryProbeArgs;
 
@@ -7195,6 +7184,33 @@ impl NileUpdateArgs {
         let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_update:bad-args".to_string())?.clone()).map_err(|_| "nile_update:bad-args".to_string())?;
         let max_workers = args.get(1).filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "nile_update:bad-args".to_string())?;
         Ok(Self { app_name, max_workers })
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct NileIsLoggedInArgs;
+
+impl NileIsLoggedInArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct NileProbeSessionArgs;
+
+impl NileProbeSessionArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct NileUserDataArgs;
+
+impl NileUserDataArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
     }
 }
 

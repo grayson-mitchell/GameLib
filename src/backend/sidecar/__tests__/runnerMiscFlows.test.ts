@@ -5,7 +5,7 @@
  *
  * Five describe blocks:
  *   1. Registration kind — all 13 channels (`getLegendaryVersion`, `getGogdlVersion`,
- *      `getCometVersion`, `getNileVersion` from plan
+ *      `getCometVersion` (`getNileVersion` is native since 92.3-15) from plan
  *      34.5-07; `callTool`, `getGOGLinuxInstallersLangs`, `syncSaves`, `syncGOGSaves`
  *      from plan 34.5-12; `getAchievements`, `getDefaultSavePath` (native since 92.3-11), `getPlaytimeFromRunner` from
  *      Phase 34.6 Plan 10) are `ipcMain.handle`, never `ipcMain.on`, asserted in both directions
@@ -196,12 +196,8 @@ registerRunnerMiscFlows({
 
 // ── Describe 1: Registration kind ──────────────────────────────────────────────────────────────
 
-describe('registration kind — all 6 channels are registered with the correct kind, both directions', () => {
-  const VERSION_CHANNELS = [
-    'getLegendaryVersion',
-    'getCometVersion',
-    'getNileVersion'
-  ]
+describe('registration kind — all 5 channels are registered with the correct kind, both directions', () => {
+  const VERSION_CHANNELS = ['getLegendaryVersion', 'getCometVersion']
   // Phase 92.1 Plan 04 (D-21): `getGogdlVersion` is a native `gog` channel, so this module registers it no more.
   // Phase 87 Plans 17 and 18 (D-14): `isRuntimeInstalled` and `downloadRuntime` are native `wine`
   // channels, so this module registers neither.
@@ -260,13 +256,13 @@ describe('registration kind — all 6 channels are registered with the correct k
     }
   )
 
-  it('the module is complete: exactly these 6 channels are handle-kind, and no channel from this module is send-kind', () => {
+  it('the module is complete: exactly these 5 channels are handle-kind, and no channel from this module is send-kind', () => {
     const allSix = [
       ...VERSION_CHANNELS,
       ...SAVES_SYNC_CHANNELS,
       ...LATE_DISCOVERED_CHANNELS
     ]
-    expect(allSix).toHaveLength(6)
+    expect(allSix).toHaveLength(5)
     for (const channel of allSix) {
       expect(handlerRegistry.has(channel)).toBe(true)
       expect((listenerRegistry.get(channel) ?? []).length).toBe(0)

@@ -517,8 +517,8 @@ pub async fn run_nile(
 
 pub const SLICE: OpSlice = OpSlice {
     module: "runner",
-    ops: &[],
-    cli_only_ops: &["nile_version"],
+    ops: &["nile_version"],
+    cli_only_ops: &[],
     runner_host_ops: &["nile_version"],
     route,
 };
