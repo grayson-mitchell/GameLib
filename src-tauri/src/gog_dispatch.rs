@@ -1164,7 +1164,8 @@ pub(crate) mod tests {
                 ],
             ),
         ];
-        let secret_census = json!({ "knownInstalls": secret });
+        // The census is the shell's since 92.3-13, so the generated decode reads only `protectedRoots` of the removal object.
+        let secret_census = json!({ "protectedRoots": secret });
         let install = json!({ "appName": "1", "path": "/p", "platformToInstall": "Windows" });
         let cases: Vec<(&'static str, Vec<Vec<Value>>)> = {
             let mut cases = cases;
@@ -1391,13 +1392,15 @@ pub(crate) mod tests {
         // (`deny_unknown_fields`). So a wrong type or a missing census is refused before the install too, and an extra member by
         // the crate, once the context is there.
         let wrong_shape: Vec<Vec<Value>> = vec![
-            uninstall_args("123", json!({ "knownInstalls": secret })),
+            uninstall_args("123", json!({ "protectedRoots": secret })),
             // Too few and too many arguments.
             vec![json!("123"), json!({})],
             vec![json!("123"), json!({}), census(), json!(secret)],
             vec![json!(secret), json!({ "shouldRemovePrefix": 1 }), census()],
         ];
         let extra_member: Vec<Vec<Value>> = vec![
+            // A census member of a wrong type: the generated decode no longer names it, so the crate refuses it.
+            uninstall_args("123", json!({ "knownInstalls": secret })),
             uninstall_args("123", json!({ "knownInstalls": null, "extra": secret })),
             uninstall_args(
                 "123",

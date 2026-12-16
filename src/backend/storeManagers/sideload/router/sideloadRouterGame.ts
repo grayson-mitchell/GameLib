@@ -5,9 +5,10 @@
  * members a sideloaded game never had (install, update, repair, move, import, saves, force uninstall) keep the fixed answer and the
  * warning the TypeScript manager gave; launch is Rust's Play funnel (`SideloadHooks`, 92.3-10).
  *
- * The removal census (`collectKnownInstalls`, `protectedRootsFor`, `titleForKnownKey` per key) is built here and handed to
- * `sideload_uninstall` unchanged until 92.3-13 moves it to the shell: a census that could not be read goes as `null`, which Rust
- * refuses the removal on. A refused or failed uninstall answers with its notice already sent, so no second one goes.
+ * The removal census is the shell's since 92.3-13: it builds `knownInstalls` and `knownTitles` from all five stores and puts them
+ * into the `sideload_uninstall` request, so this router sends only `protectedRootsFor`. A census the shell could not read is `null`,
+ * which Rust refuses the removal on. The shortcut and Steam removals are Rust's too (the crate runs them before it drops the entry),
+ * so a refused or failed uninstall answers with its notice already sent and a done one has nothing left for TypeScript to do.
  *
  * `sideloadShimSchedule.test.ts` schedules it `deletedBy: 98` with `SideloadRouterLibrary` and the view; `sideloadRouter.test.ts`
  * holds it to the thin shape and to what the TypeScript manager answered. Exit contract: no timers, no handles, no work at import, no
@@ -30,14 +31,9 @@ import type LogWriter from 'backend/logger/targetWriter'
 import { logWarning, LogPrefix } from 'backend/logger'
 import {
   addShortcuts as addShortcutsUtil,
-  removeNonSteamGame,
   removeShortcuts as removeShortcutsUtil
 } from 'backend/humbleshortcuts/shortcuts'
 import { isLinux, isMac, isWindows } from 'backend/constants/environment'
-import {
-  collectKnownInstalls,
-  titleForKnownKey
-} from 'backend/safety/knownInstalls'
 import { protectedRootsFor } from 'backend/safety/protectedRoots'
 import {
   sideloadStop,
@@ -121,60 +117,26 @@ export class SideloadRouterGame implements Game {
   }
 
   /**
-   * The removal census Rust's guard reads: every other store's install, the protected roots and each census key's title. Built when
-   * the call starts. `knownInstalls: null` is a census that could not be read, which Rust refuses the removal on.
+   * What Rust's guard reads of the removal from here: the game, whether its files go and the protected roots. The census (every
+   * other store's install and each key's title) is the shell's, put into this request before the crate reads it (92.3-13).
    */
   private removal(deleteFiles: boolean | undefined): UninstallRequest {
-    const knownInstalls = collectKnownInstalls(this.deps, {
-      runner: 'sideload',
-      appName: this.appName
-    })
-    const protectedRoots = protectedRootsFor(this.deps)
-    const request = {
+    return {
       appName: this.appName,
       ...(deleteFiles !== undefined && { deleteFiles }),
-      knownInstalls,
-      protectedRoots
+      protectedRoots: protectedRootsFor(this.deps)
     }
-    if (knownInstalls === null) return request
-    const knownTitles: Record<string, string> = {}
-    for (const { key } of knownInstalls) {
-      const title = titleForKnownKey(this.deps, key)
-      if (title) knownTitles[key] = title
-    }
-    return { ...request, knownTitles }
   }
 
   /**
-   * The uninstall in Rust (`sideload_uninstall`: the guarded folder removal, the library entry, the notice, the status updates), then
-   * the TS post-steps that act on TS-owned state: the desktop shortcuts and the Steam non-Steam entry, read from the entry as it was
-   * BEFORE the call (the crate drops the entry first, so its own shortcut ports find no title; 92.3-13 has it call them first). A
-   * `refused` or `failed` answer runs neither and sends no notice: Rust has already sent it. A post-step that rejects is logged and
-   * never fails an uninstall that worked.
+   * The uninstall in Rust (`sideload_uninstall`: the guarded folder removal, the shortcuts and Steam entry while the library entry is
+   * still there, the library entry, the notice, the status updates). A `refused` or `failed` answer sends no notice here: Rust has
+   * already sent it.
    */
   async uninstall({ deleteFiles }: RemoveArgs): Promise<ExecResult> {
-    const before = structuredClone(this.getGameInfo())
-    const asBefore: Game = Object.assign(Object.create(this) as Game, {
-      getGameInfo: () => before
-    })
-    const answer = uninstallAnswer.parse(
+    return uninstallAnswer.parse(
       await sideloadUninstall(this.deps, [this.removal(deleteFiles)])
     )
-    if (answer.refused || answer.failed) return answer
-    for (const [what, step] of [
-      ['removing the shortcuts of', removeShortcutsUtil],
-      ['removing from Steam', removeNonSteamGame]
-    ] as const) {
-      try {
-        await step(this.deps, asBefore)
-      } catch (error) {
-        logWarning(
-          [`${what} ${this.appName} failed:`, error],
-          LogPrefix.Backend
-        )
-      }
-    }
-    return answer
   }
 
   /** Native when the host runs the game as it is: a browser game anywhere, anything on Windows, a Mac build on macOS, a Linux build on Linux. */

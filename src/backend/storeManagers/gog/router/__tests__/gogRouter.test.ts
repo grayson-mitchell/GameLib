@@ -329,36 +329,14 @@ describe('the tracer: the router answers what the TS manager recorded (golden/fa
 
 // ---- the Game members ----------------------------------------------------------------------------------------------------
 
-describe('GogRouterGame: uninstall and move hand Rust the removal census (92-23, T-92.1-16)', () => {
-  const installed = (app_name: string, install_path: string) => ({
-    app_name,
-    is_installed: true,
-    install: { install_path }
-  })
-  const managers = (): Managers => ({
-    legendary: {
-      getListOfGames: () => [installed('Other', '/Games/Epic/Other')],
-      getGame: () => ({ getGameInfo: () => ({ title: 'Other Epic' }) })
-    },
-    gog: {
-      getListOfGames: () => [
-        installed(APP, '/Games/GOG/Self'),
-        installed('1207', '/Games/GOG/Sibling')
-      ],
-      getGame: () => ({ getGameInfo: () => ({ title: 'Sibling' }) })
-    }
-  })
+describe('GogRouterGame: uninstall and move hand Rust only the protected roots (92.3-13, T-92.3-38)', () => {
+  // The census is the shell's: it builds `knownInstalls` and `knownTitles` from all five stores, so the router sends neither.
   const removal = {
-    knownInstalls: [
-      { key: 'legendary:Other', path: '/Games/Epic/Other' },
-      { key: 'gog:1207', path: '/Games/GOG/Sibling' }
-    ],
-    protectedRoots: expect.arrayContaining(['/home/u', '/games']) as unknown,
-    knownTitles: { 'legendary:Other': 'Other Epic', 'gog:1207': 'Sibling' }
+    protectedRoots: expect.arrayContaining(['/home/u', '/games']) as unknown
   }
 
-  test('uninstall sends gog_uninstall once with the census, then removes the shortcuts and the Steam entry', async () => {
-    const r = rig({ [RUST_GOG_UNINSTALL]: run() }, managers())
+  test('uninstall sends gog_uninstall once with the protected roots only, then removes the shortcuts and the Steam entry', async () => {
+    const r = rig({ [RUST_GOG_UNINSTALL]: run() })
     await r.game().uninstall({ shouldRemovePrefix: true })
     expect(r.calls).toEqual([
       {
@@ -371,7 +349,7 @@ describe('GogRouterGame: uninstall and move hand Rust the removal census (92-23,
   })
 
   test('an unset shouldRemovePrefix sends an empty options object, not an undefined member', async () => {
-    const r = rig({ [RUST_GOG_UNINSTALL]: run() }, managers())
+    const r = rig({ [RUST_GOG_UNINSTALL]: run() })
     await r.game().uninstall({})
     expect(r.calls[0]?.args[1]).toEqual({})
   })
@@ -379,10 +357,9 @@ describe('GogRouterGame: uninstall and move hand Rust the removal census (92-23,
   test.each([['refused'], ['failed']])(
     'a %s answer runs neither post-step and sends no second notice',
     async (flag) => {
-      const r = rig(
-        { [RUST_GOG_UNINSTALL]: run({ [flag]: true, stderr: 'a-reason' }) },
-        managers()
-      )
+      const r = rig({
+        [RUST_GOG_UNINSTALL]: run({ [flag]: true, stderr: 'a-reason' })
+      })
       const answer = await r.game().uninstall({})
       expect(answer).toEqual({
         stdout: '',
@@ -396,9 +373,8 @@ describe('GogRouterGame: uninstall and move hand Rust the removal census (92-23,
     }
   )
 
-  test('a store that cannot list sends knownInstalls null (Rust refuses on it) and no titles', async () => {
+  test('the router never reads the library managers for a census: a manager that throws changes nothing', async () => {
     const broken: Managers = {
-      ...managers(),
       legendary: {
         getListOfGames: (): never => {
           throw new Error('no list')
@@ -407,50 +383,32 @@ describe('GogRouterGame: uninstall and move hand Rust the removal census (92-23,
     }
     const r = rig({ [RUST_GOG_UNINSTALL]: run() }, broken)
     await r.game().uninstall({})
-    expect(r.calls[0]?.args[2]).toEqual({
-      knownInstalls: null,
-      protectedRoots: expect.any(Array) as unknown
-    })
+    expect(r.calls[0]?.args[2]).toEqual(removal)
+    expect(r.calls[0]?.args[2]).not.toHaveProperty('knownInstalls')
+    expect(r.calls[0]?.args[2]).not.toHaveProperty('knownTitles')
   })
 
   test('uninstall rejects with what the transport rejected with (no TS fallback)', async () => {
-    const r = rig(
-      { [RUST_GOG_UNINSTALL]: new Error('gog_uninstall:failed') },
-      managers()
-    )
+    const r = rig({
+      [RUST_GOG_UNINSTALL]: new Error('gog_uninstall:failed')
+    })
     await expect(r.game().uninstall({})).rejects.toThrow('gog_uninstall:failed')
     expect(removeShortcuts).not.toHaveBeenCalled()
   })
 
-  test('moveInstall sends the census and maps the status', async () => {
-    const r = rig({ [RUST_GOG_MOVE_INSTALL]: { status: 'done' } }, managers())
+  test('moveInstall sends the protected roots and maps the status', async () => {
+    const r = rig({ [RUST_GOG_MOVE_INSTALL]: { status: 'done' } })
     expect(await r.game().moveInstall('/new')).toEqual({ status: 'done' })
     expect(r.calls).toEqual([
       { channel: RUST_GOG_MOVE_INSTALL, args: [APP, '/new', removal] }
     ])
-    const bad = rig(
-      { [RUST_GOG_MOVE_INSTALL]: { status: 'error', error: 'nope' } },
-      managers()
-    )
+    const bad = rig({
+      [RUST_GOG_MOVE_INSTALL]: { status: 'error', error: 'nope' }
+    })
     expect(await bad.game().moveInstall('/new')).toEqual({
       status: 'error',
       error: 'nope'
     })
-  })
-
-  test('the list is built when the call starts, so an install finished during the move is not in it', async () => {
-    const list = managers()
-    const r = rig({ [RUST_GOG_MOVE_INSTALL]: { status: 'done' } }, list)
-    const pending = r.game().moveInstall('/new')
-    list.legendary = {
-      getListOfGames: () => [installed('late', '/Games/Epic/late')]
-    }
-    await pending
-    const sent = r.calls[0]?.args[2] as { knownInstalls: { key: string }[] }
-    expect(sent.knownInstalls.map((k) => k.key)).toEqual([
-      'legendary:Other',
-      'gog:1207'
-    ])
   })
 })
 

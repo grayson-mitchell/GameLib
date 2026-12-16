@@ -499,26 +499,9 @@ describe('NileRouterGame members', () => {
     })
   })
 
-  describe('moveInstall hands Rust the census and no runner host', () => {
-    const installed = (app_name: string, install_path: string) => ({
-      app_name,
-      is_installed: true,
-      install: { install_path }
-    })
-    const managers = (): Managers => ({
-      legendary: {
-        getListOfGames: () => [installed('Other', '/Games/Epic/Other')]
-      },
-      nile: {
-        getListOfGames: () => [
-          installed(APP, '/Games/Amazon/Self'),
-          installed('sibling', '/Games/Amazon/Sibling')
-        ]
-      }
-    })
-
-    test('sends [appName, path, { knownInstalls, protectedRoots }] with the other installs and maps the status', async () => {
-      const r = rig({ nile_move_install: { status: 'done' } }, managers())
+  describe('moveInstall hands Rust the protected roots and no runner host', () => {
+    test("sends [appName, path, { protectedRoots }] and maps the status; the census is the shell's (92.3-13)", async () => {
+      const r = rig({ nile_move_install: { status: 'done' } })
       expect(await r.game().moveInstall('/new')).toEqual({ status: 'done' })
       expect(r.calls).toEqual([
         {
@@ -527,10 +510,6 @@ describe('NileRouterGame members', () => {
             APP,
             '/new',
             {
-              knownInstalls: [
-                { key: 'legendary:Other', path: '/Games/Epic/Other' },
-                { key: 'nile:sibling', path: '/Games/Amazon/Sibling' }
-              ],
               protectedRoots: expect.arrayContaining([
                 '/home/u',
                 '/games'
@@ -539,19 +518,17 @@ describe('NileRouterGame members', () => {
           ]
         }
       ])
-      const bad = rig(
-        { nile_move_install: { status: 'error', error: 'nope' } },
-        managers()
-      )
+      const bad = rig({
+        nile_move_install: { status: 'error', error: 'nope' }
+      })
       expect(await bad.game().moveInstall('/new')).toEqual({
         status: 'error',
         error: 'nope'
       })
     })
 
-    test('a store that cannot list sends knownInstalls null, which Rust refuses the move on', async () => {
+    test('a manager that cannot list changes nothing: the router sends no knownInstalls', async () => {
       const broken: Managers = {
-        ...managers(),
         legendary: {
           getListOfGames: (): never => {
             throw new Error('no list')
@@ -561,24 +538,9 @@ describe('NileRouterGame members', () => {
       const r = rig({ nile_move_install: { status: 'error' } }, broken)
       await r.game().moveInstall('/new')
       expect(r.calls[0]?.args[2]).toEqual({
-        knownInstalls: null,
         protectedRoots: expect.any(Array) as unknown
       })
-    })
-
-    test('the census is built when the call starts', async () => {
-      const list = managers()
-      const r = rig({ nile_move_install: { status: 'done' } }, list)
-      const pending = r.game().moveInstall('/new')
-      list.legendary = {
-        getListOfGames: () => [installed('late', '/Games/Epic/late')]
-      }
-      await pending
-      const sent = r.calls[0]?.args[2] as { knownInstalls: { key: string }[] }
-      expect(sent.knownInstalls.map((k) => k.key)).toEqual([
-        'legendary:Other',
-        'nile:sibling'
-      ])
+      expect(r.calls[0]?.args[2]).not.toHaveProperty('knownInstalls')
     })
   })
 

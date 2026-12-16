@@ -12,7 +12,192 @@
 //! settings file. A refused removal deleted nothing and evicts nothing.
 
 use super::*;
+use gamelib_gog::census::GogCensus;
+use gamelib_gog::ctx::GogCtx;
+use gamelib_legendary::census::LegendaryCensus;
+use gamelib_legendary::ctx::LegendaryCtx;
+use gamelib_nile::ctx::NileCtx;
+use gamelib_nile::library::census::NileCensus;
+use gamelib_safety::census::{
+    collect_known_installs, known_install_key, title_for_known_key, CensusSource,
+};
+use gamelib_safety::wire::Known;
+use gamelib_sideload::ctx::SideloadCtx;
+use gamelib_sideload::library::SideloadCensus;
+use gamelib_steamlib::census::SteamCensus;
+use gamelib_steamlib::owner::Owner;
 use std::path::PathBuf;
+
+/// The five stores' own contexts a census reads (92.3-13). Each is `None` until its store's context is installed; a census over a
+/// set with a hole is `None` (fail closed: a store nobody read is a store that may hold the folder).
+pub(crate) struct CensusStores<'a> {
+    pub(crate) legendary: Option<&'a LegendaryCtx>,
+    pub(crate) gog: Option<&'a GogCtx>,
+    pub(crate) nile: Option<&'a NileCtx>,
+    pub(crate) sideload: Option<&'a SideloadCtx>,
+    pub(crate) steam: Option<&'a Owner>,
+}
+
+/// Runs `f` over the five census sources in the order Epic, GOG, Amazon, sideload, Steam (the order of `known_installs` in the
+/// answer, nothing else). `None` when any store has no context yet.
+fn with_sources<R>(
+    stores: &CensusStores<'_>,
+    f: impl FnOnce(&[&dyn CensusSource]) -> R,
+) -> Option<R> {
+    let legendary = LegendaryCensus(stores.legendary?);
+    let gog = GogCensus(stores.gog?);
+    let nile = NileCensus(stores.nile?);
+    let sideload = SideloadCensus(stores.sideload?);
+    let steam = SteamCensus(stores.steam?);
+    let sources: [&dyn CensusSource; 5] = [&legendary, &gog, &nile, &sideload, &steam];
+    Some(f(&sources))
+}
+
+/// The removal census of `runner`'s game `app_name` over `stores`: every other store's install, the game itself left out
+/// (`self_key = <runner>:<appName>`, 92.2-21 `## Census contract`). `None` is "a source could not be read", sent as
+/// `knownInstalls: null`, which the guard refuses (`known-installs-unreadable`).
+pub(crate) fn census_over(
+    stores: &CensusStores<'_>,
+    runner: &str,
+    app_name: &str,
+) -> Option<Vec<Known>> {
+    let self_key = known_install_key(runner, app_name);
+    with_sources(stores, |sources| {
+        collect_known_installs(sources, Some(&self_key))
+    })
+    .flatten()
+}
+
+/// The title of the game each key of `known` names, for the refusal notice (`knownTitles`): the key-to-title object. A key whose
+/// title cannot be placed is left out, as the TypeScript left it.
+pub(crate) fn titles_over(stores: &CensusStores<'_>, known: &[Known]) -> Value {
+    let mut titles = serde_json::Map::new();
+    with_sources(stores, |sources| {
+        for item in known {
+            if let Some(title) = title_for_known_key(sources, &item.key) {
+                titles.insert(item.key.clone(), Value::String(title));
+            }
+        }
+    });
+    Value::Object(titles)
+}
+
+/// [`census_over`] over the process's installed contexts.
+pub(crate) fn census_for(runner: &str, app_name: &str) -> Option<Vec<Known>> {
+    with_installed_stores(|stores| census_over(stores, runner, app_name))
+}
+
+/// [`titles_over`] over the process's installed contexts.
+pub(crate) fn titles_for(known: &[Known]) -> Value {
+    with_installed_stores(|stores| titles_over(stores, known))
+}
+
+/// Runs `f` over the process's installed contexts; a store with no context yet is a `None` field of the set.
+fn with_installed_stores<R>(f: impl FnOnce(&CensusStores<'_>) -> R) -> R {
+    let owner = gamelib_steamlib::dispatch::facade::current();
+    let stores = CensusStores {
+        legendary: crate::legendary_dispatch::legendary_ctx().map(|c| &**c),
+        gog: crate::gog_dispatch::gog_ctx().map(|c| &**c),
+        nile: crate::nile_dispatch::nile_ctx().map(|c| &**c),
+        sideload: crate::sideload_dispatch::sideload_ctx().map(|c| &**c),
+        steam: owner.as_ref(),
+    };
+    f(&stores)
+}
+
+/// One removal or move op that reads a census: the runner whose game goes, the argument that holds the census object and whether
+/// that object also carries `knownTitles` (the crates' `deny_unknown_fields` decide: Epic's move and Amazon's move take none).
+struct CensusOp {
+    op: &'static str,
+    runner: &'static str,
+    /// The index of the argument that carries `knownInstalls`: the third argument of the GOG and Amazon ops, the one object of the
+    /// Epic move and the sideload uninstall (whose app name is its `appName`).
+    slot: usize,
+    titles: bool,
+}
+
+/// Every op that deletes or moves an install folder under the census guard. `legendary_uninstall`, `nile_uninstall` and the two
+/// force-uninstalls delete no install folder through the guard, so none takes one.
+const CENSUS_OPS: &[CensusOp] = &[
+    CensusOp {
+        op: "gog_uninstall",
+        runner: "gog",
+        slot: 2,
+        titles: true,
+    },
+    CensusOp {
+        op: "gog_move_install",
+        runner: "gog",
+        slot: 2,
+        titles: true,
+    },
+    CensusOp {
+        op: "legendary_move_install",
+        runner: "legendary",
+        slot: 0,
+        titles: false,
+    },
+    CensusOp {
+        op: "nile_move_install",
+        runner: "nile",
+        slot: 2,
+        titles: false,
+    },
+    CensusOp {
+        op: "sideload_uninstall",
+        runner: "sideload",
+        slot: 0,
+        titles: true,
+    },
+];
+
+/// The app name a census op's arguments name: the first argument as text, or its `appName`.
+fn app_name_of(args: &[Value]) -> Option<&str> {
+    let first = args.first()?;
+    first
+        .as_str()
+        .or_else(|| first.get("appName").and_then(Value::as_str))
+}
+
+/// The injection (92.3-13, T-92.3-38): for a removal or move op, the arguments the sidecar sent with the census the shell built
+/// from all five stores. Any `knownInstalls` or `knownTitles` the sidecar sent is dropped first, so a removal never runs on a census
+/// the sidecar supplied; a call whose app name cannot be read gets `knownInstalls: null` (refused). `None` only for an op that
+/// takes no census. An argument that is not the shape the op reads is left for the op's own decode, which refuses it with the fixed
+/// `<op>:bad-args`. `protectedRoots` stay the sidecar's, passed through (82 FND-02 D-08).
+pub(crate) fn inject_census(op: &str, args: &[Value]) -> Option<Vec<Value>> {
+    with_installed_stores(|stores| inject_census_over(stores, op, args))
+}
+
+/// [`inject_census`] over given contexts.
+pub(crate) fn inject_census_over(
+    stores: &CensusStores<'_>,
+    op: &str,
+    args: &[Value],
+) -> Option<Vec<Value>> {
+    let spec = CENSUS_OPS.iter().find(|c| c.op == op)?;
+    let known = app_name_of(args).and_then(|app| census_over(stores, spec.runner, app));
+    let mut out = args.to_vec();
+    let Some(slot) = out.get_mut(spec.slot).and_then(Value::as_object_mut) else {
+        return Some(out);
+    };
+    slot.remove("knownInstalls");
+    slot.remove("knownTitles");
+    match known {
+        Some(known) => {
+            if spec.titles {
+                slot.insert("knownTitles".to_string(), titles_over(stores, &known));
+            }
+            slot.insert(
+                "knownInstalls".to_string(),
+                serde_json::to_value(&known).unwrap_or(Value::Null),
+            );
+        }
+        None => {
+            slot.insert("knownInstalls".to_string(), Value::Null);
+        }
+    }
+    Some(out)
+}
 
 pub(crate) fn rpc_safety_check_removal(args: &[Value]) -> Result<Value, String> {
     SafetyCheckRemovalArgs::from_args(args)?;
@@ -296,5 +481,388 @@ mod tests {
             rpc_safety_remove_tree(&request(json!([app_data("s", &target, home.root())]))).unwrap();
         assert_eq!(reply["outcome"], "removed");
         assert!(!target.exists());
+    }
+
+    // ---- the removal census the shell builds (92.3-13, T-92.3-38, T-92.3-39) ----
+    //
+    // Isolated by default (the two-profile rule's first half): every store lives under one `FakeHome`, with synthetic installs. The
+    // populated real-profile arm is the operator's: `92.3-HUMAN-UAT.md` item 4, pending.
+
+    use crate::legendary_dispatch::tests::{launch_over_with_emitter, SeenFrames};
+    use gamelib_steamlib::owner::{KnownFixReport, OwnerHost};
+    use gamelib_steamlib::persist::PersistClass;
+
+    /// An owner host that does nothing: the census reads the owner's entries and nothing else.
+    struct QuietHost;
+
+    impl OwnerHost for QuietHost {
+        fn emit_frontend(&self, _channel: &str, _args: Vec<Value>) {}
+        fn notify(&self, _n: gamelib_steampoll::host::Notification) {}
+        fn send_frame(&self, _channel: &str, _args: Vec<Value>) {}
+        fn report_known_fix(&self, _report: KnownFixReport) {}
+        fn log(&self, _line: &str) {}
+    }
+
+    /// A frontend emitter that keeps every message (the refusal notice goes to the renderer), so a test reads what the user saw.
+    struct Emit(SeenFrames);
+
+    impl gamelib_core::emitter::FrontendEmitter for Emit {
+        fn emit(&self, channel: &str, args: Vec<Value>) {
+            self.0
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push((channel.to_string(), args));
+        }
+    }
+
+    fn library_entry(app: &str, title: &str, install: Value) -> Json {
+        Json::from(json!({
+            "app_name": app, "title": title, "is_installed": true, "install": install
+        }))
+    }
+
+    /// The five stores over one fake home, each holding one synthetic install; `sideload_exe` is the sideloaded game's executable.
+    struct Stores {
+        legendary: Arc<LegendaryCtx>,
+        gog: Arc<GogCtx>,
+        nile: Arc<NileCtx>,
+        sideload: Arc<SideloadCtx>,
+        steam: Owner,
+        seen: SeenFrames,
+    }
+
+    impl Stores {
+        fn borrowed(&self) -> CensusStores<'_> {
+            CensusStores {
+                legendary: Some(&self.legendary),
+                gog: Some(&self.gog),
+                nile: Some(&self.nile),
+                sideload: Some(&self.sideload),
+                steam: Some(&self.steam),
+            }
+        }
+    }
+
+    /// One install in every store: Epic `legendary:l1`, GOG `gog:g1`, Amazon `nile:n1`, Steam `steam:440` and the sideloaded
+    /// `sideload:s1`, whose executable is `sideload_exe`.
+    fn five_stores(home: &FakeHome, gog_folder: &str, sideload_exe: &str) -> Stores {
+        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
+        let root = home.root();
+        let legendary = crate::legendary_dispatch::tests::bare_ctx(home);
+        legendary.library().library.insert(
+            "l1".to_string(),
+            library_entry(
+                "l1",
+                "Epic One",
+                json!({ "install_path": "/games/epic/l1" }),
+            ),
+        );
+        let gog = crate::gog_dispatch::tests::bare_ctx(home);
+        {
+            let mut library = gog.library().lock();
+            library.library.insert(
+                "g1".to_string(),
+                Json::from(json!({ "app_name": "g1", "title": "GOG One", "is_installed": false, "install": {} })),
+            );
+            library.installed_games.insert(
+                "g1".to_string(),
+                Json::from(json!({ "appName": "g1", "install_path": gog_folder })),
+            );
+        }
+        let nile = crate::nile_dispatch::tests::bare_ctx(home);
+        nile.library().lock().library.insert(
+            "n1".to_string(),
+            library_entry(
+                "n1",
+                "Amazon One",
+                json!({ "install_path": "/games/amazon/n1" }),
+            ),
+        );
+        let dir = root.join("userData").join("sideload_apps");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("library.json"),
+            json!({ "games": [{
+                "runner": "sideload", "app_name": "s1", "title": "Sideload One",
+                "install": { "executable": sideload_exe, "platform": "linux", "is_dlc": false },
+                "is_installed": true, "canRunOffline": true
+            }] })
+            .to_string(),
+        )
+        .unwrap();
+        let sideload = Arc::new(crate::sideload_dispatch::build_ctx(
+            launch_over_with_emitter(root, None, Some(Arc::new(Emit(Arc::clone(&seen))))),
+            gamelib_sideload::ctx::Platform::Linux,
+        ));
+        let steam = Owner::open_with_shutdown(
+            Arc::new(StoreHost::new()),
+            &root.join("steamUserData"),
+            Arc::new(gamelib_core::clock::SystemClock),
+            Arc::new(QuietHost),
+            gamelib_steampoll::runtime::handle(),
+            Shutdown::new(),
+        )
+        .expect("a steam owner over the fake home");
+        steam.replace_entries(
+            vec![library_entry(
+                "440",
+                "Steam One",
+                json!({ "install_path": "/games/steam/440" }),
+            )],
+            PersistClass::Skip,
+        );
+        Stores {
+            legendary,
+            gog,
+            nile,
+            sideload,
+            steam,
+            seen,
+        }
+    }
+
+    fn pairs(known: &[Known]) -> Vec<(&str, &str)> {
+        known
+            .iter()
+            .map(|k| (k.key.as_str(), k.path.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn safety_census_over_all_five_stores_leaves_the_removed_game_out_and_keeps_the_source_order() {
+        let home = FakeHome::new("gamelib-census-five-");
+        let stores = five_stores(&home, "/games/gog/g1", "/games/side/s1/run");
+        let borrowed = stores.borrowed();
+        // GOG's `g1` is the game removed: the other four stores answer, in the order Epic, Amazon, sideload, Steam.
+        let known = census_over(&borrowed, "gog", "g1").expect("every store readable");
+        assert_eq!(
+            pairs(&known),
+            vec![
+                ("legendary:l1", "/games/epic/l1"),
+                ("nile:n1", "/games/amazon/n1"),
+                ("sideload:s1", "/games/side/s1"),
+                ("steam:440", "/games/steam/440"),
+            ]
+        );
+        // The same app name under another runner stays: only `<runner>:<appName>` is excluded.
+        let all = census_over(&borrowed, "legendary", "g1").expect("readable");
+        assert_eq!(all.len(), 5);
+        let titles = titles_over(&borrowed, &known);
+        assert_eq!(titles["legendary:l1"], json!("Epic One"));
+        assert_eq!(titles["sideload:s1"], json!("Sideload One"));
+        assert_eq!(titles["steam:440"], json!("Steam One"));
+    }
+
+    #[test]
+    fn safety_census_is_none_when_a_store_is_missing_or_a_list_cannot_be_read() {
+        let home = FakeHome::new("gamelib-census-unreadable-");
+        let stores = five_stores(&home, "/games/gog/g1", "/games/side/s1/run");
+        // A store with no context yet is a store nobody read.
+        let mut hole = stores.borrowed();
+        hole.steam = None;
+        assert!(census_over(&hole, "gog", "g1").is_none());
+        // A malformed entry (no app name) in one store's list makes the whole census unreadable.
+        stores.nile.library().lock().library.insert(
+            "bad".to_string(),
+            Json::from(json!({ "is_installed": true })),
+        );
+        assert!(census_over(&stores.borrowed(), "gog", "g1").is_none());
+    }
+
+    /// Every census op, as the sidecar would send it with a census of its own.
+    fn sidecar_calls() -> Vec<(&'static str, Vec<Value>)> {
+        let theirs = json!([{ "key": "sidecar:made-up", "path": "/anywhere" }]);
+        vec![
+            (
+                "gog_uninstall",
+                vec![
+                    json!("g1"),
+                    json!({}),
+                    json!({ "knownInstalls": theirs, "knownTitles": { "sidecar:made-up": "X" }, "protectedRoots": ["/p"] }),
+                ],
+            ),
+            (
+                "gog_move_install",
+                vec![
+                    json!("g1"),
+                    json!("/new"),
+                    json!({ "knownInstalls": theirs }),
+                ],
+            ),
+            (
+                "legendary_move_install",
+                vec![json!({ "appName": "l1", "newInstallPath": "/new", "knownInstalls": theirs })],
+            ),
+            (
+                "nile_move_install",
+                vec![
+                    json!("n1"),
+                    json!("/new"),
+                    json!({ "knownInstalls": theirs, "protectedRoots": ["/p"] }),
+                ],
+            ),
+            (
+                "sideload_uninstall",
+                vec![
+                    json!({ "appName": "s1", "deleteFiles": true, "knownInstalls": theirs, "knownTitles": { "sidecar:made-up": "X" } }),
+                ],
+            ),
+        ]
+    }
+
+    #[test]
+    fn safety_a_census_the_sidecar_sent_is_replaced_by_the_shells_in_every_removal_and_move_op() {
+        let home = FakeHome::new("gamelib-census-inject-");
+        let stores = five_stores(&home, "/games/gog/g1", "/games/side/s1/run");
+        let borrowed = stores.borrowed();
+        for (op, args) in sidecar_calls() {
+            let out = inject_census_over(&borrowed, op, &args).unwrap_or_else(|| panic!("{op}"));
+            assert_eq!(out.len(), args.len(), "{op}: the arity is the sidecar's");
+            let slot = out
+                .iter()
+                .find(|a| a.get("knownInstalls").is_some())
+                .expect(op);
+            let installs = slot["knownInstalls"].as_array().expect(op);
+            assert_eq!(installs.len(), 4, "{op}: the other four stores' installs");
+            assert!(
+                !installs.iter().any(|k| k["key"] == "sidecar:made-up"),
+                "{op}: the sidecar's census was used"
+            );
+            let titled = slot.get("knownTitles").is_some();
+            assert_eq!(
+                titled,
+                matches!(
+                    op,
+                    "gog_uninstall" | "gog_move_install" | "sideload_uninstall"
+                ),
+                "{op}: knownTitles only where the crate reads them"
+            );
+            if titled {
+                assert!(slot["knownTitles"].get("sidecar:made-up").is_none(), "{op}");
+            }
+        }
+        // `protectedRoots` stay the sidecar's, passed through (82 FND-02 D-08).
+        let (op, args) = &sidecar_calls()[3];
+        let out = inject_census_over(&borrowed, op, args).unwrap();
+        assert_eq!(out[2]["protectedRoots"], json!(["/p"]));
+    }
+
+    #[test]
+    fn safety_an_unreadable_census_is_sent_as_null_and_nile_move_install_refuses_to_move() {
+        let home = FakeHome::new("gamelib-census-null-");
+        let stores = five_stores(&home, "/games/gog/g1", "/games/side/s1/run");
+        let mut hole = stores.borrowed();
+        hole.sideload = None;
+        for (op, args) in sidecar_calls() {
+            let out = inject_census_over(&hole, op, &args).unwrap();
+            let slot = out
+                .iter()
+                .find(|a| a.get("knownInstalls").is_some())
+                .expect(op);
+            assert!(slot["knownInstalls"].is_null(), "{op}");
+            assert!(slot.get("knownTitles").is_none(), "{op}");
+        }
+        // The Amazon move over that census moves nothing (delta `nile-move-refuses-without-a-census`): the old folder stays.
+        let old = home.root().join("Games").join("Amazon").join("n1");
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("data.bin"), b"x").unwrap();
+        stores.nile.library().lock().library.insert(
+            "n1".to_string(),
+            library_entry(
+                "n1",
+                "Amazon One",
+                json!({ "install_path": old.to_string_lossy() }),
+            ),
+        );
+        let (op, args) = sidecar_calls().remove(3);
+        let injected = inject_census_over(&hole, op, &args).unwrap();
+        assert!(injected[2]["knownInstalls"].is_null());
+        let answer = crate::nile_dispatch::rpc_nile_op_over(
+            Some(&stores.nile),
+            op,
+            &injected,
+            || panic!("nile_move_install takes no runner host"),
+            || panic!("nile_move_install takes no prepare host"),
+        )
+        .unwrap();
+        assert_eq!(answer["status"], json!("error"), "{answer:?}");
+        assert!(
+            old.join("data.bin").is_file(),
+            "nothing moved or was deleted"
+        );
+    }
+
+    /// The five-store refusal, on an isolated populated profile: removing a sideloaded app whose folder holds ANOTHER store's install
+    /// is refused, names that game's title in the notice and deletes nothing.
+    #[test]
+    fn safety_a_sideload_removal_whose_folder_holds_another_stores_install_is_refused_and_names_that_game(
+    ) {
+        let home = FakeHome::new("gamelib-census-refusal-");
+        let side_folder = home.root().join("Games").join("Side");
+        let gog_folder = side_folder.join("gog-inside");
+        fs::create_dir_all(&gog_folder).unwrap();
+        fs::write(gog_folder.join("g.dat"), b"x").unwrap();
+        let exe = side_folder.join("run.sh");
+        fs::write(&exe, b"#!/bin/sh\n").unwrap();
+        let stores = five_stores(&home, &gog_folder.to_string_lossy(), &exe.to_string_lossy());
+        let args = vec![json!({ "appName": "s1", "deleteFiles": true, "protectedRoots": [] })];
+        let injected = inject_census_over(&stores.borrowed(), "sideload_uninstall", &args).unwrap();
+        assert_eq!(
+            injected[0]["knownTitles"]["gog:g1"],
+            json!("GOG One"),
+            "the census names the GOG game's title"
+        );
+        let answer = crate::sideload_dispatch::rpc_sideload_op_over(
+            Some(&stores.sideload),
+            "sideload_uninstall",
+            &injected,
+            || panic!("an uninstall takes no host"),
+        )
+        .unwrap();
+        assert_eq!(answer["refused"], json!(true), "{answer:?}");
+        assert!(gog_folder.join("g.dat").is_file(), "nothing was deleted");
+        assert!(exe.is_file(), "the sideloaded game's own files stay too");
+        let frames = stores.seen.lock().unwrap();
+        let notice = frames
+            .iter()
+            .find(|(channel, _)| channel == "removalRefusedNotice")
+            .expect("the refusal notice was sent");
+        assert_eq!(notice.1[0]["otherTitle"], json!("GOG One"));
+    }
+
+    #[test]
+    fn safety_a_sideload_removal_whose_folder_holds_no_other_install_passes_the_guard() {
+        let home = FakeHome::new("gamelib-census-pass-");
+        let side_folder = home.root().join("Games").join("Lonely");
+        fs::create_dir_all(&side_folder).unwrap();
+        let exe = side_folder.join("run.sh");
+        fs::write(&exe, b"#!/bin/sh\n").unwrap();
+        // The GOG install lives elsewhere, so the folder holds nobody else.
+        let stores = five_stores(&home, "/games/gog/g1", &exe.to_string_lossy());
+        let args = vec![json!({ "appName": "s1", "deleteFiles": true, "protectedRoots": [] })];
+        let injected = inject_census_over(&stores.borrowed(), "sideload_uninstall", &args).unwrap();
+        let answer = crate::sideload_dispatch::rpc_sideload_op_over(
+            Some(&stores.sideload),
+            "sideload_uninstall",
+            &injected,
+            || panic!("an uninstall takes no host"),
+        )
+        .unwrap();
+        assert!(
+            answer.get("refused").is_none_or(|v| v == &json!(false)),
+            "{answer:?}"
+        );
+        assert!(!side_folder.exists(), "the game's own folder went");
+    }
+
+    #[test]
+    fn safety_a_census_over_the_process_with_no_context_installed_is_null_not_empty() {
+        // The process-wide contexts are unset in a unit test: the production composer fails closed.
+        assert!(census_for("gog", "g1").is_none());
+        assert_eq!(titles_for(&[]), json!({}));
+        let (op, args) = &sidecar_calls()[0];
+        let out = inject_census(op, args).expect("a census op");
+        assert!(out[2]["knownInstalls"].is_null());
+        assert!(inject_census("gog_repair", &[json!("g1")]).is_none());
     }
 }

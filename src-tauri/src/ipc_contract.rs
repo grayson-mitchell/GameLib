@@ -6345,14 +6345,6 @@ pub(crate) struct LegendaryMoveInstallArgs {
     pub(crate) app_name: String,
     #[serde(rename = "newInstallPath")]
     pub(crate) new_install_path: String,
-    #[serde(rename = "knownInstalls")]
-    pub(crate) known_installs: Option<Vec<LegendaryMoveInstallArgsKnownInstallsItem>>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LegendaryMoveInstallArgsKnownInstallsItem {
-    pub(crate) key: String,
-    pub(crate) path: String,
 }
 
 impl LegendaryMoveInstallArgs {
@@ -6721,21 +6713,10 @@ pub(crate) struct GogUninstallArgsRemove {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct GogUninstallArgsRemovalKnownInstallsItem {
-    pub(crate) key: String,
-    pub(crate) path: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct GogUninstallArgsRemoval {
-    #[serde(rename = "knownInstalls")]
-    pub(crate) known_installs: Option<Vec<GogUninstallArgsRemovalKnownInstallsItem>>,
     #[serde(rename = "protectedRoots")]
     #[serde(default)]
     pub(crate) protected_roots: Option<Vec<String>>,
-    #[serde(rename = "knownTitles")]
-    #[serde(default)]
-    pub(crate) known_titles: Option<Value>,
 }
 
 #[derive(Debug, Clone)]
@@ -6809,21 +6790,10 @@ impl GogUpdateArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct GogMoveInstallArgsRemovalKnownInstallsItem {
-    pub(crate) key: String,
-    pub(crate) path: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct GogMoveInstallArgsRemoval {
-    #[serde(rename = "knownInstalls")]
-    pub(crate) known_installs: Option<Vec<GogMoveInstallArgsRemovalKnownInstallsItem>>,
     #[serde(rename = "protectedRoots")]
     #[serde(default)]
     pub(crate) protected_roots: Option<Vec<String>>,
-    #[serde(rename = "knownTitles")]
-    #[serde(default)]
-    pub(crate) known_titles: Option<Value>,
 }
 
 #[derive(Debug, Clone)]
@@ -7122,15 +7092,7 @@ impl NileListUpdatesArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct NileMoveInstallArgsInputsKnownInstallsItem {
-    pub(crate) key: String,
-    pub(crate) path: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct NileMoveInstallArgsInputs {
-    #[serde(rename = "knownInstalls")]
-    pub(crate) known_installs: Option<Vec<NileMoveInstallArgsInputsKnownInstallsItem>>,
     #[serde(rename = "protectedRoots")]
     #[serde(default)]
     pub(crate) protected_roots: Option<Vec<String>>,
@@ -7253,21 +7215,9 @@ pub(crate) struct SideloadUninstallArgs {
     #[serde(rename = "deleteFiles")]
     #[serde(default)]
     pub(crate) delete_files: Option<bool>,
-    #[serde(rename = "knownInstalls")]
-    #[serde(default)]
-    pub(crate) known_installs: Option<Vec<SideloadUninstallArgsKnownInstallsItem>>,
     #[serde(rename = "protectedRoots")]
     #[serde(default)]
     pub(crate) protected_roots: Option<Vec<String>>,
-    #[serde(rename = "knownTitles")]
-    #[serde(default)]
-    pub(crate) known_titles: Option<Value>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct SideloadUninstallArgsKnownInstallsItem {
-    pub(crate) key: String,
-    pub(crate) path: String,
 }
 
 impl SideloadUninstallArgs {

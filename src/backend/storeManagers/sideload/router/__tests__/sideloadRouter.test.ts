@@ -319,25 +319,11 @@ describe('sideloadedStoreView (Decision F): reads only', () => {
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 describe('SideloadRouterGame: stop and uninstall', () => {
-  const installed = (app_name: string, executable: string) => ({
-    app_name,
-    is_installed: true,
-    install: { install_path: executable }
-  })
-  const managers = (): Managers => ({
-    legendary: {
-      getListOfGames: () => [installed('Other', '/Games/Epic/Other')],
-      getGame: () => ({ getGameInfo: () => ({ title: 'Other Epic' }) })
-    },
-    sideload: {
-      getListOfGames: () => [installed(APP, '/Games/Self')]
-    }
-  })
+  // The census is the shell's: it builds `knownInstalls` and `knownTitles` from all five stores, so the router sends neither. The
+  // shortcut and Steam removals are Rust's too (the crate runs them before it drops the entry), so none runs from here.
   const removal = {
     appName: APP,
-    knownInstalls: [{ key: 'legendary:Other', path: '/Games/Epic/Other' }],
-    protectedRoots: expect.arrayContaining(['/home/u', '/games']) as unknown,
-    knownTitles: { 'legendary:Other': 'Other Epic' }
+    protectedRoots: expect.arrayContaining(['/home/u', '/games']) as unknown
   }
 
   test('stop is one sideload_stop call with the app name', async () => {
@@ -352,17 +338,8 @@ describe('SideloadRouterGame: stop and uninstall', () => {
     expect(logWarning).toHaveBeenCalledTimes(1)
   })
 
-  test('uninstall sends sideload_uninstall once with the census, then removes the shortcuts and the Steam entry in that order', async () => {
-    const r = rig({ sideload_uninstall: run() }, [entry()], managers())
-    const order: string[] = []
-    removeShortcuts.mockImplementation(() => {
-      order.push('removeShortcuts')
-      return Promise.resolve(undefined)
-    })
-    removeNonSteamGame.mockImplementation(() => {
-      order.push('removeNonSteamGame')
-      return Promise.resolve(undefined)
-    })
+  test('uninstall sends sideload_uninstall once with the protected roots and no census, and removes nothing from TypeScript', async () => {
+    const r = rig({ sideload_uninstall: run() }, [entry()])
     expect(await r.game().uninstall({ deleteFiles: true })).toEqual(run())
     expect(r.calls).toEqual([
       {
@@ -370,94 +347,42 @@ describe('SideloadRouterGame: stop and uninstall', () => {
         args: [{ ...removal, deleteFiles: true }]
       }
     ])
-    expect(order).toEqual(['removeShortcuts', 'removeNonSteamGame'])
-  })
-
-  test('the post-steps are told the entry as it was before Rust dropped it from the store', async () => {
-    const r: ReturnType<typeof rig> = rig(
-      {
-        sideload_uninstall: () => {
-          r.stored.games = []
-          return run()
-        }
-      },
-      [entry()],
-      managers()
-    )
-    const seen: string[] = []
-    const record = (
-      _deps: unknown,
-      game: { getGameInfo: () => { title?: string } }
-    ) => {
-      seen.push(game.getGameInfo().title ?? '')
-      return Promise.resolve(undefined)
-    }
-    removeShortcuts.mockImplementation(record)
-    removeNonSteamGame.mockImplementation(record)
-    await r.game().uninstall({})
-    expect(r.game().getGameInfo()).toEqual({})
-    expect(seen).toEqual(['Facade Windows', 'Facade Windows'])
+    expect(r.calls[0]?.args[0]).not.toHaveProperty('knownInstalls')
+    expect(r.calls[0]?.args[0]).not.toHaveProperty('knownTitles')
+    expect(removeShortcuts).not.toHaveBeenCalled()
+    expect(removeNonSteamGame).not.toHaveBeenCalled()
   })
 
   test('an unset deleteFiles is left out of the request, not sent as undefined', async () => {
-    const r = rig({ sideload_uninstall: run() }, [entry()], managers())
+    const r = rig({ sideload_uninstall: run() }, [entry()])
     await r.game().uninstall({})
     expect(r.calls[0]?.args[0]).toEqual(removal)
     expect(r.calls[0]?.args[0]).not.toHaveProperty('deleteFiles')
   })
 
   test.each([['refused'], ['failed']])(
-    'a %s answer runs neither post-step and answers the run unchanged',
+    'a %s answer is the run, unchanged',
     async (flag) => {
       const r = rig(
         { sideload_uninstall: run({ [flag]: true, stderr: 'a-reason' }) },
-        [entry()],
-        managers()
+        [entry()]
       )
       expect(await r.game().uninstall({})).toEqual({
         stdout: '',
         stderr: 'a-reason',
         [flag]: true
       })
-      expect(removeShortcuts).not.toHaveBeenCalled()
-      expect(removeNonSteamGame).not.toHaveBeenCalled()
     }
   )
-
-  test('a store that cannot list sends knownInstalls null (Rust refuses on it) and no titles', async () => {
-    const broken: Managers = {
-      ...managers(),
-      legendary: {
-        getListOfGames: (): never => {
-          throw new Error('no list')
-        }
-      }
-    }
-    const r = rig({ sideload_uninstall: run() }, [entry()], broken)
-    await r.game().uninstall({})
-    const sent = r.calls[0]?.args[0] as Record<string, unknown>
-    expect(sent.knownInstalls).toBeNull()
-    expect(sent).not.toHaveProperty('knownTitles')
-  })
-
-  test('a post-step that rejects is logged and never fails an uninstall that worked', async () => {
-    const r = rig({ sideload_uninstall: run() }, [entry()], managers())
-    removeShortcuts.mockRejectedValue(new Error('no desktop'))
-    expect(await r.game().uninstall({})).toEqual(run())
-    expect(removeNonSteamGame).toHaveBeenCalledTimes(1)
-    expect(logWarning).toHaveBeenCalledTimes(1)
-  })
 
   test('uninstall rejects with what the transport rejected with (no TS fallback)', async () => {
     const r = rig(
       { sideload_uninstall: new Error('sideload_uninstall:failed') },
-      [entry()],
-      managers()
+      [entry()]
     )
     await expect(r.game().uninstall({})).rejects.toThrow(
       'sideload_uninstall:failed'
     )
-    expect(removeShortcuts).not.toHaveBeenCalled()
   })
 })
 
