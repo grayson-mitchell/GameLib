@@ -17,6 +17,10 @@ pub(crate) fn dispatch_rust_channel(
     let Some(ch) = RustInvokeChannel::from_name(channel) else {
         return Err(format!("rustInvoke:unknown-channel:{channel}"));
     };
+    // The removal and move ops read a census (92.3-13, T-92.3-38): the shell builds it from all five stores and puts it into the
+    // arguments here, in the one place, so a census the sidecar sent never reaches a removal.
+    let injected = safety_dispatch::inject_census(channel, args);
+    let args = injected.as_deref().unwrap_or(args);
     match ch {
         RustInvokeChannel::KeyringGet => rpc_keyring_get(channel, args),
         RustInvokeChannel::KeyringSet => rpc_keyring_set(channel, args),

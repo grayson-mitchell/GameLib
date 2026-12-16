@@ -702,6 +702,15 @@ pub(crate) mod tests {
 
     /// [`launch_over`] with the engine context's UI, when given.
     pub(crate) fn launch_over_with(root: &Path, ui: Option<Arc<dyn EngineUi>>) -> Arc<LaunchCtx> {
+        launch_over_with_emitter(root, ui, None)
+    }
+
+    /// [`launch_over_with`] with the engine context's frontend emitter too (92.3-13: a test reads the renderer pushes).
+    pub(crate) fn launch_over_with_emitter(
+        root: &Path,
+        ui: Option<Arc<dyn EngineUi>>,
+        emitter: Option<Arc<dyn gamelib_core::emitter::FrontendEmitter>>,
+    ) -> Arc<LaunchCtx> {
         let mut engine = EngineCtx::new(
             Arc::new(StoreHost::new()),
             Arc::new(SystemClock),
@@ -718,6 +727,9 @@ pub(crate) mod tests {
         .with_online(true);
         if let Some(ui) = ui {
             engine = engine.with_ui(ui);
+        }
+        if let Some(emitter) = emitter {
+            engine = engine.with_emitter(emitter);
         }
         let engine = Arc::new(engine);
         let knownfix = Arc::new(KnownFixCtx::new(
