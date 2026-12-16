@@ -19,7 +19,8 @@
 //!   `install_path` on an entry with no in-progress marker is not enough.
 //!
 //! Fail closed. A source whose list cannot be read makes the whole census `None`, which the guard answers as
-//! `known-installs-unreadable`, never as "no other installs" (T-92.2-47). An empty list stays an empty list: a store
+//! `known-installs-unreadable`, never as "no other installs" (T-92.2-47); so does a census that holds no source for one
+//! of [`REQUIRED_RUNNERS`] (a store the caller forgot is a store nobody read). An empty list stays an empty list: a store
 //! the user never signed in to is permanently empty, and answering `None` for it would make every removal unknown.
 //!
 //! The paths are built the way Node's `path` builds them (`join` normalises, `dirname` cuts at the last separator), in
@@ -178,14 +179,41 @@ fn collect_for(
     Some(out)
 }
 
+/// The runners a census must hold a source for: every store GameLib installs games for. The TypeScript iterated
+/// `libraryManagers`, so its set of stores was structural; here the caller composes the sources by hand, so a census
+/// missing one of these is refused rather than read as "that store has no installs" (92.2 review WR-20).
+pub const REQUIRED_RUNNERS: [&str; 5] = ["legendary", "gog", "nile", SIDELOAD, STEAM];
+
+/// The required runners `sources` holds no source for, in [`REQUIRED_RUNNERS`] order.
+pub fn missing_runners(sources: &[&dyn CensusSource]) -> Vec<&'static str> {
+    REQUIRED_RUNNERS
+        .into_iter()
+        .filter(|runner| !sources.iter().any(|source| source.runner() == *runner))
+        .collect()
+}
+
 /// Every installed library entry except the caller's own (`self_key`, `<runner>:<appName>`), plus Steam's in-progress
 /// native installs, in the order the sources are given and each source lists its games. `None` when any source's list
-/// could not be read: a list that could not be read is `unknown` to the guard, never "no other installs".
+/// could not be read, or when a [`REQUIRED_RUNNERS`] store has no source at all: a store the census did not read is
+/// `unknown` to the guard, never "no other installs" (fail closed). A store the user never signed in to is a source
+/// with an empty list, which stays an empty list.
 pub fn collect_known_installs(
     sources: &[&dyn CensusSource],
     self_key: Option<&str>,
 ) -> Option<Vec<Known>> {
+    if !missing_runners(sources).is_empty() {
+        return None;
+    }
     collect_for(sources, self_key, cfg!(windows))
+}
+
+/// One store's part of the census, for a store crate's own tests of its [`CensusSource`]. Not a census: a guard is
+/// handed [`collect_known_installs`] over every required store.
+pub fn source_known_installs(
+    source: &dyn CensusSource,
+    self_key: Option<&str>,
+) -> Option<Vec<Known>> {
+    collect_for(&[source], self_key, cfg!(windows))
 }
 
 /// Maps a known-install key back to the other game's title, for the refusal notice: the entry's `title`, else its app
@@ -539,6 +567,30 @@ mod tests {
         assert!(collect_for(&[&ok, &bad], None, false).is_none());
         assert!(collect_for(&[&bad, &ok], None, false).is_none());
         assert_eq!(collect_for(&[&ok], None, false).map(|v| v.len()), Some(0));
+    }
+
+    #[test]
+    fn a_census_missing_a_required_store_is_unreadable() {
+        let sources: Vec<Fixed> = REQUIRED_RUNNERS
+            .into_iter()
+            .map(|runner| Fixed {
+                runner,
+                games: Ok(Vec::new()),
+            })
+            .collect();
+        let all: Vec<&dyn CensusSource> = sources.iter().map(|s| s as &dyn CensusSource).collect();
+        assert_eq!(collect_known_installs(&all, None).map(|v| v.len()), Some(0));
+        assert!(missing_runners(&all).is_empty());
+        for left_out in 0..all.len() {
+            let mut partial = all.clone();
+            let gone = partial.remove(left_out).runner().to_string();
+            assert_eq!(missing_runners(&partial), vec![gone.as_str()]);
+            assert!(
+                collect_known_installs(&partial, None).is_none(),
+                "a census without {gone} fails closed"
+            );
+        }
+        assert!(collect_known_installs(&[], None).is_none());
     }
 
     #[test]

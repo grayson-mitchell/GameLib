@@ -12,7 +12,7 @@
 //! a Windows host the paths come back in `\` form and are compared with every `\` read as `/`.
 
 use gamelib_safety::census::{
-    collect_known_installs, title_for_known_key, CensusGame, CensusSource,
+    collect_known_installs, missing_runners, title_for_known_key, CensusGame, CensusSource,
 };
 use serde_json::Value;
 use std::fs;
@@ -85,7 +85,21 @@ fn answer_of(known: Option<Vec<gamelib_safety::wire::Known>>) -> Value {
 }
 
 fn replay(name: &str, case: &Value) -> Result<(), String> {
-    let recorded = sources_of(case);
+    let mut recorded = sources_of(case);
+    if case["fn"] == "collectKnownInstalls" {
+        // The TypeScript read every store `libraryManagers` held, so a store a case leaves out is one with no games: it
+        // is replayed as an empty list after the recorded ones (which adds nothing and keeps the order), because the Rust
+        // census refuses a census that holds no source for a required store (WR-20). `titleForKnownKey` is replayed over
+        // the recorded sources alone: a runner with no source has no title.
+        let present: Vec<&dyn CensusSource> =
+            recorded.iter().map(|s| s as &dyn CensusSource).collect();
+        for runner in missing_runners(&present) {
+            recorded.push(Recorded {
+                runner: runner.to_string(),
+                games: Ok(Vec::new()),
+            });
+        }
+    }
     let sources: Vec<&dyn CensusSource> = recorded.iter().map(|s| s as &dyn CensusSource).collect();
     match case["fn"].as_str().unwrap_or("") {
         "collectKnownInstalls" => {

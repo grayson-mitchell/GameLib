@@ -34,7 +34,7 @@ impl CensusSource for GogCensus<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gamelib_safety::census::collect_known_installs;
+    use gamelib_safety::census::source_known_installs;
     use serde_json::json;
 
     struct Listed(Vec<CensusGame>);
@@ -58,13 +58,13 @@ mod tests {
         .map(Json::from)
         .collect();
         let source = Listed(census_games(&entries).unwrap());
-        let known = collect_known_installs(&[&source], Some("gog:other")).unwrap();
+        let known = source_known_installs(&source, Some("gog:other")).unwrap();
         let pairs: Vec<_> = known
             .iter()
             .map(|k| (k.key.as_str(), k.path.as_str()))
             .collect();
         assert_eq!(pairs, vec![("gog:gogA", "/g/gogA")]);
-        let own = collect_known_installs(&[&source], Some("gog:gogA")).unwrap();
+        let own = source_known_installs(&source, Some("gog:gogA")).unwrap();
         assert!(own.is_empty(), "the caller's own entry is not a sibling");
     }
 

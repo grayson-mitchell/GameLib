@@ -34,7 +34,7 @@ impl CensusSource for LegendaryCensus<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gamelib_safety::census::collect_known_installs;
+    use gamelib_safety::census::source_known_installs;
     use serde_json::json;
 
     struct Listed(Vec<CensusGame>);
@@ -60,7 +60,7 @@ mod tests {
         .map(Json::from)
         .collect();
         let source = Listed(census_games(&entries).unwrap());
-        let known = collect_known_installs(&[&source], None).unwrap();
+        let known = source_known_installs(&source, None).unwrap();
         let pairs: Vec<_> = known
             .iter()
             .map(|k| (k.key.as_str(), k.path.as_str()))

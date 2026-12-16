@@ -35,7 +35,7 @@ impl CensusSource for SteamCensus<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gamelib_safety::census::collect_known_installs;
+    use gamelib_safety::census::source_known_installs;
     use serde_json::json;
 
     struct Listed(Vec<CensusGame>);
@@ -51,7 +51,7 @@ mod tests {
     fn known_of(entries: Vec<serde_json::Value>) -> Vec<(String, String)> {
         let entries: Vec<Json> = entries.into_iter().map(Json::from).collect();
         let source = Listed(census_games(&entries).unwrap());
-        collect_known_installs(&[&source], None)
+        source_known_installs(&source, None)
             .unwrap()
             .into_iter()
             .map(|k| (k.key, k.path))

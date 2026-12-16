@@ -349,7 +349,7 @@ impl CensusSource for SideloadCensus<'_> {
 #[cfg(test)]
 mod census_tests {
     use super::*;
-    use gamelib_safety::census::collect_known_installs;
+    use gamelib_safety::census::source_known_installs;
 
     struct Listed(Vec<CensusGame>);
     impl CensusSource for Listed {
@@ -374,7 +374,7 @@ mod census_tests {
         .map(Json::from)
         .collect();
         let source = Listed(census_games(&entries).unwrap());
-        let known = collect_known_installs(&[&source], None).unwrap();
+        let known = source_known_installs(&source, None).unwrap();
         let pairs: Vec<_> = known
             .iter()
             .map(|k| (k.key.as_str(), k.path.as_str()))
