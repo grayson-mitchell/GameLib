@@ -26,6 +26,16 @@ use serde_json::json;
 /// The outer limit on a test: far above the bounds it passes.
 const OUTER: Duration = Duration::from_secs(30);
 
+/// The bound a silent child must hit. Only a lower bound on the elapsed time is asserted, so a loaded runner cannot fail it.
+const SILENT_BOUND: Duration = Duration::from_millis(500);
+
+/// The bound a printing child must never hit. The child prints every few milliseconds, so the bound is the scheduling
+/// stall a loaded CI runner may take between two lines without a false timeout (WR-13): three times the old 500 ms.
+const STREAMING_BOUND: Duration = Duration::from_millis(1500);
+
+/// How many lines the printing child prints: at the stub's 5 ms cap per line, well over [`STREAMING_BOUND`] in total.
+const STREAMED_LINES: usize = 600;
+
 fn runner_host(rig: &Rig, script: &Path) -> RunnerHost {
     serde_json::from_value(rig.host(script)).unwrap()
 }
@@ -57,7 +67,7 @@ fn warm_up_the_stub(dir: &Path) {
 /// A script that prints a line every few milliseconds (the stub sleeps `delayMs`, capped at 5 ms) for well over the
 /// idle bound, then exits 0. Synthetic: no transcript prints for that long.
 fn streaming_script(dir: &Path) -> PathBuf {
-    let chunks: Vec<_> = (0..300)
+    let chunks: Vec<_> = (0..STREAMED_LINES)
         .map(|n| json!({ "pipe": "stdout", "text": format!("line {n}\n"), "delayMs": 5 }))
         .collect();
     script_file(dir, "streaming", json!({ "chunks": chunks, "code": 0 }))
@@ -95,7 +105,7 @@ async fn a_silent_child_is_ended_with_an_idle_timeout() {
         run_nile(
             &rig.ctx,
             &NileCommand::Version,
-            options(Some(Duration::from_millis(500))),
+            options(Some(SILENT_BOUND)),
             &host,
             Arc::new(NullSink),
         ),
@@ -131,7 +141,7 @@ async fn a_child_that_keeps_printing_is_never_cut_off() {
         run_nile(
             &rig.ctx,
             &NileCommand::Version,
-            options(Some(Duration::from_millis(500))),
+            options(Some(STREAMING_BOUND)),
             &host,
             Arc::new(NullSink),
         ),
@@ -140,10 +150,13 @@ async fn a_child_that_keeps_printing_is_never_cut_off() {
     .expect("the run answered");
 
     assert!(answer.error.is_none(), "{:?}", answer.error);
-    assert!(answer.stdout.contains("line 299"), "the whole run printed");
+    // The measured quantity: every line the child printed arrived, so the run was never cut off.
+    let last = format!("line {}", STREAMED_LINES - 1);
+    assert!(answer.stdout.contains(&last), "the whole run printed");
+    assert_eq!(answer.stdout.lines().count(), STREAMED_LINES);
     // It ran longer than the bound, so the bound is silence, not total time.
     assert!(
-        started.elapsed() > Duration::from_millis(500),
+        started.elapsed() > STREAMING_BOUND,
         "{:?}",
         started.elapsed()
     );
@@ -158,7 +171,7 @@ async fn joined_runs_share_one_idle_watch() {
     warm_up_the_stub(rig.tmp.path());
     let script = silent_script(rig.tmp.path());
     let host = runner_host(&rig, &script);
-    let idle = Some(Duration::from_millis(500));
+    let idle = Some(SILENT_BOUND);
 
     let (first, second) = within("the joined calls", async {
         tokio::join!(
@@ -208,8 +221,12 @@ async fn no_bound_never_times_out() {
         Arc::new(NullSink),
     );
     let ender = async {
-        // Silent for several times the bound the other tests use.
-        tokio::time::sleep(Duration::from_millis(2000)).await;
+        // Wait (polling, under the outer limit) for the child to start, then let it stay silent for three times the bound a
+        // silent child hits: a measured window from the spawn, not a fixed sleep from the call.
+        while rig.spawn_count() == 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        tokio::time::sleep(SILENT_BOUND * 3).await;
         assert_eq!(rig.spawn_count(), 1, "the stub is running");
         assert!(
             run_abort(&rig.ctx.launch, "nile-version"),
