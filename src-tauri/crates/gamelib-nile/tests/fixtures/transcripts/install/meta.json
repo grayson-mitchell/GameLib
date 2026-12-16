@@ -1,0 +1,67 @@
+{
+  "nileVersion": "1.2.0",
+  "exitCode": 0,
+  "argv": [
+    "install",
+    "--base-path",
+    "<SCRATCH>/installs",
+    "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+  ],
+  "os": "darwin",
+  "label": "real",
+  "owedLive": false,
+  "capturedOn": "macos-arm64",
+  "capturedDate": "2026-12-16",
+  "env": {
+    "LANG": "C",
+    "NILE_CONFIG_PATH": "<SCRATCH>/nile_config"
+  },
+  "redaction": {
+    "version": 1,
+    "replaced": {
+      "accountId": 0,
+      "accountHash": 0,
+      "username": 0,
+      "email": 0,
+      "token": 0,
+      "clientId": 0,
+      "codeVerifier": 0,
+      "serial": 0,
+      "home": 0,
+      "scratch": 1,
+      "repo": 0
+    }
+  },
+  "parserMatchCounts": {
+    "stdout.percent": 0,
+    "stdout.eta": 0,
+    "stdout.bytes": 0,
+    "stdout.downSpeed": 0,
+    "stdout.diskSpeed": 0,
+    "stdout.importError": 0,
+    "stdout.refreshResponse": 0,
+    "stdout.refreshFailure": 0,
+    "stdout.noGamesInstalled": 0,
+    "stdout.librarySyncSuccess": 0,
+    "stdout.traceback": 0,
+    "stderr.percent": 146,
+    "stderr.eta": 146,
+    "stderr.bytes": 146,
+    "stderr.downSpeed": 146,
+    "stderr.diskSpeed": 146,
+    "stderr.importError": 0,
+    "stderr.refreshResponse": 0,
+    "stderr.refreshFailure": 0,
+    "stderr.noGamesInstalled": 0,
+    "stderr.librarySyncSuccess": 0,
+    "stderr.traceback": 0
+  },
+  "exit": {
+    "code": 0,
+    "signal": null
+  },
+  "title": {
+    "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+  },
+  "downloadSize": 3268445776
+}

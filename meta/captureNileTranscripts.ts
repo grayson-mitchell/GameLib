@@ -8,6 +8,8 @@
  *   pnpm capture:nile -- --read-only                 `version`, then every read-only case
  *   pnpm capture:nile -- --synthetic-network-down    builds `library-sync-network-down` from the real line shapes;
  *                                                    only for an operator who declined the live capture
+ *   pnpm capture:nile -- --lifecycle [--steps a,b]   the state-changing cases (92.2-06) on the title named in
+ *                                                    `transcripts/CAPTURE_TITLE.json`, in a scratch install base
  *
  * THE REAL-PROFILE ARM (D-05, D-18, the two-profile rule in CLAUDE.md). This tool is the one named, justified place
  * where a transcript can only come from a POPULATED profile: nile's output for a signed-in account is what the
@@ -34,22 +36,32 @@
  * Guarded `require.main === module && !process.env.JEST_WORKER_ID`: importing this module never runs it.
  * macOS only (the operator's signed-in profile and the bundled darwin binary).
  */
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
   realpathSync,
   statSync,
+  statfsSync,
   writeFileSync
 } from 'node:fs'
 import { get as httpsGet } from 'node:https'
 import { homedir, userInfo } from 'node:os'
-import { basename, join, relative, sep } from 'node:path'
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep
+} from 'node:path'
 
 import { createFakeHomeProfile } from '../src/backend/testUtils/fakeHomeProfile'
 import {
@@ -234,6 +246,33 @@ function signalGroup(pid: number | undefined, signal: NodeJS.Signals): void {
   }
 }
 
+/** How a recorded run is started, watched and stopped. */
+interface RunOptions {
+  timeoutMs?: number
+  /**
+   * Stop the run (the group is sent SIGTERM, then SIGKILL 10 s later) once this is true of everything printed so
+   * far.
+   */
+  killWhen?: (printed: string) => boolean
+  /** Run this binary instead of nile (the launch step runs nile itself; kept for a helper that is not nile). */
+  bin?: string
+}
+
+/** The process groups of runs still going: a SIGINT or SIGTERM of this tool ends them (the children are detached). */
+const activeGroups = new Set<number>()
+let signalHandlersInstalled = false
+
+function installSignalHandlers(): void {
+  if (signalHandlersInstalled) return
+  signalHandlersInstalled = true
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.on(signal, () => {
+      for (const pid of activeGroups) signalGroup(pid, 'SIGKILL')
+      process.exit(130)
+    })
+  }
+}
+
 /**
  * Run nile with stdin closed, recording each `data` event with the delay since the previous one. The child leads its
  * own process group (`detached: true`), so a timeout reaches whatever it started: SIGTERM to the group, SIGKILL 10 s
@@ -242,42 +281,58 @@ function signalGroup(pid: number | undefined, signal: NodeJS.Signals): void {
 function runRecorded(
   argv: string[],
   env: NodeJS.ProcessEnv,
-  cwd: string
+  cwd: string,
+  options: RunOptions = {}
 ): Promise<Recorded> {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolveRun, reject) => {
     const chunks: Chunk[] = []
     let last = Date.now()
+    let printed = ''
+    let stopping = false
     const timers: NodeJS.Timeout[] = []
-    const child = spawn(nileBin(), argv, {
+    const child = spawn(options.bin ?? nileBin(), argv, {
       env,
       cwd,
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe']
     })
-    timers.push(
-      setTimeout(() => {
-        signalGroup(child.pid, 'SIGTERM')
-        timers.push(
-          setTimeout(() => signalGroup(child.pid, 'SIGKILL'), HARD_KILL_MS)
-        )
-      }, CASE_TIMEOUT_MS)
-    )
+    installSignalHandlers()
+    if (child.pid !== undefined) activeGroups.add(child.pid)
+    const done = (): void => {
+      for (const timer of timers) clearTimeout(timer)
+      if (child.pid !== undefined) activeGroups.delete(child.pid)
+    }
+    const stop = (): void => {
+      if (stopping) return
+      stopping = true
+      signalGroup(child.pid, 'SIGTERM')
+      timers.push(
+        setTimeout(() => signalGroup(child.pid, 'SIGKILL'), HARD_KILL_MS)
+      )
+    }
+    timers.push(setTimeout(stop, options.timeoutMs ?? CASE_TIMEOUT_MS))
+    let scheduled = false
     const record = (pipe: Chunk['pipe']) => (text: string) => {
       const at = Date.now()
       chunks.push({ pipe, text, delayMs: at - last })
       last = at
+      printed += text
+      if (!scheduled && options.killWhen?.(printed) === true) {
+        scheduled = true
+        timers.push(setTimeout(stop, 0))
+      }
     }
     child.stdout.setEncoding('utf8')
     child.stderr.setEncoding('utf8')
     child.stdout.on('data', record('stdout'))
     child.stderr.on('data', record('stderr'))
     child.on('error', (error) => {
-      for (const timer of timers) clearTimeout(timer)
+      done()
       reject(error)
     })
     child.on('close', (code, signal) => {
-      for (const timer of timers) clearTimeout(timer)
-      resolve({ chunks, exit: { code, signal } })
+      done()
+      resolveRun({ chunks, exit: { code, signal } })
     })
   })
 }
@@ -807,6 +862,372 @@ function writeSyntheticNetworkDown(session: Session): void {
   }
 }
 
+// ---------------------------------------------------------------------------------------------------------
+// 92.2-06: the lifecycle arm (D-05, D-06, D-18)
+// ---------------------------------------------------------------------------------------------------------
+
+/** The fixed label of every `assertInsideProfile` refusal: a path, a value or a title is never named. */
+const OUTSIDE_PROFILE = 'outside-profile'
+
+/**
+ * Throws `outside-profile` unless `path` resolves inside `root`: the root itself or something under it, compared on
+ * real paths (the nearest existing ancestor is resolved through symlinks), at a path boundary, so a prefix sibling
+ * (`<root>-x`), a `..` escape and a symlink that leads out are all refused. A dangling symlink is refused too.
+ * Returns `path` so a call can wrap an argument.
+ */
+export function assertInsideProfile(path: string, root: string): string {
+  const realRoot = realpathSync(root)
+  const rest: string[] = []
+  let probe = resolve(path)
+  for (;;) {
+    try {
+      lstatSync(probe)
+      break
+    } catch {
+      const parent = dirname(probe)
+      if (parent === probe) throw new Error(OUTSIDE_PROFILE)
+      rest.unshift(basename(probe))
+      probe = parent
+    }
+  }
+  let real: string
+  try {
+    real = realpathSync(probe)
+  } catch {
+    throw new Error(OUTSIDE_PROFILE)
+  }
+  const full = join(real, ...rest)
+  if (full !== realRoot && !full.startsWith(realRoot + sep)) {
+    throw new Error(OUTSIDE_PROFILE)
+  }
+  return path
+}
+
+/** Every absolute path argument of a run must sit inside the scratch profile (T-92.2-13). */
+export function assertArgvInsideProfile(
+  argv: readonly string[],
+  root: string
+): void {
+  for (const arg of argv) {
+    // `--flag=/abs/path` carries its path after the `=`.
+    const value =
+      arg.startsWith('-') && arg.includes('=') ? arg.split('=')[1] : arg
+    if (value !== undefined && isAbsolute(value)) {
+      assertInsideProfile(value, root)
+    }
+  }
+}
+
+/** The steps, in the order a full lifecycle runs them. */
+export const LIFECYCLE_STEPS = ['install'] as const
+export type LifecycleStep = (typeof LIFECYCLE_STEPS)[number]
+
+/** `CAPTURE_TITLE.json`: which title the lifecycle cases are of, and whether it may be launched once. */
+export interface CaptureTitle {
+  appName: string
+  launch: boolean
+}
+
+/** A nile app id: the `amzn1.adg.product.<uuid>` shape, and never anything that could be read as a flag. */
+const APP_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+
+export function parseCaptureTitle(
+  text: string
+): CaptureTitle | { error: string } {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return { error: 'CAPTURE_TITLE.json is not JSON' }
+  }
+  const record = (
+    typeof parsed === 'object' && parsed !== null ? parsed : {}
+  ) as Record<string, unknown>
+  const { appName, launch } = record
+  if (typeof appName !== 'string' || !APP_NAME_PATTERN.test(appName)) {
+    return { error: 'CAPTURE_TITLE.json needs an appName id' }
+  }
+  if (typeof launch !== 'boolean') {
+    return { error: 'CAPTURE_TITLE.json needs launch: true or false' }
+  }
+  return { appName, launch }
+}
+
+export interface LifecycleOptions {
+  title: CaptureTitle
+  steps: LifecycleStep[]
+}
+
+/**
+ * `--lifecycle [--steps a,b]`. The title comes only from CAPTURE_TITLE.json: any other flag is refused, so no flag
+ * can name an install of the operator's (T-92.2-13).
+ */
+export function parseLifecycleArgs(
+  argv: readonly string[],
+  title: CaptureTitle
+): LifecycleOptions | { error: string } {
+  const stepsAt = argv.indexOf('--steps')
+  const stepsValue = stepsAt >= 0 ? argv[stepsAt + 1] : undefined
+  for (const [index, arg] of argv.entries()) {
+    if (arg === '--' || arg === '--lifecycle' || arg === '--steps') continue
+    if (index === stepsAt + 1 && stepsAt >= 0) continue
+    if (arg.startsWith('-') || isAbsolute(arg)) {
+      return {
+        error:
+          '--lifecycle takes only --steps; the title comes from CAPTURE_TITLE.json'
+      }
+    }
+  }
+  if (stepsAt >= 0 && stepsValue === undefined) {
+    return { error: '--steps needs a list' }
+  }
+  let steps: LifecycleStep[] = [...LIFECYCLE_STEPS]
+  if (stepsValue !== undefined) {
+    const wanted = stepsValue.split(',').map((step) => step.trim())
+    const unknown = wanted.filter(
+      (step) => !(LIFECYCLE_STEPS as readonly string[]).includes(step)
+    )
+    if (unknown.length > 0) {
+      return {
+        error: `--steps names no such step; known: ${LIFECYCLE_STEPS.join(', ')}`
+      }
+    }
+    steps = LIFECYCLE_STEPS.filter((step) => wanted.includes(step))
+  }
+  return { title, steps }
+}
+
+/** Refuse (return a label) when the install base holds less than twice the title's download size (T-92.2-14). */
+export function diskSpaceRefusal(
+  freeBytes: number,
+  downloadSize: number | undefined
+): string | undefined {
+  if (downloadSize === undefined || !(downloadSize > 0)) {
+    return 'install --info named no download_size'
+  }
+  if (freeBytes < 2 * downloadSize) {
+    const gib = (bytes: number): string => (bytes / 2 ** 30).toFixed(1)
+    return `the install base has ${gib(freeBytes)} GiB free, less than twice the ${gib(downloadSize)} GiB download`
+  }
+  return undefined
+}
+
+const INSTALL_TIMEOUT_MS = 1_800_000
+const STEP_TIMEOUT_MS = 600_000
+
+interface LifecycleCtx {
+  profile: ReturnType<typeof createFakeHomeProfile>
+  session: Session
+  options: LifecycleOptions
+  /** `<profile>/nile_config`, the copy `NILE_CONFIG_PATH` names. */
+  configDir: string
+  /** The install base, `<profile>/installs`. */
+  installs: string
+  env: NodeJS.ProcessEnv
+  /** What the steps hand to later steps. */
+  state: { installPath?: string }
+}
+
+const sleep = (ms: number): Promise<void> =>
+  new Promise((done) => setTimeout(done, ms))
+
+/** The pids of every process whose command line names the profile root (either spelling of it). */
+function profilePids(root: string): number[] {
+  const pids = new Set<number>()
+  for (const spelling of new Set([root, realpathSync(root)])) {
+    try {
+      const out = execFileSync(
+        'pgrep',
+        ['-f', '--', spelling.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')],
+        { encoding: 'utf8' }
+      )
+      for (const line of out.split('\n')) {
+        const pid = Number(line.trim())
+        if (Number.isInteger(pid) && pid > 0 && pid !== process.pid) {
+          pids.add(pid)
+        }
+      }
+    } catch {
+      // pgrep exits 1 when nothing matches.
+    }
+  }
+  return [...pids]
+}
+
+/**
+ * After a step and before `dispose()`: nothing of the scratch profile may still run. A short grace first (a group
+ * kill returns before the last grandchild is reaped); anything left is SIGKILLed and the step fails.
+ */
+async function assertNoProcessesLeft(
+  root: string,
+  label: string
+): Promise<void> {
+  for (let waited = 0; waited < 3000; waited += 250) {
+    if (profilePids(root).length === 0) return
+    await sleep(250)
+  }
+  for (const pid of profilePids(root)) {
+    signalGroup(pid, 'SIGKILL')
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch {
+      // Gone already.
+    }
+  }
+  throw new Refusal(
+    `${label}: a process of the scratch profile outlived the step`
+  )
+}
+
+/** One recorded nile run in the lifecycle profile; every absolute path argument must sit inside it. */
+async function lifecycleRun(
+  ctx: LifecycleCtx,
+  label: string,
+  argv: string[],
+  options: RunOptions = {}
+): Promise<Recorded> {
+  assertArgvInsideProfile(argv, ctx.profile.root)
+  const run = await runRecorded(argv, ctx.env, ctx.profile.root, {
+    timeoutMs: STEP_TIMEOUT_MS,
+    ...options
+  })
+  await assertNoProcessesLeft(ctx.profile.root, label)
+  return run
+}
+
+function refusal(ctx: LifecycleCtx, message: string, run: Recorded): Refusal {
+  return new Refusal(
+    `${message}. Nothing was written.`,
+    refusalLines(run, ctx.session, rootsFor(ctx.profile.root))
+  )
+}
+
+/** Redact and write one recorded lifecycle run; throws, naming labels only, when a check refuses it. */
+function writeLifecycleCase(
+  ctx: LifecycleCtx,
+  id: string,
+  argv: string[],
+  run: Recorded,
+  extraMeta: Record<string, unknown> = {}
+): void {
+  finishCase({
+    id,
+    argv,
+    run,
+    session: ctx.session,
+    profileRoot: ctx.profile.root,
+    extraMeta
+  })
+}
+
+/** What the scratch `installed.json` says about the capture title, or undefined. */
+function installedEntry(
+  ctx: LifecycleCtx
+): { path?: string; version?: string } | undefined {
+  const file = join(ctx.configDir, 'nile', 'installed.json')
+  if (!existsSync(file)) return undefined
+  const list =
+    readJson<{ id?: string; path?: string; version?: string }[]>(file)
+  return list.find((entry) => entry.id === ctx.options.title.appName)
+}
+
+/**
+ * `install`: `install --base-path <profile>/installs <appName>`, exactly as `games.ts` builds it (no
+ * `--max-workers`), every progress line kept. An `install --info --json` run comes first (not written: `install-info`
+ * is already a case) to size the disk check.
+ */
+async function stepInstall(ctx: LifecycleCtx): Promise<string[]> {
+  const { appName } = ctx.options.title
+  const info = await lifecycleRun(ctx, 'install', [
+    'install',
+    '--info',
+    '--json',
+    appName
+  ])
+  let downloadSize: number | undefined
+  try {
+    downloadSize = (
+      JSON.parse(joinPipe(info.chunks, 'stdout').trim()) as {
+        download_size?: number
+      }
+    ).download_size
+  } catch {
+    throw refusal(ctx, 'install: install --info did not print JSON', info)
+  }
+  const free = statfsSync(ctx.profile.root)
+  const tooSmall = diskSpaceRefusal(free.bavail * free.bsize, downloadSize)
+  if (tooSmall !== undefined) throw new Refusal(`install: ${tooSmall}`)
+
+  const argv = ['install', '--base-path', ctx.installs, appName]
+  const run = await lifecycleRun(ctx, 'install', argv, {
+    timeoutMs: INSTALL_TIMEOUT_MS
+  })
+  if (run.exit.code !== 0) {
+    throw refusal(ctx, 'install: the download did not succeed', run)
+  }
+  const installPath = installedEntry(ctx)?.path
+  if (installPath === undefined) {
+    throw refusal(
+      ctx,
+      'install: the scratch installed.json holds no entry',
+      run
+    )
+  }
+  assertInsideProfile(installPath, ctx.profile.root)
+  if (!existsSync(installPath)) {
+    throw refusal(ctx, 'install: no install folder appeared', run)
+  }
+  const text = run.chunks.map((chunk) => chunk.text).join('')
+  if (!text.includes('PROGRESS')) {
+    throw refusal(ctx, 'install: nile printed no PROGRESS line', run)
+  }
+  ctx.state.installPath = installPath
+  writeLifecycleCase(ctx, 'install', argv, run, {
+    title: { appName },
+    downloadSize
+  })
+  return ['install']
+}
+
+/**
+ * The lifecycle cases on the title CAPTURE_TITLE.json names, in one fresh profile with a scratch copy of the real
+ * `nile_config` whose `installed.json` is emptied at once (the real one names the operator's own install folder; the
+ * copy must never point at it). The profile, installs included, is disposed in the `finally`.
+ */
+async function runLifecycle(
+  options: LifecycleOptions,
+  session: Session
+): Promise<string[]> {
+  const profile = createFakeHomeProfile({ prefix: 'gamelib-nile-lifecycle-' })
+  try {
+    const configDir = join(profile.root, 'nile_config')
+    copyConfig('signed-in', configDir)
+    writeFileSync(join(configDir, 'nile', 'installed.json'), '[]')
+    const installs = join(profile.root, 'installs')
+    mkdirSync(installs, { recursive: true })
+    const ctx: LifecycleCtx = {
+      profile,
+      session,
+      options,
+      configDir,
+      installs,
+      env: {
+        ...profile.childEnv({ PATH: process.env.PATH ?? '' }),
+        NILE_CONFIG_PATH: configDir,
+        LANG: 'C'
+      },
+      state: {}
+    }
+    const written: string[] = []
+    for (const step of options.steps) {
+      if (step === 'install') written.push(...(await stepInstall(ctx)))
+    }
+    return written
+  } finally {
+    profile.dispose()
+  }
+}
+
 const refusalText = (error: unknown): string =>
   `refused: ${error instanceof Error ? error.message : 'unknown error'}`
 
@@ -849,7 +1270,26 @@ async function main(argv: string[]): Promise<number> {
   }
 
   const caseFlag = argv.indexOf('--case')
-  if (argv.includes('--read-only')) {
+  if (argv.includes('--lifecycle')) {
+    try {
+      const title = parseCaptureTitle(
+        readFileSync(join(TRANSCRIPTS, 'CAPTURE_TITLE.json'), 'utf8')
+      )
+      if ('error' in title) throw new Error(title.error)
+      const options = parseLifecycleArgs(argv, title)
+      if ('error' in options) throw new Error(options.error)
+      for (const id of await runLifecycle(options, session)) {
+        details.push(`case ${id}: label real`)
+        results.push(`captured ${id}`)
+      }
+    } catch (error) {
+      failed = true
+      results.push(refusalText(error))
+      if (error instanceof Refusal) {
+        for (const line of error.lines) details.push(`  | ${line}`)
+      }
+    }
+  } else if (argv.includes('--read-only')) {
     for (const def of buildCases(session).filter((c) => c.inReadOnly)) {
       await runCase(def)
     }
@@ -870,7 +1310,7 @@ async function main(argv: string[]): Promise<number> {
     await runCase(def)
   } else {
     console.error(
-      'Usage: pnpm capture:nile -- --list | --case <id> | --read-only | --synthetic-network-down'
+      'Usage: pnpm capture:nile -- --list | --case <id> | --read-only | --synthetic-network-down | --lifecycle [--steps a,b]'
     )
     return 2
   }
