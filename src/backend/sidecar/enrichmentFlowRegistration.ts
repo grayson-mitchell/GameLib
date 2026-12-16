@@ -88,10 +88,8 @@
  * Phase 86 (86-15, D-17): the five `steamgriddb.*` channels are no longer registered here. They
  * are native `info` channels served by Rust (`nativeChannels.json`), so each has exactly one owner.
  *
- * `getGogDiscounts` — Phase 34.6 Plan 09, REQ-34.6-08. Phase 86 (86-18) moved the catalog fetch to Rust
- * (`info_gog_discounts`, `gamelib-info` `discounts`) and left the channel here for its one TS-only input, the GOG access token.
- * Phase 92.1 (92.1-04, D-21) made it a native `gog` channel: the Rust GOG credentials give the token, so it is no longer
- * registered here and the resolver `info/discounts.ts` is deleted.
+ * `getGogDiscounts` — Phase 92.1 (92.1-04, D-21) made it a native `gog` channel (the Rust GOG credentials give the token, the
+ * info crate's discounts op runs in process), so it is no longer registered here and the resolver `info/discounts.ts` is deleted.
  *
  * A `send` channel registered with `ipcMain.handle` (or the reverse) fails
  * 100% SILENTLY at runtime (Phase 31 Pitfall 2) — all six registrations
@@ -101,9 +99,9 @@
  */
 
 import type { AppRuntimeSlice } from 'backend/appRuntime'
-import type { MiscRuntimeSlice } from 'backend/miscRuntime'
 import type { FrontendMessageDeps } from '../host/frontendMessage'
 import type { AppInfo } from '../process/context'
+import type { RustInvokeDeps } from '../host/rustInvokeDeps'
 import type { IpcRegistry } from './ipcRegistry'
 import { getCrossoverIndex } from '../info/crossover'
 import { getRunsForMeMap, setRunsForMeByUser } from '../runsForMe'
@@ -119,40 +117,9 @@ export interface EnrichmentFlowDeps
   managers: Pick<StoreManagers, 'library'>
   stores: Pick<Stores, 'kvs' | 'runsForMe' | 'gog'>
   onlineMonitor: Pick<OnlineMonitor, 'isOnline'>
-  /**
-   * Read by nothing here since 86-24 deleted the TS HowLongToBeat credentials it carried. Inert: the
-   * foreign-dirty `sidecar/handlers.ts` still passes it. OWED: delete with the other inert members
-   * below once `handlers.ts` is clean (`INFO_CACHES_EXEMPT` in infoPortComplete.test.ts).
-   */
-  infoCaches?: unknown
-  /**
-   * `fixesPath`, `bundledFixesPath` and `localFixesPath` are read by nothing here since Phase 88 Plan 08
-   * (D-19): the known-fix readers behind `getKnownFixes` and `getGamelibFixStatus` are Rust's. Inert; the
-   * foreign-dirty `sidecar/handlers.ts` still passes them. OWED: drop them once `handlers.ts` is clean.
-   */
-  paths: Pick<
-    ManagerDeps['paths'],
-    | 'appFolder'
-    | 'toolsPath'
-    | 'userData'
-    | 'fixesPath'
-    | 'bundledFixesPath'
-    | 'localFixesPath'
-  >
-  /**
-   * Always `undefined`: see `BootServices['itadSecrets']` (Phase 86 Plan 17). Inert; the foreign-dirty
-   * `sidecar/handlers.ts` still passes it. OWED: delete with `miscRuntime` below and
-   * `steamGridSecrets` once `handlers.ts` is clean.
-   */
-  itadSecrets?: undefined
-  /**
-   * The boot's misc runtime. Only its `requestRustInvoke` is read, for the GOG discounts resolver
-   * (86-18): `handlers.ts` (foreign-dirty then) passed this bundle and no other member holds the
-   * transport. OWED: pass `requestRustInvoke` directly and drop this with the two inert fields above.
-   */
-  miscRuntime: MiscRuntimeSlice<'requestRustInvoke'>['miscRuntime']
-  /** Always `undefined`: see `BootServices['steamGridSecrets']` (Phase 86 Plan 15). */
-  steamGridSecrets?: undefined
+  paths: Pick<ManagerDeps['paths'], 'appFolder' | 'toolsPath' | 'userData'>
+  /** The sidecar -> Rust request leg: `getCrossoverIndex` hands the rating map to Rust through it. */
+  requestRustInvoke: RustInvokeDeps['requestRustInvoke']
 }
 import type { OnlineMonitor } from '../online_monitor'
 
@@ -229,7 +196,7 @@ export function registerEnrichmentFlows(deps: EnrichmentFlowDeps): void {
   deps.ipc.handle('getCrossoverIndex', async () =>
     getCrossoverIndex({
       libraryManagers: deps.managers.library,
-      requestRustInvoke: deps.miscRuntime.requestRustInvoke
+      requestRustInvoke: deps.requestRustInvoke
     })
   )
 
@@ -238,11 +205,10 @@ export function registerEnrichmentFlows(deps: EnrichmentFlowDeps): void {
   // `info_itad_deals`, `info_itad_gids`, `nativeChannels.json`), so they are no longer registered here.
 
   // Phase 92.1 (92.1-04, D-21): `getGogDiscounts` is a native `gog` channel served by Rust (the Rust GOG credentials, read only when a
-  // filter flag asks for the account, then `info_gog_discounts` in-process), so it is no longer registered here and has one owner. The
-  // TS resolver `info/discounts.ts` is deleted.
+  // filter flag asks for the account, then the info crate's discounts op in process), so it is no longer registered here and has one
+  // owner. The TS resolver `info/discounts.ts` is deleted.
 
   // Phase 86 (86-16, D-17): `itad.getKeyStatus` and `itad.setApiKey` are native `info` channels served
   // by Rust over the Keychain owner (`info_itad_key_status`, `info_itad_set_key`), so they are no
-  // longer registered here. `deps.itadSecrets` and `deps.miscRuntime` are left on `EnrichmentFlowDeps` as
-  // inert optionals only because the foreign-dirty `handlers.ts` still passes them (owed cleanup).
+  // longer registered here.
 }

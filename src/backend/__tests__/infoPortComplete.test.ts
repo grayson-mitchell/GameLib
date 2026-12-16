@@ -581,15 +581,11 @@ describe('discountsPortComplete', () => {
 })
 
 /**
- * `infoCaches` and `appRuntime` were dependencies of the TS wiki and CrossOver index slices, which 86-24
- * deleted. Two registrations still declare them as inert `?: unknown` members, because
- * `sidecar/handlers.ts` (a file another session had uncommitted edits in when 86-24 ran) still passes
- * both to them. This list is exactly the files that hold such a member and can only shrink: delete the
- * member, the handlers.ts line, then the entry. OWED once handlers.ts is clean.
+ * `infoCaches` and `appRuntime` were dependencies of the TS wiki and CrossOver index slices, which 86-24 deleted. Two
+ * registrations kept them as inert `?: unknown` members while `sidecar/handlers.ts` still passed them; Phase 94 Plan 22 deleted
+ * one registration and 92.3-17 deleted the members of the other (`enrichmentFlowRegistration.ts`) with the handlers.ts lines,
+ * so no registration holds such a member any more.
  */
-// Phase 94 Plan 22 deleted `sidecar/shortcutsFlowRegistration.ts` (and with it its inert `infoCaches` and `appRuntime`
-// members and the handlers.ts lines that passed them), so only one file is left.
-const INERT_DEPS_EXEMPT = ['src/backend/sidecar/enrichmentFlowRegistration.ts']
 
 /**
  * 86-24 (SC4, D-13, D-18 and D-29 row 5): the wiki game info slice, umu included, is Rust. The CodeWeavers,
@@ -711,12 +707,11 @@ describe('wikiPortComplete', () => {
     expect(wiki?.code).not.toMatch(/axios|fetch\(|URLSearchParams/)
   })
 
-  it('the inert infoCaches and appRuntime members live only in the exempt registrations', () => {
+  it('no registration holds an inert infoCaches or appRuntime member', () => {
     const files = tsWalk.files
       .filter((f) => /\b(infoCaches|appRuntime)\?: unknown/.test(f.code))
       .map((f) => f.path)
-      .sort()
-    expect(files).toEqual([...INERT_DEPS_EXEMPT].sort())
+    expect(files).toEqual([])
   })
 })
 
