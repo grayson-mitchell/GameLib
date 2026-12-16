@@ -255,18 +255,22 @@ impl LaunchFacts {
 }
 
 /// `answerFunnelHook`'s `launch_facts` arm: `getGameInfo`, `getSettings`, `isNative` and the global settings, in that order.
+///
+/// An app the library does not have is `None`. The TS carried on with the empty entry `getGameInfo` answers for it (`app_name: ""`,
+/// no title), so the funnel went on to prepare a launch of nothing (a recorded quirk, `deltas.json`
+/// `nile-launch-facts-refuse-an-unknown-game`); the hook now fails, as the sideload's did, and the funnel stops before it starts.
 pub fn launch_facts(
     ctx: &NileCtx,
     steps: &dyn LaunchSteps,
     app_name: &str,
     cli_no_gui: bool,
-) -> LaunchFacts {
-    let info = game_info(ctx, app_name);
+) -> Option<LaunchFacts> {
+    let info = get_game_info(ctx, app_name, false)?.to_value();
     let settings = steps.game_settings(app_name);
     let native = is_native(ctx);
     let global = global_settings(&ctx.launch.engine);
     let flag = |key: &str| global.get(key).is_some_and(js_truthy);
-    LaunchFacts {
+    Some(LaunchFacts {
         game_info: info,
         settings,
         is_native: native,
@@ -275,7 +279,7 @@ pub fn launch_facts(
         disable_logs: flag("disableLogs"),
         disable_playtime_sync: flag("disablePlaytimeSync"),
         cli_no_gui,
-    }
+    })
 }
 
 // ---------------------------------------------------------------------------------------------------------

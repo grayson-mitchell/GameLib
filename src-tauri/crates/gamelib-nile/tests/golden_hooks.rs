@@ -31,10 +31,30 @@ const CASE_FLOOR: usize = 36;
 const TRACER: &str = "launch--linux--launched";
 
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 0] = [];
+const DELTAS: [&str; 1] = ["nile-launch-facts-refuse-an-unknown-game"];
 
 /// What the golden expects after the named differences: each rewrite is one case's, documented in `deltas.json`.
-fn apply_deltas(_id: &str, _expected: &mut Value) {}
+fn apply_deltas(id: &str, expected: &mut Value) {
+    delta_unknown_game(id, expected);
+}
+
+/// `nile-launch-facts-refuse-an-unknown-game`: the TS answered `launch_facts` for an app the library lacks with the empty entry
+/// (`app_name: ""`) and the funnel went on; the Rust hook fails (`failed`), so there is no answer, and the third log line, the
+/// one that said the empty entry was being returned, is not written. Case: launch_facts--darwin--unknown-game.
+fn delta_unknown_game(id: &str, expected: &mut Value) {
+    if id != "launch_facts--darwin--unknown-game" {
+        return;
+    }
+    expected["result"]["returned"] = Value::Null;
+    expected["threw"] = json!("failed");
+    if let Some(logs) = expected["logs"].as_array_mut() {
+        logs.retain(|line| {
+            !line["text"]
+                .as_str()
+                .is_some_and(|text| text.starts_with("Could not get game info for"))
+        });
+    }
+}
 
 fn check(condition: bool, what: impl FnOnce() -> String) -> Result<(), String> {
     if condition {
@@ -231,7 +251,7 @@ async fn force_uninstall_drops_the_game_from_installed_json() {
 /// Each named difference is applied to the case it names, and to no other: the rewrite changes the golden.
 #[test]
 fn every_delta_changes_the_case_it_names_and_only_that_one() {
-    const DELTA_CASES: [&str; 0] = [];
+    const DELTA_CASES: [&str; 1] = ["launch_facts--darwin--unknown-game"];
     for (id, golden) in golden_cases(FAMILY) {
         let mut expected = golden.clone();
         apply_deltas(&id, &mut expected);

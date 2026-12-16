@@ -182,7 +182,9 @@ impl ManagerHooks for NileHooks {
             }
             let ctx = source.ctx().ok_or(HookError("unavailable"))?;
             let steps = source.steps(&ctx, source.hosts());
-            let facts = launch_facts(&ctx, steps.as_ref(), &app_name, source.cli_no_gui());
+            // An app the library lacks fails the hook (the TS carried on with an empty entry, `deltas.json`).
+            let facts = launch_facts(&ctx, steps.as_ref(), &app_name, source.cli_no_gui())
+                .ok_or(HookError("failed"))?;
             Ok(SeamLaunchFacts {
                 game_info: facts.game_info,
                 settings: facts.settings,
