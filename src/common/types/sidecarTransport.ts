@@ -2007,6 +2007,75 @@ export const RUST_GOG_ACHIEVEMENTS_CLEAR = 'gog_achievements_clear' as const
  * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_playtime_get` op (`getGOGPlaytime`). It takes `[appName]` and answers the total played (`time_sum`), or `null`. The shell appends the runner host. Its caller is the 92.1 router.
  */
 export const RUST_GOG_PLAYTIME_GET = 'gog_playtime_get' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the boot pull of the Amazon library mirror. `nile_library_snapshot` takes `[]` and answers `{ rev, entries, installed }`: the whole Rust library state at one `rev`, in the state's order, `installed` as `{ appName, info }` pairs (the same picture a `full` `nileLibraryChanged` frame carries). A read of memory (no runner, no network), so the channel is bounded. Its caller is the 92.3 router's mirror pull (92.3-07); until then nothing calls it.
+ */
+export const RUST_NILE_LIBRARY_SNAPSHOT = 'nile_library_snapshot' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_change_install_path` op. It takes `[appName, newAppPath]` and answers `null`: the game's install path moves in memory and in `installed.json` (the TS had no failure answer for it). No runner and no host. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
+ */
+export const RUST_NILE_CHANGE_INSTALL_PATH = 'nile_change_install_path' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_change_version_pinned_status` op. It takes `[appName, status]` and answers `null`: Amazon has no version pinning, so the crate only logs the TS warning. No runner and no host. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
+ */
+export const RUST_NILE_CHANGE_VERSION_PINNED_STATUS =
+  'nile_change_version_pinned_status' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_force_uninstall` op. It takes `[appName]` and answers `null`: the game leaves `installed.json`, no file is deleted. No runner and no host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it writes `installed.json` and waits (bounded) for the mirror writer, with no ceiling the TS gave it. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
+ */
+export const RUST_NILE_FORCE_UNINSTALL = 'nile_force_uninstall' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_import` op. It takes `[appName, folderPath]` and answers the run's `ExecResult`, its `error` set from the `ERROR [IMPORT]` line when nile printed one. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs nile over the folder. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
+ */
+export const RUST_NILE_IMPORT = 'nile_import' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_install` op. It takes `[{ appName, path, platformToInstall?, maxWorkers? }]` and answers `{ status: 'done' | 'error' | 'abort', error? }`. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a download lasts as long as the game is big. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
+ */
+export const RUST_NILE_INSTALL = 'nile_install' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_install_info` op. It takes `[appName]` and answers nile's install info for the game, cached; a failure rejects with `nile_install_info:not-run` or `:bad-output`. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs nile and the Amazon network. Its caller is the 92.3 router.
+ */
+export const RUST_NILE_INSTALL_INFO = 'nile_install_info' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_install_state` op. It takes `[appName, state]` and answers `null`: the game became installed (`true`) or is gone (`false`) in the in-memory library. No runner and no host. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
+ */
+export const RUST_NILE_INSTALL_STATE = 'nile_install_state' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_list_updates` op. It takes `[]` and answers an array of the app names nile reports updateable. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it asks Amazon about every installed game. Its caller is the 92.3 router.
+ */
+export const RUST_NILE_LIST_UPDATES = 'nile_list_updates' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_move_install` op. It takes `[appName, newInstallPath, { knownInstalls, protectedRoots? }]` and answers `{ status: 'done' | 'error', error? }`. The census is the caller's and the shell sends NO runner host: `knownInstalls` is `[{ key, path }]` read from every other store, or `null` when a store could not be listed, which refuses the move (92.3-13 moves the census to the shell). Unbounded (`UNBOUNDED_RUST_CHANNELS`): it copies the install folder. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
+ */
+export const RUST_NILE_MOVE_INSTALL = 'nile_move_install' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_refresh` op. It takes `[]` and answers the empty run result `{ stderr: "", stdout: "" }` once the single-flight library sync and reload end (immediately when signed out). The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs the nile library sync. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
+ */
+export const RUST_NILE_REFRESH = 'nile_refresh' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_refresh_installed` op. It takes `[]` and answers `null`: `installed.json` is read into the installed map again. No runner and no host. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
+ */
+export const RUST_NILE_REFRESH_INSTALLED = 'nile_refresh_installed' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_repair` op. It takes `[appName]` and answers the run's `ExecResult`. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it verifies and re-downloads the install. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
+ */
+export const RUST_NILE_REPAIR = 'nile_repair' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_stop` op. It takes `[appName]` and answers `{ aborted }`: the download manager's cancel of the install, update or repair running under the app name. No runner and no host. Its caller is the 92.3 router.
+ */
+export const RUST_NILE_STOP = 'nile_stop' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_stop_game` op. It takes `[appName, stopWine]` and answers `null`: `NileGame.stop`, the tracked kill of a running game and, with `stopWine` set and a non-native game, the stop of its wine server. Every step is best effort. The shell appends its prepare host (the wine host the stop runs under), never one the sidecar sent. Its caller is the 92.3 router.
+ */
+export const RUST_NILE_STOP_GAME = 'nile_stop_game' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_uninstall` op. It takes `[appName]` and answers the run's `ExecResult` (the shortcut steps of the TS stay with the router). The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs nile and deletes the install. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
+ */
+export const RUST_NILE_UNINSTALL = 'nile_uninstall' as const
+/**
+ * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_update` op. It takes `[appName, maxWorkers?]` and answers `{ status: 'done' | 'error' | 'abort', error? }`; `maxWorkers` may be `null` or left out. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a download lasts as long as the game is big. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
+ */
+export const RUST_NILE_UPDATE = 'nile_update' as const
 
 /**
  * Rust-side channel name: open a fail-closed child `WebviewWindow` on any https URL
@@ -2514,6 +2583,23 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_GOG_ACHIEVEMENTS,
   RUST_GOG_ACHIEVEMENTS_CLEAR,
   RUST_GOG_PLAYTIME_GET,
+  RUST_NILE_LIBRARY_SNAPSHOT,
+  RUST_NILE_CHANGE_INSTALL_PATH,
+  RUST_NILE_CHANGE_VERSION_PINNED_STATUS,
+  RUST_NILE_FORCE_UNINSTALL,
+  RUST_NILE_IMPORT,
+  RUST_NILE_INSTALL,
+  RUST_NILE_INSTALL_INFO,
+  RUST_NILE_INSTALL_STATE,
+  RUST_NILE_LIST_UPDATES,
+  RUST_NILE_MOVE_INSTALL,
+  RUST_NILE_REFRESH,
+  RUST_NILE_REFRESH_INSTALLED,
+  RUST_NILE_REPAIR,
+  RUST_NILE_STOP,
+  RUST_NILE_STOP_GAME,
+  RUST_NILE_UNINSTALL,
+  RUST_NILE_UPDATE,
   RUST_SHORTCUTS_EXIST,
   RUST_SHORTCUTS_ADD,
   RUST_SHORTCUTS_REMOVE,

@@ -485,13 +485,21 @@ fn the_derived_layout_matches_the_typescript_one() {
 }
 
 #[test]
-fn every_nile_op_is_cli_only_until_92_3() {
-    // D-20: no shell arm exists, so no op has an app channel and none takes the runner host from the shell. An op that
-    // runs nile is still listed in `runner_host_ops` (92.2-15): the CLI appends the host for exactly those, and each is
-    // a CLI-only op.
-    assert!(ops().is_empty(), "{:?}", ops());
+fn ops_and_cli_only_ops_are_disjoint_and_sorted_and_host_ops_are_listed() {
+    // D-20, relaxed by 92.3-01: an op that gains an app channel moves from `cli_only_ops` to `ops` (the shell's `nile_dispatch`
+    // arms), so `ops` is no longer empty. Both merged lists are sorted and disjoint, and an op that takes the runner host is
+    // in one of the two (the shell appends the host for the ops with a channel, the CLI for every one).
+    let (app, cli) = (ops(), cli_only_ops());
+    assert!(sorted_unique(&app), "{app:?}");
+    assert!(sorted_unique(&cli), "{cli:?}");
+    for op in &app {
+        assert!(!cli.contains(op), "{op} is in both lists");
+    }
     for op in runner_host_ops() {
-        assert!(cli_only_ops().contains(&op), "{op} is not CLI-only");
+        assert!(
+            app.contains(&op) || cli.contains(&op),
+            "{op} is a runner host op but in neither list"
+        );
     }
 }
 

@@ -461,6 +461,35 @@ pub(crate) fn dispatch_rust_channel(
             gog_dispatch::rpc_gog_op("gog_achievements_clear", args)
         }
         RustInvokeChannel::GogPlaytimeGet => gog_dispatch::rpc_gog_op("gog_playtime_get", args),
+        RustInvokeChannel::NileLibrarySnapshot => {
+            nile_dispatch::rpc_nile_op("nile_library_snapshot", args)
+        }
+        RustInvokeChannel::NileChangeInstallPath => {
+            nile_dispatch::rpc_nile_op("nile_change_install_path", args)
+        }
+        RustInvokeChannel::NileChangeVersionPinnedStatus => {
+            nile_dispatch::rpc_nile_op("nile_change_version_pinned_status", args)
+        }
+        RustInvokeChannel::NileForceUninstall => {
+            nile_dispatch::rpc_nile_op("nile_force_uninstall", args)
+        }
+        RustInvokeChannel::NileImport => nile_dispatch::rpc_nile_op("nile_import", args),
+        RustInvokeChannel::NileInstall => nile_dispatch::rpc_nile_op("nile_install", args),
+        RustInvokeChannel::NileInstallInfo => nile_dispatch::rpc_nile_op("nile_install_info", args),
+        RustInvokeChannel::NileInstallState => {
+            nile_dispatch::rpc_nile_op("nile_install_state", args)
+        }
+        RustInvokeChannel::NileListUpdates => nile_dispatch::rpc_nile_op("nile_list_updates", args),
+        RustInvokeChannel::NileMoveInstall => nile_dispatch::rpc_nile_op("nile_move_install", args),
+        RustInvokeChannel::NileRefresh => nile_dispatch::rpc_nile_op("nile_refresh", args),
+        RustInvokeChannel::NileRefreshInstalled => {
+            nile_dispatch::rpc_nile_op("nile_refresh_installed", args)
+        }
+        RustInvokeChannel::NileRepair => nile_dispatch::rpc_nile_op("nile_repair", args),
+        RustInvokeChannel::NileStop => nile_dispatch::rpc_nile_op("nile_stop", args),
+        RustInvokeChannel::NileStopGame => nile_dispatch::rpc_nile_op("nile_stop_game", args),
+        RustInvokeChannel::NileUninstall => nile_dispatch::rpc_nile_op("nile_uninstall", args),
+        RustInvokeChannel::NileUpdate => nile_dispatch::rpc_nile_op("nile_update", args),
         RustInvokeChannel::LaunchRunnerKill => launch_dispatch::rpc_launch_runner_kill(args),
         RustInvokeChannel::LaunchRunnerAbort => launch_dispatch::rpc_launch_runner_abort(args),
         RustInvokeChannel::LaunchWineCommand => launch_dispatch::rpc_launch_wine_command(args),

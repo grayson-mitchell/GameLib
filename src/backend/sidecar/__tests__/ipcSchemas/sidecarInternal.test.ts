@@ -2,6 +2,7 @@ import { defined } from 'backend/testUtils/indexed'
 import {
   gogGameInfoFixture,
   legendaryGameInfoFixture,
+  nileGameInfoFixture,
   steamGameInfoFixture
 } from 'backend/testUtils/gameInfoFixtures'
 import { channelSchemas } from 'common/types/ipc/channelSchemas'
@@ -123,6 +124,47 @@ function gogLibraryFrame(over: Record<string, unknown> = {}) {
       removedGames: ['Gone'],
       removedInstalled: ['Gone'],
       missingInstallFolders: ['1207658930']
+    },
+    over
+  )
+}
+/** A good `nileLibraryChanged` frame (`mirror.rs` `NileMirrorFrame::to_value`), with `over` laid on top (an `undefined` value removes the key). */
+function nileLibraryFrame(over: Record<string, unknown> = {}) {
+  return withOver(
+    {
+      rev: 4,
+      kind: 'entries',
+      entries: [nileGameInfoFixture()],
+      installed: [
+        {
+          appName: 'amzn1.adg.product.x',
+          info: {
+            id: 'amzn1.adg.product.x',
+            version: '1.0',
+            path: '/Games/Amazon',
+            size: 123
+          }
+        }
+      ],
+      removed: ['Gone']
+    },
+    over
+  )
+}
+/** A good `nileProgress` frame payload (`progress.rs` `Progress::payload`), with `over` laid on top (an `undefined` value removes the key). */
+function nileProgressFrame(over: Record<string, unknown> = {}) {
+  return withOver(
+    {
+      appName: 'amzn1.adg.product.x',
+      runner: 'nile',
+      status: 'installing',
+      progress: {
+        bytes: '12.5MB',
+        eta: '00:01:02',
+        percent: 12.34,
+        diskSpeed: 5.5,
+        downSpeed: 10
+      }
     },
     over
   )
@@ -822,6 +864,133 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [{ appName: '1207658930', awaiting: true }, 1]
     ]
   },
+  // 92.3-01 (D-14): one rev of Rust's Amazon library state, for the sidecar's read-only mirror (the crate's `mirror.rs`)
+  nileLibraryChanged: {
+    valid: [
+      [nileLibraryFrame()],
+      [
+        nileLibraryFrame({
+          kind: 'full',
+          removed: []
+        })
+      ],
+      [nileLibraryFrame({ kind: 'removed', entries: [], installed: [] })],
+      // a full frame with nothing in it (an empty library)
+      [
+        nileLibraryFrame({
+          rev: 0,
+          kind: 'full',
+          entries: [],
+          installed: [],
+          removed: []
+        })
+      ],
+      // nile's own record may carry a key the schema does not name, and a record with no size (an old `installed.json`)
+      [
+        nileLibraryFrame({
+          installed: [
+            {
+              appName: 'a',
+              info: { id: 'a', version: '1', path: '/p', extra: true }
+            }
+          ]
+        })
+      ],
+      [nileLibraryFrame({ installed: [{ appName: 'a', info: { id: 'a' } }] })]
+    ],
+    invalid: [
+      [],
+      [{}],
+      // a wrong type or a missing key on the frame
+      [nileLibraryFrame({ rev: 'x' })],
+      [nileLibraryFrame({ rev: -1 })],
+      [nileLibraryFrame({ rev: 1.5 })],
+      [nileLibraryFrame({ kind: 'partial' })],
+      [nileLibraryFrame({ kind: undefined })],
+      [nileLibraryFrame({ entries: undefined })],
+      [nileLibraryFrame({ installed: undefined })],
+      [nileLibraryFrame({ removed: undefined })],
+      [nileLibraryFrame({ removed: [1] })],
+      // the kind's own rules: a full frame removes nothing, a removed frame carries no entries
+      [nileLibraryFrame({ kind: 'full' })],
+      [nileLibraryFrame({ kind: 'removed' })],
+      // an extra key, on the frame, an entry or an installed pair
+      [nileLibraryFrame({ extra: 1 })],
+      [nileLibraryFrame({ entries: [{ ...nileGameInfoFixture(), extra: 1 }] })],
+      [nileLibraryFrame({ entries: [gogGameInfoFixture()] })],
+      [
+        nileLibraryFrame({
+          installed: [{ appName: 'a', info: { id: 'a' }, x: 1 }]
+        })
+      ],
+      // a record with no id, or a bare entry where a pair is expected
+      [nileLibraryFrame({ installed: [{ appName: 'a', info: { x: 1 } }] })],
+      [nileLibraryFrame({ installed: [{ app_name: 'a' }] })],
+      // no account field rides on it
+      [nileLibraryFrame({ account: 'x' })],
+      // a second argument
+      [nileLibraryFrame(), 1]
+    ]
+  },
+  // 92.3-01 (D-12): the Rust Amazon install or update's progress, the crate's exact shape (`progress.rs`, `Progress::payload`); a
+  // number the parser could not read is `null`
+  nileProgress: {
+    valid: [
+      [nileProgressFrame()],
+      [
+        nileProgressFrame({
+          status: 'updating',
+          progress: {
+            bytes: '',
+            eta: '',
+            percent: null,
+            diskSpeed: null,
+            downSpeed: null
+          }
+        })
+      ]
+    ],
+    invalid: [
+      [],
+      [nileProgressFrame({ runner: 'gog' })],
+      [nileProgressFrame({ runner: undefined })],
+      [nileProgressFrame({ status: 'repairing' })],
+      [nileProgressFrame({ appName: '' })],
+      [nileProgressFrame({ progress: undefined })],
+      [nileProgressFrame({ progress: { bytes: 5, eta: '', percent: 1 } })],
+      [nileProgressFrame({ extra: 1 })],
+      [
+        nileProgressFrame({
+          progress: {
+            bytes: '',
+            eta: '',
+            percent: 1,
+            diskSpeed: 1,
+            downSpeed: 1,
+            file: 'f'
+          }
+        })
+      ],
+      [nileProgressFrame(), 1]
+    ]
+  },
+  // 92.3-01 (D-12): the install stall watchdog's pause while an Amazon install waits on the user (`setup.rs` `AwaitingUser`)
+  nileInstallAwaitingUser: {
+    valid: [
+      [{ appName: 'amzn1.adg.product.x', awaiting: true }],
+      [{ appName: 'amzn1.adg.product.x', awaiting: false }]
+    ],
+    invalid: [
+      [],
+      [{}],
+      [{ appName: 'amzn1.adg.product.x' }],
+      [{ awaiting: true }],
+      [{ appName: '', awaiting: true }],
+      [{ appName: 'amzn1.adg.product.x', awaiting: 'yes' }],
+      [{ appName: 'amzn1.adg.product.x', awaiting: true, extra: 1 }],
+      [{ appName: 'amzn1.adg.product.x', awaiting: true }, 1]
+    ]
+  },
   // 92.1-06 (D-22): a GOG sign-in change from Rust (`auth/frame.rs`), ack-less, labels only; a verdict carries its outcome
   gogSignInChanged: {
     valid: [
@@ -945,7 +1114,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the twenty-three channels with the right kind and caller', () => {
+  it('registers the twenty-six channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -968,7 +1137,10 @@ describe('sidecarInternal schemas', () => {
       'gogInstallAwaitingUser',
       'gogSignInChanged',
       'gogRedistQueued',
-      'gogMacArchVerdict'
+      'gogMacArchVerdict',
+      'nileLibraryChanged',
+      'nileProgress',
+      'nileInstallAwaitingUser'
     ]
     for (const k of Object.keys(sidecarInternalInvokeArgs)) {
       expect(defined(channelSchemas[k], k).kind).toBe('invoke')
@@ -995,10 +1167,16 @@ describe('sidecarInternal schemas', () => {
     // 2026-12-13 (92.1-11): 23 -> 25, gogRedistQueued and gogMacArchVerdict, the GOG boot's two hand-offs.
     // 2026-12-15 (97.3-13): 25 -> 24, steamBridgeSessionEvent is deleted (the session reactions run in Rust).
     // 2026-12-15 (97.3-16): 24 -> 23, engineSelectionChanged is deleted (the sidecar's engine selection view is gone; the shell no longer sends it).
+    // 2026-12-17 (92.3-01): 23 -> 26, nileLibraryChanged, nileProgress and nileInstallAwaitingUser, the Rust Amazon frames the sidecar
+    // listens for (`nileSignInChanged` has none: the shell's sign-in owner consumes it).
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(23)
+    ).toBe(26)
+  })
+
+  it('has no schema for nileSignInChanged (92.3-01, Decision B): the shell consumes it, the sidecar never hears it', () => {
+    expect(channelSchemas['nileSignInChanged']).toBeUndefined()
   })
 
   it('pins the legendaryLibraryChanged frame keys against the Rust crate', () => {

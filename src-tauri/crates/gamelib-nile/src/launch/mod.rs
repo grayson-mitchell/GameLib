@@ -15,7 +15,8 @@
 //!
 //! The launch is a function, not an op: in 92.2 nothing calls it from the CLI (D-20); [`hooks::NileHooks`] is the
 //! `ManagerHooks` implementation the funnel reaches it through, and 92.3's `RoutedHooks` nile arm holds that type. The two reads
-//! the funnel asks before a launch, [`game_title`] and [`launch_facts`], sit here beside it.
+//! the funnel asks before a launch, [`game_title`] and [`launch_facts`], sit here beside it. The stop of a running game is the one
+//! op (`nile_stop_game`, 92.3-01): the router stops a running Amazon game through it.
 
 pub mod argv;
 pub mod hooks;
@@ -27,6 +28,7 @@ use gamelib_engine::config::global_settings;
 use gamelib_engine::jsutil::js_truthy;
 use gamelib_engine::key::engine_key_for;
 use gamelib_launch::builders::wrappers::join as shlex_join;
+use gamelib_launch::prepare::launch::PrepareHost;
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::stream::{LogHandOff, NullSink};
 use gamelib_log::{Level, Prefix};
@@ -52,19 +54,47 @@ use crate::{OpSlice, RouteFuture};
 
 pub const SLICE: OpSlice = OpSlice {
     module: "launch",
-    ops: &[],
+    ops: &["nile_stop_game"],
     cli_only_ops: &[],
     runner_host_ops: &[],
     route,
 };
 
-/// Answers this slice's ops. The launch is a function ([`nile_launch`]) the funnel's hooks reach, so the slice has no op: a
-/// name no arm routes answers the fixed `<op>:unrouted`.
-// The match has only its fallback arm: the slice has no op until 92.3 gives one a shell arm.
-#[allow(clippy::match_single_binding)]
-pub fn route<'a>(op: &'a str, _args: &'a [Value], _ctx: &'a NileCtx) -> RouteFuture<'a> {
+/// `[appName, stopWine]` or `[appName, stopWine, PrepareHost]` (`nile_stop_game`): the shell appends its own prepare host (the wine
+/// host the wineserver stop runs under, T-88.1-26); a caller with none (the CLI, a test) runs under the empty one.
+fn decode_stop_game(op: &str, args: &[Value]) -> Result<(String, bool, PrepareHost), String> {
+    let (app, stop_wine, prepare) = match args {
+        [_, _] => {
+            let (app, stop_wine) = crate::decode::<(String, bool)>(op, args)?;
+            (app, stop_wine, PrepareHost::default())
+        }
+        _ => crate::decode::<(String, bool, PrepareHost)>(op, args)?,
+    };
+    if !crate::game::plain_app_name(&app) {
+        return Err(format!("{op}:bad-args"));
+    }
+    Ok((app, stop_wine, prepare))
+}
+
+/// Answers this slice's ops. The launch is a function ([`nile_launch`]) the funnel's hooks reach, so the one op here is the
+/// stop: `NileGame.stop`, over the production launcher steps. A name no arm routes answers the fixed `<op>:unrouted`.
+pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a NileCtx) -> RouteFuture<'a> {
     Box::pin(async move {
         match op {
+            // `NileGame.stop(stopWine)`: ends the tracked run of the game and, when `stopWine` is set and the game is not native,
+            // the wine server of its prefix. Arguments `[appName, stopWine]` (the shell appends its prepare host after them).
+            // Every step is best effort, so the answer is always `null`.
+            "nile_stop_game" => {
+                let (app, stop_wine, prepare): (String, bool, PrepareHost) =
+                    decode_stop_game(op, args)?;
+                let hosts = LaunchHosts {
+                    prepare,
+                    ..LaunchHosts::default()
+                };
+                let steps = GamelibLaunchSteps::new(ctx.clone(), hosts);
+                nile_stop_game(ctx, &steps, &app, stop_wine).await;
+                Ok(Value::Null)
+            }
             _ => Err(format!("{op}:unrouted")),
         }
     })

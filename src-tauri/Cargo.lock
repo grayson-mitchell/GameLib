@@ -2105,6 +2105,7 @@ dependencies = [
  "gamelib-launch",
  "gamelib-legendary",
  "gamelib-log",
+ "gamelib-nile",
  "gamelib-proc",
  "gamelib-safety",
  "gamelib-scan",

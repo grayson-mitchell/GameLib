@@ -143,6 +143,7 @@ mod log_upload;
 mod login_window;
 mod native_handlers;
 mod native_router;
+mod nile_dispatch;
 mod notification_show;
 mod relay_commands;
 mod rust_dispatch;
@@ -2033,6 +2034,10 @@ fn run_setup(
         // nothing; 92.1-08 then starts one bounded boot task (library init, then the Mac arch sweep after 20 s) and returns
         // at once. A GOG channel before this answers not ready.
         gog_dispatch::install(app.handle());
+        // Phase 92.3 (92.3-01, D-17): the Amazon context, over the same launch context. Building it reads nothing and spawns
+        // nothing, and the nile boot task is NOT started here: the TypeScript nile manager keeps serving the app until
+        // 92.3-12 switches both in one commit. A nile channel before this answers not ready.
+        nile_dispatch::install(app.handle());
         // Phase 90 (90-14, SC2, D-10): the Steam services, over the store host and the known-fix context just built.
         // Two store opens and nothing else; a `steamsvc_*` channel before this answers not ready.
         if steamsvc_dispatch::install_steamsvc(
