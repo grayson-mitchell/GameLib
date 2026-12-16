@@ -4,6 +4,7 @@
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
+import { stripSourceComments } from '../../src/backend/testUtils/stripSourceComments'
 import {
   MARKER_LIBRARY_SYNC_SUCCESS,
   MARKER_NO_GAMES_INSTALLED,
@@ -262,32 +263,41 @@ describe('the parser match counts', () => {
     )
   })
 
-  // 92.3-18: the TypeScript `nile/games.ts` these regexes were read from is deleted; Rust's `parse/progress.rs` carries each one
-  // verbatim in the comment above its pattern, so the pin moves there.
-  it('the progress regexes are the ones the Rust progress parser documents', () => {
-    const source = readFileSync(
-      join(
-        __dirname,
-        '..',
-        '..',
-        'src-tauri',
-        'crates',
-        'gamelib-nile',
-        'src',
-        'parse',
-        'progress.rs'
-      ),
-      'utf8'
+  // 92.3-18: the TypeScript `nile/games.ts` these regexes were read from is deleted. 92.3 WR-13: the pin reads `progress.rs` with its
+  // comments stripped, so the comment above each `pattern!` cannot satisfy it; it anchors on the `JS_SOURCES` table in the file's tests,
+  // and the Rust test beside that table holds each documented source to the live pattern on a probe set.
+  it('the progress regexes are the JS sources the Rust progress parser holds to its live patterns', () => {
+    const source = stripSourceComments(
+      readFileSync(
+        join(
+          __dirname,
+          '..',
+          '..',
+          'src-tauri',
+          'crates',
+          'gamelib-nile',
+          'src',
+          'parse',
+          'progress.rs'
+        ),
+        'utf8'
+      )
     )
-    for (const key of [
-      'percent',
-      'eta',
-      'bytes',
-      'downSpeed',
-      'diskSpeed'
-    ] as const) {
-      expect(source).toContain(`\`/${PARSER_REGEXES[key].source}/m\``)
+    const live = {
+      percent: 'percent_re',
+      eta: 'eta_re',
+      bytes: 'bytes_re',
+      downSpeed: 'down_speed_re',
+      diskSpeed: 'disk_speed_re'
+    } as const
+    const keys = Object.keys(live) as (keyof typeof live)[]
+    for (const key of keys) {
+      expect(source).toContain(
+        `("${key}", ${live[key]}, r"${PARSER_REGEXES[key].source}")`
+      )
     }
+    // The comment-only form no longer counts: the documented `/.../m` lines are stripped before the check.
+    expect(source).not.toContain(`\`/${PARSER_REGEXES.percent.source}/m\``)
   })
 
   it('a redaction that keeps the counts passes, and one that changes them is named', () => {

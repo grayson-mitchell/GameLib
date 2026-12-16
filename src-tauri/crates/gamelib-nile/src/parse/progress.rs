@@ -234,6 +234,80 @@ impl ProgressParser {
 mod tests {
     use super::*;
 
+    /// The five patterns as the TypeScript wrote them (`nile/games.ts`, deleted in 92.3-18): each JS regex's source. This is code, not
+    /// the comment above each `pattern!`, so `meta/__tests__/nileRedact.test.ts` pins its `PARSER_REGEXES` against it with comments
+    /// stripped, and [`the_documented_js_patterns_capture_what_the_live_patterns_capture`] holds each to the live pattern
+    /// (92.3 WR-13: a comment-only pin let the live pattern and its documentation drift apart).
+    const JS_SOURCES: [(&str, fn() -> &'static Regex, &str); 5] = [
+        ("percent", percent_re, r"Progress: (\d+\.\d+) "),
+        ("eta", eta_re, r"ETA: (\d\d:\d\d:\d\d)"),
+        ("bytes", bytes_re, r"Downloaded: (\S+) MiB"),
+        ("downSpeed", down_speed_re, r"Download\t- (\S+.) MiB"),
+        ("diskSpeed", disk_speed_re, r"Disk\t- (\S+.) MiB"),
+    ];
+
+    /// ASCII probes, the real line shapes and near misses. Over ASCII without `\r` the JS classes (`\d`, `\S`, `.`) and the
+    /// `regex` crate's agree, so the documented source compiled here captures exactly what the JS regex did.
+    const PROBES: &[&str] = &[
+        "INFO [PROGRESS]:\t = Progress: 0.43 1000/9000, Running for: 00:00:01, ETA: 00:04:46",
+        "INFO [PROGRESS]:\t = Progress: 100.00 9000/9000, Running for: 00:10:00, ETA: 00:00:00",
+        "Progress: 12 1/2",
+        "Progress: 1.5x ",
+        "ETA: 1:02:03",
+        "ETA: 01:02",
+        "INFO [PROGRESS]:\t = Downloaded: 32.37 MiB, Written: 30.00 MiB",
+        "Downloaded:  MiB",
+        "Downloaded: 1.0MiB",
+        "INFO [PROGRESS]:\t  + Download\t- 19.05 MiB/s",
+        "INFO [PROGRESS]:\t  + Disk\t- 18.50 MiB/s",
+        "Download - 19.05 MiB/s",
+        "Disk\t- 7 MiB/s",
+        "Disk\t- x MiB",
+        "",
+    ];
+
+    /// A JS regex source in this crate's terms: JS `\d` is ASCII `[0-9]`, `\S` is [`NON_SPACE`] and an unescaped `.` is [`DOT`] (the
+    /// crate is built without Unicode Perl classes); every other escape and character is the same in both.
+    fn from_js(js: &str) -> String {
+        let mut out = String::new();
+        let mut chars = js.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' => match chars.next() {
+                    Some('d') => out.push_str("[0-9]"),
+                    Some('S') => out.push_str(NON_SPACE),
+                    Some(other) => {
+                        out.push('\\');
+                        out.push(other);
+                    }
+                    None => out.push('\\'),
+                },
+                '.' => out.push_str(DOT),
+                other => out.push(other),
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn the_documented_js_patterns_capture_what_the_live_patterns_capture() {
+        for (name, live, js) in JS_SOURCES {
+            let documented = Regex::new(&from_js(js)).unwrap_or_else(|e| panic!("{name}: {e}"));
+            for probe in PROBES {
+                assert_eq!(
+                    first_capture(live(), probe),
+                    first_capture(&documented, probe),
+                    "{name} on {probe:?}"
+                );
+            }
+            // Not vacuous: every pattern captures on at least one probe.
+            assert!(
+                PROBES.iter().any(|p| first_capture(live(), p).is_some()),
+                "{name} captures nothing"
+            );
+        }
+    }
+
     const LINES: &str =
         "INFO [PROGRESS]:\t = Progress: 0.43 1000/9000, Running for: 00:00:01, ETA: 00:04:46\n\
         INFO [PROGRESS]:\t = Downloaded: 32.37 MiB, Written: 30.00 MiB\n\
