@@ -80,6 +80,23 @@ const TRANSCRIPTS = [
 
 type TranscriptName = (typeof TRANSCRIPTS)[number]
 
+/**
+ * The lifecycle capture cases of 92.2-06 (state-changing runs on the operator's title). They are not parser input: each
+ * is owned by the golden family that replays it (install, install-interrupted, install-resumed, verify, update and import
+ * by 92.2-09's `golden/install`; launch and uninstall by the 92.2-19/20 ports). Named here so the check below still fails
+ * on a NEW transcript that no family claims.
+ */
+const LIFECYCLE_TRANSCRIPTS = [
+  'import',
+  'install',
+  'install-interrupted',
+  'install-resumed',
+  'launch',
+  'uninstall',
+  'update',
+  'verify'
+] as const
+
 const takeLog = installLogRecorder()
 
 /** The transcript case id of a platform: the macOS capture, or its twin. */
@@ -238,10 +255,10 @@ describe('golden/parsers', () => {
     }
   )
 
-  it('feeds every committed transcript case, its twins included', () => {
-    const expected = TRANSCRIPTS.flatMap((base) =>
-      PLATFORMS.map((platform) => idFor(base, platform))
-    ).sort()
+  it('feeds every committed read-only transcript case, its twins included; the rest are named lifecycle cases', () => {
+    const expected = [...TRANSCRIPTS, ...LIFECYCLE_TRANSCRIPTS]
+      .flatMap((base) => PLATFORMS.map((platform) => idFor(base, platform)))
+      .sort()
     expect(listTranscriptIds()).toEqual(expected)
   })
 
