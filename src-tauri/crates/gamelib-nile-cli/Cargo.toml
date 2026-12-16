@@ -9,6 +9,15 @@ publish = false
 name = "gamelib-nile-cli"
 path = "src/main.rs"
 
+# The nile stand-in, built from gamelib-nile's own source so `tests/cli.rs` finds it as `CARGO_BIN_EXE_gamelib-nile-cli-stub`
+# (a bin of another package has no such variable, and a nested `cargo build` contends for the target lock and ignores the
+# caller's profile; 92.2 review WR-15). Only when gamelib-nile's `testing` is on, which the dev-dependency below turns on
+# for `cargo test`; a plain `cargo build` of the CLI does not build it.
+[[bin]]
+name = "gamelib-nile-cli-stub"
+path = "../gamelib-nile/src/bin/nile_stub.rs"
+required-features = ["gamelib-nile/testing"]
+
 [dependencies]
 gamelib-core = { path = "../gamelib-core" }
 gamelib-engine = { path = "../gamelib-engine" }

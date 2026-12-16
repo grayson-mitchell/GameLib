@@ -126,29 +126,10 @@ fn the_offline_flag_is_accepted_before_or_after_user_data() {
     }
 }
 
-/// The path of `gamelib-nile-stub`, the stand-in the nile crate builds behind its `harness` feature. A bin of another
-/// package has no `CARGO_BIN_EXE_` variable here, so it is found beside this package's own binary, and built there when
-/// it is not (`cargo test -p gamelib-nile --features harness` builds it, and so does this).
+/// The path of the nile stand-in: `gamelib-nile`'s stub, built as this package's `gamelib-nile-cli-stub` bin so cargo builds it
+/// with the tests and names it here (no nested `cargo build`).
 fn stub_path() -> std::path::PathBuf {
-    let cli = std::path::Path::new(env!("CARGO_BIN_EXE_gamelib-nile-cli"));
-    let dir = cli.parent().expect("the cli binary has a directory");
-    let name = format!("gamelib-nile-stub{}", std::env::consts::EXE_SUFFIX);
-    let stub = dir.join(&name);
-    if !stub.exists() {
-        let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-        let target = dir
-            .parent()
-            .expect("the cli binary sits in a profile directory");
-        let status = Command::new(cargo)
-            .args(["build", "-p", "gamelib-nile", "--features", "harness"])
-            .args(["--bin", "gamelib-nile-stub", "--target-dir"])
-            .arg(target)
-            .status()
-            .expect("cargo could not be started");
-        assert!(status.success(), "building gamelib-nile-stub failed");
-    }
-    assert!(stub.exists(), "no {name} beside the cli binary");
-    stub
+    std::path::PathBuf::from(env!("CARGO_BIN_EXE_gamelib-nile-cli-stub"))
 }
 
 /// `nile_probe_session` end to end from the CLI: the stub is the user's alternative nile, it prints the refresh-failure
