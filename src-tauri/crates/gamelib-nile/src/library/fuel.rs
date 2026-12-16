@@ -12,6 +12,7 @@
 use std::path::PathBuf;
 
 use gamelib_log::Level;
+use gamelib_store::json::Json;
 use serde_json::Value;
 
 use super::load::get_game_info;
@@ -24,6 +25,16 @@ pub fn fetch_fuel_json(
     app_name: &str,
     installed_path: Option<&str>,
 ) -> Option<Value> {
+    fetch_fuel_json_ordered(ctx, app_name, installed_path).map(|fuel| fuel.to_value())
+}
+
+/// [`fetch_fuel_json`] with the file's key order kept (an object of `Json` is in document order, a `serde_json` one is
+/// sorted): the setup logs `PostInstall:` as `JSON.stringify(entry, null, 2)` does, `Command` before `Args`.
+pub fn fetch_fuel_json_ordered(
+    ctx: &NileCtx,
+    app_name: &str,
+    installed_path: Option<&str>,
+) -> Option<Json> {
     let game = get_game_info(ctx, app_name, false);
     // `installedPath ?? game?.install.install_path`: an explicit empty path is still a path, and is then no path at all.
     let base_path = match installed_path {
@@ -61,7 +72,14 @@ pub fn fetch_fuel_json(
             return None;
         }
     };
-    match json5::from_str::<Value>(&String::from_utf8_lossy(&bytes)) {
+    let text = String::from_utf8_lossy(&bytes);
+    // Plain JSON keeps its key order (the `json5` crate hands objects back sorted); a file with comments or trailing commas
+    // is read by `json5`, whose key order is not the document's (delta `nile-fuel-json5-key-order-is-sorted`: it shows only
+    // in the order of the keys of a `PostInstall:` debug line).
+    let parsed = gamelib_store::json::parse(text.as_bytes())
+        .map_err(|_| ())
+        .or_else(|()| json5::from_str::<Json>(&text).map_err(|_| ()));
+    match parsed {
         Ok(fuel) => Some(fuel),
         Err(_) => {
             log(

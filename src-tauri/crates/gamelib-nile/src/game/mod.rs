@@ -1,29 +1,258 @@
-//! The `game` op slice: install, update, repair, uninstall, import, move and force-uninstall (owned by 92.2-15 and 92.2-16). In 92.2 every op here is CLI-only (D-20): a name goes in
-//! `cli_only_ops` until 92.3 gives it a shell arm and moves it to `ops`.
+//! The `game` op slice: install, update, repair and stop (92.2-18; uninstall, import and move are 92.2-16's and later). In
+//! 92.2 every op here is CLI-only (D-20): a name goes in `cli_only_ops` until 92.3 gives it a shell arm and moves it to `ops`.
 //!
-//! To add an op, put its name in `cli_only_ops`, sorted and `nile_`-prefixed, and add its `"nile_..." => {` arm to
-//! [`route`]. Nothing outside this module changes: `lib.rs` already lists [`SLICE`], and `tests/scaffold.rs` checks the
-//! lists against the arms. `runner_host_ops` stays empty: no shell arm exists until 92.3 (D-20).
+//! To add an op, put its name in `cli_only_ops` (and in `runner_host_ops` when its arguments end in the runner host), each
+//! list sorted and `nile_`-prefixed, and add its `"nile_..." => {` arm to [`route`]. Nothing outside this module changes:
+//! `lib.rs` already lists [`SLICE`], and `tests/scaffold.rs` checks the lists against the arms.
+//!
+//! Every flow answers a [`Status`] (the TS `{ status, error? }`) or, for a repair, the run's `ExecResult`. An `Err(text)` is
+//! only where the op could not run at all, and its text is fixed (`<op>:already-running`): never an OS message, a path or an
+//! input.
+//!
+//! **Left to the launcher** (as GOG's `addShortcuts`): the shortcuts a finished install adds. 92.3 runs them after the op
+//! answers (delta `nile-install-shortcuts-run-after-the-op`).
 
-use serde_json::Value;
+pub mod install;
+pub mod progress_sink;
+
+use gamelib_launch::runner::call_runner::RunnerHost;
+use gamelib_launch::runner::stream::LogHandOff;
+use gamelib_log::frame::FrameTarget;
+use gamelib_log::Level;
+use gamelib_store::json::Json;
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
 
 use crate::ctx::NileCtx;
-use crate::{OpSlice, RouteFuture};
+use crate::library::load::get_game_info;
+use crate::library::log;
+use crate::setup::SetupPorts;
+use crate::{decode, OpSlice, RouteFuture};
 
 pub const SLICE: OpSlice = OpSlice {
     module: "game",
     ops: &[],
-    cli_only_ops: &[],
-    runner_host_ops: &[],
+    cli_only_ops: &["nile_install", "nile_repair", "nile_stop", "nile_update"],
+    runner_host_ops: &["nile_install", "nile_repair", "nile_update"],
     route,
 };
 
+/// What a flow resolves to: the TS `{ status: 'done' | 'error' | 'abort', error?: string }`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Status {
+    pub status: &'static str,
+    pub error: Option<String>,
+}
+
+impl Status {
+    pub fn done() -> Status {
+        Status {
+            status: "done",
+            error: None,
+        }
+    }
+
+    pub fn abort() -> Status {
+        Status {
+            status: "abort",
+            error: None,
+        }
+    }
+
+    pub fn error(error: String) -> Status {
+        Status {
+            status: "error",
+            error: Some(error),
+        }
+    }
+
+    /// The object the op answers: `error` is absent unless the TS set it.
+    pub fn to_value(&self) -> Value {
+        let mut out = Map::new();
+        out.insert("status".into(), Value::from(self.status));
+        if let Some(error) = &self.error {
+            out.insert("error".into(), Value::from(error.clone()));
+        }
+        Value::Object(out)
+    }
+}
+
+/// `createGameLogWriter(app, 'nile', kind, { disableLogs, verboseLogs: false })` as the runner is handed it: the typed target
+/// and the writer's switch. `rotate` is whether the writer still owes its rotation: the first run of a flow.
+pub fn log_writer(app_name: &str, kind: &str, disabled: bool, rotate: bool) -> LogHandOff {
+    LogHandOff {
+        target: FrameTarget {
+            kind: "game".to_string(),
+            app_name: Some(app_name.to_string()),
+            runner: Some("nile".to_string()),
+            log_type: Some(kind.to_string()),
+        },
+        disabled,
+        rotate: rotate && !disabled,
+    }
+}
+
+/// What a download reads from the global settings (`config.getSettings()`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunSettings {
+    /// `maxWorkers`: the TS `maxWorkers ? [...] : []` read of it; a count that is not a positive whole number adds nothing.
+    pub max_workers: Option<u32>,
+    pub disable_logs: bool,
+}
+
+/// JS truthiness of a settings value.
+fn truthy(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(Value::Array(_) | Value::Object(_)) => true,
+    }
+}
+
+/// A worker count as `--max-workers` takes it: a positive whole number that fits.
+fn workers_of(value: &Value) -> Option<u32> {
+    value
+        .as_f64()
+        .filter(|n| n.is_finite() && *n >= 1.0 && n.fract() == 0.0 && *n <= f64::from(u32::MAX))
+        .map(|n| n as u32)
+}
+
+/// Reads the two settings a download uses. A count the caller passed wins over the global one (the shell hands the count the
+/// download manager holds; the CLI leaves it out).
+pub fn run_settings(ctx: &NileCtx, max_workers: Option<u32>) -> RunSettings {
+    let settings = gamelib_engine::config::global_settings(&ctx.launch.engine);
+    RunSettings {
+        max_workers: max_workers
+            .filter(|n| *n != 0)
+            .or_else(|| settings.get("maxWorkers").and_then(workers_of)),
+        disable_logs: truthy(settings.get("disableLogs")),
+    }
+}
+
+/// `NileGame.getGameInfo()`: the library entry, or (with the error line the TS logs) the empty object it answers instead.
+pub(crate) fn game_info_or_stub(ctx: &NileCtx, app_name: &str) -> Json {
+    if let Some(info) = get_game_info(ctx, app_name, false) {
+        return info;
+    }
+    log(
+        ctx,
+        Level::Error,
+        &format!(
+            "Could not get game info for {app_name}, returning empty object. Something is probably gonna go wrong soon"
+        ),
+    );
+    Json::from(json!({
+        "app_name": "",
+        "runner": "nile",
+        "art_cover": "",
+        "art_square": "",
+        "install": {},
+        "is_installed": false,
+        "title": "",
+        "canRunOffline": false,
+    }))
+}
+
+/// What an Amazon app name may be where it becomes an argv word or an abort id: ASCII letters and digits, `-`, `_` and `.`
+/// (an id is `amzn1.adg.product.<uuid>`), up to 128, starting with a letter or digit (so never a flag).
+pub fn plain_app_name(name: &str) -> bool {
+    name.chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphanumeric())
+        && name.len() <= 128
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+/// `nile_install`'s first argument: the fields of `InstallArgs` the download queue passes that nile reads, plus the app name
+/// (the TS manager held it), and `maxWorkers` (the TS read it from the global settings).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InstallArgs {
+    pub app_name: String,
+    /// The base path nile installs under (`--base-path`).
+    pub path: String,
+    /// `Windows` for every Amazon game; nile reads none of it.
+    #[serde(default)]
+    pub platform_to_install: Option<String>,
+    #[serde(default)]
+    pub max_workers: Option<u32>,
+}
+
+/// `[{appName, path, ...}, RunnerHost]`, strictly: a bad app name or an empty path is the fixed `<op>:bad-args`.
+pub fn decode_install(op: &str, args: &[Value]) -> Result<(InstallArgs, RunnerHost), String> {
+    let (install, host) = decode::<(InstallArgs, RunnerHost)>(op, args)?;
+    if !plain_app_name(&install.app_name) || install.path.is_empty() {
+        return Err(format!("{op}:bad-args"));
+    }
+    Ok((install, host))
+}
+
+/// `[appName, RunnerHost]`, strictly (`nile_repair`).
+pub fn decode_app_host(op: &str, args: &[Value]) -> Result<(String, RunnerHost), String> {
+    let (app, host) = decode::<(String, RunnerHost)>(op, args)?;
+    if !plain_app_name(&app) {
+        return Err(format!("{op}:bad-args"));
+    }
+    Ok((app, host))
+}
+
+/// `[appName, maxWorkers?, RunnerHost]` (`nile_update`): the worker count may be `null` or left out.
+pub fn decode_update(
+    op: &str,
+    args: &[Value],
+) -> Result<(String, Option<u32>, RunnerHost), String> {
+    let (app, workers, host) = match args {
+        [_, _] => {
+            let (app, host) = decode::<(String, RunnerHost)>(op, args)?;
+            (app, None, host)
+        }
+        _ => decode::<(String, Option<u32>, RunnerHost)>(op, args)?,
+    };
+    if !plain_app_name(&app) {
+        return Err(format!("{op}:bad-args"));
+    }
+    Ok((app, workers, host))
+}
+
 /// Answers this slice's ops. A name no arm routes answers the fixed `<op>:unrouted`.
-// The match has only its fallback arm until this slice's plan adds the first op arm.
-#[allow(clippy::match_single_binding)]
-pub fn route<'a>(op: &'a str, _args: &'a [Value], _ctx: &'a NileCtx) -> RouteFuture<'a> {
+pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a NileCtx) -> RouteFuture<'a> {
     Box::pin(async move {
         match op {
+            // `NileGame.install`. Arguments `[{appName, path, platformToInstall?, maxWorkers?}, RunnerHost]`. Answers
+            // `{status, error?}`; an app whose install or update is in flight is the fixed `nile_install:already-running`.
+            "nile_install" => {
+                let (install_args, host): (InstallArgs, RunnerHost) = decode_install(op, args)?;
+                let ports = SetupPorts::production(ctx, &host);
+                install::install(ctx, &host, &install_args, &ports)
+                    .await
+                    .map(|status| status.to_value())
+            }
+            // `NileGame.update`. Arguments `[appName, maxWorkers | null, RunnerHost]` (the worker count may be left out).
+            "nile_update" => {
+                let (app, workers, host): (String, Option<u32>, RunnerHost) =
+                    decode_update(op, args)?;
+                install::update(ctx, &host, &app, workers)
+                    .await
+                    .map(|status| status.to_value())
+            }
+            // `NileGame.repair`. Arguments `[appName, RunnerHost]`. Answers the run's `ExecResult`.
+            "nile_repair" => {
+                let (app, host): (String, RunnerHost) = decode_app_host(op, args)?;
+                install::repair(ctx, &host, &app).await
+            }
+            // The download manager's cancel of a run: ends the install, update or repair running under the app name.
+            // Arguments `[appName]`. Answers `{ aborted }`.
+            "nile_stop" => {
+                let (app,) = decode::<(String,)>(op, args)?;
+                if !plain_app_name(&app) {
+                    return Err(format!("{op}:bad-args"));
+                }
+                Ok(json!({ "aborted": install::stop(ctx, &app) }))
+            }
             _ => Err(format!("{op}:unrouted")),
         }
     })
