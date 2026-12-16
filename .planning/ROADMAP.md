@@ -1914,7 +1914,7 @@ Plans:
   3. The probe pass is a Rust leaf crate (`gamelib-signin`) with every TS vector ported, and the Rust cross-store census exists
   4. Every flagged schedule row (F-L, F-S, F-D, F-U) and every GOG router row is retargeted to its surviving caller's phase (cross-runner channels to 98), each with its reason
 
-**Plans:** 16/22 plans executed
+**Plans:** 17/22 plans executed
 
 Plans:
 **Wave 1**
@@ -1940,7 +1940,7 @@ Plans:
 - [x] 92.2-15-PLAN.md — run_nile over call_runner, nile_version, golden/runner replay, shutdown and idle bounds
 **Wave 7**
 - [x] 92.2-16-PLAN.md — nile auth: login data, register, logout, user data, probe with epoch, nileSignInChanged
-- [ ] 92.2-17-PLAN.md — nile library: single-flight refresh, install info, JSON5 fuel, mirror
+- [x] 92.2-17-PLAN.md — nile library: single-flight refresh, install info, JSON5 fuel, mirror
 **Wave 8**
 - [ ] 92.2-18-PLAN.md — nile install, update, repair with progress; setup and Windows post-install
 - [ ] 92.2-19-PLAN.md — nile launch and NileHooks
