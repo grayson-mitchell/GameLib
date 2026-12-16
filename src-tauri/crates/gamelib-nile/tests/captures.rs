@@ -85,6 +85,34 @@ fn check_meta(dir: &Path, id: &str) -> (String, String) {
             .is_some_and(|code| code.is_null() || code.is_i64()),
         "{what}: `exitCode` is missing or not an integer or null"
     );
+    // The replays read `exit`, not `exitCode` (WR-12): both of its fields must be there, typed, and one of them set.
+    let exit = meta
+        .get("exit")
+        .and_then(Value::as_object)
+        .unwrap_or_else(|| panic!("{what}: `exit` is missing or not an object"));
+    let code = exit
+        .get("code")
+        .unwrap_or_else(|| panic!("{what}: `exit.code` is missing"));
+    let signal = exit
+        .get("signal")
+        .unwrap_or_else(|| panic!("{what}: `exit.signal` is missing"));
+    assert!(
+        code.is_null() || code.is_i64(),
+        "{what}: `exit.code` is not an integer or null"
+    );
+    assert!(
+        signal.is_null() || signal.is_string(),
+        "{what}: `exit.signal` is not a string or null"
+    );
+    assert!(
+        !(code.is_null() && signal.is_null()),
+        "{what}: `exit` names neither a code nor a signal"
+    );
+    assert_eq!(
+        meta.get("exitCode"),
+        Some(code),
+        "{what}: `exitCode` and `exit.code` differ"
+    );
     (label, os)
 }
 

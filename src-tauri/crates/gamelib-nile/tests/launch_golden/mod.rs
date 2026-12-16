@@ -455,18 +455,32 @@ pub fn reply_of(case: &Value) -> Result<ExecResult, String> {
     )
 }
 
+/// The run's `ExecResult` from a transcript's `exit` (`{ code, signal }`). A missing or malformed `exit` is an error, never a
+/// success: a truncated transcript must not replay as an exit 0 (92.2 review WR-12). A failed run carries no stdout, as the
+/// shell's runner answers it (`classify_failure`; the TS scripted runner's twin, WR-08).
 fn exit_result(exit: &Value, stdout: &str, stderr: &str) -> Result<ExecResult, String> {
-    let outcome = if let Some(signal) = exit["signal"].as_str() {
+    let fields = exit
+        .as_object()
+        .ok_or("the transcript's meta has no `exit` object")?;
+    let (Some(code), Some(signal)) = (fields.get("code"), fields.get("signal")) else {
+        return Err("the transcript's `exit` lacks `code` or `signal`".to_string());
+    };
+    if !(code.is_null() || code.is_i64()) || !(signal.is_null() || signal.is_string()) {
+        return Err(format!("the transcript's `exit` is malformed: {exit}"));
+    }
+    if code.is_null() && signal.is_null() {
+        return Err("the transcript's `exit` names neither a code nor a signal".to_string());
+    }
+    let outcome = if let Some(signal) = signal.as_str() {
         Some(format!("Process terminated with signal {signal}"))
     } else {
-        exit["code"]
-            .as_i64()
+        code.as_i64()
             .filter(|code| *code != 0)
             .map(|code| format!("Process exited with code {code}"))
     };
     Ok(match outcome {
         Some(message) => ExecResult {
-            stdout: stdout.to_string(),
+            stdout: String::new(),
             stderr: message.clone(),
             full_command: String::new(),
             error: Some(message),
@@ -508,13 +522,10 @@ impl NileRunner for ScriptedRunner {
                 .push(args.spawn_class);
             // The launch does not observe, so nothing is delivered to its stream.
             self.records.delivered.lock().unwrap().push(json!([]));
-            reply_of(&self.case).unwrap_or_else(|text| ExecResult {
-                stdout: String::new(),
-                stderr: text.clone(),
-                full_command: String::new(),
-                error: Some(text),
-                abort: None,
-            })
+            // A reply that cannot be read (no result, a transcript with no usable `exit`) stops the replay: it is never turned
+            // into a run's answer that a case could match (WR-12).
+            reply_of(&self.case)
+                .unwrap_or_else(|text| panic!("the case's reply cannot be replayed: {text}"))
         })
     }
 }
@@ -1357,4 +1368,29 @@ pub fn compare_effects(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod exit_tests {
+    use super::exit_result;
+    use serde_json::json;
+
+    #[test]
+    fn a_missing_or_malformed_exit_is_an_error_not_a_success() {
+        for exit in [
+            json!(null),
+            json!({}),
+            json!({ "code": 0 }),
+            json!({ "signal": null }),
+            json!({ "code": "0", "signal": null }),
+            json!({ "code": null, "signal": null }),
+        ] {
+            assert!(exit_result(&exit, "out", "err").is_err(), "{exit}");
+        }
+        let ok = exit_result(&json!({ "code": 0, "signal": null }), "out", "err").unwrap();
+        assert_eq!((ok.stdout.as_str(), ok.error), ("out", None));
+        let failed = exit_result(&json!({ "code": 2, "signal": null }), "out", "err").unwrap();
+        assert_eq!(failed.stdout, "");
+        assert_eq!(failed.error.as_deref(), Some("Process exited with code 2"));
+    }
 }
