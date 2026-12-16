@@ -1914,7 +1914,7 @@ Plans:
   3. The probe pass is a Rust leaf crate (`gamelib-signin`) with every TS vector ported, and the Rust cross-store census exists
   4. Every flagged schedule row (F-L, F-S, F-D, F-U) and every GOG router row is retargeted to its surviving caller's phase (cross-runner channels to 98), each with its reason
 
-**Plans:** 11/22 plans executed
+**Plans:** 12/22 plans executed
 
 Plans:
 **Wave 1**
@@ -1925,7 +1925,7 @@ Plans:
 - [x] 92.2-04-PLAN.md — TS nile oracle harness; golden/runner and golden/auth
 - [x] 92.2-05-PLAN.md — Sign-in probe vectors (verdict, epochs, outcomes, pass) and nile classify goldens
 **Wave 3**
-- [ ] 92.2-06-PLAN.md — Lifecycle capture on the operator's Amazon title (install, interrupted, verify, update, import, uninstall, launch if permitted)
+- [x] 92.2-06-PLAN.md — Lifecycle capture on the operator's Amazon title (install, interrupted, verify, update, import, uninstall, launch if permitted)
 - [x] 92.2-07-PLAN.md — golden/library and golden/parsers
 - [x] 92.2-08-PLAN.md — gamelib-signin crate: epochs, verdict, outcomes replay; CI pin
 - [x] 92.2-10-PLAN.md — Launch rig; golden/launch and golden/hooks for nile
