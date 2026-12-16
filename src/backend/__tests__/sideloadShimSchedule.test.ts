@@ -59,6 +59,8 @@ const ROUTER_DIR = 'src/backend/storeManagers/sideload/router'
 const ROUTER_GAME_FILE = `${ROUTER_DIR}/sideloadRouterGame.ts`
 const ROUTER_LIBRARY_FILE = `${ROUTER_DIR}/sideloadRouterLibrary.ts`
 const STORE_MANAGERS_INDEX_FILE = 'src/backend/storeManagers/index.ts'
+// 92.3-16: `library.sideload` in the services types is now `SideloadRouterLibrary`.
+const SERVICES_TYPES_FILE = 'src/backend/services/types.ts'
 const VIEW_FILE = `${ROUTER_DIR}/sideloadedStoreView.ts`
 
 /** Directories outside `sideloadrust/` whose every exported value the schedule must list (the router pair and the view, 92.3-09). */
@@ -129,7 +131,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     name: 'SideloadRouterLibrary',
     file: ROUTER_LIBRARY_FILE,
     shape: 'relocated',
-    callers: [STORE_MANAGERS_INDEX_FILE],
+    callers: [STORE_MANAGERS_INDEX_FILE, SERVICES_TYPES_FILE],
     deletedBy: 98
   },
   {

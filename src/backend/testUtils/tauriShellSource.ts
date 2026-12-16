@@ -110,7 +110,9 @@ export function readTauriShellSource(
     .join('\n')
 }
 
-const TEST_MOD_OPEN = /^mod [A-Za-z_][A-Za-z0-9_]* \{$/
+// An optional `pub ` or `pub(crate) ` visibility is allowed (92.3-15 made `signin_dispatch::tests`
+// `pub(crate)` for a cross-module test seam). Must match Rust `is_mod_open`.
+const TEST_MOD_OPEN = /^(?:pub(?:\(crate\))? )?mod ([A-Za-z_][A-Za-z0-9_]*) \{$/
 
 export type CfgTestClass = 'test' | 'other' | 'ambiguous'
 
@@ -184,7 +186,11 @@ export function listRustTestModuleBlocks(
       }
     }
     if (end === -1) throw new Error(`unterminated test module at line ${i + 1}`)
-    out.push({ name: line.split(' ')[1] ?? '', startLine: start, endLine: end })
+    out.push({
+      name: TEST_MOD_OPEN.exec(line)?.[1] ?? '',
+      startLine: start,
+      endLine: end
+    })
     skipUntil = end
   }
   return out

@@ -113,7 +113,7 @@ interface LaunchGameSeed {
 }
 
 /** What a seeding callback is given (a runner other than nile seeds its own library). */
-export interface SeedContext {
+interface SeedContext {
   profile: NileOracleProfile
   rig: NileCaseRig
   appName: string

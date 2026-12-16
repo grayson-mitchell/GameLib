@@ -2807,7 +2807,13 @@ mod tests {
         }
     }
 
+    /// A column-0 `mod <ident> {`, optionally with a `pub ` or `pub(crate) ` visibility (92.3-15 made
+    /// `signin_dispatch::tests` `pub(crate)`). Same rule as the jest `TEST_MOD_OPEN`.
     fn is_mod_open(line: &str) -> bool {
+        let line = line
+            .strip_prefix("pub(crate) ")
+            .or_else(|| line.strip_prefix("pub "))
+            .unwrap_or(line);
         line.strip_prefix("mod ").is_some_and(|rest| {
             rest.strip_suffix(" {").is_some_and(|ident| {
                 !ident.is_empty() && ident.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
@@ -2904,6 +2910,8 @@ mod tests {
         let stacked = "fn a() {}\n#[cfg(windows)]\n#[allow(dead_code)]\n#[cfg(test)]\nmod w {\n}\nfn b() {}\n";
         assert_eq!(cut_test_modules(stacked), "fn a() {}\nfn b() {}\n");
         let non_test = "#[cfg(windows)]\nmod win {\n}\nfn a() {}\n";
+        let visible = "fn a() {}\n#[cfg(test)]\npub(crate) mod tests {\n    fn t() {}\n}\nfn b() {}\n";
+        assert_eq!(cut_test_modules(visible), "fn a() {}\nfn b() {}\n");
         assert_eq!(cut_test_modules(non_test), non_test);
         assert!(!shell_production_source().contains("mod terminate_reply_tests"));
     }
