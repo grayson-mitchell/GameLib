@@ -200,12 +200,11 @@ pub(crate) fn installed_change(
             change.removed_installed(id);
         }
     }
-    // A change that adds and removes at once, or that reorders what is kept, is one the incremental frame cannot say.
-    let kept_before: Vec<&String> = before.keys().filter(|k| after.contains_key(*k)).collect();
-    let kept_after: Vec<&String> = after.keys().filter(|k| before.contains_key(*k)).collect();
-    if (!change.installed.is_empty() && !change.removed_installed.is_empty())
-        || kept_before != kept_after
-    {
+    // Only a new order is more than an incremental frame can say: what is kept keeps its relative order and what is new
+    // comes after it, or applying the frame to the mirror's copy would not leave this map.
+    let mut expected: Vec<&String> = before.keys().filter(|k| after.contains_key(*k)).collect();
+    expected.extend(after.keys().filter(|k| !before.contains_key(*k)));
+    if expected != after.keys().collect::<Vec<_>>() {
         change.full = true;
     }
     change

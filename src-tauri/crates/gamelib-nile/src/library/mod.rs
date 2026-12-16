@@ -123,6 +123,7 @@ pub const SLICE: OpSlice = OpSlice {
         "nile_install_state",
         "nile_library_list",
         "nile_library_load",
+        "nile_library_snapshot",
         "nile_list_updates",
         "nile_refresh",
         "nile_refresh_installed",
@@ -241,6 +242,12 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a NileCtx) -> RouteFutur
                 no_args(op, args)?;
                 reload(ctx);
                 Ok(entries_value(ctx))
+            }
+            // The mirror's snapshot: the in-memory library and the installed records at one `rev`. No arguments. Answers
+            // `{ rev, entries, installed: [{ appName, info }] }`.
+            "nile_library_snapshot" => {
+                no_args(op, args)?;
+                Ok(crate::mirror::snapshot(ctx).to_value())
             }
             // `listUpdateableGames`: the app names nile reports updateable. Arguments `[host]`. A failure is the fixed
             // `nile_list_updates:not-run` or `nile_list_updates:bad-output`.

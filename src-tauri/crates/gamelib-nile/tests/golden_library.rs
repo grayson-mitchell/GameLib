@@ -65,6 +65,7 @@ const DELTAS: &[&str] = &[
     "nile-get-game-has-no-instance-cache",
     "nile-init-does-not-migrate-a-global-nile-config",
     "nile-install-info-errors-are-fixed-words",
+    "nile-library-mirror-is-new",
     "nile-list-updates-errors-are-fixed-words",
     "nile-refresh-is-single-flight",
     "nile-sync-error-line-is-not-a-proven-session",
@@ -877,6 +878,8 @@ fn rust_expects(name: &str, case: &Value) -> Result<Expect, String> {
     // The recording is the stores' `set` and `delete` calls: consecutive identical ones are one change.
     writes.dedup();
 
+    // delta nile-library-mirror-is-new
+    log.retain(|line| !line.starts_with("INFO Nile: nile library mirror: full frame sent"));
     // delta nile-verdict-log-line-is-the-ts-owners
     log.retain(|line| !line.starts_with("INFO Backend: [signInProbe] nile verdict="));
     // delta nile-corrupt-installed-json-log-has-no-parser-text
