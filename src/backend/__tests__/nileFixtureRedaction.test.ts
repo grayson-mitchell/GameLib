@@ -83,9 +83,12 @@ const FIXTURES_ROOT = join(
  *
  * 92.2-20 adds `golden/lifecycle` (34 case goldens, its MANIFEST and its `deltas.json`), re-derived from the disk count:
  * 755 + 36 = 791.
+ *
+ * 92.3-04 adds golden/facade (14 cases, its MANIFEST and its deltas.json), re-derived from the disk count
+ * (`find .../tests/fixtures -type f | wc -l`): 791 + 14 + 2 = 807.
  */
 const FILES_FLOOR =
-  502 + 16 * 6 + 3 + 76 + 61 + 5 + 4 + 1 + 3 + 1 + 1 + 1 + 1 + 36
+  502 + 16 * 6 + 3 + 76 + 61 + 5 + 4 + 1 + 3 + 1 + 1 + 1 + 1 + 36 + 14 + 2
 
 /** The files under `golden/` at 92.2-03's start; the carry-forward from 92.2-04 is that this tree is scanned too. */
 const GOLDEN_FLOOR = 236
