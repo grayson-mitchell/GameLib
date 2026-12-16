@@ -913,6 +913,88 @@ mod tests {
         assert!(ui.forwarded.lock().unwrap().is_empty());
     }
 
+    /// A runner whose one nile run prints `stderr` through the output stream, as a real `library sync` does: the crate's
+    /// verdict reads the streamed text, not the settled result.
+    struct StreamingRunner {
+        stderr: &'static str,
+    }
+
+    impl NileRunner for StreamingRunner {
+        fn run<'a>(
+            &'a self,
+            _args: RunnerCallArgs,
+            _host: &'a RunnerHost,
+            sink: Arc<dyn OutputSink>,
+        ) -> SeamFuture<'a, ExecResult> {
+            sink.chunk(gamelib_core::process::Pipe::Stderr, self.stderr);
+            Box::pin(async move {
+                ExecResult {
+                    stdout: String::new(),
+                    stderr: self.stderr.to_string(),
+                    full_command: String::new(),
+                    error: None,
+                    abort: None,
+                }
+            })
+        }
+    }
+
+    /// 92.3 CR-01 proof, end to end: Amazon latched `expired` (the renderer is told so), then the crate's real `nile_refresh`
+    /// runs a clean `library sync`. Its `healthy` verdict frame goes through the app's own tap to the sign-in owner, the one
+    /// writer, which clears the flag and leaves the renderer's outcome at `healthy`, not `expired`.
+    #[test]
+    fn a_healthy_library_refresh_after_an_expired_latch_leaves_amazon_healthy_for_the_renderer() {
+        let home = FakeHome::new("nile-native-refresh-verdict-");
+        // The owner opens Amazon's flag through this context's config store, as production does, so a second writer in the
+        // crate would be seen here (the bug: the owner found the flag already cleared and never published `healthy`).
+        let slot = Arc::new(std::sync::OnceLock::new());
+        let tap = Arc::new(ActiveTap::over_nile(&home, slot.clone()));
+        let ui = Arc::new(TapUi {
+            tap: tap.clone(),
+            forwarded: Mutex::new(Vec::new()),
+        });
+        let sink = Arc::new(RecordingLogSink::default());
+        std::fs::write(
+            home.root().join("config.json"),
+            json!({ "version": "v0", "defaultSettings": { "altNileBin": "/opt/nile/nile" } })
+                .to_string(),
+        )
+        .unwrap();
+        let launch = Arc::try_unwrap(launch_over_with(home.root(), Some(ui.clone())))
+            .ok()
+            .expect("the launch context has one owner")
+            .with_log_sink(sink.clone());
+        let ctx = Arc::new(
+            build_ctx(Arc::new(launch), gamelib_nile::ctx::Platform::Linux).with_runner(Arc::new(
+                StreamingRunner {
+                    stderr: "INFO [LIBRARY]:\t Synchronizing library\nINFO [LIBRARY]:\t Successfully synced the library\n",
+                },
+            )),
+        );
+        assert!(slot.set(ctx.clone()).is_ok());
+        write_account(&ctx);
+
+        // The latch, as a probe pass or an earlier sync left it: the renderer reads `nile: expired`.
+        let expired = json!({ "kind": "verdict", "outcome": "expired" });
+        assert_eq!(tap.observe("nileSignInChanged", &[expired]), Forward::No);
+        assert_eq!(tap.flag(gamelib_signin::VerdictStore::Nile), Some(true));
+        assert_eq!(tap.outcomes_answer().unwrap(), json!({ "nile": "expired" }));
+
+        block_on(gamelib_nile::dispatch("nile_refresh", &[host()], &ctx)).unwrap();
+
+        assert_eq!(tap.outcomes_answer().unwrap(), json!({ "nile": "healthy" }));
+        assert_eq!(tap.flag(gamelib_signin::VerdictStore::Nile), None);
+        assert!(!gamelib_nile::library::stores::expired(&ctx));
+        assert!(
+            ui.forwarded
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|c| c != "nileSignInChanged"),
+            "the owner consumes the verdict frame"
+        );
+    }
+
     /// 92.3-15 proof: a signed-in Amazon account survives a restart. A second context over the same profile (a restarted GameLib) answers
     /// the native `getAmazonUserInfo` with the same two fields, and the crate's `nile_is_logged_in` is true.
     #[test]

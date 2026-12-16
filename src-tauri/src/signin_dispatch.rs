@@ -37,9 +37,9 @@ use gamelib_signin::source::{
     narrow_gog_answer, narrow_legendary_answer, probe_abort_id, BoxFuture,
 };
 use gamelib_signin::{
-    apply_verdict, flag_key, Epochs, FlagStore, Outcomes, Pass, PassDeps, ProbeAnswer,
-    SignInProbeOutcome, SignInStore, SignInVerdict, SourceError, VerdictSource, VerdictStore,
-    SIGN_IN_PROBE_OUTCOMES_CHANNEL,
+    apply_verdict, apply_verdict_then, flag_key, Epochs, FlagStore, Outcomes, Pass, PassDeps,
+    ProbeAnswer, SignInProbeOutcome, SignInStore, SignInVerdict, SourceError, VerdictSource,
+    VerdictStore, SIGN_IN_PROBE_OUTCOMES_CHANNEL,
 };
 use gamelib_store::host::Store;
 use gamelib_store::json::Json;
@@ -793,12 +793,31 @@ impl SignInOwner {
         forward
     }
 
-    /// A `verdict` frame: applied behind the epoch fence with the epoch `captured` when the frame arrived, then recorded and
-    /// published only when the flag moved (`latched` or `cleared`). A moved epoch is stale and changes nothing.
+    /// A `verdict` frame: applied behind the epoch fence with the epoch `captured` when the frame arrived. A moved epoch is
+    /// stale and changes nothing.
+    ///
+    /// Amazon's frame is the library refresh's verdict, and this owner is its one writer (92.3 CR-01: the crate sends it and
+    /// never touches the flag). As the TS `refreshNile` did, every non-stale Amazon outcome is recorded (inside the fence, as
+    /// the pass records) and published, so a healthy sync after a latched `expired` leaves the renderer at `healthy`. GOG's
+    /// and Steam's frames keep their listeners' rule: recorded and published only when the flag moved (`latched` or `cleared`).
     fn apply_verdict_frame(&self, store: SignInStore, outcome: SignInProbeOutcome, captured: u64) {
         let Ok(verdict_store) = VerdictStore::try_from(store) else {
             return;
         };
+        if store == SignInStore::Nile {
+            let result = apply_verdict_then(
+                verdict_store,
+                outcome,
+                captured,
+                &self.epochs,
+                self.flags.as_ref(),
+                || self.outcomes.record(store, Some(outcome)),
+            );
+            if result != SignInVerdict::Stale {
+                self.outcomes.publish();
+            }
+            return;
+        }
         let result = apply_verdict(
             verdict_store,
             outcome,
@@ -1344,9 +1363,37 @@ pub(crate) mod tests {
             Self { owner }
         }
 
+        /// [`ActiveTap::over`], with Amazon's flag opened by `nile` the way production opens it (`open_flag_store`: the nile
+        /// context's own config store, the one document the crate writes too). `nile` is filled once the context exists, since
+        /// the context's UI holds this tap.
+        pub(crate) fn over_nile(
+            home: &FakeHome,
+            nile: Arc<std::sync::OnceLock<Arc<gamelib_nile::ctx::NileCtx>>>,
+        ) -> Self {
+            let others = temp_open(home);
+            let open: StoreOpen = Arc::new(move |store| match store {
+                VerdictStore::Nile => gamelib_nile::library::stores::config_store(nile.get()?).ok(),
+                other => others(other),
+            });
+            let owner = SignInOwner::new(
+                vec![legendary_stub(json!("healthy"))],
+                Arc::new(ShellFlagStore::new(open, recording_frames().0)),
+                Arc::new(Recording::default()),
+                Shutdown::new(),
+                Arc::new(Lines::default()).sink(),
+            );
+            owner.active.store(true, Ordering::SeqCst);
+            Self { owner }
+        }
+
         /// One frame through the tap: `Yes` when it would go on to the sidecar, `No` when the owner consumed it.
         pub(crate) fn observe(&self, channel: &str, args: &[Value]) -> Forward {
             self.owner.observe(channel, args)
+        }
+
+        /// The persisted flag of `store`, read through the owner's own flag store (the one its verdicts write).
+        pub(crate) fn flag(&self, store: VerdictStore) -> Option<bool> {
+            self.owner.flags.expired(store)
         }
 
         /// What the native `getSignInProbeOutcomes` answers over this owner's map.
@@ -1512,11 +1559,84 @@ pub(crate) mod tests {
             Some(&SignInProbeOutcome::Healthy)
         );
 
-        // An unchanged verdict (unknown never writes) records nothing and is still consumed.
+        // An unchanged GOG verdict (unknown never writes) records nothing and is still consumed.
         let before = owner.outcomes.snapshot();
         let unknown = json!({ "kind": "verdict", "outcome": "unknown" });
         assert_eq!(owner.observe("gogSignInChanged", &[unknown]), Forward::No);
         assert_eq!(owner.outcomes.snapshot(), before);
+    }
+
+    /// 92.3 CR-01: the owner is the one writer of Amazon's refresh verdict, and records every non-stale Amazon outcome as the
+    /// TS `refreshNile` did. From a latched `expired` (published as such), a `healthy` frame clears the flag and the renderer is
+    /// told `healthy`; with the flag already gone before the frame (what the crate's second write did) the outcome still moves;
+    /// an `unknown` frame is recorded without touching the flag; a stale one changes nothing.
+    #[test]
+    fn signin_dispatch_a_healthy_refresh_after_an_expired_latch_publishes_healthy() {
+        let home = FakeHome::new("signin-shell-nile-verdict-");
+        let (owner, emitter, _) = tap_owner(&home);
+        owner.active.store(true, Ordering::SeqCst);
+        let flags = owner.flags.clone();
+        let last_published = || emitter.0.lock().unwrap().last().cloned();
+        let frame = |outcome: &str| json!({ "kind": "verdict", "outcome": outcome });
+
+        assert_eq!(
+            owner.observe("nileSignInChanged", &[frame("expired")]),
+            Forward::No
+        );
+        assert_eq!(flags.expired(VerdictStore::Nile), Some(true));
+        assert_eq!(
+            last_published(),
+            Some((
+                "signInProbeOutcomes".to_string(),
+                vec![json!({ "outcomes": { "nile": "expired" } })]
+            ))
+        );
+
+        assert_eq!(
+            owner.observe("nileSignInChanged", &[frame("healthy")]),
+            Forward::No
+        );
+        assert_eq!(
+            flags.expired(VerdictStore::Nile),
+            None,
+            "the owner cleared it"
+        );
+        assert_eq!(
+            last_published(),
+            Some((
+                "signInProbeOutcomes".to_string(),
+                vec![json!({ "outcomes": { "nile": "healthy" } })]
+            ))
+        );
+
+        // The flag already cleared by someone else before the healthy frame: the outcome still moves off `expired`.
+        owner.observe("nileSignInChanged", &[frame("expired")]);
+        flags.set_expired(VerdictStore::Nile, false);
+        owner.observe("nileSignInChanged", &[frame("healthy")]);
+        assert_eq!(
+            owner.outcomes.snapshot().get(&SignInStore::Nile),
+            Some(&SignInProbeOutcome::Healthy)
+        );
+
+        // `unknown` is recorded and published, and never writes the flag.
+        owner.observe("nileSignInChanged", &[frame("expired")]);
+        let published = emitter.0.lock().unwrap().len();
+        owner.observe("nileSignInChanged", &[frame("unknown")]);
+        assert_eq!(flags.expired(VerdictStore::Nile), Some(true));
+        assert_eq!(
+            owner.outcomes.snapshot().get(&SignInStore::Nile),
+            Some(&SignInProbeOutcome::Unknown)
+        );
+        assert_eq!(emitter.0.lock().unwrap().len(), published + 1);
+
+        // A stale Amazon verdict: no flag write, no record, no publish.
+        let captured = owner.epochs.capture(SignInStore::Nile);
+        owner.outcomes.note_signed_out(SignInStore::Nile);
+        let published = emitter.0.lock().unwrap().len();
+        owner.apply_verdict_frame(SignInStore::Nile, SignInProbeOutcome::Healthy, captured);
+        assert_eq!(flags.expired(VerdictStore::Nile), Some(true));
+        assert_eq!(owner.outcomes.snapshot().get(&SignInStore::Nile), None);
+        assert_eq!(emitter.0.lock().unwrap().len(), published);
     }
 
     /// Active: a Steam verdict latches by the one-way frame, not a file, and the Steam frame still goes on.

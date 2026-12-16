@@ -14,10 +14,13 @@
 //! refreshes anew. Differs on `refresh-concurrent--*` only.
 //!
 //! **The verdict.** The sync already proves the Amazon credential on every successful run, so it carries the sign-in latch's
-//! only clear path (quick 261016-n7s): the output is classified (`classify_nile_library_sync`, never `expired`), and a
-//! `healthy` verdict clears the `expired` flag in `nileConfigStore` and moves nothing else. The sign-in epoch is captured
-//! before the run; a sign-in or sign-out that lands meanwhile makes the verdict stale and it is neither applied nor sent.
-//! A non-stale verdict goes to the sidecar as the `nileSignInChanged` frame (`verdict`), the TS owner's cue.
+//! only clear path (quick 261016-n7s): the output is classified (`classify_nile_library_sync`, never `expired`). The sign-in
+//! epoch is captured before the run; a sign-in or sign-out that lands meanwhile makes the verdict stale and it is not sent.
+//! A non-stale verdict goes out as the `nileSignInChanged` frame (`verdict`) and nothing else: the crate never writes the
+//! `expired` flag itself. The shell's sign-in owner (D-19, 92.3-14) is the one writer: it applies the verdict to the flag
+//! behind its epoch fence and records and publishes the outcome (92.3 CR-01, delta `nile-latch-clear-is-the-shell-owners`).
+//! A crate that also cleared the flag left the owner seeing an already-cleared flag, so it answered `unchanged` and the
+//! renderer kept `nile: expired` after a healthy sync.
 //!
 //! **Delta `nile-verdict-log-line-is-the-ts-owners`.** The TS `applySignInVerdict` logged `[signInProbe] nile
 //! verdict=<unchanged|cleared|stale>` under the Backend prefix. The verdict's bookkeeping stays with the TS owner until
@@ -42,7 +45,7 @@ use tokio::sync::OnceCell;
 
 use super::load::{load_games_change, refresh_installed_change};
 use super::log;
-use super::stores::{self, EXPIRED_KEY};
+use super::stores;
 use crate::auth::frame::{send_sign_in_change, NileSignInChange};
 use crate::auth::probe::ProbeCapture;
 use crate::auth::{epoch, user};
@@ -99,13 +102,12 @@ async fn refresh_nile(ctx: &NileCtx, host: &RunnerHost) {
     if outcome == SignInProbeOutcome::Healthy && has_error_line(&output) {
         outcome = SignInProbeOutcome::Unknown;
     }
-    // A stale verdict is neither applied nor sent.
+    // A stale verdict is not sent.
     if epoch(ctx) != began_at {
         return;
     }
-    if outcome == SignInProbeOutcome::Healthy && stores::expired(ctx) {
-        stores::delete_config_key(ctx, EXPIRED_KEY);
-    }
+    // delta nile-latch-clear-is-the-shell-owners: the flag is the shell sign-in owner's to write (92.3 CR-01), so the
+    // verdict goes out and nothing here touches `expired`.
     send_sign_in_change(ctx, NileSignInChange::Verdict(outcome));
 }
 

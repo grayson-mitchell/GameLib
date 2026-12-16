@@ -66,6 +66,7 @@ const DELTAS: &[&str] = &[
     "nile-get-game-has-no-instance-cache",
     "nile-init-does-not-migrate-a-global-nile-config",
     "nile-install-info-errors-are-fixed-words",
+    "nile-latch-clear-is-the-shell-owners",
     "nile-library-mirror-is-new",
     "nile-list-updates-errors-are-fixed-words",
     "nile-refresh-is-single-flight",
@@ -847,6 +848,8 @@ struct Expect {
     verdict_frames: Vec<Value>,
     /// The nile store writes.
     writes: Vec<Value>,
+    /// What `state.stored.expired` holds after the entry (the recording's, unless a delta says otherwise).
+    expired: Value,
 }
 
 /// The verdict frame a TS `probePublished` map stands for.
@@ -878,6 +881,22 @@ fn rust_expects(name: &str, case: &Value) -> Result<Expect, String> {
         .unwrap_or_default();
     // The recording is the stores' `set` and `delete` calls: consecutive identical ones are one change.
     writes.dedup();
+    let mut expired = case["state"]["stored"]["expired"].clone();
+
+    // delta nile-latch-clear-is-the-shell-owners: the crate never writes `expired` (92.3 CR-01). The TS refresh deleted a
+    // latched key on a healthy sync; in Rust the shell's sign-in owner does, from the verdict frame, so the crate's stores
+    // keep the seeded latch and take no such write.
+    let clears_latch =
+        |w: &Value| w["store"] == "nileConfigStore" && w["op"] == "delete" && w["key"] == "expired";
+    if writes.iter().any(clears_latch) {
+        writes.retain(|w| !clears_latch(w));
+        writes.dedup();
+        expired = if case["input"]["seed"]["expired"] == true {
+            json!(true)
+        } else {
+            Value::Null
+        };
+    }
 
     // delta nile-library-mirror-is-new
     log.retain(|line| !line.starts_with("INFO Nile: nile library mirror: full frame sent"));
@@ -934,6 +953,7 @@ fn rust_expects(name: &str, case: &Value) -> Result<Expect, String> {
         runner_calls,
         verdict_frames,
         writes,
+        expired,
     })
 }
 
@@ -1206,11 +1226,16 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
         &case["state"]["stored"]
     };
     for key in ["nile_library", "nile_install_info", "expired"] {
+        let want = if key == "expired" && !migration {
+            expect.expired.clone()
+        } else {
+            recorded_stored[key].clone()
+        };
         same_case(
             name,
             &format!("state.stored.{key}"),
             stored[key].clone(),
-            recorded_stored[key].clone(),
+            want,
         )?;
     }
     let mut writes = replay.writes.seen.lock().unwrap().clone();
@@ -1340,6 +1365,7 @@ async fn a_case_with_one_field_edited_fails_naming_the_case_and_the_field() {
     };
     let refresh = find("refresh--linux");
     let latch = find("refresh-latch-clear--linux");
+    let kept = find("refresh-sync-fails--linux");
     let miss = find("install-info-miss--linux");
     let load = find("load-games--linux");
     let state = find("install-state-true--linux");
@@ -1384,7 +1410,8 @@ async fn a_case_with_one_field_edited_fails_naming_the_case_and_the_field() {
         (
             "write",
             edited(&latch, |c| {
-                c["state"]["writes"][0]["key"] = json!("userData")
+                // writes[0] is the `delete expired` delta nile-latch-clear-is-the-shell-owners takes out; [1] is the crate's.
+                c["state"]["writes"][1]["key"] = json!("userData")
             }),
             "state.writes",
         ),
@@ -1397,7 +1424,9 @@ async fn a_case_with_one_field_edited_fails_naming_the_case_and_the_field() {
         ),
         (
             "latch",
-            edited(&latch, |c| c["state"]["stored"]["expired"] = json!(true)),
+            // Not the latch-clear case: under delta nile-latch-clear-is-the-shell-owners its expected latch comes from the
+            // seed, so the edit is made where the recording's own `expired` is compared.
+            edited(&kept, |c| c["state"]["stored"]["expired"] = Value::Null),
             "state.stored.expired",
         ),
         (
@@ -1423,6 +1452,7 @@ async fn the_unedited_cases_those_edits_start_from_replay() {
     for wanted in [
         "refresh--linux",
         "refresh-latch-clear--linux",
+        "refresh-sync-fails--linux",
         "install-info-miss--linux",
         "load-games--linux",
         "install-state-true--linux",

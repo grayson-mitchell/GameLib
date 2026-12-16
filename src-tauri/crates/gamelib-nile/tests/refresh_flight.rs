@@ -160,8 +160,11 @@ async fn nobody_signed_in_answers_the_default_and_runs_nothing() {
     assert!(frames.verdicts().is_empty());
 }
 
+/// 92.3 CR-01, delta `nile-latch-clear-is-the-shell-owners`: a clean sync sends `healthy` and leaves the latch for the shell's
+/// sign-in owner to clear. A crate that cleared it as well made the owner see a flag already gone, answer `unchanged`, and
+/// never publish the healthy outcome.
 #[tokio::test]
-async fn a_clean_sync_clears_a_latched_expiry_flag() {
+async fn a_clean_sync_sends_healthy_and_leaves_the_latch_to_the_shell_owner() {
     let (rig, _log, frames) = observed();
     signed_in_with_a_library(&rig);
     latch(&rig);
@@ -169,7 +172,10 @@ async fn a_clean_sync_clears_a_latched_expiry_flag() {
 
     op(&rig, "nile_refresh", vec![], &ok).await.unwrap();
 
-    assert!(!stores::expired(&rig.ctx));
+    assert!(
+        stores::expired(&rig.ctx),
+        "the crate never writes the latch"
+    );
     assert_eq!(
         frames.verdicts(),
         vec![json!({ "kind": "verdict", "outcome": "healthy" })]
