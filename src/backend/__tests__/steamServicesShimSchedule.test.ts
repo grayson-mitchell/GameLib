@@ -142,12 +142,24 @@ interface ScheduleRow {
  * name, shape and `deletedBy`; shims a channel; survivors a `why` and `usedBy`; relocated rows a `from`.
  */
 const SCHEDULE: readonly ScheduleRow[] = [
+  // 92.3-14: the shell's sign-in owner owns the probe pass, the outcome map and every verdict (the sign-in-probe-state row's flip), so
+  // `registerSteamSignInChangedListener` is replaced by two listeners over what stays TypeScript until the Steam session shim and
+  // its config store go: the lease drop on a sign-out and the `credentialsMissing` flag the owner writes by frame (Decision D). The
+  // plan scheduled both for 96; 96 is complete and the 96-26 census forbids a real `deletedBy: 96` row, and the lease table the
+  // lease-drop listener serves is deleted in 98 (the `dropLeases` row below), so both rows carry 98.
   {
     shape: 'listener',
-    name: 'registerSteamSignInChangedListener',
+    name: 'registerSteamLeaseDropListener',
     file: `${SESSION_DIR}/signInFrames.ts`,
-    why: "the sign-in-probe-state row flips at 92.3 (82 table, amended 2026-12-15 at 92.2-01): the Rust sign-in changes reach the TS probe state through one ordered frame until the TS probe pass is deleted. Its only work besides the Steam session shim's own `dropLeases` is the TS sign-in outcomes and the epoch fence, so 92.3 deletes it (the `dropLeases` half moves with it or into the Steam session shim then)",
-    deletedBy: 92.3
+    why: "the shell's sign-in owner notes the `steamSignInChanged` frame and still forwards it; only the TS Steam session shim holds the leases, so this drops them on `signedOut`. Steam's session shim and config store stay TypeScript until 98",
+    deletedBy: 98
+  },
+  {
+    shape: 'listener',
+    name: 'registerSteamCredentialsMissingListener',
+    file: `${SESSION_DIR}/signInFrames.ts`,
+    why: "the shell's sign-in owner writes Steam's `credentialsMissing` flag by the `steamCredentialsMissingChanged` frame (Decision D), because the Steam config store stays TypeScript until 98",
+    deletedBy: 98
   },
   // 90.1-20 (Headline 4, Pitfall 1): a Rust install's progress reaches the TS stall watchdog's bus.
   {
@@ -603,9 +615,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'dropLeases',
     file: `${SESSION_DIR}/sessionShim.ts`,
     member: true,
-    why: 'forgets every TS-held lease without telling Rust, for a sign-out the Rust session has already fenced; the sign-in frame listener calls it on signedOut (P-10); the lease table goes with the shim object (97), when the last TS that holds a lease does',
+    why: 'forgets every TS-held lease without telling Rust, for a sign-out the Rust session has already fenced; the lease-drop listener calls it on signedOut (P-10); the lease table goes with the shim object (97), when the last TS that holds a lease does',
     usedBy: [`${SESSION_DIR}/signInFrames.ts`],
-    // 97.3-16 (D-03): 97 -> 98, last caller `session/signInFrames.ts`, the sign-in frame handler.
+    // 97.3-16 (D-03): 97 -> 98, last caller `session/signInFrames.ts`, the sign-in frame handler (92.3-14: the lease-drop listener).
     deletedBy: 98
   },
   {

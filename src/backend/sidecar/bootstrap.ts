@@ -95,7 +95,6 @@ import type { RustInvokeDeps } from '../host/rustInvokeDeps'
 // writers; `pass.ts` is new but only composes modules already resident (the five store users and
 // the online monitor). `pass.ts` imports from `backend/platform` only, never `electron`
 // (electronReachLedger.test.ts).
-import { humbleSignInView } from '../humbleshortcuts/humbleSignIn'
 import { createSignInProbePass } from '../signInProbe/pass'
 import { createSignInProbeOutcomes } from '../signInProbe/outcomes'
 import { createSignInEpochs } from '../signInProbe/sessionEpoch'
@@ -275,9 +274,7 @@ export const BOOT_STEP_NAMES = [
   'store-user-reconcile',
   'rosetta',
   'gog-presence',
-  'sign-in-probe-outcomes',
   'ready-sentinel',
-  'sign-in-probe',
   'startup-protocol-url'
 ] as const
 
@@ -1036,10 +1033,12 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     {
       name: 'sign-in-probe-state',
       // Builds the one sign-in epoch fence, outcome map and probe pass of this boot (D-05,
-      // D-66.3-13). Construction does no I/O and arms nothing: the outcome handler is registered by
-      // 'sign-in-probe-outcomes' and the pass is started by 'sign-in-probe'. Right after 'host-services'
-      // (it needs the IPC registry and push) and before 'stores', so the Steam and Humble static
-      // holders and every ManagerDeps carry the same instances.
+      // D-66.3-13). Construction does no I/O and arms nothing. Since 92.3-14 nothing registers the outcome
+      // handler or starts the pass: the shell's sign-in owner (`signin_dispatch.rs`) owns the probe pass,
+      // the outcome map and every sign-in frame, and answers `getSignInProbeOutcomes` natively. The step
+      // stays, unread, until 92.3-19 deletes it with `signInProbe/`. Right after 'host-services' (it
+      // needs the IPC registry and push) and before 'stores', so every ManagerDeps carries the same
+      // instances.
       run: (_ctx, _io, state) => {
         const host = requireHost(state)
         if (prebuilt.signInProbe) {
@@ -2212,47 +2211,9 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       }
     },
     {
-      name: 'sign-in-probe-outcomes',
-      run: (_ctx, _io, state) => {
-        // Phase 49 plan 08 (R3) -- the sign-in probe outcomes PULL handler. Registration only, and
-        // placed before the READY write so the renderer's mount-time pull is answerable the moment the
-        // shell sees READY. It reads an in-memory map and starts no probe.
-        requireServices(state).signInProbe.outcomes.registerHandler()
-      }
-    },
-    {
       name: 'ready-sentinel',
       run: (_ctx, { output }) => {
         output.write(`${READY_SENTINEL}\n`)
-      }
-    },
-    {
-      name: 'sign-in-probe',
-      run: (_ctx, _io, state) => {
-        // Phase 49 plan 08 (R3, SPEC "READY first"): the bounded boot sign-in probe pass starts HERE,
-        // after the READY write, so READY never waits on a probe. The call is registration only -- one
-        // connectivity listener and an unref()'d setImmediate -- so it cannot delay the protocol-URL
-        // delivery below. It creates no handle of its own beyond those the pass enumerates in its
-        // exit-contract header (every timer unref()'d, spawned children aborted at the bound).
-        //
-        // Phase 94 (94-29, D-24): the pass's Humble arm reads Rust's signed-in flag through the view, so the view is seeded
-        // first: one `humble_is_logged_in` call that never rejects, started here (a boot step is synchronous) and handed to
-        // the pass as `whenReady`, so no request the pass starts runs before the seed settles. It rides the transport's own
-        // bounded (60 s, unref'd) timer and adds no handle of its own.
-        const services = requireServices(state)
-        const seeded = humbleSignInView.seed(services.host.requestRustInvoke)
-        services.signInProbe.pass.start(
-          {
-            libraryManagers: services.managers.library,
-            stores: services.stores,
-            aborts: services.aborts,
-            steamUser: services.steamUser,
-            requestRustInvoke: services.host.requestRustInvoke,
-            onlineMonitor: services.onlineMonitor,
-            sendFrontendMessage: services.host.sendFrontendMessage
-          },
-          { whenReady: seeded }
-        )
       }
     },
     {
@@ -2262,7 +2223,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         // AFTER the READY_SENTINEL write above — so the shell knows the sidecar is up before any
         // launch begins, and so every store manager imported by ./handlers (Step 2, above) is fully
         // constructed before handleProtocol can possibly touch the manager table. The sign-in probe
-        // pass start above is registration only, so protocol-URL delivery is still the last statement
+        // pass is the shell's since 92.3-14, so nothing starts after READY but this, the last statement
         // that does any work.
         deliverStartupProtocolUrl(protocolDepsOf(requireServices(state)))
       }

@@ -21,8 +21,8 @@ const mainSync: FixtureTable<typeof mainProcessSyncArgs> = {
   'set-connectivity-online': noArgs
 }
 const mainAsync: FixtureTable<typeof mainProcessAsyncArgs> = {
-  'get-connectivity-status': noArgs,
-  getSignInProbeOutcomes: noArgs
+  'get-connectivity-status': noArgs
+  // 92.3-14: `getSignInProbeOutcomes` is a native `signin` channel; its vectors are in `nativeChannels.json`.
 }
 const winSync: FixtureTable<typeof windowSyncArgs> = {
   setZoomFactor: {

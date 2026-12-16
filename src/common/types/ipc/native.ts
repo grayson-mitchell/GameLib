@@ -48,6 +48,7 @@ import type { StoreSearchDeal, StoreSearchResponse } from '../storeSearch'
 import type { GetLogFileArgs } from './logger'
 import type { MetadataOverride } from './gameDetails'
 import type { SystemInformation } from '../systemInfo'
+import type { SignInProbeOutcomeMap } from '../../signInState'
 
 /** The two ids that name one Humble key; the Rust decode is strict (no other key) and each id is 1 to 256 UTF-16 units. */
 interface HumbleKeyIdentity {
@@ -567,6 +568,9 @@ export interface NativeAsync {
     runner: Runner,
     alreadyDefinedGogSaves: GOGCloudSavesLocation[]
   ) => Promise<string | GOGCloudSavesLocation[]>
+  // Phase 92.3 (92.3-14): this launch's sign-in probe outcomes, read by a renderer that mounted after the `signInProbeOutcomes` push.
+  // A pure getter over the shell's sign-in owner: it can never start a probe (P3, T-49-11), and the map holds labels only.
+  getSignInProbeOutcomes: () => Promise<SignInProbeOutcomeMap>
 }
 
 export interface NativeSync {

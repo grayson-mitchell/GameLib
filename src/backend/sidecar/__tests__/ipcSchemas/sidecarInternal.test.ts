@@ -542,30 +542,19 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [{ kind: 'signedIn', refreshToken: 'x' }]
     ]
   },
-  // 94-28 (D-24): the Humble sign-in frame Rust's sign-in owner sends; the note is null for a state change that is neither
-  humbleSignInChanged: {
-    valid: [
-      [{ isLoggedIn: true, note: 'signedIn' }],
-      [{ isLoggedIn: false, note: 'signedOut' }],
-      [{ isLoggedIn: true, note: null }],
-      [{ isLoggedIn: false, note: null }]
-    ],
+  // 92.3-14 (Decision D): the shell's sign-in owner sets or clears Steam's `credentialsMissing` flag by this frame: one boolean.
+  // (`humbleSignInChanged` and `gogSignInChanged` have no schema now: the shell's owner consumes both.)
+  steamCredentialsMissingChanged: {
+    valid: [[{ credentialsMissing: true }], [{ credentialsMissing: false }]],
     invalid: [
       [],
       [{}],
-      [{ isLoggedIn: true }],
-      [{ note: 'signedIn' }],
-      [{ isLoggedIn: true, note: 'signedIn', extra: 1 }],
-      [{ isLoggedIn: 'true', note: 'signedIn' }],
-      [{ isLoggedIn: 1, note: null }],
-      [{ isLoggedIn: true, note: 'verdict' }],
-      [{ isLoggedIn: true, note: '' }],
-      [{ isLoggedIn: true, note: undefined }],
-      [{ isLoggedIn: true, note: 'signedIn', cookie: 'x' }],
-      [
-        { isLoggedIn: true, note: 'signedIn' },
-        { isLoggedIn: true, note: 'signedIn' }
-      ]
+      [{ credentialsMissing: 'true' }],
+      [{ credentialsMissing: 1 }],
+      [{ credentialsMissing: null }],
+      [{ credentialsMissing: true, extra: 1 }],
+      [{ credentialsMissing: true, token: 'x' }],
+      [{ credentialsMissing: true }, { credentialsMissing: false }]
     ]
   },
   // 90.1-20 (Pitfall 1): a Rust Steam install's progress payload for the sidecar bus, as `ProgressMapper` builds it
@@ -991,26 +980,6 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [{ appName: 'amzn1.adg.product.x', awaiting: true }, 1]
     ]
   },
-  // 92.1-06 (D-22): a GOG sign-in change from Rust (`auth/frame.rs`), ack-less, labels only; a verdict carries its outcome
-  gogSignInChanged: {
-    valid: [
-      [{ kind: 'signedIn' }],
-      [{ kind: 'signedOut' }],
-      [{ kind: 'verdict', outcome: 'healthy' }],
-      [{ kind: 'verdict', outcome: 'expired' }],
-      [{ kind: 'verdict', outcome: 'unknown' }]
-    ],
-    invalid: [
-      [],
-      [{}],
-      [{ kind: 'verdict' }],
-      [{ kind: 'signedIn', outcome: 'healthy' }],
-      [{ kind: 'verdict', outcome: 'maybe' }],
-      [{ kind: 'logout' }],
-      [{ kind: 'signedIn', extra: 1 }],
-      [{ kind: 'signedIn', token: 'x' }]
-    ]
-  },
   // 92.1-11 (D-17): the GOG boot's redistributables update, the download-queue element Rust builds (`redist::queue_element`)
   gogRedistQueued: {
     valid: [
@@ -1114,7 +1083,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the twenty-six channels with the right kind and caller', () => {
+  it('registers the twenty-five channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -1126,7 +1095,7 @@ describe('sidecarInternal schemas', () => {
       'steamMacArchVerdict',
       'legendaryMacArchVerdict',
       'steamSignInChanged',
-      'humbleSignInChanged',
+      'steamCredentialsMissingChanged',
       'steamInstallProgress',
       'runnerOutput',
       'runnerSpawned',
@@ -1135,7 +1104,6 @@ describe('sidecarInternal schemas', () => {
       'gogLibraryChanged',
       'gogProgress',
       'gogInstallAwaitingUser',
-      'gogSignInChanged',
       'gogRedistQueued',
       'gogMacArchVerdict',
       'nileLibraryChanged',
@@ -1169,14 +1137,22 @@ describe('sidecarInternal schemas', () => {
     // 2026-12-15 (97.3-16): 24 -> 23, engineSelectionChanged is deleted (the sidecar's engine selection view is gone; the shell no longer sends it).
     // 2026-12-17 (92.3-01): 23 -> 26, nileLibraryChanged, nileProgress and nileInstallAwaitingUser, the Rust Amazon frames the sidecar
     // listens for (`nileSignInChanged` has none: the shell's sign-in owner consumes it).
+    // 2026-12-17 (92.3-14): 26 -> 25, `gogSignInChanged` and `humbleSignInChanged` are deleted (the shell's sign-in owner consumes
+    // both) and `steamCredentialsMissingChanged` is added (the owner's Steam flag write, Decision D).
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(26)
+    ).toBe(25)
   })
 
-  it('has no schema for nileSignInChanged (92.3-01, Decision B): the shell consumes it, the sidecar never hears it', () => {
-    expect(channelSchemas['nileSignInChanged']).toBeUndefined()
+  it('has no schema for nileSignInChanged (92.3-01, Decision B), gogSignInChanged or humbleSignInChanged (92.3-14): the shell consumes them, the sidecar never hears them', () => {
+    for (const name of [
+      'nileSignInChanged',
+      'gogSignInChanged',
+      'humbleSignInChanged'
+    ]) {
+      expect(channelSchemas[name]).toBeUndefined()
+    }
   })
 
   it('pins the legendaryLibraryChanged frame keys against the Rust crate', () => {

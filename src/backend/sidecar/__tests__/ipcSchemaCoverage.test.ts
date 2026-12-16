@@ -8,8 +8,8 @@
  * A channel covered by the manifest needs no zod entry; the manifest is read, not listed here.
  *
  * Registered set = the union of
- *   - runtime registries after `import('backend/sidecar/handlers')` and
- *     `signInProbe.outcomes.registerHandler()`;
+ *   - runtime registries after `import('backend/sidecar/handlers')` (the outcomes pull handler is not registered any more:
+ *     `getSignInProbeOutcomes` is a native channel since 92.3-14);
  *   - the static scan in `backend/testUtils/ipcRegistrationScan` of non-test `src/backend/**` for
  *     `ipcMain.handle/on/once`, `addHandler`, `addListener` (catches bootstrap-time registrations -- handleProtocolUrl,
  *     the online monitor -- which importing the handlers does not populate). `initOnlineMonitor()` is deliberately never called here: it pings
@@ -56,7 +56,6 @@ async function registered(): Promise<{
     services,
     shellState: createTestShellState(services)
   })
-  services.signInProbe.outcomes.registerHandler()
   const scan = scanRegistrations(BACKEND_DIR)
   // Every registration writes into the test host's injected registry.
   const invoke = new Set([

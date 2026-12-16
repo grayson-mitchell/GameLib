@@ -87,8 +87,10 @@ import { registerRunnerAuthFlows } from './runnerAuthFlowRegistration'
 import { registerEngineWineResolvers } from './engineWineResolvers'
 import { registerSteamLibraryMirror } from 'backend/storeManagers/steam/mirror/SteamLibraryMirror'
 import { registerSteamMacArchVerdictListener } from 'backend/storeManagers/steam/mirror/oneWayFrames'
-import { registerSteamSignInChangedListener } from 'backend/storeManagers/steam/session/signInFrames'
-import { registerHumbleSignInView } from 'backend/humbleshortcuts/humbleSignIn'
+import {
+  registerSteamCredentialsMissingListener,
+  registerSteamLeaseDropListener
+} from 'backend/storeManagers/steam/session/signInFrames'
 import { registerSteamInstallProgressListener } from 'backend/storeManagers/steam/session/installProgressFrames'
 import {
   registerLaunchManagerHooks,
@@ -101,8 +103,7 @@ import {
   registerGogInstallAwaitingUserListener,
   registerGogLibraryChangedListener,
   registerGogMacArchVerdictListener,
-  registerGogRedistQueuedListener,
-  registerGogSignInChangedListener
+  registerGogRedistQueuedListener
 } from 'backend/storeManagers/gog/mirror/oneWayFrames'
 import { registerGogProgressListener } from 'backend/gogrust/progressFrames'
 import {
@@ -413,14 +414,17 @@ export function registerHandlers(deps: {
   registerSteamMacArchVerdictListener(ipc, () =>
     managerDepsFromServices(deps.services)
   )
-  // A Steam sign-in changed in Rust (90-15, P-10): the TS sign-in probe state (the fence, the outcome map and the
-  // `credentialsMissing` flag) follows through one ordered frame until Phase 94 ports its owner.
-  registerSteamSignInChangedListener(ipc, () =>
+  // A Steam sign-in changed in Rust (90-15, P-10): the shell's sign-in owner notes it and applies any verdict (92.3-14) and still
+  // forwards it, and the TypeScript Steam session drops its leases on a sign-out. Built per frame: ManagerDeps is assembled from
+  // services at call time. Both Steam listeners leave in Phase 98 with the TypeScript Steam session shim and config store.
+  registerSteamLeaseDropListener(ipc, () =>
     managerDepsFromServices(deps.services)
   )
-  // A Humble sign-in completed or a disconnect finished in Rust (94-28, 94-29, D-24): the signed-in view and the TS sign-in
-  // probe state (the fence and the outcome map) follow through one ordered frame until Phase 92.2 ports the probe pass.
-  registerHumbleSignInView(ipc, deps.services.signInProbe.outcomes)
+  // The shell's sign-in owner latched or cleared Steam's `credentialsMissing` flag (92.3-14, Decision D): the TypeScript Steam
+  // config store follows through one ordered frame until Phase 98. Built per frame, as the lease drop is.
+  registerSteamCredentialsMissingListener(ipc, () =>
+    managerDepsFromServices(deps.services)
+  )
   // A Rust Steam install's progress (90.1-20, Pitfall 1): re-emitted on the sidecar bus so the download manager's stall
   // watchdog re-arms during a Rust install, until Phase 93 ports the watchdog. Synchronous; no timer or handle.
   registerSteamInstallProgressListener(ipc, () => ({
@@ -475,11 +479,6 @@ export function registerHandlers(deps: {
   // once; neither creates a timer or handle. Both leave with the watchdog in 93.
   registerGogProgressListener(ipc, deps.services.appRuntime.events)
   registerGogInstallAwaitingUserListener(ipc, deps.services.appRuntime.events)
-  // A GOG sign-in changed in Rust (92.1-06, D-22): the TS sign-in probe state (the fence, the outcome map and the persisted
-  // `expired` flag) follows through one ordered frame until Phase 94 ports its owner. Built per frame, as the Steam one is.
-  registerGogSignInChangedListener(ipc, () =>
-    managerDepsFromServices(deps.services)
-  )
   // The Rust GOG boot's two hand-offs (92.1-11, D-17): the redistributables update it found due goes to the download queue unless
   // one is queued, and a 32-bit native Mac title to the Windows-reinstall offer, on the prompt chain the Epic one shares. Built per
   // frame, as the Epic one is; registered once; neither creates a timer or handle.

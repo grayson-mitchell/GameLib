@@ -1538,6 +1538,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "getLogContent",
     "getPerGameBottleName",
     "getPrivateBranchPassword",
+    "getSignInProbeOutcomes",
     "getSteamBridgeRoute",
     "getSteamDeleteRoute",
     "getSteamInstallAppTargets",

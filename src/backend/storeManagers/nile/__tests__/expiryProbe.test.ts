@@ -172,7 +172,7 @@ describe('Amazon: a non-auth failure leaves the flag unchanged (260822-vov)', ()
 })
 
 describe('Amazon: sign-in success and logout clear the flag', () => {
-  it('login success deletes expired and publishes healthy via noteSignInSucceeded', async () => {
+  it('login success deletes expired and notes nothing: the shell owner notes the sign-in (92.3-14)', async () => {
     flag.data.set('expired', true)
     armRunner([], {
       stderr: '[AUTH_MANAGER]: Succesfully registered a device'
@@ -186,10 +186,8 @@ describe('Amazon: sign-in success and logout clear the flag', () => {
     expect(res.status).toBe('done')
     expect(flag.deletes).toContain('expired')
     expect(flag.data.has('expired')).toBe(false)
-    expect(probe.outcomes.get().nile).toBe('healthy')
-    expect(probe.pushed).toContainEqual(
-      expect.objectContaining({ nile: 'healthy' })
-    )
+    expect(probe.outcomes.get().nile).toBeUndefined()
+    expect(probe.pushed).toEqual([])
   })
 
   it('a failed login leaves the flag and the outcome alone', async () => {
@@ -216,17 +214,19 @@ describe('Amazon: sign-in success and logout clear the flag', () => {
     expect(flag.data.get('expired')).toBe(true)
   })
 
-  it('logout deletes expired, returns the outcome to pending and bumps the epoch', async () => {
+  it('logout deletes expired and notes nothing: the shell owner notes the sign-out and moves the epoch (92.3-14)', async () => {
     flag.data.set('expired', true)
     probe.outcomes.noteSignInSucceeded('nile')
     const epochBefore = probe.epochs.capture('nile')
+    probe.pushed.length = 0
     armRunner([])
 
     await NileUser.logout(clearDeps)
 
     expect(flag.data.has('expired')).toBe(false)
-    expect(probe.outcomes.get().nile).toBeUndefined()
-    expect(probe.epochs.capture('nile')).not.toBe(epochBefore)
+    expect(probe.outcomes.get().nile).toBe('healthy')
+    expect(probe.epochs.capture('nile')).toBe(epochBefore)
+    expect(probe.pushed).toEqual([])
   })
 })
 

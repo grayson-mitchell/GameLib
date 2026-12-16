@@ -448,6 +448,17 @@ describe('golden/auth', () => {
         await takeLog()
         const result = await settle(() => c.drive(rig))
         rig.runner.expectAllConsumed()
+        // 92.3-14: `NileUser` notes no outcome any more; the shell's sign-in owner does, from the `signedIn` and `signedOut` frames Rust's
+        // Amazon sign-in sends (Decision B). The goldens stay as recorded (Rust's `golden_auth` replays `probeOutcomes.nile` as that
+        // frame), so the oracle applies the note the owner applies.
+        if ('returned' in result) {
+          const returned = result.returned as { status?: string } | null
+          if (c.entry === 'NileUser.login' && returned?.status === 'done') {
+            rig.deps.signIn.outcomes.noteSignInSucceeded('nile')
+          } else if (c.entry === 'NileUser.logout') {
+            rig.deps.signIn.outcomes.noteSignedOut('nile')
+          }
+        }
         const configStore = rig.deps.stores.nile.configStore
         const state = {
           userData: configStore.get_nodefault('userData') ?? null,

@@ -1339,13 +1339,9 @@
     {
       "channel": "getSignInProbeOutcomes",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "SignInProbeOutcomeMap"
     },
     {
       "channel": "getSteamBridgeRoute",

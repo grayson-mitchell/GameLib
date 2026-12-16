@@ -1,12 +1,8 @@
 /**
- * Phase 49 Plan 08 (R3, A10): the sign-in probe pass is wired into `init()`
- * AFTER the READY write, and its outcomes pull handler is registered BEFORE it.
- *
- * `init()` calls `signInProbe.outcomes.registerHandler()` (registration only, so
- * the renderer's mount-time pull is answerable before READY) and then, after
- * `output.write(READY_SENTINEL)`, `signInProbe.pass.start()` (registration only: a
- * connectivity listener and an `unref()`'d immediate). READY therefore never
- * waits on the pass.
+ * Phase 49 Plan 08 (R3, A10) wired the sign-in probe pass into `init()` AFTER the READY write and registered its outcomes pull
+ * handler BEFORE it. Phase 92.3 plan 14 moved both to the shell's Rust sign-in owner (`signin_dispatch.rs`, activated at the READY
+ * line; `getSignInProbeOutcomes` is a native `signin` channel), so `init()` now writes READY and does neither: the boot steps
+ * `sign-in-probe` and `sign-in-probe-outcomes` are gone. The `signInProbe/` modules stay, unread, until 92.3-19 deletes them.
  *
  * Each case boots once via bootFresh() into a fresh module registry (D-08).
  *
@@ -86,23 +82,23 @@ beforeEach(() => {
   mockFullOrder.length = 0
 })
 
-describe('Phase 49-08 -- the boot starts the sign-in probe pass after READY', () => {
-  it('writes READY before the pass starts, and starts it exactly once', () => {
+describe('Phase 92.3-14 -- the boot no longer owns the sign-in probe pass or the outcomes pull', () => {
+  it('writes READY and starts no pass: the shell owns the pass from the READY line', () => {
     bootFresh({ output: recordingOutput() })
 
-    expect(mockOrder).toEqual(['ready', 'start'])
+    expect(mockOrder).toEqual(['ready'])
   })
 
-  it('registers the outcomes pull handler before READY', () => {
+  it('registers no outcomes pull handler: `getSignInProbeOutcomes` is a native channel', () => {
     bootFresh({ output: recordingOutput() })
 
-    expect(mockFullOrder).toEqual(['handler', 'ready', 'start'])
+    expect(mockFullOrder).toEqual(['ready'])
   })
 
-  it('one boot registers the handler and starts the pass exactly once', () => {
+  it('one boot registers the handler and starts the pass zero times', () => {
     bootFresh({ output: recordingOutput() })
 
-    expect(mockFullOrder.filter((e) => e === 'handler')).toHaveLength(1)
-    expect(mockFullOrder.filter((e) => e === 'start')).toHaveLength(1)
+    expect(mockFullOrder.filter((e) => e === 'handler')).toHaveLength(0)
+    expect(mockFullOrder.filter((e) => e === 'start')).toHaveLength(0)
   })
 })
