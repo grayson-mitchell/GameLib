@@ -35,7 +35,8 @@ use gamelib_log::{Level, Prefix};
 use serde_json::{json, Map, Value};
 
 use super::{
-    game_title, launch, launch_facts, GamelibLaunchSteps, LaunchHosts, LaunchRequest, LaunchSteps,
+    game_title, launch, launch_facts, GamelibLaunchSteps, LaunchArguments, LaunchHosts,
+    LaunchRequest, LaunchSteps,
 };
 use crate::ctx::SideloadCtx;
 
@@ -83,8 +84,8 @@ impl SideloadHooks {
     }
 }
 
-/// The funnel's `launch` frame as the crate's request: the arguments as the TS passed them, `isCLINoGui`, the log hand-off and
-/// the runner host. The launch option is dropped: a sideload has none (`launch(logWriter, launchArguments, args)` ignored it).
+/// The funnel's `launch` frame as the crate's request: the arguments as the TS passed them, the launch option (an absent one stays
+/// absent, one that is not an object is none), `isCLINoGui`, the log hand-off and the runner host.
 pub fn launch_request(
     app_name: &str,
     args: LaunchHookArgs,
@@ -93,6 +94,12 @@ pub fn launch_request(
 ) -> LaunchRequest {
     LaunchRequest {
         app_name: app_name.to_string(),
+        launch_arguments: match args.launch_arguments {
+            None | Some(Value::Null) => None,
+            Some(value) => {
+                Some(serde_json::from_value::<LaunchArguments>(value).unwrap_or_default())
+            }
+        },
         args: args.args.unwrap_or_default(),
         no_gui,
         log: args.log.to_runner_hand_off(),
@@ -184,7 +191,7 @@ impl ManagerHooks for SideloadHooks {
             }
             let ctx = source.ctx().ok_or(HookError("unavailable"))?;
             let steps = source.steps(&ctx, source.hosts());
-            // An app the library lacks is a `TypeError` in the TS (D-13): the hook fails.
+            // An app the library lacks is refused with the fixed `failed` (delta `sideload-launch-refuses-an-unknown-app`).
             let facts = launch_facts(&ctx, steps.as_ref(), &app_name, source.cli_no_gui())
                 .map_err(|_| HookError("failed"))?;
             Ok(SeamLaunchFacts {

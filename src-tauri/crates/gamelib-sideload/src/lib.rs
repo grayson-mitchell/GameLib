@@ -7,7 +7,8 @@
 //! [`ctx::SideloadCtx`]. Every op goes through [`dispatch`], which answers `unknown op: <op>` for a name in no table.
 //!
 //! In 92.2 every op is shell-less (D-20): [`ops`] is empty and the ops of [`CLI_ONLY_OPS`] wait for 92.3, which routes the
-//! sideload arm of `RoutedHooks` and the sideload channels here and deletes the TypeScript.
+//! sideload arm of `RoutedHooks` and the sideload channels here and deletes the TypeScript. `sideload_stop` (92.3-03) is the op
+//! the router's `stop` calls.
 //!
 //! This crate may depend on `gamelib-launch`, `gamelib-safety`, `gamelib-store`, `gamelib-proc`, `gamelib-core`,
 //! `gamelib-engine`, `gamelib-info`, `gamelib-wine`, `gamelib-knownfix` and `gamelib-log`; none of them ever depends on it.
@@ -20,6 +21,7 @@ pub mod testing;
 pub mod uninstall;
 
 use ctx::SideloadCtx;
+use launch::{GamelibLaunchSteps, LaunchHosts, LaunchSteps};
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -38,6 +40,7 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "sideload_add_new_app",
     "sideload_game_info",
     "sideload_list_of_games",
+    "sideload_stop",
     "sideload_uninstall",
 ];
 
@@ -62,14 +65,34 @@ pub fn decode_one<T: DeserializeOwned>(op: &str, args: &[Value]) -> Result<T, St
 
 /// Runs `op` over `args`. `Err` is only an unknown op, bad arguments, a shutdown, a panic (`<op>:panic`) or an op's own failure
 /// text.
+///
+/// An op that goes through the launcher steps (`sideload_stop`) runs them over [`GamelibLaunchSteps`] with no process facts of
+/// its own ([`LaunchHosts::default`]): the shell, which reads them, calls [`dispatch_with_steps`] with the steps it built.
 pub async fn dispatch(op: &str, args: &[Value], ctx: &SideloadCtx) -> Result<Value, String> {
+    let steps = GamelibLaunchSteps::new(ctx.clone(), LaunchHosts::default());
+    dispatch_with_steps(op, args, ctx, &steps).await
+}
+
+/// [`dispatch`] over the launcher steps the caller supplies: the shell's own (built from the process facts it read, as
+/// `LaunchSource::steps` does for the hooks) or a test's scripted set.
+pub async fn dispatch_with_steps(
+    op: &str,
+    args: &[Value],
+    ctx: &SideloadCtx,
+    steps: &dyn LaunchSteps,
+) -> Result<Value, String> {
     if !CLI_ONLY_OPS.contains(&op) {
         return Err(format!("unknown op: {op}"));
     }
-    guarded(op, ctx, route(op, args, ctx)).await
+    guarded(op, ctx, route(op, args, ctx, steps)).await
 }
 
-async fn route(op: &str, args: &[Value], ctx: &SideloadCtx) -> Result<Value, String> {
+async fn route(
+    op: &str,
+    args: &[Value],
+    ctx: &SideloadCtx,
+    steps: &dyn LaunchSteps,
+) -> Result<Value, String> {
     match op {
         "sideload_add_new_app" => {
             let game: library::SideloadGameInput = decode_one(op, args)?;
@@ -85,6 +108,14 @@ async fn route(op: &str, args: &[Value], ctx: &SideloadCtx) -> Result<Value, Str
                 return Err(format!("{op}:bad-args"));
             }
             Ok(Value::Array(library::list_of_games(ctx)?))
+        }
+        // `SideloadGame.stop`: ends the tracked run of the named game (and a wine game's wine run and wineserver). An app the
+        // library lacks has no executable, so nothing is touched and the answer is `null` (delta
+        // `sideload-stop-unknown-app-is-a-no-op`).
+        "sideload_stop" => {
+            let (app_name,): (String,) = decode(op, args)?;
+            launch::stop(ctx, steps, &app_name).await;
+            Ok(Value::Null)
         }
         "sideload_uninstall" => {
             let request: uninstall::UninstallArgs = decode_one(op, args)?;

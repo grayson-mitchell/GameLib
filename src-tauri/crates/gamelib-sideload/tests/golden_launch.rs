@@ -14,7 +14,7 @@ mod common;
 use common::{build_rig, compare_effects, Rig};
 use gamelib_launch::funnel::log::{LogHandOffWire, LogTargetWire};
 use gamelib_sideload::launch::{
-    known_fix_facts, launch, resolve_launch_umu_id, stop, LaunchRequest,
+    known_fix_facts, launch, resolve_launch_umu_id, stop, LaunchArguments, LaunchRequest,
 };
 use gamelib_sideload::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
 use serde_json::{json, Value};
@@ -29,6 +29,37 @@ fn check(condition: bool, what: impl FnOnce() -> String) -> Result<(), String> {
         Ok(())
     } else {
         Err(what())
+    }
+}
+
+/// The differences `deltas.json` names that change a recorded case's answer; the file holds these and the ones the unit tests
+/// below pin (cases the recording has no scenario for).
+const REPLAY_DELTAS: [&str; 1] = ["sideload-launch-honours-launch-arguments"];
+
+/// What the golden expects after the named differences: each rewrite is one case's, documented in `deltas.json`.
+fn apply_deltas(id: &str, expected: &mut Value) {
+    delta_launch_option_is_honoured(id, expected);
+}
+
+/// `sideload-launch-honours-launch-arguments`: the TS dropped the funnel's `launchArguments`; the recorded case sent the basic
+/// option `-windowed`, which the game's own run now carries. Case: launch-option-ignored--linux. TS: no argument; Rust:
+/// `-windowed`, in the run, the launch line and the timeline.
+fn delta_launch_option_is_honoured(id: &str, expected: &mut Value) {
+    if id != "launch-option-ignored--linux" {
+        return;
+    }
+    for call in expected["runnerCalls"].as_array_mut().into_iter().flatten() {
+        call["commandParts"] = json!(["-windowed"]);
+    }
+    for line in expected["logs"].as_array_mut().into_iter().flatten() {
+        if let Some(text) = line["text"].as_str() {
+            line["text"] = json!(format!("{text}-windowed"));
+        }
+    }
+    for event in expected["timeline"].as_array_mut().into_iter().flatten() {
+        if event == "runner undefined" {
+            *event = json!("runner -windowed");
+        }
     }
 }
 
@@ -49,6 +80,9 @@ fn request_of(rig: &Rig) -> LaunchRequest {
     };
     LaunchRequest {
         app_name: common::APP.to_string(),
+        launch_arguments: input["launch"]
+            .get("launchArguments")
+            .and_then(|option| serde_json::from_value::<LaunchArguments>(option.clone()).ok()),
         args: input["launch"]["args"]
             .as_array()
             .map(|list| {
@@ -64,6 +98,9 @@ fn request_of(rig: &Rig) -> LaunchRequest {
 }
 
 async fn run_case(name: &str, golden: &Value) -> Result<(), String> {
+    let mut golden = golden.clone();
+    apply_deltas(name, &mut golden);
+    let golden = &golden;
     let rig = build_rig(name, golden)?;
     let mode_before = rig.mode();
     let entry = golden["entry"].as_str().unwrap_or_default();
@@ -181,4 +218,252 @@ async fn the_game_is_a_game_class_child() {
     let calls = rig.records.runner_calls.lock().unwrap().clone();
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0]["spawnClass"], json!("game"));
+}
+
+/// The rig of a copy of `case` after `edit`.
+fn rig_edited(case: &str, edit: impl FnOnce(&mut Value)) -> Rig {
+    let cases = golden_cases(FAMILY);
+    let (_, golden) = cases
+        .iter()
+        .find(|(name, _)| name == case)
+        .unwrap_or_else(|| panic!("the case {case} is committed"));
+    let mut copy = golden.clone();
+    edit(&mut copy);
+    build_rig(case, &copy).expect("the rig builds")
+}
+
+/// What a launch over `rig` answered.
+async fn launch_rig(rig: &Rig) -> Value {
+    launch(&rig.world.ctx, rig.steps.as_ref(), request_of(rig))
+        .await
+        .to_value()
+}
+
+/// A launch of a copy of `case` after `edit`: the rig, and what the launch answered.
+async fn launch_edited(case: &str, edit: impl FnOnce(&mut Value)) -> (Rig, Value) {
+    let rig = rig_edited(case, edit);
+    let answer = launch_rig(&rig).await;
+    (rig, answer)
+}
+
+/// Delta `sideload-launch-reads-the-run-result`: a native run that failed to start is not a launch.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_run_that_failed_to_start_answers_not_launched() {
+    let (rig, answer) = launch_edited("runner-fails--linux", |g| {
+        g["input"]["reply"] =
+            json!([{ "result": { "error": "synthetic run failure at /secret/path --token" } }]);
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(false));
+    let lines = rig.world.recorded.log_lines();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.ends_with("Error launching game: the run did not start")),
+        "{lines:?}"
+    );
+    let written = rig.world.recorded.writer_lines.lock().unwrap().clone();
+    assert!(
+        written
+            .iter()
+            .any(|l| l["text"] == "Error launching game: the run did not start"),
+        "{written:?}"
+    );
+    // The run's own error is never worded: no path, no argument.
+    let everything = format!("{lines:?}{written:?}");
+    assert!(!everything.contains("/secret/path") && !everything.contains("--token"));
+    assert_eq!(
+        rig.records.runner_calls.lock().unwrap().len(),
+        1,
+        "the run was asked for once"
+    );
+}
+
+/// An aborted run is the player ending the game: still a launch. A clean run is one too (the recorded case).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_aborted_run_and_a_clean_run_are_launched() {
+    let (_, aborted) = launch_edited("runner-fails--linux", |g| {
+        g["input"]["reply"] = json!([{ "result": { "error": "killed", "abort": true } }]);
+    })
+    .await;
+    assert_eq!(aborted["launched"], json!(true));
+    let (_, clean) = launch_edited("runner-fails--linux", |_| {}).await;
+    assert_eq!(clean["launched"], json!(true));
+}
+
+/// Delta `sideload-launch-checks-wine-prepare`: a wine prepare that failed ends the launch, with its reason in the game's own log
+/// and the dialog; no command runs and no `playing` status is sent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_wine_prepare_stops_the_launch() {
+    let (rig, answer) = launch_edited("wine--linux", |g| {
+        g["input"]["launcher"]["prepareWineLaunch"] =
+            json!({ "success": false, "failureReason": "synthetic prefix refusal" });
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(false));
+    let written = rig.world.recorded.writer_lines.lock().unwrap().clone();
+    assert!(
+        written
+            .iter()
+            .any(|l| l["level"] == "ERROR"
+                && l["text"] == "Launch aborted: synthetic prefix refusal"),
+        "{written:?}"
+    );
+    let dialogs = rig.world.recorded.dialogs.lock().unwrap().clone();
+    assert_eq!(dialogs.len(), 1, "{dialogs:?}");
+    assert_eq!(dialogs[0]["message"], json!("synthetic prefix refusal"));
+    assert!(rig.records.wine_commands.lock().unwrap().is_empty());
+    assert!(rig.world.recorded.status_updates.lock().unwrap().is_empty());
+}
+
+/// A prepare that failed with no reason is `Launch aborted: undefined` in the game's log (as every store launch writes it) and
+/// shows no dialog.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_wine_prepare_without_a_reason_shows_no_dialog() {
+    let (rig, answer) = launch_edited("wine--linux", |g| {
+        g["input"]["launcher"]["prepareWineLaunch"] = json!({ "success": false });
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(false));
+    let written = rig.world.recorded.writer_lines.lock().unwrap().clone();
+    assert!(
+        written
+            .iter()
+            .any(|l| l["text"] == "Launch aborted: undefined"),
+        "{written:?}"
+    );
+    assert!(rig.world.recorded.dialogs.lock().unwrap().is_empty());
+    assert!(rig.records.wine_commands.lock().unwrap().is_empty());
+}
+
+/// The one case `sideload-launch-honours-launch-arguments` rewrites is the one it names, and the file names every launch delta.
+#[test]
+fn the_launch_deltas_are_named_and_change_only_their_case() {
+    for (name, golden) in &golden_cases(FAMILY) {
+        let mut copy = golden.clone();
+        apply_deltas(name, &mut copy);
+        assert_eq!(
+            &copy != golden,
+            name == "launch-option-ignored--linux",
+            "{name}: a delta applied (or missing)"
+        );
+    }
+    let bytes = std::fs::read(golden_dir(FAMILY).join("deltas.json")).expect("deltas.json");
+    let deltas: Value = serde_json::from_slice(&bytes).expect("deltas.json is JSON");
+    let mut keys: Vec<&str> = deltas
+        .as_object()
+        .expect("deltas.json is an object")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    let mut known = vec![
+        "launch-chmod-error-text",
+        "launch-flush-log-forwarder-is-ts-only",
+        "sideload-launch-checks-wine-prepare",
+        "sideload-launch-reads-the-run-result",
+        "sideload-stop-unknown-app-is-a-no-op",
+    ];
+    known.extend(REPLAY_DELTAS);
+    known.sort_unstable();
+    assert_eq!(keys, known, "deltas.json names exactly the launch deltas");
+    for (key, reason) in deltas.as_object().unwrap() {
+        assert!(
+            reason.as_str().is_some_and(|text| text.len() > 40),
+            "{key} says why"
+        );
+    }
+}
+
+/// Delta `sideload-launch-honours-launch-arguments`: a basic option's parameters come first, then the caller's arguments, split
+/// the way a launcher argument is.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_basic_option_is_split_and_placed_before_the_callers_arguments() {
+    let (rig, answer) = launch_edited("launch-option-ignored--linux", |g| {
+        g["input"]["launch"]["launchArguments"] =
+            json!({ "type": "basic", "parameters": "-windowed \"two words\"" });
+        g["input"]["launch"]["args"] = json!(["--caller"]);
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(true));
+    let calls = rig.records.runner_calls.lock().unwrap().clone();
+    assert_eq!(
+        calls[0]["commandParts"],
+        json!(["-windowed", "two words", "--caller"])
+    );
+}
+
+/// A DLC option and a missing one carry no parameters; an unterminated quote is the launch's exception path.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_a_basic_option_carries_parameters() {
+    let (rig, _) = launch_edited("launch-option-ignored--linux", |g| {
+        g["input"]["launch"]["launchArguments"] = json!({ "type": "dlc", "parameters": "-nope" });
+    })
+    .await;
+    let calls = rig.records.runner_calls.lock().unwrap().clone();
+    assert_eq!(calls[0]["commandParts"], json!([]));
+
+    let (rig, answer) = launch_edited("launch-option-ignored--linux", |g| {
+        g["input"]["launch"]["launchArguments"] =
+            json!({ "type": "basic", "parameters": "\"unterminated" });
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(false));
+    assert!(rig.records.runner_calls.lock().unwrap().is_empty());
+}
+
+/// An alternative executable inside the install folder runs in place of the game's own; one outside it (an absolute path, a
+/// `..` climb) is ignored with one fixed line and the game's own runs. T-92.3-09.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_alternative_executable_runs_only_from_inside_the_install_folder() {
+    let rig = rig_edited("launch-option-ignored--linux", |g| {
+        g["input"]["launch"]["launchArguments"] =
+            json!({ "type": "altExe", "executable": "bin/alt.sh" });
+    });
+    // The alternative executable is a file in the install folder, as the game's own is.
+    let alt = rig.world.roots.home.join("Games/Oracle/bin/alt.sh");
+    common::write(&alt, "#!/bin/sh\n");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&alt, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let answer = launch_rig(&rig).await;
+    assert_eq!(answer["launched"], json!(true));
+    let calls = rig.records.runner_calls.lock().unwrap().clone();
+    assert_eq!(calls[0]["runner"]["bin"], json!("alt.sh"));
+    let dir = calls[0]["runner"]["dir"].as_str().unwrap().to_string();
+    assert!(
+        std::path::Path::new(&dir).ends_with("Games/Oracle/bin"),
+        "{dir}"
+    );
+
+    for outside in [
+        "../Other/game",
+        "bin/../../Other/game",
+        "/definitely/not/the/install/folder/game",
+        "",
+    ] {
+        let (rig, answer) = launch_edited("launch-option-ignored--linux", |g| {
+            g["input"]["launch"]["launchArguments"] =
+                json!({ "type": "altExe", "executable": outside });
+        })
+        .await;
+        assert_eq!(answer["launched"], json!(true), "{outside}");
+        let calls = rig.records.runner_calls.lock().unwrap().clone();
+        assert_eq!(calls[0]["runner"]["bin"], json!("game"), "{outside}");
+        let lines = rig.world.recorded.log_lines();
+        assert!(
+            lines.iter().any(|l| l.ends_with(
+                "Ignoring the alternative executable: it is not inside the game's install folder"
+            )),
+            "{outside}: {lines:?}"
+        );
+        assert!(
+            !lines
+                .iter()
+                .any(|l| l.contains("Other") || l.contains("definitely")),
+            "{outside}: the line names no path: {lines:?}"
+        );
+    }
 }

@@ -13,11 +13,18 @@
 //! answers `false`. The answer is `{ launched, rotated }`: `rotated` is whether this writer took the rotation, so the funnel
 //! never rotates a log the manager already rotated.
 //!
-//! **Quirks copied byte for byte (D-13), to be fixed as deltas of their own:** an app the library lacks is a `TypeError` in the
-//! TS (`getGameInfo` answers `{}` and the destructure of `install` throws), so `launch_facts` fails for it and `launch` takes
-//! the exception path; a game whose entry has a `browserUrl` throws `Browser games are not supported in this build`; the
-//! sideload has no launch option, so the funnel's `launchArguments` are ignored; the result of the run is never read, so a
-//! game that failed to start still answers `launched: true`.
+//! **An app the library lacks** is refused with the fixed [`UNKNOWN_APP_REFUSAL`] (delta `sideload-launch-refuses-an-unknown-app`;
+//! the TS answered `{}` from `getGameInfo` and threw a `TypeError` at the destructure of `install`): `launch_facts` fails and
+//! `launch` answers `launched: false` before it opens a log or starts anything.
+//!
+//! The wine prepare step's success is checked (delta `sideload-launch-checks-wine-prepare`): a prepare that failed ends the launch
+//! with `launched: false`, before a window is raised or a command runs.
+//!
+//! The result of a native game's run is read (delta `sideload-launch-reads-the-run-result`): a run that failed to start answers
+//! `launched: false` with one fixed line, where the TS answered `launched: true` whatever the run said.
+//!
+//! **Quirk kept on purpose (parity):** a game whose entry has a `browserUrl` throws `Browser games are not supported in this
+//! build`.
 
 pub mod hooks;
 pub mod steps;
@@ -35,7 +42,9 @@ use gamelib_launch::runner::call_runner::{
 use gamelib_launch::runner::stream::LogHandOff;
 use gamelib_launch::runner::RunnerName;
 use gamelib_log::{Level, Prefix};
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
+use std::path::{Component, Path, PathBuf};
 
 pub use hooks::{launch_request, LaunchSource, SideloadHooks, WineScope};
 pub use steps::{
@@ -52,12 +61,40 @@ pub struct LaunchRequest {
     pub app_name: String,
     /// The arguments the caller passed, verbatim.
     pub args: Vec<String>,
+    /// The launch option the player picked (`launchArguments`), when the funnel carried one. A launch from a source with no
+    /// option (the CLI) has none.
+    pub launch_arguments: Option<LaunchArguments>,
     /// `isCLINoGui`: the process was started with `--no-gui`.
     pub no_gui: bool,
     /// The log hand-off the funnel sent: the target, the writer's switch and whether the rotation is still owed.
     pub log: LogHandOff,
     /// The process environment (`process.env`) and `PATH`.
     pub host: RunnerHost,
+}
+
+/// A launch option the renderer picked (`LaunchOption`): a plain list of parameters, a DLC or an alternative executable. The
+/// shape the GOG crate reads for the same frame.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchArguments {
+    #[serde(rename = "type", default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub parameters: Option<String>,
+    #[serde(default)]
+    pub executable: Option<String>,
+}
+
+impl LaunchArguments {
+    /// An alternative executable (`type: 'altExe'`).
+    pub fn is_alt_exe(&self) -> bool {
+        self.kind.as_deref() == Some("altExe")
+    }
+
+    /// `type === undefined || type === 'basic'`: the option's `parameters` are extra arguments.
+    pub fn carries_parameters(&self) -> bool {
+        matches!(self.kind.as_deref(), None | Some("basic"))
+    }
 }
 
 /// `{ launched, rotated }`.
@@ -129,11 +166,67 @@ fn dialog_launch_aborted(ctx: &SideloadCtx, message: &str) {
     show_error_dialog(ctx, &title, message);
 }
 
-/// The TS `TypeError` of reading a field of an app the library lacks.
-fn unknown_game(field: &str) -> LaunchError {
-    LaunchError::new(format!(
-        "TypeError: Cannot read properties of undefined (reading '{field}')"
-    ))
+/// The one line an app the library lacks is refused with (delta `sideload-launch-refuses-an-unknown-app`): the TS read a field of
+/// the missing entry and threw the V8 `TypeError`. The line is fixed: it names no app, no path and no argument.
+pub const UNKNOWN_APP_REFUSAL: &str = "the game is not in the sideload library";
+
+/// The refusal of a step that needs an app the library lacks.
+fn unknown_game() -> LaunchError {
+    LaunchError::new(format!("Error: {UNKNOWN_APP_REFUSAL}"))
+}
+
+/// The line of a native game whose run did not start (delta `sideload-launch-reads-the-run-result`), in the general log and the
+/// game's own launch log. It carries nothing the run said: no path and no argument.
+const RUN_FAILED_LINE: &str = "Error launching game: the run did not start";
+
+/// The line of an alternative executable that was not honoured (delta `sideload-launch-honours-launch-arguments`): fixed, it names
+/// no path.
+const ALT_EXE_IGNORED_LINE: &str =
+    "Ignoring the alternative executable: it is not inside the game's install folder";
+
+/// `path` with its `.` and `..` segments resolved by name alone (no file is touched), or `None` when a `..` would climb above
+/// the root.
+fn lexical(path: &Path) -> Option<PathBuf> {
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !out.pop() {
+                    return None;
+                }
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    Some(out)
+}
+
+/// An alternative executable the launch may run: `candidate` (absolute, or relative to `folder`) resolved by name, when it lies
+/// strictly inside `folder`, the game's install folder. Anything else (an empty or NUL-bearing value, a relative `folder`, a path
+/// that climbs out through `..`, the folder itself) is `None`, so a launch option from a protocol link or another window can
+/// never name a program elsewhere on the disk (T-92.3-09).
+fn alt_executable_inside(folder: &str, candidate: &str) -> Option<String> {
+    if candidate.is_empty() || candidate.contains('\0') || folder.is_empty() {
+        return None;
+    }
+    let root = Path::new(folder);
+    if !root.is_absolute() {
+        return None;
+    }
+    let root = lexical(root)?;
+    let wanted = Path::new(candidate);
+    let full = if wanted.is_absolute() {
+        lexical(wanted)?
+    } else {
+        lexical(&root.join(wanted))?
+    };
+    (full != root && full.starts_with(&root)).then(|| full.to_string_lossy().into_owned())
+}
+
+/// The entry's `install` object: an app the library lacks (an empty entry) has none.
+fn install_of(info: &Value) -> Option<&Value> {
+    info.get("install").filter(|i| i.is_object())
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -151,11 +244,11 @@ pub fn game_title(ctx: &SideloadCtx, app_name: &str) -> String {
 }
 
 /// `SideloadGame.isNative`: a browser game, any game on a Windows host, a Mac game on a Mac host and a Linux game (the platform
-/// compared in lower case) on a Linux host. An app the library lacks is the TS `TypeError`.
+/// compared in lower case) on a Linux host. An app the library lacks is refused (see [`UNKNOWN_APP_REFUSAL`]).
 pub fn is_native(ctx: &SideloadCtx, app_name: &str) -> Result<bool, LaunchError> {
     let info = game_info(ctx, app_name);
-    let Some(install) = info.get("install").filter(|i| i.is_object()) else {
-        return Err(unknown_game("platform"));
+    let Some(install) = install_of(&info) else {
+        return Err(unknown_game());
     };
     let Some(platform) = text_of(install, "platform").filter(|p| !p.is_empty()) else {
         return Ok(false);
@@ -199,7 +292,7 @@ impl LaunchFacts {
 }
 
 /// `answerFunnelHook`'s `launch_facts` arm: `getGameInfo`, `getSettings`, `isNative` (which reads the entry again) and the global
-/// settings, in that order. An app the library lacks fails in `isNative`, as the TS threw.
+/// settings, in that order. An app the library lacks is refused in `isNative`.
 pub fn launch_facts(
     ctx: &SideloadCtx,
     steps: &dyn LaunchSteps,
@@ -270,12 +363,24 @@ pub async fn resolve_launch_umu_id(
 // The launch
 // ---------------------------------------------------------------------------------------------------------
 
-/// `launchGame` behind the funnel's `launch` arm: the launch, with a throw out of it logged and answered `false`.
+/// `launchGame` behind the funnel's `launch` arm: the launch, with a throw out of it logged and answered `false`. An app the
+/// library lacks is refused before a log is opened or anything starts: one fixed line in the general log, `launched: false`.
 pub async fn launch(
     ctx: &SideloadCtx,
     steps: &dyn LaunchSteps,
     request: LaunchRequest,
 ) -> LaunchOutcome {
+    if install_of(&game_info(ctx, &request.app_name)).is_none() {
+        log_backend(
+            ctx,
+            Level::Warning,
+            &format!("Launch refused: {UNKNOWN_APP_REFUSAL}"),
+        );
+        return LaunchOutcome {
+            launched: false,
+            rotated: false,
+        };
+    }
     let writer = GameLogWriter::from_hand_off(ctx.launch.log_sink.clone(), &request.log);
     let launched = match launch_inner(ctx, steps, &request, &writer).await {
         Ok(launched) => launched,
@@ -309,8 +414,8 @@ async fn launch_inner(
     let windows = ctx.platform == Platform::Windows;
 
     let info = game_info(ctx, app_name);
-    let Some(install) = info.get("install").filter(|i| i.is_object()) else {
-        return Err(unknown_game("executable"));
+    let Some(install) = install_of(&info) else {
+        return Err(unknown_game());
     };
     let mut executable = text_of(install, "executable")
         .unwrap_or_default()
@@ -327,15 +432,43 @@ async fn launch_inner(
         ));
     }
 
+    // The player's alternative executable beats the game's own `targetExe` setting, as for the other runners; it runs only from
+    // inside the game's install folder (delta `sideload-launch-honours-launch-arguments`).
+    if let Some(alt) = request
+        .launch_arguments
+        .as_ref()
+        .filter(|arguments| arguments.is_alt_exe())
+    {
+        let folder = text_of(install, "install_path")
+            .filter(|folder| !folder.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| js_dirname(text_of(install, "executable").unwrap_or_default()));
+        match alt_executable_inside(&folder, alt.executable.as_deref().unwrap_or_default()) {
+            Some(inside) => executable = inside,
+            None => log_backend(ctx, Level::Warning, ALT_EXE_IGNORED_LINE),
+        }
+    }
+
     let runner = text_of(&info, "runner").unwrap_or("sideload");
     let key = engine_key_for(runner, app_name);
     let settings = steps.launch_settings(key.as_deref(), &stored);
 
-    let mut extra_args = match settings.get("launcherArgs").and_then(Value::as_str) {
+    // The order the shared funnel gives GOG: the picked option's parameters, the launcher arguments, then the caller's.
+    let mut extra_args = match request
+        .launch_arguments
+        .as_ref()
+        .filter(|arguments| arguments.carries_parameters())
+        .and_then(|arguments| arguments.parameters.as_deref())
+    {
         Some(text) => shlex_split(text)
             .map_err(|error| LaunchError::new(format!("Error: {}", error.message())))?,
         None => Vec::new(),
     };
+    extra_args.extend(match settings.get("launcherArgs").and_then(Value::as_str) {
+        Some(text) => shlex_split(text)
+            .map_err(|error| LaunchError::new(format!("Error: {}", error.message())))?,
+        None => Vec::new(),
+    });
     extra_args.extend(request.args.iter().cloned());
     let extra_joined = extra_args.join(" ");
 
@@ -358,7 +491,21 @@ async fn launch_inner(
     let wine = if native {
         None
     } else {
-        Some(steps.prepare_wine_launch(app_name, writer).await?)
+        let wine = steps.prepare_wine_launch(app_name, writer).await?;
+        // The prepare's success is checked (delta `sideload-launch-checks-wine-prepare`; the TS ignored it and went on to run the
+        // game in a prefix that was not ready), as the store launches check it: the reason is the game's own log's, and the
+        // dialog shows it when there is one.
+        if !wine.success {
+            writer.error(&format!(
+                "Launch aborted: {}",
+                wine.failure_reason.as_deref().unwrap_or("undefined")
+            ));
+            if let Some(reason) = wine.failure_reason.as_deref().filter(|r| !r.is_empty()) {
+                dialog_launch_aborted(ctx, reason);
+            }
+            return Ok(false);
+        }
+        Some(wine)
     };
 
     let wrappers = steps
@@ -430,12 +577,22 @@ async fn launch_inner(
             // D-05: the game outlives GameLib's helpers, so it is a `SpawnClass::Game` process.
             spawn_class: SpawnClassArg::Game,
         };
-        // The TS never read the run's result: a game that failed to start still answered `launched: true`.
-        let _ = steps.run_game(args, &request.host).await;
+        // The run's result is read (delta `sideload-launch-reads-the-run-result`; the TS dropped it, so a game that failed to
+        // start still answered `launched: true`): an abort is the player ending the game, an error a game that did not run.
+        let run = steps.run_game(args, &request.host).await;
 
         // TODO (as the TS): check and revert to previous permissions.
         if changes_permissions(ctx, &executable) {
             steps.make_executable(&executable)?;
+        }
+        if run.abort.unwrap_or(false) {
+            return Ok(true);
+        }
+        if run.error.is_some() {
+            // Fixed text: the run's own error can carry a path or an argument.
+            log_backend(ctx, Level::Error, RUN_FAILED_LINE);
+            writer.error(RUN_FAILED_LINE);
+            return Ok(false);
         }
         return Ok(true);
     }
@@ -575,4 +732,65 @@ async fn shutdown_wine(ctx: &SideloadCtx, steps: &dyn LaunchSteps, settings: &Va
             proton_verb: "run",
         })
         .await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder() -> String {
+        std::env::temp_dir()
+            .join("gamelib-alt-exe")
+            .join("game")
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    #[test]
+    fn an_alternative_executable_must_lie_strictly_inside_the_folder() {
+        let root = folder();
+        let inside = |c: &str| alt_executable_inside(&root, c);
+        let base = Path::new(&root);
+        assert_eq!(
+            inside("bin/alt.sh"),
+            Some(
+                base.join("bin")
+                    .join("alt.sh")
+                    .to_string_lossy()
+                    .into_owned()
+            )
+        );
+        assert_eq!(
+            inside("./bin/../alt.sh"),
+            Some(base.join("alt.sh").to_string_lossy().into_owned())
+        );
+        let absolute = base.join("a").join("b");
+        assert_eq!(
+            inside(&absolute.to_string_lossy()),
+            Some(absolute.to_string_lossy().into_owned())
+        );
+        for refused in ["", ".", "..", "../x", "a/../../x", "bin/../..", "nul\0byte"] {
+            assert_eq!(inside(refused), None, "{refused:?}");
+        }
+        // A sibling that merely shares the folder's name as a prefix is outside it.
+        let sibling = format!("{root}-other");
+        assert_eq!(inside(&format!("{sibling}/game")), None);
+        // No folder, or a relative one, names nothing to be inside of.
+        assert_eq!(alt_executable_inside("", "bin/x"), None);
+        assert_eq!(alt_executable_inside("relative/dir", "bin/x"), None);
+    }
+
+    #[test]
+    fn only_basic_or_untyped_options_carry_parameters() {
+        let option = |kind: Option<&str>| LaunchArguments {
+            kind: kind.map(str::to_string),
+            parameters: Some("-x".into()),
+            executable: None,
+        };
+        assert!(option(None).carries_parameters());
+        assert!(option(Some("basic")).carries_parameters());
+        assert!(!option(Some("dlc")).carries_parameters());
+        assert!(!option(Some("altExe")).carries_parameters());
+        assert!(option(Some("altExe")).is_alt_exe());
+    }
 }
