@@ -93,7 +93,6 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
             "legendary_change_install_path",
             "legendary_cleanup",
             "legendary_clear_cache",
-            "legendary_default_save_path",
             "legendary_extra_info",
             "legendary_force_uninstall",
             "legendary_game_info",
@@ -106,8 +105,6 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
             "legendary_library_init",
             "legendary_library_snapshot",
             "legendary_list_updateable",
-            "legendary_login",
-            "legendary_logout",
             "legendary_move_install",
             "legendary_probe",
             "legendary_refresh",
@@ -121,6 +118,7 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
     assert_eq!(
         CLI_ONLY_OPS,
         [
+            "legendary_default_save_path",
             "legendary_egl_sync",
             "legendary_eos_disable",
             "legendary_eos_enable",
@@ -132,6 +130,8 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
             "legendary_eos_update_info",
             "legendary_game_override",
             "legendary_game_sdl",
+            "legendary_login",
+            "legendary_logout",
             "legendary_user_info"
         ]
     );
