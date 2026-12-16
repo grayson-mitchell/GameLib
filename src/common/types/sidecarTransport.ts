@@ -1530,14 +1530,6 @@ export const RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS =
  */
 export const RUST_LAUNCH_SETUP_ENV_VARS = 'launch_setup_env_vars' as const
 /**
- * Phase 88.1 (SVC-03, 88.1-07, D-01, D-19): the wine environment of a launch. `launch_setup_wine_env_vars` takes
- * `[gameSettings, gameId]` (`gameId` is `null` when unset) and answers the wine environment as a string map; the
- * shell appends the process environment and the Darwin release itself (T-88.1-14). Its shim is in
- * `launchrust/builders.ts`. A disk read (the wine's library folders), so it stays inside the 60 s `RUST_INVOKE_TIMEOUT_MS`.
- */
-export const RUST_LAUNCH_SETUP_WINE_ENV_VARS =
-  'launch_setup_wine_env_vars' as const
-/**
  * Phase 88.1 (SVC-03, 88.1-07, D-01, D-19): the wrapper list of a launch, reached through `setupWrappers` in
  * `launchrust/builders.ts`. `launch_setup_wrappers` takes `[gameSettings, mangoHudCommand, gameModeBin,
  * gameScopeCommand]` (each `null` when absent; the settings are read for their `wrapperOptions` only) and answers the
@@ -1663,12 +1655,6 @@ export const RUST_LAUNCH_RUNNER_ABORT = 'launch_runner_abort' as const
  */
 export const RUST_LAUNCH_WINE_COMMAND = 'launch_wine_command' as const
 /**
- * Phase 88.2 (SVC-03, 88.2-17, D-02, D-19): `getWinePath`. `launch_wine_path` takes `[args]` (`{ path, gameSettings, variant? }`,
- * the variant `'win'` or `'unix'`, `'unix'` when absent; the shell appends the wine host facts) and answers the translated path
- * as text, `""` when `winepath` printed nothing. It runs a wine command, so the channel is unbounded.
- */
-export const RUST_LAUNCH_WINE_PATH = 'launch_wine_path' as const
-/**
  * Phase 88.2 (SVC-03, 88.2-17, D-02, D-19): `spawnAsync`, one program run to its end. `launch_spawn_async` takes `[args]` only
  * (`{ streamId?, command, args?, cwd?, env?, timeoutMs?, windowsHide?, observe? }`: `env` is the whole environment when the
  * caller passes one, `timeoutMs` is `null` for a timeout the TS held as `NaN` or `Infinity`, which JSON cannot carry) and
@@ -1701,15 +1687,6 @@ export const RUST_LAUNCH_GAMES_RUNNING = 'launch_games_running' as const
  * nothing. A registry read, so it stays bounded. It answers no pid, stamp, abort id or path.
  */
 export const RUST_LAUNCH_GAMES_LIST = 'launch_games_list' as const
-/**
- * Phase 88.2 (SVC-03, 88.2-20, D-26, D-19): `askForceUninstall`, the deleted-folder prompt. `launch_ask_force_uninstall` takes
- * `[{ runner, appName }]` (the runner one of the five names) and answers the index of the button the user clicked (0 No, 1 Yes)
- * or `null` for a dismissal, which is answered like No: nothing is removed. On Yes Rust asks the TS manager for the game's
- * title and removes the game from the installed list through the `launchManagerCall` hook channel. It waits on the user, so the
- * channel is unbounded (`UNBOUNDED_RUST_CHANNELS`), as the dialog channels are.
- */
-export const RUST_LAUNCH_ASK_FORCE_UNINSTALL =
-  'launch_ask_force_uninstall' as const
 /**
  * Phase 88.3 (SVC-03, 88.3-06, D-19): one Play through the Rust launch funnel (`launchEventCallback`). `launch_run` takes `[params]`
  * (`{ appName, runner, launchArguments?, skipVersionCheck?, args? }`, the renderer's `LaunchParams`; the shell appends the process
@@ -2485,7 +2462,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_KNOWNFIX_REPORT_DETECTED,
   RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS,
   RUST_LAUNCH_SETUP_ENV_VARS,
-  RUST_LAUNCH_SETUP_WINE_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPERS,
   RUST_LAUNCH_KNOWN_FIX_ENV,
   RUST_LAUNCH_VERIFY_WINE_PREFIX,
@@ -2498,13 +2474,11 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LAUNCH_RUNNER_KILL,
   RUST_LAUNCH_RUNNER_ABORT,
   RUST_LAUNCH_WINE_COMMAND,
-  RUST_LAUNCH_WINE_PATH,
   RUST_LAUNCH_SPAWN_ASYNC,
   RUST_LAUNCH_TRACKED_KILL,
   RUST_LAUNCH_TRACKED_KILL_ALL,
   RUST_LAUNCH_GAMES_RUNNING,
   RUST_LAUNCH_GAMES_LIST,
-  RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,

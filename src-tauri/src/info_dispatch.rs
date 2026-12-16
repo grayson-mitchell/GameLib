@@ -2939,14 +2939,6 @@ mod tests {
         }
     }
 
-    struct KeptLines(Mutex<Vec<String>>);
-
-    impl InfoLog for KeptLines {
-        fn line(&self, text: &str) {
-            self.0.lock().unwrap().push(text.to_string());
-        }
-    }
-
     #[test]
     fn the_itad_key_source_word_follows_the_env_then_baked_precedence() {
         let some = |k: &str| Some(k.to_string());

@@ -224,7 +224,6 @@ pub(crate) enum RustInvokeChannel {
     KnownfixReportDetected,
     LaunchSetupWrapperEnvVars,
     LaunchSetupEnvVars,
-    LaunchSetupWineEnvVars,
     LaunchSetupWrappers,
     LaunchKnownFixEnv,
     LaunchVerifyWinePrefix,
@@ -237,13 +236,11 @@ pub(crate) enum RustInvokeChannel {
     LaunchRunnerKill,
     LaunchRunnerAbort,
     LaunchWineCommand,
-    LaunchWinePath,
     LaunchSpawnAsync,
     LaunchTrackedKill,
     LaunchTrackedKillAll,
     LaunchGamesRunning,
     LaunchGamesList,
-    LaunchAskForceUninstall,
     LaunchRun,
     LaunchReadoptedAnnounce,
     LaunchWindowRaise,
@@ -532,7 +529,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::KnownfixReportDetected,
         RustInvokeChannel::LaunchSetupWrapperEnvVars,
         RustInvokeChannel::LaunchSetupEnvVars,
-        RustInvokeChannel::LaunchSetupWineEnvVars,
         RustInvokeChannel::LaunchSetupWrappers,
         RustInvokeChannel::LaunchKnownFixEnv,
         RustInvokeChannel::LaunchVerifyWinePrefix,
@@ -545,13 +541,11 @@ impl RustInvokeChannel {
         RustInvokeChannel::LaunchRunnerKill,
         RustInvokeChannel::LaunchRunnerAbort,
         RustInvokeChannel::LaunchWineCommand,
-        RustInvokeChannel::LaunchWinePath,
         RustInvokeChannel::LaunchSpawnAsync,
         RustInvokeChannel::LaunchTrackedKill,
         RustInvokeChannel::LaunchTrackedKillAll,
         RustInvokeChannel::LaunchGamesRunning,
         RustInvokeChannel::LaunchGamesList,
-        RustInvokeChannel::LaunchAskForceUninstall,
         RustInvokeChannel::LaunchRun,
         RustInvokeChannel::LaunchReadoptedAnnounce,
         RustInvokeChannel::LaunchWindowRaise,
@@ -840,7 +834,6 @@ impl RustInvokeChannel {
             "knownfix_report_detected" => Some(RustInvokeChannel::KnownfixReportDetected),
             "launch_setup_wrapper_env_vars" => Some(RustInvokeChannel::LaunchSetupWrapperEnvVars),
             "launch_setup_env_vars" => Some(RustInvokeChannel::LaunchSetupEnvVars),
-            "launch_setup_wine_env_vars" => Some(RustInvokeChannel::LaunchSetupWineEnvVars),
             "launch_setup_wrappers" => Some(RustInvokeChannel::LaunchSetupWrappers),
             "launch_known_fix_env" => Some(RustInvokeChannel::LaunchKnownFixEnv),
             "launch_verify_wine_prefix" => Some(RustInvokeChannel::LaunchVerifyWinePrefix),
@@ -853,13 +846,11 @@ impl RustInvokeChannel {
             "launch_runner_kill" => Some(RustInvokeChannel::LaunchRunnerKill),
             "launch_runner_abort" => Some(RustInvokeChannel::LaunchRunnerAbort),
             "launch_wine_command" => Some(RustInvokeChannel::LaunchWineCommand),
-            "launch_wine_path" => Some(RustInvokeChannel::LaunchWinePath),
             "launch_spawn_async" => Some(RustInvokeChannel::LaunchSpawnAsync),
             "launch_tracked_kill" => Some(RustInvokeChannel::LaunchTrackedKill),
             "launch_tracked_kill_all" => Some(RustInvokeChannel::LaunchTrackedKillAll),
             "launch_games_running" => Some(RustInvokeChannel::LaunchGamesRunning),
             "launch_games_list" => Some(RustInvokeChannel::LaunchGamesList),
-            "launch_ask_force_uninstall" => Some(RustInvokeChannel::LaunchAskForceUninstall),
             "launch_run" => Some(RustInvokeChannel::LaunchRun),
             "launch_readopted_announce" => Some(RustInvokeChannel::LaunchReadoptedAnnounce),
             "launch_window_raise" => Some(RustInvokeChannel::LaunchWindowRaise),
@@ -1150,7 +1141,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::KnownfixReportDetected => "knownfix_report_detected",
             RustInvokeChannel::LaunchSetupWrapperEnvVars => "launch_setup_wrapper_env_vars",
             RustInvokeChannel::LaunchSetupEnvVars => "launch_setup_env_vars",
-            RustInvokeChannel::LaunchSetupWineEnvVars => "launch_setup_wine_env_vars",
             RustInvokeChannel::LaunchSetupWrappers => "launch_setup_wrappers",
             RustInvokeChannel::LaunchKnownFixEnv => "launch_known_fix_env",
             RustInvokeChannel::LaunchVerifyWinePrefix => "launch_verify_wine_prefix",
@@ -1163,13 +1153,11 @@ impl RustInvokeChannel {
             RustInvokeChannel::LaunchRunnerKill => "launch_runner_kill",
             RustInvokeChannel::LaunchRunnerAbort => "launch_runner_abort",
             RustInvokeChannel::LaunchWineCommand => "launch_wine_command",
-            RustInvokeChannel::LaunchWinePath => "launch_wine_path",
             RustInvokeChannel::LaunchSpawnAsync => "launch_spawn_async",
             RustInvokeChannel::LaunchTrackedKill => "launch_tracked_kill",
             RustInvokeChannel::LaunchTrackedKillAll => "launch_tracked_kill_all",
             RustInvokeChannel::LaunchGamesRunning => "launch_games_running",
             RustInvokeChannel::LaunchGamesList => "launch_games_list",
-            RustInvokeChannel::LaunchAskForceUninstall => "launch_ask_force_uninstall",
             RustInvokeChannel::LaunchRun => "launch_run",
             RustInvokeChannel::LaunchReadoptedAnnounce => "launch_readopted_announce",
             RustInvokeChannel::LaunchWindowRaise => "launch_window_raise",
@@ -5432,20 +5420,6 @@ impl LaunchSetupEnvVarsArgs {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct LaunchSetupWineEnvVarsArgs {
-    pub(crate) game_settings: Value,
-    pub(crate) game_id: Option<String>,
-}
-
-impl LaunchSetupWineEnvVarsArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let game_settings = serde_json::from_value(args.first().ok_or_else(|| "launch_setup_wine_env_vars:bad-args".to_string())?.clone()).map_err(|_| "launch_setup_wine_env_vars:bad-args".to_string())?;
-        let game_id = args.get(1).filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "launch_setup_wine_env_vars:bad-args".to_string())?;
-        Ok(Self { game_settings, game_id })
-    }
-}
-
-#[derive(Debug, Clone)]
 pub(crate) struct LaunchSetupWrappersArgs {
     pub(crate) game_settings: Value,
     pub(crate) mango_hud_command: Option<Vec<String>>,
@@ -5973,30 +5947,6 @@ impl LaunchWineCommandArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LaunchWinePathArgs {
-    pub(crate) path: String,
-    #[serde(rename = "gameSettings")]
-    pub(crate) game_settings: Value,
-    #[serde(default)]
-    pub(crate) variant: Option<LaunchWinePathArgsVariant>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LaunchWinePathArgsVariant {
-    #[serde(rename = "win")]
-    Win,
-    #[serde(rename = "unix")]
-    Unix,
-}
-
-impl LaunchWinePathArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "launch_wine_path:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "launch_wine_path:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct LaunchSpawnAsyncArgs {
     #[serde(rename = "streamId")]
     #[serde(default)]
@@ -6064,34 +6014,6 @@ pub(crate) struct LaunchGamesListArgs;
 impl LaunchGamesListArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct LaunchAskForceUninstallArgs {
-    pub(crate) runner: LaunchAskForceUninstallArgsRunner,
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum LaunchAskForceUninstallArgsRunner {
-    #[serde(rename = "gog")]
-    Gog,
-    #[serde(rename = "legendary")]
-    Legendary,
-    #[serde(rename = "nile")]
-    Nile,
-    #[serde(rename = "sideload")]
-    Sideload,
-    #[serde(rename = "steam")]
-    Steam,
-}
-
-impl LaunchAskForceUninstallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "launch_ask_force_uninstall:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "launch_ask_force_uninstall:bad-args".to_string())
     }
 }
 

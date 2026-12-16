@@ -8,7 +8,6 @@ import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
   RUST_LAUNCH_KNOWN_FIX_ENV,
   RUST_LAUNCH_SETUP_ENV_VARS,
-  RUST_LAUNCH_SETUP_WINE_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPERS,
   RUST_LAUNCH_VERIFY_WINE_PREFIX
@@ -204,18 +203,6 @@ describe('getKnownFixesEnvVariables', () => {
     expect(() =>
       rustInvokeArgs[RUST_LAUNCH_KNOWN_FIX_ENV].parse(['App', 'epic'])
     ).toThrow()
-  })
-})
-
-// 92.1-17: the `setupWineEnvVars` shim went with its last caller (the GOG save sync); the channel's schema stays, because the Rust op
-// `launch_setup_wine_env_vars` still answers it.
-describe('the launch_setup_wine_env_vars schema', () => {
-  it('takes the settings with and without a game id, and refuses a non-object', () => {
-    expect(RUST_LAUNCH_SETUP_WINE_ENV_VARS).toBe('launch_setup_wine_env_vars')
-    const schema = rustInvokeArgs[RUST_LAUNCH_SETUP_WINE_ENV_VARS]
-    expect(() => schema.parse([settings])).not.toThrow()
-    expect(() => schema.parse([settings, 'g1'])).not.toThrow()
-    expect(() => schema.parse(['not an object', null])).toThrow()
   })
 })
 

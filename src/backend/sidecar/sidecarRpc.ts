@@ -63,9 +63,7 @@ import {
   RUST_LAUNCH_CHECK_WINE_BEFORE_LAUNCH,
   RUST_LAUNCH_RUNNER_CALL,
   RUST_LAUNCH_WINE_COMMAND,
-  RUST_LAUNCH_WINE_PATH,
   RUST_LAUNCH_SPAWN_ASYNC,
-  RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
   RUST_LEGENDARY_CHANGE_INSTALL_PATH,
   RUST_LEGENDARY_CLEANUP,
@@ -296,20 +294,15 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * lookups that end a run and stay bounded.
  *
  * Twenty-fourth (Phase 88.2, 88.2-17): `launch_wine_command` runs one wine command for as long as the game or installer it hosts
- * takes (the TS `runWineCommand` it replaces had no timeout either), `launch_wine_path` runs `winepath` through that same
- * command core (88.3-19 retired `launch_script_run`, which ran a game's before or after launch script: the Rust funnel runs
- * those in process and nothing in the sidecar called it). Rust bounds each by the tracked kill and the app shutdown (the
- * registrant and the shutdown token), so no entry can outlive the sidecar.
+ * takes (the TS `runWineCommand` it replaces had no timeout either). (88.3-19 retired `launch_script_run`, which ran a game's before
+ * or after launch script: the Rust funnel runs those in process and nothing in the sidecar called it; 92.3-17 retired
+ * the winepath channel the same way.) Rust bounds it by the tracked kill and the app shutdown (the registrant and the shutdown
+ * token), so no entry can outlive the sidecar.
  *
  * Twenty-fifth (Phase 88.2, 88.2-17): `launch_spawn_async` runs one program to its end (an installer, an archive move) for as
  * long as it takes, as the TS `spawnAsync` it replaces did; the stream-id kill, the caller's timeout when it passes one and the
  * app shutdown end it. `launch_tracked_kill`, `launch_tracked_kill_all`, `launch_games_running` and (quick 261204-l6w)
  * `launch_games_list` are registry lookups and signals bounded by the child grace and stay bounded.
- *
- * Twenty-sixth (Phase 88.2, 88.2-20): `launch_ask_force_uninstall` asks the user whether to remove a game whose folder is gone from
- * the installed list, through a native dialog a person answers with no limit, and on Yes waits on the manager hooks over
- * `launchManagerCall` (the TS `askForceUninstall` it replaces waited on the same dialog). The shutdown token ends it, as it ends
- * the dialog channels.
  *
  * Twenty-seventh (Phase 88.3, 88.3-06): `launch_run` is one whole Play through the Rust launch funnel. It answers when the game's
  * process is over (the funnel waits on the TS `launch` hook over `launchManagerCall` for the session), which can be hours, so no
@@ -442,9 +435,7 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_LAUNCH_CHECK_WINE_BEFORE_LAUNCH,
   RUST_LAUNCH_RUNNER_CALL,
   RUST_LAUNCH_WINE_COMMAND,
-  RUST_LAUNCH_WINE_PATH,
   RUST_LAUNCH_SPAWN_ASYNC,
-  RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_STEAMINSTALL_RESUME,

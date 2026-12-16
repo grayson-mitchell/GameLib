@@ -318,9 +318,6 @@ pub(crate) fn dispatch_rust_channel(
             launch_dispatch::rpc_launch_setup_wrapper_env_vars(args)
         }
         RustInvokeChannel::LaunchSetupEnvVars => launch_dispatch::rpc_launch_setup_env_vars(args),
-        RustInvokeChannel::LaunchSetupWineEnvVars => {
-            launch_dispatch::rpc_launch_setup_wine_env_vars(args)
-        }
         RustInvokeChannel::LaunchSetupWrappers => launch_dispatch::rpc_launch_setup_wrappers(args),
         RustInvokeChannel::LaunchKnownFixEnv => launch_dispatch::rpc_launch_known_fix_env(args),
         RustInvokeChannel::LaunchVerifyWinePrefix => {
@@ -499,7 +496,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LaunchRunnerKill => launch_dispatch::rpc_launch_runner_kill(args),
         RustInvokeChannel::LaunchRunnerAbort => launch_dispatch::rpc_launch_runner_abort(args),
         RustInvokeChannel::LaunchWineCommand => launch_dispatch::rpc_launch_wine_command(args),
-        RustInvokeChannel::LaunchWinePath => launch_dispatch::rpc_launch_wine_path(args),
         RustInvokeChannel::LaunchSpawnAsync => launch_dispatch::rpc_launch_spawn_async(args),
         RustInvokeChannel::LaunchTrackedKill => launch_dispatch::rpc_launch_tracked_kill(args),
         RustInvokeChannel::LaunchTrackedKillAll => {
@@ -507,9 +503,6 @@ pub(crate) fn dispatch_rust_channel(
         }
         RustInvokeChannel::LaunchGamesRunning => launch_dispatch::rpc_launch_games_running(args),
         RustInvokeChannel::LaunchGamesList => launch_dispatch::rpc_launch_games_list(args),
-        RustInvokeChannel::LaunchAskForceUninstall => {
-            launch_dispatch::rpc_launch_ask_force_uninstall(args)
-        }
         RustInvokeChannel::ShortcutsExist => shortcuts_dispatch::rpc_shortcuts_exist(args),
         RustInvokeChannel::ShortcutsAdd => shortcuts_dispatch::rpc_shortcuts_add(args),
         RustInvokeChannel::ShortcutsRemove => shortcuts_dispatch::rpc_shortcuts_remove(args),

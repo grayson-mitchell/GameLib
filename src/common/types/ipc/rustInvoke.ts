@@ -180,13 +180,11 @@ import {
   RUST_LAUNCH_RUNNER_KILL,
   RUST_LAUNCH_RUNNER_ABORT,
   RUST_LAUNCH_WINE_COMMAND,
-  RUST_LAUNCH_WINE_PATH,
   RUST_LAUNCH_SPAWN_ASYNC,
   RUST_LAUNCH_TRACKED_KILL,
   RUST_LAUNCH_TRACKED_KILL_ALL,
   RUST_LAUNCH_GAMES_RUNNING,
   RUST_LAUNCH_GAMES_LIST,
-  RUST_LAUNCH_ASK_FORCE_UNINSTALL,
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LAUNCH_WINDOW_RAISE,
@@ -264,7 +262,6 @@ import {
   RUST_SIDELOAD_STOP,
   RUST_SIDELOAD_UNINSTALL,
   RUST_LAUNCH_SETUP_ENV_VARS,
-  RUST_LAUNCH_SETUP_WINE_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPERS,
   RUST_LAUNCH_VERIFY_WINE_PREFIX,
@@ -1873,12 +1870,6 @@ export const rustInvokeArgs = {
     knownFixGameSettings,
     z.string().nullable().optional().meta({ title: 'installPath' })
   ]),
-  // Phase 88.1 (SVC-03, 88.1-07, D-19): the wine environment. `[gameSettings, gameId]`, `gameId` null when unset; the
-  // shell appends the process environment and the Darwin release itself (T-88.1-14).
-  [RUST_LAUNCH_SETUP_WINE_ENV_VARS]: z.tuple([
-    knownFixGameSettings,
-    z.string().nullable().optional().meta({ title: 'gameId' })
-  ]),
   // Phase 88.1 (SVC-03, 88.1-07, D-19): the wrapper list. `[gameSettings, mangoHudCommand, gameModeBin,
   // gameScopeCommand]`, each of the three null when absent; the settings are read for their `wrapperOptions` only.
   [RUST_LAUNCH_SETUP_WRAPPERS]: z.tuple([
@@ -2064,17 +2055,6 @@ export const rustInvokeArgs = {
       })
       .strict()
   ]),
-  // Phase 88.2 (SVC-03, 88.2-17, D-02, D-19): `getWinePath`. One strict object `{ path, gameSettings, variant? }`; the shell
-  // appends the wine host facts.
-  [RUST_LAUNCH_WINE_PATH]: z.tuple([
-    z
-      .object({
-        path: z.string(),
-        gameSettings: knownFixGameSettings,
-        variant: z.enum(['win', 'unix']).optional()
-      })
-      .strict()
-  ]),
   // Phase 88.2 (SVC-03, 88.2-17, D-02, D-19): `spawnAsync`. `[args]` only, one strict object. `env` is the whole environment the
   // child gets when the caller passes one (opaque to the generated decode, the crate checks it is a string map); `timeoutMs` is
   // `null` for a timeout the TS held as `NaN` or `Infinity`, which JSON cannot carry (an absent one is no timeout too).
@@ -2107,16 +2087,6 @@ export const rustInvokeArgs = {
   [RUST_LAUNCH_TRACKED_KILL_ALL]: empty,
   [RUST_LAUNCH_GAMES_RUNNING]: empty,
   [RUST_LAUNCH_GAMES_LIST]: empty,
-  // Phase 88.2 (SVC-03, 88.2-20, D-26, D-19): `askForceUninstall`. `[{ runner, appName }]`, one strict object; the runner is one of
-  // the five names, as the wrapper env's is, and the crate bounds the app name and decodes the object again.
-  [RUST_LAUNCH_ASK_FORCE_UNINSTALL]: z.tuple([
-    z
-      .object({
-        runner: z.enum(['gog', 'legendary', 'nile', 'sideload', 'steam']),
-        appName: z.string()
-      })
-      .strict()
-  ]),
   // Phase 88.3 (SVC-03, 88.3-06, D-19): one Play through the Rust launch funnel. `[params]`, one strict object: the renderer's
   // `LaunchParams`. `launchArguments` is the chosen `LaunchOption`, passed through as an object the crate never reads by key
   // (`x-rust-value`); the shell appends the process environment and the wine host facts itself (T-88.1-14), and the crate decodes the
