@@ -183,18 +183,46 @@ const FIELD_RULES: ReadonlyArray<readonly [RegExp, PlaceholderName]> = [
     jsonField('user_id|customer_id|account_id|directed_id|directedId'),
     'accountId'
   ],
-  [jsonField('username|given_name|display_name'), 'username']
+  [jsonField('username|given_name|display_name'), 'username'],
+  // WR-26: secrets outside nile's own vocabulary; the CI scan holds the same list.
+  [
+    jsonField(
+      'token|id_token|session_token|password|passwd|secret|client_secret|signature|sig|api_key|apikey|secret_key|private_key|access_key|access_key_id|secret_access_key|session_key'
+    ),
+    'token'
+  ]
 ]
+
+/**
+ * A sensitive JSON field with a number for a value (`"serial": 12345`), four digits or more so a count is not one: the
+ * number becomes the quoted placeholder, with the key's own escaping (WR-26).
+ */
+const NUMERIC_FIELD_RULE =
+  /(\\?)"(serial|device_serial|device_serial_number|client_id|code_verifier|token|id_token|session_token|password|passwd|secret|client_secret|signature|sig|api_key|apikey|secret_key|private_key|access_key|access_key_id|secret_access_key|session_key)\\?"(\s*:\s*)-?\d{4,}[\d.eE+-]*/g
+const numericPlaceholder = (key: string): PlaceholderName =>
+  key === 'client_id'
+    ? 'clientId'
+    : key === 'code_verifier'
+      ? 'codeVerifier'
+      : key.includes('serial')
+        ? 'serial'
+        : 'token'
+
+/** `password=value` or `secret:value` in free text (not a `--flag`, which SENSITIVE_FLAGS handles). */
+const PASSWORD_RULE =
+  /((?<!-)\b(?:password|passwd|secret)(?:=|:(?!\s)))(?!<)[^\s"',&\\]+/gi
 
 /** A query parameter whose value is secret, with the placeholder it becomes: the key stays. */
 const QUERY_RULES: ReadonlyArray<readonly [RegExp, PlaceholderName]> = [
+  // OAuth codes and tokens, passwords, and the parts of a signed URL (S3, CloudFront): WR-26.
   [
-    /([?&](?:openid\.oa2\.)?(?:code_challenge|authorization_code|code|token|access_token|refresh_token)=)(?!<)[^&\s"'#]+/g,
+    /([?&](?:openid\.oa2\.)?(?:code_challenge|authorization_code|code|token|access_token|refresh_token|password|secret|signature|sig|x-amz-signature|x-amz-credential|x-amz-security-token|awsaccesskeyid|key-pair-id|policy)=)(?!<)[^&\s"'#\\]+/gi,
     'token'
   ],
-  [/([?&](?:openid\.oa2\.)?client_id=)(?!<)[^&\s"'#]+/g, 'clientId'],
-  [/([?&](?:openid\.oa2\.)?code_verifier=)(?!<)[^&\s"'#]+/g, 'codeVerifier'],
-  [/([?&](?:device_)?serial=)(?!<)[^&\s"'#]+/g, 'serial']
+  [/([?&](?:openid\.oa2\.)?client_id=)(?!<)[^&\s"'#\\]+/gi, 'clientId'],
+  [/([?&](?:openid\.oa2\.)?code_verifier=)(?!<)[^&\s"'#\\]+/gi, 'codeVerifier'],
+  // The `openid.oa2.` prefix too, as the login URL spells it (WR-26).
+  [/([?&](?:openid\.oa2\.)?(?:device_)?serial=)(?!<)[^&\s"'#\\]+/gi, 'serial']
 ]
 
 /** An Amazon token: `Atna|...`, `Atnr|...`, `Atza|...`. */
@@ -247,6 +275,18 @@ function redactText(
       return `${key}${PLACEHOLDERS[name]}`
     })
   }
+  out = out.replace(
+    NUMERIC_FIELD_RULE,
+    (_whole: string, slash: string, key: string, colon: string) => {
+      const name = numericPlaceholder(key.toLowerCase())
+      counts[name] += 1
+      return `${slash}"${key}${slash}"${colon}${slash}"${PLACEHOLDERS[name]}${slash}"`
+    }
+  )
+  out = out.replace(PASSWORD_RULE, (_whole: string, key: string) => {
+    counts.token += 1
+    return `${key}${PLACEHOLDERS.token}`
+  })
   out = out.replace(BEARER_RULE, (_whole: string, key: string) => {
     counts.token += 1
     return `${key}${PLACEHOLDERS.token}`

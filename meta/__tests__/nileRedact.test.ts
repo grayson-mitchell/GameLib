@@ -114,6 +114,35 @@ describe('redactChunks', () => {
     )
   })
 
+  it('replaces the secrets outside nile`s vocabulary the review probed (WR-26)', () => {
+    expect(redactOne('{"token": "secretvalue"}')).toBe('{"token": "<TOKEN>"}')
+    expect(redactOne('{"client_secret": "abc"}')).toBe(
+      '{"client_secret": "<TOKEN>"}'
+    )
+    expect(redactOne('login password=hunter2 ok')).toBe(
+      'login password=<TOKEN> ok'
+    )
+    expect(redactOne('?openid.oa2.device_serial=SER1&x=1')).toBe(
+      '?openid.oa2.device_serial=<SERIAL>&x=1'
+    )
+    expect(redactOne('{"serial": 12345}')).toBe('{"serial": "<SERIAL>"}')
+    expect(redactOne('{\\"serial\\": 12345}')).toBe(
+      '{\\"serial\\": \\"<SERIAL>\\"}'
+    )
+    // A count is not a value.
+    expect(redactOne('{"serial": 0}')).toBe('{"serial": 0}')
+    expect(
+      redactOne(
+        'https://cdn.example/x?X-Amz-Credential=AKIA1&X-Amz-Signature=beef'
+      )
+    ).toBe(
+      'https://cdn.example/x?X-Amz-Credential=<TOKEN>&X-Amz-Signature=<TOKEN>'
+    )
+    expect(redactOne('?Signature=abc&Key-Pair-Id=K1&Policy=p')).toBe(
+      '?Signature=<TOKEN>&Key-Pair-Id=<TOKEN>&Policy=<TOKEN>'
+    )
+  })
+
   it('replaces a sensitive flag value and keeps the flag', () => {
     expect(redactOne('register --code abc --client-id cid')).toBe(
       `register --code ${PLACEHOLDERS.token} --client-id ${PLACEHOLDERS.clientId}`

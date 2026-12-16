@@ -128,6 +128,22 @@ const FLAG_VALUE = `([^\\s'",\\]\\\\]*)`
 const flag = (names: string): RegExp =>
   new RegExp(`(?:${names})(?:=|\\s+)${FLAG_VALUE}`, 'g')
 
+/** JSON keys whose value is a secret whatever the service: the redactor turns each into `<TOKEN>` (WR-26). */
+const SECRET_FIELDS =
+  'token|id_token|session_token|password|passwd|secret|client_secret|signature|sig|api_key|apikey|secret_key|private_key|access_key|access_key_id|secret_access_key|session_key'
+/** Query keys whose value is a secret: OAuth codes and tokens, passwords, and signed-URL parts (S3 and CloudFront). */
+const SECRET_QUERY =
+  'code_challenge|authorization_code|code|token|access_token|refresh_token|password|secret|signature|sig|x-amz-signature|x-amz-credential|x-amz-security-token|awsaccesskeyid|key-pair-id|policy'
+/** A run of 32 or more base64/base64url characters standing alone. */
+const OPAQUE_RUN =
+  /(?<![A-Za-z0-9+/_\-.=%])([A-Za-z0-9+/_-]{32,}={0,2})(?![A-Za-z0-9+/_\-.=%])/g
+/**
+ * The deny-list of shapes (WR-26): a long run mixing upper case, lower case and digits is an opaque secret. A hex digest
+ * (lower case only), a uuid (dashed hex) and a placeholder are not.
+ */
+const looksOpaque = (value: string): boolean =>
+  /[A-Z]/.test(value) && /[a-z]/.test(value) && /[0-9]/.test(value)
+
 const RULES: Rule[] = [
   {
     name: 'JWT-shaped token',
@@ -232,6 +248,55 @@ const RULES: Rule[] = [
     name: 'username field',
     pattern: field('username|given_name|display_name'),
     ok: is('<USERNAME>')
+  },
+  // WR-26: the secrets outside nile's own vocabulary, so a miss in the redactor is still caught here.
+  {
+    name: 'secret field',
+    pattern: field(SECRET_FIELDS),
+    ok: isTokenPlaceholder
+  },
+  {
+    // Four digits or more: the redaction counts in every meta.json (`"serial": 0`) are not a value.
+    name: 'secret field with a non-string value',
+    pattern: new RegExp(
+      `\\\\?"(?:${SECRET_FIELDS}|serial|device_serial|device_serial_number|client_id|code_verifier)\\\\?"\\s*:\\s*(-?\\d{4,}[\\d.eE+-]*)`,
+      'gi'
+    ),
+    ok: () => false
+  },
+  {
+    name: 'secret query value',
+    pattern: new RegExp(
+      `[?&](?:openid\\.oa2\\.)?(?:${SECRET_QUERY})=([^&\\s"'#\\\\]*)`,
+      'gi'
+    ),
+    ok: isTokenPlaceholder
+  },
+  {
+    name: 'client id query value',
+    pattern: /[?&](?:openid\.oa2\.)?client_id=([^&\s"'#\\]*)/gi,
+    ok: is('<CLIENT_ID>')
+  },
+  {
+    name: 'code verifier query value',
+    pattern: /[?&](?:openid\.oa2\.)?code_verifier=([^&\s"'#\\]*)/gi,
+    ok: is('<CODE_VERIFIER>')
+  },
+  {
+    name: 'serial query value',
+    pattern: /[?&](?:openid\.oa2\.)?(?:device_)?serial=([^&\s"'#\\]*)/gi,
+    ok: is('<SERIAL>')
+  },
+  {
+    name: 'password assignment',
+    // Not after a dash: `--password` is the sensitive-flag rule's.
+    pattern: /(?<!-)\b(?:password|passwd|secret)(?:=|:(?!\s))([^\s"',&]*)/gi,
+    ok: isTokenPlaceholder
+  },
+  {
+    name: 'opaque secret-shaped run',
+    pattern: OPAQUE_RUN,
+    ok: (value) => !looksOpaque(value)
   }
 ]
 
@@ -679,6 +744,60 @@ describe('Phase 92.2 nile fixture redaction scan', () => {
         expect(findViolations(`{"${name}": "SER1"}`)).toEqual(['serial field'])
         expect(findViolations(`{"${name}": "<SERIAL>"}`)).toEqual([])
       }
+    })
+
+    it("self-test: a secret outside nile's vocabulary fails, its placeholder does not (WR-26)", () => {
+      // The review's probes, each a miss of the old vocabulary.
+      expect(findViolations('{"token": "secretvalue"}')).toEqual([
+        'secret field'
+      ])
+      expect(findViolations('{"token": "<TOKEN>"}')).toEqual([])
+      expect(findViolations('{"client_secret": "abc"}')).toEqual([
+        'secret field'
+      ])
+      expect(findViolations('login password=hunter2 ok')).toEqual([
+        'password assignment'
+      ])
+      expect(findViolations('login password=<TOKEN> ok')).toEqual([])
+      expect(
+        findViolations(
+          'https://www.amazon.com/ap/signin?openid.oa2.device_serial=SER1&x=1'
+        )
+      ).toEqual(['serial query value'])
+      expect(
+        findViolations(
+          'https://www.amazon.com/ap/signin?openid.oa2.device_serial=<SERIAL>&x=1'
+        )
+      ).toEqual([])
+      expect(findViolations('{"serial": 12345}')).toEqual([
+        'secret field with a non-string value'
+      ])
+      // The redaction counts every meta.json carries are not a value.
+      expect(findViolations('{"serial": 0, "token": 3}')).toEqual([])
+      // Signed URLs.
+      expect(
+        findViolations(
+          'https://cdn.example/x?X-Amz-Credential=AKIA1&X-Amz-Signature=deadbeef'
+        )
+      ).toEqual(['secret query value'])
+      expect(
+        findViolations('https://cdn.example/x?Signature=<TOKEN>&Key-Pair-Id=')
+      ).toEqual([])
+      expect(
+        findViolations('https://cdn.example/x?AWSAccessKeyId=AKIA1')
+      ).toEqual(['secret query value'])
+      // The shape deny-list: a long mixed-case run is opaque; a hex digest, a uuid and a placeholder are not.
+      expect(
+        findViolations('value Zx9Qk2Lm8Vb4Np7Rt1Ws6Yh3Jd5Gf0Ac2Xe end')
+      ).toEqual(['opaque secret-shaped run'])
+      expect(
+        findViolations(
+          'sha 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+        )
+      ).toEqual([])
+      expect(
+        findViolations('id 1d092246-e48f-40f6-83fd-924af905ca9b end')
+      ).toEqual([])
     })
 
     it('self-test: a planted account id fails, a product id and a placeholder do not', () => {
