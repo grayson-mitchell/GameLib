@@ -1860,7 +1860,9 @@ pub(crate) mod tests {
     ) {
         let engine = include_str!("engine_dispatch.rs");
         assert!(engine.contains("sidecar: Box::new(send_frame_to_sidecar),"));
-        assert!(engine.contains(".with_ui(Arc::clone(&ui))"));
+        assert!(engine
+            .contains("let ui = Arc::new(ShellEngineUi::for_app(app, Arc::clone(&emitter)));"));
+        assert!(engine.contains(".with_ui(ui)"));
         let sidecar = include_str!("sidecar.rs");
         assert!(sidecar.contains("crate::legendary_dispatch::on_sidecar_ready_legendary();"));
         let production = production_source();
