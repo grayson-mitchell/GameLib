@@ -1961,7 +1961,7 @@ Plans:
   3. Schedules, `82-STATE-OWNERSHIP` and knip follow the deletion, and three-OS CI is green
   4. The operator gate for GOG, Amazon and sideload together (`92.2-HUMAN-UAT.md`, kept at that path; only `run_by:` and the CONDITIONAL literals change) passes on a signed build installed over the previous signed build (D-02)
 
-**Plans:** 18/21 plans executed
+**Plans:** 19/21 plans executed
 
 Plans:
 **Wave 1**
@@ -1999,7 +1999,7 @@ Plans:
 - [x] 92.3-18-PLAN.md — Delete the TypeScript nile manager, its oracle harness and its launch helpers behind a delete gate, and remove the
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 92.3-19-PLAN.md — Delete the TypeScript sign-in probe, the boot step that seeded it, its DI fields, and the shims only it called, behind a
+- [x] 92.3-19-PLAN.md — Delete the TypeScript sign-in probe, the boot step that seeded it, its DI fields, and the shims only it called, behind a
 
 **Wave 10** *(blocked on Wave 9 completion)*
 - [ ] 92.3-20-PLAN.md — Make every schedule, ownership cell, ceiling and baseline agree with the tree 92.3-16 to 92.3-19 left, and prove the whole
