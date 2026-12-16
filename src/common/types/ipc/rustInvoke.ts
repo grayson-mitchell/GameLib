@@ -68,7 +68,6 @@ import {
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
   RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
-  RUST_STEAMSVC_PROBE_CREDENTIAL,
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMBRIDGE_BOTTLE_DISCARD,
@@ -1033,7 +1032,6 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   // ---- Steam services (Phase 90). No channel takes or returns a refresh token (T-90-42).
-  [RUST_STEAMSVC_PROBE_CREDENTIAL]: empty,
   [RUST_STEAMSVC_SESSION_ACQUIRE]: z.tuple([
     z
       .object({

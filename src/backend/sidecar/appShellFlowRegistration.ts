@@ -352,7 +352,7 @@ export interface AppShellFlowDeps
   aborts: Pick<AbortRegistry, 'call'>
   downloadQueue: Pick<DownloadQueue, 'initQueue'>
   quit: Pick<QuitHandler, 'handleExit'>
-  stores: Pick<Stores, 'kvs' | 'legendary'>
+  stores: Pick<Stores, 'kvs'>
   config: Pick<GlobalConfigSlice, 'getSettings' | 'setSetting'>
   ipc: Pick<IpcRegistry, 'handle' | 'on'>
   paths: Pick<AppPaths, 'publicDir'>

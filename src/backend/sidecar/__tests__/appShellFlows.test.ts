@@ -37,11 +37,6 @@
  *     avoids GlobalConfigV0's own on-disk read/write path.
  *   - `i18next` — `changeLanguage()`'s real call target; mirrors
  *     `appshellModules.test.ts`'s own `__esModule` default-shape mock.
- *   - `backend/storeManagers/legendary/stores` (`gameInfoStore`) —
- *     mirrors `appshellModules.test.ts`'s own choice to avoid a real
- *     disk-backed `CacheStore` construction for this plan's own extracted
- *     `changeLanguage` body (this repo's own "tests clobbering real store"
- *     precedent).
  *   - `backend/utils/aborthandler/aborthandler` (`callAbortController`) — a
  *     narrow jest.fn() boundary mock so `abort`'s wiring can be asserted
  *     directly, mirroring `backend/storeManagers`'s boundary role in
@@ -188,14 +183,6 @@ jest.mock('i18next', () => ({
     })
   }
 }))
-
-// ── legendary stores mock — gameInfoStore is a real CacheStore
-// backed by electron-store; mocked to avoid any real disk I/O (this repo's
-// own "tests clobbering real store" precedent, mirrors appshellModules.test.ts) ─
-jest.mock('../../storeManagers/legendary/stores', () => {
-  const stores = { gameInfoStore: { clear: jest.fn() } }
-  return { createLegendaryStores: () => stores }
-})
 
 // ── abort handler mock — a narrow jest.fn() boundary so `abort`'s wiring can
 // be asserted directly, mirroring downloadQueueFlows.test.ts's own boundary

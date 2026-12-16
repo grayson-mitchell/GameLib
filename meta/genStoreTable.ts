@@ -233,6 +233,27 @@ const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
     dotPaths: true,
     flavour: 'store' as const
   })),
+  // 92.3-20 (D-22, D-29 row 5): the four account config files lost their last TS reader and their TS registration (the
+  // sign-in probe pass that read them synchronously went with 92.3-19; the renderer reads them from the Rust host, Rust
+  // is their sole writer), so the rows live here with the kinds unchanged and each keeps its renderer-facing `tsNames`.
+  // `nile_library` and `nile_install_info` keep their TS registrations (`utils.ts` `clearCache`, until 98).
+  ...(
+    [
+      ['gog_store', 'gogConfigStore', false],
+      ['humble_store', 'humbleConfigStore', true],
+      ['legendary_store', 'legendaryConfigStore', false],
+      ['nile_store', 'nileConfigStore', false]
+    ] as const
+  ).map(([dir, tsName, tokenBearing]) => ({
+    key: `${dir}/config`,
+    dir,
+    name: 'config',
+    tsNames: [tsName],
+    kind: 'user-state' as const,
+    tokenBearing,
+    dotPaths: true,
+    flavour: 'store' as const
+  })),
   // 87-37 (D-29 row 5): the TS wine manager mirror is deleted; the Rust `gamelib-wine` manager still owns the
   // `wine-downloader-info` cache (key `wine-releases`) and the renderer's release read resolves it through ts_names,
   // so the row lives here with the cache kind unchanged.

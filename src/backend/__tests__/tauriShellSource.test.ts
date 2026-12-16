@@ -594,8 +594,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 92.3-15 (2026-12-17): 304 -> 305, nile_is_logged_in, nile_probe_session and nile_user_data are added (+3) and legendary_login and legendary_logout (`login` and `logoutLegendary` went native) are gone (-2).
     // 92.3-17 (2026-12-17): 305 -> 304, info_gog_discounts (item 18a: the native `getGogDiscounts` runs the info crate op in process, so the routed arm had no caller).
     // 92.3-17 (2026-12-17): 304 -> 301, launch_setup_wine_env_vars, launch_wine_path and launch_ask_force_uninstall (item 18a: no TS caller; the funnel and the crate keep the functions).
+    // 92.3-20 (2026-12-17): 294 -> 293, `steamsvc_probe_credential` (its one TS shim had no caller; the sign-in owner calls the handler in process).
     // 92.3-19 (2026-12-17): 301 -> 294, the seven sign-in probe channels (legendary_probe, gog_probe_session, humble_sign_in_probe, humble_is_logged_in, nile_is_logged_in, nile_probe_session, nile_user_data): the sign-in owner calls the ops in process.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(294)
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(293)
     expect(router).not.toContain('_ =>')
   })
 
@@ -940,7 +941,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // callers. 95-21 (2026-12-08) retires steamlib_bridge_uninstalled the same way (its only TS caller went in 95-20) and 95.2-16 (2026-12-09) steamlib_bridge_installed (its only TS caller, `markBridgeGameInstalled`, went with the install cutover). 95.3-20 (2026-12-10) retires steamlib_update_invalidate (its last TS caller, the update shim's finish, went with the TS bridge update).
       // Phase 90 plan 14: the Steam services channels. PROVEN: `steamsvc_dispatch::tests` drives each arm's decode, not-ready and answer
       // over fake ports; `gamelib-steamsvc`'s own goldens replay the crate.
-      'steamsvc_probe_credential',
       'steamsvc_session_acquire',
       // Phase 90.2 plan 26 (2026-12-05): steamsvc_ensure_client_ready is retired with its uncalled shim; the gate runs in
       // process inside steaminstall_handoff (and the install op the steamlaunch and steambridge routes run).

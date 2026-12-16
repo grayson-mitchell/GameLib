@@ -1,5 +1,6 @@
 /**
- * The six steamsvc shims (Phase 90, 90-16, P-01; seven until 90.2-26 deleted the uncalled `steamsvcEnsureClientReady`):
+ * The five steamsvc shims (Phase 90, 90-16, P-01; seven until 90.2-26 deleted the uncalled `steamsvcEnsureClientReady`, six until
+ * 92.3-20 deleted `steamsvcProbeCredential` with its channel):
  * each sends exactly one call on its `RUST_STEAMSVC_*` channel with the args its parameters build, and returns what Rust
  * answered, unchanged. The schedule test proves the one-call shape; this proves the call itself.
  */
@@ -7,7 +8,6 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import {
   steamsvcNoteAuthTrigger,
   steamsvcNoteRefreshTrigger,
-  steamsvcProbeCredential,
   steamsvcRefresh,
   steamsvcSessionAcquire
 } from '../steamsvcShims'
@@ -36,12 +36,6 @@ describe('steamsvc shims', () => {
         args: [{ reason: 'user-install', appName: 'a' }]
       }
     ])
-  })
-
-  it('steamsvcProbeCredential sends no args on steamsvc_probe_credential', async () => {
-    const { rust, calls } = rustReturning('healthy')
-    await expect(steamsvcProbeCredential(rust)).resolves.toBe('healthy')
-    expect(calls).toEqual([{ channel: 'steamsvc_probe_credential', args: [] }])
   })
 
   it('steamsvcNoteAuthTrigger sends the trigger on steamsvc_note_auth_trigger', async () => {
@@ -90,7 +84,7 @@ describe('steamsvc shims', () => {
     const rust = {
       requestRustInvoke: () => Promise.reject(new Error('steamsvc:bad-args'))
     } as unknown as RustInvokeDeps
-    await expect(steamsvcProbeCredential(rust)).rejects.toThrow(
+    await expect(steamsvcRefresh(rust, {} as never)).rejects.toThrow(
       'steamsvc:bad-args'
     )
   })

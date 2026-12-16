@@ -71,12 +71,15 @@ describe('imagesCachePortComplete', () => {
 
 /**
  * 86-09, D-05 and D-13: recent games is Rust's. The TS slice and its oracle are deleted; the golden
- * fixtures stay for the Rust golden. Only two scheduled shims (infoShimSchedule) reach it from TS.
+ * fixtures stay for the Rust golden. The two shims that reached it from TS (`info/recentGames.ts`) are deleted too (92.3-20): their
+ * last callers were the TS sideload manager (92.3-16) and the Steam launch dispatch (90.2-25).
  */
 const RECENT_GAMES: SliceSpec = {
   deleted: [
     'src/backend/recent_games/recent_games.ts',
-    'src/backend/info/__tests__/oracle/recentGames.oracle.test.ts'
+    'src/backend/info/__tests__/oracle/recentGames.oracle.test.ts',
+    'src/backend/info/recentGames.ts',
+    'src/backend/info/__tests__/recentGames.test.ts'
   ],
   kept: ['src-tauri/crates/gamelib-info/tests/fixtures/golden/recent'],
   forbiddenIdentifiers: [
@@ -694,13 +697,12 @@ describe('wikiPortComplete', () => {
   })
 
   // Phase 94 plan 24: the `getWikiGameInfo` resolver (RUST_INFO_WIKI_GET) is deleted; the Rust shortcuts crate reaches the
-  // wiki lookup in-process through the shell's `WikiLookup`, so only the two shims remain.
-  it('info/wiki.ts holds the two shims and reaches Rust only through the umu and wiki-cache constants', () => {
+  // wiki lookup in-process through the shell's `WikiLookup`, so only the one shim remains (`getUmuId` went in 92.3-20).
+  it('info/wiki.ts holds the one shim and reaches Rust only through the wiki-cache constant (getUmuId went in 92.3-20)', () => {
     const calls = findRustInfoCalls(tsWalk.files).filter((c) =>
       c.path.endsWith('src/backend/info/wiki.ts')
     )
     expect(calls.map((c) => c.constant).sort()).toEqual([
-      'RUST_INFO_UMU_GET',
       'RUST_INFO_WIKI_CACHE_CLEAR'
     ])
     const wiki = tsWalk.files.find((f) => f.path === 'src/backend/info/wiki.ts')

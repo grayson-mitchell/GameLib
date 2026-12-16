@@ -85,7 +85,6 @@ import {
   RUST_STEAMSVC_CHANNELS,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
   RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
-  RUST_STEAMSVC_PROBE_CREDENTIAL,
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_WINDOWS_SHELL_FOLDER_READ
@@ -233,7 +232,8 @@ describe('rustInvokeArgs', () => {
     // 92.3-17 (2026-12-17): 305 -> 304, info_gog_discounts retired (item 18a).
     // 92.3-17 (2026-12-17): 304 -> 301, launch_setup_wine_env_vars, launch_wine_path and launch_ask_force_uninstall retired (item 18a).
     // 92.3-19 (2026-12-17): 301 -> 294, legendary_probe, gog_probe_session, humble_sign_in_probe, humble_is_logged_in, nile_is_logged_in, nile_probe_session and nile_user_data retired (the TypeScript sign-in probe pass was their only caller; the shell's sign-in owner calls the ops in process).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(294)
+    // 92.3-20 (2026-12-17): 294 -> 293, steamsvc_probe_credential retired (its one TS shim had no caller; the sign-in owner calls the handler in process).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(293)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
@@ -718,10 +718,11 @@ describe('rustInvokeArgs', () => {
       }
     })
 
-    it('has exactly five channels, none of which takes a token', () => {
+    it('has exactly four channels, none of which takes a token', () => {
       // 90.2-26 (2026-12-05): 7 -> 6, steamsvc_ensure_client_ready retired with its uncalled shim.
       // 97.3-17: 6 -> 5, steamsvc_session_acquire_open retired with its shim.
-      expect(RUST_STEAMSVC_CHANNELS).toHaveLength(5)
+      // 92.3-20: 5 -> 4, steamsvc_probe_credential retired with its shim.
+      expect(RUST_STEAMSVC_CHANNELS).toHaveLength(4)
       for (const channel of RUST_STEAMSVC_CHANNELS) {
         const schema = JSON.stringify(
           z.toJSONSchema(rustInvokeArgs[channel], { io: 'input' })
@@ -821,14 +822,6 @@ describe('rustInvokeArgs', () => {
           }
         ]
       ]) {
-        expect(schema.safeParse(bad).success).toBe(false)
-      }
-    })
-
-    it('steamsvc_probe_credential takes no arguments', () => {
-      const schema = rustInvokeArgs[RUST_STEAMSVC_PROBE_CREDENTIAL]
-      expect(schema.safeParse([]).success).toBe(true)
-      for (const bad of [[{}], ['x'], [null]]) {
         expect(schema.safeParse(bad).success).toBe(false)
       }
     })

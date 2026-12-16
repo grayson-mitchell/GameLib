@@ -202,22 +202,22 @@ describe('createStores', () => {
     expect(built.has('pci_ids_vendor')).toBe(false)
   })
 
-  it('builds no humble_* cache: the Humble library and its records are Rust-owned, and only humbleConfigStore stays (94-30)', () => {
+  it('builds no humble_* cache and no humble store at all: the Humble library, its records and its config are Rust-owned (94-30, 92.3-20)', () => {
     const built = builtCacheStores()
     expect(
       [...built.keys()].filter((name) => name.startsWith('humble_'))
     ).toEqual([])
     const registry = createStoreRegistry()
     createStores({ registry, root: createTestStoreRoot() })
-    expect(registry.names()).toContain('humbleConfigStore')
+    expect(registry.names()).not.toContain('humbleConfigStore')
   })
 
-  it('two roots build independent stores: the gog config stores do not share cells', () => {
+  it('two roots build independent stores: the nile cache stores do not share cells', () => {
     const rootA = createTestStoreRoot()
     const rootB = createTestStoreRoot()
     const a = createStores({ registry: createStoreRegistry(), root: rootA })
     const b = createStores({ registry: createStoreRegistry(), root: rootB })
-    expect(a.gog.configStore).not.toBe(b.gog.configStore)
+    expect(a.nile.libraryStore).not.toBe(b.nile.libraryStore)
   })
 
   it('two boots get independent registries and instances, and no duplicate line', () => {

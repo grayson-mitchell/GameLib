@@ -31,11 +31,6 @@ export interface StoreLaunchHooks {
   setPresence?: (appName: string) => Promise<void>
   /** Presence cleared after the game process ends. */
   clearPresence?: () => Promise<void>
-  /**
-   * Whether the store's session has expired: a fact the prepare step in Rust reads once per launch (the expired-store
-   * rule, R8, Phase 49, is Rust's since 88.1-11; it turns offline mode on for a game that can run offline).
-   */
-  storeExpired?: () => boolean
   /** Whether the store's overlay is enabled for this game. */
   isOverlayEnabled?: (appName: string) => Promise<boolean>
 }
@@ -52,15 +47,10 @@ export function buildLaunchHooks(
     // 92.1-12: GOG's launch is Rust's funnel too. Every method the TS arm answered (setup, presence set and clear) is routed to
     // `GogHooks` by `RoutedHooks` (92.1-08, 92.1-10), so `launchManagerCall` never asks the sidecar for them with runner gog.
     gog: {},
-    // 91.2-28: Epic's launch is Rust's funnel, which runs the wine prepare, the store setup and the EOS overlay check
-    // itself (gamelib-legendary launch/steps.rs); only the expired flag is still read here, for the Rust prepare step.
-    legendary: {
-      // R8 (Phase 49): the expired flag is read here, once per launch.
-      storeExpired: () =>
-        Boolean(
-          deps.stores.legendary.legendaryConfigStore.get_nodefault('expired')
-        )
-    },
+    // 91.2-28: Epic's launch is Rust's funnel, which runs the wine prepare, the store setup, the EOS overlay check and the
+    // expired-session read (R8, `legendary_store/config.json`) itself (gamelib-legendary launch/steps.rs); 92.3-20 deleted
+    // the TS `storeExpired` hook with the last TS registration of that file.
+    legendary: {},
     // 92.3-12: Amazon's launch is Rust's funnel too. The nile setup (prefix and runtime) runs in Rust through the prefix hook (92.3-10),
     // and every funnel op is routed to `NileHooks` by `RoutedHooks`, so `launchManagerCall` never asks the sidecar for nile.
     nile: {},
@@ -163,9 +153,6 @@ export function createStoreManagers(
   }
   const launchHooks = buildLaunchHooks(managerDeps)
   const launcher = createLauncher({
-    libraryManagers: library,
-    launchHooks,
-    config: deps.config,
     requestRustInvoke: deps.requestRustInvoke
   })
   Object.assign(library, {

@@ -43,7 +43,6 @@ export function createInertTestSteamUser(
 ): SteamSessionShim {
   const inert: Record<keyof SteamSessionShim, unknown> = {
     isLoggedIn: () => false,
-    probeCredentialPresence: () => Promise.resolve('unknown'),
     acquireAuthenticated: () =>
       Promise.resolve({ ok: false, reason: 'client-not-ready' }),
     dropLeases: () => undefined,

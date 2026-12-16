@@ -88,29 +88,31 @@ const EXEMPT_NAMES: readonly { name: string; reason: string }[] = [
 // gogSyncStore, gogPrivateBranches and the gog_library, gog_api_info, gog_achievements, gog_install_info and gog_playtime_sync_queue
 // CacheStores) removed exactly eight, leaving 17; gogConfigStore moved with its factory to stores/gogConfigStore.ts, so the file floor
 // stays. The floor tracks the construction list that plan shrank; it is not lowered to turn a run green.
-const MIN_CONSTRUCTIONS = 17
+// 17 -> 13 at Phase 92.3 plan 92.3-20 (2026-12-17): deleting the four config store constructions (gogConfigStore in stores/gogConfigStore.ts,
+// humbleConfigStore in stores/humbleConfigStore.ts, legendaryConfigStore in legendary/stores.ts and nileConfigStore in nile/stores.ts) removed
+// exactly four, leaving 13. The three files whose only construction it was are deleted, so the file floor drops with them below. The floor tracks
+// the construction list that plan shrank; it is not lowered to turn a run green.
+const MIN_CONSTRUCTIONS = 13
 // 15 -> 13 at Phase 86 plan 86-24 (2026-11-23): the same two deleted files, wiki_game_info/stores.ts and
 // crossover_index/stores.ts, were two of the files holding a construction.
 // 13 -> 12 at Phase 87 plan 87-37 (2026-11-24): wine/manager/stores.ts was one of the files holding a construction.
 // 12 -> 11 at Phase 87 plan 87-56c (2026-11-24): engine/engineNoticeStore.ts was one of the files holding a construction.
 // 11 -> 10 at Phase 88.1 plan 88.1-18 (2026-11-26): utils/systeminfo/gpu/pci_ids.ts was one of the files holding a construction.
-const MIN_FILES_WITH_CONSTRUCTION = 10
+// 10 -> 7 at Phase 92.3 plan 92.3-20 (2026-12-17): stores/gogConfigStore.ts, stores/humbleConfigStore.ts and legendary/stores.ts were three of
+// the files holding a construction (nile/stores.ts keeps its two CacheStores).
+const MIN_FILES_WITH_CONSTRUCTION = 7
 const MIN_MIRRORS = 10
 
 // This is a shrink-and-grow equality ratchet. Never widen it to admit a failing case
 // without making the kind decision: cache = discarded on a shape-changing version bump,
 // user-state = migrated, never discarded (D-01).
 const EXPECTED_KINDS: Record<string, Kind> = {
-  // TypeCheckedStoreBackend (17)
+  // TypeCheckedStoreBackend (8)
   configStore: 'user-state',
   timestampStore: 'user-state',
   steamConfigStore: 'user-state',
   steamBottleConfigStore: 'user-state',
-  gogConfigStore: 'user-state',
-  nileConfigStore: 'user-state',
-  legendaryConfigStore: 'user-state',
   sideloadedStore: 'user-state',
-  humbleConfigStore: 'user-state',
   downloadManager: 'user-state',
   macArchStore: 'user-state',
   runsForMeStore: 'user-state',
@@ -128,16 +130,15 @@ const EXPECTED_KINDS: Record<string, Kind> = {
   // 92.1-16: the eight GOG stores bar `gogConfigStore` (gogInstalledGamesStore, gogSyncStore, gogPrivateBranches, gog_library,
   // gog_api_info, gog_achievements, gog_install_info, gog_playtime_sync_queue) lost their TS stores with the GOG TypeScript; their
   // `storeTable.json` rows stay for the Rust host (`EXTRA_ROWS`), so they are no longer TS declarations named here.
+  // 92.3-20: the four account config stores (gogConfigStore, humbleConfigStore, legendaryConfigStore, nileConfigStore) lost their TS
+  // registrations with the TS sign-in probe pass; their `storeTable.json` rows stay for the Rust host (`EXTRA_ROWS`).
   // 94-30: the ten `humble_*` caches (library, sync, revealed, ownership_override, gifted_at, audit, local_redeemed,
   // notified_expiration, settle_declined, steam_appid) lost their TS stores with src/backend/humble/; their
   // `storeTable.json` rows stay for the Rust host (`EXTRA_ROWS`), so they are no longer TS declarations named here.
 }
 
-const EXPECTED_TOKEN_BEARING = [
-  'humbleConfigStore',
-  'steamBottleConfigStore',
-  'steamConfigStore'
-]
+// 92.3-20: `humbleConfigStore` lost its TS registration (Rust opens `humble_store/config.json`; its `storeTable.json` row stays token-bearing).
+const EXPECTED_TOKEN_BEARING = ['steamBottleConfigStore', 'steamConfigStore']
 
 interface Construction {
   file: string

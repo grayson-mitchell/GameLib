@@ -50,7 +50,9 @@ import { dirname, join } from 'path'
 // 92.3-18: 389 -> 384. The plan deleted 11 files this walk counts (nile games, library, user, setup, constants, windowsPostInstall; umuGameId;
 // runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
 // 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
-const BACKEND_FILES_FLOOR = 375
+// 92.3-20 (2026-12-17): 375 -> 367. The plan deleted 8 files this walk counts (launchAdapters, knownFixLaunchReply, launchrust/builders and
+// prepare, info/recentGames, the gog, humble and legendary config stores, among them); measured 367.
+const BACKEND_FILES_FLOOR = 367
 const NILERUST_FILES_FLOOR = 3
 const SCHEDULE_ROWS_FLOOR = 24
 const NILERUST_DIR = 'src/backend/nilerust'

@@ -81,52 +81,11 @@
     }
   },
   {
-    "registeredAs": "gogConfigStore",
-    "options": {
-      "cwd": "gog_store",
-      "schemaKeys": null
-    },
-    "declaration": {
-      "kind": "user-state"
-    }
-  },
-  {
-    "registeredAs": "humbleConfigStore",
-    "options": {
-      "cwd": "humble_store",
-      "schemaKeys": null
-    },
-    "declaration": {
-      "kind": "user-state",
-      "tokenBearing": true
-    }
-  },
-  {
-    "registeredAs": "legendaryConfigStore",
-    "options": {
-      "cwd": "legendary_store",
-      "schemaKeys": null
-    },
-    "declaration": {
-      "kind": "user-state"
-    }
-  },
-  {
     "registeredAs": "macArchStore",
     "options": {
       "cwd": "<userData>/store",
       "name": "mac-arch",
       "clearInvalidConfig": true,
-      "schemaKeys": null
-    },
-    "declaration": {
-      "kind": "user-state"
-    }
-  },
-  {
-    "registeredAs": "nileConfigStore",
-    "options": {
-      "cwd": "nile_store",
       "schemaKeys": null
     },
     "declaration": {

@@ -8,12 +8,10 @@
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
   RUST_LAUNCH_READOPTED_ANNOUNCE,
-  RUST_LAUNCH_RUN,
-  RUST_LAUNCH_SETUP_ENV_VARS
+  RUST_LAUNCH_RUN
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { createLauncher } from 'backend/launchrust/launcher'
-import type { GameSettings } from 'common/types'
 import * as logger from 'backend/logger'
 
 import { settleLaunchStatus } from 'backend/launchBuilderReply'
@@ -103,16 +101,11 @@ describe('settleLaunchStatus', () => {
   })
 })
 
-// The tracer: a Play through the Launcher member, built the way `createStoreManagers` builds it (88.3-16): the library
-// managers, the store hooks, the global settings and the Rust transport, and nothing else.
+// The tracer: a Play through the Launcher member, built the way `createStoreManagers` builds it (88.3-16): the Rust transport,
+// and nothing else (the library managers, the store hooks and the settings left with the prepare adapter, 92.3-20).
 function buildLauncher(requestRustInvoke: RustInvokeDeps['requestRustInvoke']) {
   const getGame = jest.fn()
-  const launcher = createLauncher({
-    requestRustInvoke,
-    libraryManagers: { legendary: { getGame } } as never,
-    launchHooks: { legendary: {} } as never,
-    config: { getSettings: () => ({}) } as never
-  })
+  const launcher = createLauncher({ requestRustInvoke })
   return { launcher, getGame }
 }
 
@@ -143,23 +136,6 @@ describe("createLauncher's launchEventCallback (D-01, D-04, D-25)", () => {
     expect(sent).toEqual([{ channel: RUST_LAUNCH_RUN, args: [PARAMS] }])
     expect(createGameLogWriter).not.toHaveBeenCalled()
     expect(getGame).not.toHaveBeenCalled()
-  })
-
-  it('a setupEnvVars makes exactly one RUST_LAUNCH_SETUP_ENV_VARS request and answers its string map', async () => {
-    const sent: Sent[] = []
-    const { launcher } = buildLauncher(((channel: string, args: unknown[]) => {
-      sent.push({ channel, args })
-      return Promise.resolve({ GAMEID: '0' })
-    }) as RustInvokeDeps['requestRustInvoke'])
-    const settings = { winePrefix: '/p' } as unknown as GameSettings
-
-    await expect(launcher.setupEnvVars(settings, '/games/q')).resolves.toEqual({
-      GAMEID: '0'
-    })
-
-    expect(sent).toEqual([
-      { channel: RUST_LAUNCH_SETUP_ENV_VARS, args: [settings, '/games/q'] }
-    ])
   })
 
   it("two Plays of one game each go to Rust (the single flight is the funnel's, not a TS table)", async () => {

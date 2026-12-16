@@ -243,12 +243,14 @@ describe('knownFixSurvivors', () => {
     (KNOWN_FIX_SURVIVOR_FILES as readonly string[]).includes(r.file)
   )
 
-  it('anti-vacuity: both survivor files are read and 5 rows (2 shims, 3 twins) are scheduled', () => {
+  it('anti-vacuity: both survivor files are read and 2 rows (1 shim, 1 twin) are scheduled', () => {
     // 88.1-15 deleted the two launcher-only shims (applyKnownFixProfileRegistry, knownFixProfileOverlayEnv): 16 -> 14.
     // 97.3-15: 14 -> 12 (`readOverlayTarGz` and `buildOverlayTarGz` move to meta/steamBridgeArchives.ts and leave the schedule), then 12 -> 5:
     // `applyRegistryFixes`, `resolveKnownFixOverlayEnv`, `reportDetectedFix`, `formatKnownFixEnvLine`, `logKnownFixEnv`, `readKnownFixProfile` and
     // `lastEnvOption` are deleted (no caller left).
-    assertAtOrAboveFloor('known-fix survivor rows', rows.length, 5)
+    // 92.3-20: 5 -> 2 rows (`readKnownFixLaunchOverrides`, `readKnownFixLaunchOverridesSync` and `withKnownFixEnv` are deleted with their
+    // last callers, the TS Amazon and common store managers); `fetchRemoteKnownFixes` and `readKnownFixes` are left.
+    assertAtOrAboveFloor('known-fix survivor rows', rows.length, 2)
     for (const file of KNOWN_FIX_SURVIVOR_FILES) {
       expect(tsWalk.files.some((f) => f.path === file)).toBe(true)
       expect(rows.some((r) => r.file === file)).toBe(true)
@@ -455,57 +457,25 @@ describe('buildersPortComplete', () => {
   })
 })
 
-/** The three launch TS files 88.1 leaves as scheduled shims: the builders, the prepare steps and the launch utilities. */
+/**
+ * The launch TS files 88.1 left as scheduled shims: the builders, the prepare steps and the launch utilities. 92.3-20 deleted
+ * `builders.ts` and `prepare.ts` (their only importer was the Launcher's prepare and builder members and `launchAdapters.ts`, whose last
+ * callers, the TS Amazon, sideload and common store managers, went in 92.3-16 and 92.3-18); `launchUtils.ts` stays for `isEpicServiceOffline`.
+ */
 const BUILDERS_SURVIVOR_FILES = [
-  'src/backend/launchrust/builders.ts',
-  'src/backend/launchrust/prepare.ts',
   'src/backend/launchrust/launchUtils.ts'
 ] as const
 
 /**
- * The interim glue 88.1 leaves, a named table with the phase that deletes each name (88.1-19, ROADMAP 88.1 SC3, and
- * 88 verification warning W-5). These are not schedule rows: they are adapters and reply settlers around the shims, not
- * shims themselves. `launchAdapters.ts` gathers the TS-only facts, makes the one shim call and applies the writes the
- * reply carries (the launch log, the wine self-heal's settings); the three launchers' own `launch()` leave in 92.1 (gog) and 92.3 (nile and sideload; 92.2 is their Rust side), the
- * Steam bottle provisioning behind `checkWineBeforeLaunch` in 96. `knownFixLaunchReply.ts` turns a rejected known-fix
- * reply into the warning the TS used to log, for the Steam bridge, which leaves in 97.
+ * The interim glue 88.1 left: adapters and reply settlers around the shims (`launchAdapters.ts`, `knownFixLaunchReply.ts`). The table is empty
+ * since 92.3-20: both files are deleted with their last callers (`nile/games.ts`, `storeManagerCommon/games.ts`, the sideload manager), and the
+ * `checkWineBeforeLaunch` adapter (due 92) went with `launchAdapters.ts`. The describe below keeps the both-directions check, so a file added back
+ * to `INTERIM_GLUE_FILES` without rows fails.
  */
-const INTERIM_GLUE: readonly SurvivorRow[] = [
-  {
-    file: 'src/backend/launchAdapters.ts',
-    name: 'writeLaunchLog',
-    deletedBy: 92.3
-  },
-  {
-    file: 'src/backend/launchAdapters.ts',
-    name: 'prepareLaunch',
-    deletedBy: 92.3
-  },
-  {
-    file: 'src/backend/launchAdapters.ts',
-    name: 'prepareWineLaunch',
-    deletedBy: 92.3
-  },
-  {
-    file: 'src/backend/launchAdapters.ts',
-    name: 'checkWineBeforeLaunch',
-    // 96.4-04 (D-03, D-964-01): 96.4 -> 92. The importer pass finds storeManagers/gog/setup.ts and nile/setup.ts, the GOG and
-    // Nile setups, whose launchers (92) are its last callers; no Steam caller is left.
-    deletedBy: 92
-  },
-  {
-    file: 'src/backend/knownFixLaunchReply.ts',
-    name: 'settleKnownFixLaunchOverrides',
-    // 97.3-15 (D-03): 97 -> 92.3. Its one live caller is `storeManagers/nile/games.ts` (gog/games.ts went with 92.1), whose launch 92.3 moves into Rust.
-    deletedBy: 92.3
-  }
-]
+const INTERIM_GLUE: readonly SurvivorRow[] = []
 
-/** The two files the interim glue table covers. */
-const INTERIM_GLUE_FILES = [
-  'src/backend/launchAdapters.ts',
-  'src/backend/knownFixLaunchReply.ts'
-] as const
+/** The files the interim glue table covers: none. */
+const INTERIM_GLUE_FILES: readonly string[] = []
 
 /**
  * The phases that may delete an interim glue name: the launchers (92, or its sub-phases 92.1, 92.2 and 92.3) and the bridge (97).
@@ -527,29 +497,27 @@ describe('buildersSurvivors', () => {
     (BUILDERS_SURVIVOR_FILES as readonly string[]).includes(r.file)
   )
 
-  it('anti-vacuity: the three shim files are read and 10 rows are scheduled, and the glue table names 5 survivors in 2 files', () => {
+  it('anti-vacuity: the launch-utility shim file is read and its row is scheduled, and the interim glue table is empty', () => {
     // 6 builder shims, 3 prepare shims and 2 launch-utility shims, measured on 2026-11-26. 92.1-17: 10, `setupWineEnvVars` was deleted
-    // with its last caller (the GOG save sync), as an earlier row left with its shim.
-    assertAtOrAboveFloor('builders shim rows', shimRows.length, 10)
+    // with its last caller (the GOG save sync), as an earlier row left with its shim. 92.3-20: 10 -> 1 (`builders.ts` and `prepare.ts` are
+    // deleted, and `checkWineBeforeLaunchRust` with its adapter); `isEpicServiceOffline` is the one row left.
+    assertAtOrAboveFloor('builders shim rows', shimRows.length, 1)
     for (const file of BUILDERS_SURVIVOR_FILES) {
       expect(tsWalk.files.some((f) => f.path === file)).toBe(true)
       expect(shimRows.some((r) => r.file === file)).toBe(true)
     }
-    // 97.3-15: 7 -> 5 (`settleKnownFixRegistry` and `settleKnownFixOverlayEnv` are deleted, no caller left).
-    assertAtOrAboveFloor('interim glue rows', INTERIM_GLUE.length, 5)
-    for (const file of INTERIM_GLUE_FILES) {
-      expect(tsWalk.files.some((f) => f.path === file)).toBe(true)
-      expect(INTERIM_GLUE.some((r) => r.file === file)).toBe(true)
-    }
+    // 97.3-15: 7 -> 5 (`settleKnownFixRegistry` and `settleKnownFixOverlayEnv` are deleted, no caller left). 92.3-20: 5 -> 0, the table is empty.
+    expect(INTERIM_GLUE).toEqual([])
+    expect(INTERIM_GLUE_FILES).toEqual([])
   })
 
-  it('every export of launchrust/builders.ts, prepare.ts and launchUtils.ts is a schedule row, and every row is exported', () => {
+  it('every export of launchrust/launchUtils.ts is a schedule row, and every row is exported', () => {
     expect(
       survivorDiff(tsWalk.files, SCHEDULE, BUILDERS_SURVIVOR_FILES)
     ).toEqual({ unscheduled: [], orphaned: [] })
   })
 
-  it('every export of launchAdapters.ts and knownFixLaunchReply.ts is in the interim glue table, and every table row is exported', () => {
+  it('the interim glue files (none since 92.3-20) export only what the table names, and every table row is exported', () => {
     expect(
       survivorDiff(tsWalk.files, INTERIM_GLUE, INTERIM_GLUE_FILES)
     ).toEqual({ unscheduled: [], orphaned: [] })
@@ -578,7 +546,10 @@ describe('buildersSurvivors', () => {
       raw: code,
       code
     })
-    const [adapters, reply] = INTERIM_GLUE_FILES
+    // The two files the table once covered, named here only to plant violations against: neither exists any more (92.3-20).
+    const adapters = 'src/backend/planted/launchAdapters.ts'
+    const reply = 'src/backend/planted/knownFixLaunchReply.ts'
+    const PLANTED_FILES = [adapters, reply] as const
     const glue = (
       file: string,
       name: string,
@@ -598,7 +569,7 @@ describe('buildersSurvivors', () => {
         survivorDiff(
           files,
           [glue(adapters, 'a'), glue(reply, 'b', 97)],
-          INTERIM_GLUE_FILES
+          PLANTED_FILES
         )
       ).toEqual({ unscheduled: [`${adapters}#stray`], orphaned: [] })
     })
@@ -612,7 +583,7 @@ describe('buildersSurvivors', () => {
         survivorDiff(
           files,
           [glue(adapters, 'a'), glue(reply, 'b', 97), glue(reply, 'gone', 97)],
-          INTERIM_GLUE_FILES
+          PLANTED_FILES
         )
       ).toEqual({ unscheduled: [], orphaned: [`${reply}#gone`] })
     })
@@ -876,7 +847,7 @@ describe('funnelOraclePortComplete', () => {
  *
  * `forbiddenIdentifiers` is the funnel body's names that something else could still name, each checked with `git grep -w`
  * on 2026-11-28: only `launcher.ts` and tests named them (`launchrust/funnelHooks.ts` mentions `runLaunchEventCallback`
- * in a comment, which this walk strips; `launcherOverlayCensus.test.ts` and `engineWineShimSchedule.test.ts` are tests).
+ * in a comment, which this walk strips; `engineWineShimSchedule.test.ts` is a test (`launcherOverlayCensus.test.ts` went with `launchAdapters.ts` in 92.3-20)).
  */
 const FUNNEL: SliceSpec = {
   deleted: [
@@ -1229,34 +1200,6 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
       'The boot window raiser that sidecar/bootstrap.ts builds; the bottle monitor and the bottled-Steam launch that called it through services.windowRaiser are gone (96.3-16), so it leaves with the sidecar boot in 98.'
   },
   {
-    file: 'src/backend/launchAdapters.ts',
-    exports: ['writeLaunchLog', 'prepareLaunch', 'prepareWineLaunch'],
-    deletedBy: 92.3,
-    reason:
-      'Gathers the TS-only facts, makes the one prepare shim call and applies the writes the reply carries (the launch log, the wine self-heal settings); its only callers are launcher.ts members that nile/games.ts and storeManagerCommon/games.ts call, so 92.3 deletes it with their launch().'
-  },
-  {
-    file: 'src/backend/launchAdapters.ts',
-    exports: ['checkWineBeforeLaunch'],
-    // 96.4-04 (D-03, D-964-01): 96.4 -> 92, with its interim glue row. The importer pass finds storeManagers/gog/setup.ts and
-    // nile/setup.ts only.
-    deletedBy: 92,
-    reason:
-      'The check-wine adapter over checkWineBeforeLaunchRust; the GOG and Nile setups call it until their launchers move (92), and no Steam caller is left.'
-  },
-  {
-    file: 'src/backend/launchBuilderReply.ts',
-    exports: [
-      'settleEnvMap',
-      'settleWordList',
-      'settleKnownFixEnv',
-      'settleVerifyPrefixReply'
-    ],
-    deletedBy: 92.3,
-    reason:
-      'Narrows the builder shims answers (an env map, a word list, the prefix check) before a manager spreads them; the managers that spread them (nile and storeManagerCommon, through launcher.ts) leave in 92.3 (re-derived at 92.2-01; bridgeKnownFixes.ts spreads none).'
-  },
-  {
     file: 'src/backend/launchBuilderReply.ts',
     exports: ['settleLaunchStatus'],
     deletedBy: 98,
@@ -1264,18 +1207,11 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
       'Narrows the launchRun answer for the Launcher; it stays as long as launchRun does (the launch channel and the deep link, 98).'
   },
   {
-    file: 'src/backend/knownFixLaunchReply.ts',
-    exports: ['settleKnownFixLaunchOverrides'],
-    deletedBy: 92.3,
-    reason:
-      'Turns a rejected known-fix reply into the warning the TS used to log, for nile launch, which is the last caller (88-VERIFICATION warning W-5; the Steam bridge callers left in 97.3-15).'
-  },
-  {
     file: 'src/backend/launchEngineStep.ts',
-    exports: ['runLaunchEngineStep', 'launchSettingsFor'],
+    exports: ['launchSettingsFor'],
     deletedBy: 98,
     reason:
-      'Narrows the engine step answer and overlays the running launch engine on the stored settings; the Amazon setup and the sideload and storeManagerCommon launch() call it until 92.3, but `legendaryRouterGame.ts` and `gogRouterGame.ts` (98) also call `launchSettingsFor` (92-02 flag F-L, resolved at 92.2-01 by a move to 98; H2).'
+      'Overlays the running launch engine on the stored settings; `legendaryRouterGame.ts` and `gogRouterGame.ts` (98) call it (92-02 flag F-L, resolved at 92.2-01 by a move to 98; H2). `runLaunchEngineStep`, its Amazon setup caller, went in 92.3-18 and the function in 92.3-20.'
   }
 ]
 
@@ -1287,9 +1223,7 @@ const LAUNCH_GLUE_FILES: readonly string[] = [
   'src/backend/launchrust/launcher.ts',
   'src/backend/launchrust/funnelHooks.ts',
   'src/backend/launchrust/raise.ts',
-  'src/backend/launchAdapters.ts',
   'src/backend/launchBuilderReply.ts',
-  'src/backend/knownFixLaunchReply.ts',
   'src/backend/launchEngineStep.ts'
 ]
 
@@ -1378,18 +1312,21 @@ describe('launchSurvivors', () => {
   const shimRows = SCHEDULE.filter((r) => shimFiles.includes(r.file))
   const glueExports = flattenGlue(LAUNCH_GLUE)
 
-  it('anti-vacuity: 11 shim files are read, 34 rows are scheduled in them, and the glue table names 15 exports in 7 files', () => {
+  it('anti-vacuity: 9 shim files are read, 20 rows are scheduled in them, and the glue table names the exports in its files', () => {
     // 11 files under launchrust/ plus enginewine/launch.ts; 51 schedule rows in them and 18 glue exports, measured on 2026-11-28.
     // 90.2-25: 48 rows and 17 glue exports (launchFlightBegin, launchFlightWait and createRustLaunchFlights are deleted).
     // 97.3-09: 12 -> 11 files and 44 -> 43 rows (`launchrust/flights.ts` and its one row, `launchFlightEnd`, are deleted).
-    assertAtOrAboveFloor('launch shim files', shimFiles.length, 11)
+    // 92.3-20 (2026-12-17): 11 -> 9 (`launchrust/builders.ts` and `launchrust/prepare.ts` are deleted; measured 9).
+    assertAtOrAboveFloor('launch shim files', shimFiles.length, 9)
     // 92.1-17 (merge of main, 2026-12-15): 44 rows, `setupWineEnvVars`, `winePathGet` and `askForceUninstall` are deleted with the GOG TypeScript (47 - 3; verify by measuring).
     // 96.4-03: 47 rows (`raiseWineWindow` and `windowsExeNameFromCommand` are deleted; `createRustWindowRaiser` is re-dated to 98).
     // 97.3-15: 43 -> 41 (the two overlay-archive twin rows move to meta/steamBridgeArchives.ts), then 41 -> 34 (the seven known-fix shim and
     // twin rows deleted above).
-    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 34)
+    // 92.3-20: 34 -> 20 (the 14 rows deleted with `builders.ts`, `prepare.ts` and the known-fix launch-override shims; measured 20).
+    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 20)
     // 97.3-15: 17 -> 15 (`settleKnownFixRegistry` and `settleKnownFixOverlayEnv` are deleted).
-    assertAtOrAboveFloor('launch glue exports', glueExports.length, 15)
+    // 92.3-20: 15 -> 5 (`launchAdapters.ts`, `knownFixLaunchReply.ts` and the `launchBuilderReply.ts` settlers are deleted; measured 5).
+    assertAtOrAboveFloor('launch glue exports', glueExports.length, 5)
     assertAtOrAboveFloor(
       'launch glue files',
       new Set(LAUNCH_GLUE.map((g) => g.file)).size,

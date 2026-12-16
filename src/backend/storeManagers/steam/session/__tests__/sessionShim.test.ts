@@ -197,18 +197,6 @@ describe('createSteamSessionShim config mirror reads and probe', () => {
     expect(shim.isLoggedIn()).toBe(true)
     stores.steam.configStore.delete('isLoggedIn')
   })
-
-  it('probeCredentialPresence is the one steamsvc_probe_credential answer, anything else unknown', async () => {
-    for (const answer of ['healthy', 'expired', 'unknown']) {
-      const { shim, calls } = makeShim({ steamsvc_probe_credential: answer })
-      await expect(shim.probeCredentialPresence()).resolves.toBe(answer)
-      expect(calls).toEqual([
-        { channel: 'steamsvc_probe_credential', args: [] }
-      ])
-    }
-    const { shim } = makeShim({ steamsvc_probe_credential: 'garbage' })
-    await expect(shim.probeCredentialPresence()).resolves.toBe('unknown')
-  })
 })
 
 describe('createSteamSessionShim teardown', () => {

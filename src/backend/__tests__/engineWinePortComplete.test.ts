@@ -499,7 +499,7 @@ const ENGINE: SliceSpec = {
     'src-tauri/crates/gamelib-engine/tests/fixtures/golden/switch',
     'src-tauri/crates/gamelib-engine/tests/fixtures/vectors',
     'src/backend/storeManagers/steam/engine/prepareBottle.ts',
-    'src/backend/__tests__/launcherOverlayCensus.test.ts',
+    // 92.3-20: `launcherOverlayCensus.test.ts` left this list; it read only `launchAdapters.ts`, which is deleted.
     'src/backend/__tests__/managerOverlayCensus.test.ts'
   ],
   forbiddenIdentifiers: [
@@ -763,8 +763,6 @@ const EXPECTED_SURVIVORS: readonly Survivor[] = [
     'removeBridgeBottle'
   ]),
   ...rowsOf(`${ENGINEWINE}/launch.ts`, 'shim', [
-    'selectEngineForLaunch',
-    'endEngineLaunch',
     'getLaunchSettings',
     'engineDialogDisplayed'
   ]),
@@ -903,13 +901,14 @@ describe('engineWineSurvivors', () => {
   // 97.3-13: 55 -> 52 rows (`enginewine/state.ts` and its three shims are deleted with the session reactions).
   // 97.3-16: 52 -> 45 rows (`reconcileBottleEngineMarker`, `clearEngineSelection`, `preflightCrossover`, `isCrossoverMissing`,
   // `engineLogLabel`, `restoreNeedsAbsentPin` and the `engineSelectionView` row are deleted).
-  it('the table holds 45 rows, two of them naming a wiring helper (anti-vacuity)', () => {
+  // 92.3-20: 45 -> 43 rows (`selectEngineForLaunch` and `endEngineLaunch` are deleted with `runLaunchEngineStep`, their one caller's chain).
+  it('the table holds 43 rows, two of them naming a wiring helper (anti-vacuity)', () => {
     assertAtOrAboveFloor(
       'EXPECTED_SURVIVORS rows',
       EXPECTED_SURVIVORS.length,
-      45
+      43
     )
-    expect(EXPECTED_SURVIVORS).toHaveLength(45)
+    expect(EXPECTED_SURVIVORS).toHaveLength(43)
     expect(
       EXPECTED_SURVIVORS.filter((r) => r.wiring).map((r) => r.name)
     ).toEqual(['toggleDXVK'])
@@ -1007,9 +1006,10 @@ describe('engineWineSurvivors', () => {
       // 97.3-09: 37 -> 35 calls (the winetricks install and the tool run each lost their one TS caller and their shim).
       // 97.3-13: 35 -> 32 calls (the three `enginewine/state.ts` shims; measured 32).
       // 97.3-16: 32 -> 28 calls (`reconcileBottleEngineMarker`, `clearEngineSelection`, `preflightCrossover`, `isCrossoverMissing`).
+      // 92.3-20: 28 -> 26 calls (`selectEngineForLaunch` and `endEngineLaunch`; measured 26).
       'engineWineSurvivors engine and wine channel calls',
       calls.length,
-      28
+      26
     )
     expect(
       calls.filter((c) => !survivorFiles.includes(c.path)).map((c) => c.path)

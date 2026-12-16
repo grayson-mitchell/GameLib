@@ -2,26 +2,15 @@
  * 62-14: the per-runner hook table is behaviour-identical to the runner
  * branches launcher.ts used to carry.
  */
-const getNodefaultMock = jest.fn()
 const sendFrontendMessageMock = jest.fn()
 
 import { buildLaunchHooks } from 'backend/storeManagers'
-import {
-  createTestManagerDeps,
-  createTestStores
-} from 'backend/testUtils/testServices'
-import type { Stores } from 'backend/services/types'
+import { createTestManagerDeps } from 'backend/testUtils/testServices'
 
-// The hooks are built from deps (66.1-23); the legendary expired flag reads the injected store.
-const legendaryStores = {
-  legendaryConfigStore: {
-    get_nodefault: (...a: unknown[]) => getNodefaultMock(...a)
-  }
-} as unknown as Stores['legendary']
+// The hooks are built from deps (66.1-23).
 const storeLaunchHooks = buildLaunchHooks(
   createTestManagerDeps({
-    sendFrontendMessage: (...a: unknown[]) => sendFrontendMessageMock(...a),
-    stores: createTestStores({ legendary: legendaryStores })
+    sendFrontendMessage: (...a: unknown[]) => sendFrontendMessageMock(...a)
   })
 )
 
@@ -64,17 +53,15 @@ describe('storeLaunchHooks', () => {
     }
   })
 
-  test('legendary storeExpired reads the expired flag from the injected store', () => {
-    getNodefaultMock.mockReturnValue(true)
-    expect(storeLaunchHooks.legendary.storeExpired!()).toBe(true)
-    expect(getNodefaultMock).toHaveBeenCalledWith('expired')
-    getNodefaultMock.mockReturnValue(undefined)
-    expect(storeLaunchHooks.legendary.storeExpired!()).toBe(false)
-  })
-
-  test('only legendary has a storeExpired fact', () => {
-    for (const r of ['gog', 'nile', 'steam', 'sideload'] as const) {
-      expect(storeLaunchHooks[r].storeExpired).toBeUndefined()
+  test('no runner has a storeExpired fact (Epic reads its expired flag in Rust, 92.3-20)', () => {
+    for (const r of [
+      'gog',
+      'legendary',
+      'nile',
+      'steam',
+      'sideload'
+    ] as const) {
+      expect(storeLaunchHooks[r]).not.toHaveProperty('storeExpired')
     }
   })
 

@@ -85,7 +85,9 @@ import { join } from 'path'
 // 92.3-18: 389 -> 384. The plan deleted 11 files this walk counts (nile games, library, user, setup, constants, windowsPostInstall; umuGameId;
 // runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
 // 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
-const BACKEND_FILES_FLOOR = 375
+// 92.3-20 (2026-12-17): 375 -> 367. The plan deleted 8 files this walk counts (launchAdapters, knownFixLaunchReply, launchrust/builders and
+// prepare, info/recentGames, the gog, humble and legendary config stores, among them); measured 367.
+const BACKEND_FILES_FLOOR = 367
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
@@ -501,17 +503,10 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 96.4-05 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeInstallDriver.ts and session/sessionShim.ts (wired at sidecar/bootstrap.ts), the install driver and the boot wiring.
     deletedBy: 98
   },
-  // 90-16 Task 3: the other six shims and the rest of the SteamSessionShim members. `usedBy` on a shim row names the
+  // 92.3-20 (2026-12-17): the `steamsvcProbeCredential` shim row and the `probeCredentialPresence` member row are deleted with their
+  // shim, member and the RUST_STEAMSVC_PROBE_CREDENTIAL channel (no caller since the TypeScript boot sign-in probe pass went in 92.3-19).
+  // 90-16 Task 3: the other shims and the rest of the SteamSessionShim members. `usedBy` on a shim row names the
   // callers 90-17 and 90-18 wire (it is not checked, only a survivor's is); until they land the callers are named in `why`.
-  {
-    shape: 'shim',
-    name: 'steamsvcProbeCredential',
-    file: `${SESSION_DIR}/steamsvcShims.ts`,
-    channel: 'RUST_STEAMSVC_PROBE_CREDENTIAL',
-    why: 'the boot sign-in probe verdict; the TypeScript probe pass (signInProbe/pass.ts) that read it is deleted in 92.3-19, and this shim stays until its deletedBy for the steamSvcProbe oracle that recorded its goldens',
-    usedBy: [`${SESSION_DIR}/sessionShim.ts`],
-    deletedBy: 94
-  },
   // 90.2-26 (2026-12-05): the `steamsvcEnsureClientReady` row (deletedBy 90.1, no caller since 90.1-22) is deleted with
   // its shim and the RUST_STEAMSVC_ENSURE_CLIENT_READY channel; the gate is in steaminstall_install and steaminstall_handoff.
   {
@@ -597,15 +592,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     member: true,
     why: 'the config mirror isLoggedIn, read synchronously. The sign-in probe pass that also read it is deleted in 92.3-19; the Humble files that read it were deleted by 94-30',
     usedBy: [`${STEAM_DIR}/library/index.ts`],
-    deletedBy: 94
-  },
-  {
-    shape: 'survivor',
-    name: 'probeCredentialPresence',
-    file: `${SESSION_DIR}/sessionShim.ts`,
-    member: true,
-    why: "the steamsvc_probe_credential shim, which the TypeScript boot sign-in probe pass called; the pass is deleted in 92.3-19 and the shell's sign-in owner reads the credential itself, so only the steamSvcProbe oracle names it until its deletedBy",
-    lastCallerDeletedIn: '92.3-19',
     deletedBy: 94
   },
   {

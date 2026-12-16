@@ -172,7 +172,8 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // 97.3-16: 1143 -> 1140, engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests deleted; measured 1140.
 // 92.3-18: 1140 -> 1136, nile games.ts, library.ts, user.ts and setup.ts (and their tests and the other nile files) deleted; measured 1136.
 // 92.3-19: 1136 -> 1127, the six `signInProbe/` modules, `boundedOutputCapture.ts`, `gogrust/auth.ts`, `humbleSignIn.ts` and the tests of this plan's deletions leave the walk; measured 1127.
-const SCANNED_FILES_FLOOR = 1127
+// 92.3-20: 1127 -> 1119, the Launcher's dead modules (launchAdapters, builders, prepare, knownFixLaunchReply, recentGames and the config stores) and their tests leave the walk; measured 1119.
+const SCANNED_FILES_FLOOR = 1119
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

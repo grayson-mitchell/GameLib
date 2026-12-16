@@ -83,6 +83,14 @@
  * there); `macArchStore` goes to 98 (its last reader is the thin GOG router, `gogRouterGame.ts`, which goes with the legendary router, H2).
  * 82-STATE-OWNERSHIP.md moved with this file in the same commit.
  *
+ * Amended 2026-12-17 (Phase 92.3, 92.3-20, Decision F): the Amazon, sideload and sign-in probe TypeScript is deleted (92.3-16, -18, -19), so
+ * the four config stores whose last TS reader was the probe pass (`gogConfigStore`, `nileConfigStore`, `legendaryConfigStore`,
+ * `humbleConfigStore`) lose their TS registrations and are listed in `DELETED_IN_PHASE_92_3` (Rust opens the files and is their only
+ * writer, so their `storeTable.json` rows stay in `EXTRA_ROWS`; the renderer-side `typed_store.ts` entries stay, the renderer reads them).
+ * `nile_library` and `nile_install_info` move 92.3 -> 98: `nile/stores.ts` stays because `utils.ts` `clearCache` (TypeScript until the
+ * shell cutover) empties and rewrites both on a sign-out. `sideloadedStore` moves 92.3 -> 98: the read-only view the sideload router reads
+ * (`sideload/router/sideloadedStoreView.ts`) stays until the router pair goes. 82-STATE-OWNERSHIP.md moved with this file in the same commit.
+ *
  * Amended 2026-12-15 (Phase 97.3, 97.3-17): `steam_metadata`, `steam_known_fix_reports` and `steam_direct_launch_verdict` move 97 -> 98. The
  * bridge TypeScript that read them (`bridgeVerdict.ts`, the direct-launch bridge arm, the known-fix shims) is deleted and 97 is closed, so
  * their registrations leave with the shell cutover (98). 82-STATE-OWNERSHIP.md moved with this file in the same commit.
@@ -226,6 +234,20 @@ const DELETED_IN_PHASE_92_1: ReadonlySet<string> = new Set([
   'gog_playtime_sync_queue'
 ])
 
+/**
+ * Mirrors a Phase 92.3 plan has already deleted, on the same terms as `DELETED_IN_PHASE_92_1`. 92.3-20 (2026-12-17): the four account
+ * config stores whose last TS reader was the TS sign-in probe pass (deleted in 92.3-19): `gogConfigStore`, `humbleConfigStore`,
+ * `legendaryConfigStore` (its `storeExpired` launch hook went with it; Rust's Epic funnel reads the flag from the file, A10) and
+ * `nileConfigStore` (dropped from `nile/stores.ts`, which stays for the two caches below). Their `storeTable.json` rows are in `EXTRA_ROWS`
+ * for the Rust host. `nile_library` and `nile_install_info` are NOT listed: `utils.ts` `clearCache` still reads them (98).
+ */
+const DELETED_IN_PHASE_92_3: ReadonlySet<string> = new Set([
+  'gogConfigStore',
+  'nileConfigStore',
+  'legendaryConfigStore',
+  'humbleConfigStore'
+])
+
 /** Store (TS name) -> the slice that deletes its TS mirror (82-STATE-OWNERSHIP.md). */
 const SCHEDULE: Readonly<Record<string, number>> = {
   configStore: 98,
@@ -235,15 +257,17 @@ const SCHEDULE: Readonly<Record<string, number>> = {
   steamConfigStore: 96,
   steamBottleConfigStore: 96,
   // 92-02 (D-20..D-22): the 92 cells split by the last reader. gog's TS is deleted in 92.1; the generic probe pass, Amazon and
-  // sideload in 92.3 (92.2 is their Rust side; 92.2-01 moved the cells).
+  // sideload in 92.3 (92.2 is their Rust side; 92.2-01 moved the cells). 92.3-20: the four config stores are deleted
+  // (`DELETED_IN_PHASE_92_3`); the Amazon caches and the sideload view stay until 98.
   gogConfigStore: 92.3,
   gogInstalledGamesStore: 92.1,
   gogSyncStore: 92.1,
   gogPrivateBranches: 92.1,
   nileConfigStore: 92.3,
-  // 91.2-29 (D-26): the expired flag stays TS until the TS probe pass is deleted (92.3).
+  // 91.2-29 (D-26): the expired flag stayed TS until the TS probe pass was deleted (92.3-19); 92.3-20 deleted the registration.
   legendaryConfigStore: 92.3,
-  sideloadedStore: 92.3,
+  // 92.3-20 (Decision F): the read-only view the sideload router reads (`sideloadedStoreView.ts`) stays until 98.
+  sideloadedStore: 98,
   humbleConfigStore: 92.3,
   downloadManager: 93,
   gameOverridesStore: 86,
@@ -257,7 +281,8 @@ const SCHEDULE: Readonly<Record<string, number>> = {
   steam_library: 89,
   gog_library: 92.1,
   legendary_library: 91.2,
-  nile_library: 92.3,
+  // 92.3-20: `utils.ts` `clearCache` still empties and rewrites both Amazon caches, so `nile/stores.ts` stays until 98.
+  nile_library: 98,
   steam_metadata: 98,
   steam_sync: 89,
   steam_pending_adoption: 90.2,
@@ -270,7 +295,7 @@ const SCHEDULE: Readonly<Record<string, number>> = {
   gog_achievements: 92.1,
   gog_install_info: 92.1,
   gog_playtime_sync_queue: 92.1,
-  nile_install_info: 92.3,
+  nile_install_info: 98,
   legendary_install_info: 91.2,
   legendary_games_override: 91.2,
   legendary_gameinfo: 91.2,
@@ -463,6 +488,7 @@ describe('TS-mirror deletion schedule (D-19)', () => {
           ...DELETED_IN_PHASE_90_2,
           ...DELETED_IN_PHASE_91_2,
           ...DELETED_IN_PHASE_92_1,
+          ...DELETED_IN_PHASE_92_3,
           ...DELETED_IN_PHASE_94
         ])
       )
@@ -540,7 +566,33 @@ describe('TS-mirror deletion schedule (D-19)', () => {
     expect(due).toEqual([...DELETED_IN_PHASE_92_1].sort())
   })
 
-  it('every store a Phase 92.1 plan deleted is scheduled for 92.1, has no registration and no documented class, and gogConfigStore stays registered until 92.3 and macArchStore until 98 (92.1-17, 92.2-01)', () => {
+  it('DELETED_IN_PHASE_92_3 lists every mirror scheduled for 92.3 and no other (92.3-20)', () => {
+    const due = Object.entries(SCHEDULE)
+      .filter(([, phase]) => phase === 92.3)
+      .map(([store]) => store)
+      .sort()
+    expect(due).toEqual([...DELETED_IN_PHASE_92_3].sort())
+  })
+
+  it('every store a Phase 92.3 plan deleted is scheduled for 92.3, has no registration and no documented class, and the Amazon caches and the sideload view stay registered until 98 (92.3-20)', () => {
+    expect(DELETED_IN_PHASE_92_3.size).toBe(4)
+    for (const store of DELETED_IN_PHASE_92_3) {
+      expect([store, SCHEDULE[store]]).toEqual([store, 92.3])
+      expect([store, registered.has(store)]).toEqual([store, false])
+      expect([store, DOCUMENTED_CLASSES[store]]).toEqual([store, undefined])
+      expect([store, mirrorExists(store, registered)]).toEqual([store, false])
+    }
+    for (const store of [
+      'nile_library',
+      'nile_install_info',
+      'sideloadedStore'
+    ]) {
+      expect([store, SCHEDULE[store]]).toEqual([store, 98])
+      expect([store, registered.has(store)]).toEqual([store, true])
+    }
+  })
+
+  it('every store a Phase 92.1 plan deleted is scheduled for 92.1, has no registration and no documented class, and macArchStore stays registered until 98 (92.1-17, 92.2-01)', () => {
     expect(DELETED_IN_PHASE_92_1.size).toBe(8)
     for (const store of DELETED_IN_PHASE_92_1) {
       expect([store, SCHEDULE[store]]).toEqual([store, 92.1])
@@ -548,16 +600,11 @@ describe('TS-mirror deletion schedule (D-19)', () => {
       expect([store, DOCUMENTED_CLASSES[store]]).toEqual([store, undefined])
       expect([store, mirrorExists(store, registered)]).toEqual([store, false])
     }
-    for (const [store, phase] of [
-      ['gogConfigStore', 92.3],
-      ['macArchStore', 98]
-    ] as const) {
-      expect([store, SCHEDULE[store]]).toEqual([store, phase])
-      expect([store, registered.has(store)]).toEqual([store, true])
-    }
+    expect(SCHEDULE['macArchStore']).toBe(98)
+    expect(registered.has('macArchStore')).toBe(true)
   })
 
-  it('every store a Phase 91.2 plan deleted is scheduled for 91.2, has no registration and no documented class, and legendaryConfigStore stays registered until 92.3 (91.2-29)', () => {
+  it('every store a Phase 91.2 plan deleted is scheduled for 91.2, has no registration and no documented class, and legendaryConfigStore went in 92.3 (91.2-29, 92.3-20)', () => {
     expect(DELETED_IN_PHASE_91_2.size).toBe(4)
     for (const store of DELETED_IN_PHASE_91_2) {
       expect([store, SCHEDULE[store]]).toEqual([store, 91.2])
@@ -566,10 +613,10 @@ describe('TS-mirror deletion schedule (D-19)', () => {
       expect([store, mirrorExists(store, registered)]).toEqual([store, false])
     }
     expect(SCHEDULE['legendaryConfigStore']).toBe(92.3)
-    expect(registered.has('legendaryConfigStore')).toBe(true)
+    expect(registered.has('legendaryConfigStore')).toBe(false)
   })
 
-  it('every store a Phase 94 plan deleted is scheduled for 94, has no registration and no documented class, and humbleConfigStore stays registered until 92.3 (94-30)', () => {
+  it('every store a Phase 94 plan deleted is scheduled for 94, has no registration and no documented class, and humbleConfigStore went in 92.3 (94-30, 92.3-20)', () => {
     expect(DELETED_IN_PHASE_94.size).toBe(10)
     for (const store of DELETED_IN_PHASE_94) {
       expect([store, SCHEDULE[store]]).toEqual([store, 94])
@@ -578,7 +625,7 @@ describe('TS-mirror deletion schedule (D-19)', () => {
       expect([store, mirrorExists(store, registered)]).toEqual([store, false])
     }
     expect(SCHEDULE['humbleConfigStore']).toBe(92.3)
-    expect(registered.has('humbleConfigStore')).toBe(true)
+    expect(registered.has('humbleConfigStore')).toBe(false)
   })
 
   it('every store a Phase 86 plan deleted is scheduled for 86 and has no registration', () => {

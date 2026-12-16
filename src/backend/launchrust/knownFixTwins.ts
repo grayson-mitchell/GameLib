@@ -34,17 +34,20 @@
  * `meta/steamBridgeArchives.ts` in 97.3-15, with their vectors in `meta/__tests__/steamBridgeArchives.test.ts`. The same plan
  * deleted `readKnownFixProfile`, `lastEnvOption`, `formatKnownFixEnvLine` and `logKnownFixEnv` (no caller left once the TS
  * Steam bridge was gone; `head::known_fixes` in Rust owns them) and kept `readKnownFixes`, `readKnownFixLaunchOverridesSync`
- * and `withKnownFixEnv` for their live importers.
+ * and `withKnownFixEnv` for their live importers. 92.3-20 deleted those two as well (their last callers, `nile/games.ts` and
+ * `storeManagerCommon/games.ts`, went in 92.3-16 and 92.3-18) with `resolveKnownFixExeOverride` and `escapes`, which only they used:
+ * only `readKnownFixes` is left, for `steam/macArchKnownFix.ts`. The crate still replays `golden/launch_overrides` and
+ * `golden/overlay_install` (`golden_launch_overrides.rs`); the TS comparisons of them went with the twins.
  */
 
 import { isAbsolute, posix, relative, resolve, sep, win32 } from 'path'
 import { existsSync } from 'graceful-fs'
-import { readFileSync, realpathSync, statSync } from 'fs'
+import { readFileSync } from 'fs'
 
-import type { GameSettings, KnowFixesInfo, Runner } from 'common/types'
+import type { KnowFixesInfo, Runner } from 'common/types'
 import { storeMap } from 'common/utils'
 import type { AppPaths } from 'backend/process/context'
-import { logInfo, logWarning, LogPrefix } from 'backend/logger'
+import { logWarning } from 'backend/logger'
 
 const TIER1_FILE_SUFFIX = '.json'
 
@@ -283,105 +286,4 @@ export function readKnownFixes(
     if (filtered !== null) return filtered
   }
   return null
-}
-
-function escapes(rel: string): boolean {
-  return rel === '' || rel.split(sep)[0] === '..' || isAbsolute(rel)
-}
-
-function resolveKnownFixExeOverride(
-  installPath: string,
-  exeOverride: string,
-  label: string
-): string | undefined {
-  const reject = (reason: string): undefined => {
-    logWarning(
-      `${label}: known-fix exeOverride '${exeOverride}' ${reason}, using the default executable.`,
-      LogPrefix.Backend
-    )
-    return undefined
-  }
-  if (!isValidExeOverrideShape(exeOverride)) {
-    return reject('is not a relative path inside the install folder')
-  }
-  if (!installPath) return reject('cannot be checked without an install path')
-  try {
-    const normalised = exeOverride.replace(/\\/g, '/')
-    const realInstall = realpathSync(installPath)
-    const lexical = resolve(installPath, normalised)
-    if (escapes(relative(resolve(installPath), lexical))) {
-      return reject('resolves outside the install folder')
-    }
-    if (!statSync(lexical).isFile()) return reject('is not a file')
-    const realTarget = realpathSync(lexical)
-    if (escapes(relative(realInstall, realTarget))) {
-      return reject('resolves outside the install folder')
-    }
-    return lexical
-  } catch (error) {
-    return reject(`could not be verified (${String(error)})`)
-  }
-}
-
-interface KnownFixLaunchOverrides {
-  launchArgs: string[]
-  exeOverride?: string
-}
-
-/**
- * The synchronous launch overrides of a tier-1 fix (`readKnownFixLaunchOverrides` in `backend/knownFixLaunch.ts`,
- * named `...Sync` here so it is not confused with the async shim in `knownFixes.ts`): the fix's `launchArgs`, and
- * its `exeOverride` once checked against the real install folder.
- */
-export function readKnownFixLaunchOverridesSync(
-  deps: KnownFixPathsDeps,
-  appName: string,
-  runner: Runner,
-  installPath: string | undefined
-): KnownFixLaunchOverrides {
-  const label = `Known fix for '${appName}'`
-  try {
-    const fix = readKnownFixes(deps, appName, runner)
-    const launchArgs = fix?.launchArgs ?? []
-    let exeOverride: string | undefined
-    if (fix?.exeOverride) {
-      exeOverride = installPath
-        ? resolveKnownFixExeOverride(installPath, fix.exeOverride, label)
-        : undefined
-      if (!installPath) {
-        logWarning(
-          `${label}: known-fix exeOverride '${fix.exeOverride}' ignored, the install path is unknown.`,
-          LogPrefix.Backend
-        )
-      }
-    }
-    if (launchArgs.length || exeOverride) {
-      logInfo(
-        `${label}: known-fix launchArgs ${JSON.stringify(launchArgs)}, exeOverride ${exeOverride ?? 'none'}`,
-        LogPrefix.Backend
-      )
-    }
-    return { launchArgs, exeOverride }
-  } catch (error) {
-    logWarning(
-      `${label}: could not read launch overrides, ignoring.\n${String(error)}`,
-      LogPrefix.Backend
-    )
-    return { launchArgs: [] }
-  }
-}
-
-export function withKnownFixEnv(
-  gameSettings: GameSettings,
-  env: Record<string, string>
-): GameSettings {
-  const entries = Object.entries(env)
-  if (entries.length === 0) return gameSettings
-  return {
-    ...gameSettings,
-    enviromentOptions: [
-      ...(gameSettings.enviromentOptions ?? []),
-      ...entries.map(([key, value]) => ({ key, value }))
-    ]
-  }
 }

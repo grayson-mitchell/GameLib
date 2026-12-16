@@ -82,11 +82,9 @@ describe('stores modules construct nothing at import (66.1-25, MH-1)', () => {
   const STORE_MODULES = [
     'constants/key_value_stores.ts',
     'downloadmanager/stores.ts',
-    'stores/humbleConfigStore.ts', // 94-30: moved from humble/stores.ts, which is deleted
     'macArch/stores.ts',
     'runsForMe/stores.ts',
-    'stores/gogConfigStore.ts', // 92.1-16: moved from gog/stores.ts, which is deleted
-    'storeManagers/legendary/stores.ts',
+    // 92.3-20: stores/humbleConfigStore.ts, stores/gogConfigStore.ts and storeManagers/legendary/stores.ts are deleted (Rust owns those files)
     'storeManagers/nile/stores.ts',
     'storeManagers/sideload/stores.ts',
     'storeManagers/steam/stores.ts'

@@ -14,7 +14,7 @@
  *
  * What stays: the D-13 goldens, every `MANIFEST.json` and `deltas.json` and the Rust replays (their provenance is
  * the TS that wrote them, so a golden is never re-recorded from a deleted file), the `mirror/`, `router/` and
- * `legendaryrust/` modules, the shrunk `stores.ts` (only `legendaryConfigStore`, deleted in 92.2) and
+ * `legendaryrust/` modules, and
  * `legendaryRuntime.ts` (`{ mirror }`), and the four `store_cache/legendary_*` rows of `storeTable.json`, which
  * the Rust host still opens.
  *
@@ -119,7 +119,6 @@ const SPEC: SliceSpec = {
     'src/backend/storeManagers/legendary/router/legendaryRouterLibrary.ts',
     'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
     'src/backend/legendaryrust',
-    'src/backend/storeManagers/legendary/stores.ts',
     'src/backend/storeManagers/legendary/legendaryRuntime.ts'
   ],
   forbiddenIdentifiers: [

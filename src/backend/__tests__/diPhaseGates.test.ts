@@ -138,7 +138,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 312 -> 309 by 97.3-16 (engineSync.ts, selectionView.ts and offlineRefusal.ts deleted); measured 309.
     // 309 -> 307 by 92.3-18 (nile/games.ts, library.ts, user.ts, setup.ts and the other nile files deleted); measured 307.
     // 307 -> 298 by 92.3-19 (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts` deleted); measured 298.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 298)
+    // 298 -> 290 by 92.3-20 (2026-12-17): the 8 non-test backend files named in `DEFAULT_MIN_BACKEND_FILES` (meta/backendDiCeilings.cjs); measured 290.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 290)
   })
 
   const FORBIDDEN = [
@@ -191,8 +192,10 @@ describe('66.1 end state: stores modules', () => {
   // `humbleConfigStore` factory now lives in stores/humbleConfigStore.ts, which the `stores/` prefix filter excludes.
   // 9 -> 8 at Phase 92.1 plan 92.1-16 (2026-12-14): gog/stores.ts was deleted with the GOG TypeScript; the surviving
   // `gogConfigStore` factory now lives in stores/gogConfigStore.ts, which the `stores/` prefix filter excludes.
-  it('finds the 8 stores modules', () => {
-    expect(STORES_MODULES).toHaveLength(8)
+  // 8 -> 7 at Phase 92.3 plan 92.3-20 (2026-12-17): legendary/stores.ts was deleted (its one store, `legendaryConfigStore`, is Rust's);
+  // stores/gogConfigStore.ts and stores/humbleConfigStore.ts went too, which the `stores/` prefix filter never counted.
+  it('finds the 7 stores modules', () => {
+    expect(STORES_MODULES).toHaveLength(7)
     for (const m of STORES_MODULES) {
       expect(existsSync(join(BACKEND, m))).toBe(true)
     }
@@ -274,7 +277,8 @@ describe('66.1 end state: stores modules', () => {
     // deleted with the Humble services (the relocated stores/humbleConfigStore.ts is excluded by the `stores/` prefix).
     // 10 -> 9 at Phase 92.1 plan 92.1-16 (2026-12-14): index.ts plus 8 stores modules now, after gog/stores.ts was deleted with the GOG
     // TypeScript (the relocated stores/gogConfigStore.ts is excluded by the `stores/` prefix).
-    assertAtOrAboveFloor('66.1 stores modules', files.length, 9)
+    // 9 -> 8 at Phase 92.3 plan 92.3-20 (2026-12-17): index.ts plus 7 stores modules now, after legendary/stores.ts was deleted.
+    assertAtOrAboveFloor('66.1 stores modules', files.length, 8)
     const offenders: string[] = []
     for (const f of files) {
       const text = source(join(BACKEND, f))
@@ -407,7 +411,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 312 -> 309 by 97.3-16 (engineSync.ts, selectionView.ts and offlineRefusal.ts deleted); measured 309.
     // 309 -> 307 by 92.3-18 (nile/games.ts, library.ts, user.ts, setup.ts and the other nile files deleted); measured 307.
     // 307 -> 298 by 92.3-19 (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts` deleted); measured 298.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 298)
+    // 298 -> 290 by 92.3-20 (2026-12-17): the same 8 non-test backend files; measured 290.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 290)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {
@@ -698,7 +703,6 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     'src/backend/sidecar/sidecarRpc.ts',
     'src/backend/sidecar/storeWriteHandlers.ts',
     'src/backend/store/storeEmbedSeam.ts',
-    'src/backend/storeManagers/nile/user.ts',
     'src/backend/storeManagers/steam/bridge/allowlist.ts',
     'src/backend/storeManagers/steam/bridge/bridgeRoute.ts',
     'src/backend/storeManagers/steam/bridgeBottle.ts',
@@ -788,7 +792,8 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     // Phase 97.3 Plan 14 deleted gameDrmLaunch.ts, bridge/drm/runnerClone.ts, bridge/drm/runnerEntitlements.ts, bridge/overlay/overlayLaunch.ts
     // and bridge/overlay/overlayRunnerClone.ts (SC4) and took their entries out of the list: 32 -> 27.
     // Phase 92.3 Plan 15 deleted sidecar/runnerAuthFlowRegistration.ts and took its entry out of the list: 27 -> 26.
-    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 26)
+    // Phase 92.3 Plan 20 (2026-12-17) took `storeManagers/nile/user.ts` out of the list (deleted in 92.3-18): 26 -> 25.
+    assertAtOrAboveFloor('66.4 owned list', OWNED_66_4.length, 25)
   })
 
   it.each(OWNED_66_4)('%s is absent from the census', (file) => {
