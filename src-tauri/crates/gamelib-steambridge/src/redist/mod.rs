@@ -870,25 +870,26 @@ mod tests {
 
     #[test]
     fn a_registered_runners_settings_win_over_the_callers_and_a_wire_dir_is_refused() {
+        // Its own app id: the pass is single-flight per app id, so two tests sharing one would join each other's run.
         let home = tempfile::tempdir().unwrap();
         let engine_bin = home.path().join("engine-wineserver");
         std::fs::write(&engine_bin, b"").unwrap();
         let rig = Arc::new(Rig::new(Some("null")));
         let ctx = ctx_with_rig(home.path(), &rig);
         seed_marker(
-            &bottle_of(home.path(), "9510721"),
+            &bottle_of(home.path(), "9510791"),
             Some("mac"),
             Some(settled_at(&[])),
         );
         // The caller names an engine wineserver; the registered runner's own wineserver wins over it.
         let args = args_with(
-            "9510721",
+            "9510791",
             json!({ "bottleSettings": {
-                "wineCrossoverBottle": "GameLibSteamBridge-9510721",
+                "wineCrossoverBottle": "GameLibSteamBridge-9510791",
                 "wineVersion": { "type": "wine", "wineserver": engine_bin.to_string_lossy() }
             } }),
         );
-        let runner = runner_at("/opt/ov/bin", "9510721");
+        let runner = runner_at("/opt/ov/bin", "9510791");
         install_op_with_runner(&ctx, &args, Some(&runner)).unwrap();
         assert_eq!(
             kill_of(&rig)["wineserverBin"],
@@ -898,7 +899,7 @@ mod tests {
         let rig2 = Arc::new(Rig::new(Some("null")));
         let ctx2 = ctx_with_rig(home.path(), &rig2);
         seed_marker(
-            &bottle_of(home.path(), "9510721"),
+            &bottle_of(home.path(), "9510791"),
             Some("mac"),
             Some(settled_at(&[])),
         );
@@ -909,8 +910,8 @@ mod tests {
         );
         // The retired wire member is an unknown member now.
         let refused = serde_json::from_value::<RedistInstallArgs>(json!({
-            "appId": "9510721",
-            "bottleSettings": { "wineCrossoverBottle": "GameLibSteamBridge-9510721" },
+            "appId": "9510791",
+            "bottleSettings": { "wineCrossoverBottle": "GameLibSteamBridge-9510791" },
             "wineserverBinDir": "/opt/cx/bin"
         }));
         assert!(refused.is_err());
