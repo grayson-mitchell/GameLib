@@ -22,8 +22,8 @@ use gamelib_log::{Level, Prefix};
 use gamelib_store::json::{parse, to_compact_bytes, Json, Obj};
 
 use super::load::{
-    deep_equal, get_install_metadata, nile_install_fields, refresh_installed,
-    refresh_installed_change, text,
+    deep_equal, get_install_metadata, nile_install_fields, read_installed_file, record_id,
+    refresh_installed, refresh_installed_change, text, InstalledFile, CORRUPT_INSTALLED,
 };
 use super::stores::{self, NileCache};
 use super::{log, Change};
@@ -307,23 +307,37 @@ pub fn change_install_path(ctx: &NileCtx, app_name: &str, new_app_path: &str) {
 }
 
 /// `updateInstalledPathInJSON`: `installed.json` takes the game's new path.
+///
+/// **Delta `nile-change-install-path-never-rewrites-an-unread-installed-json`.** The TS refreshed its installed map and then
+/// wrote that whole map over `installed.json`. When the file could not be read (a parse failure, a permission error, a
+/// sharing violation while nile writes it on Windows) the refresh left the map empty, so the move wrote `[]` and nile lost
+/// every installed-game record; an app with no record rewrote the file from the map all the same, dropping any record with
+/// no string `id` and collapsing duplicate ids. Rust writes only when the file read as a list and holds the app's record,
+/// and then edits that record in the file as read (every other record kept byte for byte, in place). Differs on
+/// `change-install-path-unknown-game--*`: no write, so no `Updated install path` line.
 fn update_installed_path(ctx: &NileCtx, app_name: &str, new_app_path: &str) -> Change {
     // Make sure we get the latest installed info.
     let mut change = refresh_installed_change(ctx);
-    {
+    let found = {
         let mut inner = ctx.library().lock();
         match inner.installed.get_mut(app_name) {
             Some(Json::Obj(record)) => {
                 record.insert_js("path", text(new_app_path));
                 change.installed(app_name);
+                true
             }
-            _ => log(
-                ctx,
-                Level::Warning,
-                &format!("installed game info not found in changeGameInstallPath for {app_name}"),
-            ),
+            _ => {
+                log(
+                    ctx,
+                    Level::Warning,
+                    &format!(
+                        "installed game info not found in changeGameInstallPath for {app_name}"
+                    ),
+                );
+                false
+            }
         }
-    }
+    };
     let path = &ctx.paths.installed_json;
     if !path.exists() {
         log(
@@ -333,7 +347,22 @@ fn update_installed_path(ctx: &NileCtx, app_name: &str, new_app_path: &str) -> C
         );
         return change;
     }
-    let records: Vec<Json> = ctx.library().lock().installed.values().cloned().collect();
+    if !found {
+        // Nothing to move: the file is left as it is (an unreadable file reaches here too, its map being empty).
+        return change;
+    }
+    // The file as it is now, edited in place: never a rewrite from memory, never over a file that did not read as a list.
+    let InstalledFile::Records(mut records) = read_installed_file(path) else {
+        log(ctx, Level::Error, CORRUPT_INSTALLED);
+        return change;
+    };
+    for record in &mut records {
+        if record_id(record) == Some(app_name) {
+            if let Json::Obj(fields) = record {
+                fields.insert_js("path", text(new_app_path));
+            }
+        }
+    }
     if std::fs::write(path, to_compact_bytes(&Json::Arr(records))).is_err() {
         log(ctx, Level::Error, "Could not write installed.json");
         return change;

@@ -59,6 +59,7 @@ const LIBRARY_REPLAY_FLOOR: usize = 168;
 
 /// The names `golden/library/deltas.json` holds: each is where Rust differs from the TypeScript, with its reason.
 const DELTAS: &[&str] = &[
+    "nile-change-install-path-never-rewrites-an-unread-installed-json",
     "nile-corrupt-installed-json-log-has-no-parser-text",
     "nile-corrupt-library-json-is-logged-not-thrown",
     "nile-fuel-json-read-error-has-no-parser-text",
@@ -920,6 +921,11 @@ fn rust_expects(name: &str, case: &Value) -> Result<Expect, String> {
         }
         // delta nile-unresolvable-nile-makes-no-recorded-call: Rust resolves the binary first and runs nothing.
         "refresh-runner-rejects" => runner_calls = 0,
+        // delta nile-change-install-path-never-rewrites-an-unread-installed-json: an app with no installed record writes
+        // nothing, so the write's INFO line is not logged.
+        "change-install-path-unknown-game" => {
+            log.retain(|line| !line.starts_with("INFO Nile: Updated install path for "));
+        }
         _ => {}
     }
     Ok(Expect {
