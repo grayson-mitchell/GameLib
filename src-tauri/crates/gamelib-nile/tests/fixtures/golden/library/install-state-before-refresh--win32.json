@@ -1,0 +1,122 @@
+{
+  "family": "library",
+  "case": "install-state-before-refresh--win32",
+  "platform": "win32",
+  "entry": "NileLibraryManager.installState",
+  "input": {
+    "appName": "oracle-app-0001",
+    "state": true,
+    "seed": {
+      "config": {
+        "installed.json": [
+          {
+            "id": "oracle-app-0001",
+            "version": "1.0.0",
+            "path": "<HOME>/Games/Oracle App A",
+            "size": 2048
+          }
+        ]
+      },
+      "libraryStore": [
+        {
+          "app_name": "oracle-app-0001",
+          "runner": "nile",
+          "title": "Stored oracle-app-0001",
+          "is_installed": false,
+          "install": {}
+        },
+        {
+          "app_name": "oracle-app-0002",
+          "runner": "nile",
+          "title": "Stored oracle-app-0002",
+          "is_installed": false,
+          "install": {}
+        }
+      ]
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "library": [],
+      "installed": [
+        {
+          "id": "oracle-app-0001",
+          "version": "1.0.0",
+          "path": "<HOME>/Games/Oracle App A",
+          "size": 2048
+        }
+      ]
+    }
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "writes": [
+      {
+        "store": "nile_library",
+        "op": "set",
+        "key": "library",
+        "value": [
+          {
+            "app_name": "oracle-app-0001",
+            "runner": "nile",
+            "title": "Stored oracle-app-0001",
+            "is_installed": true,
+            "install": {
+              "install_path": "<HOME>/Games/Oracle App A",
+              "install_size": "2 KiB",
+              "version": "1.0.0",
+              "platform": "Windows"
+            }
+          },
+          {
+            "app_name": "oracle-app-0002",
+            "runner": "nile",
+            "title": "Stored oracle-app-0002",
+            "is_installed": false,
+            "install": {}
+          }
+        ]
+      }
+    ],
+    "stored": {
+      "nile_library": [
+        {
+          "app_name": "oracle-app-0001",
+          "runner": "nile",
+          "title": "Stored oracle-app-0001",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Oracle App A",
+            "install_size": "2 KiB",
+            "version": "1.0.0",
+            "platform": "Windows"
+          }
+        },
+        {
+          "app_name": "oracle-app-0002",
+          "runner": "nile",
+          "title": "Stored oracle-app-0002",
+          "is_installed": false,
+          "install": {}
+        }
+      ],
+      "nile_install_info": {
+        "oracle-app-0001": null,
+        "oracle-app-0002": null,
+        "oracle-app-0003": null,
+        "oracle-app-0004": null
+      },
+      "userData": null,
+      "expired": null
+    },
+    "probeOutcomes": {},
+    "probePublished": [],
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "log": []
+}

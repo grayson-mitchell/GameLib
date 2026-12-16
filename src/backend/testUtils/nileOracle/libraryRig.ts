@@ -7,7 +7,7 @@
  * exactly as given (paths spelled `<HOME>`), so the Rust replay can build the same profile from the golden alone.
  * A golden also carries what the entry left behind: the store writes in order (`nile_library`,
  * `nile_install_info`, `nileConfigStore`), the store contents at the end, the files the entry wrote or removed under the nile config dir,
- * the frames sent to the renderer, the sign-in probe outcomes and the general-log lines.
+ * the frames sent to the renderer, the sign-in probe outcomes and what the probe published, and the general-log lines.
  *
  * No module is mocked. The store writes are recorded by wrapping the store instances' own methods (a call
  * goes through to the real store); the log lines come from the logger's own transport bound to a recorder.
@@ -326,6 +326,14 @@ export function inMemoryInstalled(
   )
 }
 
+/** An error logged in a line carries its stack, whose frames name this checkout and the Node version: only the message is recorded. */
+function withoutStack(message: string): string {
+  return message
+    .split('\n')
+    .filter((line) => !/^\s+at /.test(line))
+    .join('\n')
+}
+
 /**
  * The general-log lines, read from the logger's own transport bound to a recorder. Call it at the top
  * level of a test file; `take()` returns the lines sent since the last call, as `LEVEL prefix: message`.
@@ -353,7 +361,9 @@ export function installLogRecorder(): () => Promise<string[]> {
       .flatMap((batch) =>
         batch.entries.flatMap((entry) =>
           'line' in entry
-            ? [`${entry.line.level} ${entry.line.prefix}: ${entry.line.msg}`]
+            ? [
+                `${entry.line.level} ${entry.line.prefix}: ${withoutStack(entry.line.msg)}`
+              ]
             : []
         )
       )
@@ -381,7 +391,7 @@ export interface LibraryCase {
     | ((profile: NileOracleProfile) => readonly NileRunnerStep[])
   /** Reached before the entry runs, after the seed (a case that needs a holder for its steps). */
   prepare?(ctx: DriveContext): void
-  drive(ctx: DriveContext): Promise<unknown>
+  drive(ctx: DriveContext): unknown
 }
 
 /** The platform each real transcript twin was captured for: the id suffix `--linux`, `--win32`, else darwin. */
@@ -414,7 +424,9 @@ export async function recordLibraryCase(
       // Lines logged while seeding are not the entry's.
       await takeLog()
       const filesBefore = snapshotConfigFiles(profile)
-      const result = await settle(() => c.drive(ctx))
+      const result = await settle(
+        () => new Promise((resolve) => resolve(c.drive(ctx)))
+      )
       rig.runner.expectAllConsumed()
       const { libraryStore, installStore, configStore } = rig.deps.stores.nile
       const state = {
@@ -431,6 +443,8 @@ export async function recordLibraryCase(
           expired: configStore.get_nodefault('expired') ?? null
         },
         probeOutcomes: rig.deps.signIn.outcomes.get(),
+        probePublished:
+          (rig.deps.signIn as { pushed?: unknown[] }).pushed ?? [],
         ...diffFiles(filesBefore, snapshotConfigFiles(profile))
       }
       writeOrCompareGolden(

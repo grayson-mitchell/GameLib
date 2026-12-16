@@ -1,0 +1,357 @@
+{
+  "family": "library",
+  "case": "refresh-sync-errors--win32",
+  "platform": "win32",
+  "entry": "NileLibraryManager.refresh",
+  "input": {
+    "seed": {
+      "config": {
+        "library.json": [
+          {
+            "id": "oracle-app-0001",
+            "product": {
+              "id": "oracle-app-0001",
+              "title": "Oracle App A",
+              "productDetail": {
+                "iconUrl": "https://example.invalid/oracle-app-0001/icon.png",
+                "details": {
+                  "backgroundUrl1": "https://example.invalid/a/bg1.png",
+                  "backgroundUrl2": "https://example.invalid/a/bg2.png",
+                  "developer": "Synthetic Dev",
+                  "esrbRatins": "",
+                  "gameModes": [],
+                  "genres": [
+                    "Synthetic",
+                    "Oracle"
+                  ],
+                  "keywords": [],
+                  "legacyProductIds": [],
+                  "logoUrl": "https://example.invalid/a/logo.png",
+                  "otherDevelopers": [],
+                  "pegiRating": "",
+                  "pgCrownImageUrl": "",
+                  "publisher": "Synthetic Pub",
+                  "releaseDate": "2020-01-01",
+                  "screenshots": [],
+                  "shortDescription": "A synthetic game oracle-app-0001",
+                  "trailerImageUrl": "",
+                  "uskRating": "",
+                  "videos": [],
+                  "websites": {
+                    "official": null,
+                    "steam": null,
+                    "support": null,
+                    "gog": null
+                  }
+                }
+              }
+            }
+          },
+          {
+            "id": "oracle-app-0002",
+            "product": {
+              "id": "oracle-app-0002",
+              "title": "Oracle: App B (Deluxe) & Friends!",
+              "productDetail": {
+                "iconUrl": "https://example.invalid/oracle-app-0002/icon.png",
+                "details": {
+                  "backgroundUrl1": "",
+                  "backgroundUrl2": "",
+                  "developer": "Synthetic Dev",
+                  "esrbRatins": "",
+                  "gameModes": [],
+                  "genres": [
+                    "Synthetic",
+                    "Oracle"
+                  ],
+                  "keywords": [],
+                  "legacyProductIds": [],
+                  "logoUrl": "",
+                  "otherDevelopers": [],
+                  "pegiRating": "",
+                  "pgCrownImageUrl": "",
+                  "publisher": "Synthetic Pub",
+                  "releaseDate": "2020-01-01",
+                  "screenshots": [],
+                  "shortDescription": "A synthetic game oracle-app-0002",
+                  "trailerImageUrl": "",
+                  "uskRating": "",
+                  "videos": [],
+                  "websites": {
+                    "official": null,
+                    "steam": null,
+                    "support": null,
+                    "gog": null
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "installed.json": [
+          {
+            "id": "oracle-app-0001",
+            "version": "1.0.0",
+            "path": "<HOME>/Games/Oracle App A",
+            "size": 2048
+          },
+          {
+            "id": "oracle-app-0003",
+            "version": "2.1.0",
+            "path": "<HOME>/Games/Oracle App C",
+            "size": 4096
+          }
+        ]
+      },
+      "home": {
+        "Games/Oracle App A/fuel.json": "// the publisher's fuel.json\n{\n  \"SchemaVersion\": \"2\",\n  /* the actions run after an install */\n  \"PostInstall\": [\n    { \"Command\": \"redist/setup.exe\", \"Args\": [\"/q\", \"/norestart\",], \"ValidReturns\": [0, 3010,], },\n  ],\n  \"Main\": { \"Command\": \"OracleApp.exe\", \"Args\": [], },\n}\n"
+      },
+      "signedIn": true,
+      "expired": true
+    }
+  },
+  "reply": [
+    {
+      "label": "library-sync-network-down--win32",
+      "argv": [
+        "library",
+        "sync"
+      ],
+      "transcript": "library-sync-network-down--win32"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "library",
+        "sync"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile.exe",
+        "dir": "<BIN>/<ARCH>/win32",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "runner-stream-1",
+      "observe": true,
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-refresh"
+    }
+  ],
+  "delivered": [
+    [
+      {
+        "pipe": "stderr",
+        "text": "INFO [LIBRARY]:\t Synchronizing library\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "Traceback (most recent call last):\n  File \"urllib3/connection.py\", line 204, in _new_conn\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "  File \"urllib3/util/connection.py\", line 60, in create_connection\n  File \"socket.py\", line 978, in getaddrinfo\nsocket.gaierror: [Errno 8] nodename nor servname provided, or not known\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"urllib3/connectionpool.py\", line 788, in urlopen\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "  File \"urllib3/connectionpool.py\", line 488, in _make_request\n  File \"urllib3/connectionpool.py\", line 464, in _make_request\n  File \"urllib3/connectionpool.py\", line 1106, in _validate_conn\n  File \"urllib3/connection.py\", line 759, in connect\n  File \"urllib3/connection.py\", line 211, in _new_conn\nurllib3.exceptions.NameResolutionError: HTTPSConnection(host='gaming.amazon.com', port=443): Failed to resolve 'gaming.amazon.com' ([Errno 8] nodename nor servname provided, or not known)\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"requests/adapters.py\", line 696, in send\n  File \"urllib3/connectionpool.py\", line 842, in urlopen\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "  File \"urllib3/util/retry.py\", line 543, in increment\nurllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='gaming.amazon.com', port=443): Max retries exceeded with url: /api/distribution/entitlements (Caused by NameResolutionError(\"HTTPSConnection(host='gaming.amazon.com', port=443): Failed to resolve 'gaming.amazon.com' ([Errno 8] nodename nor servname provided, or not known)\"))\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "  File \"cli.py\", line 364, in <module>\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "  File \"cli.py\", line 343, in main\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "  File \"cli.py\", line 150, in handle_library\n  File \"nile/api/library.py\", line 115, in sync\n  File \"nile/api/library.py\", line 45, in request_distribution\n  File \"requests/sessions.py\", line 712, in post\n  File \"requests/sessions.py\", line 651, in request\n  File \"requests/sessions.py\", line 784, in send\n  File \"requests/adapters.py\", line 729, in send\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "requests.exceptions.ConnectionError: HTTPSConnectionPool(host='gaming.amazon.com', port=443): Max retries exceeded with url: /api/distribution/entitlements (Caused by NameResolutionError(\"HTTPSConnection(host='gaming.amazon.com', port=443): Failed to resolve 'gaming.amazon.com' ([Errno 8] nodename nor servname provided, or not known)\"))\n[PYI-28020:ERROR] Failed to execute script 'cli' due to unhandled exception!\n"
+      }
+    ]
+  ],
+  "result": {
+    "returned": {
+      "stderr": "",
+      "stdout": ""
+    }
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "writes": [
+      {
+        "store": "nile_library",
+        "op": "set",
+        "key": "library",
+        "value": [
+          {
+            "app_name": "oracle-app-0001",
+            "art_cover": "https://example.invalid/a/bg2.png",
+            "art_logo": "https://example.invalid/a/logo.png",
+            "art_background": "https://example.invalid/a/bg1.png",
+            "art_square": "https://example.invalid/oracle-app-0001/icon.png",
+            "canRunOffline": true,
+            "install": {
+              "install_path": "<HOME>/Games/Oracle App A",
+              "install_size": "2 KiB",
+              "version": "1.0.0",
+              "platform": "Windows"
+            },
+            "folder_name": "Oracle App A",
+            "is_installed": true,
+            "runner": "nile",
+            "title": "Oracle App A",
+            "description": "A synthetic game oracle-app-0001",
+            "developer": "Synthetic Dev",
+            "extra": {
+              "reqs": [],
+              "genres": [
+                "Synthetic",
+                "Oracle"
+              ],
+              "releaseDate": "2020-01-01"
+            },
+            "is_linux_native": false,
+            "is_mac_native": false
+          },
+          {
+            "app_name": "oracle-app-0002",
+            "art_cover": "https://example.invalid/oracle-app-0002/icon.png",
+            "art_logo": "",
+            "art_background": "",
+            "art_square": "https://example.invalid/oracle-app-0002/icon.png",
+            "canRunOffline": true,
+            "install": {},
+            "folder_name": "Oracle App B (Deluxe)  Friends",
+            "is_installed": false,
+            "runner": "nile",
+            "title": "Oracle: App B (Deluxe) & Friends!",
+            "description": "A synthetic game oracle-app-0002",
+            "developer": "Synthetic Dev",
+            "extra": {
+              "reqs": [],
+              "genres": [
+                "Synthetic",
+                "Oracle"
+              ],
+              "releaseDate": "2020-01-01"
+            },
+            "is_linux_native": false,
+            "is_mac_native": false
+          }
+        ]
+      }
+    ],
+    "stored": {
+      "nile_library": [
+        {
+          "app_name": "oracle-app-0001",
+          "art_cover": "https://example.invalid/a/bg2.png",
+          "art_logo": "https://example.invalid/a/logo.png",
+          "art_background": "https://example.invalid/a/bg1.png",
+          "art_square": "https://example.invalid/oracle-app-0001/icon.png",
+          "canRunOffline": true,
+          "install": {
+            "install_path": "<HOME>/Games/Oracle App A",
+            "install_size": "2 KiB",
+            "version": "1.0.0",
+            "platform": "Windows"
+          },
+          "folder_name": "Oracle App A",
+          "is_installed": true,
+          "runner": "nile",
+          "title": "Oracle App A",
+          "description": "A synthetic game oracle-app-0001",
+          "developer": "Synthetic Dev",
+          "extra": {
+            "reqs": [],
+            "genres": [
+              "Synthetic",
+              "Oracle"
+            ],
+            "releaseDate": "2020-01-01"
+          },
+          "is_linux_native": false,
+          "is_mac_native": false
+        },
+        {
+          "app_name": "oracle-app-0002",
+          "art_cover": "https://example.invalid/oracle-app-0002/icon.png",
+          "art_logo": "",
+          "art_background": "",
+          "art_square": "https://example.invalid/oracle-app-0002/icon.png",
+          "canRunOffline": true,
+          "install": {},
+          "folder_name": "Oracle App B (Deluxe)  Friends",
+          "is_installed": false,
+          "runner": "nile",
+          "title": "Oracle: App B (Deluxe) & Friends!",
+          "description": "A synthetic game oracle-app-0002",
+          "developer": "Synthetic Dev",
+          "extra": {
+            "reqs": [],
+            "genres": [
+              "Synthetic",
+              "Oracle"
+            ],
+            "releaseDate": "2020-01-01"
+          },
+          "is_linux_native": false,
+          "is_mac_native": false
+        }
+      ],
+      "nile_install_info": {
+        "oracle-app-0001": null,
+        "oracle-app-0002": null,
+        "oracle-app-0003": null,
+        "oracle-app-0004": null
+      },
+      "userData": {
+        "user_id": "synthetic-user",
+        "name": "Synthetic User"
+      },
+      "expired": true
+    },
+    "probeOutcomes": {
+      "nile": "unknown"
+    },
+    "probePublished": [
+      {
+        "nile": "unknown"
+      }
+    ],
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "log": [
+    "INFO Nile: Refreshing library...",
+    "INFO Nile: Refreshing Amazon Games...",
+    "ERROR Nile: Failed to refresh library: Process exited with code 1",
+    "INFO Backend: [signInProbe] nile verdict=unchanged",
+    "INFO Nile: Game list updated, got 2 games"
+  ]
+}

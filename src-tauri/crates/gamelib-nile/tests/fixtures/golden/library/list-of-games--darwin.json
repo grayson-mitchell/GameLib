@@ -1,0 +1,83 @@
+{
+  "family": "library",
+  "case": "list-of-games--darwin",
+  "platform": "darwin",
+  "entry": "NileLibraryManager.getListOfGames",
+  "input": {
+    "seed": {
+      "libraryStore": [
+        {
+          "app_name": "oracle-app-0001",
+          "runner": "nile",
+          "title": "Stored oracle-app-0001",
+          "is_installed": true,
+          "install": {}
+        },
+        {
+          "app_name": "oracle-app-0002",
+          "runner": "nile",
+          "title": "Stored oracle-app-0002",
+          "is_installed": false,
+          "install": {}
+        }
+      ]
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": [
+      {
+        "app_name": "oracle-app-0001",
+        "runner": "nile",
+        "title": "Stored oracle-app-0001",
+        "is_installed": true,
+        "install": {}
+      },
+      {
+        "app_name": "oracle-app-0002",
+        "runner": "nile",
+        "title": "Stored oracle-app-0002",
+        "is_installed": false,
+        "install": {}
+      }
+    ]
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "writes": [],
+    "stored": {
+      "nile_library": [
+        {
+          "app_name": "oracle-app-0001",
+          "runner": "nile",
+          "title": "Stored oracle-app-0001",
+          "is_installed": true,
+          "install": {}
+        },
+        {
+          "app_name": "oracle-app-0002",
+          "runner": "nile",
+          "title": "Stored oracle-app-0002",
+          "is_installed": false,
+          "install": {}
+        }
+      ],
+      "nile_install_info": {
+        "oracle-app-0001": null,
+        "oracle-app-0002": null,
+        "oracle-app-0003": null,
+        "oracle-app-0004": null
+      },
+      "userData": null,
+      "expired": null
+    },
+    "probeOutcomes": {},
+    "probePublished": [],
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "log": []
+}

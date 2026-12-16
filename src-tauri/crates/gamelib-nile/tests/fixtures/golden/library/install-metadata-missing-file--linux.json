@@ -1,0 +1,37 @@
+{
+  "family": "library",
+  "case": "install-metadata-missing-file--linux",
+  "platform": "linux",
+  "entry": "NileLibraryManager.getInstallMetadata",
+  "input": {
+    "appName": "oracle-app-0001",
+    "seed": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": null
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "writes": [],
+    "stored": {
+      "nile_library": null,
+      "nile_install_info": {
+        "oracle-app-0001": null,
+        "oracle-app-0002": null,
+        "oracle-app-0003": null,
+        "oracle-app-0004": null
+      },
+      "userData": null,
+      "expired": null
+    },
+    "probeOutcomes": {},
+    "probePublished": [],
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "log": []
+}

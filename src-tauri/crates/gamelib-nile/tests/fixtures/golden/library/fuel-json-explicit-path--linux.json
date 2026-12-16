@@ -1,0 +1,162 @@
+{
+  "family": "library",
+  "case": "fuel-json-explicit-path--linux",
+  "platform": "linux",
+  "entry": "NileLibraryManager.fetchFuelJSON",
+  "input": {
+    "appName": "oracle-app-0001",
+    "installedPath": "<HOME>/Games/Oracle App A",
+    "seed": {
+      "config": {
+        "library.json": [
+          {
+            "id": "oracle-app-0001",
+            "product": {
+              "id": "oracle-app-0001",
+              "title": "Oracle App A",
+              "productDetail": {
+                "iconUrl": "https://example.invalid/oracle-app-0001/icon.png",
+                "details": {
+                  "backgroundUrl1": "https://example.invalid/a/bg1.png",
+                  "backgroundUrl2": "https://example.invalid/a/bg2.png",
+                  "developer": "Synthetic Dev",
+                  "esrbRatins": "",
+                  "gameModes": [],
+                  "genres": [
+                    "Synthetic",
+                    "Oracle"
+                  ],
+                  "keywords": [],
+                  "legacyProductIds": [],
+                  "logoUrl": "https://example.invalid/a/logo.png",
+                  "otherDevelopers": [],
+                  "pegiRating": "",
+                  "pgCrownImageUrl": "",
+                  "publisher": "Synthetic Pub",
+                  "releaseDate": "2020-01-01",
+                  "screenshots": [],
+                  "shortDescription": "A synthetic game oracle-app-0001",
+                  "trailerImageUrl": "",
+                  "uskRating": "",
+                  "videos": [],
+                  "websites": {
+                    "official": null,
+                    "steam": null,
+                    "support": null,
+                    "gog": null
+                  }
+                }
+              }
+            }
+          },
+          {
+            "id": "oracle-app-0002",
+            "product": {
+              "id": "oracle-app-0002",
+              "title": "Oracle: App B (Deluxe) & Friends!",
+              "productDetail": {
+                "iconUrl": "https://example.invalid/oracle-app-0002/icon.png",
+                "details": {
+                  "backgroundUrl1": "",
+                  "backgroundUrl2": "",
+                  "developer": "Synthetic Dev",
+                  "esrbRatins": "",
+                  "gameModes": [],
+                  "genres": [
+                    "Synthetic",
+                    "Oracle"
+                  ],
+                  "keywords": [],
+                  "legacyProductIds": [],
+                  "logoUrl": "",
+                  "otherDevelopers": [],
+                  "pegiRating": "",
+                  "pgCrownImageUrl": "",
+                  "publisher": "Synthetic Pub",
+                  "releaseDate": "2020-01-01",
+                  "screenshots": [],
+                  "shortDescription": "A synthetic game oracle-app-0002",
+                  "trailerImageUrl": "",
+                  "uskRating": "",
+                  "videos": [],
+                  "websites": {
+                    "official": null,
+                    "steam": null,
+                    "support": null,
+                    "gog": null
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "installed.json": [
+          {
+            "id": "oracle-app-0001",
+            "version": "1.0.0",
+            "path": "<HOME>/Games/Oracle App A",
+            "size": 2048
+          },
+          {
+            "id": "oracle-app-0003",
+            "version": "2.1.0",
+            "path": "<HOME>/Games/Oracle App C",
+            "size": 4096
+          }
+        ]
+      },
+      "home": {
+        "Games/Oracle App A/fuel.json": "// the publisher's fuel.json\n{\n  \"SchemaVersion\": \"2\",\n  /* the actions run after an install */\n  \"PostInstall\": [\n    { \"Command\": \"redist/setup.exe\", \"Args\": [\"/q\", \"/norestart\",], \"ValidReturns\": [0, 3010,], },\n  ],\n  \"Main\": { \"Command\": \"OracleApp.exe\", \"Args\": [], },\n}\n"
+      }
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "SchemaVersion": "2",
+      "PostInstall": [
+        {
+          "Command": "redist/setup.exe",
+          "Args": [
+            "/q",
+            "/norestart"
+          ],
+          "ValidReturns": [
+            0,
+            3010
+          ]
+        }
+      ],
+      "Main": {
+        "Command": "OracleApp.exe",
+        "Args": []
+      }
+    }
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "writes": [],
+    "stored": {
+      "nile_library": null,
+      "nile_install_info": {
+        "oracle-app-0001": null,
+        "oracle-app-0002": null,
+        "oracle-app-0003": null,
+        "oracle-app-0004": null
+      },
+      "userData": null,
+      "expired": null
+    },
+    "probeOutcomes": {},
+    "probePublished": [],
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "log": [
+    "INFO Nile: Loading oracle-app-0001 from metadata files",
+    "DEBUG Nile: fuel.json path: <HOME>/Games/Oracle App A/fuel.json"
+  ]
+}

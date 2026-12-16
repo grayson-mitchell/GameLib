@@ -1,0 +1,339 @@
+{
+  "family": "library",
+  "case": "init-migrates-global-config--linux",
+  "platform": "linux",
+  "entry": "NileLibraryManager.init",
+  "input": {
+    "signedIn": "by the migrated current_user.json",
+    "seed": {
+      "removeConfigDir": true,
+      "appData": {
+        "nile/current_user.json": {
+          "user_id": "synthetic-user",
+          "name": "Synthetic User"
+        },
+        "nile/library.json": [
+          {
+            "id": "oracle-app-0001",
+            "product": {
+              "id": "oracle-app-0001",
+              "title": "Oracle App A",
+              "productDetail": {
+                "iconUrl": "https://example.invalid/oracle-app-0001/icon.png",
+                "details": {
+                  "backgroundUrl1": "https://example.invalid/a/bg1.png",
+                  "backgroundUrl2": "https://example.invalid/a/bg2.png",
+                  "developer": "Synthetic Dev",
+                  "esrbRatins": "",
+                  "gameModes": [],
+                  "genres": [
+                    "Synthetic",
+                    "Oracle"
+                  ],
+                  "keywords": [],
+                  "legacyProductIds": [],
+                  "logoUrl": "https://example.invalid/a/logo.png",
+                  "otherDevelopers": [],
+                  "pegiRating": "",
+                  "pgCrownImageUrl": "",
+                  "publisher": "Synthetic Pub",
+                  "releaseDate": "2020-01-01",
+                  "screenshots": [],
+                  "shortDescription": "A synthetic game oracle-app-0001",
+                  "trailerImageUrl": "",
+                  "uskRating": "",
+                  "videos": [],
+                  "websites": {
+                    "official": null,
+                    "steam": null,
+                    "support": null,
+                    "gog": null
+                  }
+                }
+              }
+            }
+          },
+          {
+            "id": "oracle-app-0002",
+            "product": {
+              "id": "oracle-app-0002",
+              "title": "Oracle: App B (Deluxe) & Friends!",
+              "productDetail": {
+                "iconUrl": "https://example.invalid/oracle-app-0002/icon.png",
+                "details": {
+                  "backgroundUrl1": "",
+                  "backgroundUrl2": "",
+                  "developer": "Synthetic Dev",
+                  "esrbRatins": "",
+                  "gameModes": [],
+                  "genres": [
+                    "Synthetic",
+                    "Oracle"
+                  ],
+                  "keywords": [],
+                  "legacyProductIds": [],
+                  "logoUrl": "",
+                  "otherDevelopers": [],
+                  "pegiRating": "",
+                  "pgCrownImageUrl": "",
+                  "publisher": "Synthetic Pub",
+                  "releaseDate": "2020-01-01",
+                  "screenshots": [],
+                  "shortDescription": "A synthetic game oracle-app-0002",
+                  "trailerImageUrl": "",
+                  "uskRating": "",
+                  "videos": [],
+                  "websites": {
+                    "official": null,
+                    "steam": null,
+                    "support": null,
+                    "gog": null
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "nile/installed.json": [
+          {
+            "id": "oracle-app-0001",
+            "version": "1.0.0",
+            "path": "<HOME>/Games/Oracle App A",
+            "size": 2048
+          }
+        ]
+      }
+    }
+  },
+  "reply": [
+    {
+      "label": "library-sync--linux",
+      "argv": [
+        "library",
+        "sync"
+      ],
+      "transcript": "library-sync--linux"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "library",
+        "sync"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/linux",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "runner-stream-1",
+      "observe": true,
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-refresh"
+    }
+  ],
+  "delivered": [
+    [
+      {
+        "pipe": "stderr",
+        "text": "INFO [LIBRARY]:\t Synchronizing library\n"
+      },
+      {
+        "pipe": "stderr",
+        "text": "INFO [LIBRARY]:\t Successfully synced the library\n"
+      }
+    ]
+  ],
+  "result": {
+    "returned": {
+      "refreshed": {
+        "stderr": "",
+        "stdout": ""
+      }
+    }
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "writes": [
+      {
+        "store": "nileConfigStore",
+        "op": "set",
+        "key": "userData",
+        "value": {
+          "user_id": "synthetic-user",
+          "name": "Synthetic User"
+        }
+      },
+      {
+        "store": "nile_library",
+        "op": "set",
+        "key": "library",
+        "value": [
+          {
+            "app_name": "oracle-app-0001",
+            "art_cover": "https://example.invalid/a/bg2.png",
+            "art_logo": "https://example.invalid/a/logo.png",
+            "art_background": "https://example.invalid/a/bg1.png",
+            "art_square": "https://example.invalid/oracle-app-0001/icon.png",
+            "canRunOffline": true,
+            "install": {
+              "install_path": "<HOME>/Games/Oracle App A",
+              "install_size": "2 KiB",
+              "version": "1.0.0",
+              "platform": "Windows"
+            },
+            "folder_name": "Oracle App A",
+            "is_installed": true,
+            "runner": "nile",
+            "title": "Oracle App A",
+            "description": "A synthetic game oracle-app-0001",
+            "developer": "Synthetic Dev",
+            "extra": {
+              "reqs": [],
+              "genres": [
+                "Synthetic",
+                "Oracle"
+              ],
+              "releaseDate": "2020-01-01"
+            },
+            "is_linux_native": false,
+            "is_mac_native": false
+          },
+          {
+            "app_name": "oracle-app-0002",
+            "art_cover": "https://example.invalid/oracle-app-0002/icon.png",
+            "art_logo": "",
+            "art_background": "",
+            "art_square": "https://example.invalid/oracle-app-0002/icon.png",
+            "canRunOffline": true,
+            "install": {},
+            "folder_name": "Oracle App B (Deluxe)  Friends",
+            "is_installed": false,
+            "runner": "nile",
+            "title": "Oracle: App B (Deluxe) & Friends!",
+            "description": "A synthetic game oracle-app-0002",
+            "developer": "Synthetic Dev",
+            "extra": {
+              "reqs": [],
+              "genres": [
+                "Synthetic",
+                "Oracle"
+              ],
+              "releaseDate": "2020-01-01"
+            },
+            "is_linux_native": false,
+            "is_mac_native": false
+          }
+        ]
+      }
+    ],
+    "stored": {
+      "nile_library": [
+        {
+          "app_name": "oracle-app-0001",
+          "art_cover": "https://example.invalid/a/bg2.png",
+          "art_logo": "https://example.invalid/a/logo.png",
+          "art_background": "https://example.invalid/a/bg1.png",
+          "art_square": "https://example.invalid/oracle-app-0001/icon.png",
+          "canRunOffline": true,
+          "install": {
+            "install_path": "<HOME>/Games/Oracle App A",
+            "install_size": "2 KiB",
+            "version": "1.0.0",
+            "platform": "Windows"
+          },
+          "folder_name": "Oracle App A",
+          "is_installed": true,
+          "runner": "nile",
+          "title": "Oracle App A",
+          "description": "A synthetic game oracle-app-0001",
+          "developer": "Synthetic Dev",
+          "extra": {
+            "reqs": [],
+            "genres": [
+              "Synthetic",
+              "Oracle"
+            ],
+            "releaseDate": "2020-01-01"
+          },
+          "is_linux_native": false,
+          "is_mac_native": false
+        },
+        {
+          "app_name": "oracle-app-0002",
+          "art_cover": "https://example.invalid/oracle-app-0002/icon.png",
+          "art_logo": "",
+          "art_background": "",
+          "art_square": "https://example.invalid/oracle-app-0002/icon.png",
+          "canRunOffline": true,
+          "install": {},
+          "folder_name": "Oracle App B (Deluxe)  Friends",
+          "is_installed": false,
+          "runner": "nile",
+          "title": "Oracle: App B (Deluxe) & Friends!",
+          "description": "A synthetic game oracle-app-0002",
+          "developer": "Synthetic Dev",
+          "extra": {
+            "reqs": [],
+            "genres": [
+              "Synthetic",
+              "Oracle"
+            ],
+            "releaseDate": "2020-01-01"
+          },
+          "is_linux_native": false,
+          "is_mac_native": false
+        }
+      ],
+      "nile_install_info": {
+        "oracle-app-0001": null,
+        "oracle-app-0002": null,
+        "oracle-app-0003": null,
+        "oracle-app-0004": null
+      },
+      "userData": {
+        "user_id": "synthetic-user",
+        "name": "Synthetic User"
+      },
+      "expired": null
+    },
+    "probeOutcomes": {
+      "nile": "healthy"
+    },
+    "probePublished": [
+      {
+        "nile": "healthy"
+      }
+    ],
+    "filesWritten": {
+      "current_user.json": "{\"user_id\":\"synthetic-user\",\"name\":\"Synthetic User\"}",
+      "installed.json": "[{\"id\":\"oracle-app-0001\",\"version\":\"1.0.0\",\"path\":\"<HOME>/Games/Oracle App A\",\"size\":2048}]",
+      "library.json": "[{\"id\":\"oracle-app-0001\",\"product\":{\"id\":\"oracle-app-0001\",\"title\":\"Oracle App A\",\"productDetail\":{\"iconUrl\":\"https://example.invalid/oracle-app-0001/icon.png\",\"details\":{\"backgroundUrl1\":\"https://example.invalid/a/bg1.png\",\"backgroundUrl2\":\"https://example.invalid/a/bg2.png\",\"developer\":\"Synthetic Dev\",\"esrbRatins\":\"\",\"gameModes\":[],\"genres\":[\"Synthetic\",\"Oracle\"],\"keywords\":[],\"legacyProductIds\":[],\"logoUrl\":\"https://example.invalid/a/logo.png\",\"otherDevelopers\":[],\"pegiRating\":\"\",\"pgCrownImageUrl\":\"\",\"publisher\":\"Synthetic Pub\",\"releaseDate\":\"2020-01-01\",\"screenshots\":[],\"shortDescription\":\"A synthetic game oracle-app-0001\",\"trailerImageUrl\":\"\",\"uskRating\":\"\",\"videos\":[],\"websites\":{\"official\":null,\"steam\":null,\"support\":null,\"gog\":null}}}}},{\"id\":\"oracle-app-0002\",\"product\":{\"id\":\"oracle-app-0002\",\"title\":\"Oracle: App B (Deluxe) & Friends!\",\"productDetail\":{\"iconUrl\":\"https://example.invalid/oracle-app-0002/icon.png\",\"details\":{\"backgroundUrl1\":\"\",\"backgroundUrl2\":\"\",\"developer\":\"Synthetic Dev\",\"esrbRatins\":\"\",\"gameModes\":[],\"genres\":[\"Synthetic\",\"Oracle\"],\"keywords\":[],\"legacyProductIds\":[],\"logoUrl\":\"\",\"otherDevelopers\":[],\"pegiRating\":\"\",\"pgCrownImageUrl\":\"\",\"publisher\":\"Synthetic Pub\",\"releaseDate\":\"2020-01-01\",\"screenshots\":[],\"shortDescription\":\"A synthetic game oracle-app-0002\",\"trailerImageUrl\":\"\",\"uskRating\":\"\",\"videos\":[],\"websites\":{\"official\":null,\"steam\":null,\"support\":null,\"gog\":null}}}}}]"
+    },
+    "filesRemoved": []
+  },
+  "log": [
+    "INFO Nile: Saved user data to config file",
+    "INFO Nile: Refreshing library...",
+    "INFO Nile: Refreshing Amazon Games...",
+    "INFO Backend: [signInProbe] nile verdict=unchanged",
+    "INFO Nile: Game list updated, got 2 games"
+  ]
+}
