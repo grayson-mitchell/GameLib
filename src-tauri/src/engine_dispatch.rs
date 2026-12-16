@@ -187,6 +187,11 @@ impl EngineUi for ShellEngineUi {
 /// Writes one `kind: "send"` frame to the sidecar, if there is one. A dead pipe is the sidecar being
 /// gone, which its EOF handling owns, so the failure is not reported here.
 pub(crate) fn send_frame_to_sidecar(channel: &str, args: Vec<Value>) {
+    // 92.3-08: every sign-in frame passes the sign-in owner's tap first. Until 92.3-14 switches the owner on it answers `Yes` for
+    // every frame, so what reaches the sidecar is unchanged; once on, it consumes the GOG and Amazon frames here.
+    if signin_dispatch::observe_frame(channel, &args) == signin_dispatch::Forward::No {
+        return;
+    }
     let Some(state) = store_dispatch::sidecar_state() else {
         return;
     };

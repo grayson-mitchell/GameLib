@@ -2111,6 +2111,7 @@ dependencies = [
  "gamelib-scan",
  "gamelib-shortcuts",
  "gamelib-sideload",
+ "gamelib-signin",
  "gamelib-steambridge",
  "gamelib-steamcm",
  "gamelib-steamfiles",

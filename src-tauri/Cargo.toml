@@ -48,6 +48,10 @@ gamelib-nile = { path = "crates/gamelib-nile" }
 # `sideload_*` shell arms and the real ports (`sideload_dispatch.rs`), so the shell depends on it now. It may depend on the same
 # in-repo crates `gamelib-gog` does; none of them ever depends on it. An in-repo path crate: no registry package enters.
 gamelib-sideload = { path = "crates/gamelib-sideload" }
+# Phase 92.3 (92.3-08, STO-03): the sign-in owner's logic (epochs, the verdict table, the outcome map, the single-flight probe pass).
+# `signin_dispatch.rs` is its composition root in the shell. An in-repo path crate already in the tree (`gamelib-nile` and `gamelib-gog`
+# depend on it): no registry package enters.
+gamelib-signin = { path = "crates/gamelib-signin" }
 # Phase 94 (SVC-04, SVC-05): Tauri-free Humble Bundle and shortcut services, behind the humble_* and
 # shortcuts_* arms from the plans that follow. Neither depends on the other, on `tauri` or on `keyring`.
 # `gamelib-shortcuts` has its own `rust-version` (1.87, for `icns`), like `gamelib-depot`.
@@ -58,7 +62,8 @@ gamelib-shortcuts = { path = "crates/gamelib-shortcuts" }
 gamelib-proc = { path = "crates/gamelib-proc" }
 # Phase 92.1 (92.1-08): the GOG boot task's token-aware wait and bounded sweep (`select!`, `sleep`, `timeout`). Declares what the
 # shell's own code now calls; `tokio` is already in the tree (every domain crate pins it), so no new crate name enters Cargo.lock.
-tokio = { version = "1", features = ["time", "macros"] }
+# 92.3-08 adds `sync` (a `oneshot` hands a source's thread answer back): a feature of the same crate, no new package.
+tokio = { version = "1", features = ["time", "macros", "sync"] }
 # Phase 63 (D-03): Tauri-free scanner library behind the scan_* rustInvoke arms.
 gamelib-scan = { path = "crates/gamelib-scan" }
 # Phase 82 (D-07): Tauri-free destructive-path safety library behind the safety_* arms.
