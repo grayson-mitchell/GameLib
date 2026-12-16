@@ -683,7 +683,7 @@ const removeArgs = z
 /**
  * What the sidecar sends of the GOG ops that delete or move an install (the crate's `RemovalInputs`, 92-23): the extra protected roots
  * only. The census (every other store's installs and each key's title) is the shell's since 92.3-13: it builds it from all five stores
- * and puts `knownInstalls` and `knownTitles` into this object before the crate reads it, so a census the sidecar sent can never reach
+ * and puts the install list and the titles into this object before the crate reads it, so a census the sidecar sent can never reach
  * a removal (T-92.3-38).
  */
 const gogRemoval = z
@@ -695,7 +695,7 @@ const gogRemoval = z
 
 /**
  * Phase 92.3 (92.3-06, 92.3-13): the one object `sideload_uninstall` is sent: the game, whether its files go and the extra protected
- * roots. The cross-store census and the titles of its games are the shell's (92.3-13): it puts `knownInstalls` and `knownTitles` into
+ * roots. The cross-store census and the titles of its games are the shell's (92.3-13): it puts them into
  * this object before the crate's `UninstallArgs` reads it. The shell sends no host with it.
  */
 const sideloadUninstallRequest = z
@@ -709,7 +709,7 @@ const sideloadUninstallRequest = z
 
 /**
  * Phase 92.3 (92.3-01, 92.3-13): what `nile_move_install` is sent of the crate's `MoveInputs`: the extra protected roots. The census
- * (`knownInstalls`, `null` when a store could not be listed, which refuses the move) is the shell's. The shell sends no runner host.
+ * (`null` when a store could not be listed, which refuses the move) is the shell's. The shell sends no runner host.
  */
 const nileMoveInputs = z
   .object({
@@ -2247,7 +2247,7 @@ export const rustInvokeArgs = {
         appName: z.string(),
         newInstallPath: z.string()
         // The census (every store's installs but this title's own, D-48 D; `null` when a store could not be listed, and the old
-        // folder is then not deleted, D-30) is the shell's since 92.3-13: it puts `knownInstalls` here before the crate reads it.
+        // folder is then not deleted, D-30) is the shell's since 92.3-13: it puts the install list here before the crate reads it.
       })
       .strict()
   ]),
@@ -2326,7 +2326,7 @@ export const rustInvokeArgs = {
   ]),
   // Phase 92.1 (STO-02, 92.1-02, D-12, D-20): the Rust GOG write ops. The crate decodes every value strictly again (deny_unknown_fields, the
   // plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host. `removal` is the extra protected roots
-  // only: since 92.3-13 the shell builds the census (`knownInstalls`, `knownTitles`) from all five stores. `knownInstalls: null` is a
+  // only: since 92.3-13 the shell builds the census (install list and titles) from all five stores. A `null` list is a
   // census that could not be read, which the crate's `gamelib-safety` guard refuses on (never a delete).
   [RUST_GOG_UNINSTALL]: z.tuple([
     z.string().meta({ title: 'appName' }),
