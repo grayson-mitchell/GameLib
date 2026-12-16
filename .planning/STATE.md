@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "92.2"
 current_phase_name: Amazon, sideload and sign-in probe, Rust side
 status: executing
-stopped_at: Completed 92.2-13-PLAN.md
-last_updated: "2026-12-16T06:25:59.366Z"
+stopped_at: Completed 92.2-15-PLAN.md
+last_updated: "2026-12-16T07:06:07.961Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 92.2 execution started
-state_head: 055c8f364118eb6b9df3786cac11efa02305e596
+state_head: 7e52810715ee9a6f4178aebfe14dbd2b4961322f
 progress:
   total_phases: 42
   completed_phases: 31
   total_plans: 874
-  completed_plans: 854
+  completed_plans: 855
   percent: 74
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 92.2 (Amazon, sideload and sign-in probe, Rust side) — EXECUTING
-Plan: 8 of 22
+Plan: 9 of 22
 Status: Ready to execute
 Last activity: 2026-12-16 — Phase 92.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
@@ -1017,6 +1017,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92.2 P06 | ~3h (two operator-gated launches) | 2 tasks | 56 files |
 | Phase 92.2 P09 | 25 min | 3 tasks | 142 files |
 | Phase 92.2 P13 | 34 min | 3 tasks | 23 files |
+| Phase 92.2 P15 | 45 min | 3 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -2448,6 +2449,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 92.2]: 92.2-09: golden/install (75) and golden/setup (60) record the TypeScript's install, update, repair, import and post-install; the progress parser's cut-sensitivity (split-mid-line gives no progress) and an ERROR line on exit 0 not failing install() are pinned as recorded, for 92.2-18 to reproduce or change deliberately
 - [Phase 92.2]: 92.2-13: an ERROR line on an exit-0 nile run is parity, not failure; the parser exposes error_line/has_error_line/import_error and the exit status stays the failure signal (golden/install install-error-line); 92.2-15 decides whether install should fail on one
 - [Phase 92.2]: 92.2-13: nile's ProgressParser reads each piece alone as the TS did (166/166/1/0 updates by cut on the real install capture), mixed first update and falsy-zero re-read kept as parity; no deltas
+- [Phase 92.2]: 92.2-15: the failure signal of a nile run is its exit status (parity); an ERROR line on an exit-0 run is not a failure, pinned at the runner seam. T-92.2-27 wording corrected: a non-zero exit is never reported as success.
+- [Phase 92.2]: 92.2-15: NileRunner is call_runner-shaped like GogRunner; NileCtx::new installs CallRunnerSeam; run_nile takes argv, abort id, prefix, sanitizer and observe from NileCommand. nile_version is a CLI-only runner host op.
 
 ### Pending Todos
 
@@ -2908,8 +2911,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-16T06:25:38.088Z
-Stopped at: Completed 92.2-13-PLAN.md
+Last session: 2026-12-16T07:05:46.441Z
+Stopped at: Completed 92.2-15-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
