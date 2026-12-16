@@ -53,13 +53,15 @@ const FIXTURES_ROOT = join(
 )
 
 /**
- * The files committed so far: 236 files of `golden/` (92.2-04, -05 and -10: auth, classify, hooks, launch and runner)
- * and, from 92.2-03, the transcripts: each real case has `chunks.json` and `meta.json` and two twins (6 files per
- * case), the transcripts MANIFEST.json and leak-hashes.json. 8 real cases are committed (`version`, `auth-login-data`,
- * `list-updates-none-installed`, `auth-expired`, `library-sync`, `list-updates`, `install-info`,
- * `library-sync-network-down`), so the floor is 236 + 8 * 6 + 2. A half-scanned tree fails. Later plans raise it.
+ * The files committed so far, counted from disk at 92.2-06: 502 under `golden/` (92.2-04, -05, -07 and -10: auth,
+ * classify, hooks, launch, runner, library and parsers) and, from 92.2-03 and -06, the transcripts: each real case has
+ * `chunks.json` and `meta.json` and two twins (6 files per case), plus the transcripts MANIFEST.json, CAPTURE_TITLE.json
+ * and the root leak-hashes.json. 16 real cases are committed (`version`, `auth-login-data`, `list-updates-none-installed`,
+ * `auth-expired`, `library-sync`, `list-updates`, `install-info`, `library-sync-network-down`, `install`,
+ * `install-interrupted`, `install-resumed`, `verify`, `update`, `import`, `launch`, `uninstall`), so the floor is
+ * 502 + 16 * 6 + 3 = 601. A half-scanned tree fails. Later plans raise it.
  */
-const FILES_FLOOR = 236 + 8 * 6 + 2
+const FILES_FLOOR = 502 + 16 * 6 + 3
 
 /** The files under `golden/` at 92.2-03's start; the carry-forward from 92.2-04 is that this tree is scanned too. */
 const GOLDEN_FLOOR = 236

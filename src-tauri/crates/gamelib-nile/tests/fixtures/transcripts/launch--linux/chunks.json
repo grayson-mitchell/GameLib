@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 115,
+    "text": "INFO [CLI]:\t Searching for amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 1,
+    "text": "INFO [LAUNCHER]:\t Launching\n"
+  }
+]

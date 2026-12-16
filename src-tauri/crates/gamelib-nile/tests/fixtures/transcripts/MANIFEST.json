@@ -7,14 +7,16 @@
     "install-info",
     "install-interrupted",
     "install-resumed",
+    "launch",
     "library-sync",
     "library-sync-network-down",
     "list-updates",
     "list-updates-none-installed",
+    "uninstall",
     "update",
     "verify",
     "version"
   ],
-  "count": 14,
-  "floor": 14
+  "count": 16,
+  "floor": 16
 }
