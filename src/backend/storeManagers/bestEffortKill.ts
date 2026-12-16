@@ -11,6 +11,10 @@ import { logWarning, LogPrefix } from 'backend/logger'
  *
  * It lives here and not in `launchrust/` because the shim schedule's discovery
  * (engineWineShimSchedule.test.ts) requires every export of a launchrust file to be a one-call shim.
+ *
+ * 92.3-04 (Decision G) moved it here from `storeManagerCommon/`, which 92.3-16 and 92.3-18 delete with the nile and sideload
+ * managers: the GOG and Epic router games' `stop()` keep calling it, so it outlives that directory until the router pair goes
+ * in 98 (`gogShimSchedule.test.ts` carries the `relocated` row, `deletedBy: 98`).
  */
 export async function bestEffortTrackedKill(
   kill: Promise<unknown>,
