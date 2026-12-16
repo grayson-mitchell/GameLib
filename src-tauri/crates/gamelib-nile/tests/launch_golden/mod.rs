@@ -29,6 +29,7 @@ use gamelib_nile::launch::steps::{
     CommandOutput, GameLogWriter, GamelibLaunchSteps, LaunchError, LaunchHosts, LaunchSteps,
     PrepareResult, SeamFuture, WineHelperRun, WinePrepareResult,
 };
+use gamelib_nile::launch::{LaunchSource, WineScope};
 use gamelib_nile::runner::NileRunner;
 use gamelib_nile::testing::{
     golden_dir, host_form_value, list_transcript_ids, load_transcript_named, HOST_WINDOWS,
@@ -1161,6 +1162,75 @@ impl ScriptedSteps {
                     })
                     .unwrap_or_default()
             })
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The hooks source
+// ---------------------------------------------------------------------------------------------------------
+
+/// What the shell hands `NileHooks`, over a case's world: its context, the process hosts, the scripted steps, `isCLINoGui`, and
+/// the settings sink (which records the writes, global first).
+pub struct RigSource {
+    pub ctx: Arc<NileCtx>,
+    pub steps: Arc<ScriptedSteps>,
+    pub cli_no_gui: bool,
+    pub host: RunnerHost,
+    recorded: Arc<Recorded>,
+    records: Arc<StepRecords>,
+}
+
+impl World {
+    pub fn source(&self, cli_no_gui: bool) -> RigSource {
+        RigSource {
+            ctx: Arc::new(self.ctx.clone()),
+            steps: self.steps.clone(),
+            cli_no_gui,
+            host: self.host.clone(),
+            recorded: self.recorded.clone(),
+            records: self.records.clone(),
+        }
+    }
+}
+
+impl LaunchSource for RigSource {
+    fn ctx(&self) -> Option<Arc<NileCtx>> {
+        Some(self.ctx.clone())
+    }
+
+    fn hosts(&self) -> LaunchHosts {
+        LaunchHosts {
+            runner: self.host.clone(),
+            ..LaunchHosts::default()
+        }
+    }
+
+    fn cli_no_gui(&self) -> bool {
+        self.cli_no_gui
+    }
+
+    fn steps(&self, _ctx: &Arc<NileCtx>, _hosts: LaunchHosts) -> Arc<dyn LaunchSteps> {
+        self.steps.clone()
+    }
+
+    fn set_wine_version(
+        &self,
+        scope: WineScope<'_>,
+        value: &Value,
+    ) -> Result<(), gamelib_launch::hooks::HookError> {
+        let (label, record) = match scope {
+            WineScope::Global => (
+                "global",
+                json!({ "scope": "global", "key": "wineVersion", "value": value }),
+            ),
+            WineScope::Game(app) => (
+                "game",
+                json!({ "scope": "game", "appName": app, "key": "wineVersion", "value": value }),
+            ),
+        };
+        self.recorded.event(format!("setting {label} wineVersion"));
+        self.records.setting_writes.lock().unwrap().push(record);
+        Ok(())
     }
 }
 

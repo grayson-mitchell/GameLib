@@ -13,11 +13,12 @@
 //! The answer is `{ launched, rotated }`: `rotated` is whether this writer took the rotation, so the funnel never rotates a log
 //! the manager already rotated.
 //!
-//! The launch is a function, not an op: in 92.2 nothing calls it from the CLI (D-20), and 92.3's `RoutedHooks` nile arm reaches
-//! it through the `ManagerHooks` implementation. The two reads the funnel asks before a launch, [`game_title`] and
-//! [`launch_facts`], sit here beside it.
+//! The launch is a function, not an op: in 92.2 nothing calls it from the CLI (D-20); [`hooks::NileHooks`] is the
+//! `ManagerHooks` implementation the funnel reaches it through, and 92.3's `RoutedHooks` nile arm holds that type. The two reads
+//! the funnel asks before a launch, [`game_title`] and [`launch_facts`], sit here beside it.
 
 pub mod argv;
+pub mod hooks;
 pub mod steps;
 
 use std::sync::Arc;
@@ -34,6 +35,9 @@ use serde_json::{json, Map, Value};
 pub use argv::{
     ignored_exe_warning, launch_command_parts, settle_known_fix, ArgvInputs, KnownFix,
     LaunchArguments,
+};
+pub use hooks::{
+    answer, hook_refusal, launch_request, narrow_wine, LaunchSource, NileHooks, WineScope, WIRE_OPS,
 };
 pub use steps::{
     CommandOutput, GameLogWriter, GamelibLaunchSteps, LaunchError, LaunchHosts, LaunchSteps,
