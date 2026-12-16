@@ -374,9 +374,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LegendaryChangeInstallPath => {
             legendary_dispatch::rpc_legendary_op("legendary_change_install_path", args)
         }
-        RustInvokeChannel::LegendaryDefaultSavePath => {
-            legendary_dispatch::rpc_legendary_op("legendary_default_save_path", args)
-        }
         RustInvokeChannel::LegendaryClearCache => {
             legendary_dispatch::rpc_legendary_op("legendary_clear_cache", args)
         }
@@ -443,9 +440,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::GogImport => gog_dispatch::rpc_gog_op("gog_import", args),
         RustInvokeChannel::GogForceUninstall => {
             gog_dispatch::rpc_gog_op("gog_force_uninstall", args)
-        }
-        RustInvokeChannel::GogDefaultSavePaths => {
-            gog_dispatch::rpc_gog_op("gog_default_save_paths", args)
         }
         RustInvokeChannel::GogSyncSaves => gog_dispatch::rpc_gog_op("gog_sync_saves", args),
         RustInvokeChannel::GogRedistQueueElement => {

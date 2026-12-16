@@ -590,7 +590,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 97.3-17 (2026-12-15): 305 -> 287, steambridge_launch and 17 more channels without a TS sender retired end to end.
     // 92.3-01 (2026-12-17): 287 -> 304, the seventeen Amazon channels (nile_library_snapshot and sixteen more) the 92.3 router reaches over `rustInvoke`.
     // 92.3-06 (2026-12-17): 304 -> 306, sideload_stop and sideload_uninstall (the sideload router's stop and uninstall).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(306)
+    // 92.3-11 (2026-12-17): 306 -> 304, legendary_default_save_path and gog_default_save_paths (`getDefaultSavePath` went native; 306 - 2 = 304).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(304)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1337,8 +1338,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'legendary_list_updateable',
       'legendary_launch_options',
       'legendary_extra_info',
-      // Phase 91.2 plan 09: the save-sync dialog's Epic default save path (`legendaryrust/saveShims.ts`, called by `save_sync.ts`). PROVEN: `legendary_dispatch::tests` drives the arm over a seeded Mac context (the host appended, the path the stub run wrote answered, two requests at once) and the crate's `golden_flows_other.rs` replays the six recorded TS cases.
-      'legendary_default_save_path',
       // Phase 91.2 plan 10: the Epic cache clear and `legendary cleanup` (`legendaryrust/cacheShims.ts`, called by `utils.ts` and `appshell/language.ts`). PROVEN: `legendary_dispatch::tests` drives the clear arm (the closed scope, the stores emptied, no host) and the cleanup arm (the host appended, the logout's abort id, the fixed bad-args), and the crate's `cache_ops.rs` drives both ops over the stand-in binary.
       'legendary_clear_cache',
       'legendary_cleanup',
@@ -1361,14 +1360,13 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'gog_achievements',
       'gog_achievements_clear',
       'gog_playtime_get',
-      // Phase 92.1 plan 02 (2026-12-13): ten more GOG channels (install, update, move_install, repair, import, force_uninstall, default_save_paths, sync_saves, redist_queue_element, probe_session). PROVEN: gog_dispatch::tests drives the strict install and update objects, the save shapes, the host append and the fixed bad-args of each; the six long ones are unbounded (a download, a copy, a verify, a gogdl cloud run).
+      // Phase 92.1 plan 02 (2026-12-13): nine more GOG channels (install, update, move_install, repair, import, force_uninstall, sync_saves, redist_queue_element, probe_session). PROVEN: gog_dispatch::tests drives the strict install and update objects, the save shapes, the host append and the fixed bad-args of each; the six long ones are unbounded (a download, a copy, a verify, a gogdl cloud run).
       'gog_install',
       'gog_update',
       'gog_move_install',
       'gog_repair',
       'gog_import',
       'gog_force_uninstall',
-      'gog_default_save_paths',
       'gog_sync_saves',
       'gog_redist_queue_element',
       'gog_probe_session',

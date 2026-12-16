@@ -55,7 +55,6 @@ const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
 const FLOWS_FILE = `${LEGENDARYRUST_DIR}/flows.ts`
 const PROGRESS_FILE = `${LEGENDARYRUST_DIR}/progressFrames.ts`
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
-const SAVE_FILE = `${LEGENDARYRUST_DIR}/saveShims.ts`
 const CACHE_FILE = `${LEGENDARYRUST_DIR}/cacheShims.ts`
 const MIRROR_FILE =
   'src/backend/storeManagers/legendary/mirror/LegendaryLibraryMirror.ts'
@@ -176,18 +175,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_LEGENDARY_IS_LOGGED_IN',
     callers: AUTH_CALLERS,
     deletedBy: 99
-  },
-  // 91.2-09, research gap 1: the save-sync dialog's Epic default save path (the Rust `game::save_path::default_save_path`), the one call
-  // legendary arm of the `getDefaultSavePath` dispatch makes (`sidecar/runnerMiscFlowRegistration.ts` since 92.1-14, when `save_sync.ts`
-  // lost its last caller). Phase 98 deletes it with the TS save sync.
-  {
-    name: 'legendaryDefaultSavePath',
-    file: SAVE_FILE,
-    shape: 'shim',
-    channel: 'RUST_LEGENDARY_DEFAULT_SAVE_PATH',
-    // `save_sync.ts` still imports the file until 92.1-16 deletes it; that plan drops it from this list.
-    callers: ['src/backend/sidecar/runnerMiscFlowRegistration.ts'],
-    deletedBy: 98
   },
   // 91.2-10, gap 2: the Epic half of `clearCache` (the version change and the Settings "clear cache" button, `utils.ts`) and the
   // language change's game-info clear (`appshell/language.ts`). Phase 98 deletes it with the TS stores.
@@ -428,7 +415,7 @@ describe('legendaryShimSchedule', () => {
     })
   })
 
-  it('the install and update shims and the progress listener are scheduled for 93, the sign-in shims for 99, the default save path, cache and library shims for 98', () => {
+  it('the install and update shims and the progress listener are scheduled for 93, the sign-in shims for 99, the cache and library shims for 98', () => {
     expect(
       SCHEDULE.filter((r) => r.shape === 'shim').map((r) => [
         r.name,
@@ -441,7 +428,6 @@ describe('legendaryShimSchedule', () => {
       ['legendaryLogin', 99],
       ['legendaryProbe', 99],
       ['legendaryIsLoggedIn', 99],
-      ['legendaryDefaultSavePath', 98],
       ['legendaryClearCache', 98],
       ['legendaryCleanup', 98],
       ['legendaryUninstall', 98],

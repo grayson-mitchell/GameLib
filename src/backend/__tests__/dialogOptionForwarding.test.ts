@@ -349,9 +349,8 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     'RUST_LEGENDARY_REFRESH',
     'RUST_LEGENDARY_LIST_UPDATEABLE',
     'RUST_LEGENDARY_EXTRA_INFO',
-    // Phase 91.2 plan 09 (research gap 1): legendary_default_save_path runs `legendary sync-saves --accept-path`, a network call the TS
-    // ran without a timeout; Rust bounds its silence (D-51's idle bound) and the app shutdown ends it. Not a dialog channel.
-    'RUST_LEGENDARY_DEFAULT_SAVE_PATH',
+    // Phase 91.2 plan 09 (research gap 1): legendary_default_save_path ran `legendary sync-saves --accept-path`, a network call; it left this
+    // list in 92.3-11, when `getDefaultSavePath` went native and the op lost its `rustInvoke` channel.
     // Phase 91.2 plan 10 (research gap 2): legendary_cleanup runs `legendary cleanup`, a runner call the TS ran fire-and-forget with no
     // timeout; Rust bounds its silence (D-51's idle bound) and the app shutdown ends it. Not a dialog channel. legendary_clear_cache
     // stays on the generic bound (three store clears).

@@ -51,7 +51,6 @@ pub const OPS: &[&str] = &[
     "legendary_change_install_path",
     "legendary_cleanup",
     "legendary_clear_cache",
-    "legendary_default_save_path",
     "legendary_extra_info",
     "legendary_force_uninstall",
     "legendary_game_info",
@@ -76,9 +75,11 @@ pub const OPS: &[&str] = &[
     "legendary_update",
 ];
 
-/// Ops reachable only from the CLI and tests until their channel lands (91.1 moves the rest into [`OPS`]).
+/// Ops reachable only from the CLI, tests and the shell's native channels (the shell calls these in-process, so none has a `rustInvoke`
+/// channel): `legendary_default_save_path` joined them in 92.3-11, when `getDefaultSavePath` went native.
 /// Keep sorted, and disjoint from [`OPS`].
 pub const CLI_ONLY_OPS: &[&str] = &[
+    "legendary_default_save_path",
     "legendary_egl_sync",
     "legendary_eos_disable",
     "legendary_eos_enable",

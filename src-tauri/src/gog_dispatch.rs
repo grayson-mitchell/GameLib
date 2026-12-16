@@ -59,10 +59,10 @@ use serde_json::json;
 
 use crate::ipc_contract::{
     GogAchievementsArgs, GogAchievementsClearArgs, GogApplyMacArchArgs, GogChangePinnedStatusArgs,
-    GogCheckOfflineInstallerArgs, GogClearCacheArgs, GogDefaultSavePathsArgs, GogExecutableArgs,
-    GogExtraInfoArgs, GogForceUninstallArgs, GogImportArgs, GogInstallArgs, GogInstallInfoArgs,
-    GogLaunchOptionsArgs, GogLibrarySnapshotArgs, GogListUpdateableArgs, GogMoveInstallArgs,
-    GogPlaytimeGetArgs, GogPresenceSettingChangedArgs, GogProbeSessionArgs, GogProductApiArgs,
+    GogCheckOfflineInstallerArgs, GogClearCacheArgs, GogExecutableArgs, GogExtraInfoArgs,
+    GogForceUninstallArgs, GogImportArgs, GogInstallArgs, GogInstallInfoArgs, GogLaunchOptionsArgs,
+    GogLibrarySnapshotArgs, GogListUpdateableArgs, GogMoveInstallArgs, GogPlaytimeGetArgs,
+    GogPresenceSettingChangedArgs, GogProbeSessionArgs, GogProductApiArgs,
     GogRedistQueueElementArgs, GogRefreshArgs, GogRefreshInstalledArgs, GogRepairArgs,
     GogSyncSavesArgs, GogUninstallArgs, GogUpdateArgs,
 };
@@ -601,7 +601,6 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "gog_repair" => GogRepairArgs::from_args(args).map(|_| ()),
         "gog_import" => GogImportArgs::from_args(args).map(|_| ()),
         "gog_force_uninstall" => GogForceUninstallArgs::from_args(args).map(|_| ()),
-        "gog_default_save_paths" => GogDefaultSavePathsArgs::from_args(args).map(|_| ()),
         "gog_sync_saves" => GogSyncSavesArgs::from_args(args).map(|_| ()),
         "gog_redist_queue_element" => GogRedistQueueElementArgs::from_args(args).map(|_| ()),
         "gog_probe_session" => GogProbeSessionArgs::from_args(args).map(|_| ()),
@@ -635,7 +634,6 @@ fn max_args(op: &str) -> usize {
         | "gog_install"
         | "gog_repair"
         | "gog_force_uninstall"
-        | "gog_default_save_paths"
         | "gog_sync_saves"
         | "gog_redist_queue_element"
         | "gog_clear_cache"
@@ -836,11 +834,12 @@ pub(crate) mod tests {
 
     /// The ops whose app channel is native (the `gog` slice, `gog_native.rs`): they are in the crate's `ops`, and no `rustInvoke` arm
     /// reaches them. 92.1-04 names the first four; 92.1-09 adds the two Cyberpunk REDmod channels (`gog_native.rs`); 92.1-13 adds the
-    /// sign-in pair, `authGOG`'s `gog_login` and `logoutGOG`'s `gog_logout`.
+    /// sign-in pair, `authGOG`'s `gog_login` and `logoutGOG`'s `gog_logout`; 92.3-11 adds `getDefaultSavePath`'s `gog_default_save_paths`.
     const NATIVE_ONLY_OPS: &[&str] = &[
         "gog_branch_password_get",
         "gog_branch_password_set",
         "gog_cyberpunk_mods",
+        "gog_default_save_paths",
         "gog_login",
         "gog_logout",
         "gog_set_cyberpunk_mod_config",
@@ -1167,7 +1166,6 @@ pub(crate) mod tests {
         ];
         let secret_census = json!({ "knownInstalls": secret });
         let install = json!({ "appName": "1", "path": "/p", "platformToInstall": "Windows" });
-        let save = json!({ "appName": "1" });
         let cases: Vec<(&'static str, Vec<Vec<Value>>)> = {
             let mut cases = cases;
             cases.push((
@@ -1227,17 +1225,6 @@ pub(crate) mod tests {
                     vec![json!("1")],
                     vec![json!("1"), json!(1)],
                     vec![json!("1"), json!("/p"), json!(secret)],
-                ],
-            ));
-            cases.push((
-                "gog_default_save_paths",
-                vec![
-                    vec![],
-                    vec![json!("1")],
-                    vec![json!({ "appName": 1 })],
-                    vec![json!({ "appName": "1", "alreadyDefined": secret })],
-                    vec![json!({ "appName": "1", "alreadyDefined": [{ "name": "n" }] })],
-                    vec![save.clone(), json!(secret)],
                 ],
             ));
             cases.push((
@@ -1583,7 +1570,6 @@ pub(crate) mod tests {
             assert!(LIBRARY_CHANGING_OPS.contains(&op), "{op}");
         }
         for op in [
-            "gog_default_save_paths",
             "gog_sync_saves",
             "gog_redist_queue_element",
             "gog_probe_session",
