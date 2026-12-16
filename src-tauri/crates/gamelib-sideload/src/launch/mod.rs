@@ -547,6 +547,9 @@ async fn launch_inner(
         merge(&mut env, steps.env(&settings, install_path).await?);
         merge(&mut env, steps.known_fix_env(app_name).await?);
 
+        // The game's own path, kept for the permissions restore after the run: the wrapper shift below makes `executable` the
+        // first wrapper (delta `sideload-launch-restores-the-games-own-permissions`).
+        let game_path = executable.clone();
         if !wrappers.is_empty() {
             let mut shifted = wrappers.clone();
             shifted.push(executable);
@@ -581,9 +584,12 @@ async fn launch_inner(
         // start still answered `launched: true`): an abort is the player ending the game, an error a game that did not run.
         let run = steps.run_game(args, &request.host).await;
 
-        // TODO (as the TS): check and revert to previous permissions.
-        if changes_permissions(ctx, &executable) {
-            steps.make_executable(&executable)?;
+        // TODO (as the TS): check and revert to previous permissions. Delta `sideload-launch-restores-the-games-own-permissions`
+        // (92.3 WR-02): the TS chmodded the shifted `executable`, which is the first wrapper (`gamemoderun`, a system path) when
+        // wrappers are on, and a refusal there threw over the run's own result. Rust restores the game's own path, best effort:
+        // a permissions restore never replaces what the run answered.
+        if changes_permissions(ctx, &game_path) {
+            let _ = steps.make_executable(&game_path);
         }
         if run.abort.unwrap_or(false) {
             return Ok(true);

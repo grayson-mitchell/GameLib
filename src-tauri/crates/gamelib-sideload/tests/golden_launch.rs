@@ -34,11 +34,49 @@ fn check(condition: bool, what: impl FnOnce() -> String) -> Result<(), String> {
 
 /// The differences `deltas.json` names that change a recorded case's answer; the file holds these and the ones the unit tests
 /// below pin (cases the recording has no scenario for).
-const REPLAY_DELTAS: [&str; 1] = ["sideload-launch-honours-launch-arguments"];
+const REPLAY_DELTAS: [&str; 2] = [
+    "sideload-launch-honours-launch-arguments",
+    "sideload-launch-restores-the-games-own-permissions",
+];
 
 /// What the golden expects after the named differences: each rewrite is one case's, documented in `deltas.json`.
 fn apply_deltas(id: &str, expected: &mut Value) {
     delta_launch_option_is_honoured(id, expected);
+    delta_restores_the_games_own_permissions(id, expected);
+}
+
+/// `sideload-launch-restores-the-games-own-permissions` (92.3 WR-02): after the run the TS chmodded the first wrapper, which the
+/// shift had put in `executable`, and its ENOENT threw over the clean run. Rust restores the game's own path, best effort. Case:
+/// native-wrappers--linux. TS: chmod `gamemoderun`, the chmod error logged, `An exception occurred` and the error in the game's
+/// log, `launched: false`; Rust: chmod `<HOME>/Games/Oracle/game` (left at 0o775), none of those lines, `launched: true` (the
+/// run was clean).
+fn delta_restores_the_games_own_permissions(id: &str, expected: &mut Value) {
+    if id != "native-wrappers--linux" {
+        return;
+    }
+    for call in expected["chmodCalls"].as_array_mut().into_iter().flatten() {
+        if call["path"] == "gamemoderun" {
+            call["path"] = json!("<HOME>/Games/Oracle/game");
+        }
+    }
+    expected["result"]["returned"]["launched"] = json!(true);
+    // The restore reaches the game, so it leaves the game at 0o775 as every unwrapped Linux run does (native-linux-executable).
+    expected["executableMode"]["after"] = json!("0o775");
+    if let Some(logs) = expected["logs"].as_array_mut() {
+        logs.retain(|line| {
+            !line["text"]
+                .as_str()
+                .is_some_and(|t| t.contains("chmod 'gamemoderun'"))
+        });
+    }
+    expected["writerLines"] = json!([]);
+    if let Some(timeline) = expected["timeline"].as_array_mut() {
+        timeline.retain(|event| {
+            !event
+                .as_str()
+                .is_some_and(|e| e.starts_with("writer ERROR"))
+        });
+    }
 }
 
 /// `sideload-launch-honours-launch-arguments`: the TS dropped the funnel's `launchArguments`; the recorded case sent the basic
@@ -279,6 +317,26 @@ async fn a_run_that_failed_to_start_answers_not_launched() {
     );
 }
 
+/// Delta `sideload-launch-restores-the-games-own-permissions` (92.3 WR-02): with wrappers on, the permissions restore after the
+/// run names the game, never a wrapper, and the run's clean result stands.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_permissions_restore_after_a_wrapped_run_names_the_game_not_a_wrapper() {
+    if !cfg!(unix) {
+        return;
+    }
+    let (rig, answer) = launch_edited("native-wrappers--linux", |_| {}).await;
+    assert_eq!(answer["launched"], json!(true));
+    let chmods = rig.records.chmod_calls.lock().unwrap().clone();
+    assert!(!chmods.is_empty(), "the restore ran");
+    for call in &chmods {
+        let path = call["path"].as_str().unwrap_or_default();
+        assert!(
+            path.ends_with("Games/Oracle/game"),
+            "the restore names the game: {chmods:?}"
+        );
+    }
+}
+
 /// An aborted run is the player ending the game: still a launch. A clean run is one too (the recorded case).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_aborted_run_and_a_clean_run_are_launched() {
@@ -344,7 +402,7 @@ fn the_launch_deltas_are_named_and_change_only_their_case() {
         apply_deltas(name, &mut copy);
         assert_eq!(
             &copy != golden,
-            name == "launch-option-ignored--linux",
+            name == "launch-option-ignored--linux" || name == "native-wrappers--linux",
             "{name}: a delta applied (or missing)"
         );
     }
