@@ -1,0 +1,102 @@
+{
+  "family": "parsers",
+  "case": "auth-login-data--win32--recorded",
+  "platform": "win32",
+  "entry": "NileUser.getLoginData",
+  "input": {
+    "transcript": "auth-login-data--win32",
+    "argv": [
+      "auth",
+      "--login",
+      "--non-interactive"
+    ],
+    "mode": "recorded",
+    "crlf": true,
+    "seed": {}
+  },
+  "reply": [
+    {
+      "label": "auth-login-data--win32: NileUser.getLoginData",
+      "argv": [
+        "auth",
+        "--login",
+        "--non-interactive"
+      ],
+      "transcript": "auth-login-data--win32",
+      "fragment": "recorded",
+      "crlf": true
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "auth",
+        "--login",
+        "--non-interactive"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile.exe",
+        "dir": "<BIN>/<ARCH>/win32",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logSanitizer": "nileAuth",
+      "abortId": "nile-auth"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "NileUser.getLoginData": {
+        "returned": {
+          "client_id": "<CLIENT_ID>",
+          "code_verifier": "<CODE_VERIFIER>",
+          "serial": "<SERIAL>",
+          "url": "https://amazon.com/ap/signin?openid.ns=http%3A%2F%2Fspecs.openid.net%2Fauth%2F2.0&openid.claimed_id=http%3A%2F%2Fspecs.openid.net%2Fauth%2F2.0%2Fidentifier_select&openid.identity=http%3A%2F%2Fspecs.openid.net%2Fauth%2F2.0%2Fidentifier_select&openid.mode=checkid_setup&openid.oa2.scope=device_auth_access&openid.ns.oa2=http%3A%2F%2Fwww.amazon.com%2Fap%2Fext%2Foauth%2F2&openid.oa2.response_type=code&openid.oa2.code_challenge_method=S256&openid.oa2.client_id=<CLIENT_ID>&language=en_US&marketPlaceId=ATVPDKIKX0DER&openid.return_to=https%3A%2F%2Fwww.amazon.com&openid.pape.max_auth_age=0&openid.assoc_handle=amzn_sonic_games_launcher&pageId=amzn_sonic_games_launcher&openid.oa2.code_challenge=<TOKEN>"
+        }
+      }
+    }
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "writes": [],
+    "stored": {
+      "nile_library": null,
+      "nile_install_info": {
+        "oracle-app-0001": null,
+        "oracle-app-0002": null,
+        "oracle-app-0003": null,
+        "oracle-app-0004": null
+      },
+      "userData": null,
+      "expired": null
+    },
+    "probeOutcomes": {},
+    "probePublished": [],
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "log": [
+    "DEBUG Nile: Getting login data from Nile",
+    "INFO Nile: Register data received (redacted): {\n  \"url_host\": \"amazon.com\",\n  \"code_verifier_len\": 15,\n  \"serial_present\": true,\n  \"client_id_present\": true\n}"
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "family": "parsers",
+  "case": "version--win32--whole",
+  "platform": "win32",
+  "entry": "getNileVersion",
+  "input": {
+    "transcript": "version--win32",
+    "argv": [
+      "--version"
+    ],
+    "mode": "whole",
+    "crlf": true,
+    "seed": {}
+  },
+  "reply": [
+    {
+      "label": "version--win32: getNileVersion",
+      "argv": [
+        "--version"
+      ],
+      "transcript": "version--win32",
+      "fragment": "whole",
+      "crlf": true
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--version"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile.exe",
+        "dir": "<BIN>/<ARCH>/win32",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-version"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "getNileVersion": {
+        "returned": "1.2.0 Robert Speedwagon"
+      }
+    }
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "writes": [],
+    "stored": {
+      "nile_library": null,
+      "nile_install_info": {
+        "oracle-app-0001": null,
+        "oracle-app-0002": null,
+        "oracle-app-0003": null,
+        "oracle-app-0004": null
+      },
+      "userData": null,
+      "expired": null
+    },
+    "probeOutcomes": {},
+    "probePublished": [],
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "log": []
+}

@@ -1,0 +1,147 @@
+{
+  "family": "parsers",
+  "case": "list-updates--recorded",
+  "platform": "darwin",
+  "entry": "NileLibraryManager.listUpdateableGames + probeNileSession",
+  "input": {
+    "transcript": "list-updates",
+    "argv": [
+      "list-updates",
+      "--json"
+    ],
+    "mode": "recorded",
+    "crlf": false,
+    "seed": {
+      "signedIn": true
+    }
+  },
+  "reply": [
+    {
+      "label": "list-updates: NileLibraryManager.listUpdateableGames",
+      "argv": [
+        "list-updates",
+        "--json"
+      ],
+      "transcript": "list-updates",
+      "fragment": "recorded"
+    },
+    {
+      "label": "list-updates: probeNileSession",
+      "argv": [
+        "list-updates",
+        "--json"
+      ],
+      "transcript": "list-updates",
+      "fragment": "recorded"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "list-updates",
+        "--json"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/darwin/nile",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-list-updates"
+    },
+    {
+      "commandParts": [
+        "list-updates",
+        "--json"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/darwin/nile",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "runner-stream-1",
+      "observe": true,
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Sign-in probe",
+      "abortId": "signin-probe-nile",
+      "skipErrorHandler": true
+    }
+  ],
+  "delivered": [
+    [],
+    [
+      {
+        "pipe": "stdout",
+        "text": "[]\n"
+      }
+    ]
+  ],
+  "result": {
+    "returned": {
+      "NileLibraryManager.listUpdateableGames": {
+        "returned": []
+      },
+      "probeNileSession": {
+        "returned": "healthy"
+      }
+    }
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "writes": [],
+    "stored": {
+      "nile_library": null,
+      "nile_install_info": {
+        "oracle-app-0001": null,
+        "oracle-app-0002": null,
+        "oracle-app-0003": null,
+        "oracle-app-0004": null
+      },
+      "userData": {
+        "user_id": "synthetic-user",
+        "name": "Synthetic User"
+      },
+      "expired": null
+    },
+    "probeOutcomes": {},
+    "probePublished": [],
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "log": [
+    "INFO Nile: Looking for updates..."
+  ]
+}

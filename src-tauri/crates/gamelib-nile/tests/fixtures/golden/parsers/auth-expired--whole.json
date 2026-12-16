@@ -1,0 +1,147 @@
+{
+  "family": "parsers",
+  "case": "auth-expired--whole",
+  "platform": "darwin",
+  "entry": "NileLibraryManager.listUpdateableGames + probeNileSession",
+  "input": {
+    "transcript": "auth-expired",
+    "argv": [
+      "list-updates",
+      "--json"
+    ],
+    "mode": "whole",
+    "crlf": false,
+    "seed": {
+      "signedIn": true
+    }
+  },
+  "reply": [
+    {
+      "label": "auth-expired: NileLibraryManager.listUpdateableGames",
+      "argv": [
+        "list-updates",
+        "--json"
+      ],
+      "transcript": "auth-expired",
+      "fragment": "whole"
+    },
+    {
+      "label": "auth-expired: probeNileSession",
+      "argv": [
+        "list-updates",
+        "--json"
+      ],
+      "transcript": "auth-expired",
+      "fragment": "whole"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "list-updates",
+        "--json"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/darwin/nile",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-list-updates"
+    },
+    {
+      "commandParts": [
+        "list-updates",
+        "--json"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/darwin/nile",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "runner-stream-1",
+      "observe": true,
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "logMessagePrefix": "Sign-in probe",
+      "abortId": "signin-probe-nile",
+      "skipErrorHandler": true
+    }
+  ],
+  "delivered": [
+    [],
+    [
+      {
+        "pipe": "stderr",
+        "text": "Traceback (most recent call last):\n  File \"cli.py\", line 364, in <module>\n  File \"cli.py\", line 347, in main\n  File \"cli.py\", line 191, in list_updates\n  File \"nile/api/authorization.py\", line 171, in is_token_expired\n  File \"nile/utils/config.py\", line 152, in get\n  File \"Crypto/Util/Padding.py\", line 98, in unpad\nValueError: Padding is incorrect.\n[PYI-7577:ERROR] Failed to execute script 'cli' due to unhandled exception!\n"
+      }
+    ]
+  ],
+  "result": {
+    "returned": {
+      "NileLibraryManager.listUpdateableGames": {
+        "returned": []
+      },
+      "probeNileSession": {
+        "returned": "unknown"
+      }
+    }
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "writes": [],
+    "stored": {
+      "nile_library": null,
+      "nile_install_info": {
+        "oracle-app-0001": null,
+        "oracle-app-0002": null,
+        "oracle-app-0003": null,
+        "oracle-app-0004": null
+      },
+      "userData": {
+        "user_id": "synthetic-user",
+        "name": "Synthetic User"
+      },
+      "expired": null
+    },
+    "probeOutcomes": {},
+    "probePublished": [],
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "log": [
+    "INFO Nile: Looking for updates..."
+  ]
+}

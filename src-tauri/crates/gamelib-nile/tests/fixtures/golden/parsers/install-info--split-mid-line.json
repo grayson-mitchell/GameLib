@@ -1,0 +1,232 @@
+{
+  "family": "parsers",
+  "case": "install-info--split-mid-line",
+  "platform": "darwin",
+  "entry": "NileLibraryManager.getInstallInfo",
+  "input": {
+    "transcript": "install-info",
+    "argv": [
+      "install",
+      "--info",
+      "--json",
+      "amzn1.adg.product.dfd0ec0a-b2f5-421d-a94a-780431cc730f"
+    ],
+    "mode": "split-mid-line",
+    "crlf": false,
+    "seed": {
+      "warm": {
+        "config": {
+          "library.json": [
+            {
+              "id": "amzn1.adg.product.dfd0ec0a-b2f5-421d-a94a-780431cc730f",
+              "product": {
+                "id": "amzn1.adg.product.dfd0ec0a-b2f5-421d-a94a-780431cc730f",
+                "title": "Synthetic Install Info",
+                "productDetail": {
+                  "iconUrl": "https://example.invalid/amzn1.adg.product.dfd0ec0a-b2f5-421d-a94a-780431cc730f/icon.png",
+                  "details": {
+                    "backgroundUrl1": "",
+                    "backgroundUrl2": "",
+                    "developer": "Synthetic Dev",
+                    "esrbRatins": "",
+                    "gameModes": [],
+                    "genres": [
+                      "Synthetic",
+                      "Oracle"
+                    ],
+                    "keywords": [],
+                    "legacyProductIds": [],
+                    "logoUrl": "",
+                    "otherDevelopers": [],
+                    "pegiRating": "",
+                    "pgCrownImageUrl": "",
+                    "publisher": "Synthetic Pub",
+                    "releaseDate": "2020-01-01",
+                    "screenshots": [],
+                    "shortDescription": "A synthetic game amzn1.adg.product.dfd0ec0a-b2f5-421d-a94a-780431cc730f",
+                    "trailerImageUrl": "",
+                    "uskRating": "",
+                    "videos": [],
+                    "websites": {
+                      "official": null,
+                      "steam": null,
+                      "support": null,
+                      "gog": null
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "installed.json": [
+            {
+              "id": "amzn1.adg.product.dfd0ec0a-b2f5-421d-a94a-780431cc730f",
+              "version": "1.0.0",
+              "path": "<HOME>/Games/Synthetic Install Info",
+              "size": 2048
+            }
+          ]
+        }
+      }
+    }
+  },
+  "reply": [
+    {
+      "label": "install-info: NileLibraryManager.getInstallInfo",
+      "argv": [
+        "install",
+        "--info",
+        "--json",
+        "amzn1.adg.product.dfd0ec0a-b2f5-421d-a94a-780431cc730f"
+      ],
+      "transcript": "install-info",
+      "fragment": "split-mid-line"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "install",
+        "--info",
+        "--json",
+        "amzn1.adg.product.dfd0ec0a-b2f5-421d-a94a-780431cc730f"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/darwin/nile",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "amzn1.adg.product.dfd0ec0a-b2f5-421d-a94a-780431cc730f"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "NileLibraryManager.getInstallInfo": {
+        "returned": {
+          "game": {
+            "id": "amzn1.adg.product.dfd0ec0a-b2f5-421d-a94a-780431cc730f",
+            "path": "<HOME>/Games/Synthetic Install Info",
+            "version": "1.0.0",
+            "launch_options": [],
+            "owned_dlc": [],
+            "app_name": "amzn1.adg.product.dfd0ec0a-b2f5-421d-a94a-780431cc730f",
+            "cloud_saves_supported": false,
+            "external_activation": "",
+            "is_dlc": false,
+            "platform_versions": {
+              "Windows": "1.0.0"
+            },
+            "title": "Synthetic Install Info",
+            "size": 2048
+          },
+          "manifest": {
+            "download_size": 23148356418,
+            "disk_size": 23148356418
+          }
+        }
+      }
+    }
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "writes": [
+      {
+        "store": "nile_install_info",
+        "op": "set",
+        "key": "amzn1.adg.product.dfd0ec0a-b2f5-421d-a94a-780431cc730f",
+        "value": {
+          "game": {
+            "id": "amzn1.adg.product.dfd0ec0a-b2f5-421d-a94a-780431cc730f",
+            "path": "<HOME>/Games/Synthetic Install Info",
+            "version": "1.0.0",
+            "launch_options": [],
+            "owned_dlc": [],
+            "app_name": "amzn1.adg.product.dfd0ec0a-b2f5-421d-a94a-780431cc730f",
+            "cloud_saves_supported": false,
+            "external_activation": "",
+            "is_dlc": false,
+            "platform_versions": {
+              "Windows": "1.0.0"
+            },
+            "title": "Synthetic Install Info",
+            "size": 2048
+          },
+          "manifest": {
+            "download_size": 23148356418,
+            "disk_size": 23148356418
+          }
+        }
+      }
+    ],
+    "stored": {
+      "nile_library": [
+        {
+          "app_name": "amzn1.adg.product.dfd0ec0a-b2f5-421d-a94a-780431cc730f",
+          "art_cover": "https://example.invalid/amzn1.adg.product.dfd0ec0a-b2f5-421d-a94a-780431cc730f/icon.png",
+          "art_logo": "",
+          "art_background": "",
+          "art_square": "https://example.invalid/amzn1.adg.product.dfd0ec0a-b2f5-421d-a94a-780431cc730f/icon.png",
+          "canRunOffline": true,
+          "install": {
+            "install_path": "<HOME>/Games/Synthetic Install Info",
+            "install_size": "2 KiB",
+            "version": "1.0.0",
+            "platform": "Windows"
+          },
+          "folder_name": "Synthetic Install Info",
+          "is_installed": true,
+          "runner": "nile",
+          "title": "Synthetic Install Info",
+          "description": "A synthetic game amzn1.adg.product.dfd0ec0a-b2f5-421d-a94a-780431cc730f",
+          "developer": "Synthetic Dev",
+          "extra": {
+            "reqs": [],
+            "genres": [
+              "Synthetic",
+              "Oracle"
+            ],
+            "releaseDate": "2020-01-01"
+          },
+          "is_linux_native": false,
+          "is_mac_native": false
+        }
+      ],
+      "nile_install_info": {
+        "oracle-app-0001": null,
+        "oracle-app-0002": null,
+        "oracle-app-0003": null,
+        "oracle-app-0004": null
+      },
+      "userData": null,
+      "expired": null
+    },
+    "probeOutcomes": {},
+    "probePublished": [],
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "log": [
+    "INFO Nile: Getting more details"
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "family": "parsers",
+  "case": "version--linux--line",
+  "platform": "linux",
+  "entry": "getNileVersion",
+  "input": {
+    "transcript": "version--linux",
+    "argv": [
+      "--version"
+    ],
+    "mode": "line",
+    "crlf": false,
+    "seed": {}
+  },
+  "reply": [
+    {
+      "label": "version--linux: getNileVersion",
+      "argv": [
+        "--version"
+      ],
+      "transcript": "version--linux",
+      "fragment": "line"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "--version"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/linux",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-version"
+    }
+  ],
+  "delivered": [
+    []
+  ],
+  "result": {
+    "returned": {
+      "getNileVersion": {
+        "returned": "1.2.0 Robert Speedwagon"
+      }
+    }
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "writes": [],
+    "stored": {
+      "nile_library": null,
+      "nile_install_info": {
+        "oracle-app-0001": null,
+        "oracle-app-0002": null,
+        "oracle-app-0003": null,
+        "oracle-app-0004": null
+      },
+      "userData": null,
+      "expired": null
+    },
+    "probeOutcomes": {},
+    "probePublished": [],
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "log": []
+}

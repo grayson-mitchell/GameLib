@@ -1,0 +1,224 @@
+{
+  "family": "parsers",
+  "case": "library-sync--whole",
+  "platform": "darwin",
+  "entry": "NileLibraryManager.refresh",
+  "input": {
+    "transcript": "library-sync",
+    "argv": [
+      "library",
+      "sync"
+    ],
+    "mode": "whole",
+    "crlf": false,
+    "seed": {
+      "signedIn": true,
+      "expired": true,
+      "config": {
+        "library.json": [
+          {
+            "id": "oracle-app-0001",
+            "product": {
+              "id": "oracle-app-0001",
+              "title": "Oracle App A",
+              "productDetail": {
+                "iconUrl": "https://example.invalid/oracle-app-0001/icon.png",
+                "details": {
+                  "backgroundUrl1": "",
+                  "backgroundUrl2": "",
+                  "developer": "Synthetic Dev",
+                  "esrbRatins": "",
+                  "gameModes": [],
+                  "genres": [
+                    "Synthetic",
+                    "Oracle"
+                  ],
+                  "keywords": [],
+                  "legacyProductIds": [],
+                  "logoUrl": "",
+                  "otherDevelopers": [],
+                  "pegiRating": "",
+                  "pgCrownImageUrl": "",
+                  "publisher": "Synthetic Pub",
+                  "releaseDate": "2020-01-01",
+                  "screenshots": [],
+                  "shortDescription": "A synthetic game oracle-app-0001",
+                  "trailerImageUrl": "",
+                  "uskRating": "",
+                  "videos": [],
+                  "websites": {
+                    "official": null,
+                    "steam": null,
+                    "support": null,
+                    "gog": null
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "reply": [
+    {
+      "label": "library-sync: NileLibraryManager.refresh",
+      "argv": [
+        "library",
+        "sync"
+      ],
+      "transcript": "library-sync",
+      "fragment": "whole"
+    }
+  ],
+  "runnerCalls": [
+    {
+      "commandParts": [
+        "library",
+        "sync"
+      ],
+      "runner": {
+        "name": "nile",
+        "bin": "nile",
+        "dir": "<BIN>/<ARCH>/darwin/nile",
+        "logPrefix": "Nile"
+      },
+      "logTargets": [
+        {
+          "target": {
+            "kind": "runner",
+            "runner": "nile"
+          },
+          "disabled": false,
+          "rotate": true
+        }
+      ],
+      "streamId": "runner-stream-1",
+      "observe": true,
+      "env": [
+        [
+          "NILE_CONFIG_PATH",
+          "<CONFIG>"
+        ]
+      ],
+      "abortId": "nile-refresh"
+    }
+  ],
+  "delivered": [
+    [
+      {
+        "pipe": "stderr",
+        "text": "INFO [LIBRARY]:\t Synchronizing library\nINFO [LIBRARY]:\t Successfully synced the library\n"
+      }
+    ]
+  ],
+  "result": {
+    "returned": {
+      "NileLibraryManager.refresh": {
+        "returned": {
+          "stderr": "",
+          "stdout": ""
+        }
+      }
+    }
+  },
+  "rust": [],
+  "emits": [],
+  "state": {
+    "writes": [
+      {
+        "store": "nileConfigStore",
+        "op": "delete",
+        "key": "expired"
+      },
+      {
+        "store": "nile_library",
+        "op": "set",
+        "key": "library",
+        "value": [
+          {
+            "app_name": "oracle-app-0001",
+            "art_cover": "https://example.invalid/oracle-app-0001/icon.png",
+            "art_logo": "",
+            "art_background": "",
+            "art_square": "https://example.invalid/oracle-app-0001/icon.png",
+            "canRunOffline": true,
+            "install": {},
+            "folder_name": "Oracle App A",
+            "is_installed": false,
+            "runner": "nile",
+            "title": "Oracle App A",
+            "description": "A synthetic game oracle-app-0001",
+            "developer": "Synthetic Dev",
+            "extra": {
+              "reqs": [],
+              "genres": [
+                "Synthetic",
+                "Oracle"
+              ],
+              "releaseDate": "2020-01-01"
+            },
+            "is_linux_native": false,
+            "is_mac_native": false
+          }
+        ]
+      }
+    ],
+    "stored": {
+      "nile_library": [
+        {
+          "app_name": "oracle-app-0001",
+          "art_cover": "https://example.invalid/oracle-app-0001/icon.png",
+          "art_logo": "",
+          "art_background": "",
+          "art_square": "https://example.invalid/oracle-app-0001/icon.png",
+          "canRunOffline": true,
+          "install": {},
+          "folder_name": "Oracle App A",
+          "is_installed": false,
+          "runner": "nile",
+          "title": "Oracle App A",
+          "description": "A synthetic game oracle-app-0001",
+          "developer": "Synthetic Dev",
+          "extra": {
+            "reqs": [],
+            "genres": [
+              "Synthetic",
+              "Oracle"
+            ],
+            "releaseDate": "2020-01-01"
+          },
+          "is_linux_native": false,
+          "is_mac_native": false
+        }
+      ],
+      "nile_install_info": {
+        "oracle-app-0001": null,
+        "oracle-app-0002": null,
+        "oracle-app-0003": null,
+        "oracle-app-0004": null
+      },
+      "userData": {
+        "user_id": "synthetic-user",
+        "name": "Synthetic User"
+      },
+      "expired": null
+    },
+    "probeOutcomes": {
+      "nile": "healthy"
+    },
+    "probePublished": [
+      {
+        "nile": "healthy"
+      }
+    ],
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "log": [
+    "INFO Nile: Refreshing library...",
+    "INFO Nile: Refreshing Amazon Games...",
+    "INFO Backend: [signInProbe] nile verdict=cleared",
+    "INFO Nile: Game list updated, got 1 games"
+  ]
+}
