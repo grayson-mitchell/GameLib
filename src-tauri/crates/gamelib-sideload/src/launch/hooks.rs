@@ -184,7 +184,7 @@ impl ManagerHooks for SideloadHooks {
             }
             let ctx = source.ctx().ok_or(HookError("unavailable"))?;
             let steps = source.steps(&ctx, source.hosts());
-            // An app the library lacks is a `TypeError` in the TS (D-13): the hook fails.
+            // An app the library lacks is refused with the fixed `failed` (delta `sideload-launch-refuses-an-unknown-app`).
             let facts = launch_facts(&ctx, steps.as_ref(), &app_name, source.cli_no_gui())
                 .map_err(|_| HookError("failed"))?;
             Ok(SeamLaunchFacts {

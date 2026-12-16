@@ -13,11 +13,12 @@
 //! answers `false`. The answer is `{ launched, rotated }`: `rotated` is whether this writer took the rotation, so the funnel
 //! never rotates a log the manager already rotated.
 //!
-//! **Quirks copied byte for byte (D-13), to be fixed as deltas of their own:** an app the library lacks is a `TypeError` in the
-//! TS (`getGameInfo` answers `{}` and the destructure of `install` throws), so `launch_facts` fails for it and `launch` takes
-//! the exception path; a game whose entry has a `browserUrl` throws `Browser games are not supported in this build`; the
-//! sideload has no launch option, so the funnel's `launchArguments` are ignored; the result of the run is never read, so a
-//! game that failed to start still answers `launched: true`.
+//! **An app the library lacks** is refused with the fixed [`UNKNOWN_APP_REFUSAL`] (delta `sideload-launch-refuses-an-unknown-app`;
+//! the TS answered `{}` from `getGameInfo` and threw a `TypeError` at the destructure of `install`): `launch_facts` fails and
+//! `launch` answers `launched: false` before it opens a log or starts anything.
+//!
+//! **Quirk kept on purpose (parity):** a game whose entry has a `browserUrl` throws `Browser games are not supported in this
+//! build`.
 
 pub mod hooks;
 pub mod steps;
@@ -129,11 +130,18 @@ fn dialog_launch_aborted(ctx: &SideloadCtx, message: &str) {
     show_error_dialog(ctx, &title, message);
 }
 
-/// The TS `TypeError` of reading a field of an app the library lacks.
-fn unknown_game(field: &str) -> LaunchError {
-    LaunchError::new(format!(
-        "TypeError: Cannot read properties of undefined (reading '{field}')"
-    ))
+/// The one line an app the library lacks is refused with (delta `sideload-launch-refuses-an-unknown-app`): the TS read a field of
+/// the missing entry and threw the V8 `TypeError`. The line is fixed: it names no app, no path and no argument.
+pub const UNKNOWN_APP_REFUSAL: &str = "the game is not in the sideload library";
+
+/// The refusal of a step that needs an app the library lacks.
+fn unknown_game() -> LaunchError {
+    LaunchError::new(format!("Error: {UNKNOWN_APP_REFUSAL}"))
+}
+
+/// The entry's `install` object: an app the library lacks (an empty entry) has none.
+fn install_of(info: &Value) -> Option<&Value> {
+    info.get("install").filter(|i| i.is_object())
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -151,11 +159,11 @@ pub fn game_title(ctx: &SideloadCtx, app_name: &str) -> String {
 }
 
 /// `SideloadGame.isNative`: a browser game, any game on a Windows host, a Mac game on a Mac host and a Linux game (the platform
-/// compared in lower case) on a Linux host. An app the library lacks is the TS `TypeError`.
+/// compared in lower case) on a Linux host. An app the library lacks is refused (see [`UNKNOWN_APP_REFUSAL`]).
 pub fn is_native(ctx: &SideloadCtx, app_name: &str) -> Result<bool, LaunchError> {
     let info = game_info(ctx, app_name);
-    let Some(install) = info.get("install").filter(|i| i.is_object()) else {
-        return Err(unknown_game("platform"));
+    let Some(install) = install_of(&info) else {
+        return Err(unknown_game());
     };
     let Some(platform) = text_of(install, "platform").filter(|p| !p.is_empty()) else {
         return Ok(false);
@@ -199,7 +207,7 @@ impl LaunchFacts {
 }
 
 /// `answerFunnelHook`'s `launch_facts` arm: `getGameInfo`, `getSettings`, `isNative` (which reads the entry again) and the global
-/// settings, in that order. An app the library lacks fails in `isNative`, as the TS threw.
+/// settings, in that order. An app the library lacks is refused in `isNative`.
 pub fn launch_facts(
     ctx: &SideloadCtx,
     steps: &dyn LaunchSteps,
@@ -270,12 +278,24 @@ pub async fn resolve_launch_umu_id(
 // The launch
 // ---------------------------------------------------------------------------------------------------------
 
-/// `launchGame` behind the funnel's `launch` arm: the launch, with a throw out of it logged and answered `false`.
+/// `launchGame` behind the funnel's `launch` arm: the launch, with a throw out of it logged and answered `false`. An app the
+/// library lacks is refused before a log is opened or anything starts: one fixed line in the general log, `launched: false`.
 pub async fn launch(
     ctx: &SideloadCtx,
     steps: &dyn LaunchSteps,
     request: LaunchRequest,
 ) -> LaunchOutcome {
+    if install_of(&game_info(ctx, &request.app_name)).is_none() {
+        log_backend(
+            ctx,
+            Level::Warning,
+            &format!("Launch refused: {UNKNOWN_APP_REFUSAL}"),
+        );
+        return LaunchOutcome {
+            launched: false,
+            rotated: false,
+        };
+    }
     let writer = GameLogWriter::from_hand_off(ctx.launch.log_sink.clone(), &request.log);
     let launched = match launch_inner(ctx, steps, &request, &writer).await {
         Ok(launched) => launched,
@@ -309,8 +329,8 @@ async fn launch_inner(
     let windows = ctx.platform == Platform::Windows;
 
     let info = game_info(ctx, app_name);
-    let Some(install) = info.get("install").filter(|i| i.is_object()) else {
-        return Err(unknown_game("executable"));
+    let Some(install) = install_of(&info) else {
+        return Err(unknown_game());
     };
     let mut executable = text_of(install, "executable")
         .unwrap_or_default()

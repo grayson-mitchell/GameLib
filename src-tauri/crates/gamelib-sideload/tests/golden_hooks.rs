@@ -199,3 +199,78 @@ async fn the_undefined_hooks_are_unavailable_and_another_runner_is_too() {
         Err(HookError("unavailable"))
     );
 }
+
+/// An app the library lacks (delta `sideload-launch-refuses-an-unknown-app`): `launch_facts` is the fixed `failed`, and `launch`
+/// answers `launched: false` with one fixed general line and nothing else: no TypeError text, no game log, no dialog, no run.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unknown_app_is_refused_by_launch_and_launch_facts() {
+    let cases = golden_cases(FAMILY);
+    let (_, golden) = cases
+        .iter()
+        .find(|(name, _)| name == TRACER)
+        .expect("the tracer case is committed");
+    let rig = build_rig(TRACER, golden).unwrap();
+    let hooks = SideloadHooks::new(Arc::new(rig.source(false)));
+    let log = json!({
+        "target": { "kind": "game", "runner": "sideload", "appName": "sideload-unknown", "type": "launch" },
+        "disabled": false,
+        "rotate": true,
+    });
+
+    let facts = answer(
+        &hooks,
+        "launch_facts",
+        &json!({ "runner": "sideload", "appName": "sideload-unknown" }),
+    )
+    .await;
+    assert_eq!(facts, Err("failed".to_string()));
+
+    let launched = answer(
+        &hooks,
+        "launch",
+        &json!({ "runner": "sideload", "appName": "sideload-unknown", "log": log }),
+    )
+    .await
+    .expect("a refused launch is an answer, not a failure");
+    assert_eq!(launched["launched"], json!(false));
+    assert_eq!(launched["rotated"], json!(false));
+
+    let lines = rig.world.recorded.log_lines();
+    assert_eq!(lines.len(), 1, "one general line: {lines:?}");
+    assert!(
+        lines[0].contains("Launch refused: the game is not in the sideload library"),
+        "{lines:?}"
+    );
+    assert!(
+        !lines[0].contains("TypeError") && !lines[0].contains("sideload-unknown"),
+        "no exception text and no app name: {lines:?}"
+    );
+    assert!(rig.world.recorded.writer_lines.lock().unwrap().is_empty());
+    assert!(rig.world.recorded.dialogs.lock().unwrap().is_empty());
+    assert!(rig.world.recorded.status_updates.lock().unwrap().is_empty());
+    assert!(rig.records.runner_calls.lock().unwrap().is_empty());
+    assert!(rig.records.wine_commands.lock().unwrap().is_empty());
+}
+
+/// The crate's own `launch_facts` refusal carries the fixed word, never the V8 text.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_crate_launch_facts_refusal_is_fixed_text() {
+    let cases = golden_cases(FAMILY);
+    let (_, golden) = cases
+        .iter()
+        .find(|(name, _)| name == TRACER)
+        .expect("the tracer case is committed");
+    let rig = build_rig(TRACER, golden).unwrap();
+    let error = gamelib_sideload::launch::launch_facts(
+        &rig.world.ctx,
+        rig.steps.as_ref(),
+        "sideload-unknown",
+        false,
+    )
+    .expect_err("the library lacks the app");
+    assert_eq!(
+        error.general,
+        format!("Error: {}", gamelib_sideload::launch::UNKNOWN_APP_REFUSAL)
+    );
+    assert!(!error.general.contains("TypeError"));
+}
