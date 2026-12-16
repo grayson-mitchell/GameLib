@@ -90,7 +90,6 @@ const NO_REGISTRATION_OWNER: Record<string, string> = {
   'Async:isAddedToSteam': 'shortcuts',
   'Async:gamepadAction': 'testStubs',
   'Async:get-connectivity-status': 'mainProcess',
-  'Async:getSignInProbeOutcomes': 'mainProcess',
   'FrontendMessages:gameStatusUpdate': 'appShell',
   'FrontendMessages:wineVersionsUpdated': 'wineTools',
   'FrontendMessages:showDialog': 'appShell',
@@ -413,7 +412,8 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
     // Phase 94 Plan 11 (86 D-24): +1 Async (shortcutsExists, now a scheduled resolver); 71 -> 72.
     // Phase 94 Plan 22 (86 D-24): +5 Async (addShortcut, removeShortcut, addToSteam, removeFromSteam, isAddedToSteam, now
     // scheduled resolvers); 72 -> 77.
-    expect(Object.keys(NO_REGISTRATION_OWNER)).toHaveLength(77)
+    // Phase 92.3 Plan 14: 77 -> 76, `getSignInProbeOutcomes` is a native `signin` channel (the manifest owns it), net 0 in the declarations.
+    expect(Object.keys(NO_REGISTRATION_OWNER)).toHaveLength(76)
   })
 
   it('(d) near-miss: a manifest-owned channel leaves the computed owner-less set', () => {

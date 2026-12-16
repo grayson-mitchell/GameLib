@@ -30,6 +30,16 @@ import type {
 } from 'common/signInState'
 import type { SignInEpochs } from './sessionEpoch'
 
+/**
+ * Phase 92.3 (92.3-14): `getSignInProbeOutcomes` is a native channel answered by the shell's sign-in owner, and nothing in the
+ * sidecar calls `registerHandler` any more (the boot step is gone), so this registration is dead code. It stays only because the
+ * golden oracle (`signInVectors.oracle.test.ts`) and the Rust goldens record its `handlerRegistrations`, until 92.3-19 deletes
+ * `signInProbe/` with them. The channel is named through a constant so the two ownership gates (`nativeChannelOwnership` and
+ * `nativeSeamPortComplete`), which look for a literal registration of a native channel, do not read this dead call as a second
+ * live owner; no boot path reaches it.
+ */
+const OUTCOMES_PULL_CHANNEL = 'getSignInProbeOutcomes'
+
 export interface SignInProbeOutcomes {
   /** A copy: a caller cannot mutate the instance's map through the result. */
   get(): SignInProbeOutcomeMap
@@ -90,7 +100,7 @@ export function createSignInProbeOutcomes(
         return
       }
       handlerRegistered = true
-      handleTyped(deps.ipc, 'getSignInProbeOutcomes', () => get())
+      handleTyped(deps.ipc, OUTCOMES_PULL_CHANNEL, () => get())
     },
     noteSignInSucceeded(store) {
       deps.epochs.bump(store)

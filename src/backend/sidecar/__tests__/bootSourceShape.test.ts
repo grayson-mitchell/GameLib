@@ -65,7 +65,7 @@ describe('bootstrap.ts source shape (D-08)', () => {
       // Runs after the RPC server and transport are bound, before READY.
       'rosetta',
       'ready-sentinel',
-      'sign-in-probe',
+      // 92.3-14: the shell's sign-in owner starts the probe pass; no boot step does (`sign-in-probe` is gone).
       'startup-protocol-url'
     ]
     const positions = anchors.map((anchor) => names.indexOf(anchor))

@@ -1,21 +1,24 @@
-//! The shell's sign-in owner (Phase 92.3, 92.3-08, STO-03): the boot probe pass over five real sources, the real flag store, the
-//! outcome map and the frame tap that feeds it, built complete and switched OFF.
+//! The shell's sign-in owner (Phase 92.3, 92.3-08 built it, 92.3-14 switched it on, STO-03): the boot probe pass over five real
+//! sources, the real flag store, the outcome map and the frame tap that feeds it.
 //!
 //! `gamelib-signin` holds the logic (epochs, the verdict table, the outcome map, the single-flight pass); this file is its
 //! composition root in the shell:
 //!
 //! - [`ShellFlagStore`] reads and writes the persisted `expired` flag of Epic, GOG and Amazon through `gamelib-store` (a latch is
 //!   `true`, a clear deletes the key, as the TypeScript did), and for Steam writes `credentialsMissing` by the one-way frame
-//!   `steamCredentialsMissingChanged` (Decision D: `steamConfigStore` stays TypeScript until 96, so its listener lands in
+//!   `steamCredentialsMissingChanged` (Decision D: `steamConfigStore` stays TypeScript until 98, so its listener landed in
 //!   92.3-14 and is scheduled for deletion then). Humble is not a verdict store: Rust's Humble owner applies its own verdict.
 //! - [`LegendarySource`], [`GogSource`], [`NileSource`], [`HumbleSource`] and [`SteamSource`] are the five `VerdictSource`s. Each
 //!   calls its op in process through the dispatcher that owns it, on a short-lived thread of its own (the crates' synchronous
 //!   entry points refuse a thread inside a runtime), and ends its run by the abort id `gamelib-signin` names (Humble and Steam
 //!   run no abortable child).
 //! - [`observe_frame`] is the tap in `engine_dispatch::send_frame_to_sidecar`: every sign-in frame Rust sends passes it. While the
-//!   owner is inactive it changes nothing; once [`activate`] ran (92.3-14, never here) it notes `signedIn` and `signedOut`, applies a
-//!   `verdict` with the epoch captured at receipt, consumes the GOG and Amazon frames and forwards the Steam frame (its
-//!   `dropLeases` listener) and the Humble frame (its view).
+//!   owner is inactive it changes nothing; once [`activate`] ran (at the sidecar's READY line, `sidecar.rs`) it notes `signedIn` and
+//!   `signedOut`, applies a `verdict` (the Amazon library refresh's included) with the epoch captured at receipt, consumes the GOG,
+//!   Amazon and Humble frames and forwards only the Steam frame, whose TypeScript listener drops the leases and does nothing else.
+//! - [`observe_connectivity`] and [`get_sign_in_probe_outcomes`] are the other two doors: the sidecar's `connectivity-changed`
+//!   message (the online monitor stays TypeScript) feeds the pass's non-online to online edge, and the native
+//!   `getSignInProbeOutcomes` invoke answers the outcome map.
 //!
 //! Shutdown contract: a pass holds one `gamelib_core::shutdown::global()` Registrant for exactly its in-flight time
 //! (`gamelib_signin::run_pass`), every probe is bounded at 45 s with `abort()` on its source, and the token ends it. Building the
@@ -600,7 +603,8 @@ fn tapped(channel: &str) -> Option<(SignInStore, Forward)> {
         "gogSignInChanged" => Some((SignInStore::Gog, Forward::No)),
         "nileSignInChanged" => Some((SignInStore::Nile, Forward::No)),
         "steamSignInChanged" => Some((SignInStore::Steam, Forward::Yes)),
-        "humbleSignInChanged" => Some((SignInStore::Humble, Forward::Yes)),
+        // 92.3-14: no TypeScript consumer of the Humble frame remains (the view and its seed are gone), so the owner consumes it.
+        "humbleSignInChanged" => Some((SignInStore::Humble, Forward::No)),
         _ => None,
     }
 }
@@ -653,6 +657,9 @@ pub(crate) struct SignInOwner {
     log: LogSink,
     /// Off until [`activate`]: while it is off the tap changes nothing and no pass starts.
     active: AtomicBool,
+    /// The last connectivity status the sidecar's `connectivity-changed` message carried, as "was it online": `None` before the
+    /// shell saw one. The first pass starts from it ([`activate`]); an edge after that goes to `Pass::on_connectivity`.
+    last_online: Mutex<Option<bool>>,
 }
 
 impl SignInOwner {
@@ -684,6 +691,7 @@ impl SignInOwner {
             flags,
             log,
             active: AtomicBool::new(false),
+            last_online: Mutex::new(None),
         }
     }
 
@@ -709,23 +717,41 @@ impl SignInOwner {
         self.active.load(Ordering::SeqCst)
     }
 
-    /// Switches the owner on and registers the pass (the first pass runs once `online`, off the caller's thread). A second call
-    /// does nothing.
+    /// Switches the owner on and registers the pass (the first pass runs once `online`, one runtime turn later, off the caller's
+    /// thread). A second call does nothing. The pass is registered here, not in a spawned task, so a connectivity message that
+    /// follows on the caller's thread finds the pass already started and cannot be overwritten by its stale start state.
     fn activate(&self, online: bool) {
         if self.active.swap(true, Ordering::SeqCst) {
             return;
         }
-        let pass = self.pass.clone();
-        let deps = self.deps.clone();
-        // `Pass::start` spawns on the current tokio runtime, so it runs inside one task of the shell's own.
-        drop(tauri::async_runtime::spawn(async move {
-            pass.start(deps, online, None);
-        }));
+        // `Pass::start` spawns on the current tokio runtime, so enter the shell's own for the call.
+        let _runtime = tauri::async_runtime::handle().inner().enter();
+        self.pass.start(self.deps.clone(), online, None);
+    }
+
+    /// The last status the shell saw, as "was it online" (online when it saw none: the monitor has not spoken yet).
+    fn last_online(&self) -> bool {
+        self.last_online
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or(true)
+    }
+
+    /// A `connectivity-changed` status from the sidecar. It is always remembered; once the owner is on, a non-online to online
+    /// edge starts one more pass (`Pass::on_connectivity` owns the edge rule, so online then online starts none). Called on the
+    /// sidecar reader thread, in the order the sidecar sent the messages.
+    fn on_connectivity(&self, status: &str) {
+        *self.last_online.lock().unwrap_or_else(|e| e.into_inner()) = Some(status == "online");
+        if !self.is_active() {
+            return;
+        }
+        let _runtime = tauri::async_runtime::handle().inner().enter();
+        self.pass.on_connectivity(status);
     }
 
     /// The tap. Inactive: every frame is forwarded and nothing is recorded. Active: `signedIn` and `signedOut` are noted, a
-    /// `verdict` is applied with the epoch captured now, the GOG and Amazon frames are consumed, and the Steam and Humble frames
-    /// still go on (their TypeScript listeners hold other state). A malformed frame is dropped with one fixed line.
+    /// `verdict` is applied with the epoch captured now, the GOG, Amazon and Humble frames are consumed, and the Steam frame
+    /// still goes on (its TypeScript listener drops the leases on `signedOut`). A malformed frame is dropped with one fixed line.
     fn observe(&self, channel: &str, args: &[Value]) -> Forward {
         let Some((store, forward)) = tapped(channel) else {
             return Forward::Yes;
@@ -774,21 +800,27 @@ impl SignInOwner {
 }
 
 /// Builds the one owner and stores it. Called from `run_setup` after the sideload context. Starts no pass, spawns nothing and
-/// waits on nothing; a second call keeps the first owner. The TypeScript owner still runs until 92.3-14.
+/// waits on nothing; a second call keeps the first owner.
 pub(crate) fn install(app: &AppHandle) {
     drop(SIGNIN.set(Arc::new(SignInOwner::production(app))));
 }
 
-/// Switches the owner on: the tap starts acting and the pass starts. Called from nowhere in 92.3-08; 92.3-14 calls it in the
-/// same commit that retires the TypeScript owner, so two owners never probe or write flags at once.
-// 92.3-14 is the one caller; until then nothing calls it (the test below and the source scan hold that).
-#[allow(dead_code)]
+/// Switches the owner on: the tap starts acting and the pass starts with the last connectivity status the shell saw (online when
+/// it saw none). Called from the one place, the sidecar's READY line (`sidecar.rs`), in the same commit that retired the
+/// TypeScript owner, so two owners never probe or write flags at once. A second READY switches nothing on again.
 pub(crate) fn activate() {
     let Some(owner) = SIGNIN.get() else {
         return;
     };
-    let online = engine_dispatch::engine_ctx().map_or(true, |engine| engine.is_online());
-    owner.activate(online);
+    owner.activate(owner.last_online());
+}
+
+/// Hands the owner a `connectivity-changed` status from the sidecar (`sidecar.rs`, where the shell forwards the message, which it
+/// forwards unchanged). A non-online to online edge, once the owner is on, runs one more pass.
+pub(crate) fn observe_connectivity(status: &str) {
+    if let Some(owner) = SIGNIN.get() {
+        owner.on_connectivity(status);
+    }
 }
 
 /// The tap `engine_dispatch::send_frame_to_sidecar` calls before it forwards a frame. Answers whether the frame still goes to the
@@ -800,14 +832,60 @@ pub(crate) fn observe_frame(channel: &str, args: &[Value]) -> Forward {
     }
 }
 
-/// The current outcome map (what `getSignInProbeOutcomes` will answer, 92.3-14): empty before the owner exists and before a pass
-/// or a note records anything.
-#[cfg_attr(not(test), allow(dead_code))]
+/// The current outcome map (what `getSignInProbeOutcomes` answers): empty before the owner exists and before a pass or a note
+/// records anything.
 pub(crate) fn outcomes_snapshot() -> std::collections::BTreeMap<SignInStore, SignInProbeOutcome> {
     SIGNIN
         .get()
         .map(|owner| owner.outcomes.snapshot())
         .unwrap_or_default()
+}
+
+/// The line logged, once per boot, the first time `getSignInProbeOutcomes` answers on the native path (D-53). Fixed text: the
+/// channel name and nothing the answer holds.
+const GET_SIGN_IN_PROBE_OUTCOMES_NOTE: &str = "getSignInProbeOutcomes answered on the native path";
+
+/// Whether `getSignInProbeOutcomes` has logged its note in this process.
+static GET_SIGN_IN_PROBE_OUTCOMES_NOTED: AtomicBool = AtomicBool::new(false);
+
+/// The body of the native `getSignInProbeOutcomes` handler over a given map, once-flag and note: a pure getter that takes no
+/// argument and starts no probe (P3, T-49-11), answering the `SignInProbeOutcomeMap` the renderer reads (`{ [store]: outcome }`,
+/// stores with no outcome absent). Labels only (T-92.3-42).
+fn outcomes_answer(
+    snapshot: std::collections::BTreeMap<SignInStore, SignInProbeOutcome>,
+    noted: &AtomicBool,
+    note: impl FnOnce(),
+    args: &[Value],
+) -> Result<Value, String> {
+    if !args.is_empty() {
+        return Err(native_router::invalid_args(
+            "getSignInProbeOutcomes",
+            &["(args)"],
+            &["too_big"],
+        ));
+    }
+    let answer =
+        serde_json::to_value(snapshot).map_err(|_| "sign-in-outcomes:not-ready".to_string())?;
+    if !noted.swap(true, Ordering::SeqCst) {
+        note();
+    }
+    Ok(answer)
+}
+
+/// The native `getSignInProbeOutcomes` handler (slice `signin`, 92.3-14): the owner's outcome map, for a renderer that mounted
+/// after the `signInProbeOutcomes` push.
+pub(crate) fn get_sign_in_probe_outcomes(
+    _ctx: Arc<native_router::NativeCtx>,
+    args: Vec<Value>,
+) -> native_router::NativeFuture {
+    Box::pin(async move {
+        outcomes_answer(
+            outcomes_snapshot(),
+            &GET_SIGN_IN_PROBE_OUTCOMES_NOTED,
+            || shell_log(GET_SIGN_IN_PROBE_OUTCOMES_NOTE),
+            &args,
+        )
+    })
 }
 
 #[cfg(test)]
@@ -1250,9 +1328,9 @@ mod tests {
         assert_eq!(observe_frame("gogSignInChanged", &[]), Forward::Yes);
     }
 
-    /// Active: GOG and Amazon `signedIn` and `signedOut` are noted and consumed; Steam and Humble are noted and forwarded.
+    /// Active: GOG, Amazon and Humble frames are noted and consumed; the Steam frame is noted and forwarded (its lease drop).
     #[test]
-    fn signin_dispatch_an_active_tap_notes_signed_in_and_out_and_consumes_gog_and_nile() {
+    fn signin_dispatch_an_active_tap_notes_signed_in_and_out_and_consumes_gog_nile_and_humble() {
         let home = FakeHome::new("signin-shell-notes-");
         let (owner, emitter, _) = tap_owner(&home);
         owner.active.store(true, Ordering::SeqCst);
@@ -1287,7 +1365,7 @@ mod tests {
                 "humbleSignInChanged",
                 &[json!({ "isLoggedIn": true, "note": "signedIn" })]
             ),
-            Forward::Yes
+            Forward::No
         );
         let map = owner.outcomes.snapshot();
         assert_eq!(
@@ -1298,14 +1376,14 @@ mod tests {
             map.get(&SignInStore::Humble),
             Some(&SignInProbeOutcome::Healthy)
         );
-        // A Humble frame with no note applies nothing but still goes on.
+        // A Humble frame with no note applies nothing, and is consumed all the same.
         let before = emitter.0.lock().unwrap().len();
         assert_eq!(
             owner.observe(
                 "humbleSignInChanged",
                 &[json!({ "isLoggedIn": false, "note": null })]
             ),
-            Forward::Yes
+            Forward::No
         );
         assert_eq!(emitter.0.lock().unwrap().len(), before);
     }
@@ -1439,23 +1517,167 @@ mod tests {
         assert!(owner.outcomes.snapshot().is_empty(), "offline: no pass ran");
     }
 
-    /// The owner is switched on from 92.3-14 only: no other shell file calls `signin_dispatch::activate`, and the tap is
-    /// called from the one place every frame passes.
+    /// The owner is switched on from one place only: `sidecar.rs` calls `signin_dispatch::activate` once, at the READY line, and no
+    /// other shell file does; the tap is called from the one place every frame passes, and the connectivity hand-off from the
+    /// one place the shell forwards the sidecar's frontend messages.
     #[test]
-    fn signin_dispatch_nothing_but_this_file_activates_the_owner() {
+    fn signin_dispatch_nothing_but_the_ready_line_activates_the_owner() {
         let here = include_str!("signin_dispatch.rs");
         assert!(here.contains("pub(crate) fn activate()"));
+        let needle = ["signin_dispatch", "::activate"].concat();
+        let sidecar = include_str!("sidecar.rs");
+        assert_eq!(sidecar.matches(&needle).count(), 1);
+        let ready = sidecar.find(&needle).expect("activator");
+        let ready_line = sidecar.find("if trimmed == READY_SENTINEL").expect("READY");
+        let next_continue =
+            ready_line + sidecar[ready_line..].find("continue;").expect("end of arm");
+        assert!(
+            (ready_line..next_continue).contains(&ready),
+            "the activator is inside the READY arm"
+        );
         for (name, source) in [
             ("main.rs", include_str!("main.rs")),
             ("engine_dispatch.rs", include_str!("engine_dispatch.rs")),
             ("nile_dispatch.rs", include_str!("nile_dispatch.rs")),
             ("gog_dispatch.rs", include_str!("gog_dispatch.rs")),
+            ("native_router.rs", include_str!("native_router.rs")),
         ] {
-            let needle = ["signin_dispatch", "::activate"].concat();
             assert!(!source.contains(&needle), "{name} calls the activator");
         }
         let engine = include_str!("engine_dispatch.rs");
         let tap = ["signin_dispatch", "::observe_frame"].concat();
         assert!(engine.contains(&tap));
+        let connectivity = ["signin_dispatch", "::observe_connectivity"].concat();
+        assert_eq!(sidecar.matches(&connectivity).count(), 1);
+    }
+
+    /// The pass starts from the last status the shell saw: online when it saw none, and what the monitor said otherwise.
+    #[test]
+    fn signin_dispatch_the_first_pass_starts_from_the_last_status_seen() {
+        let home = FakeHome::new("signin-shell-last-status-");
+        let (owner, _, _) = tap_owner(&home);
+        assert!(owner.last_online(), "none seen: online");
+        owner.on_connectivity("check-online");
+        assert!(!owner.last_online());
+        assert!(!owner.is_active(), "a status alone switches nothing on");
+        owner.on_connectivity("online");
+        assert!(owner.last_online());
+    }
+
+    /// A counting Epic stub: every probe the pass runs adds one to `probes`.
+    fn counting_stub(probes: Arc<Mutex<u32>>) -> Arc<dyn VerdictSource> {
+        Arc::new(LegendarySource::with_calls(SourceCalls {
+            logged_in: Arc::new(|| Ok(true)),
+            probe: Arc::new(move || {
+                *probes.lock().unwrap() += 1;
+                Ok(json!("healthy"))
+            }),
+            abort: Arc::new(|| {}),
+        }))
+    }
+
+    /// Waits (bounded) until `probes` reaches `want`.
+    fn wait_for_probes(probes: &Arc<Mutex<u32>>, want: u32) -> bool {
+        for _ in 0..200 {
+            if *probes.lock().unwrap() >= want {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        false
+    }
+
+    /// After activation a non-online to online edge runs one more pass; online then online runs none; an offline start runs
+    /// none until the edge. (`activate` and `on_connectivity` enter the shell's own runtime, so no test runtime is needed.)
+    #[test]
+    fn signin_dispatch_a_connectivity_edge_runs_one_more_pass_and_a_repeat_runs_none() {
+        let home = FakeHome::new("signin-shell-edge-");
+        let probes = Arc::new(Mutex::new(0));
+        let (owner, _, _, _, _) = owner_over(vec![counting_stub(probes.clone())], &home);
+        // Offline at READY: no pass yet.
+        owner.on_connectivity("offline");
+        owner.activate(owner.last_online());
+        assert!(owner.is_active());
+        std::thread::sleep(Duration::from_millis(150));
+        assert_eq!(*probes.lock().unwrap(), 0, "offline start: no pass");
+        // The edge runs one.
+        owner.on_connectivity("online");
+        assert!(wait_for_probes(&probes, 1));
+        // online -> online is no edge.
+        owner.on_connectivity("online");
+        std::thread::sleep(Duration::from_millis(250));
+        assert_eq!(*probes.lock().unwrap(), 1, "a repeated online is no edge");
+        // offline -> online is another.
+        owner.on_connectivity("offline");
+        owner.on_connectivity("online");
+        assert!(wait_for_probes(&probes, 2));
+        std::thread::sleep(Duration::from_millis(150));
+        assert_eq!(*probes.lock().unwrap(), 2);
+    }
+
+    /// An online start runs the first pass (one runtime turn later), and a second activation starts no second owner.
+    #[test]
+    fn signin_dispatch_an_online_start_runs_one_pass_and_a_second_activation_adds_none() {
+        let home = FakeHome::new("signin-shell-online-start-");
+        let probes = Arc::new(Mutex::new(0));
+        let (owner, _, _, _, _) = owner_over(vec![counting_stub(probes.clone())], &home);
+        owner.activate(owner.last_online());
+        assert!(wait_for_probes(&probes, 1));
+        owner.activate(true);
+        std::thread::sleep(Duration::from_millis(250));
+        assert_eq!(*probes.lock().unwrap(), 1);
+    }
+
+    /// The native read answers the owner's map in the `SignInProbeOutcomeMap` shape, logs the native-path note once, takes no
+    /// argument and starts no probe.
+    #[test]
+    fn signin_dispatch_the_native_read_answers_the_outcome_map_and_notes_once() {
+        let home = FakeHome::new("signin-shell-native-read-");
+        let (owner, _, _) = tap_owner(&home);
+        owner
+            .outcomes
+            .record(SignInStore::Gog, Some(SignInProbeOutcome::Healthy));
+        owner
+            .outcomes
+            .record(SignInStore::Nile, Some(SignInProbeOutcome::Expired));
+        let noted = AtomicBool::new(false);
+        let notes = Arc::new(Lines::default());
+        let answer = |args: &[Value]| {
+            let sink = notes.sink();
+            outcomes_answer(
+                owner.outcomes.snapshot(),
+                &noted,
+                || sink(GET_SIGN_IN_PROBE_OUTCOMES_NOTE),
+                args,
+            )
+        };
+        assert_eq!(
+            answer(&[]),
+            Ok(json!({ "gog": "healthy", "nile": "expired" }))
+        );
+        assert_eq!(
+            answer(&[]),
+            Ok(json!({ "gog": "healthy", "nile": "expired" }))
+        );
+        assert_eq!(
+            notes.all(),
+            vec!["getSignInProbeOutcomes answered on the native path".to_string()],
+            "the note is once per boot"
+        );
+        // An argument is rejected before anything is read, and a rejection notes nothing.
+        let fresh = AtomicBool::new(false);
+        let err = outcomes_answer(Default::default(), &fresh, || panic!("noted"), &[json!(1)])
+            .unwrap_err();
+        assert!(err.contains("getSignInProbeOutcomes"));
+        assert!(!fresh.load(Ordering::SeqCst));
+        // An empty map answers `{}`.
+        assert_eq!(
+            outcomes_answer(Default::default(), &fresh, || {}, &[]),
+            Ok(json!({}))
+        );
+        assert!(
+            owner.pass.request() == false,
+            "the read never starts a probe"
+        );
     }
 }

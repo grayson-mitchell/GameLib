@@ -192,9 +192,10 @@ const legendaryMacArchVerdict = z.strictObject({
   verdict: z.literal('32')
 })
 // Phase 90 (90-14, P-10): a Steam sign-in change, sent by the Rust Steam services (`gamelib-steamsvc`'s `SignInSink`, through
-// the shell's `ShellSignInSink`), ack-less, labels only: no token, account name or SteamID. The sign-in probe owner is TS
-// until 94, so a listener applies it (`noteSignInSucceeded`, `noteSignedOut`, `applySignInVerdict`). A `verdict` carries its
-// outcome and the others carry none. Keep in lockstep with `steamsvc_dispatch.rs` (`SIGN_IN_FRAME`, `sign_in_payload`).
+// the shell's `ShellSignInSink`), ack-less, labels only: no token, account name or SteamID. Since 92.3-14 the shell's sign-in
+// owner notes and applies it and still forwards it, because the TypeScript Steam session holds one thing the owner cannot reach:
+// its leases, dropped on `signedOut`. A `verdict` carries its outcome and the others carry none. Keep in lockstep with
+// `steamsvc_dispatch.rs` (`SIGN_IN_FRAME`, `sign_in_payload`).
 const steamSignInChanged = z
   .strictObject({
     kind: z.enum(['signedIn', 'signedOut', 'verdict']),
@@ -204,17 +205,12 @@ const steamSignInChanged = z
     ({ kind, outcome }) => (kind === 'verdict') === (outcome !== undefined),
     'a verdict carries an outcome, and no other kind does'
   )
-// Phase 92.1 (92.1-06, D-22): a GOG sign-in change, sent by the Rust GOG sign-in owner (`gamelib-gog` `auth/frame.rs`,
-// `sign_in_payload`), ack-less, labels only (T-92-88): the same payload as the Steam frame, `{ kind, outcome? }`. The Rust
-// `Verdict` emitter lands with the probe-pass port in 92.2; the listener already handles the kind.
-const gogSignInChanged = steamSignInChanged
-// Phase 94 (94-28, D-24): the Humble sign-in frame, sent by the Rust sign-in owner (`gamelib-humble`'s `user::sign_in`,
-// `frame_args`), ack-less, flags and labels only: no cookie, username or key. `note` names a completed sign-in or a
-// disconnect (the TypeScript's `noteSignInSucceeded` and `noteSignedOut`) and is null for a state change that is neither.
-// Keep in lockstep with `sign_in.rs` (`SIGN_IN_FRAME_CHANNEL`, `frame_args`, `SignInNote::word`).
-const humbleSignInChangedFrame = z.strictObject({
-  isLoggedIn: z.boolean(),
-  note: z.enum(['signedIn', 'signedOut']).nullable()
+// Phase 92.3 (92.3-14, Decision D): the shell's sign-in owner writes Steam's `credentialsMissing` flag by this one-way frame,
+// because the Steam config store stays TypeScript until Phase 98 and the owner never touches its file. One boolean, nothing
+// else: `true` sets the key in the Steam config store, `false` deletes it. Sent only by the owner's flag store
+// (`signin_dispatch.rs`, `STEAM_FLAG_FRAME`); keep the channel name in lockstep with it. Deleted in Phase 98.
+const steamCredentialsMissingChanged = z.strictObject({
+  credentialsMissing: z.boolean()
 })
 // Phase 90.1 (90.1-20, Headline 4, Pitfall 1): one progress payload of a Rust Steam install (`gamelib-steaminstall`'s
 // `ProgressMapper`, through the shell's `ShellFrontend::bus`), ack-less and ordered. The sidecar re-emits it on its event
@@ -624,8 +620,9 @@ export const sidecarInternalSendArgs = {
   legendaryMacArchVerdict: z.tuple([legendaryMacArchVerdict]),
   // Shell-originated, ack-less (90-14, P-10): a Steam sign-in change from the Rust services. Never renderer-reachable.
   steamSignInChanged: z.tuple([steamSignInChanged]),
-  // Shell-originated, ack-less (94-28, D-24): the Humble sign-in state changed in Rust. Never renderer-reachable.
-  humbleSignInChanged: z.tuple([humbleSignInChangedFrame]),
+  // Shell-originated, ack-less (92.3-14, Decision D): the shell's sign-in owner set or cleared Steam's `credentialsMissing`
+  // flag. Never renderer-reachable. Deleted in Phase 98 with the TypeScript Steam config store.
+  steamCredentialsMissingChanged: z.tuple([steamCredentialsMissingChanged]),
   // Shell-originated, ack-less, ordered (90.1-20, Pitfall 1): a Rust Steam install's progress, re-emitted on the sidecar
   // bus for the stall watchdog. Never renderer-reachable.
   steamInstallProgress: z.tuple([steamInstallProgress]),
@@ -647,8 +644,6 @@ export const sidecarInternalSendArgs = {
   // Shell-originated, ack-less (92.1-06, D-12): the GOG install is waiting on the user (or no longer). Never
   // renderer-reachable.
   gogInstallAwaitingUser: z.tuple([gogInstallAwaitingUserFrame]),
-  // Shell-originated, ack-less (92.1-06, D-22): a GOG sign-in change from Rust. Never renderer-reachable.
-  gogSignInChanged: z.tuple([gogSignInChanged]),
   // Shell-originated, ack-less (92.1-11, D-17): the GOG boot found the redistributables update due. Never renderer-reachable.
   gogRedistQueued: z.tuple([gogRedistQueuedFrame]),
   // Shell-originated, ack-less (92.1-11, D-17): a native Mac GOG title settled on a 32-bit verdict. Never renderer-reachable.
@@ -676,7 +671,7 @@ export const sidecarInternalCallers = {
   steamMacArchVerdict: 'shell',
   legendaryMacArchVerdict: 'shell',
   steamSignInChanged: 'shell',
-  humbleSignInChanged: 'shell',
+  steamCredentialsMissingChanged: 'shell',
   steamInstallProgress: 'shell',
   runnerOutput: 'shell',
   runnerSpawned: 'shell',
@@ -685,7 +680,6 @@ export const sidecarInternalCallers = {
   gogLibraryChanged: 'shell',
   gogProgress: 'shell',
   gogInstallAwaitingUser: 'shell',
-  gogSignInChanged: 'shell',
   gogRedistQueued: 'shell',
   gogMacArchVerdict: 'shell',
   nileLibraryChanged: 'shell',

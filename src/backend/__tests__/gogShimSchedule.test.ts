@@ -409,14 +409,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: [HANDLERS_FILE],
     deletedBy: 93
   },
-  {
-    name: 'registerGogSignInChangedListener',
-    file: MIRROR_FRAMES_FILE,
-    shape: 'listener',
-    wiring: [HANDLERS_FILE],
-    callers: [HANDLERS_FILE],
-    deletedBy: 92.3
-  },
+  // 92.3-14: `registerGogSignInChangedListener` is deleted: the shell's sign-in owner consumes the frame.
   {
     name: 'registerGogProgressListener',
     file: PROGRESS_FRAMES_FILE,
@@ -669,12 +662,9 @@ describe('gogShimSchedule', () => {
       'registerGogProgressListener',
       'registerGogRedistQueuedListener'
     ])
-    expect(byPhase(92.3)).toEqual([
-      'gogProbeSession',
-      'registerGogSignInChangedListener'
-    ])
-    // 93 holds 6 rows and 92.3 now holds 2 (the default-locations row left the schedule with its shim, 92.3-11): 6 + 2 = 8 rows are not 98.
-    expect(byPhase(98)).toHaveLength(SCHEDULE.length - 8)
+    expect(byPhase(92.3)).toEqual(['gogProbeSession'])
+    // 93 holds 6 rows and 92.3 now holds 1 (the default-locations row left the schedule with its shim, 92.3-11, and the sign-in listener row with its export, 92.3-14): 6 + 1 = 7 rows are not 98.
+    expect(byPhase(98)).toHaveLength(SCHEDULE.length - 7)
     expect(byPhase(98)).toEqual(
       expect.arrayContaining([
         'gogAchievementsClear',
@@ -686,7 +676,7 @@ describe('gogShimSchedule', () => {
         'GogRouterGame'
       ])
     )
-    // The 27 channel shims, then the mirror, its pull and the four frame listeners (92.1-06), then the router pair (92.1-07), then the two hand-off listeners (92.1-11).
+    // The 27 channel shims, then the mirror, its pull and the frame listeners (92.1-06, the sign-in one deleted in 92.3-14), then the router pair (92.1-07), then the two hand-off listeners (92.1-11).
     expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(27)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
@@ -702,8 +692,7 @@ describe('gogShimSchedule', () => {
       'registerGogLibraryChangedListener',
       'registerGogMacArchVerdictListener',
       'registerGogProgressListener',
-      'registerGogRedistQueuedListener',
-      'registerGogSignInChangedListener'
+      'registerGogRedistQueuedListener'
     ])
   })
 

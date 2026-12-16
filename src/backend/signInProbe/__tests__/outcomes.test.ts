@@ -198,7 +198,7 @@ describe('outcomes.ts source gates', () => {
   it('the getSignInProbeOutcomes handler body is a pure getter (T-49-11)', () => {
     const source = read('outcomes.ts')
     const match =
-      /handleTyped\(\s*deps\.ipc,\s*'getSignInProbeOutcomes',\s*\(\)\s*=>\s*([^)]*\(\))\s*\)/.exec(
+      /handleTyped\(\s*deps\.ipc,\s*OUTCOMES_PULL_CHANNEL,\s*\(\)\s*=>\s*([^)]*\(\))\s*\)/.exec(
         source
       )
     expect(match).not.toBeNull()

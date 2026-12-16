@@ -1,9 +1,7 @@
 /**
- * The sidecar's seam to Rust's Humble sign-in owner (Phase 94, 94-29, D-24): the signed-in view and its frame, the
- * seed, the probe resolver and the recompute shim.
- *
- * The frame vectors are the ones Rust's `frame_args` produces (`gamelib-humble`, `user::sign_in`): `{ isLoggedIn,
- * note }` with the note `signedIn`, `signedOut` or null. They pin the view to Rust.
+ * The sidecar's seam to Rust's Humble sign-in owner (Phase 94, 94-29, D-24): the signed-in view, the seed, the probe resolver
+ * and the recompute shim. Since 92.3-14 the shell's sign-in owner consumes the `humbleSignInChanged` frame (no TypeScript
+ * listener or schema remains), so the frame's tests moved to the shell (`signin_dispatch.rs`).
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
@@ -14,11 +12,9 @@ import {
 } from 'common/types/sidecarTransport'
 import { logWarning } from 'backend/logger'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
-import { createTestManagerDeps } from 'backend/testUtils/testServices'
 import {
   humbleSignInView,
   probeHumbleSignIn,
-  registerHumbleSignInView,
   seedHumbleSignInView
 } from '../humbleSignIn'
 import { recomputeHumbleOwnership } from '../humbleOwnership'
@@ -28,27 +24,7 @@ jest.mock('backend/logger', () => ({
   logWarning: jest.fn()
 }))
 
-type Listener = (event: unknown, ...args: unknown[]) => void
-
-const CHANNEL = 'humbleSignInChanged'
 const warnMock = logWarning as unknown as jest.Mock
-
-function install() {
-  const listeners = new Map<string, Listener>()
-  const deps = createTestManagerDeps()
-  registerHumbleSignInView(
-    {
-      on: (channel, listener) => {
-        listeners.set(channel, listener)
-      }
-    },
-    deps.signIn.outcomes
-  )
-  const frame = (...args: unknown[]): void => {
-    listeners.get(CHANNEL)?.({}, ...args)
-  }
-  return { listeners, deps, frame }
-}
 
 beforeEach(() => {
   humbleSignInView.reset()
@@ -60,72 +36,21 @@ afterEach(() => {
 })
 
 describe('the humbleSignInChanged frame', () => {
-  test('registers exactly one listener, on its channel', () => {
-    const { listeners } = install()
-    expect([...listeners.keys()]).toEqual([CHANNEL])
+  test('no TypeScript listener is registered for it: the shell consumes it (92.3-14)', () => {
+    const sources = ['humbleSignIn.ts', '../sidecar/handlers.ts'].map((file) =>
+      stripSourceComments(readFileSync(join(__dirname, '..', file), 'utf8'))
+    )
+    for (const source of sources) {
+      expect(source).not.toMatch(/humbleSignInChanged|registerHumbleSignInView/)
+    }
   })
 
-  test('a signedIn note sets the view, notes the sign-in once, moves the epoch and records healthy', () => {
-    const { deps, frame } = install()
-    const note = jest.spyOn(deps.signIn.outcomes, 'noteSignInSucceeded')
-    const before = deps.signIn.epochs.capture('humble')
-    frame({ isLoggedIn: true, note: 'signedIn' })
-    expect(humbleSignInView.isLoggedIn()).toBe(true)
-    expect(note).toHaveBeenCalledTimes(1)
-    expect(note).toHaveBeenCalledWith('humble')
-    expect(deps.signIn.epochs.isCurrent('humble', before)).toBe(false)
-    expect(deps.signIn.outcomes.get().humble).toBe('healthy')
-  })
-
-  test('a signedOut note clears the view, notes the sign-out once and drops the outcome', () => {
-    const { deps, frame } = install()
-    frame({ isLoggedIn: true, note: 'signedIn' })
-    const note = jest.spyOn(deps.signIn.outcomes, 'noteSignedOut')
-    const before = deps.signIn.epochs.capture('humble')
-    frame({ isLoggedIn: false, note: 'signedOut' })
+  test('the view stays what the seed said: nothing else moves it', () => {
     expect(humbleSignInView.isLoggedIn()).toBe(false)
-    expect(note).toHaveBeenCalledTimes(1)
-    expect(note).toHaveBeenCalledWith('humble')
-    expect(deps.signIn.epochs.isCurrent('humble', before)).toBe(false)
-    expect(deps.signIn.outcomes.get().humble).toBeUndefined()
-  })
-
-  test('a null note moves the view and applies nothing else', () => {
-    const { deps, frame } = install()
-    const note = jest.spyOn(deps.signIn.outcomes, 'noteSignInSucceeded')
-    const out = jest.spyOn(deps.signIn.outcomes, 'noteSignedOut')
-    const before = deps.signIn.epochs.capture('humble')
-    frame({ isLoggedIn: true, note: null })
+    humbleSignInView.apply(true)
     expect(humbleSignInView.isLoggedIn()).toBe(true)
-    expect(note).not.toHaveBeenCalled()
-    expect(out).not.toHaveBeenCalled()
-    expect(deps.signIn.epochs.isCurrent('humble', before)).toBe(true)
-  })
-
-  test.each([
-    ['no frame', []],
-    ['a non-object', ['signedIn']],
-    ['an unknown note', [{ isLoggedIn: true, note: 'verdict' }]],
-    ['a missing flag', [{ note: 'signedIn' }]],
-    ['a string flag', [{ isLoggedIn: 'true', note: 'signedIn' }]],
-    ['an extra key', [{ isLoggedIn: true, note: 'signedIn', cookie: 'x' }]],
-    [
-      'a second argument',
-      [
-        { isLoggedIn: true, note: 'signedIn' },
-        { isLoggedIn: false, note: 'signedOut' }
-      ]
-    ]
-  ])('a malformed frame is dropped: %s', (_name, args) => {
-    const { deps, frame } = install()
-    const note = jest.spyOn(deps.signIn.outcomes, 'noteSignInSucceeded')
-    const out = jest.spyOn(deps.signIn.outcomes, 'noteSignedOut')
-    const before = deps.signIn.epochs.capture('humble')
-    frame(...args)
+    humbleSignInView.reset()
     expect(humbleSignInView.isLoggedIn()).toBe(false)
-    expect(note).not.toHaveBeenCalled()
-    expect(out).not.toHaveBeenCalled()
-    expect(deps.signIn.epochs.isCurrent('humble', before)).toBe(true)
   })
 })
 

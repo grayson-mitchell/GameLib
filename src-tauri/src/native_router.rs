@@ -29,6 +29,7 @@ use crate::log_upload::{self, PasteClient};
 use crate::native_handlers;
 use crate::relay_commands::echo_channel;
 use crate::sideload_dispatch;
+use crate::signin_dispatch;
 use crate::steaminstall_dispatch;
 use crate::steamlaunch_dispatch;
 use crate::steamsvc_dispatch;
@@ -582,6 +583,12 @@ impl NativeRouter {
     pub(crate) fn with_shutdown(ctx: Arc<NativeCtx>, shutdown: Shutdown) -> Self {
         let mut invoke: HashMap<&'static str, InvokeHandler> = HashMap::new();
         invoke.insert("getHeroicVersion", native_handlers::get_heroic_version);
+        // Phase 92.3 (92.3-14): this launch's sign-in probe outcomes, a pure getter over the shell's sign-in owner (slice `signin`).
+        // The sidecar no longer registers it.
+        invoke.insert(
+            "getSignInProbeOutcomes",
+            signin_dispatch::get_sign_in_probe_outcomes,
+        );
         // Phase 92.3 (92.3-11): the save-sync dialog's default save location, answered for every runner by the `app-shell` slice: legendary and
         // GOG over their crates' ops (the Documents folder the shell reads itself), every other runner `''`. The sidecar no longer registers it.
         invoke.insert("getDefaultSavePath", native_handlers::get_default_save_path);
@@ -1694,6 +1701,23 @@ mod tests {
         for args in vectors(&m["channels"]["logoutGOG"], "invalid") {
             assert!(validate(&args).is_err(), "{args:?}");
         }
+    }
+
+    #[test]
+    fn native_manifest_get_sign_in_probe_outcomes_is_a_signin_invoke_answering_the_owners_map() {
+        let m = manifest();
+        let spec = &m["channels"]["getSignInProbeOutcomes"];
+        assert_eq!(spec["kind"], "invoke");
+        assert_eq!(spec["slice"], "signin");
+        let router = router();
+        let handler = router
+            .invoke_handler("getSignInProbeOutcomes")
+            .expect("getSignInProbeOutcomes has a handler");
+        assert!(router.send_validator("getSignInProbeOutcomes").is_none());
+        let ctx = router.ctx();
+        // With no owner installed the map is empty: the pure getter answers `{}` and starts nothing.
+        assert_eq!(run(handler, &ctx, &[]), Ok(json!({})));
+        assert!(run(handler, &ctx, &[json!(1)]).is_err());
     }
 
     #[test]

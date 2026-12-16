@@ -141,10 +141,11 @@ const LOGIN_SEAM_CALLERS: readonly string[] = [
   'src/backend/testUtils/testServices.ts'
 ]
 
-/** The non-test importers of `src/backend/humbleshortcuts/humbleSignIn.ts` (94-29): the boot seed, the frame wiring and the probe pass. */
+/**
+ * The non-test importers of `src/backend/humbleshortcuts/humbleSignIn.ts` (94-29): the probe pass alone since 92.3-14, which took
+ * the boot seed and the frame wiring away (the shell's sign-in owner consumes `humbleSignInChanged`). 92.3-19 deletes them together.
+ */
 const HUMBLE_SIGN_IN_CALLERS: readonly string[] = [
-  'src/backend/sidecar/bootstrap.ts',
-  'src/backend/sidecar/handlers.ts',
   'src/backend/signInProbe/pass.ts'
 ]
 
@@ -355,14 +356,14 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   },
   // 94-29 (D-24): the sidecar's three remaining Humble calls, each a one-call seam to Rust's Humble owner until the TS sign-in probe pass (92.3) is deleted
   // and the Steam refresh trigger (98) moves. The signed-in view is a write-through mirror of Rust's flag
-  // (the boot seed, then the `humbleSignInChanged` frames `registerHumbleSignInView` installs), pinned to Rust's frame
-  // vectors; the probe and the seed are shims; the ownership recompute is a shim the Steam refresh flow calls.
+  // (since 92.3-14 nothing seeds it and no frame reaches it: the shell's sign-in owner consumes `humbleSignInChanged`, so the view
+  // stays until the pass that reads it goes); the probe and the seed are shims; the ownership recompute is a shim the Steam
+  // refresh flow calls.
   {
     name: 'humbleSignInView',
     file: 'src/backend/humbleshortcuts/humbleSignIn.ts',
     shape: 'view',
     vectors: 'src/backend/humbleshortcuts/__tests__/humbleSignIn.test.ts',
-    wiring: ['registerHumbleSignInView'],
     callers: HUMBLE_SIGN_IN_CALLERS,
     deletedBy: 92.3
   },

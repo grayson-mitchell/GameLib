@@ -86,10 +86,9 @@ const BACKEND_FILES_FLOOR = 389
  * Measured on 2026-11-20 (83-05) as exactly this set (research counted 13 on the same day before
  * Phase 82 deleted the e2e stubs); the test fails on any addition or removal.
  */
-const ZERO_LITERAL_OWNER: Record<string, string> = {
-  getSignInProbeOutcomes:
-    "registered in signInProbe/outcomes.ts as handleTyped(deps.ipc, 'getSignInProbeOutcomes', ...), a helper call the literal scan does not match"
-}
+// 92.3-14: `getSignInProbeOutcomes` was the one entry (a helper-call registration in signInProbe/outcomes.ts the literal scan did not
+// match); it is a native `signin` channel now, so the ledger is empty.
+const ZERO_LITERAL_OWNER: Record<string, string> = {}
 
 /**
  * Channels the scan finds in more than one file, with the exact file set and why that is one live

@@ -136,12 +136,13 @@ describe('renderer channel allow-list', () => {
       'legendaryProgress',
       // 91.1-14 (T-91.1-31): Rust to sidecar only; the renderer cannot forge an Epic library change.
       'legendaryLibraryChanged',
-      // 92.1-06 (T-92.1-14, T-92.1-15): Rust to sidecar only; the renderer cannot forge a GOG library change, progress,
-      // awaiting-user pause or sign-in change.
+      // 92.3-14 (T-92.3-43): Rust to sidecar only; the renderer cannot forge Steam's `credentialsMissing` flag.
+      'steamCredentialsMissingChanged',
+      // 92.1-06 (T-92.1-14, T-92.1-15): Rust to sidecar only; the renderer cannot forge a GOG library change, progress or
+      // awaiting-user pause.
       'gogLibraryChanged',
       'gogProgress',
       'gogInstallAwaitingUser',
-      'gogSignInChanged',
       // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG redistributables update or a 32-bit verdict.
       'gogRedistQueued',
       'gogMacArchVerdict',
@@ -189,7 +190,7 @@ describe('renderer channel allow-list', () => {
       'gogLibraryChanged',
       'gogProgress',
       'gogInstallAwaitingUser',
-      'gogSignInChanged',
+      'steamCredentialsMissingChanged',
       // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG redistributables update or a 32-bit verdict.
       'gogRedistQueued',
       'gogMacArchVerdict',

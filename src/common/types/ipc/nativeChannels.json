@@ -4069,6 +4069,14 @@
           }
         ]
       ]
+    },
+    "getSignInProbeOutcomes": {
+      "kind": "invoke",
+      "slice": "signin",
+      "args": [],
+      "returns": "SignInProbeOutcomeMap",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1], [{}], [[]]]
     }
   }
 }

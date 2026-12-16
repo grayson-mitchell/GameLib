@@ -646,30 +646,25 @@ describe('sidecar bootstrap protocol-url wiring (Phase 34.5 gap cycle 6 plan 44,
       expect(initBody).not.toContain('registerProtocolUrlHandler(')
     })
 
-    // Phase 49-08 (R3): the sign-in probe pass is registered AFTER the READY write and
-    // BEFORE deliverStartupProtocolUrl(; its outcomes pull handler is registered BEFORE
-    // READY. Returns the violated rules, so the real source must return [] and every
-    // RED specimen must return a non-empty list.
+    // Phase 92.3-14: the sign-in probe pass and its outcomes pull handler are the shell's Rust owner's now (activated at the READY
+    // line; `getSignInProbeOutcomes` is native), so the boot registers and starts neither. Returns the violated rules, so the real
+    // source must return [] and every RED specimen must return a non-empty list. (Phase 49-08 had required the handler before
+    // READY and the pass after it, before deliverStartupProtocolUrl(.)
     function signInProbeOrderViolations(initBody: string): string[] {
-      const handler = initBody.indexOf('signInProbe.outcomes.registerHandler()')
-      const ready = initBody.indexOf('READY_SENTINEL}')
-      const start = initBody.indexOf('signInProbe.pass.start(')
-      const deliver = initBody.lastIndexOf('deliverStartupProtocolUrl(')
       const violations: string[] = []
-      if (ready < 0) violations.push('no READY write')
-      if (handler < 0 || handler > ready) {
-        violations.push('outcomes handler is not registered before READY')
+      if (initBody.indexOf('READY_SENTINEL}') < 0) {
+        violations.push('no READY write')
       }
-      if (start < 0 || start < ready) {
-        violations.push('pass is not started after READY')
+      if (initBody.indexOf('signInProbe.outcomes.registerHandler()') >= 0) {
+        violations.push('the boot registers the outcomes pull handler')
       }
-      if (deliver < 0 || start > deliver) {
-        violations.push('pass is not started before deliverStartupProtocolUrl(')
+      if (initBody.indexOf('signInProbe.pass.start(') >= 0) {
+        violations.push('the boot starts the sign-in probe pass')
       }
       return violations
     }
 
-    it('the real bootstrap.ts registers the outcomes handler before READY and starts the pass after READY, before deliverStartupProtocolUrl(', () => {
+    it('the real bootstrap.ts registers no outcomes handler and starts no sign-in probe pass (the shell owns both)', () => {
       const source = readFileSync(
         join(__dirname, '..', 'bootstrap.ts'),
         'utf-8'
@@ -688,49 +683,30 @@ describe('sidecar bootstrap protocol-url wiring (Phase 34.5 gap cycle 6 plan 44,
       )
     const READY_LINE = 'output.write(`${READY_SENTINEL}\\n`)'
 
-    it('self-test (RED proof): starting the pass BEFORE the READY write fails the gate', () => {
-      const initBody = specimen([
-        'signInProbe.outcomes.registerHandler()',
-        'signInProbe.pass.start()',
-        READY_LINE,
-        'deliverStartupProtocolUrl('
-      ])
-      expect(signInProbeOrderViolations(initBody)).toContain(
-        'pass is not started after READY'
-      )
-    })
-
-    it('self-test (RED proof): starting the pass AFTER deliverStartupProtocolUrl( fails the gate', () => {
-      const initBody = specimen([
-        'signInProbe.outcomes.registerHandler()',
-        READY_LINE,
-        'deliverStartupProtocolUrl(',
-        'signInProbe.pass.start()'
-      ])
-      expect(signInProbeOrderViolations(initBody)).toContain(
-        'pass is not started before deliverStartupProtocolUrl('
-      )
-    })
-
-    it('self-test (RED proof): registering the outcomes handler AFTER READY fails the gate', () => {
+    it('self-test (RED proof): starting the pass in the boot fails the gate', () => {
       const initBody = specimen([
         READY_LINE,
-        'signInProbe.outcomes.registerHandler()',
         'signInProbe.pass.start()',
         'deliverStartupProtocolUrl('
       ])
       expect(signInProbeOrderViolations(initBody)).toContain(
-        'outcomes handler is not registered before READY'
+        'the boot starts the sign-in probe pass'
       )
     })
 
-    it('self-test (GREEN proof): the correct order has no violations', () => {
+    it('self-test (RED proof): registering the outcomes handler in the boot fails the gate', () => {
       const initBody = specimen([
         'signInProbe.outcomes.registerHandler()',
         READY_LINE,
-        'signInProbe.pass.start()',
         'deliverStartupProtocolUrl('
       ])
+      expect(signInProbeOrderViolations(initBody)).toContain(
+        'the boot registers the outcomes pull handler'
+      )
+    })
+
+    it('self-test (GREEN proof): a boot that writes READY and delivers the protocol URL only has no violations', () => {
+      const initBody = specimen([READY_LINE, 'deliverStartupProtocolUrl('])
       expect(signInProbeOrderViolations(initBody)).toEqual([])
     })
   })

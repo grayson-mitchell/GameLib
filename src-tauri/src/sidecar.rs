@@ -452,6 +452,9 @@ pub(crate) fn start_reader(
                 crate::gog_dispatch::on_sidecar_ready_gog();
                 // Phase 92.3 (92.3-01): and for the Amazon library mirror.
                 crate::nile_dispatch::on_sidecar_ready_nile();
+                // Phase 92.3 (92.3-14): and the shell's sign-in owner goes live, the one owner of the boot probe pass, the
+                // outcome map and every sign-in frame. A second READY switches nothing on again.
+                crate::signin_dispatch::activate();
                 continue;
             }
             let value: Value = match serde_json::from_str(trimmed) {
@@ -526,6 +529,18 @@ pub(crate) fn start_reader(
                     .and_then(|v| v.as_array())
                     .cloned()
                     .unwrap_or_default();
+
+                // Phase 92.3 (92.3-14): the shell's sign-in owner starts a pass on a non-online to online edge, so it watches the
+                // sidecar's connectivity message (the online monitor stays TypeScript). The message is forwarded unchanged.
+                if channel == "connectivity-changed" {
+                    if let Some(status) = args
+                        .first()
+                        .and_then(|snapshot| snapshot.get("status"))
+                        .and_then(|status| status.as_str())
+                    {
+                        crate::signin_dispatch::observe_connectivity(status);
+                    }
+                }
 
                 // No tray sniff here (86-09, D-08): the recent-games list is Rust's, and its
                 // `TrayRecentSink` (info_dispatch.rs) feeds the tray directly, so no sidecar frame
