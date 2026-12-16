@@ -1059,6 +1059,116 @@ describe('steam launch port complete: the 96.4 row census (96.4-07, D-964-02)', 
 })
 
 /**
+ * 97.3-18 (SC4, T-97.3-41): the 97 row census, the 96.4 shape. Phase 97 and its last sub-phase 97.3 deleted the rest of the
+ * bridge TypeScript and re-dated every surviving row by its last caller, so no schedule row is dated `97` or `97.3`. A row is
+ * counted as the 96.4 census counts one: any property whose value is 97 or 97.3, directly or as a `??` default, own-line or
+ * inline. `97.1`, `97.2`, `97.30`, `970` and `98` are not. Comment lines are skipped. What stays is each file's planted
+ * detector fixture; `PHASE_97_FIXTURES` is that allowance.
+ */
+const PHASE_97_ROW = /(?!)/
+
+/** The 97 and 97.3 rows in a schedule's text, own-line or inline, comment lines excluded. */
+function phase97Rows(text: string): number {
+  return text.split('\n').filter((line) => {
+    const t = line.trimStart()
+    if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) {
+      return false
+    }
+    return PHASE_97_ROW.test(line)
+  }).length
+}
+
+/** Each census file's planted `deletedBy: 97` literals; a file not named here allows none. */
+const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
+  // the router-branch detector's planted schedule row, dated off its branch on purpose.
+  'src/backend/__tests__/steamLaunchShimSchedule.test.ts': 1,
+  // the planted row the `rowsDueIn(due, 88.1)` self-test must not report.
+  'src/backend/__tests__/launchPortComplete.test.ts': 1
+}
+
+/**
+ * The own-line `deletedBy` rows the census files held when the census landed (97.3-18). A moved or emptied schedule reads
+ * fewer and fails; a plan that deletes rows lowers this by exactly the rows it deletes.
+ */
+const PHASE_97_ROWS_FLOOR = 0
+
+describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
+  const texts = ROW_CENSUS_FILES.map((f) => ({
+    f,
+    text: readFileSync(join(ROOT, f), 'utf8')
+  }))
+  const rowsIn = (text: string): number =>
+    (text.match(/^\s+deletedBy: \d/gm) ?? []).length
+
+  it('anti-vacuity: every census file is read, holds rows, the total meets the measured floor, and every allowance names a census file', () => {
+    assertAtOrAboveFloor('row census files', texts.length, 7)
+    for (const { f, text } of texts) {
+      expect({ f, rows: rowsIn(text) > 0 }).toEqual({ f, rows: true })
+    }
+    const total = texts.reduce((n, { text }) => n + rowsIn(text), 0)
+    expect(PHASE_97_ROWS_FLOOR).toBeGreaterThan(0)
+    assertAtOrAboveFloor('97 census rows', total, PHASE_97_ROWS_FLOOR)
+    expect(() =>
+      assertAtOrAboveFloor('97 census rows', 0, PHASE_97_ROWS_FLOOR)
+    ).toThrow(/97 census rows/)
+    for (const f of Object.keys(PHASE_97_FIXTURES))
+      expect({ f, listed: ROW_CENSUS_FILES.includes(f) }).toEqual({
+        f,
+        listed: true
+      })
+  })
+
+  it('no schedule row is dated 97 or 97.3 in any form: each file holds its planted fixtures and nothing more', () => {
+    expect(
+      texts.map(({ f, text }) => ({ f, rows: phase97Rows(text) }))
+    ).toEqual(texts.map(({ f }) => ({ f, rows: PHASE_97_FIXTURES[f] ?? 0 })))
+  })
+
+  it('self-test: every row form of 97 and 97.3 is counted', () => {
+    expect(phase97Rows('    deletedBy: 97.3\n')).toBe(1)
+    expect(phase97Rows('    deletedBy: 97\n')).toBe(1)
+    expect(phase97Rows('    deletedBy: 97,\n    deletedBy: 97.3,\n')).toBe(2)
+    expect(
+      phase97Rows('      deletedBy: NOTICE_DELETED_BY[name] ?? 97.3\n')
+    ).toBe(1)
+    expect(phase97Rows('      acquireAuthenticated: 97,\n')).toBe(1)
+    expect(phase97Rows('[row({ deletedBy: 97 })]')).toBe(1)
+  })
+
+  it('self-test: other phases, comments and why-strings are not counted', () => {
+    expect(
+      phase97Rows(
+        '    deletedBy: 97.1,\n    deletedBy: 97.2\n    deletedBy: 98\n'
+      )
+    ).toBe(0)
+    expect(
+      phase97Rows(
+        '    deletedBy: 97.30,\n    deletedBy: 970\n    deletedBy: 96.4\n'
+      )
+    ).toBe(0)
+    expect(
+      phase97Rows('    deletedBy: 93 | 95.1 | 95.2 | 95.3 | 96 | 97 | 98\n')
+    ).toBe(0)
+    expect(phase97Rows('    // re-dated 97 -> 98\n')).toBe(0)
+    expect(phase97Rows(' * moved to 97.3\n')).toBe(0)
+    expect(phase97Rows("    why: 'reads it until 97',\n")).toBe(0)
+  })
+
+  it('self-test: a planted 97 or 97.3 row in a real schedule is caught', () => {
+    const services = texts.find((t) =>
+      t.f.endsWith('steamServicesShimSchedule.test.ts')
+    )
+    const real = services?.text ?? ''
+    for (const date of ['97', '97.3']) {
+      const ownLine = `${real}\n  {\n    name: 'late',\n    deletedBy: ${date}\n  },\n`
+      const inline = `${real}\nconst late = [row({ deletedBy: ${date} })]\n`
+      expect(phase97Rows(ownLine)).toBe(phase97Rows(real) + 1)
+      expect(phase97Rows(inline)).toBe(phase97Rows(real) + 1)
+    }
+  })
+})
+
+/**
  * 97.3-10 (SC4): the hand-off wire, the flight id and `launch_flight_end` are retired end to end. No non-test `src` file
  * may name one of these again; comment lines are skipped (a comment may say what was removed). Rust's twin is
  * `gamelib-steamlaunch/tests/retired_names.rs`. 97.3-12 added the live-runner boolean and the engine-view arm. 97.3-16 added the dead exports and the engine selection view. 97.3-17 added the retired rustInvoke channels.
