@@ -49,18 +49,14 @@ const REQUEST_CASES: Array<{
         {
           appName: 'a',
           deleteFiles: true,
-          knownInstalls: [{ key: 'gog:1', path: '/g/one' }],
-          protectedRoots: ['/r'],
-          knownTitles: { 'gog:1': 'One' }
+          protectedRoots: ['/r']
         }
       ]),
     args: [
       {
         appName: 'a',
         deleteFiles: true,
-        knownInstalls: [{ key: 'gog:1', path: '/g/one' }],
-        protectedRoots: ['/r'],
-        knownTitles: { 'gog:1': 'One' }
+        protectedRoots: ['/r']
       }
     ]
   }
@@ -103,11 +99,12 @@ describe('sideload libraryShims', () => {
     expect(() => schema.parse([1])).toThrow()
   })
 
-  it('a census that could not be read crosses as null or left out, and a stray removal key or a path to remove is refused', () => {
+  it("the census is the shell's, so a sidecar-sent census, a stray removal key or a path to remove is refused (92.3-13)", () => {
     const schema = rustInvokeArgs[RUST_SIDELOAD_UNINSTALL]
     expect(() =>
       schema.parse([{ appName: 'a', knownInstalls: null }])
-    ).not.toThrow()
+    ).toThrow()
+    expect(() => schema.parse([{ appName: 'a', knownTitles: {} }])).toThrow()
     expect(() => schema.parse([{ appName: 'a' }])).not.toThrow()
     expect(() => schema.parse([{ appName: 'a', extra: 1 }])).toThrow()
     expect(() => schema.parse([{ appName: 'a', path: '/x' }])).toThrow()

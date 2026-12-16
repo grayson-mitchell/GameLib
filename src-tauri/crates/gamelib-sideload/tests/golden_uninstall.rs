@@ -8,8 +8,9 @@
 //! tests run the real `gamelib-safety` through the default ports: the census that could not be read refuses and deletes nothing,
 //! and a clean folder goes.
 //!
-//! **Quirk, copied:** the TypeScript shortcut and Steam removals ran after the entry left the library, so their requests carried
-//! the empty sentinel; the port takes the app name, so only the channels and their order are compared.
+//! **Quirk, fixed (92.3-13):** the TypeScript shortcut and Steam removals ran after the entry left the library, so their requests
+//! carried the empty sentinel and removed nothing. The crate runs them before the entry is dropped, so the ports read its title;
+//! the port takes the app name, so only the channels and their order are compared, and that order is the recording's.
 //!
 //! Every comparison is proved able to fail by editing a copy of a case (82 D-05).
 mod common;

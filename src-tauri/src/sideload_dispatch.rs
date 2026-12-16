@@ -1031,7 +1031,8 @@ mod tests {
         assert_eq!(answer["stderr"], json!(""));
         assert!(answer.get("refused").is_none_or(|v| v == &json!(false)));
         // Recent games, shortcuts, then the Steam shortcut: the crate's order, each through the shell's dispatcher, and the entry is
-        // already gone when they read it (the copied TypeScript quirk): the game they are told about is the empty-title sentinel.
+        // still in the library when they read it (92.3-13 fixed the TypeScript quirk that ran them after it left): the game they are
+        // told about is the entry's own, with its title.
         assert_eq!(
             names(&log),
             [
@@ -1041,7 +1042,8 @@ mod tests {
             ]
         );
         let calls = log.lock().unwrap().clone();
-        assert_eq!(game_of(&calls[1].1)["title"], json!(""));
+        assert_eq!(game_of(&calls[1].1)["title"], json!("Oracle Sideload"));
+        assert_eq!(game_of(&calls[2].1)["title"], json!("Oracle Sideload"));
         let library = std::fs::read_to_string(
             home.root()
                 .join("userData")

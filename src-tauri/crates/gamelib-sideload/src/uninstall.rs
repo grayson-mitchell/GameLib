@@ -6,7 +6,9 @@
 //! `remove_tree`, which re-checks it a third time; a refusal or a failed delete leaves the library entry and the files as they
 //! were and tells the user (`removalRefusedNotice`); only then is the entry dropped from `games`, the user notified and the
 //! shortcuts, recent-games and Steam entries removed. Those three bookkeeping calls can fail: the uninstall already succeeded,
-//! so a failure is a logged warning and never a failed uninstall.
+//! so a failure is a logged warning and never a failed uninstall. **92.3-13 changes one thing in that order:** the three
+//! calls run BEFORE the entry is dropped from `games`, so the shortcut ports read the game's title from it (the TypeScript ran them
+//! after, told the empty sentinel, and removed nothing). Their order among the shell calls is unchanged.
 //!
 //! **Fail closed.** A census that could not be read (`known_installs: None`, `knownInstalls: null` on the wire) is `unknown` to
 //! the guard and refuses. A rejected call or a reply that does not answer its request (the wrong items, an `overall` that is not
@@ -426,6 +428,26 @@ pub async fn uninstall(
         }
     }
 
+    // The bookkeeping runs while the entry is still in `games` (92.3-13): the shortcut ports read the game's title from it, and
+    // the TypeScript ran them after the entry left, so they were told the empty sentinel and removed nothing. It never turns a
+    // good uninstall into a failure: a failure is a warning, logged after the uninstall's own lines.
+    let mut warnings: Vec<String> = Vec::new();
+    if let Err(error) = ctx.ports().remove_recent(app_name).await {
+        warnings.push(format!(
+            "removing {app_name} from recent games failed: Error: {error}"
+        ));
+    }
+    if let Err(error) = ctx.ports().remove_shortcuts(app_name).await {
+        warnings.push(format!(
+            "removing the shortcuts of {app_name} failed: Error: {error}"
+        ));
+    }
+    if let Err(error) = ctx.ports().remove_steam_shortcut(app_name).await {
+        warnings.push(format!(
+            "removing {app_name} from Steam failed: Error: {error}"
+        ));
+    }
+
     // The entry goes from `games`.
     let kept: Vec<Json> = games
         .iter()
@@ -443,24 +465,6 @@ pub async fn uninstall(
             &Map::<String, Value>::new(),
         );
         ui.notify(title.as_deref().unwrap_or_default(), &body);
-    }
-
-    // The bookkeeping that follows a good uninstall never turns it into a failure: a failure is a warning.
-    let mut warnings: Vec<String> = Vec::new();
-    if let Err(error) = ctx.ports().remove_recent(app_name).await {
-        warnings.push(format!(
-            "removing {app_name} from recent games failed: Error: {error}"
-        ));
-    }
-    if let Err(error) = ctx.ports().remove_shortcuts(app_name).await {
-        warnings.push(format!(
-            "removing the shortcuts of {app_name} failed: Error: {error}"
-        ));
-    }
-    if let Err(error) = ctx.ports().remove_steam_shortcut(app_name).await {
-        warnings.push(format!(
-            "removing {app_name} from Steam failed: Error: {error}"
-        ));
     }
 
     send_status(ctx, app_name, "done");
