@@ -56,10 +56,7 @@ function fakeTransport(answer: unknown): RustInvokeDeps & {
   }
 }
 
-const CENSUS = {
-  knownInstalls: [{ key: 'epic:1', path: '/e/one' }],
-  protectedRoots: ['/e']
-}
+const CENSUS = { protectedRoots: ['/e'] }
 
 /** Every shim: its channel, the arguments it is called with, and the frame args it must send. */
 const REQUEST_CASES: Array<{
@@ -190,26 +187,33 @@ describe('nile libraryShims', () => {
     }
   )
 
-  it('nileMoveInstall passes the census object through untouched (92.3-13 changes who builds it)', async () => {
+  it('nileMoveInstall passes the inputs object through untouched', async () => {
     const deps = fakeTransport(null)
-    const census = { knownInstalls: null }
-    await nileMoveInstall(deps, ['A', '/new', census])
-    expect(deps.calls[0]?.[1][2]).toBe(census)
+    const inputs = { protectedRoots: ['/r'] }
+    await nileMoveInstall(deps, ['A', '/new', inputs])
+    expect(deps.calls[0]?.[1][2]).toBe(inputs)
   })
 
-  it('a census that could not be read crosses as null, and a stray census key or a missing census is refused', () => {
+  it("the census is the shell's: a sidecar-sent knownInstalls or a stray key is refused, and so is a missing inputs object (92.3-13)", () => {
     expect(() =>
       rustInvokeArgs[RUST_NILE_MOVE_INSTALL].parse([
         'A',
         '/new',
-        { knownInstalls: null }
+        { protectedRoots: [] }
       ])
     ).not.toThrow()
     expect(() =>
       rustInvokeArgs[RUST_NILE_MOVE_INSTALL].parse([
         'A',
         '/new',
-        { knownInstalls: null, extra: 1 }
+        { knownInstalls: null }
+      ])
+    ).toThrow()
+    expect(() =>
+      rustInvokeArgs[RUST_NILE_MOVE_INSTALL].parse([
+        'A',
+        '/new',
+        { protectedRoots: [], extra: 1 }
       ])
     ).toThrow()
     expect(() =>

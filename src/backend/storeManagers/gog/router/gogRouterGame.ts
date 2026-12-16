@@ -5,9 +5,10 @@
  * library mirror (`deps.gogRuntime.mirror`), one cross-store util or a fixed no-op; what stays here after a Rust call is what acts
  * on TS-owned state (the desktop shortcuts, the Steam non-Steam entry, the download queue, the macOS arch check).
  *
- * The removal census (`collectKnownInstalls`, `protectedRootsFor`, `titleForKnownKey` per key) is built here and handed to
- * Rust's `gog_uninstall` and `gog_move_install` unchanged until 92.2's Rust census (92-23): a census that could not be read goes
- * as `null`, which Rust refuses on. A refused or failed uninstall answers with its notice already sent, so no second one goes.
+ * The removal census is the shell's since 92.3-13: it builds `knownInstalls` and `knownTitles` from all five stores and puts them
+ * into the `gog_uninstall` and `gog_move_install` arguments, so this router sends only `protectedRootsFor` (built from settings and
+ * app paths, never from the data under test). A census the shell could not read is `null`, which Rust refuses on. A refused or
+ * failed uninstall answers with its notice already sent, so no second one goes.
  *
  * `gogShimSchedule.test.ts` schedules it `deletedBy: 98` with `GogRouterLibrary` and the legendary router (the cross-runner
  * channels that reach it keep a Steam TypeScript leg until 98, H2); `gogRouter.test.ts` holds it to the thin shape. Exit contract: no timers, no handles, no work at import, no
@@ -47,10 +48,6 @@ import {
 } from 'backend/humbleshortcuts/shortcuts'
 import { isLinux, isMac, isWindows } from 'backend/constants/environment'
 import { shutdownWine } from 'backend/utils'
-import {
-  collectKnownInstalls,
-  titleForKnownKey
-} from 'backend/safety/knownInstalls'
 import { protectedRootsFor } from 'backend/safety/protectedRoots'
 import { checkInstalledMacArch } from 'backend/macArch/recovery'
 import { engineKeyFor } from 'backend/enginewine/twin'
@@ -389,22 +386,11 @@ export class GogRouterGame implements Game {
   }
 
   /**
-   * The removal census Rust's guard reads (92-23): every other store's install, the protected roots and each census key's title.
-   * Built when the call starts. `knownInstalls: null` is a census that could not be read, which Rust refuses on.
+   * What Rust's guard reads of the removal from here: the protected roots, built when the call starts. The census (every other
+   * store's install and each key's title) is the shell's (92.3-13), put into this object before the crate reads it.
    */
   private removal(): UninstallRemoval {
-    const knownInstalls = collectKnownInstalls(this.deps, {
-      runner: 'gog',
-      appName: this.appName
-    })
-    const protectedRoots = protectedRootsFor(this.deps)
-    if (knownInstalls === null) return { knownInstalls, protectedRoots }
-    const knownTitles: Record<string, string> = {}
-    for (const { key } of knownInstalls) {
-      const title = titleForKnownKey(this.deps, key)
-      if (title) knownTitles[key] = title
-    }
-    return { knownInstalls, protectedRoots, knownTitles }
+    return { protectedRoots: protectedRootsFor(this.deps) }
   }
 
   /** The move in Rust (`gog_move_install`) under the removal census; Rust records the new path and re-runs the setup. */

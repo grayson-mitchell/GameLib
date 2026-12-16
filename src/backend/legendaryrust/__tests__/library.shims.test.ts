@@ -96,17 +96,11 @@ const REQUEST_CASES: Array<{
   {
     name: 'legendaryMoveInstall',
     channel: RUST_LEGENDARY_MOVE_INSTALL,
-    call: (d) =>
-      legendaryMoveInstall(d, {
-        ...app,
-        newInstallPath: '/new',
-        knownInstalls: [{ key: 'gog:1', path: '/g/one' }]
-      }),
+    call: (d) => legendaryMoveInstall(d, { ...app, newInstallPath: '/new' }),
     args: [
       {
         ...app,
-        newInstallPath: '/new',
-        knownInstalls: [{ key: 'gog:1', path: '/g/one' }]
+        newInstallPath: '/new'
       }
     ]
   },

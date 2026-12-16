@@ -35,7 +35,6 @@ import {
 } from 'backend/humbleshortcuts/shortcuts'
 import { isMac, isWindows } from 'backend/constants/environment'
 import { shutdownWine } from 'backend/utils'
-import { collectKnownInstalls } from 'backend/safety/knownInstalls'
 import { engineKeyFor } from 'backend/enginewine/twin'
 import { launchSettingsFor } from 'backend/launchEngineStep'
 import { trackedKill } from 'backend/launchrust/runner'
@@ -261,12 +260,9 @@ export class LegendaryRouterGame implements Game {
     const answer = statusAnswer.parse(
       await legendaryMoveInstall(this.deps, {
         appName: this.appName,
-        newInstallPath,
-        // Every other store's installs (null when a manager could not list): the old folder's delete must not take one.
-        knownInstalls: collectKnownInstalls(this.deps, {
-          runner: 'legendary',
-          appName: this.appName
-        })
+        newInstallPath
+        // The census (every other store's installs, null when one could not be listed) is the shell's: the old folder's delete
+        // must not take another store's install, and the shell builds that list from all five stores (92.3-13).
       })
     )
     return answer.status === 'error'

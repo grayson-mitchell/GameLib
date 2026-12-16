@@ -72,8 +72,8 @@ const REQUEST_CASES: Array<{
   {
     name: 'gogUninstall',
     channel: RUST_GOG_UNINSTALL,
-    call: (d) => gogUninstall(d, ['123', {}, { knownInstalls: null }]),
-    args: ['123', {}, { knownInstalls: null }]
+    call: (d) => gogUninstall(d, ['123', {}, { protectedRoots: ['/r'] }]),
+    args: ['123', {}, { protectedRoots: ['/r'] }]
   },
   {
     name: 'gogLibrarySnapshot',
@@ -150,17 +150,8 @@ const REQUEST_CASES: Array<{
   {
     name: 'gogMoveInstall',
     channel: RUST_GOG_MOVE_INSTALL,
-    call: (d) =>
-      gogMoveInstall(d, [
-        '123',
-        '/new',
-        { knownInstalls: [{ key: 'epic:1', path: '/e/one' }] }
-      ]),
-    args: [
-      '123',
-      '/new',
-      { knownInstalls: [{ key: 'epic:1', path: '/e/one' }] }
-    ]
+    call: (d) => gogMoveInstall(d, ['123', '/new', { protectedRoots: ['/r'] }]),
+    args: ['123', '/new', { protectedRoots: ['/r'] }]
   },
   {
     name: 'gogRepair',
@@ -221,16 +212,22 @@ describe('gog libraryShims', () => {
     }
   )
 
-  it('a census that could not be read crosses as null and a stray removal key is refused', () => {
+  it("the census is the shell's: a sidecar-sent census or a stray removal key is refused (92.3-13)", () => {
     expect(() =>
       rustInvokeArgs[RUST_GOG_UNINSTALL].parse([
         '123',
         {},
-        { knownInstalls: null, extra: 1 }
+        { knownInstalls: null }
       ])
     ).toThrow()
     expect(() =>
+      rustInvokeArgs[RUST_GOG_UNINSTALL].parse(['123', {}, { extra: 1 }])
+    ).toThrow()
+    expect(() =>
       rustInvokeArgs[RUST_GOG_UNINSTALL].parse(['123', {}, {}])
+    ).not.toThrow()
+    expect(() =>
+      rustInvokeArgs[RUST_GOG_UNINSTALL].parse(['123', {}])
     ).toThrow()
     expect(() => rustInvokeArgs[RUST_GOG_UNINSTALL].parse(['123'])).toThrow()
   })

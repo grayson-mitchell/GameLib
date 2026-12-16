@@ -5,9 +5,9 @@
  * stays here after a Rust call is what acts on TS-owned state (the desktop shortcuts, the Steam non-Steam entry) and the abort
  * registry entry the install stall watchdog asks about.
  *
- * The move census (`collectKnownInstalls`, `protectedRootsFor`) is built here and handed to `nile_move_install` unchanged until 92.3-13
- * moves it to the shell: a census that could not be read goes as `null`, which Rust refuses the move on (delta
- * `nile-move-refuses-without-a-census`).
+ * The move census is the shell's since 92.3-13: it builds `knownInstalls` from all five stores and puts it into the
+ * `nile_move_install` arguments, so this router sends only `protectedRootsFor`. A census the shell could not read is `null`, which
+ * Rust refuses the move on (delta `nile-move-refuses-without-a-census`).
  *
  * `nileShimSchedule.test.ts` schedules it `deletedBy: 98` with `NileRouterLibrary` (the cross-runner channels that reach it keep a Steam
  * TypeScript leg until 98, H2); `nileRouter.test.ts` holds it to the thin shape and to the TypeScript manager's recorded answers. Exit
@@ -33,7 +33,6 @@ import {
   removeShortcuts as removeShortcutsUtil
 } from 'backend/humbleshortcuts/shortcuts'
 import { isWindows } from 'backend/constants/environment'
-import { collectKnownInstalls } from 'backend/safety/knownInstalls'
 import { protectedRootsFor } from 'backend/safety/protectedRoots'
 import { nileInstall, nileUpdate } from 'backend/nilerust/flows'
 import {
@@ -250,17 +249,11 @@ export class NileRouterGame implements Game {
   }
 
   /**
-   * The move census Rust's guard reads: every other store's install and the protected roots, built when the call starts (92.3-13
-   * moves the build to the shell). `knownInstalls: null` is a census that could not be read, which Rust refuses the move on.
+   * What Rust's guard reads of the move from here: the protected roots, built when the call starts. The census (every other store's
+   * install) is the shell's, put into this object before the crate reads it (92.3-13).
    */
   private census(): MoveCensus {
-    return {
-      knownInstalls: collectKnownInstalls(this.deps, {
-        runner: 'nile',
-        appName: this.appName
-      }),
-      protectedRoots: protectedRootsFor(this.deps)
-    }
+    return { protectedRoots: protectedRootsFor(this.deps) }
   }
 
   /**

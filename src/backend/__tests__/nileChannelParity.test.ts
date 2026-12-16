@@ -411,14 +411,15 @@ describe('nile channel parity (92.3-01, D-20, D-21)', () => {
     )
   })
 
-  it('nile_move_install is sent the census and no host, and nile_stop_game is a launch-slice op (92.3-01)', () => {
+  it("nile_move_install is sent the protected roots and no host (the census is the shell's, 92.3-13), and nile_stop_game is a launch-slice op (92.3-01)", () => {
     const tuples = rustInvokeArgs as Record<string, z.ZodType>
     const move = z.toJSONSchema(defined(tuples.nile_move_install, 'move'), {
       io: 'input'
     })
     expect(propertyNames(move)).toEqual(
-      expect.arrayContaining(['knownInstalls', 'protectedRoots'])
+      expect.arrayContaining(['protectedRoots'])
     )
+    expect(propertyNames(move)).not.toContain('knownInstalls')
     const launch = extractSliceList(
       defined(sliceSources[SLICE_FILES.indexOf('launch/mod.rs')], 'launch'),
       'ops'
