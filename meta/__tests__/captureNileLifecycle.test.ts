@@ -7,6 +7,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync
@@ -26,7 +27,8 @@ import {
   parseLifecycleArgs,
   profilePids,
   reapProfileProcesses,
-  runRecorded
+  runRecorded,
+  writeOrRollBack
 } from '../captureNileTranscripts'
 
 const TITLE = { appName: 'amzn1.adg.product.synthetic-1', launch: false }
@@ -349,5 +351,62 @@ describe('live profiles (WR-24: a SIGINT or SIGTERM disposes them, as the finall
     disposeLiveProfiles()
     expect(liveProfileCount()).toBe(0)
     expect(existsSync(kept.root)).toBe(false)
+  })
+})
+
+describe('writeOrRollBack (WR-25: a refused rescan leaves the tree as it was)', () => {
+  let parent: string
+
+  beforeEach(() => {
+    parent = mkdtempSync(join(tmpdir(), 'nile-rollback-test-'))
+  })
+
+  afterEach(() => {
+    rmSync(parent, { recursive: true, force: true })
+  })
+
+  it('removes a new case, restores an overwritten one and the manifest, and rethrows', () => {
+    const fresh = join(parent, 'new-case')
+    const old = join(parent, 'old-case')
+    const manifest = join(parent, 'MANIFEST.json')
+    mkdirSync(join(old, 'sub'), { recursive: true })
+    writeFileSync(join(old, 'sub', 'chunks.json'), 'old chunks')
+    writeFileSync(manifest, '{"count":1,"floor":1}')
+
+    expect(() =>
+      writeOrRollBack(
+        [fresh, old, manifest],
+        () => {
+          mkdirSync(fresh)
+          writeFileSync(join(fresh, 'meta.json'), 'leaky')
+          writeFileSync(join(old, 'sub', 'chunks.json'), 'leaky')
+          writeFileSync(join(old, 'extra.json'), 'leaky')
+          writeFileSync(manifest, '{"count":2,"floor":2}')
+        },
+        () => {
+          throw new Error('still holds an identity')
+        }
+      )
+    ).toThrow('still holds an identity')
+
+    expect(existsSync(fresh)).toBe(false)
+    expect(existsSync(join(old, 'extra.json'))).toBe(false)
+    expect(readFileSync(join(old, 'sub', 'chunks.json'), 'utf8')).toBe(
+      'old chunks'
+    )
+    expect(readFileSync(manifest, 'utf8')).toBe('{"count":1,"floor":1}')
+  })
+
+  it('keeps what was written when the check passes', () => {
+    const fresh = join(parent, 'new-case')
+    writeOrRollBack(
+      [fresh],
+      () => {
+        mkdirSync(fresh)
+        writeFileSync(join(fresh, 'meta.json'), 'clean')
+      },
+      () => undefined
+    )
+    expect(readFileSync(join(fresh, 'meta.json'), 'utf8')).toBe('clean')
   })
 })

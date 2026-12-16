@@ -498,6 +498,48 @@ function rescanTree(session: Session, roots: RedactRoots): void {
   }
 }
 
+/**
+ * Run `write` then `check`; when either throws, put every path of `paths` back as it was before (a file or a directory
+ * tree, or nothing when it did not exist) and rethrow. The post-write rescan is the last line of defence, so a
+ * failure must not leave what was just written in the working tree for the next `git add` (92.2 review WR-25).
+ */
+export function writeOrRollBack(
+  paths: readonly string[],
+  write: () => void,
+  check: () => void
+): void {
+  const before = paths.map((path) => {
+    if (!existsSync(path)) return { path, kind: 'absent' as const }
+    if (!statSync(path).isDirectory())
+      return { path, kind: 'file' as const, bytes: readFileSync(path) }
+    const files = walk(path).map((file) => ({
+      rel: relative(path, file),
+      bytes: readFileSync(file)
+    }))
+    return { path, kind: 'dir' as const, files }
+  })
+  try {
+    write()
+    check()
+  } catch (error) {
+    for (const saved of before) {
+      rmSync(saved.path, { recursive: true, force: true })
+      if (saved.kind === 'file') {
+        mkdirSync(dirname(saved.path), { recursive: true })
+        writeFileSync(saved.path, saved.bytes)
+      } else if (saved.kind === 'dir') {
+        mkdirSync(saved.path, { recursive: true })
+        for (const file of saved.files) {
+          const out = join(saved.path, file.rel)
+          mkdirSync(dirname(out), { recursive: true })
+          writeFileSync(out, file.bytes)
+        }
+      }
+    }
+    throw error
+  }
+}
+
 /** A run the tool refused; carries up to 20 redacted lines of what nile printed, for the operator's report. */
 class Refusal extends Error {
   constructor(
@@ -642,11 +684,32 @@ function finishCase(a: FinishArgs): void {
     )
   }
 
-  writeCase(a.id, redacted.chunks, meta)
-  for (const twin of twins)
-    writeCase(`${a.id}--${twin.os}`, twin.chunks, twin.meta)
-  writeLeakHashes(session.literals)
-  rescanTree(session, roots)
+  // What this call writes, put back as it was if the rescan refuses the tree: the case, its twins, the manifest (whose
+  // floor only rises, so it is restored rather than recomputed) and the hash file.
+  const touched = [
+    join(TRANSCRIPTS, a.id),
+    ...twins.map((twin) => join(TRANSCRIPTS, `${a.id}--${twin.os}`)),
+    join(TRANSCRIPTS, 'MANIFEST.json'),
+    join(FIXTURES, 'leak-hashes.json')
+  ]
+  writeOrRollBack(
+    touched,
+    () => {
+      writeCase(a.id, redacted.chunks, meta)
+      for (const twin of twins)
+        writeCase(`${a.id}--${twin.os}`, twin.chunks, twin.meta)
+      writeLeakHashes(session.literals)
+    },
+    () => {
+      try {
+        rescanTree(session, roots)
+      } catch (error) {
+        throw new Error(
+          `${a.id}: ${(error as Error).message}\nThe case, its twins, MANIFEST.json and leak-hashes.json were put back as they were.`
+        )
+      }
+    }
+  )
 }
 
 /** The names a copy keeps; every other file of the real config (`manifests`, `syncpoint.raw`) is left behind. */
