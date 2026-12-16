@@ -219,7 +219,10 @@ fn the_manifest_counts_the_case_files_and_the_floor_holds() {
     let (count, floor) = manifest_of(&golden_dir(FAMILY));
     assert_eq!(count, cases().len(), "MANIFEST count");
     assert_eq!(floor, LAUNCH_FLOOR, "MANIFEST floor");
-    assert!(count >= 25);
+    assert!(
+        count >= LAUNCH_FLOOR,
+        "the corpus holds {count}, below the floor of {LAUNCH_FLOOR}"
+    );
 }
 
 /// The real launch capture of 92.2-06 and its twins are fed to the launch (the carry-forward): one case per platform names
@@ -298,22 +301,26 @@ async fn an_edited_case_fails_each_comparison() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_edited_stop_case_fails() {
     let (id, golden) = case_named("stop-wineserver--linux");
+    // Each edit names the comparison it must fail, by the field the failure text opens with (WR-11): the wineserver spawn's
+    // timeout is compared as part of `spawnAsync`.
     let edits: [Edit; 4] = [
-        ("wineserver spawn", &|g| {
+        ("spawnAsync", &|g| {
             g["spawnAsync"][0]["opts"]["timeout"] = json!(1)
         }),
-        ("tracked kill", &|g| {
-            g["rust"][0]["args"][0]["key"] = json!("other")
-        }),
-        ("log line", &|g| g["logs"] = json!([])),
+        ("rust", &|g| g["rust"][0]["args"][0]["key"] = json!("other")),
+        ("logs", &|g| g["logs"] = json!([])),
         ("timeline", &|g| g["timeline"] = json!([])),
     ];
+    replay_case(&id, &golden)
+        .await
+        .unwrap_or_else(|e| panic!("{id} unedited: {e}"));
     for (what, edit) in edits {
         let mut edited = golden.clone();
         edit(&mut edited);
+        let error = replay_case(&id, &edited).await.expect_err(what);
         assert!(
-            replay_case(&id, &edited).await.is_err(),
-            "an edited {what} still replayed"
+            error.starts_with(&format!("{id}: {what} was ")),
+            "an edited {what} failed for another reason: {error}"
         );
     }
 }
