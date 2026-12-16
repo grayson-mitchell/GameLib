@@ -160,6 +160,9 @@ const SHORTCUT_RESOLVER_CALLERS: readonly string[] = [
   'src/backend/storeManagers/gog/router/gogRouterGame.ts',
   // 91.2-11: the Epic router's addShortcuts/removeShortcuts and uninstall post-steps (91.2-14 deleted legendary/games.ts).
   'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
+  // 92.3-09: the nile and sideload router games add and remove shortcuts and run the uninstall post-steps (deleted in 98 with the router pair, H2).
+  'src/backend/storeManagers/nile/router/nileRouterGame.ts',
+  'src/backend/storeManagers/sideload/router/sideloadRouterGame.ts',
   'src/backend/storeManagers/nile/games.ts',
   'src/backend/storeManagers/sideload/games.ts',
   'src/backend/storeManagers/sideload/library.ts',
