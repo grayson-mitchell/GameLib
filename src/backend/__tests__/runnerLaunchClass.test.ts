@@ -11,7 +11,16 @@
  *   request passes the same zod schema the sidecar checks before the frame is written;
  * - source: no call in the manager code names the class.
  */
-import { readFileSync, readdirSync, statSync } from 'fs'
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'fs'
+import { tmpdir } from 'os'
 import { join } from 'path'
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
@@ -21,6 +30,7 @@ import {
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { createRunnerStreams } from 'backend/runnerStream'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import LogWriter from 'backend/logger/targetWriter'
 import type { GameSettings } from 'common/types'
 import type { LogFrameTarget } from 'common/types/sidecarTransport'
@@ -122,16 +132,56 @@ function walk(dir: string): string[] {
   return out
 }
 
+/**
+ * The walk reads 110 non-test files under storeManagers/ (2026-12-17). The floor sits below that so a deletion does not trip it, and
+ * well above zero so a mis-rooted or empty walk cannot pass the empty-counts check (92.3 WR-10).
+ */
+const MANAGER_FILES_FLOOR = 90
+
+/** The files under `root` that name `spawnClass` outside comments, with the count of each, and how many files were read. */
+function spawnClassCounts(root: string): {
+  files: number
+  counts: Record<string, number>
+} {
+  const files = walk(root)
+  const counts: Record<string, number> = {}
+  for (const file of files) {
+    const found = stripSourceComments(readFileSync(file, 'utf8')).match(
+      /spawnClass/g
+    )
+    if (found) counts[file.slice(root.length + 1)] = found.length
+  }
+  return { files: files.length, counts }
+}
+
 describe('no other call sets the game class (T-88.2-29)', () => {
   it('no manager file names spawnClass: no launch, install, auth, list or bridge call does', () => {
-    const counts: Record<string, number> = {}
-    for (const file of walk(MANAGERS)) {
-      const found = stripSourceComments(readFileSync(file, 'utf8')).match(
-        /spawnClass/g
-      )
-      if (found) counts[file.slice(MANAGERS.length + 1)] = found.length
-    }
+    const { files, counts } = spawnClassCounts(MANAGERS)
+    assertAtOrAboveFloor(
+      'runnerLaunchClass storeManagers walk',
+      files,
+      MANAGER_FILES_FLOOR
+    )
     expect(counts).toEqual({})
+  })
+
+  it('the scan can fail: a planted manager file that names spawnClass is counted, and an empty walk is below the floor', () => {
+    const root = mkdtempSync(join(tmpdir(), 'runner-launch-class-'))
+    try {
+      mkdirSync(join(root, 'planted'))
+      writeFileSync(
+        join(root, 'planted', 'games.ts'),
+        "// spawnClass in a comment is not counted\nrun({ spawnClass: 'game' })\n"
+      )
+      writeFileSync(join(root, 'planted', 'games.test.ts'), 'spawnClass\n')
+      const planted = spawnClassCounts(root)
+      expect(planted.counts).toEqual({ [join('planted', 'games.ts')]: 1 })
+      expect(() =>
+        assertAtOrAboveFloor('planted walk', planted.files, MANAGER_FILES_FLOOR)
+      ).toThrow(/below the floor/)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it.each(['gog', 'nile'] as const)(
