@@ -2,7 +2,6 @@ import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
   RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
-  RUST_STEAMSVC_PROBE_CREDENTIAL,
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE
 } from 'common/types/sidecarTransport'
@@ -70,13 +69,6 @@ export async function steamsvcSessionAcquire(
   opts: AcquireAuthenticatedOpts
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMSVC_SESSION_ACQUIRE, [opts])
-}
-
-/** The Steam boot sign-in probe. Answers `'unknown' | 'healthy' | 'expired'`. */
-export async function steamsvcProbeCredential(
-  rust: RustInvokeDeps
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMSVC_PROBE_CREDENTIAL, [])
 }
 
 /** Notes a Steam trigger: it sets the label the next keyring read logs (a label only). Answers `{}`. */

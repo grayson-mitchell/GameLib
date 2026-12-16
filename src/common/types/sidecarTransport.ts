@@ -855,13 +855,11 @@ export const RUST_STEAMLIB_UNINSTALL_OBSERVE =
 // 2026-12-10 (95.3-20): `steamlib_update_invalidate` is retired the same way. The bridge update's finish forgets the app's update
 // state in process through `MaintenanceLibrary`, and no TS caller remains.
 
-/**
- * Phase 90 (90-14): the Steam services channels, answered in-process by the shell over `gamelib-steamsvc`. None takes or
- * returns a refresh token (T-90-42). Rust-side channel name: `steamsvc_probe_credential`. The Steam boot sign-in probe; no
- * args; answers `'unknown' | 'healthy' | 'expired'`.
- */
-export const RUST_STEAMSVC_PROBE_CREDENTIAL =
-  'steamsvc_probe_credential' as const
+// 2026-12-17 (92.3-20): `steamsvc_probe_credential` is retired as a channel. Its one TS shim had no caller once the TypeScript boot sign-in
+// probe pass went (92.3-19); the shell's sign-in owner calls `rpc_steamsvc_probe_credential` in process.
+
+// Phase 90 (90-14): the Steam services channels, answered in-process by the shell over `gamelib-steamsvc`. None takes or returns a
+// refresh token (T-90-42).
 
 /** Rust-side channel name: `steamsvc_session_acquire`. Leases an authenticated CM session (the stored token never crosses). Args `{ reason, appName? }`; answers `{ ok: true, leaseId, steamId, licenses }` or `{ ok: false, refusal }`. */
 export const RUST_STEAMSVC_SESSION_ACQUIRE = 'steamsvc_session_acquire' as const
@@ -2338,7 +2336,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_STEAMLIB_SESSION_NATIVE,
   RUST_STEAMLIB_SNAPSHOT,
   RUST_STEAMLIB_UNINSTALL_OBSERVE,
-  RUST_STEAMSVC_PROBE_CREDENTIAL,
   RUST_STEAMSVC_SESSION_ACQUIRE,
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
   RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
@@ -2618,7 +2615,6 @@ export type RustSteamLibChannel = (typeof RUST_STEAMLIB_CHANNELS)[number]
 export const RUST_STEAMSVC_CHANNELS = [
   RUST_STEAMSVC_NOTE_AUTH_TRIGGER,
   RUST_STEAMSVC_NOTE_REFRESH_TRIGGER,
-  RUST_STEAMSVC_PROBE_CREDENTIAL,
   RUST_STEAMSVC_REFRESH,
   RUST_STEAMSVC_SESSION_ACQUIRE
 ] as const

@@ -1051,9 +1051,12 @@ pub(crate) fn rpc_steamsvc_refresh(args: &[Value]) -> Result<Value, String> {
     serde_json::to_value(outcome).map_err(|_| "steamsvc_refresh:encode-failed".to_string())
 }
 
-/// `steamsvc_probe_credential`: the Steam boot sign-in probe. Answers `"unknown"`, `"healthy"` or `"expired"`.
+/// The Steam boot sign-in probe, called in process by `signin_dispatch` (no `rustInvoke` channel since 92.3-20, when its one TS shim
+/// went). Takes no arguments; answers `"unknown"`, `"healthy"` or `"expired"`.
 pub(crate) fn rpc_steamsvc_probe_credential(args: &[Value]) -> Result<Value, String> {
-    SteamsvcProbeCredentialArgs::from_args(args)?;
+    if !args.is_empty() {
+        return Err("steamsvc_probe_credential:bad-args".to_string());
+    }
     let svc = installed()?;
     let outcome = asyncapi::block_on(svc.probe_credential())?;
     shell_eprintln!("[shell] steamsvc_probe_credential: {}", outcome.as_str());

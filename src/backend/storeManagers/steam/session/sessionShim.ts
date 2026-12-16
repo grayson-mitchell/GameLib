@@ -11,7 +11,6 @@ import type {
   AuthenticatedLease
 } from './sessionTypes'
 import {
-  steamsvcProbeCredential,
   steamsvcSessionAcquire,
   type SteamsvcAcquireReply
 } from './steamsvcShims'
@@ -38,8 +37,6 @@ export interface SteamSessionShim {
   ): Promise<AuthenticatedLease>
   /** The config mirror's `isLoggedIn`. */
   isLoggedIn(): boolean
-  /** The boot sign-in probe verdict; Rust reads the keyring. One `steamsvc_probe_credential`. */
-  probeCredentialPresence(): Promise<SignInProbeOutcome>
   /** Forget every held lease without telling Rust (Rust fences a sign-out; shutdown skips IPC). */
   dropLeases(): void
   /** Stdin EOF: drops the leases. No IPC, the shell owns the teardown. */
@@ -159,13 +156,6 @@ export function createSteamSessionShim(
 
     isLoggedIn: () =>
       Boolean(stores.steam.configStore.get_nodefault('isLoggedIn')),
-
-    async probeCredentialPresence() {
-      const outcome = await steamsvcProbeCredential(rustInvoke)
-      return outcome === 'healthy' || outcome === 'expired'
-        ? outcome
-        : 'unknown'
-    },
 
     dropLeases() {
       leases.clear()
