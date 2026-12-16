@@ -337,7 +337,7 @@ fn runner_of(object: &Map<String, Value>) -> Option<RunnerName> {
         "gog" => Some(RunnerName::Gog),
         "legendary" => Some(RunnerName::Legendary),
         "nile" => Some(RunnerName::Nile),
-        "sideload" => Some(RunnerName::Nile),
+        "sideload" => Some(RunnerName::Sideload),
         "steam" => Some(RunnerName::Steam),
         _ => None,
     }
@@ -639,5 +639,56 @@ pub async fn answer(hooks: &dyn ManagerHooks, op: &str, payload: &Value) -> Resu
             )
         }
         _ => refused(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A source whose context must never be read: a frame for another runner is refused before any hook touches it.
+    struct NoContext;
+
+    impl LaunchSource for NoContext {
+        fn ctx(&self) -> Option<Arc<NileCtx>> {
+            panic!("a frame for another runner reached the nile context")
+        }
+
+        fn hosts(&self) -> LaunchHosts {
+            panic!("a frame for another runner reached the launch hosts")
+        }
+
+        fn cli_no_gui(&self) -> bool {
+            false
+        }
+    }
+
+    fn block<F: std::future::Future>(future: F) -> F::Output {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(future)
+    }
+
+    #[test]
+    fn the_sideload_wire_runner_is_the_sideload_runner() {
+        let frame = json!({ "runner": "sideload" });
+        assert_eq!(
+            runner_of(frame.as_object().unwrap()),
+            Some(RunnerName::Sideload)
+        );
+    }
+
+    #[test]
+    fn nile_hooks_answer_a_sideload_frame_unavailable_without_touching_nile() {
+        let hooks = NileHooks::new(Arc::new(NoContext));
+        let frame = json!({ "runner": "sideload", "appName": "sideload-app" });
+        for op in ["force_uninstall", "launch_facts", "game_title"] {
+            assert_eq!(
+                block(answer(&hooks, op, &frame)),
+                Ok(Value::Bool(false)),
+                "{op}: a sideload frame is not an Amazon game"
+            );
+        }
     }
 }
