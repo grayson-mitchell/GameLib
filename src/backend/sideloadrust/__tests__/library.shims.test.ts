@@ -5,10 +5,13 @@
  * fallback).
  */
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
-import { RUST_SIDELOAD_STOP } from 'common/types/sidecarTransport'
+import {
+  RUST_SIDELOAD_STOP,
+  RUST_SIDELOAD_UNINSTALL
+} from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
-import { sideloadStop } from '../libraryShims'
+import { sideloadStop, sideloadUninstall } from '../libraryShims'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
   calls: Array<[string, unknown[]]>
@@ -37,6 +40,29 @@ const REQUEST_CASES: Array<{
     channel: RUST_SIDELOAD_STOP,
     call: (d) => sideloadStop(d, 'a'),
     args: ['a']
+  },
+  {
+    name: 'sideloadUninstall',
+    channel: RUST_SIDELOAD_UNINSTALL,
+    call: (d) =>
+      sideloadUninstall(d, [
+        {
+          appName: 'a',
+          deleteFiles: true,
+          knownInstalls: [{ key: 'gog:1', path: '/g/one' }],
+          protectedRoots: ['/r'],
+          knownTitles: { 'gog:1': 'One' }
+        }
+      ]),
+    args: [
+      {
+        appName: 'a',
+        deleteFiles: true,
+        knownInstalls: [{ key: 'gog:1', path: '/g/one' }],
+        protectedRoots: ['/r'],
+        knownTitles: { 'gog:1': 'One' }
+      }
+    ]
   }
 ]
 
@@ -77,7 +103,20 @@ describe('sideload libraryShims', () => {
     expect(() => schema.parse([1])).toThrow()
   })
 
+  it('a census that could not be read crosses as null or left out, and a stray removal key or a path to remove is refused', () => {
+    const schema = rustInvokeArgs[RUST_SIDELOAD_UNINSTALL]
+    expect(() =>
+      schema.parse([{ appName: 'a', knownInstalls: null }])
+    ).not.toThrow()
+    expect(() => schema.parse([{ appName: 'a' }])).not.toThrow()
+    expect(() => schema.parse([{ appName: 'a', extra: 1 }])).toThrow()
+    expect(() => schema.parse([{ appName: 'a', path: '/x' }])).toThrow()
+    expect(() => schema.parse([{ deleteFiles: true }])).toThrow()
+    expect(() => schema.parse([])).toThrow()
+  })
+
   it('the channel names are the wire names the crate answers', () => {
     expect(RUST_SIDELOAD_STOP).toBe('sideload_stop')
+    expect(RUST_SIDELOAD_UNINSTALL).toBe('sideload_uninstall')
   })
 })

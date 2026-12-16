@@ -321,6 +321,7 @@ pub(crate) enum RustInvokeChannel {
     NileUninstall,
     NileUpdate,
     SideloadStop,
+    SideloadUninstall,
     ShortcutsExist,
     ShortcutsAdd,
     ShortcutsRemove,
@@ -630,6 +631,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::NileUninstall,
         RustInvokeChannel::NileUpdate,
         RustInvokeChannel::SideloadStop,
+        RustInvokeChannel::SideloadUninstall,
         RustInvokeChannel::ShortcutsExist,
         RustInvokeChannel::ShortcutsAdd,
         RustInvokeChannel::ShortcutsRemove,
@@ -939,6 +941,7 @@ impl RustInvokeChannel {
             "nile_uninstall" => Some(RustInvokeChannel::NileUninstall),
             "nile_update" => Some(RustInvokeChannel::NileUpdate),
             "sideload_stop" => Some(RustInvokeChannel::SideloadStop),
+            "sideload_uninstall" => Some(RustInvokeChannel::SideloadUninstall),
             "shortcuts_exist" => Some(RustInvokeChannel::ShortcutsExist),
             "shortcuts_add" => Some(RustInvokeChannel::ShortcutsAdd),
             "shortcuts_remove" => Some(RustInvokeChannel::ShortcutsRemove),
@@ -1250,6 +1253,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::NileUninstall => "nile_uninstall",
             RustInvokeChannel::NileUpdate => "nile_update",
             RustInvokeChannel::SideloadStop => "sideload_stop",
+            RustInvokeChannel::SideloadUninstall => "sideload_uninstall",
             RustInvokeChannel::ShortcutsExist => "shortcuts_exist",
             RustInvokeChannel::ShortcutsAdd => "shortcuts_add",
             RustInvokeChannel::ShortcutsRemove => "shortcuts_remove",
@@ -7282,6 +7286,37 @@ impl SideloadStopArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let app_name = serde_json::from_value(args.first().ok_or_else(|| "sideload_stop:bad-args".to_string())?.clone()).map_err(|_| "sideload_stop:bad-args".to_string())?;
         Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SideloadUninstallArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    #[serde(rename = "deleteFiles")]
+    #[serde(default)]
+    pub(crate) delete_files: Option<bool>,
+    #[serde(rename = "knownInstalls")]
+    #[serde(default)]
+    pub(crate) known_installs: Option<Vec<SideloadUninstallArgsKnownInstallsItem>>,
+    #[serde(rename = "protectedRoots")]
+    #[serde(default)]
+    pub(crate) protected_roots: Option<Vec<String>>,
+    #[serde(rename = "knownTitles")]
+    #[serde(default)]
+    pub(crate) known_titles: Option<Value>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SideloadUninstallArgsKnownInstallsItem {
+    pub(crate) key: String,
+    pub(crate) path: String,
+}
+
+impl SideloadUninstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "sideload_uninstall:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "sideload_uninstall:bad-args".to_string())
     }
 }
 

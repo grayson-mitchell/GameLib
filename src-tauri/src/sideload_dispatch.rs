@@ -30,7 +30,7 @@ use gamelib_safety::wire::{RemoveReply, Reply, Request};
 use gamelib_sideload::ctx::{Platform, PortFuture, SideloadCtx, SideloadPorts};
 use gamelib_sideload::launch::{GamelibLaunchSteps, LaunchHosts};
 
-use crate::ipc_contract::SideloadStopArgs;
+use crate::ipc_contract::{SideloadStopArgs, SideloadUninstallArgs};
 
 /// The one context, set once by [`install`].
 static SIDELOAD_CTX: OnceLock<Arc<SideloadCtx>> = OnceLock::new();
@@ -325,6 +325,7 @@ impl SideloadPorts for ShellSideloadPorts {
 fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
     match op {
         "sideload_stop" => SideloadStopArgs::from_args(args).map(|_| ()),
+        "sideload_uninstall" => SideloadUninstallArgs::from_args(args).map(|_| ()),
         _ => Err([op, ":bad-args"].concat()),
     }
 }
@@ -333,10 +334,13 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
 /// call with too many is refused here with the fixed text.
 fn max_args(op: &str) -> usize {
     match op {
-        "sideload_stop" => 1,
+        "sideload_stop" | "sideload_uninstall" => 1,
         _ => 0,
     }
 }
+
+/// The ops that run over the launcher steps and so need the shell's process facts.
+const STEP_OPS: &[&str] = &["sideload_stop"];
 
 /// The launcher's process facts, read from this process and never taken from the sidecar: the environment a child inherits and the
 /// `PATH`, the prepare step's host and the tool facts the wine finish step runs under. A fact that does not read back (it cannot:
@@ -365,7 +369,13 @@ pub(crate) fn rpc_sideload_op_over(
         return Err([op, ":bad-args"].concat());
     }
     let ctx = ctx.ok_or_else(|| [op, ":not-ready"].concat())?;
-    let steps = GamelibLaunchSteps::new((**ctx).clone(), hosts());
+    // Only the ops that go through the launcher steps read the process facts; an uninstall never asks for them.
+    let hosts = if STEP_OPS.contains(&op) {
+        hosts()
+    } else {
+        LaunchHosts::default()
+    };
+    let steps = GamelibLaunchSteps::new((**ctx).clone(), hosts);
     gamelib_sideload::dispatch_sync_with_steps(op, args, ctx, &steps)
 }
 
@@ -462,7 +472,8 @@ pub(crate) mod tests {
 
     /// Every dispatcher call stubbed to answer `answer` (the safety calls get their own reply).
     fn stub_calls(log: &Log, answer: Result<Value, String>) -> PortCalls {
-        let reply = json!({ "overall": "yes", "items": [] });
+        let item = json!({ "id": "folder", "verdict": "yes", "reason": "ok", "isLink": false, "absent": false });
+        let reply = json!({ "overall": "yes", "items": [item] });
         PortCalls {
             shortcuts_add: recording(log, "shortcuts_add", answer.clone()),
             shortcuts_remove: recording(log, "shortcuts_remove", answer.clone()),
@@ -472,7 +483,7 @@ pub(crate) mod tests {
             remove_tree: recording(
                 log,
                 "remove_tree",
-                Ok(json!({ "overall": "yes", "items": [], "outcome": "removed" })),
+                Ok(json!({ "overall": "yes", "items": [item], "outcome": "removed" })),
             ),
             steam_root: Arc::new(|| Some("/steam/root".to_string())),
         }
@@ -482,6 +493,11 @@ pub(crate) mod tests {
 
     /// The stored library entry of [`APP`], and a context whose ports call the stubs.
     fn seeded(home: &FakeHome, log: &Log, answer: Result<Value, String>) -> SideloadCtx {
+        seeded_with(home, stub_calls(log, answer))
+    }
+
+    /// [`seeded`] over the dispatcher calls the caller built.
+    fn seeded_with(home: &FakeHome, calls: PortCalls) -> SideloadCtx {
         let dir = home.root().join("userData").join("sideload_apps");
         std::fs::create_dir_all(&dir).unwrap();
         let entry = json!({
@@ -495,11 +511,7 @@ pub(crate) mod tests {
             json!({ "games": [entry] }).to_string(),
         )
         .unwrap();
-        build_ctx_with(
-            launch_over(home.root()),
-            Platform::Linux,
-            stub_calls(log, answer),
-        )
+        build_ctx_with(launch_over(home.root()), Platform::Linux, calls)
     }
 
     fn game_of(call: &Value) -> &Value {
@@ -641,7 +653,7 @@ pub(crate) mod tests {
             "targets": [{ "id": "folder", "path": "/g", "kind": "sideload-folder", "executable": "game" }],
             "knownInstalls": [{ "key": "gog:1", "path": "/other" }],
             "selfKey": "sideload:sideload-0001",
-            "protectedRoots": ["/r"]
+            "protectedRoots": ["/protected"]
         }))
         .unwrap()
     }
@@ -707,6 +719,139 @@ pub(crate) mod tests {
         let ctx = build_ctx_with(launch_over(home.root()), Platform::Linux, calls);
         let reply = tauri::async_runtime::block_on(ctx.ports().check_removal(&request)).unwrap();
         assert_eq!(reply.items.len(), 1, "one verdict for the one target");
+    }
+
+    /// The names of the stubbed dispatcher calls so far.
+    fn names(log: &Log) -> Vec<&'static str> {
+        log.lock().unwrap().iter().map(|(name, _)| *name).collect()
+    }
+
+    fn uninstall(ctx: &Arc<SideloadCtx>, request: Value) -> Result<Value, String> {
+        rpc_sideload_op_over(Some(ctx), "sideload_uninstall", &[request], || {
+            panic!("an uninstall takes no host")
+        })
+    }
+
+    #[test]
+    fn sideload_dispatch_uninstall_keeping_the_files_runs_the_three_bookkeeping_ports_after_the_entry_leaves(
+    ) {
+        let home = FakeHome::new("sideload-shell-uninstall-keep-");
+        let log: Log = Arc::default();
+        let ctx = Arc::new(seeded(&home, &log, Ok(Value::Null)));
+        let answer = uninstall(&ctx, json!({ "appName": APP })).unwrap();
+        assert_eq!(answer["stderr"], json!(""));
+        assert!(answer.get("refused").is_none_or(|v| v == &json!(false)));
+        // Recent games, shortcuts, then the Steam shortcut: the crate's order, each through the shell's dispatcher, and the entry is
+        // already gone when they read it (the copied TypeScript quirk): the game they are told about is the empty-title sentinel.
+        assert_eq!(
+            names(&log),
+            [
+                "recent_remove",
+                "shortcuts_remove",
+                "shortcuts_steam_remove"
+            ]
+        );
+        let calls = log.lock().unwrap().clone();
+        assert_eq!(game_of(&calls[1].1)["title"], json!(""));
+        let library = std::fs::read_to_string(
+            home.root()
+                .join("userData")
+                .join("sideload_apps")
+                .join("library.json"),
+        )
+        .unwrap();
+        assert!(!library.contains(APP), "the entry left the library");
+    }
+
+    #[test]
+    fn sideload_dispatch_uninstall_with_files_checks_twice_and_removes_only_through_the_safety_port(
+    ) {
+        let home = FakeHome::new("sideload-shell-uninstall-files-");
+        let log: Log = Arc::default();
+        let ctx = Arc::new(seeded(&home, &log, Ok(Value::Null)));
+        let request = json!({ "appName": APP, "deleteFiles": true, "knownInstalls": [], "protectedRoots": [] });
+        let answer = uninstall(&ctx, request).unwrap();
+        assert_eq!(answer["stderr"], json!(""));
+        assert_eq!(
+            names(&log),
+            [
+                "check_removal",
+                "check_removal",
+                "remove_tree",
+                "recent_remove",
+                "shortcuts_remove",
+                "shortcuts_steam_remove"
+            ],
+            "check, check again, then the one removal"
+        );
+        let calls = log.lock().unwrap().clone();
+        let target = &calls[2].1["targets"][0];
+        assert_eq!(target["kind"], json!("sideload-folder"));
+        assert_eq!(target["path"], json!("/g"));
+        assert_eq!(target["executable"], json!("game"));
+    }
+
+    #[test]
+    fn sideload_dispatch_uninstall_with_a_census_that_could_not_be_read_refuses_before_any_removal()
+    {
+        let home = FakeHome::new("sideload-shell-uninstall-census-");
+        let log: Log = Arc::default();
+        // The safety guard answers `unknown` for a missing census; the stub stands in for it.
+        let mut calls = stub_calls(&log, Ok(Value::Null));
+        calls.check_removal = recording(
+            &log,
+            "check_removal",
+            Ok(
+                json!({ "overall": "unknown", "items": [{ "id": "folder", "verdict": "unknown", "reason": "known-installs-unreadable", "isLink": false, "absent": false }] }),
+            ),
+        );
+        let ctx = Arc::new(seeded_with(&home, calls));
+        let answer = uninstall(
+            &ctx,
+            json!({ "appName": APP, "deleteFiles": true, "knownInstalls": null }),
+        )
+        .unwrap();
+        assert_eq!(answer["refused"], json!(true));
+        assert_eq!(
+            names(&log),
+            ["check_removal"],
+            "refused: nothing was removed and no bookkeeping ran"
+        );
+    }
+
+    #[test]
+    fn sideload_dispatch_uninstall_bad_args_never_echo() {
+        let home = FakeHome::new("sideload-shell-uninstall-bad-");
+        let installed = bare_ctx(&home);
+        let secret = "SECRET-uninstall-argument-92";
+        for ctx in [None, Some(&installed)] {
+            for args in [
+                vec![],
+                vec![json!(secret)],
+                vec![json!({ "appName": 1 })],
+                vec![json!({ "appName": "a" }), json!(secret)],
+            ] {
+                let err = rpc_without_hosts(ctx, "sideload_uninstall", &args).unwrap_err();
+                assert_eq!(err, "sideload_uninstall:bad-args");
+                assert!(!err.contains(secret));
+            }
+        }
+        // The generated decode does not refuse an unknown key, and `knownTitles` is opaque to it (a key-to-title map); the crate decodes
+        // both strictly, once the context is there.
+        for arg in [
+            json!({ "appName": "a", "x": secret }),
+            json!({ "appName": "a", "knownTitles": { "k": 1 } }),
+        ] {
+            let err =
+                rpc_without_hosts(Some(&installed), "sideload_uninstall", &[arg]).unwrap_err();
+            assert_eq!(err, "sideload_uninstall:bad-args");
+            assert!(!err.contains(secret));
+        }
+        assert_eq!(
+            rpc_without_hosts(None, "sideload_uninstall", &[json!({ "appName": "a" })])
+                .unwrap_err(),
+            "sideload_uninstall:not-ready"
+        );
     }
 
     #[test]

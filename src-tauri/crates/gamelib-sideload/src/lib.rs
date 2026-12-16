@@ -8,7 +8,7 @@
 //!
 //! In 92.2 every op is shell-less (D-20): [`ops`] is empty and the ops of [`CLI_ONLY_OPS`] wait for 92.3, which routes the
 //! sideload arm of `RoutedHooks` and the sideload channels here and deletes the TypeScript. `sideload_stop` (92.3-03) is the op
-//! the router's `stop` calls; 92.3-06 gave it (and, below, `sideload_uninstall`) an app channel, so it moved into [`ops`].
+//! the router's `stop` calls; 92.3-06 gave it and `sideload_uninstall` an app channel, so both moved into [`ops`].
 //!
 //! This crate may depend on `gamelib-launch`, `gamelib-safety`, `gamelib-store`, `gamelib-proc`, `gamelib-core`,
 //! `gamelib-engine`, `gamelib-info`, `gamelib-wine`, `gamelib-knownfix` and `gamelib-log`; none of them ever depends on it.
@@ -35,7 +35,7 @@ use tokio::runtime::{Builder, Handle, Runtime};
 /// Ops that have an app channel (the shell's `sideload_dispatch`, which the 92.3 router reaches over `rustInvoke`). Sorted,
 /// `sideload_`-prefixed, and disjoint from [`CLI_ONLY_OPS`].
 pub fn ops() -> Vec<&'static str> {
-    vec!["sideload_stop"]
+    vec!["sideload_stop", "sideload_uninstall"]
 }
 
 /// The ops reachable only from tests until their channel lands (92.3 moves them into [`ops`]). Sorted, `sideload_`-prefixed.
@@ -43,7 +43,6 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "sideload_add_new_app",
     "sideload_game_info",
     "sideload_list_of_games",
-    "sideload_uninstall",
 ];
 
 /// Whether `op` is in [`ops`] or [`CLI_ONLY_OPS`].

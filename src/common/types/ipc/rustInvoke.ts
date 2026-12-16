@@ -264,6 +264,7 @@ import {
   RUST_NILE_UNINSTALL,
   RUST_NILE_UPDATE,
   RUST_SIDELOAD_STOP,
+  RUST_SIDELOAD_UNINSTALL,
   RUST_LAUNCH_SETUP_ENV_VARS,
   RUST_LAUNCH_SETUP_WINE_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS,
@@ -704,6 +705,28 @@ const gogRemoval = z
  * `{ key, path }` (`null` when a store could not be listed, which refuses the move) and the extra protected roots. The shell sends no
  * runner host with it.
  */
+/**
+ * Phase 92.3 (92.3-06): the one object `sideload_uninstall` is sent, the shape the crate's `UninstallArgs` reads: the game, whether its
+ * files go, the cross-store census as `{ key, path }` (`null` or left out when a store could not be listed, which refuses the removal),
+ * the extra protected roots and the titles of the games in the census (a key-to-title map, opaque to the generated decode, `x-rust-value`; the
+ * crate decodes it as one). The shell sends no host with it.
+ */
+const sideloadUninstallRequest = z
+  .object({
+    appName: z.string(),
+    deleteFiles: z.boolean().optional(),
+    knownInstalls: z
+      .array(z.object({ key: z.string(), path: z.string() }).strict())
+      .nullish(),
+    protectedRoots: z.array(z.string()).optional(),
+    knownTitles: z
+      .record(z.string(), z.string())
+      .meta({ title: 'knownTitles', 'x-rust-value': true })
+      .optional()
+  })
+  .strict()
+  .meta({ title: 'request' })
+
 const nileMoveInputs = z
   .object({
     knownInstalls: z
@@ -2485,7 +2508,8 @@ export const rustInvokeArgs = {
     z.string().meta({ title: 'appName' }),
     z.number().int().nonnegative().nullish().meta({ title: 'maxWorkers' })
   ]),
-  [RUST_SIDELOAD_STOP]: z.tuple([z.string().meta({ title: 'appName' })])
+  [RUST_SIDELOAD_STOP]: z.tuple([z.string().meta({ title: 'appName' })]),
+  [RUST_SIDELOAD_UNINSTALL]: z.tuple([sideloadUninstallRequest])
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */
