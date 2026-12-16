@@ -1961,7 +1961,7 @@ Plans:
   3. Schedules, `82-STATE-OWNERSHIP` and knip follow the deletion, and three-OS CI is green
   4. The operator gate for GOG, Amazon and sideload together (`92.2-HUMAN-UAT.md`, kept at that path; only `run_by:` and the CONDITIONAL literals change) passes on a signed build installed over the previous signed build (D-02)
 
-**Plans:** 9/21 plans executed
+**Plans:** 10/21 plans executed
 
 Plans:
 **Wave 1**
@@ -1977,7 +1977,7 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [x] 92.3-08-PLAN.md — Build the shell's sign-in owner, complete but switched off
-- [ ] 92.3-09-PLAN.md — Build the thin nile and sideload routers that will replace the TypeScript managers, held to what those managers
+- [x] 92.3-09-PLAN.md — Build the thin nile and sideload routers that will replace the TypeScript managers, held to what those managers
 - [x] 92.3-10-PLAN.md — Give `RoutedHooks` its nile and sideload arms over the 92.2 crates' hooks, switch sideload launches to Rust now, and have
 - [ ] 92.3-11-PLAN.md — Make the two remaining cross-runner TypeScript dispatchers with no Steam leg native, and delete what they leave behind
 
