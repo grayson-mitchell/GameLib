@@ -1961,7 +1961,7 @@ Plans:
   3. Schedules, `82-STATE-OWNERSHIP` and knip follow the deletion, and three-OS CI is green
   4. The operator gate for GOG, Amazon and sideload together (`92.2-HUMAN-UAT.md`, kept at that path; only `run_by:` and the CONDITIONAL literals change) passes on a signed build installed over the previous signed build (D-02)
 
-**Plans:** 15/21 plans executed
+**Plans:** 16/21 plans executed
 
 Plans:
 **Wave 1**
@@ -1992,7 +1992,7 @@ Plans:
 - [x] 92.3-15-PLAN.md — Make the Amazon sign-in channels and `getNileVersion` native over the nile crate, make Epic's last two sidecar auth
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 92.3-16-PLAN.md — Delete the TypeScript sideload manager behind a delete gate, after proving that every uninstall-safety case its tests
+- [x] 92.3-16-PLAN.md — Delete the TypeScript sideload manager behind a delete gate, after proving that every uninstall-safety case its tests
 - [ ] 92.3-17-PLAN.md — Decide and carry out 92.2-HANDOFF `## 92.3` item 18a
 
 **Wave 8** *(blocked on Wave 7 completion)*
