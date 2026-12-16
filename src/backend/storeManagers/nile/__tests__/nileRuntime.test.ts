@@ -75,6 +75,16 @@ describe('createNileRuntime login flight', () => {
   })
 })
 
+describe('createNileRuntime mirror (92.3-07)', () => {
+  it('builds an empty library mirror per runtime, sharing nothing', () => {
+    const a = createNileRuntime()
+    const b = createNileRuntime()
+    expect(a.mirror.rev()).toBe(-1)
+    expect(a.mirror.games()).toEqual([])
+    expect(a.mirror).not.toBe(b.mirror)
+  })
+})
+
 describe('deriveNilePaths', () => {
   it('derives every location from the root with today values', () => {
     const base = join('/app/GameLib', 'nile_config', 'nile')

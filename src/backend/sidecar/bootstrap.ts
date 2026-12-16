@@ -105,6 +105,8 @@ import { hydrateSteamLibraryMirror } from '../storeManagers/steam/mirror/SteamLi
 import { hydrateLegendaryLibraryMirror } from '../storeManagers/legendary/mirror/LegendaryLibraryMirror'
 import { hydrateGogLibraryMirror } from '../storeManagers/gog/mirror/GogLibraryMirror'
 import { gogLibrarySnapshot } from '../gogrust/libraryShims'
+import { hydrateNileLibraryMirror } from '../storeManagers/nile/mirror/NileLibraryMirror'
+import { nileLibrarySnapshot } from '../nilerust/libraryShims'
 import { createSteamGameSessionState } from '../storeManagers/steam/gameSessionState'
 // Deviation (Rule 3 — blocking, Phase 27 Plan 04): `backend/logger`'s
 // `logInfo`/`logWarning`/`logError` (called throughout the REAL Steam
@@ -323,6 +325,11 @@ interface BootState {
    * been given up on at its 5 s bound with the mirror left empty. Nothing awaits it at boot, so a test can.
    */
   gogLibraryPulled: Promise<void>
+  /**
+   * Settles (never rejects) once the boot pull of Rust's Amazon library (`nile_library_snapshot`, 92.3-07, D-14) has applied, or has
+   * been given up on at its 5 s bound with the mirror left empty. Nothing awaits it at boot, so a test can.
+   */
+  nileLibraryPulled: Promise<void>
   /** The per-boot services, filled by the 'stores', 'command-runner' and 'store-managers' steps. */
   services: Partial<BootServices>
   /**
@@ -830,6 +837,7 @@ export function bootSidecar(
     steamLibraryPulled: Promise.resolve(),
     legendaryLibraryPulled: Promise.resolve(),
     gogLibraryPulled: Promise.resolve(),
+    nileLibraryPulled: Promise.resolve(),
     services: {},
     secretVault: null,
     outboundHttp: null,
@@ -1963,6 +1971,12 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         state.gogLibraryPulled = hydrateGogLibraryMirror(
           () => gogLibrarySnapshot(services.host),
           services.gogRuntime.mirror
+        )
+        // The Amazon mirror's pull (92.3-07, D-14), the same bounded race, started beside it and not awaited either. 'nile-runtime'
+        // builds the mirror, and it runs before this step.
+        state.nileLibraryPulled = hydrateNileLibraryMirror(
+          () => nileLibrarySnapshot(services.host),
+          services.nileRuntime.mirror
         )
       }
     },

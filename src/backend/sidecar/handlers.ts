@@ -105,6 +105,11 @@ import {
   registerGogSignInChangedListener
 } from 'backend/storeManagers/gog/mirror/oneWayFrames'
 import { registerGogProgressListener } from 'backend/gogrust/progressFrames'
+import {
+  registerNileInstallAwaitingUserListener,
+  registerNileLibraryChangedListener
+} from 'backend/storeManagers/nile/mirror/oneWayFrames'
+import { registerNileProgressListener } from 'backend/nilerust/progressFrames'
 import { registerShortcutsResolvers } from './shortcutsResolvers'
 import { registerRunnerMiscFlows } from './runnerMiscFlowRegistration'
 import { registerStoreEmbedFlows } from './storeEmbedFlowRegistration'
@@ -451,6 +456,19 @@ export function registerHandlers(deps: {
   // runtime is built at boot after the handlers are registered. Nothing reads the mirror until 92.1-10. Registered once; it
   // creates no timer or handle.
   registerGogLibraryChangedListener(ipc, () => deps.services.gogRuntime.mirror)
+  // The Rust Amazon library's frame feed (92.3-07, D-14): the read-only `NileLibraryMirror` takes it. Read per frame, because the
+  // runtime is built at boot, after the handlers are registered. Nothing reads the mirror until 92.3-12. Registered once; it
+  // creates no timer or handle.
+  registerNileLibraryChangedListener(
+    ipc,
+    () => deps.services.nileRuntime.mirror
+  )
+  // The Rust Amazon install and update's progress frame (92.3-07, D-12): the shell sends `nileProgress` to the sidecar as it sends
+  // `progressUpdate` to the renderer, and this emits `progressUpdate-<appName>` on the backend bus so the install stall watchdog and
+  // the download manager keep re-arming. The awaiting-user frame is the watchdog's pause (`installAwaitingUser-<appName>`).
+  // Registered once; neither creates a timer or handle. Both leave with the watchdog in 93.
+  registerNileProgressListener(ipc, deps.services.appRuntime.events)
+  registerNileInstallAwaitingUserListener(ipc, deps.services.appRuntime.events)
   // The Rust GOG install, update and repair's progress frame (92.1-06, D-12): the shell sends `gogProgress` to the sidecar as it
   // sends `progressUpdate` to the renderer, and this emits `progressUpdate-<appName>` on the backend bus so the install stall
   // watchdog keeps re-arming. The awaiting-user frame is the watchdog's pause (`installAwaitingUser-<appName>`). Registered
