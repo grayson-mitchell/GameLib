@@ -32,6 +32,7 @@ use serde_json::Value;
 use super::{game_info_or_stub, Status};
 use crate::ctx::{NileCtx, Platform};
 use crate::library::install_info::change_install_path;
+use crate::library::load::{read_installed_file, record_id, InstalledFile};
 use crate::library::log;
 
 /// The fixed text of an rsync, mv or robocopy that could not be started (the TS rejected with the OS's text).
@@ -97,8 +98,10 @@ fn protected_roots(ctx: &NileCtx, given: &[String]) -> Vec<String> {
     roots
 }
 
-/// The caller's census joined with the Amazon installs this crate holds (`nile:<app>` of every install, the title's own among
-/// them). `None` (the caller could not read the census) stays `None`, which the guard answers by refusing.
+/// The caller's census joined with the Amazon installs nile records (`nile:<app>` of every record, the title's own among
+/// them), read from `installed.json` now: never the in-memory map, which a force-uninstall leaves empty and nothing refreshes
+/// before a move (92.2 review WR-01). `None` (the caller could not read the census, or `installed.json` could not be read)
+/// is answered by the guard by refusing; no file is no Amazon install.
 fn known_installs(ctx: &NileCtx, from_caller: &Option<Vec<Known>>) -> Option<Vec<Known>> {
     let own_prefix = "nile:";
     let mut out: Vec<Known> = from_caller
@@ -107,12 +110,15 @@ fn known_installs(ctx: &NileCtx, from_caller: &Option<Vec<Known>>) -> Option<Vec
         .filter(|known| !known.key.starts_with(own_prefix))
         .cloned()
         .collect();
-    let mut held: Vec<Known> = ctx
-        .library()
-        .lock()
-        .installed
+    let records = match read_installed_file(&ctx.paths.installed_json) {
+        InstalledFile::Missing => Vec::new(),
+        InstalledFile::Corrupt => return None,
+        InstalledFile::Records(records) => records,
+    };
+    let mut held: Vec<Known> = records
         .iter()
-        .filter_map(|(name, record)| {
+        .filter_map(|record| {
+            let name = record_id(record)?;
             let path = record.get("path")?.as_str()?;
             Some(Known {
                 key: format!("{own_prefix}{name}"),
@@ -121,7 +127,7 @@ fn known_installs(ctx: &NileCtx, from_caller: &Option<Vec<Known>>) -> Option<Vec
         })
         .collect();
     held.sort_by(|a, b| a.key.cmp(&b.key));
-    // The caller's Amazon entries are replaced by what this crate holds: the one source of the Amazon installs.
+    // The caller's Amazon entries are replaced by what nile records: the one source of the Amazon installs.
     out.extend(held);
     Some(out)
 }

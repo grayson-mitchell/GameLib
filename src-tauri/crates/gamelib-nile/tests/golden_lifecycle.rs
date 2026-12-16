@@ -905,3 +905,46 @@ async fn the_move_op_refuses_arguments_that_would_misdirect_the_move() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_move_after_a_force_uninstall_still_names_every_amazon_install() {
+    // WR-01: a force-uninstall empties the in-memory installed map and nothing refreshes it before a move; the guard's Amazon
+    // part is read from installed.json, so the other installs (and the title's own record) still reach the safety check.
+    let (name, case) = case_named("move-unix--linux");
+    let world = world(&name, &case, script_of(&name, &case).unwrap()).unwrap();
+    let mover = mover_of(&case);
+    let paths = MovePaths::of(&world, false);
+    force_uninstall(&world.ctx, "ghost-app");
+    assert!(
+        gamelib_nile::library::load::get_install_metadata(&world.ctx, APP).is_some(),
+        "the title is still in installed.json"
+    );
+    nile_move_install(
+        &world.ctx,
+        APP,
+        &paths.new_base,
+        &MoveInputs::empty(),
+        &mover,
+    )
+    .await
+    .expect("an answer");
+    let requests: Vec<Value> = mover
+        .calls()
+        .into_iter()
+        .filter_map(|call| match call {
+            MoveCall::Check(request) => Some(request),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(requests.len(), 1, "one check of the old folder");
+    let keys: Vec<&str> = requests[0]["knownInstalls"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .filter_map(|k| k["key"].as_str())
+        .collect();
+    assert!(
+        keys.contains(&format!("nile:{APP}").as_str()),
+        "the Amazon installs come from installed.json, not the emptied map: {keys:?}"
+    );
+}
