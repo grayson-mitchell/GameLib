@@ -27,11 +27,8 @@ import {
   expectEmptyCasesToFail,
   syncManifest,
   writeOrCompareGolden
-} from 'backend/signInProbe/__tests__/oracle/goldenIo'
-import type {
-  GoldenMode,
-  GoldenOptions
-} from 'backend/signInProbe/__tests__/oracle/goldenIo'
+} from 'backend/testUtils/goldenIo'
+import type { GoldenMode, GoldenOptions } from 'backend/testUtils/goldenIo'
 
 const FAMILY = 'census'
 const MODE: GoldenMode =

@@ -680,12 +680,10 @@ const MEMBER_CALL =
 
 /**
  * Members the router lacks that a live caller still names, each removed by the plan that owns the caller.
- * Keyed `file#member`; a row must name the 92.3 plan that removes its caller.
+ * Keyed `file#member`; a row must name the 92.3 plan that removes its caller. The list is empty since 92.3-19: its one row,
+ * `signInProbe/runnerProbes.ts#runRunnerCommand`, went with the TypeScript sign-in probe. Nothing may be missing.
  */
-const PENDING_MEMBER_CALLERS: Readonly<Record<string, string>> = {
-  // The sign-in probe pass moves to Rust in 92.3-08.
-  'src/backend/signInProbe/runnerProbes.ts#runRunnerCommand': '92.3-08'
-}
+const PENDING_MEMBER_CALLERS: Readonly<Record<string, string>> = {}
 
 /** `file#member` for every member of the nile library manager a file calls that the router class lacks. */
 function missingMembers(files: readonly StrippedFile[]): string[] {
@@ -706,7 +704,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 97.3-16: the walk read 389 files (anti-vacuity only). 92.3-18 deleted 11 files this walk counts (nile games, library, user, setup,
 // constants, windowsPostInstall; umuGameId; runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner): the walk read 395
 // before and reads 384 now, so the floor drops 389 - 384 = 5, under the 11 deleted. Never lower it further.
-const FILES_FLOOR = 384
+// 92.3-19 deleted 9 more files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`): it reads 375 now.
+const FILES_FLOOR = 375
 
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

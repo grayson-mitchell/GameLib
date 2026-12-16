@@ -149,7 +149,9 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
   gog_set_cyberpunk_mod_config:
     '92.1-09: setCyberpunkModConfig, a native `gog` channel',
   gog_login: '92.1-13: authGOG, a native `gog` channel',
-  gog_logout: '92.1-13: logoutGOG, a native `gog` send'
+  gog_logout: '92.1-13: logoutGOG, a native `gog` send',
+  gog_probe_session:
+    "92.3-19: the shell's sign-in owner calls it in process (`signin_dispatch.rs`); the TypeScript probe pass that used the channel is deleted"
 }
 
 /**
@@ -217,7 +219,6 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_GOG_FORCE_UNINSTALL: 'bounded',
   RUST_GOG_SYNC_SAVES: 'unbounded',
   RUST_GOG_REDIST_QUEUE_ELEMENT: 'bounded',
-  RUST_GOG_PROBE_SESSION: 'bounded',
   RUST_GOG_CLEAR_CACHE: 'bounded',
   RUST_GOG_PRESENCE_SETTING_CHANGED: 'bounded',
   RUST_GOG_ACHIEVEMENTS: 'bounded',
@@ -330,10 +331,11 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     expect([...WIRE.values()]).toEqual(
       expect.arrayContaining(['gog_library_snapshot'])
     )
-    // 28 less `RUST_GOG_DEFAULT_SAVE_PATHS` (92.3-11: `getDefaultSavePath` is native), in both floors below; `OPS` keeps its 28.
-    expect(WIRE.size).toBeGreaterThanOrEqual(27)
+    // 28 less `RUST_GOG_DEFAULT_SAVE_PATHS` (92.3-11: `getDefaultSavePath` is native) and `RUST_GOG_PROBE_SESSION` (92.3-19: the sign-in
+    // owner calls the op in process), in both floors below; `OPS` keeps its 28.
+    expect(WIRE.size).toBeGreaterThanOrEqual(26)
     expect(OPS.length).toBeGreaterThanOrEqual(28)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(27)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(26)
     expect(ARMS).toEqual(expect.arrayContaining(['gog_library_snapshot']))
     expect(sliceSources).toHaveLength(8)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(

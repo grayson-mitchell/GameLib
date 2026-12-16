@@ -307,7 +307,7 @@ export function joinPipe(
     .join('')
 }
 
-/** The marker `signInProbe/classify.ts` looks for; `gogRedact.test.ts` pins it to that file. */
+/** The marker the Rust sign-in probe looks for (`auth/probe.rs`); `gogRedact.test.ts` pins it to that file. */
 export const MARKER_REFRESH_FAILURE = 'Failed to refresh credentials'
 
 /**

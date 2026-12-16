@@ -48,7 +48,7 @@ use crate::ipc_contract::{
     LegendaryGamesListArgs, LegendaryGetInstallInfoArgs, LegendaryImportArgs, LegendaryInstallArgs,
     LegendaryIsLoggedInArgs, LegendaryLaunchOptionsArgs, LegendaryLibraryInitArgs,
     LegendaryLibrarySnapshotArgs, LegendaryListUpdateableArgs, LegendaryMoveInstallArgs,
-    LegendaryProbeArgs, LegendaryRefreshArgs, LegendaryRefreshInstalledArgs, LegendaryRepairArgs,
+    LegendaryRefreshArgs, LegendaryRefreshInstalledArgs, LegendaryRepairArgs,
     LegendarySyncSavesArgs, LegendaryUninstallArgs, LegendaryUpdateArgs,
 };
 
@@ -457,7 +457,8 @@ pub(crate) fn rpc_legendary_probe_over(
     args: &[Value],
     host: impl FnOnce() -> Value,
 ) -> Result<Value, String> {
-    LegendaryProbeArgs::from_args(args)?;
+    // 92.3-19: `legendary_probe` has no `rustInvoke` channel (so no generated decode): the sign-in owner calls it in process
+    // with no arguments, and anything else is the fixed text.
     if !args.is_empty() {
         return Err("legendary_probe:bad-args".to_string());
     }
@@ -484,8 +485,8 @@ pub(crate) fn rpc_legendary_is_logged_in_over(
     gamelib_legendary::dispatch_sync("legendary_is_logged_in", &[], ctx)
 }
 
-/// The `legendary_probe` `rustInvoke` arm (91.1-12): `legendary status --json` under the abort id `signin-probe-legendary`,
-/// classified in Rust. Bounded: the sidecar's probe bound (45 s) ends the run by its abort id before the generic 60 s cap.
+/// The `legendary_probe` call of the shell's sign-in owner (91.1-12; its `rustInvoke` channel left in 92.3-19): `legendary status --json`
+/// under the abort id `signin-probe-legendary`, classified in Rust.
 pub(crate) fn rpc_legendary_probe(args: &[Value]) -> Result<Value, String> {
     rpc_legendary_probe_over(legendary_ctx(), args, launch_dispatch::runner_host)
 }
@@ -1918,7 +1919,6 @@ pub(crate) mod tests {
         let source = production_source();
         assert!(source.contains("LegendaryInstallArgs::from_args(args)?;"));
         assert!(source.contains("LegendaryUpdateArgs::from_args(args)?;"));
-        assert!(source.contains("LegendaryProbeArgs::from_args(args)?;"));
         assert!(source.contains("LegendaryIsLoggedInArgs::from_args(args)?;"));
     }
 

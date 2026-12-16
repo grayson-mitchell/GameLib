@@ -50,9 +50,7 @@ import {
 } from 'backend/testUtils/fakeHomeProfile'
 import { createTestStoreRoot } from 'backend/testUtils/testStoreRoot'
 import { createTestStores } from 'backend/testUtils/testServices'
-import { createTestSignInProbe } from 'backend/testUtils/testSignInProbe'
 import type { RequestRustInvoke } from 'backend/host'
-import type { SignInProbeServices } from 'backend/services/types'
 
 export type SteamSvcGoldenMode = 'write' | 'compare'
 
@@ -224,8 +222,6 @@ export interface SteamSvcOracleProfile {
   readonly keyring: RecordedKeyring[]
   /** Sign-in outcome calls since the last `takeRecorded`. */
   readonly outcomes: RecordedOutcome[]
-  /** A sign-in owner whose outcome calls are recorded into `outcomes`. */
-  readonly signIn: Pick<SignInProbeServices, 'epochs' | 'outcomes'>
   /** `Date.now()` relative to `PINNED_NOW_MS`. */
   atMs(): number
   /** Scripts the reply of one Rust channel (a value, or a function of the request args). */
@@ -270,13 +266,6 @@ function applyPlatform(platform: OraclePlatform): () => void {
     for (const r of replaced) r.restore()
   }
 }
-
-const OUTCOME_CALLS = [
-  'noteSignInSucceeded',
-  'noteSignedOut',
-  'record',
-  'publish'
-] as const
 
 /**
  * Runs `fn` over a fresh fake HOME profile (one per case, never reused) with `TZ=UTC`, `Date` pinned
@@ -365,7 +354,6 @@ export async function withSteamSvcOracleProfile<T>(
         )
       }) as unknown as RequestRustInvoke
 
-      let signInBase: ReturnType<typeof createTestSignInProbe> | undefined
       const recordOutcome = (call: string, ...args: unknown[]): void => {
         outcomes.push({ call, args: plain(args) as unknown[] })
       }
@@ -383,23 +371,6 @@ export async function withSteamSvcOracleProfile<T>(
         rust,
         keyring,
         outcomes,
-        get signIn() {
-          if (!signInBase) {
-            signInBase = createTestSignInProbe()
-            const wrapped = signInBase.outcomes as unknown as Record<
-              string,
-              (...a: unknown[]) => unknown
-            >
-            for (const call of OUTCOME_CALLS) {
-              const inner = wrapped[call] as (...a: unknown[]) => unknown
-              wrapped[call] = (...a: unknown[]) => {
-                recordOutcome(call, ...a)
-                return inner(...a)
-              }
-            }
-          }
-          return { epochs: signInBase.epochs, outcomes: signInBase.outcomes }
-        },
         atMs,
         scriptRust: (channel, reply) => {
           scripts.set(channel, reply)

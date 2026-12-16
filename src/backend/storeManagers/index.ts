@@ -96,7 +96,6 @@ export interface CreateStoreManagersDeps {
   onlineMonitor: ManagerDeps['onlineMonitor']
   /** The boot's store root: the settings documents are read through it (85-15). */
   storeRoot?: ManagerDeps['storeRoot']
-  signIn: ManagerDeps['signIn']
   steamSession: ManagerDeps['steamSession']
   steamBottle: ManagerDeps['steamBottle']
   steamLaunchRuntime: ManagerDeps['steamLaunchRuntime']
@@ -147,7 +146,6 @@ export function createStoreManagers(
     appState: deps.appState,
     imageTools: deps.imageTools,
     onlineMonitor: deps.onlineMonitor,
-    signIn: deps.signIn,
     steamSession: deps.steamSession,
     steamBottle: deps.steamBottle,
     steamLaunchRuntime: deps.steamLaunchRuntime,

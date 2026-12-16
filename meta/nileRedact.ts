@@ -398,14 +398,14 @@ export function joinPipe(
     .join('')
 }
 
-/** The markers `signInProbe/classify.ts` looks for; `nileRedact.test.ts` pins each to that file. */
+/** The markers the Rust classifier looks for (`parse/classify.rs`); `nileRedact.test.ts` pins each to that file. */
 export const MARKER_REFRESH_FAILURE = 'Failed to refresh the token'
 export const MARKER_NO_GAMES_INSTALLED = 'No games installed'
 export const MARKER_LIBRARY_SYNC_SUCCESS = 'Successfully synced the library'
 
 /**
  * The regexes the nile parsers apply, as the TypeScript wrote them (`nile/games.ts` `onInstallOrUpdateOutput` and
- * `importGame`, deleted in 92.3-18; `signInProbe/classify.ts`); Rust's `parse/progress.rs` documents the five progress ones. `parserMatchCounts` counts with `gm`.
+ * `importGame`, deleted in 92.3-18; the classifier, deleted in 92.3-19); Rust's `parse/progress.rs` documents the five progress ones. `parserMatchCounts` counts with `gm`.
  */
 export const PARSER_REGEXES = {
   percent: /Progress: (\d+\.\d+) /,

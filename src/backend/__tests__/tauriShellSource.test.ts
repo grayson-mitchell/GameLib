@@ -594,7 +594,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 92.3-15 (2026-12-17): 304 -> 305, nile_is_logged_in, nile_probe_session and nile_user_data are added (+3) and legendary_login and legendary_logout (`login` and `logoutLegendary` went native) are gone (-2).
     // 92.3-17 (2026-12-17): 305 -> 304, info_gog_discounts (item 18a: the native `getGogDiscounts` runs the info crate op in process, so the routed arm had no caller).
     // 92.3-17 (2026-12-17): 304 -> 301, launch_setup_wine_env_vars, launch_wine_path and launch_ask_force_uninstall (item 18a: no TS caller; the funnel and the crate keep the functions).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(301)
+    // 92.3-19 (2026-12-17): 301 -> 294, the seven sign-in probe channels (legendary_probe, gog_probe_session, humble_sign_in_probe, humble_is_logged_in, nile_is_logged_in, nile_probe_session, nile_user_data): the sign-in owner calls the ops in process.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(294)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1300,9 +1301,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // `golden_flows_install.rs` replays every recorded TS install and update.
       'legendary_install',
       'legendary_update',
-      // Phase 91.1 plan 12: the session probe and the signed-in check (the Epic sign-out and sign-in of that plan, `legendary_logout` and `legendary_login`, went native in 92.3-15: `login` and
-      // `logoutLegendary`). PROVEN: `legendary_dispatch::tests` drives each arm's decode, not-ready and fixed bad-args; `gamelib-legendary`'s `golden_login.rs` replays every recorded TS user-info and probe case.
-      'legendary_probe',
+      // Phase 91.1 plan 12: the signed-in check (the Epic sign-out and sign-in of that plan, `legendary_logout` and `legendary_login`, went native in 92.3-15: `login` and
+      // `logoutLegendary`; the session probe, `legendary_probe`, left in 92.3-19 with the TypeScript probe pass). PROVEN: `legendary_dispatch::tests` drives the arm's decode, not-ready and fixed bad-args.
       'legendary_is_logged_in',
       // Phase 91.1 plan 17: the Epic mirror's boot pull. PROVEN: `legendary_dispatch::tests` drives the arm's decode, not-ready and fixed bad-args (no echo), and the snapshot over a seeded context equals the crate's own `mirror::snapshot`.
       'legendary_library_snapshot',
@@ -1355,7 +1355,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'gog_force_uninstall',
       'gog_sync_saves',
       'gog_redist_queue_element',
-      'gog_probe_session',
       // Phase 92.1 plan 02 (2026-12-13): gog_uninstall, the first GOG write channel. PROVEN: gog_dispatch::tests drives the host append, the strict census and the reply after the installed-list frame.
       'gog_uninstall',
       // Phase 92.3 plan 01: the seventeen Amazon channels the 92.3 router reaches over `rustInvoke` (`nile_dispatch::rpc_nile_op`). PROVEN: `nile_dispatch::tests` drives the not-ready and fixed bad-args answers; `nileChannelParity.test.ts` holds the constants, tuples, arms and the crate's `ops` equal both ways.
@@ -1376,11 +1375,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'nile_move_install',
       'nile_force_uninstall',
       'nile_stop_game',
-      // Phase 92.3 plan 15 (the carry-forward of 92.3-08): the three Amazon sign-in reads. PROVEN: `nile_dispatch::tests` drives each arm's decode and not-ready word, and `nile_native::tests` the
-      // crate ops they share with the native sign-in channels.
-      'nile_is_logged_in',
-      'nile_probe_session',
-      'nile_user_data',
       // Phase 92.3 plan 06: the sideload ops the 92.3 router reaches over `rustInvoke` (`sideload_dispatch::rpc_sideload_op`). PROVEN: `sideload_dispatch::tests` drives the not-ready and fixed bad-args answers and the crate op over an installed context; `sideloadChannelParity.test.ts` holds the constants, tuples, arms and the crate's `ops` equal both ways.
       'sideload_stop',
       'sideload_uninstall',
@@ -1398,10 +1392,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Quick 261128-7wv: the raw Windows shell-folder read (`readWindowsShellFolder`). PROVEN: `shortcuts_dispatch::tests` drives the arm's decode,
       // its fixed bad-args and the fake-source answers; `gamelib-shortcuts`' `registry` tests drive the real read on Windows.
       'windows_shell_folder_read',
-      // Phase 94 plan 29 (D-24): the sidecar's three remaining Humble calls (`humbleSignIn.ts`, `humbleOwnership.ts`). PROVEN: `humble_dispatch::tests`
-      // drives each op through `gamelib_humble::dispatch_sync` (not-ready before the context installs, the fixed bad-args, and the recorded answers).
-      'humble_sign_in_probe',
-      'humble_is_logged_in',
+      // Phase 94 plan 29 (D-24): the sidecar's remaining Humble call (`humbleOwnership.ts`; the probe and the signed-in read left in 92.3-19). PROVEN: `humble_dispatch::tests`
+      // drives the op through `gamelib_humble::dispatch_sync` (not-ready before the context installs, the fixed bad-args, and the recorded answers).
       'humble_recompute_ownership',
       // 97.3-12: the composed bridge bottle settings of one app. PROVEN: `steambridge_dispatch::session_tests` drives the strict decode and the
       // not-ready word; `gamelib-steambridge`'s `head::settings` tests drive the runner, engine and stock arms and the live flag.

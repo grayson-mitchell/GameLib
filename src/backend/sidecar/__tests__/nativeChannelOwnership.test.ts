@@ -81,7 +81,8 @@ const RENDERER_CHANNELS_FLOOR = 231
 // 392 -> 389 at 97.3-16: engineSync.ts, selectionView.ts, offlineRefusal.ts deleted (their tests too); measured 389.
 // 92.3-18: 389 -> 384. The plan deleted 11 files this walk counts (nile games, library, user, setup, constants, windowsPostInstall; umuGameId;
 // runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
-const BACKEND_FILES_FLOOR = 384
+// 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
+const BACKEND_FILES_FLOOR = 375
 
 /**
  * RENDERER_CHANNELS names that no static registration matches, each with the route that serves it.

@@ -198,11 +198,18 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_LEGENDARY_INSTALL: 'unbounded',
   RUST_LEGENDARY_IS_LOGGED_IN: 'bounded',
   RUST_LEGENDARY_LIBRARY_SNAPSHOT: 'bounded',
-  RUST_LEGENDARY_PROBE: 'bounded',
   RUST_LEGENDARY_UPDATE: 'unbounded'
 }
 
+/**
+ * Ops in `OPS` that have no `rustInvoke` channel by design: the shell's sign-in owner calls them in process (`signin_dispatch.rs`).
+ * `legendary_probe` lost its channel in 92.3-19, when the TypeScript sign-in probe pass that called it was deleted. Such an op has no
+ * wire constant, tuple or router arm.
+ */
+const IN_PROCESS_ONLY_OPS: readonly string[] = ['legendary_probe']
+
 const OPS = extractConst(libRs, 'OPS')
+const OPS_WITH_CHANNEL = OPS.filter((op) => !IN_PROCESS_ONLY_OPS.includes(op))
 const CLI_ONLY = extractConst(libRs, 'CLI_ONLY_OPS')
 const WIRE = extractWireNames(transport)
 const ARMS = extractArms(routerRs)
@@ -242,8 +249,8 @@ describe('legendary channel parity (91-19, D-12)', () => {
   })
 
   it('OPS equals the RUST_LEGENDARY_* wire names equals the router arms', () => {
-    expect([...WIRE.values()].sort()).toEqual([...OPS].sort())
-    expect([...ARMS].sort()).toEqual([...OPS].sort())
+    expect([...WIRE.values()].sort()).toEqual([...OPS_WITH_CHANNEL].sort())
+    expect([...ARMS].sort()).toEqual([...OPS_WITH_CHANNEL].sort())
   })
 
   it('every Legendary variant of the router is an arm that dispatches its own op (no native or stray arm)', () => {
@@ -253,7 +260,16 @@ describe('legendary channel parity (91-19, D-12)', () => {
   it('every OPS op has a wire constant, a zod tuple and a router arm; no CLI-only op has any of them', () => {
     const wires = [...WIRE.values()]
     const tupleChannels = Object.keys(rustInvokeArgs)
-    for (const op of OPS) {
+    for (const op of IN_PROCESS_ONLY_OPS) {
+      expect(OPS).toContain(op)
+      expect({ op, wire: wires.includes(op) }).toEqual({ op, wire: false })
+      expect({ op, tuple: tupleChannels.includes(op) }).toEqual({
+        op,
+        tuple: false
+      })
+      expect({ op, arm: ARMS.includes(op) }).toEqual({ op, arm: false })
+    }
+    for (const op of OPS_WITH_CHANNEL) {
       expect({ op, wire: wires.includes(op) }).toEqual({ op, wire: true })
       expect({ op, tuple: tupleChannels.includes(op) }).toEqual({
         op,

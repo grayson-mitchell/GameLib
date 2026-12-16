@@ -52,8 +52,6 @@ pub(crate) enum RustInvokeChannel {
     HumbleActionOpen,
     HumbleActionPost,
     HumbleActionClose,
-    HumbleSignInProbe,
-    HumbleIsLoggedIn,
     HumbleRecomputeOwnership,
     StoreEmbedOpen,
     StoreEmbedSetBounds,
@@ -266,7 +264,6 @@ pub(crate) enum RustInvokeChannel {
     LegendaryInstall,
     LegendaryIsLoggedIn,
     LegendaryLibrarySnapshot,
-    LegendaryProbe,
     LegendaryUpdate,
     GogLibrarySnapshot,
     GogInstallInfo,
@@ -289,7 +286,6 @@ pub(crate) enum RustInvokeChannel {
     GogForceUninstall,
     GogSyncSaves,
     GogRedistQueueElement,
-    GogProbeSession,
     GogClearCache,
     GogPresenceSettingChanged,
     GogAchievements,
@@ -312,9 +308,6 @@ pub(crate) enum RustInvokeChannel {
     NileStopGame,
     NileUninstall,
     NileUpdate,
-    NileIsLoggedIn,
-    NileProbeSession,
-    NileUserData,
     SideloadStop,
     SideloadUninstall,
     ShortcutsExist,
@@ -357,8 +350,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::HumbleActionOpen,
         RustInvokeChannel::HumbleActionPost,
         RustInvokeChannel::HumbleActionClose,
-        RustInvokeChannel::HumbleSignInProbe,
-        RustInvokeChannel::HumbleIsLoggedIn,
         RustInvokeChannel::HumbleRecomputeOwnership,
         RustInvokeChannel::StoreEmbedOpen,
         RustInvokeChannel::StoreEmbedSetBounds,
@@ -571,7 +562,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::LegendaryInstall,
         RustInvokeChannel::LegendaryIsLoggedIn,
         RustInvokeChannel::LegendaryLibrarySnapshot,
-        RustInvokeChannel::LegendaryProbe,
         RustInvokeChannel::LegendaryUpdate,
         RustInvokeChannel::GogLibrarySnapshot,
         RustInvokeChannel::GogInstallInfo,
@@ -594,7 +584,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::GogForceUninstall,
         RustInvokeChannel::GogSyncSaves,
         RustInvokeChannel::GogRedistQueueElement,
-        RustInvokeChannel::GogProbeSession,
         RustInvokeChannel::GogClearCache,
         RustInvokeChannel::GogPresenceSettingChanged,
         RustInvokeChannel::GogAchievements,
@@ -617,9 +606,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::NileStopGame,
         RustInvokeChannel::NileUninstall,
         RustInvokeChannel::NileUpdate,
-        RustInvokeChannel::NileIsLoggedIn,
-        RustInvokeChannel::NileProbeSession,
-        RustInvokeChannel::NileUserData,
         RustInvokeChannel::SideloadStop,
         RustInvokeChannel::SideloadUninstall,
         RustInvokeChannel::ShortcutsExist,
@@ -662,8 +648,6 @@ impl RustInvokeChannel {
             "humble_action_open" => Some(RustInvokeChannel::HumbleActionOpen),
             "humble_action_post" => Some(RustInvokeChannel::HumbleActionPost),
             "humble_action_close" => Some(RustInvokeChannel::HumbleActionClose),
-            "humble_sign_in_probe" => Some(RustInvokeChannel::HumbleSignInProbe),
-            "humble_is_logged_in" => Some(RustInvokeChannel::HumbleIsLoggedIn),
             "humble_recompute_ownership" => Some(RustInvokeChannel::HumbleRecomputeOwnership),
             "store_embed_open" => Some(RustInvokeChannel::StoreEmbedOpen),
             "store_embed_set_bounds" => Some(RustInvokeChannel::StoreEmbedSetBounds),
@@ -876,7 +860,6 @@ impl RustInvokeChannel {
             "legendary_install" => Some(RustInvokeChannel::LegendaryInstall),
             "legendary_is_logged_in" => Some(RustInvokeChannel::LegendaryIsLoggedIn),
             "legendary_library_snapshot" => Some(RustInvokeChannel::LegendaryLibrarySnapshot),
-            "legendary_probe" => Some(RustInvokeChannel::LegendaryProbe),
             "legendary_update" => Some(RustInvokeChannel::LegendaryUpdate),
             "gog_library_snapshot" => Some(RustInvokeChannel::GogLibrarySnapshot),
             "gog_install_info" => Some(RustInvokeChannel::GogInstallInfo),
@@ -899,7 +882,6 @@ impl RustInvokeChannel {
             "gog_force_uninstall" => Some(RustInvokeChannel::GogForceUninstall),
             "gog_sync_saves" => Some(RustInvokeChannel::GogSyncSaves),
             "gog_redist_queue_element" => Some(RustInvokeChannel::GogRedistQueueElement),
-            "gog_probe_session" => Some(RustInvokeChannel::GogProbeSession),
             "gog_clear_cache" => Some(RustInvokeChannel::GogClearCache),
             "gog_presence_setting_changed" => Some(RustInvokeChannel::GogPresenceSettingChanged),
             "gog_achievements" => Some(RustInvokeChannel::GogAchievements),
@@ -922,9 +904,6 @@ impl RustInvokeChannel {
             "nile_stop_game" => Some(RustInvokeChannel::NileStopGame),
             "nile_uninstall" => Some(RustInvokeChannel::NileUninstall),
             "nile_update" => Some(RustInvokeChannel::NileUpdate),
-            "nile_is_logged_in" => Some(RustInvokeChannel::NileIsLoggedIn),
-            "nile_probe_session" => Some(RustInvokeChannel::NileProbeSession),
-            "nile_user_data" => Some(RustInvokeChannel::NileUserData),
             "sideload_stop" => Some(RustInvokeChannel::SideloadStop),
             "sideload_uninstall" => Some(RustInvokeChannel::SideloadUninstall),
             "shortcuts_exist" => Some(RustInvokeChannel::ShortcutsExist),
@@ -969,8 +948,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::HumbleActionOpen => "humble_action_open",
             RustInvokeChannel::HumbleActionPost => "humble_action_post",
             RustInvokeChannel::HumbleActionClose => "humble_action_close",
-            RustInvokeChannel::HumbleSignInProbe => "humble_sign_in_probe",
-            RustInvokeChannel::HumbleIsLoggedIn => "humble_is_logged_in",
             RustInvokeChannel::HumbleRecomputeOwnership => "humble_recompute_ownership",
             RustInvokeChannel::StoreEmbedOpen => "store_embed_open",
             RustInvokeChannel::StoreEmbedSetBounds => "store_embed_set_bounds",
@@ -1183,7 +1160,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::LegendaryInstall => "legendary_install",
             RustInvokeChannel::LegendaryIsLoggedIn => "legendary_is_logged_in",
             RustInvokeChannel::LegendaryLibrarySnapshot => "legendary_library_snapshot",
-            RustInvokeChannel::LegendaryProbe => "legendary_probe",
             RustInvokeChannel::LegendaryUpdate => "legendary_update",
             RustInvokeChannel::GogLibrarySnapshot => "gog_library_snapshot",
             RustInvokeChannel::GogInstallInfo => "gog_install_info",
@@ -1206,7 +1182,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::GogForceUninstall => "gog_force_uninstall",
             RustInvokeChannel::GogSyncSaves => "gog_sync_saves",
             RustInvokeChannel::GogRedistQueueElement => "gog_redist_queue_element",
-            RustInvokeChannel::GogProbeSession => "gog_probe_session",
             RustInvokeChannel::GogClearCache => "gog_clear_cache",
             RustInvokeChannel::GogPresenceSettingChanged => "gog_presence_setting_changed",
             RustInvokeChannel::GogAchievements => "gog_achievements",
@@ -1229,9 +1204,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::NileStopGame => "nile_stop_game",
             RustInvokeChannel::NileUninstall => "nile_uninstall",
             RustInvokeChannel::NileUpdate => "nile_update",
-            RustInvokeChannel::NileIsLoggedIn => "nile_is_logged_in",
-            RustInvokeChannel::NileProbeSession => "nile_probe_session",
-            RustInvokeChannel::NileUserData => "nile_user_data",
             RustInvokeChannel::SideloadStop => "sideload_stop",
             RustInvokeChannel::SideloadUninstall => "sideload_uninstall",
             RustInvokeChannel::ShortcutsExist => "shortcuts_exist",
@@ -2083,35 +2055,6 @@ impl HumbleActionCloseArgs {
         let obj = args.first().and_then(Value::as_object).ok_or_else(|| "humble_action_close:bad-args".to_string())?;
         let session_id: String = serde_json::from_value(obj.get("sessionId").cloned().unwrap_or(Value::Null)).map_err(|_| "humble_action_close:bad-args:sessionId".to_string())?;
         Ok(Self { session_id })
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct HumbleSignInProbeArgs {
-    pub(crate) trigger: HumbleSignInProbeArgsTrigger,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum HumbleSignInProbeArgsTrigger {
-    #[serde(rename = "boot-probe")]
-    BootProbe,
-    #[serde(rename = "humble-health-check")]
-    HumbleHealthCheck,
-}
-
-impl HumbleSignInProbeArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "humble_sign_in_probe:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "humble_sign_in_probe:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct HumbleIsLoggedInArgs;
-
-impl HumbleIsLoggedInArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
     }
 }
 
@@ -6403,15 +6346,6 @@ impl LegendaryLibrarySnapshotArgs {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct LegendaryProbeArgs;
-
-impl LegendaryProbeArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct LegendaryUpdateArgs {
     #[serde(rename = "appName")]
@@ -6783,15 +6717,6 @@ impl GogRedistQueueElementArgs {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct GogProbeSessionArgs;
-
-impl GogProbeSessionArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct GogClearCacheArgs {
     #[serde(rename = "keepInstalled")]
@@ -7076,33 +7001,6 @@ impl NileUpdateArgs {
         let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_update:bad-args".to_string())?.clone()).map_err(|_| "nile_update:bad-args".to_string())?;
         let max_workers = args.get(1).filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "nile_update:bad-args".to_string())?;
         Ok(Self { app_name, max_workers })
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct NileIsLoggedInArgs;
-
-impl NileIsLoggedInArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct NileProbeSessionArgs;
-
-impl NileProbeSessionArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct NileUserDataArgs;
-
-impl NileUserDataArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
     }
 }
 

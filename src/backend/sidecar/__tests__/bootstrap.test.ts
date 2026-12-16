@@ -138,7 +138,6 @@ describe('sidecar bootstrap (headless boot)', () => {
         'quit',
         'runner',
         'runnerStreams',
-        'signInProbe',
         'spawnAsync',
         'steamBottle',
         'steamInstallRuntime',

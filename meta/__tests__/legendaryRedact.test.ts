@@ -2,6 +2,8 @@
  * 91-03: the redaction `meta/captureLegendaryTranscripts.ts` applies to a real legendary run before
  * anything is written. Synthetic inputs only: every value below is invented for the test.
  */
+import { readFileSync } from 'fs'
+import { join } from 'path'
 import {
   MARKER_AUTH_FAILURE,
   MARKER_LOGIN_FAILED,
@@ -16,10 +18,6 @@ import {
   type RedactLiterals,
   type RedactRoots
 } from '../legendaryRedact'
-import {
-  EPIC_AUTH_FAILURE_MARKER,
-  EPIC_NETWORK_FAILURE_MARKER
-} from '../../src/backend/signInProbe/classify'
 
 const ACCOUNT_ID = '0123456789abcdef0123456789abcdef'
 const LITERALS: RedactLiterals = {
@@ -197,9 +195,28 @@ describe('parserMatchCounts', () => {
     expect(matchCountDifferences(raw, bad)).toEqual(['stderr.errorLine'])
   })
 
-  it('the markers equal the ones the TypeScript classifiers use', () => {
-    expect(MARKER_AUTH_FAILURE).toBe(EPIC_AUTH_FAILURE_MARKER)
-    expect(MARKER_NETWORK_FAILURE).toBe(EPIC_NETWORK_FAILURE_MARKER)
+  // 92.3-19: the TypeScript classifier these two markers were pinned to is deleted; Rust's sign-in probe owns them now.
+  it('the markers equal the ones the Rust sign-in probe reads (`auth/probe.rs`)', () => {
+    const probe = readFileSync(
+      join(
+        __dirname,
+        '..',
+        '..',
+        'src-tauri',
+        'crates',
+        'gamelib-legendary',
+        'src',
+        'auth',
+        'probe.rs'
+      ),
+      'utf8'
+    )
+    expect(probe).toContain(
+      `AUTH_FAILURE_MARKER: &str = "${MARKER_AUTH_FAILURE}"`
+    )
+    expect(probe).toContain(
+      `NETWORK_FAILURE_MARKER: &str = "${MARKER_NETWORK_FAILURE}"`
+    )
   })
 })
 

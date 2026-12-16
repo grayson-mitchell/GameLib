@@ -49,7 +49,8 @@ import { dirname, join } from 'path'
 
 // 92.3-18: 389 -> 384. The plan deleted 11 files this walk counts (nile games, library, user, setup, constants, windowsPostInstall; umuGameId;
 // runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
-const BACKEND_FILES_FLOOR = 384
+// 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
+const BACKEND_FILES_FLOOR = 375
 const NILERUST_FILES_FLOOR = 3
 const SCHEDULE_ROWS_FLOOR = 24
 const NILERUST_DIR = 'src/backend/nilerust'
@@ -163,14 +164,12 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   routerShim('nileInstallState', 'RUST_NILE_INSTALL_STATE', [
     ROUTER_LIBRARY_FILE
   ]),
-  // 92.3-15 (the carry-forward of 92.3-08): the three sign-in reads. They have no TypeScript caller yet (the sign-in owner calls the crate in
-  // process), so each row lists none.
-  routerShim('nileIsLoggedIn', 'RUST_NILE_IS_LOGGED_IN'),
+  // 92.3-19: the three sign-in read shims 92.3-15 added ahead of a caller (`nileIsLoggedIn`, `nileProbeSession`, `nileUserData`) are
+  // deleted with their channels: the sign-in owner calls the crate in process and nothing in TypeScript ever called them.
   routerShim('nileListUpdates', 'RUST_NILE_LIST_UPDATES', [
     ROUTER_LIBRARY_FILE
   ]),
   routerShim('nileMoveInstall', 'RUST_NILE_MOVE_INSTALL', [ROUTER_GAME_FILE]),
-  routerShim('nileProbeSession', 'RUST_NILE_PROBE_SESSION'),
   routerShim('nileRefresh', 'RUST_NILE_REFRESH', [ROUTER_LIBRARY_FILE]),
   routerShim('nileRefreshInstalled', 'RUST_NILE_REFRESH_INSTALLED', [
     ROUTER_LIBRARY_FILE
@@ -179,7 +178,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   routerShim('nileStop', 'RUST_NILE_STOP', [ROUTER_GAME_FILE]),
   routerShim('nileStopGame', 'RUST_NILE_STOP_GAME', [ROUTER_GAME_FILE]),
   routerShim('nileUninstall', 'RUST_NILE_UNINSTALL', [ROUTER_GAME_FILE]),
-  routerShim('nileUserData', 'RUST_NILE_USER_DATA'),
   // 92.3-09 (D-21): the thin router pair over the shims and the mirror. 92.3-12 constructs `NileRouterLibrary` in `createStoreManagers`
   // (`storeManagers/index.ts`) and `NileRouterGame` is built by its `getGame`; they go with the legendary and GOG routers in 98 (H2: the cross-runner
   // channels keep a Steam TypeScript leg).
@@ -444,7 +442,8 @@ describe('nileShimSchedule', () => {
     const channels = Object.keys(transport).filter((k) =>
       k.startsWith('RUST_NILE_')
     )
-    expect(channels).toHaveLength(20)
+    // 20 less the three sign-in reads (92.3-19: no TypeScript caller, the sign-in owner calls the ops in process).
+    expect(channels).toHaveLength(17)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )
@@ -474,7 +473,7 @@ describe('nileShimSchedule', () => {
         'registerNileLibraryChangedListener'
       ])
     )
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(20)
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(17)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)

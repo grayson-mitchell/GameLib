@@ -10,6 +10,6 @@
     "src/backend/sidecar/__tests__/rosettaBootWiring.test.ts": 3,
     "src/backend/sidecar/__tests__/rosettaPlatformGate.test.ts": 1,
     "src/backend/sidecar/__tests__/sidecarStdoutFramesOnly.test.ts": 1,
-    "src/backend/sidecar/__tests__/signInProbeBootWire.test.ts": 3
+    "src/backend/sidecar/__tests__/signInProbeBootWire.test.ts": 1
   }
 }

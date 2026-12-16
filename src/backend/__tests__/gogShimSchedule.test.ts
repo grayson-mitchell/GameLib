@@ -58,7 +58,8 @@ import { dirname, join } from 'path'
 // 97.3-16: 390 -> 389 (engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests are deleted; measured 389).
 // 92.3-18: 389 -> 384. The plan deleted 11 files this walk counts (nile games, library, user, setup, constants, windowsPostInstall; umuGameId;
 // runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
-const BACKEND_FILES_FLOOR = 384
+// 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
+const BACKEND_FILES_FLOOR = 375
 const GOGRUST_FILES_FLOOR = 6
 const SCHEDULE_ROWS_FLOOR = 28
 const GOGRUST_DIR = 'src/backend/gogrust'
@@ -67,12 +68,9 @@ const FLOWS_FILE = `${GOGRUST_DIR}/flows.ts`
 const LIBRARY_SHIM_FILE = `${GOGRUST_DIR}/libraryShims.ts`
 const SAVE_FILE = `${GOGRUST_DIR}/saveShims.ts`
 const CACHE_FILE = `${GOGRUST_DIR}/cacheShims.ts`
-const AUTH_FILE = `${GOGRUST_DIR}/auth.ts`
 const PRESENCE_FILE = `${GOGRUST_DIR}/presenceShims.ts`
 // The non-router callers.
 const BOOTSTRAP_FILE = 'src/backend/sidecar/bootstrap.ts'
-// 92.1-12: the sign-in probe pass's GOG arm calls `gogProbeSession` from here (the pass reaches it through `probeGogSession`).
-const PROBE_FILE = 'src/backend/signInProbe/runnerProbes.ts'
 const RUNNER_MISC_FILE = 'src/backend/sidecar/runnerMiscFlowRegistration.ts'
 const UTILS_FILE = 'src/backend/utils.ts'
 const DM_UTILS_FILE = 'src/backend/downloadmanager/utils.ts'
@@ -313,15 +311,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: [UTILS_FILE],
     deletedBy: 98
   },
-  // D-22: the sign-in probe pass's GOG arm, deleted with the TypeScript probe pass (92.3; its only caller is `signInProbe/`).
-  {
-    name: 'gogProbeSession',
-    file: AUTH_FILE,
-    shape: 'shim',
-    channel: 'RUST_GOG_PROBE_SESSION',
-    callers: [PROBE_FILE],
-    deletedBy: 92.3
-  },
+  // D-22: the sign-in probe pass's GOG arm (`gogProbeSession`) is deleted with the TypeScript probe pass (92.3-19); the row and
+  // `gogrust/auth.ts` went with it.
   // 92.1-10: the `disableGOGPresence` listener; settings stay TypeScript until 98.
   {
     name: 'gogPresenceSettingChanged',
@@ -636,8 +627,8 @@ describe('gogShimSchedule', () => {
     const channels = Object.keys(transport).filter((k) =>
       k.startsWith('RUST_GOG_')
     )
-    // 28 less `RUST_GOG_DEFAULT_SAVE_PATHS` (92.3-11: the channel went native with `getDefaultSavePath`).
-    expect(channels).toHaveLength(27)
+    // 28 less `RUST_GOG_DEFAULT_SAVE_PATHS` (92.3-11: the channel went native with `getDefaultSavePath`) and `RUST_GOG_PROBE_SESSION` (92.3-19).
+    expect(channels).toHaveLength(26)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )
@@ -657,9 +648,10 @@ describe('gogShimSchedule', () => {
       'registerGogProgressListener',
       'registerGogRedistQueuedListener'
     ])
-    expect(byPhase(92.3)).toEqual(['gogProbeSession'])
-    // 93 holds 6 rows and 92.3 now holds 1 (the default-locations row left the schedule with its shim, 92.3-11, and the sign-in listener row with its export, 92.3-14): 6 + 1 = 7 rows are not 98.
-    expect(byPhase(98)).toHaveLength(SCHEDULE.length - 7)
+    // 92.3-19: the last 92.3 row, `gogProbeSession`, is deleted with the TypeScript probe pass.
+    expect(byPhase(92.3)).toEqual([])
+    // 93 holds 6 rows and 92.3 now holds none (the default-locations row left the schedule with its shim, 92.3-11, the sign-in listener row with its export, 92.3-14, and the probe row, 92.3-19): 6 rows are not 98.
+    expect(byPhase(98)).toHaveLength(SCHEDULE.length - 6)
     expect(byPhase(98)).toEqual(
       expect.arrayContaining([
         'gogAchievementsClear',
@@ -671,8 +663,8 @@ describe('gogShimSchedule', () => {
         'GogRouterGame'
       ])
     )
-    // The 27 channel shims, then the mirror, its pull and the frame listeners (92.1-06, the sign-in one deleted in 92.3-14), then the router pair (92.1-07), then the two hand-off listeners (92.1-11).
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(27)
+    // The 26 channel shims, then the mirror, its pull and the frame listeners (92.1-06, the sign-in one deleted in 92.3-14), then the router pair (92.1-07), then the two hand-off listeners (92.1-11).
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(26)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)

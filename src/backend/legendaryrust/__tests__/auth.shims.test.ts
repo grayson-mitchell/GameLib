@@ -5,13 +5,10 @@
  * (no TypeScript fallback, D-13): sign-out in particular never turns a failure into success.
  */
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
-import {
-  RUST_LEGENDARY_IS_LOGGED_IN,
-  RUST_LEGENDARY_PROBE
-} from 'common/types/sidecarTransport'
+import { RUST_LEGENDARY_IS_LOGGED_IN } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
-import { legendaryIsLoggedIn, legendaryProbe } from '../auth'
+import { legendaryIsLoggedIn } from '../auth'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
   calls: Array<[string, unknown[]]>
@@ -27,26 +24,6 @@ function fakeTransport(answer: unknown): RustInvokeDeps & {
     }) as unknown as RustInvokeDeps['requestRustInvoke']
   }
 }
-
-describe('legendaryProbe', () => {
-  it('sends one legendary_probe call with no arguments and answers the verdict as Rust did', async () => {
-    const deps = fakeTransport('expired')
-    expect(await legendaryProbe(deps)).toBe('expired')
-    expect(deps.calls).toEqual([[RUST_LEGENDARY_PROBE, []]])
-    expect(RUST_LEGENDARY_PROBE).toBe('legendary_probe')
-    const schema = rustInvokeArgs[RUST_LEGENDARY_PROBE]
-    for (const [, args] of deps.calls)
-      expect(() => schema.parse(args)).not.toThrow()
-    expect(() => schema.parse(['x'])).toThrow()
-  })
-
-  it('rejects with what the transport rejected with', async () => {
-    const deps = fakeTransport(new Error('legendary_probe:not-ready'))
-    await expect(legendaryProbe(deps)).rejects.toThrow(
-      'legendary_probe:not-ready'
-    )
-  })
-})
 
 describe('legendaryIsLoggedIn', () => {
   it('sends one legendary_is_logged_in call with no arguments and answers the boolean as Rust did', async () => {

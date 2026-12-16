@@ -138,7 +138,6 @@ const services = createTestServices()
 const flowDeps = {
   sendFrontendMessage: jest.fn(),
   ...services,
-  signIn: services.signInProbe,
   loginWindowSeam: services.loginWindowSeam,
   ipc: testIpc,
   dialogs: services.host.dialogs,
