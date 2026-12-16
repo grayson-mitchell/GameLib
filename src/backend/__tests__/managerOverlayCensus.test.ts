@@ -8,6 +8,9 @@
  *
  * 92.1-18: GOG's `launch`, `stop` and `getSettings` left TypeScript with `gog/games.ts` (92.1-16); GOG's launch is Rust's
  * funnel, so its rows are gone here the way Epic's were in 91.2-14.
+ *
+ * 92.3-16: sideload's `launch`, `stop` and `getSettings` left TypeScript with `sideload/games.ts` and `launchGame` with
+ * `storeManagerCommon/games.ts`; sideload's launch is Rust's (`golden/launch`), so its rows are gone here too.
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
@@ -46,9 +49,7 @@ describe('store manager launch-path overlay census', () => {
   const managers: Array<[string, string[]]> = [
     // Epic's launch is Rust's funnel (91.1); the router's `stop` is the one TypeScript launch-path body left (91.2-14).
     ['legendary/router/legendaryRouterGame.ts', ['async stop(']],
-    ['nile/games.ts', ['async launch(', 'async stop(']],
-    ['sideload/games.ts', ['async stop(']],
-    ['storeManagerCommon/games.ts', ['export async function launchGame(']]
+    ['nile/games.ts', ['async launch(', 'async stop(']]
   ]
 
   it.each(managers)(
@@ -62,24 +63,9 @@ describe('store manager launch-path overlay census', () => {
     }
   )
 
-  it('sideload launch delegates to launchGame, which is wrapped', () => {
-    expect(bodyOf(read('sideload/games.ts'), 'async launch(')).toContain(
-      'launchGame('
-    )
-  })
-
-  it('storeManagerCommon keeps the browser targetExe read on stored settings', () => {
-    const body = bodyOf(
-      read('storeManagerCommon/games.ts'),
-      'export async function launchGame('
-    )
-    expect(body).toMatch(/gameConfigs\s*\.get\(appName\)\s*\.getSettings\(\)/)
-  })
-
   it.each([
     ['legendary', 'legendary/router/legendaryRouterGame.ts'],
-    ['nile', 'nile/games.ts'],
-    ['sideload', 'sideload/games.ts']
+    ['nile', 'nile/games.ts']
   ])(
     '%s getSettings() itself stays on stored values (Settings screen, Pitfall 4)',
     (_name, file) => {

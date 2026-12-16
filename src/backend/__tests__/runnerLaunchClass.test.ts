@@ -1,12 +1,11 @@
 /**
  * Which runner spawns are Game class (Phase 88.2, 88.2-21, D-05, T-88.2-29). A game outlives GameLib's helpers, so Rust spawns
  * it as `SpawnClass::Game` (never reaped at exit); every other runner spawn (installs, auth, lists, the Steam bridge) stays
- * Helper. Exactly three launch spawns say so, through the new `CallRunnerOptions.spawnClass: 'game'` (Epic's launch is Rust's
- * funnel since 91.1, and its TypeScript `launch()` was deleted in 91.2-14; GOG's went the same way with `gog/games.ts` in
- * 92.1-16):
+ * Helper. Exactly one launch spawn in the manager code says so, through the new `CallRunnerOptions.spawnClass: 'game'` (Epic's
+ * launch is Rust's funnel since 91.1, and its TypeScript `launch()` was deleted in 91.2-14; GOG's went the same way with
+ * `gog/games.ts` in 92.1-16; sideload's `launchGame` in `storeManagerCommon/games.ts` went with the sideload TypeScript in 92.3-16):
  *
- * - nile's `launch()` runner call,
- * - the sideload native `callRunner` and the sideload wine `runWineCommand` in storeManagerCommon's `launchGame`.
+ * - nile's `launch()` runner call.
  *
  * Two kinds of proof, because a manager's `launch()` cannot be driven without a launcher, a prefix and a game:
  * - behaviour: the real runner adapter, over a fake `requestRustInvoke`, sends `spawnClass: 'game'` on `launch_runner_call`
@@ -82,7 +81,7 @@ describe('the runner adapter carries the spawn class (D-05)', () => {
     expect(installRequest).not.toHaveProperty('spawnClass')
   })
 
-  it('sends spawnClass game on launch_wine_command for the sideload launch, and helper for any other wine command', async () => {
+  it('sends spawnClass game on launch_wine_command for a game launch, and helper for any other wine command', async () => {
     const r = rig()
     const gameSettings = { winePrefix: '/p' } as GameSettings
     await r.adapter.runWineCommand({
@@ -147,26 +146,10 @@ describe('the launch sites name the game class (T-88.2-29)', () => {
     expect(body).toContain('nile.runRunnerCommand(')
     expect(body.match(GAME_CLASS)).toHaveLength(1)
   })
-
-  it('the sideload launch sets it on its native callRunner and on its wine runWineCommand', () => {
-    const body = bodyFrom(
-      source('storeManagerCommon', 'games.ts'),
-      'export async function launchGame('
-    )
-    const native = body.slice(
-      body.indexOf('commandRunner.callRunner('),
-      body.indexOf('commandRunner.runWineCommand(')
-    )
-    const wine = body.slice(body.indexOf('commandRunner.runWineCommand('))
-    expect(native.match(GAME_CLASS)).toHaveLength(1)
-    expect(wine.match(GAME_CLASS)).toHaveLength(1)
-    // On the wine command it sits in `options`, where the adapter reads it.
-    expect(wine).toMatch(/options:\s*\{[^}]*spawnClass:\s*'game'/)
-  })
 })
 
 describe('no other call sets the game class (T-88.2-29)', () => {
-  it('exactly the three launch sites name spawnClass in the manager code: no install, auth, list or bridge call does', () => {
+  it('only the nile launch site names spawnClass in the manager code: no install, auth, list or bridge call does', () => {
     const counts: Record<string, number> = {}
     for (const file of walk(MANAGERS)) {
       const found = stripSourceComments(readFileSync(file, 'utf8')).match(
@@ -174,10 +157,7 @@ describe('no other call sets the game class (T-88.2-29)', () => {
       )
       if (found) counts[file.slice(MANAGERS.length + 1)] = found.length
     }
-    expect(counts).toEqual({
-      'nile/games.ts': 1,
-      'storeManagerCommon/games.ts': 2
-    })
+    expect(counts).toEqual({ 'nile/games.ts': 1 })
   })
 
   it.each(['gog', 'nile'] as const)(

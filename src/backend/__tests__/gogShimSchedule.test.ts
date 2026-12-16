@@ -88,7 +88,6 @@ const BEST_EFFORT_KILL_FILE = 'src/backend/storeManagers/bestEffortKill.ts'
 const LEGENDARY_ROUTER_GAME_FILE =
   'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts'
 const NILE_GAMES_FILE = 'src/backend/storeManagers/nile/games.ts'
-const SIDELOAD_GAMES_FILE = 'src/backend/storeManagers/sideload/games.ts'
 
 /**
  * Directories outside `gogrust/` whose every exported value the schedule must list (the thin router and the mirror, added by the plans
@@ -361,17 +360,12 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 98
   },
   // 92.3-04 (Decision G): the shared best-effort kill helper, moved out of `storeManagerCommon/` before 92.3-16 and 92.3-18 delete it. The GOG and
-  // Epic router games' `stop()` keep it until the pair goes in 98; the nile and sideload game files call it until 92.3-16 and 92.3-18 delete them.
+  // Epic router games' `stop()` keep it until the pair goes in 98; the nile game file calls it until 92.3-18 deletes it (92.3-16 deleted the sideload one).
   {
     name: 'bestEffortTrackedKill',
     file: BEST_EFFORT_KILL_FILE,
     shape: 'relocated',
-    callers: [
-      ROUTER_GAME_FILE,
-      LEGENDARY_ROUTER_GAME_FILE,
-      NILE_GAMES_FILE,
-      SIDELOAD_GAMES_FILE
-    ],
+    callers: [ROUTER_GAME_FILE, LEGENDARY_ROUTER_GAME_FILE, NILE_GAMES_FILE],
     deletedBy: 98
   },
   // 92.1-06 (D-14): the read-only library mirror and its bounded boot pull. Their last readers are the cross-runner router members,

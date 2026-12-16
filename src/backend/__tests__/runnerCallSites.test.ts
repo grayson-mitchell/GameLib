@@ -1,4 +1,7 @@
 /**
+ * (92.3-16: the sideload TypeScript manager is deleted; the sideload stop is Rust's `sideload_stop` and the router's, held by
+ * `sideloadRouter.test.ts` and the crate's `stop.rs`.)
+ *
  * The last TS call sites of the command runner (Phase 88.2, 88.2-22, D-02, D-07, the 82 amendment).
  *
  * - D-07: the managers' `stop()` ends a Rust-launched game through the `trackedKill` shim, with the same filters the TS
@@ -20,7 +23,6 @@ import { createTestManagerDeps } from 'backend/testUtils/testServices'
 import type { ManagerDeps } from 'backend/services/types'
 import { LegendaryRouterGame } from 'backend/storeManagers/legendary/router/legendaryRouterGame'
 import NileGame from 'backend/storeManagers/nile/games'
-import SideloadGame from 'backend/storeManagers/sideload/games'
 
 const BACKEND = join(__dirname, '..')
 const source = (relative: string) =>
@@ -67,52 +69,11 @@ describe("the managers' stop() ends a Rust-launched game through trackedKill (D-
     expect(kills(invokes)).toEqual([[{ runner: 'nile', key: 'app-n' }]])
   })
 
-  it('sideload stop sends the sideload filter, then the wine one for a non-native game', async () => {
-    const { deps, invokes } = rig()
-    const game = new SideloadGame('app-s', deps)
-    jest.spyOn(game, 'getGameInfo').mockReturnValue({
-      runner: 'sideload',
-      app_name: 'app-s',
-      install: { executable: '/games/s.exe' }
-    } as never)
-    jest.spyOn(game, 'isNative').mockReturnValue(false)
-    jest.spyOn(game, 'getSettings').mockResolvedValue({
-      wineVersion: { wineserver: '/nonexistent/wineserver' },
-      winePrefix: '/nonexistent/prefix'
-    } as never)
-    const spawnAsync = jest.fn(() =>
-      Promise.resolve({ code: 0, stdout: '', stderr: '' })
-    )
-    Object.assign(deps, { spawnAsync })
-
-    await game.stop()
-
-    expect(kills(invokes)).toEqual([
-      [{ runner: 'sideload', key: 'app-s' }],
-      [{ runner: 'wine', key: 'app-s' }]
-    ])
-  })
-
-  it('sideload stop sends only the sideload filter for a native game', async () => {
-    const { deps, invokes } = rig()
-    const game = new SideloadGame('app-s', deps)
-    jest.spyOn(game, 'getGameInfo').mockReturnValue({
-      runner: 'sideload',
-      app_name: 'app-s',
-      install: { executable: '/games/s' }
-    } as never)
-    jest.spyOn(game, 'isNative').mockReturnValue(true)
-
-    await game.stop()
-
-    expect(kills(invokes)).toEqual([[{ runner: 'sideload', key: 'app-s' }]])
-  })
-
-  it('the three manager files no longer reach the TS registry', () => {
+  it('the manager files no longer reach the TS registry', () => {
     for (const file of [
       'storeManagers/legendary/router/legendaryRouterGame.ts',
       'storeManagers/nile/games.ts',
-      'storeManagers/sideload/games.ts'
+      'storeManagers/sideload/router/sideloadRouterGame.ts'
     ]) {
       expect(source(file)).not.toMatch(/runner\s*\.\s*killTracked/)
     }
@@ -186,30 +147,6 @@ describe("a rejected tracked kill does not stop the managers' stop() from shutti
     expect(wineserverKills(spawnAsync)[0]?.[1]).toEqual(['-k'])
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0]?.[1]).toBe(LogPrefix.Nile)
-  })
-
-  it('sideload stop() still sends both kills, then shuts wine down, with two warnings', async () => {
-    const { deps, invokes } = rig({ rejectKills: true })
-    const warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => {})
-    const spawnAsync = stubSpawn(deps)
-    const game = new SideloadGame('app-s', deps)
-    jest.spyOn(game, 'getGameInfo').mockReturnValue({
-      runner: 'sideload',
-      app_name: 'app-s',
-      install: { executable: '/games/s.exe' }
-    } as never)
-    jest.spyOn(game, 'isNative').mockReturnValue(false)
-    jest.spyOn(game, 'getSettings').mockResolvedValue(WINE_SETTINGS as never)
-
-    await expect(game.stop()).resolves.toBeUndefined()
-
-    expect(kills(invokes)).toEqual([
-      [{ runner: 'sideload', key: 'app-s' }],
-      [{ runner: 'wine', key: 'app-s' }]
-    ])
-    expect(wineserverKills(spawnAsync)).toHaveLength(1)
-    expect(warn).toHaveBeenCalledTimes(2)
-    for (const call of warn.mock.calls) expect(call[1]).toBe(LogPrefix.Sideload)
   })
 })
 

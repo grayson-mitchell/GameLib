@@ -165,8 +165,6 @@ const SHORTCUT_RESOLVER_CALLERS: readonly string[] = [
   'src/backend/storeManagers/nile/router/nileRouterGame.ts',
   'src/backend/storeManagers/sideload/router/sideloadRouterGame.ts',
   'src/backend/storeManagers/nile/games.ts',
-  'src/backend/storeManagers/sideload/games.ts',
-  'src/backend/storeManagers/sideload/library.ts',
   // 90.2-25: steam/games.ts is deleted; the router is the Steam caller.
   // 90.2-24: the Steam router's addShortcuts/removeShortcuts (the cross-store util, D-04).
   'src/backend/storeManagers/steam/router/steamRouter.ts'
