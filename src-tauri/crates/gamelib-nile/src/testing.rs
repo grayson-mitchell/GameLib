@@ -341,3 +341,48 @@ pub fn fragment(chunks: &[Chunk], mode: Fragmentation, crlf: bool) -> Vec<Chunk>
         }
     }
 }
+
+/// The pieces a recorded `delivered` list holds (`[{ pipe, text }]`).
+pub fn delivered_pieces(value: &Value) -> Vec<Chunk> {
+    value
+        .as_array()
+        .unwrap_or_else(|| panic!("a delivered list is not an array"))
+        .iter()
+        .map(|piece| Chunk {
+            pipe: match piece["pipe"].as_str() {
+                Some("stdout") => Pipe::Stdout,
+                Some("stderr") => Pipe::Stderr,
+                other => panic!("a delivered piece's pipe is {other:?}"),
+            },
+            text: piece["text"].as_str().unwrap_or("").to_string(),
+        })
+        .collect()
+}
+
+/// The pieces a `golden/parsers` case delivers: the case's transcript cut by its mode and CRLF flag. Every non-empty
+/// entry of the recording's `delivered` must equal them, so the cut here is the cut there.
+pub fn parsers_case_pieces(name: &str, case: &Value) -> Result<Vec<Chunk>, String> {
+    let input = &case["input"];
+    let transcript = input["transcript"]
+        .as_str()
+        .ok_or_else(|| format!("{name}: no transcript"))?;
+    let mode = input["mode"]
+        .as_str()
+        .and_then(Fragmentation::from_name)
+        .ok_or_else(|| format!("{name}: unknown mode {:?}", input["mode"]))?;
+    let crlf = input["crlf"].as_bool().unwrap_or(false);
+    let pieces = fragment(&load_transcript_named(transcript).chunks, mode, crlf);
+    let delivered = case["delivered"]
+        .as_array()
+        .ok_or_else(|| format!("{name}: no delivered"))?;
+    for (at, entry) in delivered.iter().enumerate() {
+        if entry.as_array().is_some_and(|list| !list.is_empty())
+            && delivered_pieces(entry) != pieces
+        {
+            return Err(format!(
+                "{name}: delivered[{at}] is not the cut {mode:?} of {transcript}"
+            ));
+        }
+    }
+    Ok(pieces)
+}

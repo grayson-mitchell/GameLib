@@ -5,10 +5,10 @@
  *
  * Goldens live in `src-tauri/crates/gamelib-nile/tests/fixtures/golden/classify/`. The inputs are the vectors of
  * `classify.test.ts` and `runnerProbes.test.ts` (each marker, every auth status, every non-auth status, the zero-installed
- * shape measured in 49-LIVE-GATE Run 1, and the abort, unobserved and errored runs). They are SOURCE vectors, not the
- * 92.2-03 captures: no `transcripts/` folder exists yet, so the cases fed by a real transcript (`list-updates`,
- * `list-updates-none-installed`, `auth-expired`, `library-sync`, `library-sync-network-down`) are added by 92.2-13 once
- * 92.2-03 has run. Each golden says so in `inputSource`. The expectations are never typed: `GAMELIB_WRITE_SIGNIN_GOLDEN=1`
+ * shape measured in 49-LIVE-GATE Run 1, and the abort, unobserved and errored runs), plus, from 92.2-13, five cases fed
+ * by the real 92.2-03 transcripts (`list-updates`, `list-updates-none-installed`, `auth-expired` through the probe;
+ * `library-sync`, `library-sync-network-down` through the library-sync observer). Each golden says which in
+ * `inputSource`: `ts-test-vector` or `real-transcript`. The expectations are never typed: `GAMELIB_WRITE_SIGNIN_GOLDEN=1`
  * records what the TypeScript did, and the default compares. Epic's and GOG's classifiers are not recorded here:
  * `gamelib-legendary` (`parse/classify.rs`) and `gamelib-gog` own them at HEAD.
  */
@@ -22,6 +22,7 @@ import {
   SIGN_IN_PROBE_OUTPUT_CAP
 } from '../../classify'
 import { probeNileSession, SIGN_IN_PROBE_ABORT_IDS } from '../../runnerProbes'
+import { loadTranscript } from 'backend/testUtils/nileOracle/harness'
 import {
   assertManifest,
   expectEmptyCasesToFail,
@@ -34,7 +35,7 @@ import type { GoldenOptions } from './goldenIo'
 const FAMILY = 'classify'
 const OPTIONS: GoldenOptions = { root: NILE_FIXTURES_ROOT }
 /** The case count the family must keep (the MANIFEST floor equals it; the test carries its own copy). */
-const CASE_FLOOR = 54
+const CASE_FLOOR = 59
 
 interface OracleCase {
   id: string
@@ -201,6 +202,52 @@ const PROBE_VECTORS: readonly ProbeVector[] = [
   }
 ]
 
+/** The real transcripts the probe cases replay (92.2-03). */
+const PROBE_TRANSCRIPTS = [
+  'list-updates',
+  'list-updates-none-installed',
+  'auth-expired'
+] as const
+/** The real transcripts the library-sync observer cases replay (92.2-03). */
+const SYNC_TRANSCRIPTS = ['library-sync', 'library-sync-network-down'] as const
+
+/** What `callRunner` answers for a recorded exit: a non-zero code is `Process exited with code N`. */
+const exitResult = (code: number | null | undefined) =>
+  code ? { error: `Process exited with code ${code}` } : {}
+
+/** Runs `probeNileSession` over one vector's chunks and answers its verdict and the runner calls it made. */
+async function runProbe(vector: ProbeVector) {
+  const calls: Array<{ argv: unknown; options: unknown }> = []
+  const result = await probeNileSession({
+    libraryManagers: {
+      nile: {
+        runRunnerCommand: (
+          argv: string[],
+          options: {
+            onOutput?: (chunk: string) => void
+            [key: string]: unknown
+          }
+        ) => {
+          const { onOutput, ...rest } = options
+          calls.push({
+            argv,
+            options: { ...rest, hasOnOutput: typeof onOutput }
+          })
+          if (vector.rejects) return Promise.reject(new Error('spawn failed'))
+          vector.chunks.forEach((chunk) => onOutput?.(chunk))
+          return Promise.resolve({
+            stdout: '',
+            stderr: '',
+            error: vector.result?.error,
+            abort: vector.result?.abort ?? false
+          })
+        }
+      }
+    }
+  } as unknown as Parameters<typeof probeNileSession>[0])
+  return { calls, result }
+}
+
 const cases: OracleCase[] = [
   ...OUTPUT_VECTORS.map(([name, partial]): OracleCase => {
     const id = `output-${name}`
@@ -241,35 +288,7 @@ const cases: OracleCase[] = [
     return {
       id,
       run: async () => {
-        const calls: Array<{ argv: unknown; options: unknown }> = []
-        const result = await probeNileSession({
-          libraryManagers: {
-            nile: {
-              runRunnerCommand: (
-                argv: string[],
-                options: {
-                  onOutput?: (chunk: string) => void
-                  [key: string]: unknown
-                }
-              ) => {
-                const { onOutput, ...rest } = options
-                calls.push({
-                  argv,
-                  options: { ...rest, hasOnOutput: typeof onOutput }
-                })
-                if (vector.rejects)
-                  return Promise.reject(new Error('spawn failed'))
-                vector.chunks.forEach((chunk) => onOutput?.(chunk))
-                return Promise.resolve({
-                  stdout: '',
-                  stderr: '',
-                  error: vector.result?.error,
-                  abort: vector.result?.abort ?? false
-                })
-              }
-            }
-          }
-        } as unknown as Parameters<typeof probeNileSession>[0])
+        const { calls, result } = await runProbe(vector)
         return {
           family: FAMILY,
           case: id,
@@ -288,6 +307,58 @@ const cases: OracleCase[] = [
           runnerCalls: calls,
           abortId: SIGN_IN_PROBE_ABORT_IDS.nile,
           result
+        }
+      }
+    }
+  }),
+  // The real 92.2-03 transcripts (92.2-13). The golden names the transcript and records only its chunk lengths: the
+  // Rust replay reads the chunks from `transcripts/<id>/chunks.json`, so a long traceback is never abbreviated.
+  ...PROBE_TRANSCRIPTS.map((transcriptId): OracleCase => {
+    const id = `probe-transcript-${transcriptId}`
+    return {
+      id,
+      run: async () => {
+        const transcript = loadTranscript(transcriptId)
+        const vector: ProbeVector = {
+          name: id,
+          chunks: transcript.chunks.map((chunk) => chunk.text),
+          result: exitResult(transcript.meta.exit.code)
+        }
+        const { calls, result } = await runProbe(vector)
+        return {
+          family: FAMILY,
+          case: id,
+          fn: 'probeNileSession',
+          inputSource: 'real-transcript',
+          transcript: transcriptId,
+          chunkLengths: vector.chunks.map((chunk) => chunk.length),
+          runnerResult: vector.result,
+          runnerCalls: calls,
+          abortId: SIGN_IN_PROBE_ABORT_IDS.nile,
+          result
+        }
+      }
+    }
+  }),
+  ...SYNC_TRANSCRIPTS.map((transcriptId): OracleCase => {
+    const id = `librarysync-transcript-${transcriptId}`
+    return {
+      id,
+      run: () => {
+        const transcript = loadTranscript(transcriptId)
+        const input = {
+          ...base,
+          output: transcript.chunks.map((chunk) => chunk.text).join(''),
+          errored: (transcript.meta.exit.code ?? 0) !== 0
+        }
+        return {
+          family: FAMILY,
+          case: id,
+          fn: 'classifyNileLibrarySync',
+          inputSource: 'real-transcript',
+          transcript: transcriptId,
+          input,
+          result: classifyNileLibrarySync(input)
         }
       }
     }

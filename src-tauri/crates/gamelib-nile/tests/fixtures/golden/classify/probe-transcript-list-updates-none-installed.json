@@ -1,0 +1,28 @@
+{
+  "family": "classify",
+  "case": "probe-transcript-list-updates-none-installed",
+  "fn": "probeNileSession",
+  "inputSource": "real-transcript",
+  "transcript": "list-updates-none-installed",
+  "chunkLengths": [
+    33,
+    3
+  ],
+  "runnerResult": {},
+  "runnerCalls": [
+    {
+      "argv": [
+        "list-updates",
+        "--json"
+      ],
+      "options": {
+        "abortId": "signin-probe-nile",
+        "skipErrorHandler": true,
+        "logMessagePrefix": "Sign-in probe",
+        "hasOnOutput": "function"
+      }
+    }
+  ],
+  "abortId": "signin-probe-nile",
+  "result": "unknown"
+}

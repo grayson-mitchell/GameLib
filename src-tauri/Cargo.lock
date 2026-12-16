@@ -2012,6 +2012,7 @@ dependencies = [
  "gamelib-nile",
  "gamelib-proc",
  "gamelib-safety",
+ "gamelib-signin",
  "gamelib-store",
  "gamelib-testutil",
  "gamelib-wine",

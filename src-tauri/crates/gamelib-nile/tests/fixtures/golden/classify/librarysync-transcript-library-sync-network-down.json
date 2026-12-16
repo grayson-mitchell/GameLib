@@ -1,0 +1,14 @@
+{
+  "family": "classify",
+  "case": "librarysync-transcript-library-sync-network-down",
+  "fn": "classifyNileLibrarySync",
+  "inputSource": "real-transcript",
+  "transcript": "library-sync-network-down",
+  "input": {
+    "output": "INFO [LIBRARY]:\t Synchronizing library\nTraceback (most recent call last):\n  File \"urllib3/connection.py\", line 204, in _new_conn\n  File \"urllib3/util/connection.py\", line 60, in create_connection\n  File \"socket.py\", line 978, in getaddrinfo\nsocket.gaierror: [Errno 8] nodename nor servname provided, or not known\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"urllib3/connectionpool.py\", line 788, in urlopen\n  File \"urllib3/connectionpool.py\", line 488, in _make_request\n  File \"urllib3/connectionpool.py\", line 464, in _make_request\n  File \"urllib3/connectionpool.py\", line 1106, in _validate_conn\n  File \"urllib3/connection.py\", line 759, in connect\n  File \"urllib3/connection.py\", line 211, in _new_conn\nurllib3.exceptions.NameResolutionError: HTTPSConnection(host='gaming.amazon.com', port=443): Failed to resolve 'gaming.amazon.com' ([Errno 8] nodename nor servname provided, or not known)\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"requests/adapters.py\", line 696, in send\n  File \"urllib3/connectionpool.py\", line 842, in urlopen\n  File \"urllib3/util/retry.py\", line 543, in increment\nurllib3.exceptions.MaxRetryError: HTTPSConnectionPool(host='gaming.amazon.com', port=443): Max retries exceeded with url: /api/distribution/entitlements (Caused by NameResolutionError(\"HTTPSConnection(host='gaming.amazon.com', port=443): Failed to resolve 'gaming.amazon.com' ([Errno 8] nodename nor servname provided, or not known)\"))\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"cli.py\", line 364, in <module>\n  File \"cli.py\", line 343, in main\n  File \"cli.py\", line 150, in handle_library\n  File \"nile/api/library.py\", line 115, in sync\n  File \"nile/api/library.py\", line 45, in request_distribution\n  File \"requests/sessions.py\", line 712, in post\n  File \"requests/sessions.py\", line 651, in request\n  File \"requests/sessions.py\", line 784, in send\n  File \"requests/adapters.py\", line 729, in send\nrequests.exceptions.ConnectionError: HTTPSConnectionPool(host='gaming.amazon.com', port=443): Max retries exceeded with url: /api/distribution/entitlements (Caused by NameResolutionError(\"HTTPSConnection(host='gaming.amazon.com', port=443): Failed to resolve 'gaming.amazon.com' ([Errno 8] nodename nor servname provided, or not known)\"))\n[PYI-28020:ERROR] Failed to execute script 'cli' due to unhandled exception!\n",
+    "observed": true,
+    "errored": true,
+    "aborted": false
+  },
+  "result": "unknown"
+}

@@ -11,8 +11,8 @@
 //! arm.
 //!
 //! This crate may depend on `gamelib-launch`, `gamelib-proc`, `gamelib-store`, `gamelib-core`, `gamelib-engine`,
-//! `gamelib-info`, `gamelib-wine`, `gamelib-knownfix`, `gamelib-log` and `gamelib-safety`; none of them ever depends
-//! on it (`cargo tree -i gamelib-nile` lists only the CLI).
+//! `gamelib-info`, `gamelib-wine`, `gamelib-knownfix`, `gamelib-log`, `gamelib-safety` and `gamelib-signin`; none of them
+//! ever depends on it (`cargo tree -i gamelib-nile` lists only the CLI).
 
 pub mod auth;
 pub mod command;

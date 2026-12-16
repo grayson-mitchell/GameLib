@@ -77,12 +77,12 @@ fn check_meta(dir: &Path, id: &str) -> (String, String) {
         "{what}: os `{os}` is not darwin, win32 or linux"
     );
     assert!(
-        meta.get("argv").map_or(false, Value::is_array),
+        meta.get("argv").is_some_and(Value::is_array),
         "{what}: `argv` is missing or not an array"
     );
     assert!(
         meta.get("exitCode")
-            .map_or(false, |code| code.is_null() || code.is_i64()),
+            .is_some_and(|code| code.is_null() || code.is_i64()),
         "{what}: `exitCode` is missing or not an integer or null"
     );
     (label, os)

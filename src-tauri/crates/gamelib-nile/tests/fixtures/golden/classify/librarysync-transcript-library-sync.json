@@ -1,0 +1,14 @@
+{
+  "family": "classify",
+  "case": "librarysync-transcript-library-sync",
+  "fn": "classifyNileLibrarySync",
+  "inputSource": "real-transcript",
+  "transcript": "library-sync",
+  "input": {
+    "output": "INFO [LIBRARY]:\t Synchronizing library\nINFO [LIBRARY]:\t Successfully synced the library\n",
+    "observed": true,
+    "errored": false,
+    "aborted": false
+  },
+  "result": "healthy"
+}

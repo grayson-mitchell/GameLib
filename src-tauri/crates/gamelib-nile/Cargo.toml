@@ -15,7 +15,7 @@ path = "src/lib.rs"
 # no `keyring` (the shell owns the Keychain), no `shlex` crate (see gamelib-launch's Cargo.toml, Pitfall 12), and no
 # environment reads: the roots arrive in `NileCtx`.
 # May depend on `gamelib-launch`, `gamelib-proc`, `gamelib-store`, `gamelib-core`, `gamelib-engine`, `gamelib-info`,
-# `gamelib-wine`, `gamelib-knownfix`, `gamelib-log` and `gamelib-safety`; none of them ever depends on this crate
+# `gamelib-wine`, `gamelib-knownfix`, `gamelib-log`, `gamelib-safety` and `gamelib-signin`; none of them ever depends on this crate
 # (the one-way rule, proved with `cargo tree -i gamelib-nile`).
 gamelib-launch = { path = "../gamelib-launch" }
 # The spawn seam for the runner's children (`SpawnClass::Helper`; `Game` only for what must outlive GameLib).
@@ -30,6 +30,9 @@ gamelib-wine = { path = "../gamelib-wine" }
 gamelib-knownfix = { path = "../gamelib-knownfix" }
 gamelib-log = { path = "../gamelib-log" }
 gamelib-safety = { path = "../gamelib-safety" }
+# `SignInProbeOutcome`, the verdict the probe classifiers answer. gamelib-signin is a leaf (only `gamelib-core`, serde and
+# tokio), so there is no cycle, and 92.3's nile `VerdictSource` implements its trait.
+gamelib-signin = { path = "../gamelib-signin" }
 # `rt-multi-thread` like the other service crates: the shell calls `dispatch_sync` from several plain worker
 # threads, and concurrent `block_on` calls on a current-thread runtime stall.
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }

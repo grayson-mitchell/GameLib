@@ -63,8 +63,11 @@ const FIXTURES_ROOT = join(
  *
  * 92.2-09 adds `golden/install` (75 case goldens and its MANIFEST) and `golden/setup` (60 case goldens and its MANIFEST),
  * re-derived from the disk count: 601 + 76 + 61 = 738.
+ *
+ * 92.2-13 adds five transcript-fed `golden/classify` cases (three probe, two library-sync), re-derived from the disk
+ * count (`find .../tests/fixtures -type f | wc -l`): 738 + 5 = 743.
  */
-const FILES_FLOOR = 502 + 16 * 6 + 3 + 76 + 61
+const FILES_FLOOR = 502 + 16 * 6 + 3 + 76 + 61 + 5
 
 /** The files under `golden/` at 92.2-03's start; the carry-forward from 92.2-04 is that this tree is scanned too. */
 const GOLDEN_FLOOR = 236
