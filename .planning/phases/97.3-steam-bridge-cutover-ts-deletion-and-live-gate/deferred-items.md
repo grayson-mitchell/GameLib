@@ -25,3 +25,16 @@ introduced by Phase 92.3 commits:
 - `clippy::redundant_closure` x2: `src-tauri/src/sideload_dispatch.rs:488`, `src-tauri/src/signin_dispatch.rs:714`
 - `clippy::cloned_ref_to_slice_refs` x1: `src-tauri/src/nile_dispatch.rs:620`
 - `clippy::bool_comparison` x1: `src-tauri/src/signin_dispatch.rs:1912`
+
+## Found in 97.3-19 (2026-12-17), not fixed
+
+- **`profilePids` runs an unscoped `lsof -a -d cwd -F pn` with no timeout** (`meta/captureNileTranscripts.ts:1240`). On a machine where
+  one older process is wedged, that lsof never returns, `meta/__tests__/captureNileLifecycle.test.ts` blocks in `execFileSync` (so
+  jest's own test timeout cannot fire) and `pnpm test` sits at 0% CPU forever. This is the stall 97.3-18 saw. 97.3-19 ran the suite
+  unmodified with a scratch `lsof` wrapper on `PATH` that limits that one call to processes younger than 30 minutes; no repo change.
+- **`helperIntegration.test.ts`, "58 WR-02: a full table evicts its oldest unauthenticated slot", is load-sensitive.** It failed once
+  with `connect ECONNRESET` in a full `pnpm test` run, passed 3/3 alone and passed in the three later full runs. Neither the test nor
+  `native/` is touched by this phase.
+- **The Windows move progress parser takes percent per chunk.** `move_install_real.rs` failed once under load because the fake's
+  percent and file arrived as two chunks and the second reported percent 0. 97.3-19 made the fake print one write. Whether real
+  robocopy output split across reads shows the same 0% on Windows has not been checked.
