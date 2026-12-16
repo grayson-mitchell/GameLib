@@ -61,7 +61,9 @@ import { dirname, join } from 'path'
 // 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
 // 92.3-20 (2026-12-17): 375 -> 367. The plan deleted 8 files this walk counts (launchAdapters, knownFixLaunchReply, launchrust/builders and
 // prepare, info/recentGames, the gog, humble and legendary config stores, among them); measured 367.
-const BACKEND_FILES_FLOOR = 367
+// 97.3-18 (2026-12-17): 367 -> 364. The plan deleted the 3 non-test files of testUtils/steamBridgeOracle, which this walk counts;
+// measured 364.
+const BACKEND_FILES_FLOOR = 364
 const GOGRUST_FILES_FLOOR = 6
 const SCHEDULE_ROWS_FLOOR = 28
 const GOGRUST_DIR = 'src/backend/gogrust'

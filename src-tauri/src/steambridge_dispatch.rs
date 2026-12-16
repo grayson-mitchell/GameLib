@@ -1897,12 +1897,15 @@ fn prefetch_host_over(
     }
 }
 
+/// The OS toast as a handle: a title and a body.
+type HeadToast = Box<dyn Fn(&str, &str) + Send + Sync>;
+
 /// What only the shell owns of the head's world, as plain handles (97.3-07): the renderer's frontend, the OS toast, the main
 /// window raise, the profile-language copies and the built dylib folder. [`bridge_head_parts_over`] takes it, so a test builds the
 /// whole graph without an `AppHandle`.
 struct HeadShell {
     frontend: Arc<dyn Frontend>,
-    toast: Box<dyn Fn(&str, &str) + Send + Sync>,
+    toast: HeadToast,
     raise: Arc<dyn Fn() + Send + Sync>,
     copies: Arc<dyn gamelib_steambridge::maintenance::ports::Copies>,
     /// `<public>/bin/<arch>/darwin`: the built shims and overlay dylibs.
