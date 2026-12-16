@@ -88,6 +88,13 @@ pub(crate) fn bump_epoch(ctx: &NileCtx) {
     ctx.auth().epoch.fetch_add(1, Ordering::SeqCst);
 }
 
+/// [`bump_epoch`] for a replay that lands a sign-in while a run is in flight.
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub fn bump_epoch_for_test(ctx: &NileCtx) {
+    bump_epoch(ctx);
+}
+
 /// The arguments of `nile_login`: the register data the login window produced (`NileRegisterData`). The values are
 /// [`Secret`]s and the struct has no `Debug`.
 #[derive(Deserialize)]
