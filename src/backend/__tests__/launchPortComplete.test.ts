@@ -467,37 +467,63 @@ const BUILDERS_SURVIVOR_FILES = [
 ] as const
 
 /**
- * The interim glue 88.1 left: adapters and reply settlers around the shims (`launchAdapters.ts`, `knownFixLaunchReply.ts`). The table is empty
- * since 92.3-20: both files are deleted with their last callers (`nile/games.ts`, `storeManagerCommon/games.ts`, the sideload manager), and the
- * `checkWineBeforeLaunch` adapter (due 92) went with `launchAdapters.ts`. The describe below keeps the both-directions check, so a file added back
- * to `INTERIM_GLUE_FILES` without rows fails.
+ * 92.3 WR-11 and WR-12: the tombstone of the launch and store TS 92.3-20 deleted. The interim glue 88.1 left (`launchAdapters.ts`,
+ * `knownFixLaunchReply.ts`) and the last builder and prepare shims (`launchrust/builders.ts`, `launchrust/prepare.ts`) went with their last
+ * callers (the TS Amazon, sideload and common store managers, 92.3-16 and 92.3-18); the GOG, Humble and Epic account config stores
+ * went with their last reader, the TS sign-in probe pass (92.3-19), and Rust is their one writer now. The empty interim glue table that
+ * used to stand here checked nothing (a resurrected file was in no list), so this slice holds the files deleted instead: a merge or a
+ * cherry-pick that brings one back fails here, where the backend file floors (which only fall) would not see it.
+ * (`info/recentGames.ts` is held by `infoPortComplete`.)
+ *
+ * `forbiddenIdentifiers` is every export of those files that nothing in non-test `src/backend` names, each checked with `git grep -w`
+ * on 2026-12-17. Left out because a live name carries them: `prepareLaunch` and `prepareWineLaunch` (Launcher members),
+ * `checkWineBeforeLaunch`, `setupEnvVars`, `setupWrapperEnvVars`, `setupWrappers`, `verifyWinePrefix` and `getKnownFixesEnvVariables`
+ * (the `buildersPortComplete` `defines no` tests hold those).
  */
-const INTERIM_GLUE: readonly SurvivorRow[] = []
+const LAUNCH_CLEANUP: SliceSpec = {
+  deleted: [
+    'src/backend/launchAdapters.ts',
+    'src/backend/knownFixLaunchReply.ts',
+    'src/backend/launchrust/builders.ts',
+    'src/backend/launchrust/prepare.ts',
+    'src/backend/stores/gogConfigStore.ts',
+    'src/backend/stores/humbleConfigStore.ts',
+    'src/backend/storeManagers/legendary/stores.ts'
+  ],
+  forbiddenIdentifiers: [
+    'writeLaunchLog',
+    'PrepareWineLaunchResult',
+    'CheckWineBeforeLaunchDeps',
+    'KnownFixLaunchOverrides',
+    'settleKnownFixLaunchOverrides',
+    'PrepareLaunchArgs',
+    'PrepareWineBeginArgs',
+    'PrepareWineFinishArgs',
+    'prepareWineLaunchBegin',
+    'prepareWineLaunchFinish',
+    'createGogConfigStores',
+    'createHumbleStores',
+    'createLegendaryStores'
+  ],
+  identifierRoot: 'src/backend',
+  flag: 'GAMELIB_LAUNCH'
+}
 
-/** The files the interim glue table covers: none. */
-const INTERIM_GLUE_FILES: readonly string[] = []
-
-/**
- * The phases that may delete an interim glue name: the launchers (92, or its sub-phases 92.1, 92.2 and 92.3) and the bridge (97).
- * 96.4-04: 96.4 left the list with its last glue row (`checkWineBeforeLaunch`, re-dated to 92), so a planted 96.4 is reported.
- */
-const INTERIM_GLUE_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
-  [92, 97],
-  roadmapText()
-)
+describe('launchCleanupPortComplete', () => {
+  runSlice(LAUNCH_CLEANUP)
+})
 
 /**
  * 88.1-19, D-25 and ROADMAP 88.1 SC3: with 88.1-17 and 88.1-18 the slice's TS is gone, so what is left is a named
- * survivor. Every export of `launchrust/builders.ts`, `prepare.ts` and `launchUtils.ts` is a schedule row and every such
- * row's export exists; every export of the two interim glue files is in the named table above and every table row's
- * export exists (both ways each); nothing is due in 88.1.
+ * survivor. Every export of `launchrust/launchUtils.ts` (the one survivor file since 92.3-20) is a schedule row and every such
+ * row's export exists (both ways); nothing is due in 88.1. The files 92.3-20 deleted are held by `launchCleanupPortComplete`.
  */
 describe('buildersSurvivors', () => {
   const shimRows = SCHEDULE.filter((r) =>
     (BUILDERS_SURVIVOR_FILES as readonly string[]).includes(r.file)
   )
 
-  it('anti-vacuity: the launch-utility shim file is read and its row is scheduled, and the interim glue table is empty', () => {
+  it('anti-vacuity: the launch-utility shim file is read and its row is scheduled', () => {
     // 6 builder shims, 3 prepare shims and 2 launch-utility shims, measured on 2026-11-26. 92.1-17: 10, `setupWineEnvVars` was deleted
     // with its last caller (the GOG save sync), as an earlier row left with its shim. 92.3-20: 10 -> 1 (`builders.ts` and `prepare.ts` are
     // deleted, and `checkWineBeforeLaunchRust` with its adapter); `isEpicServiceOffline` is the one row left.
@@ -506,9 +532,6 @@ describe('buildersSurvivors', () => {
       expect(tsWalk.files.some((f) => f.path === file)).toBe(true)
       expect(shimRows.some((r) => r.file === file)).toBe(true)
     }
-    // 97.3-15: 7 -> 5 (`settleKnownFixRegistry` and `settleKnownFixOverlayEnv` are deleted, no caller left). 92.3-20: 5 -> 0, the table is empty.
-    expect(INTERIM_GLUE).toEqual([])
-    expect(INTERIM_GLUE_FILES).toEqual([])
   })
 
   it('every export of launchrust/launchUtils.ts is a schedule row, and every row is exported', () => {
@@ -517,92 +540,16 @@ describe('buildersSurvivors', () => {
     ).toEqual({ unscheduled: [], orphaned: [] })
   })
 
-  it('the interim glue files (none since 92.3-20) export only what the table names, and every table row is exported', () => {
-    expect(
-      survivorDiff(tsWalk.files, INTERIM_GLUE, INTERIM_GLUE_FILES)
-    ).toEqual({ unscheduled: [], orphaned: [] })
-  })
-
-  it('every interim glue row names a deletion phase of 92 or 97, and none is also a schedule row', () => {
-    expect(
-      INTERIM_GLUE.filter((r) => !INTERIM_GLUE_DELETED_BY.has(r.deletedBy)).map(
-        (r) => `${r.file}#${r.name}: ${String(r.deletedBy)}`
-      )
-    ).toEqual([])
-    expect(
-      SCHEDULE.filter((r) =>
-        (INTERIM_GLUE_FILES as readonly string[]).includes(r.file)
-      ).map((r) => `${r.file}#${r.name}`)
-    ).toEqual([])
-  })
-
   it('no row is due in 88.1 (nothing the sub-phase ports leaves a survivor due inside it)', () => {
     expect(rowsDueIn(SCHEDULE, 88.1)).toEqual([])
   })
 
-  describe('planted violations', () => {
-    const planted = (path: string, code: string): StrippedFile => ({
-      path,
-      raw: code,
-      code
-    })
-    // The two files the table once covered, named here only to plant violations against: neither exists any more (92.3-20).
-    const adapters = 'src/backend/planted/launchAdapters.ts'
-    const reply = 'src/backend/planted/knownFixLaunchReply.ts'
-    const PLANTED_FILES = [adapters, reply] as const
-    const glue = (
-      file: string,
-      name: string,
-      deletedBy = 92.1
-    ): SurvivorRow => ({
-      file,
-      name,
-      deletedBy
-    })
-
-    it('self-test: an export of an interim glue file that is not in the table is reported unscheduled', () => {
-      const files = [
-        planted(adapters, 'export function a() {}\nexport const stray = 1'),
-        planted(reply, 'export async function b() {}')
-      ]
-      expect(
-        survivorDiff(
-          files,
-          [glue(adapters, 'a'), glue(reply, 'b', 97)],
-          PLANTED_FILES
-        )
-      ).toEqual({ unscheduled: [`${adapters}#stray`], orphaned: [] })
-    })
-
-    it('self-test: a glue table row naming something the file does not export is reported orphaned', () => {
-      const files = [
-        planted(adapters, 'export function a() {}'),
-        planted(reply, 'export async function b() {}')
-      ]
-      expect(
-        survivorDiff(
-          files,
-          [glue(adapters, 'a'), glue(reply, 'b', 97), glue(reply, 'gone', 97)],
-          PLANTED_FILES
-        )
-      ).toEqual({ unscheduled: [], orphaned: [`${reply}#gone`] })
-    })
-
-    it('self-test: a planted row due in 88.1 is found, and a glue phase outside 92 and 97 (96.4 included) is found', () => {
-      const due = [glue(adapters, 'a', 88.1), glue(reply, 'b', 97)]
-      expect(rowsDueIn(due, 88.1).map((r) => r.name)).toEqual(['a'])
-      expect(
-        [glue(adapters, 'a', 93), glue(reply, 'b', 97)]
-          .filter((r) => !INTERIM_GLUE_DELETED_BY.has(r.deletedBy))
-          .map((r) => r.name)
-      ).toEqual(['a'])
-      // 96.4-04: 96.4 is no longer an allowed phase, so a planted 96.4 glue row is reported.
-      expect(
-        [glue(adapters, 'c', 96.4), glue(reply, 'b', 97)]
-          .filter((r) => !INTERIM_GLUE_DELETED_BY.has(r.deletedBy))
-          .map((r) => r.name)
-      ).toEqual(['c'])
-    })
+  it('self-test: a planted row due in 88.1 is found', () => {
+    const due: SurvivorRow[] = [
+      { file: BUILDERS_SURVIVOR_FILES[0], name: 'a', deletedBy: 88.1 },
+      { file: BUILDERS_SURVIVOR_FILES[0], name: 'b', deletedBy: 97 }
+    ]
+    expect(rowsDueIn(due, 88.1).map((r) => r.name)).toEqual(['a'])
   })
 })
 
@@ -1360,15 +1307,12 @@ describe('launchSurvivors', () => {
     ).toEqual([])
   })
 
-  it('a glue export that is also a schedule row, or an interim glue row, names the same deletion phase', () => {
-    const others: SurvivorRow[] = [
-      ...SCHEDULE.map((r) => ({
-        file: r.file,
-        name: r.name,
-        deletedBy: r.deletedBy
-      })),
-      ...INTERIM_GLUE
-    ]
+  it('a glue export that is also a schedule row names the same deletion phase', () => {
+    const others: SurvivorRow[] = SCHEDULE.map((r) => ({
+      file: r.file,
+      name: r.name,
+      deletedBy: r.deletedBy
+    }))
     expect(
       glueExports
         .flatMap((g) =>
@@ -1385,18 +1329,6 @@ describe('launchSurvivors', () => {
             )
         )
         .sort()
-    ).toEqual([])
-    // The two files the 88.1 table also names are covered both ways by it, so this table may not drop one of its exports.
-    const pinned = INTERIM_GLUE.filter((r) =>
-      LAUNCH_GLUE_ONLY_FILES.includes(r.file)
-    )
-    expect(
-      pinned
-        .filter(
-          (r) =>
-            !glueExports.some((g) => g.file === r.file && g.name === r.name)
-        )
-        .map((r) => `${r.file}#${r.name}`)
     ).toEqual([])
   })
 
@@ -1658,7 +1590,6 @@ describe('launchPortComplete deletion phases', () => {
   const PLANTED = '### Phase 92.1: a\n### Phase 92.3: b\n'
   const lists: readonly [string, readonly number[], ReadonlySet<number>][] = [
     ['KNOWN_FIX_DELETED_BY', [88.1, 92, 93, 97, 98], KNOWN_FIX_DELETED_BY],
-    ['INTERIM_GLUE_DELETED_BY', [92, 96, 97], INTERIM_GLUE_DELETED_BY],
     ['LAUNCH_GLUE_DELETED_BY', [92, 96, 97, 98], LAUNCH_GLUE_DELETED_BY]
   ]
 
