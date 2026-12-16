@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "92.2"
 current_phase_name: Amazon, sideload and sign-in probe, Rust side
 status: executing
-stopped_at: Completed 92.2-03-PLAN.md
-last_updated: "2026-12-16T03:39:27.883Z"
+stopped_at: Completed 92.2-07-PLAN.md
+last_updated: "2026-12-16T04:16:01.486Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 92.2 execution started
-state_head: c94a12a298e439b0483cf5e73a7b4dbf02383e13
+state_head: 2eacf3da8f6bc662f6400f8639ca27f2152d86ce
 progress:
   total_phases: 42
   completed_phases: 31
   total_plans: 874
-  completed_plans: 850
+  completed_plans: 851
   percent: 74
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 92.2 (Amazon, sideload and sign-in probe, Rust side) — EXECUTING
-Plan: 4 of 22
+Plan: 5 of 22
 Status: Ready to execute
 Last activity: 2026-12-16 — Phase 92.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
@@ -1013,6 +1013,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97.2 P09 | 46min | 3 tasks | 10 files |
 | Phase 97.2 P10 | 115min | 3 tasks | 8 files |
 | Phase 92.2 P03 | 8h47m | 3 tasks | 57 files |
+| Phase 92.2 P07 | 20 min | 3 tasks | 269 files |
 
 ## Accumulated Context
 
@@ -2438,6 +2439,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 92.2]: [92.2-03] MANIFEST lists real case ids only; OS twins are checked alongside and count/floor cover real cases
 - [Phase 92.2]: [92.2-03] Nile fixture scan accepts synthetic-* device-field values and scans all of golden/
 - [Phase 92.2]: [92.2-03] Nile capture copy skips backup-*; library-sync-network-down is a real capture, not synthetic
+- [Phase 92.2]: 92.2-07: golden/library refresh-concurrent records the TypeScript's two spawns (no single flight); 92.2-17's Rust single flight is a deliberate delta it records itself
 
 ### Pending Todos
 
@@ -2898,8 +2900,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-16T03:39:05.780Z
-Stopped at: Completed 92.2-03-PLAN.md
+Last session: 2026-12-16T04:15:38.908Z
+Stopped at: Completed 92.2-07-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
