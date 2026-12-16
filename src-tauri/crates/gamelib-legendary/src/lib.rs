@@ -11,6 +11,7 @@
 //! lists only the CLI).
 
 pub mod auth;
+pub mod census;
 pub mod command;
 pub mod ctx;
 pub mod disk;

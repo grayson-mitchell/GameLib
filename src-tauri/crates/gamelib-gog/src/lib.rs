@@ -18,6 +18,7 @@
 pub mod achievements;
 pub mod auth;
 pub mod boot;
+pub mod census;
 pub mod command;
 pub mod ctx;
 pub mod elevation;

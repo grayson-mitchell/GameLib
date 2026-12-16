@@ -1,0 +1,30 @@
+{
+  "family": "census",
+  "case": "every-store-throws-answers-null",
+  "fn": "collectKnownInstalls",
+  "inputSource": "ts-test-vector",
+  "sources": [
+    {
+      "runner": "legendary",
+      "games": "throws"
+    },
+    {
+      "runner": "gog",
+      "games": "throws"
+    },
+    {
+      "runner": "nile",
+      "games": "throws"
+    },
+    {
+      "runner": "sideload",
+      "games": "throws"
+    },
+    {
+      "runner": "steam",
+      "games": "throws"
+    }
+  ],
+  "self": null,
+  "result": null
+}

@@ -1,0 +1,54 @@
+{
+  "family": "census",
+  "case": "two-games-in-one-store-keep-their-order",
+  "fn": "collectKnownInstalls",
+  "inputSource": "ts-test-vector",
+  "sources": [
+    {
+      "runner": "legendary",
+      "games": []
+    },
+    {
+      "runner": "gog",
+      "games": [
+        {
+          "app_name": "b",
+          "is_installed": true,
+          "install": {
+            "install_path": "/g/b"
+          }
+        },
+        {
+          "app_name": "a",
+          "is_installed": true,
+          "install": {
+            "install_path": "/g/a"
+          }
+        }
+      ]
+    },
+    {
+      "runner": "nile",
+      "games": []
+    },
+    {
+      "runner": "sideload",
+      "games": []
+    },
+    {
+      "runner": "steam",
+      "games": []
+    }
+  ],
+  "self": null,
+  "result": [
+    {
+      "key": "gog:b",
+      "path": "/g/b"
+    },
+    {
+      "key": "gog:a",
+      "path": "/g/a"
+    }
+  ]
+}

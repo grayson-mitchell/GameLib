@@ -10,6 +10,7 @@
 //! The library logs nothing (T-28-04): replies carry closed-set reasons and the caller's own
 //! ids and keys, never a path or a user name.
 
+pub mod census;
 pub mod remove;
 pub mod safe_path;
 pub mod tri;

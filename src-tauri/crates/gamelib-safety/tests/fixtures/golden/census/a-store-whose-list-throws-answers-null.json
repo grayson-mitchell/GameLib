@@ -1,0 +1,38 @@
+{
+  "family": "census",
+  "case": "a-store-whose-list-throws-answers-null",
+  "fn": "collectKnownInstalls",
+  "inputSource": "ts-test-vector",
+  "sources": [
+    {
+      "runner": "legendary",
+      "games": [
+        {
+          "app_name": "a",
+          "is_installed": true,
+          "install": {
+            "install_path": "/g/a"
+          }
+        }
+      ]
+    },
+    {
+      "runner": "gog",
+      "games": []
+    },
+    {
+      "runner": "nile",
+      "games": "throws"
+    },
+    {
+      "runner": "sideload",
+      "games": []
+    },
+    {
+      "runner": "steam",
+      "games": []
+    }
+  ],
+  "self": null,
+  "result": null
+}

@@ -1,0 +1,30 @@
+{
+  "family": "census",
+  "case": "nothing-installed-answers-an-empty-list",
+  "fn": "collectKnownInstalls",
+  "inputSource": "ts-test-vector",
+  "sources": [
+    {
+      "runner": "legendary",
+      "games": []
+    },
+    {
+      "runner": "gog",
+      "games": []
+    },
+    {
+      "runner": "nile",
+      "games": []
+    },
+    {
+      "runner": "sideload",
+      "games": []
+    },
+    {
+      "runner": "steam",
+      "games": []
+    }
+  ],
+  "self": null,
+  "result": []
+}

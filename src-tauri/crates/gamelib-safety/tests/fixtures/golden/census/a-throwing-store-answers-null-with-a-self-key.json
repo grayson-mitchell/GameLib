@@ -1,0 +1,41 @@
+{
+  "family": "census",
+  "case": "a-throwing-store-answers-null-with-a-self-key",
+  "fn": "collectKnownInstalls",
+  "inputSource": "ts-test-vector",
+  "sources": [
+    {
+      "runner": "legendary",
+      "games": []
+    },
+    {
+      "runner": "gog",
+      "games": [
+        {
+          "app_name": "42",
+          "is_installed": true,
+          "install": {
+            "install_path": "/g/gog42"
+          }
+        }
+      ]
+    },
+    {
+      "runner": "nile",
+      "games": []
+    },
+    {
+      "runner": "sideload",
+      "games": []
+    },
+    {
+      "runner": "steam",
+      "games": "throws"
+    }
+  ],
+  "self": {
+    "runner": "gog",
+    "appName": "42"
+  },
+  "result": null
+}

@@ -1,0 +1,44 @@
+{
+  "family": "census",
+  "case": "steam-resume-pending-uses-install-path",
+  "fn": "collectKnownInstalls",
+  "inputSource": "ts-test-vector",
+  "sources": [
+    {
+      "runner": "legendary",
+      "games": []
+    },
+    {
+      "runner": "gog",
+      "games": []
+    },
+    {
+      "runner": "nile",
+      "games": []
+    },
+    {
+      "runner": "sideload",
+      "games": []
+    },
+    {
+      "runner": "steam",
+      "games": [
+        {
+          "app_name": "731",
+          "is_installed": false,
+          "install": {
+            "steamResumePending": true,
+            "install_path": "/g/steam/731"
+          }
+        }
+      ]
+    }
+  ],
+  "self": null,
+  "result": [
+    {
+      "key": "steam:731",
+      "path": "/g/steam/731"
+    }
+  ]
+}

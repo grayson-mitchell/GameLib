@@ -1,0 +1,46 @@
+{
+  "family": "census",
+  "case": "steam-breadcrumb-beats-the-install-path",
+  "fn": "collectKnownInstalls",
+  "inputSource": "ts-test-vector",
+  "sources": [
+    {
+      "runner": "legendary",
+      "games": []
+    },
+    {
+      "runner": "gog",
+      "games": []
+    },
+    {
+      "runner": "nile",
+      "games": []
+    },
+    {
+      "runner": "sideload",
+      "games": []
+    },
+    {
+      "runner": "steam",
+      "games": [
+        {
+          "app_name": "730",
+          "is_installed": false,
+          "install": {
+            "steamResumePending": true,
+            "steamResumeTargetSteamappsDir": "/lib/steamapps",
+            "steamResumeInstalldir": "Half Game",
+            "install_path": "/g/other"
+          }
+        }
+      ]
+    }
+  ],
+  "self": null,
+  "result": [
+    {
+      "key": "steam:730",
+      "path": "/lib/steamapps/common/Half Game"
+    }
+  ]
+}

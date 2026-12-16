@@ -1,0 +1,46 @@
+{
+  "family": "census",
+  "case": "non-sideload-entry-with-only-an-executable-is-skipped",
+  "fn": "collectKnownInstalls",
+  "inputSource": "ts-test-vector",
+  "sources": [
+    {
+      "runner": "legendary",
+      "games": []
+    },
+    {
+      "runner": "gog",
+      "games": [
+        {
+          "app_name": "2",
+          "is_installed": true,
+          "install": {
+            "executable": "/x/game.exe"
+          }
+        }
+      ]
+    },
+    {
+      "runner": "nile",
+      "games": []
+    },
+    {
+      "runner": "sideload",
+      "games": []
+    },
+    {
+      "runner": "steam",
+      "games": [
+        {
+          "app_name": "1",
+          "is_installed": true,
+          "install": {
+            "executable": "/x/game.exe"
+          }
+        }
+      ]
+    }
+  ],
+  "self": null,
+  "result": []
+}

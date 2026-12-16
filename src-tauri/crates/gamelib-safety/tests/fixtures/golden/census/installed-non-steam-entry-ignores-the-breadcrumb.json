@@ -1,0 +1,49 @@
+{
+  "family": "census",
+  "case": "installed-non-steam-entry-ignores-the-breadcrumb",
+  "fn": "collectKnownInstalls",
+  "inputSource": "ts-test-vector",
+  "sources": [
+    {
+      "runner": "legendary",
+      "games": [
+        {
+          "app_name": "2",
+          "is_installed": false,
+          "install": {
+            "steamResumePending": true,
+            "steamResumeTargetSteamappsDir": "/lib/steamapps",
+            "steamResumeInstalldir": "Half Game"
+          }
+        }
+      ]
+    },
+    {
+      "runner": "gog",
+      "games": [
+        {
+          "app_name": "1",
+          "is_installed": true,
+          "install": {
+            "steamResumeTargetSteamappsDir": "/lib/steamapps",
+            "steamResumeInstalldir": "Half Game"
+          }
+        }
+      ]
+    },
+    {
+      "runner": "nile",
+      "games": []
+    },
+    {
+      "runner": "sideload",
+      "games": []
+    },
+    {
+      "runner": "steam",
+      "games": []
+    }
+  ],
+  "self": null,
+  "result": []
+}

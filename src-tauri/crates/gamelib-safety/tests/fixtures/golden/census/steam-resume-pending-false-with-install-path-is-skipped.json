@@ -1,0 +1,39 @@
+{
+  "family": "census",
+  "case": "steam-resume-pending-false-with-install-path-is-skipped",
+  "fn": "collectKnownInstalls",
+  "inputSource": "ts-test-vector",
+  "sources": [
+    {
+      "runner": "legendary",
+      "games": []
+    },
+    {
+      "runner": "gog",
+      "games": []
+    },
+    {
+      "runner": "nile",
+      "games": []
+    },
+    {
+      "runner": "sideload",
+      "games": []
+    },
+    {
+      "runner": "steam",
+      "games": [
+        {
+          "app_name": "732",
+          "is_installed": false,
+          "install": {
+            "steamResumePending": false,
+            "install_path": "/g/stale"
+          }
+        }
+      ]
+    }
+  ],
+  "self": null,
+  "result": []
+}
