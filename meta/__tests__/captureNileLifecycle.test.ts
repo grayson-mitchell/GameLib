@@ -251,6 +251,8 @@ describe("reapProfileProcesses (the launch step's cleanup, scoped to the scratch
     }
   }
 
+  // Spawns two stand-ins, then scans with ps -E, pgrep -f and lsof and reaps with a 3 s grace: about 1.4 s alone, but
+  // jest's default 5 s was exceeded under the full suite's parallel load (wave 6 gate, 2026-12-16).
   it('finds and ends a reparented process of the profile by environment and cwd, and leaves a bystander alone', async () => {
     const profile = createFakeHomeProfile({ prefix: 'nile-reap-test-' })
     const root = profile.root
@@ -291,7 +293,7 @@ describe("reapProfileProcesses (the launch step's cleanup, scoped to the scratch
       }
       profile.dispose()
     }
-  })
+  }, 30_000)
 })
 
 describe('runRecorded in game mode (the launch step never waits for a game that holds its pipes)', () => {
