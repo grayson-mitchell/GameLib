@@ -1,0 +1,59 @@
+{
+  "family": "setup",
+  "case": "setup-win32-nothing-to-run--win32",
+  "platform": "win32",
+  "entry": "runNileWindowsPostInstall",
+  "input": {
+    "platform": "win32",
+    "note": "no program: nothing spawned, the pause balanced",
+    "seed": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "blockingFailures": 0
+    }
+  },
+  "rust": [],
+  "log": [],
+  "progress": [],
+  "statusUpdates": [],
+  "bus": [],
+  "events": [
+    {
+      "name": "installAwaitingUser-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": [
+        true
+      ]
+    },
+    {
+      "name": "installAwaitingUser-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": [
+        false
+      ]
+    }
+  ],
+  "dialogs": [],
+  "wineCommands": [],
+  "prefixChecks": [],
+  "spawnCalls": [],
+  "storeWrites": [],
+  "files": {
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [],
+    "after": []
+  },
+  "memory": {
+    "library": [],
+    "installed": []
+  },
+  "timeline": [
+    "event installAwaitingUser-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+    "event installAwaitingUser-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+  ]
+}

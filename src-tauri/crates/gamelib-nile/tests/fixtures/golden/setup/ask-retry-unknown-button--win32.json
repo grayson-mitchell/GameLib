@@ -1,0 +1,58 @@
+{
+  "family": "setup",
+  "case": "ask-retry-unknown-button--win32",
+  "platform": "win32",
+  "entry": "askNileSetupRetry",
+  "input": {
+    "platform": "win32",
+    "answer": 7,
+    "note": "a response past the buttons",
+    "title": "Tom & Jerry",
+    "seed": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": "cancel"
+  },
+  "rust": [],
+  "log": [],
+  "progress": [],
+  "statusUpdates": [],
+  "bus": [],
+  "events": [],
+  "dialogs": [
+    {
+      "type": "warning",
+      "title": "Setup didn't finish",
+      "message": "GameLib couldn't finish setting up Tom & Jerry: one or more of its setup programs didn't start or reported an error, so the game may not run. If Windows asked for permission, choose Try again and then Yes. Install anyway finishes the install without them. Cancel stops the install and keeps the downloaded files, so installing it again runs the setup again.",
+      "buttons": [
+        "Try again",
+        "Install anyway",
+        "Cancel"
+      ],
+      "defaultId": 0,
+      "cancelId": 2
+    }
+  ],
+  "wineCommands": [],
+  "prefixChecks": [],
+  "spawnCalls": [],
+  "storeWrites": [],
+  "files": {
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [],
+    "after": []
+  },
+  "memory": {
+    "library": [],
+    "installed": []
+  },
+  "timeline": [
+    "dialog showMessageBox"
+  ]
+}

@@ -1,0 +1,217 @@
+{
+  "family": "setup",
+  "case": "setup-win32-invalid-return--win32",
+  "platform": "win32",
+  "entry": "setup",
+  "input": {
+    "platform": "win32",
+    "note": "powershell.exe exits 0 with no marker: no result reported, a failure",
+    "seed": {
+      "warm": {
+        "config": {
+          "library.json": [
+            {
+              "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+              "product": {
+                "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+                "title": "Caravan SandWitch",
+                "productDetail": {
+                  "iconUrl": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+                  "details": {
+                    "backgroundUrl1": "",
+                    "backgroundUrl2": "",
+                    "developer": "Synthetic Dev",
+                    "esrbRatins": "",
+                    "gameModes": [],
+                    "genres": [
+                      "Synthetic",
+                      "Oracle"
+                    ],
+                    "keywords": [],
+                    "legacyProductIds": [],
+                    "logoUrl": "",
+                    "otherDevelopers": [],
+                    "pegiRating": "",
+                    "pgCrownImageUrl": "",
+                    "publisher": "Synthetic Pub",
+                    "releaseDate": "2020-01-01",
+                    "screenshots": [],
+                    "shortDescription": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+                    "trailerImageUrl": "",
+                    "uskRating": "",
+                    "videos": [],
+                    "websites": {
+                      "official": null,
+                      "steam": null,
+                      "support": null,
+                      "gog": null
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "installed.json": [
+            {
+              "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+              "version": "1.0.0",
+              "path": "<HOME>/Games/Caravan SandWitch",
+              "size": 1024
+            }
+          ]
+        }
+      },
+      "home": {
+        "Games/Caravan SandWitch/fuel.json": {
+          "PostInstall": [
+            {
+              "Command": "a.exe",
+              "Args": [
+                "/q"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "blockingFailures": 1
+    }
+  },
+  "rust": [],
+  "log": [
+    "DEBUG Nile: fuel.json path: <HOME>/Games/Caravan SandWitch/fuel.json",
+    "WARNING Nile: Running setup instructions, if you notice issues with launching a game, please report it on our Discord server",
+    "DEBUG Nile: PostInstall: {\n  \"Command\": \"a.exe\",\n  \"Args\": [\n    \"/q\"\n  ]\n}",
+    "INFO Nile: Setup: Executing -NoProfile -NonInteractive -Command $ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'a.exe' -ArgumentList '/q' -WorkingDirectory '<HOME>/Games/Caravan SandWitch' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }",
+    "WARNING Nile: Setup: a.exe did not run: no result reported",
+    "WARNING Nile: Setup: 1 post-install program(s) did not finish, asking whether to retry"
+  ],
+  "progress": [],
+  "statusUpdates": [
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "redist",
+      "context": "AMAZON"
+    }
+  ],
+  "bus": [],
+  "events": [
+    {
+      "name": "gameStatusUpdate",
+      "args": "same as the frontend message just before"
+    },
+    {
+      "name": "installAwaitingUser-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": [
+        true
+      ]
+    },
+    {
+      "name": "installAwaitingUser-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": [
+        false
+      ]
+    }
+  ],
+  "dialogs": [
+    {
+      "type": "warning",
+      "title": "Setup didn't finish",
+      "message": "GameLib couldn't finish setting up Caravan SandWitch: one or more of its setup programs didn't start or reported an error, so the game may not run. If Windows asked for permission, choose Try again and then Yes. Install anyway finishes the install without them. Cancel stops the install and keeps the downloaded files, so installing it again runs the setup again.",
+      "buttons": [
+        "Try again",
+        "Install anyway",
+        "Cancel"
+      ],
+      "defaultId": 0,
+      "cancelId": 2
+    }
+  ],
+  "wineCommands": [],
+  "prefixChecks": [],
+  "spawnCalls": [
+    {
+      "command": "powershell",
+      "argv": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'a.exe' -ArgumentList '/q' -WorkingDirectory '<HOME>/Games/Caravan SandWitch' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+      ],
+      "options": {
+        "cwd": "<HOME>/Games/Caravan SandWitch",
+        "windowsHide": true
+      }
+    }
+  ],
+  "storeWrites": [],
+  "files": {
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [
+      "Caravan SandWitch/fuel.json"
+    ],
+    "after": [
+      "Caravan SandWitch/fuel.json"
+    ]
+  },
+  "memory": {
+    "library": [
+      {
+        "app_name": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "art_cover": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+        "art_logo": "",
+        "art_background": "",
+        "art_square": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+        "canRunOffline": true,
+        "install": {
+          "install_path": "<HOME>/Games/Caravan SandWitch",
+          "install_size": "1 KiB",
+          "version": "1.0.0",
+          "platform": "Windows"
+        },
+        "folder_name": "Caravan SandWitch",
+        "is_installed": true,
+        "runner": "nile",
+        "title": "Caravan SandWitch",
+        "description": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "developer": "Synthetic Dev",
+        "extra": {
+          "reqs": [],
+          "genres": [
+            "Synthetic",
+            "Oracle"
+          ],
+          "releaseDate": "2020-01-01"
+        },
+        "is_linux_native": false,
+        "is_mac_native": false
+      }
+    ],
+    "installed": [
+      {
+        "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "version": "1.0.0",
+        "path": "<HOME>/Games/Caravan SandWitch",
+        "size": 1024
+      }
+    ]
+  },
+  "timeline": [
+    "frontend gameStatusUpdate redist",
+    "event gameStatusUpdate",
+    "event installAwaitingUser-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+    "spawn powershell a.exe",
+    "dialog showMessageBox",
+    "event installAwaitingUser-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+  ]
+}

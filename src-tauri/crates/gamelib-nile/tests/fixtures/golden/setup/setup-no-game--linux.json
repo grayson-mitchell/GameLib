@@ -1,0 +1,47 @@
+{
+  "family": "setup",
+  "case": "setup-no-game--linux",
+  "platform": "linux",
+  "entry": "setup",
+  "input": {
+    "platform": "linux",
+    "note": "the library holds no such game",
+    "seed": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "blockingFailures": 0
+    }
+  },
+  "rust": [],
+  "log": [
+    "INFO Nile: Loading amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b from metadata files",
+    "ERROR Nile: Could not find game with id amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b in user's library",
+    "ERROR : Could not find game info for amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b. Skipping setup"
+  ],
+  "progress": [],
+  "statusUpdates": [],
+  "bus": [],
+  "events": [],
+  "dialogs": [],
+  "wineCommands": [],
+  "prefixChecks": [],
+  "spawnCalls": [],
+  "storeWrites": [],
+  "files": {
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [],
+    "after": []
+  },
+  "memory": {
+    "library": [],
+    "installed": []
+  },
+  "timeline": []
+}

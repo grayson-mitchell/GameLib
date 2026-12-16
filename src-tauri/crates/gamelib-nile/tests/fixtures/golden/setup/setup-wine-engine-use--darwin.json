@@ -1,0 +1,264 @@
+{
+  "family": "setup",
+  "case": "setup-wine-engine-use--darwin",
+  "platform": "darwin",
+  "entry": "setup",
+  "input": {
+    "platform": "darwin",
+    "postInstall": [
+      {
+        "Command": "redist\\vc_redist.x64.exe",
+        "Args": [
+          "/q",
+          "/norestart"
+        ]
+      }
+    ],
+    "engine": "use, with the settings the engine overlays",
+    "seed": {
+      "warm": {
+        "config": {
+          "library.json": [
+            {
+              "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+              "product": {
+                "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+                "title": "Caravan SandWitch",
+                "productDetail": {
+                  "iconUrl": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+                  "details": {
+                    "backgroundUrl1": "",
+                    "backgroundUrl2": "",
+                    "developer": "Synthetic Dev",
+                    "esrbRatins": "",
+                    "gameModes": [],
+                    "genres": [
+                      "Synthetic",
+                      "Oracle"
+                    ],
+                    "keywords": [],
+                    "legacyProductIds": [],
+                    "logoUrl": "",
+                    "otherDevelopers": [],
+                    "pegiRating": "",
+                    "pgCrownImageUrl": "",
+                    "publisher": "Synthetic Pub",
+                    "releaseDate": "2020-01-01",
+                    "screenshots": [],
+                    "shortDescription": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+                    "trailerImageUrl": "",
+                    "uskRating": "",
+                    "videos": [],
+                    "websites": {
+                      "official": null,
+                      "steam": null,
+                      "support": null,
+                      "gog": null
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "installed.json": [
+            {
+              "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+              "version": "1.0.0",
+              "path": "<HOME>/Games/Caravan SandWitch",
+              "size": 1024
+            }
+          ]
+        }
+      },
+      "home": {
+        "Games/Caravan SandWitch/fuel.json": {
+          "PostInstall": [
+            {
+              "Command": "redist\\vc_redist.x64.exe",
+              "Args": [
+                "/q",
+                "/norestart"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "blockingFailures": 0
+    }
+  },
+  "rust": [
+    {
+      "channel": "engine_launch_select",
+      "args": [
+        {
+          "runner": "nile",
+          "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+          "title": "Caravan SandWitch",
+          "installPath": "<HOME>/Games/Caravan SandWitch",
+          "platform": "Windows",
+          "isNative": false,
+          "settings": {
+            "wineVersion": {
+              "bin": "/opt/oracle-wine/crossover/bin/wine",
+              "name": "CrossOver 24",
+              "type": "crossover"
+            },
+            "winePrefix": "/opt/oracle-prefix"
+          },
+          "offline": false,
+          "purpose": "setup"
+        }
+      ]
+    },
+    {
+      "channel": "engine_launch_settings_get",
+      "args": [
+        {
+          "key": "nile:amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+          "stored": {
+            "wineVersion": {
+              "bin": "/opt/oracle-wine/crossover/bin/wine",
+              "name": "CrossOver 24",
+              "type": "crossover"
+            },
+            "winePrefix": "/opt/oracle-prefix"
+          }
+        }
+      ]
+    },
+    {
+      "channel": "engine_launch_end",
+      "args": [
+        {
+          "key": "nile:amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+        }
+      ]
+    }
+  ],
+  "log": [
+    "DEBUG Nile: fuel.json path: <HOME>/Games/Caravan SandWitch/fuel.json",
+    "WARNING Nile: Running setup instructions, if you notice issues with launching a game, please report it on our Discord server",
+    "INFO Backend: Engine: nile:amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b synthetic: CrossOver 24 chosen for the setup",
+    "DEBUG Nile: PostInstall: {\n  \"Command\": \"redist\\\\vc_redist.x64.exe\",\n  \"Args\": [\n    \"/q\",\n    \"/norestart\"\n  ]\n}",
+    "INFO Nile: Setup: Executing redist\\vc_redist.x64.exe /q /norestart"
+  ],
+  "progress": [],
+  "statusUpdates": [
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "redist",
+      "context": "AMAZON"
+    }
+  ],
+  "bus": [],
+  "events": [
+    {
+      "name": "gameStatusUpdate",
+      "args": "same as the frontend message just before"
+    }
+  ],
+  "dialogs": [],
+  "wineCommands": [
+    {
+      "gameSettings": {
+        "wineVersion": {
+          "bin": "/opt/oracle-wine/crossover/bin/wine",
+          "name": "CrossOver 24",
+          "type": "crossover"
+        },
+        "winePrefix": "/opt/oracle-engine-prefix"
+      },
+      "gameInstallPath": "<HOME>/Games/Caravan SandWitch",
+      "commandParts": [
+        "redist\\vc_redist.x64.exe",
+        "/q",
+        "/norestart"
+      ],
+      "wait": true,
+      "protonVerb": "run",
+      "startFolder": "<HOME>/Games/Caravan SandWitch"
+    }
+  ],
+  "prefixChecks": [
+    {
+      "gameSettings": {
+        "wineVersion": {
+          "bin": "/opt/oracle-wine/crossover/bin/wine",
+          "name": "CrossOver 24",
+          "type": "crossover"
+        },
+        "winePrefix": "/opt/oracle-engine-prefix"
+      }
+    }
+  ],
+  "spawnCalls": [],
+  "storeWrites": [],
+  "files": {
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [
+      "Caravan SandWitch/fuel.json"
+    ],
+    "after": [
+      "Caravan SandWitch/fuel.json"
+    ]
+  },
+  "memory": {
+    "library": [
+      {
+        "app_name": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "art_cover": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+        "art_logo": "",
+        "art_background": "",
+        "art_square": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+        "canRunOffline": true,
+        "install": {
+          "install_path": "<HOME>/Games/Caravan SandWitch",
+          "install_size": "1 KiB",
+          "version": "1.0.0",
+          "platform": "Windows"
+        },
+        "folder_name": "Caravan SandWitch",
+        "is_installed": true,
+        "runner": "nile",
+        "title": "Caravan SandWitch",
+        "description": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "developer": "Synthetic Dev",
+        "extra": {
+          "reqs": [],
+          "genres": [
+            "Synthetic",
+            "Oracle"
+          ],
+          "releaseDate": "2020-01-01"
+        },
+        "is_linux_native": false,
+        "is_mac_native": false
+      }
+    ],
+    "installed": [
+      {
+        "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "version": "1.0.0",
+        "path": "<HOME>/Games/Caravan SandWitch",
+        "size": 1024
+      }
+    ]
+  },
+  "timeline": [
+    "launcher.verifyWinePrefix",
+    "frontend gameStatusUpdate redist",
+    "event gameStatusUpdate",
+    "wine redist\\vc_redist.x64.exe /q /norestart"
+  ]
+}

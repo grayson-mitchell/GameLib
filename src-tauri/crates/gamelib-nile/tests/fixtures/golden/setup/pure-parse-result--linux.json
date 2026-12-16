@@ -1,0 +1,178 @@
+{
+  "family": "setup",
+  "case": "pure-parse-result--linux",
+  "platform": "linux",
+  "entry": "parsePostInstallResult",
+  "input": {
+    "platform": "linux",
+    "markers": {
+      "exit": "GAMELIB-POSTINSTALL-EXIT:",
+      "none": "GAMELIB-POSTINSTALL-NONE"
+    },
+    "vectors": [
+      "exit-code",
+      "crlf-and-last-marker",
+      "negative-exit-code",
+      "no-process",
+      "non-zero-with-stderr",
+      "non-zero-with-no-stderr",
+      "non-zero-with-a-marker",
+      "no-marker",
+      "marker-without-a-code",
+      "marker-with-text",
+      "marker-with-a-fraction",
+      "killed-with-a-marker"
+    ],
+    "seed": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": [
+      {
+        "id": "exit-code",
+        "code": 0,
+        "stdout": "GAMELIB-POSTINSTALL-EXIT:7",
+        "stderr": "",
+        "parsed": {
+          "kind": "exited",
+          "exitCode": 7
+        }
+      },
+      {
+        "id": "crlf-and-last-marker",
+        "code": 0,
+        "stdout": "noise\r\nGAMELIB-POSTINSTALL-EXIT:1\r\nGAMELIB-POSTINSTALL-EXIT:3010\r\n",
+        "stderr": "",
+        "parsed": {
+          "kind": "exited",
+          "exitCode": 3010
+        }
+      },
+      {
+        "id": "negative-exit-code",
+        "code": 0,
+        "stdout": "GAMELIB-POSTINSTALL-EXIT:-1073741819\n",
+        "stderr": "",
+        "parsed": {
+          "kind": "exited",
+          "exitCode": -1073741819
+        }
+      },
+      {
+        "id": "no-process",
+        "code": 0,
+        "stdout": "GAMELIB-POSTINSTALL-NONE\r\n",
+        "stderr": "",
+        "parsed": {
+          "kind": "not-waited"
+        }
+      },
+      {
+        "id": "non-zero-with-stderr",
+        "code": 1,
+        "stdout": "",
+        "stderr": "\r\nThis command cannot be run due to the error: The system cannot find the file specified.\r\nsecond line\r\n",
+        "parsed": {
+          "kind": "failed",
+          "reason": "This command cannot be run due to the error: The system cannot find the file specified."
+        }
+      },
+      {
+        "id": "non-zero-with-no-stderr",
+        "code": 2,
+        "stdout": "",
+        "stderr": "",
+        "parsed": {
+          "kind": "failed",
+          "reason": "powershell.exe exited 2"
+        }
+      },
+      {
+        "id": "non-zero-with-a-marker",
+        "code": 1,
+        "stdout": "GAMELIB-POSTINSTALL-EXIT:0",
+        "stderr": "",
+        "parsed": {
+          "kind": "failed",
+          "reason": "powershell.exe exited 1"
+        }
+      },
+      {
+        "id": "no-marker",
+        "code": 0,
+        "stdout": "hello\n",
+        "stderr": "",
+        "parsed": {
+          "kind": "failed",
+          "reason": "no result reported"
+        }
+      },
+      {
+        "id": "marker-without-a-code",
+        "code": 0,
+        "stdout": "GAMELIB-POSTINSTALL-EXIT:",
+        "stderr": "",
+        "parsed": {
+          "kind": "failed",
+          "reason": "no result reported"
+        }
+      },
+      {
+        "id": "marker-with-text",
+        "code": 0,
+        "stdout": "GAMELIB-POSTINSTALL-EXIT:abc",
+        "stderr": "",
+        "parsed": {
+          "kind": "failed",
+          "reason": "no result reported"
+        }
+      },
+      {
+        "id": "marker-with-a-fraction",
+        "code": 0,
+        "stdout": "GAMELIB-POSTINSTALL-EXIT:1.5",
+        "stderr": "",
+        "parsed": {
+          "kind": "failed",
+          "reason": "no result reported"
+        }
+      },
+      {
+        "id": "killed-with-a-marker",
+        "code": null,
+        "stdout": "GAMELIB-POSTINSTALL-EXIT:0",
+        "stderr": "",
+        "parsed": {
+          "kind": "failed",
+          "reason": "powershell.exe did not exit (killed or timed out)"
+        }
+      }
+    ]
+  },
+  "rust": [],
+  "log": [],
+  "progress": [],
+  "statusUpdates": [],
+  "bus": [],
+  "events": [],
+  "dialogs": [],
+  "wineCommands": [],
+  "prefixChecks": [],
+  "spawnCalls": [],
+  "storeWrites": [],
+  "files": {
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [],
+    "after": []
+  },
+  "memory": {
+    "library": [],
+    "installed": []
+  },
+  "timeline": []
+}

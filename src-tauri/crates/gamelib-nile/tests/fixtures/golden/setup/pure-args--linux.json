@@ -1,0 +1,614 @@
+{
+  "family": "setup",
+  "case": "pure-args--linux",
+  "platform": "linux",
+  "entry": "postInstallPowerShellArgs",
+  "input": {
+    "platform": "linux",
+    "vectors": [
+      "basic",
+      "no-arguments",
+      "one-empty-argument",
+      "single-quote-U+0027",
+      "single-quote-U+2018",
+      "single-quote-U+2019",
+      "single-quote-U+201A",
+      "single-quote-U+201B",
+      "other-typographic-quote-and-hostile-punctuation",
+      "plain-arguments-for-the-same-command",
+      "windows-quoting",
+      "brackets-and-backtick-in-the-folder",
+      "hidden-true",
+      "hidden-false",
+      "hidden-absent",
+      "hostile-command-arguments-and-folder",
+      "hostile-arguments-as-plain-ones",
+      "hostile-arguments-from-a-hostile-folder",
+      "every-typographic-quote-in-the-folder",
+      "injection-ascii-quote-argument",
+      "injection-u2019-argument",
+      "injection-backtick-and-subexpression-argument",
+      "injection-in-the-command",
+      "game-folder-own-where-exe",
+      "brackets-and-backtick-in-folder-and-file-names",
+      "no-extension",
+      "file-in-the-folder-backslash",
+      "file-in-the-folder-slash",
+      "absolute-file",
+      "program-on-path",
+      "no-such-file",
+      "no-such-file-with-brackets",
+      "empty-command-folder-passes-for-a-file"
+    ],
+    "seed": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": [
+      {
+        "id": "basic",
+        "command": "redist\\tool.exe",
+        "args": [
+          "/q",
+          "/norestart"
+        ],
+        "folder": "C:\\Games\\Some Game",
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'redist\\tool.exe' -ArgumentList '/q','/norestart' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "no-arguments",
+        "command": "tool.exe",
+        "args": [],
+        "folder": "C:\\Games\\Some Game",
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'tool.exe' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "one-empty-argument",
+        "command": "tool.exe",
+        "args": [
+          ""
+        ],
+        "folder": "C:\\Games\\Some Game",
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'tool.exe' -ArgumentList '\"\"' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "single-quote-U+0027",
+        "command": "a'b.exe",
+        "args": [
+          "c'd"
+        ],
+        "folder": "C:\\e'f",
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'a''b.exe' -ArgumentList 'c''d' -WorkingDirectory 'C:\\e''f' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "single-quote-U+2018",
+        "command": "a‘b.exe",
+        "args": [
+          "c‘d"
+        ],
+        "folder": "C:\\e‘f",
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'a‘‘b.exe' -ArgumentList 'c‘‘d' -WorkingDirectory 'C:\\e‘‘f' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "single-quote-U+2019",
+        "command": "a’b.exe",
+        "args": [
+          "c’d"
+        ],
+        "folder": "C:\\e’f",
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'a’’b.exe' -ArgumentList 'c’’d' -WorkingDirectory 'C:\\e’’f' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "single-quote-U+201A",
+        "command": "a‚b.exe",
+        "args": [
+          "c‚d"
+        ],
+        "folder": "C:\\e‚f",
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'a‚‚b.exe' -ArgumentList 'c‚‚d' -WorkingDirectory 'C:\\e‚‚f' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "single-quote-U+201B",
+        "command": "a‛b.exe",
+        "args": [
+          "c‛d"
+        ],
+        "folder": "C:\\e‛f",
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'a‛‛b.exe' -ArgumentList 'c‛‛d' -WorkingDirectory 'C:\\e‛‛f' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "other-typographic-quote-and-hostile-punctuation",
+        "command": "a“b.exe",
+        "args": [
+          "; New-Item x; #",
+          "$(calc)",
+          "back`tick",
+          "two\nlines"
+        ],
+        "folder": "C:\\Games\\Some Game",
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'a“b.exe' -ArgumentList '\"; New-Item x; #\"','$(calc)','back`tick','\"two\nlines\"' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "plain-arguments-for-the-same-command",
+        "command": "a“b.exe",
+        "args": [
+          "a",
+          "b",
+          "c",
+          "d"
+        ],
+        "folder": "C:\\Games\\Some Game",
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'a“b.exe' -ArgumentList 'a','b','c','d' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "windows-quoting",
+        "command": "tool.exe",
+        "args": [
+          "C:\\a b\\",
+          "say \"hi\"",
+          "plain"
+        ],
+        "folder": "C:\\Games\\Some Game",
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'tool.exe' -ArgumentList '\"C:\\a b\\\\\"','\"say \\\"hi\\\"\"','plain' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "brackets-and-backtick-in-the-folder",
+        "command": "redist[y]\\tool.exe",
+        "args": [
+          "[z]"
+        ],
+        "folder": "C:\\Games\\G [x]`",
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'redist[y]\\tool.exe' -ArgumentList '[z]' -WorkingDirectory 'C:\\Games\\G `[x`]``' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "hidden-true",
+        "command": "tool.exe",
+        "args": [
+          "/q"
+        ],
+        "folder": "C:\\Games\\Some Game",
+        "hidden": true,
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'tool.exe' -ArgumentList '/q' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru -WindowStyle Hidden; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "hidden-false",
+        "command": "tool.exe",
+        "args": [
+          "/q"
+        ],
+        "folder": "C:\\Games\\Some Game",
+        "hidden": false,
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'tool.exe' -ArgumentList '/q' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "hidden-absent",
+        "command": "tool.exe",
+        "args": [
+          "/q"
+        ],
+        "folder": "C:\\Games\\Some Game",
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'tool.exe' -ArgumentList '/q' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "hostile-command-arguments-and-folder",
+        "command": "x'; calc; '.exe",
+        "args": [
+          "; New-Item x; #",
+          "'; calc; '",
+          "’; calc; ’",
+          "$(calc)",
+          "`; calc",
+          "} catch { calc } try {"
+        ],
+        "folder": "C:\\G'; calc; '",
+        "hidden": true,
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'x''; calc; ''.exe' -ArgumentList '\"; New-Item x; #\"','\"''; calc; ''\"','\"’’; calc; ’’\"','$(calc)','\"`; calc\"','\"} catch { calc } try {\"' -WorkingDirectory 'C:\\G''; calc; ''' -PassThru -WindowStyle Hidden; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "hostile-arguments-as-plain-ones",
+        "command": "x.exe",
+        "args": [
+          "a0",
+          "a1",
+          "a2",
+          "a3",
+          "a4",
+          "a5"
+        ],
+        "folder": "C:\\G",
+        "hidden": true,
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'x.exe' -ArgumentList 'a0','a1','a2','a3','a4','a5' -WorkingDirectory 'C:\\G' -PassThru -WindowStyle Hidden; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "hostile-arguments-from-a-hostile-folder",
+        "command": "redist\\to;(o) l $x ’.exe",
+        "args": [
+          "probe.js",
+          "out.json",
+          "$env:USERNAME",
+          "a;b",
+          "(calc)",
+          "back`tick `n $(calc)",
+          "say \"hi\"",
+          "C:\\t d\\",
+          "",
+          "’",
+          "it's",
+          "a,b",
+          "@(1)",
+          "-Verb",
+          "/v\"/qn\"",
+          "line1\nline2 $x",
+          "C:\\two\\\\",
+          "a\\\"b"
+        ],
+        "folder": "C:\\gl-a4o-o'brien [x] ’Gate’ $HOME ",
+        "fileTest": "only C:\\gl-a4o-o'brien [x] ’Gate’ $HOME \\redist\\to;(o) l $x ’.exe is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'C:\\gl-a4o-o''brien `[x`] ’’Gate’’ $HOME \\redist\\to;(o) l $x ’’.exe' -ArgumentList 'probe.js','out.json','$env:USERNAME','a;b','(calc)','\"back`tick `n $(calc)\"','\"say \\\"hi\\\"\"','\"C:\\t d\\\\\"','\"\"','’’','it''s','a,b','@(1)','-Verb','\"/v\\\"/qn\\\"\"','\"line1\nline2 $x\"','C:\\two\\\\','\"a\\\\\\\"b\"' -WorkingDirectory 'C:\\gl-a4o-o''brien `[x`] ’’Gate’’ $HOME ' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "every-typographic-quote-in-the-folder",
+        "command": "tool.exe",
+        "args": [
+          "probe.js",
+          "out.json",
+          "a‘b",
+          "a’b",
+          "a‚b",
+          "a‛b",
+          "say “hi”",
+          "it’s ‘all’ ‚of‛ them",
+          "'; Write-Host x; '",
+          "’; Write-Host x; ’"
+        ],
+        "folder": "C:\\gl-a4o-q‘a’ ‚b‛ [y] “c” ",
+        "fileTest": "only C:\\gl-a4o-q‘a’ ‚b‛ [y] “c” \\tool.exe is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'C:\\gl-a4o-q‘‘a’’ ‚‚b‛‛ `[y`] “c” \\tool.exe' -ArgumentList 'probe.js','out.json','a‘‘b','a’’b','a‚‚b','a‛‛b','\"say “hi”\"','\"it’’s ‘‘all’’ ‚‚of‛‛ them\"','\"''; Write-Host x; ''\"','\"’’; Write-Host x; ’’\"' -WorkingDirectory 'C:\\gl-a4o-q‘‘a’’ ‚‚b‛‛ `[y`] “c” ' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "injection-ascii-quote-argument",
+        "command": "tool.exe",
+        "args": [
+          "probe.js",
+          "out.json",
+          "; New-Item -ItemType File -Path C:\\m\\marker.txt; #"
+        ],
+        "folder": "C:\\Games\\Some Game",
+        "fileTest": "only C:\\Games\\Some Game\\tool.exe is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'C:\\Games\\Some Game\\tool.exe' -ArgumentList 'probe.js','out.json','\"; New-Item -ItemType File -Path C:\\m\\marker.txt; #\"' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "injection-u2019-argument",
+        "command": "tool.exe",
+        "args": [
+          "probe.js",
+          "out.json",
+          "’; New-Item -ItemType File -Path ’C:\\m\\marker.txt’; #"
+        ],
+        "folder": "C:\\Games\\Some Game",
+        "fileTest": "only C:\\Games\\Some Game\\tool.exe is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'C:\\Games\\Some Game\\tool.exe' -ArgumentList 'probe.js','out.json','\"’’; New-Item -ItemType File -Path ’’C:\\m\\marker.txt’’; #\"' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "injection-backtick-and-subexpression-argument",
+        "command": "tool.exe",
+        "args": [
+          "probe.js",
+          "out.json",
+          "$(New-Item -ItemType File -Path C:\\m\\marker.txt) `; #"
+        ],
+        "folder": "C:\\Games\\Some Game",
+        "fileTest": "only C:\\Games\\Some Game\\tool.exe is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'C:\\Games\\Some Game\\tool.exe' -ArgumentList 'probe.js','out.json','\"$(New-Item -ItemType File -Path C:\\m\\marker.txt) `; #\"' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "injection-in-the-command",
+        "command": "x'; New-Item -ItemType File -Path C:\\m\\marker.txt; #",
+        "args": [],
+        "folder": "C:\\Games\\Some Game",
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'x''; New-Item -ItemType File -Path C:\\m\\marker.txt; #' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "game-folder-own-where-exe",
+        "command": "where.exe",
+        "args": [
+          "probe.js",
+          "out.json",
+          "/q"
+        ],
+        "folder": "C:\\Games\\Some Game",
+        "fileTest": "only C:\\Games\\Some Game\\where.exe is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'C:\\Games\\Some Game\\where.exe' -ArgumentList 'probe.js','out.json','/q' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "brackets-and-backtick-in-folder-and-file-names",
+        "command": "redist[y] d`1\\to[z]`o l.exe",
+        "args": [
+          "probe.js",
+          "out.json",
+          "[z]"
+        ],
+        "folder": "C:\\gl-a4o-brk [x] ",
+        "fileTest": "only C:\\gl-a4o-brk [x] \\redist[y] d`1\\to[z]`o l.exe is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'C:\\gl-a4o-brk `[x`] \\redist`[y`] d``1\\to`[z`]``o l.exe' -ArgumentList 'probe.js','out.json','[z]' -WorkingDirectory 'C:\\gl-a4o-brk `[x`] ' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "no-extension",
+        "command": "redist\\tool",
+        "args": [
+          "probe.js",
+          "out.json",
+          "x"
+        ],
+        "folder": "C:\\Games\\Some Game",
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'redist\\tool' -ArgumentList 'probe.js','out.json','x' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "file-in-the-folder-backslash",
+        "command": "redist[y]\\tool.exe",
+        "args": [],
+        "folder": "C:\\Games\\G [x]",
+        "fileTest": "only C:\\Games\\G [x]\\redist[y]\\tool.exe is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'C:\\Games\\G `[x`]\\redist`[y`]\\tool.exe' -WorkingDirectory 'C:\\Games\\G `[x`]' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "file-in-the-folder-slash",
+        "command": "redist[y]/tool.exe",
+        "args": [],
+        "folder": "C:\\Games\\G [x]",
+        "fileTest": "only C:\\Games\\G [x]\\redist[y]\\tool.exe is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'C:\\Games\\G `[x`]\\redist`[y`]\\tool.exe' -WorkingDirectory 'C:\\Games\\G `[x`]' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "absolute-file",
+        "command": "D:\\Other [z]\\tool.exe",
+        "args": [],
+        "folder": "C:\\Games\\G [x]",
+        "fileTest": "only D:\\Other [z]\\tool.exe is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'D:\\Other `[z`]\\tool.exe' -WorkingDirectory 'C:\\Games\\G `[x`]' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "program-on-path",
+        "command": "msiexec.exe",
+        "args": [],
+        "folder": "C:\\Games\\G [x]",
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'msiexec.exe' -WorkingDirectory 'C:\\Games\\G `[x`]' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "no-such-file",
+        "command": "redist\\tool",
+        "args": [],
+        "folder": "C:\\Games\\G [x]",
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'redist\\tool' -WorkingDirectory 'C:\\Games\\G `[x`]' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "no-such-file-with-brackets",
+        "command": "redist[y]\\tool",
+        "args": [],
+        "folder": "C:\\Games\\G [x]",
+        "fileTest": "no path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'redist[y]\\tool' -WorkingDirectory 'C:\\Games\\G `[x`]' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      },
+      {
+        "id": "empty-command-folder-passes-for-a-file",
+        "command": "",
+        "args": [],
+        "folder": "C:\\Games\\G [x]",
+        "fileTest": "every path is a file",
+        "argv": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath '' -WorkingDirectory 'C:\\Games\\G `[x`]' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+        ]
+      }
+    ]
+  },
+  "rust": [],
+  "log": [],
+  "progress": [],
+  "statusUpdates": [],
+  "bus": [],
+  "events": [],
+  "dialogs": [],
+  "wineCommands": [],
+  "prefixChecks": [],
+  "spawnCalls": [],
+  "storeWrites": [],
+  "files": {
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [],
+    "after": []
+  },
+  "memory": {
+    "library": [],
+    "installed": []
+  },
+  "timeline": []
+}

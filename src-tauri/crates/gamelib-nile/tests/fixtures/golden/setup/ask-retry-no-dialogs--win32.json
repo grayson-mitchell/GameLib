@@ -1,0 +1,41 @@
+{
+  "family": "setup",
+  "case": "ask-retry-no-dialogs--win32",
+  "platform": "win32",
+  "entry": "askNileSetupRetry",
+  "input": {
+    "platform": "win32",
+    "note": "the deps hold no dialogs",
+    "seed": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": "cancel"
+  },
+  "rust": [],
+  "log": [],
+  "progress": [],
+  "statusUpdates": [],
+  "bus": [],
+  "events": [],
+  "dialogs": [],
+  "wineCommands": [],
+  "prefixChecks": [],
+  "spawnCalls": [],
+  "storeWrites": [],
+  "files": {
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [],
+    "after": []
+  },
+  "memory": {
+    "library": [],
+    "installed": []
+  },
+  "timeline": []
+}

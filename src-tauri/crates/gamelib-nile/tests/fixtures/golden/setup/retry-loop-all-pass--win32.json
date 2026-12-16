@@ -1,0 +1,115 @@
+{
+  "family": "setup",
+  "case": "retry-loop-all-pass--win32",
+  "platform": "win32",
+  "entry": "runPostInstallActionsWithRetry",
+  "input": {
+    "platform": "win32",
+    "actions": [
+      {
+        "Command": "a.exe",
+        "Args": [
+          "/q"
+        ]
+      },
+      {
+        "Command": "b.exe",
+        "Args": [
+          "/quiet",
+          "x y"
+        ]
+      },
+      {
+        "Command": "c.exe",
+        "Args": []
+      }
+    ],
+    "note": "nothing is asked",
+    "seed": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "blockingFailures": 0,
+      "acceptedFailures": 0,
+      "attempts": 1
+    }
+  },
+  "rust": [],
+  "log": [
+    "INFO Nile: Setup: Executing -NoProfile -NonInteractive -Command $ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'a.exe' -ArgumentList '/q' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }",
+    "INFO Nile: Setup: a.exe exited 0",
+    "INFO Nile: Setup: Executing -NoProfile -NonInteractive -Command $ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'b.exe' -ArgumentList '/quiet','\"x y\"' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }",
+    "INFO Nile: Setup: b.exe exited 0",
+    "INFO Nile: Setup: Executing -NoProfile -NonInteractive -Command $ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'c.exe' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }",
+    "INFO Nile: Setup: c.exe exited 3010"
+  ],
+  "progress": [],
+  "statusUpdates": [],
+  "bus": [],
+  "events": [],
+  "dialogs": [],
+  "wineCommands": [],
+  "prefixChecks": [],
+  "spawnCalls": [
+    {
+      "command": "powershell",
+      "argv": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'a.exe' -ArgumentList '/q' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+      ],
+      "options": {
+        "cwd": "C:\\Games\\Some Game",
+        "windowsHide": true
+      }
+    },
+    {
+      "command": "powershell",
+      "argv": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'b.exe' -ArgumentList '/quiet','\"x y\"' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+      ],
+      "options": {
+        "cwd": "C:\\Games\\Some Game",
+        "windowsHide": true
+      }
+    },
+    {
+      "command": "powershell",
+      "argv": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'c.exe' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+      ],
+      "options": {
+        "cwd": "C:\\Games\\Some Game",
+        "windowsHide": true
+      }
+    }
+  ],
+  "storeWrites": [],
+  "files": {
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [],
+    "after": []
+  },
+  "memory": {
+    "library": [],
+    "installed": []
+  },
+  "timeline": [
+    "spawn powershell a.exe",
+    "spawn powershell b.exe",
+    "spawn powershell c.exe"
+  ]
+}

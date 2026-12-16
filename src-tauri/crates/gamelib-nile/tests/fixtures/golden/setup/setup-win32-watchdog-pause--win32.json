@@ -1,0 +1,108 @@
+{
+  "family": "setup",
+  "case": "setup-win32-watchdog-pause--win32",
+  "platform": "win32",
+  "entry": "runNileWindowsPostInstall",
+  "input": {
+    "platform": "win32",
+    "note": "the stall watchdog is paused across every launch and question, and ends after Try again",
+    "seed": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "blockingFailures": 0
+    }
+  },
+  "rust": [],
+  "log": [
+    "INFO Nile: Setup: Executing -NoProfile -NonInteractive -Command $ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'a.exe' -ArgumentList '/q' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }",
+    "WARNING Nile: Setup: a.exe exited 5, which is not one of [0, 1638, 1641, 3010]",
+    "WARNING Nile: Setup: 1 post-install program(s) did not finish, asking whether to retry",
+    "INFO Nile: Setup: Executing -NoProfile -NonInteractive -Command $ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'a.exe' -ArgumentList '/q' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }",
+    "INFO Nile: Setup: a.exe exited 0"
+  ],
+  "progress": [],
+  "statusUpdates": [],
+  "bus": [],
+  "events": [
+    {
+      "name": "installAwaitingUser-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": [
+        true
+      ]
+    },
+    {
+      "name": "installAwaitingUser-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "args": [
+        false
+      ]
+    }
+  ],
+  "dialogs": [
+    {
+      "type": "warning",
+      "title": "Setup didn't finish",
+      "message": "GameLib couldn't finish setting up Some Game: one or more of its setup programs didn't start or reported an error, so the game may not run. If Windows asked for permission, choose Try again and then Yes. Install anyway finishes the install without them. Cancel stops the install and keeps the downloaded files, so installing it again runs the setup again.",
+      "buttons": [
+        "Try again",
+        "Install anyway",
+        "Cancel"
+      ],
+      "defaultId": 0,
+      "cancelId": 2
+    }
+  ],
+  "wineCommands": [],
+  "prefixChecks": [],
+  "spawnCalls": [
+    {
+      "command": "powershell",
+      "argv": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'a.exe' -ArgumentList '/q' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+      ],
+      "options": {
+        "cwd": "C:\\Games\\Some Game",
+        "windowsHide": true
+      }
+    },
+    {
+      "command": "powershell",
+      "argv": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath 'a.exe' -ArgumentList '/q' -WorkingDirectory 'C:\\Games\\Some Game' -PassThru; if ($null -eq $p) { Write-Output 'GAMELIB-POSTINSTALL-NONE' } else { $null = $p.Handle; $p.WaitForExit(); Write-Output ('GAMELIB-POSTINSTALL-EXIT:' + $p.ExitCode) } } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"
+      ],
+      "options": {
+        "cwd": "C:\\Games\\Some Game",
+        "windowsHide": true
+      }
+    }
+  ],
+  "storeWrites": [],
+  "files": {
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [],
+    "after": []
+  },
+  "memory": {
+    "library": [],
+    "installed": []
+  },
+  "timeline": [
+    "event installAwaitingUser-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+    "spawn powershell a.exe",
+    "dialog showMessageBox",
+    "spawn powershell a.exe",
+    "event installAwaitingUser-amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b"
+  ]
+}

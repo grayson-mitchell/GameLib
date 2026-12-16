@@ -1,0 +1,248 @@
+{
+  "family": "setup",
+  "case": "pure-action-worked--win32",
+  "platform": "win32",
+  "entry": "postInstallActionWorked",
+  "input": {
+    "platform": "win32",
+    "defaultValidReturns": [
+      0,
+      1638,
+      1641,
+      3010
+    ],
+    "vectors": [
+      "default-3010",
+      "default-0",
+      "default-5",
+      "listed-7",
+      "listed-excludes-1638",
+      "empty-list",
+      "no-integer",
+      "a-string",
+      "an-object",
+      "null-list",
+      "mixed-list-hit",
+      "mixed-list-miss",
+      "failed-with-list-0",
+      "failed-with-list-1",
+      "failed-with-list-2",
+      "failed-with-list-3",
+      "failed-with-list-4",
+      "not-waited"
+    ],
+    "seed": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": [
+      {
+        "id": "default-3010",
+        "result": {
+          "kind": "exited",
+          "exitCode": 3010
+        },
+        "worked": true
+      },
+      {
+        "id": "default-0",
+        "result": {
+          "kind": "exited",
+          "exitCode": 0
+        },
+        "worked": true
+      },
+      {
+        "id": "default-5",
+        "result": {
+          "kind": "exited",
+          "exitCode": 5
+        },
+        "worked": false
+      },
+      {
+        "id": "listed-7",
+        "result": {
+          "kind": "exited",
+          "exitCode": 7
+        },
+        "validReturns": [
+          0,
+          7
+        ],
+        "worked": true
+      },
+      {
+        "id": "listed-excludes-1638",
+        "result": {
+          "kind": "exited",
+          "exitCode": 1638
+        },
+        "validReturns": [
+          0
+        ],
+        "worked": false
+      },
+      {
+        "id": "empty-list",
+        "result": {
+          "kind": "exited",
+          "exitCode": 1641
+        },
+        "validReturns": [],
+        "worked": true
+      },
+      {
+        "id": "no-integer",
+        "result": {
+          "kind": "exited",
+          "exitCode": 1641
+        },
+        "validReturns": [
+          "x",
+          1.5
+        ],
+        "worked": true
+      },
+      {
+        "id": "a-string",
+        "result": {
+          "kind": "exited",
+          "exitCode": 1641
+        },
+        "validReturns": "x",
+        "worked": true
+      },
+      {
+        "id": "an-object",
+        "result": {
+          "kind": "exited",
+          "exitCode": 1641
+        },
+        "validReturns": {
+          "0": 0
+        },
+        "worked": true
+      },
+      {
+        "id": "null-list",
+        "result": {
+          "kind": "exited",
+          "exitCode": 5
+        },
+        "validReturns": null,
+        "worked": false
+      },
+      {
+        "id": "mixed-list-hit",
+        "result": {
+          "kind": "exited",
+          "exitCode": 0
+        },
+        "validReturns": [
+          "x",
+          0
+        ],
+        "worked": true
+      },
+      {
+        "id": "mixed-list-miss",
+        "result": {
+          "kind": "exited",
+          "exitCode": 3010
+        },
+        "validReturns": [
+          "x",
+          0
+        ],
+        "worked": false
+      },
+      {
+        "id": "failed-with-list-0",
+        "result": {
+          "kind": "failed",
+          "reason": "declined"
+        },
+        "worked": false
+      },
+      {
+        "id": "failed-with-list-1",
+        "result": {
+          "kind": "failed",
+          "reason": "declined"
+        },
+        "validReturns": [],
+        "worked": false
+      },
+      {
+        "id": "failed-with-list-2",
+        "result": {
+          "kind": "failed",
+          "reason": "declined"
+        },
+        "validReturns": [
+          0
+        ],
+        "worked": false
+      },
+      {
+        "id": "failed-with-list-3",
+        "result": {
+          "kind": "failed",
+          "reason": "declined"
+        },
+        "validReturns": [
+          1
+        ],
+        "worked": false
+      },
+      {
+        "id": "failed-with-list-4",
+        "result": {
+          "kind": "failed",
+          "reason": "declined"
+        },
+        "validReturns": [
+          "x"
+        ],
+        "worked": false
+      },
+      {
+        "id": "not-waited",
+        "result": {
+          "kind": "not-waited"
+        },
+        "validReturns": [
+          0
+        ],
+        "worked": true
+      }
+    ]
+  },
+  "rust": [],
+  "log": [],
+  "progress": [],
+  "statusUpdates": [],
+  "bus": [],
+  "events": [],
+  "dialogs": [],
+  "wineCommands": [],
+  "prefixChecks": [],
+  "spawnCalls": [],
+  "storeWrites": [],
+  "files": {
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [],
+    "after": []
+  },
+  "memory": {
+    "library": [],
+    "installed": []
+  },
+  "timeline": []
+}

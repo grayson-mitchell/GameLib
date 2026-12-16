@@ -1,0 +1,46 @@
+{
+  "family": "setup",
+  "case": "retry-loop-none--win32",
+  "platform": "win32",
+  "entry": "runPostInstallActionsWithRetry",
+  "input": {
+    "platform": "win32",
+    "actions": [],
+    "note": "no actions: attempts is 0",
+    "seed": {}
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "blockingFailures": 0,
+      "acceptedFailures": 0,
+      "attempts": 0
+    }
+  },
+  "rust": [],
+  "log": [],
+  "progress": [],
+  "statusUpdates": [],
+  "bus": [],
+  "events": [],
+  "dialogs": [],
+  "wineCommands": [],
+  "prefixChecks": [],
+  "spawnCalls": [],
+  "storeWrites": [],
+  "files": {
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [],
+    "after": []
+  },
+  "memory": {
+    "library": [],
+    "installed": []
+  },
+  "timeline": []
+}
