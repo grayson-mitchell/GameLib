@@ -213,7 +213,18 @@ impl ManagerHooks for NileHooks {
             if runner != RunnerName::Nile {
                 return Err(HookError("unavailable"));
             }
+            // The name becomes the positional word of `nile launch` and the abort id: a name that is not a plain app name
+            // (one starting with `-` would read as an option) is refused before anything runs, as every other op refuses it
+            // (92.2 review WR-06).
+            if !crate::game::plain_app_name(&app_name) {
+                return Err(HookError("failed"));
+            }
             let ctx = source.ctx().ok_or(HookError("unavailable"))?;
+            // An app the library does not know is not launched (the `launch_facts` hook refuses it too, and the `launch` frame
+            // can arrive without it).
+            if crate::library::load::get_game_info(&ctx, &app_name, false).is_none() {
+                return Err(HookError("failed"));
+            }
             let hosts = source.hosts();
             let request =
                 launch_request(&app_name, args, hosts.runner.clone(), source.cli_no_gui());
@@ -695,6 +706,27 @@ mod tests {
             "end": "2024-01-01T00:00:00.000Z",
         });
         assert!(block(answer(&hooks, "update_gog_playtime", &frame)).is_err());
+    }
+
+    #[test]
+    fn a_launch_of_a_name_that_is_not_a_plain_app_name_fails_before_the_context() {
+        let hooks = NileHooks::new(Arc::new(NoContext));
+        for app in ["--wine-prefix=/x", "-x", ".hidden", "a b", "app;rm"] {
+            let frame = json!({
+                "runner": "nile",
+                "appName": app,
+                "log": {
+                    "target": { "kind": "game", "runner": "nile", "appName": app, "type": "launch" },
+                    "disabled": false,
+                    "rotate": true,
+                },
+            });
+            assert_eq!(
+                block(answer(&hooks, "launch", &frame)),
+                Err("failed".to_string()),
+                "{app:?} is refused"
+            );
+        }
     }
 
     #[test]

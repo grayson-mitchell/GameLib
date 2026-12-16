@@ -31,7 +31,10 @@ const CASE_FLOOR: usize = 36;
 const TRACER: &str = "launch--linux--launched";
 
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 1] = ["nile-launch-facts-refuse-an-unknown-game"];
+const DELTAS: [&str; 2] = [
+    "nile-launch-facts-refuse-an-unknown-game",
+    "nile-launch-refuses-an-unknown-or-unplain-app",
+];
 
 /// What the golden expects after the named differences: each rewrite is one case's, documented in `deltas.json`.
 fn apply_deltas(id: &str, expected: &mut Value) {
