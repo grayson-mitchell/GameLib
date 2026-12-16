@@ -62,9 +62,9 @@ describe('Phase 92.3-19 -- the boot owns no sign-in probe state, pass or outcome
   })
 
   it('registers no step named for the sign-in probe: the TypeScript state, pass and handler are deleted', () => {
-    const { BOOT_STEP_NAMES } = require('../bootstrap') as {
+    const { BOOT_STEP_NAMES } = jest.requireActual<{
       BOOT_STEP_NAMES: readonly string[]
-    }
+    }>('../bootstrap')
     for (const name of [
       'sign-in-probe',
       'sign-in-probe-outcomes',

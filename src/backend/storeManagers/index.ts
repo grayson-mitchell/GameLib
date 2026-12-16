@@ -36,11 +36,12 @@ export interface StoreLaunchHooks {
 }
 
 /**
- * The per-runner launch hooks, built from the boot's manager deps. Every body reads `deps` at
- * call time only (the managers it reaches are filled in after construction).
+ * The per-runner launch hooks, built from the boot's manager deps. No runner has a body today; a
+ * body that returns reads the deps at call time only (the managers it reaches are filled in after
+ * construction).
  */
 export function buildLaunchHooks(
-  deps: ManagerDeps
+  _deps: ManagerDeps
 ): Record<Runner, StoreLaunchHooks> {
   const hooks = {
     sideload: {},

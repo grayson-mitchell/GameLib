@@ -1,7 +1,6 @@
 import { logWarning, LogPrefix } from 'backend/logger'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { RUST_STEAMCM_SESSION_RELEASE } from 'common/types/sidecarTransport'
-import type { SignInProbeOutcome } from 'common/signInState'
 import { createRustCmClient, type SteamCmClient } from './leaseClient'
 import type { SteamCmLicense } from './steamCmTypes'
 import type { SteamStoresDeps } from '../library/installRoot'

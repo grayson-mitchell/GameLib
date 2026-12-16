@@ -75,7 +75,6 @@ const CACHE_FILE = `${GOGRUST_DIR}/cacheShims.ts`
 const PRESENCE_FILE = `${GOGRUST_DIR}/presenceShims.ts`
 // The non-router callers.
 const BOOTSTRAP_FILE = 'src/backend/sidecar/bootstrap.ts'
-const RUNNER_MISC_FILE = 'src/backend/sidecar/runnerMiscFlowRegistration.ts'
 const UTILS_FILE = 'src/backend/utils.ts'
 const DM_UTILS_FILE = 'src/backend/downloadmanager/utils.ts'
 
