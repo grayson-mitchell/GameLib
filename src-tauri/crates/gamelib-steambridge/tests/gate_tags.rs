@@ -293,6 +293,28 @@ fn the_vocabulary_is_the_typescript_oracles_gate_tags() {
     }
 }
 
+/// The closed gate-tag vocabulary: every tag a recorded case may carry, `none` last.
+const GATE_TAGS: &[&str] = &[];
+
+#[test]
+fn the_vocabulary_is_closed_and_every_tag_has_a_case() {
+    let tags = vocabulary();
+    assert_eq!(
+        tags, GATE_TAGS,
+        "the vocabulary is the GATE_TAGS literal, in order"
+    );
+    let mut unique = tags.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), tags.len(), "a tag is listed twice: {tags:?}");
+    let root = golden_root();
+    let families = family_dirs(&root).unwrap_or_else(|e| panic!("{e}"));
+    let census = count_tags(&root, &families, &tags).unwrap_or_else(|e| panic!("{e}"));
+    for tag in GATE_TAGS {
+        assert!(census[*tag] > 0, "gate tag `{tag}` has no recorded case");
+    }
+}
+
 // ---- The guards prove each check can fail (82 D-05) ----
 
 fn write_family(root: &Path, family: &str, tags: &[&str]) {
