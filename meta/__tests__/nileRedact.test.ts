@@ -25,11 +25,6 @@ import {
   type RedactLiterals,
   type RedactRoots
 } from '../nileRedact'
-import {
-  NILE_LIBRARY_SYNC_SUCCESS_MARKER,
-  NILE_NO_GAMES_INSTALLED_MARKER,
-  NILE_REFRESH_FAILURE_MARKER
-} from '../../src/backend/signInProbe/classify'
 
 const USER_ID = 'amzn1.account.AFPLANTEDACCOUNTID123'
 const ACCOUNT_HASH = '0123456789abcdef0123456789abcdef'
@@ -240,10 +235,31 @@ describe('the parser match counts', () => {
     })
   })
 
-  it('the markers equal the ones signInProbe/classify.ts reads', () => {
-    expect(MARKER_REFRESH_FAILURE).toBe(NILE_REFRESH_FAILURE_MARKER)
-    expect(MARKER_NO_GAMES_INSTALLED).toBe(NILE_NO_GAMES_INSTALLED_MARKER)
-    expect(MARKER_LIBRARY_SYNC_SUCCESS).toBe(NILE_LIBRARY_SYNC_SUCCESS_MARKER)
+  // 92.3-19: the TypeScript classifier these markers were pinned to is deleted; the Rust classifier owns them now.
+  it('the markers equal the ones the Rust classifier reads (`parse/classify.rs`)', () => {
+    const classify = readFileSync(
+      join(
+        __dirname,
+        '..',
+        '..',
+        'src-tauri',
+        'crates',
+        'gamelib-nile',
+        'src',
+        'parse',
+        'classify.rs'
+      ),
+      'utf8'
+    )
+    expect(classify).toContain(
+      `NILE_REFRESH_FAILURE_MARKER: &str = "${MARKER_REFRESH_FAILURE}"`
+    )
+    expect(classify).toContain(
+      `NILE_NO_GAMES_INSTALLED_MARKER: &str = "${MARKER_NO_GAMES_INSTALLED}"`
+    )
+    expect(classify).toContain(
+      `NILE_LIBRARY_SYNC_SUCCESS_MARKER: &str = "${MARKER_LIBRARY_SYNC_SUCCESS}"`
+    )
   })
 
   // 92.3-18: the TypeScript `nile/games.ts` these regexes were read from is deleted; Rust's `parse/progress.rs` carries each one

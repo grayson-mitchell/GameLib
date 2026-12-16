@@ -32,7 +32,6 @@ export type ManagerDepsSource = Pick<
   | 'appRuntime'
   | 'miscRuntime'
   | 'windowRaiser'
-  | 'signInProbe'
   | 'steamSession'
   | 'steamBottle'
   | 'steamUser'
@@ -74,10 +73,6 @@ export function managerDepsFromServices(
     appRuntime: source.appRuntime,
     miscRuntime: source.miscRuntime,
     windowRaiser: source.windowRaiser,
-    signIn: {
-      epochs: source.signInProbe.epochs,
-      outcomes: source.signInProbe.outcomes
-    },
     steamSession: source.steamSession,
     steamBottle: source.steamBottle,
     steamUser: source.steamUser,

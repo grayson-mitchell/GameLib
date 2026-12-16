@@ -23,7 +23,7 @@ import {
 import { dirname, join } from 'path'
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 
-const REPO_ROOT = join(__dirname, '..', '..', '..', '..', '..')
+const REPO_ROOT = join(__dirname, '..', '..', '..')
 const CRATES = join(REPO_ROOT, 'src-tauri', 'crates')
 
 /** Where the `gamelib-signin` goldens live (the verdict, epochs, outcomes and pass families). */

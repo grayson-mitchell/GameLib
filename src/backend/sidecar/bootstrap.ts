@@ -90,14 +90,6 @@ import type { OnlineMonitor } from '../online_monitor'
 import { legendaryIsLoggedIn } from '../legendaryrust/auth'
 import { gogPresenceSettingChanged } from '../gogrust/presenceShims'
 import type { RustInvokeDeps } from '../host/rustInvokeDeps'
-// Phase 49 plan 08 (R3, A10): the bounded boot sign-in probe pass and its outcomes pull handler.
-// `outcomes.ts` is already resident in the sidecar bundle through the store users' verdict
-// writers; `pass.ts` is new but only composes modules already resident (the five store users and
-// the online monitor). `pass.ts` imports from `backend/platform` only, never `electron`
-// (electronReachLedger.test.ts).
-import { createSignInProbePass } from '../signInProbe/pass'
-import { createSignInProbeOutcomes } from '../signInProbe/outcomes'
-import { createSignInEpochs } from '../signInProbe/sessionEpoch'
 import { createAuthTriggerShim } from '../storeManagers/steam/session/authTriggerShim'
 import { createSteamLibraryState } from '../storeManagers/steam/state'
 import { hydrateSteamLibraryMirror } from '../storeManagers/steam/mirror/SteamLibraryMirror'
@@ -235,7 +227,6 @@ export const BOOT_STEP_NAMES = [
   'logger',
   'sidecar-rpc',
   'host-services',
-  'sign-in-probe-state',
   'steam-session-state',
   'stores',
   'config',
@@ -419,7 +410,6 @@ function requireServices(state: BootState): BootServices {
     appRuntime,
     miscRuntime,
     windowRaiser,
-    signInProbe,
     steamSession,
     steamBottle,
     steamUser,
@@ -454,7 +444,6 @@ function requireServices(state: BootState): BootServices {
     !appRuntime ||
     !miscRuntime ||
     !windowRaiser ||
-    !signInProbe ||
     !steamSession ||
     !steamBottle ||
     !steamUser ||
@@ -490,7 +479,6 @@ function requireServices(state: BootState): BootServices {
         'appRuntime',
         'miscRuntime',
         'windowRaiser',
-        'signInProbe',
         'steamSession',
         'steamBottle',
         'steamUser',
@@ -528,7 +516,6 @@ function requireServices(state: BootState): BootServices {
     appRuntime,
     miscRuntime,
     windowRaiser,
-    signInProbe,
     steamSession,
     steamBottle,
     steamUser,
@@ -1031,35 +1018,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       }
     },
     {
-      name: 'sign-in-probe-state',
-      // Builds the one sign-in epoch fence, outcome map and probe pass of this boot (D-05,
-      // D-66.3-13). Construction does no I/O and arms nothing. Since 92.3-14 nothing registers the outcome
-      // handler or starts the pass: the shell's sign-in owner (`signin_dispatch.rs`) owns the probe pass,
-      // the outcome map and every sign-in frame, and answers `getSignInProbeOutcomes` natively. The step
-      // stays, unread, until 92.3-19 deletes it with `signInProbe/`. Right after 'host-services' (it
-      // needs the IPC registry and push) and before 'stores', so every ManagerDeps carries the same
-      // instances.
-      run: (_ctx, _io, state) => {
-        const host = requireHost(state)
-        if (prebuilt.signInProbe) {
-          state.services.signInProbe = prebuilt.signInProbe
-          return
-        }
-        const epochs = createSignInEpochs()
-        const outcomes = createSignInProbeOutcomes({
-          ipc: host.ipc,
-          push: (channel, payload) =>
-            host.pushFrontendMessage(channel, payload),
-          epochs
-        })
-        state.services.signInProbe = {
-          epochs,
-          outcomes,
-          pass: createSignInProbePass({ epochs, outcomes })
-        }
-      }
-    },
-    {
       name: 'steam-session-state',
       // Builds the one auth-trigger shim (Rust holds the gate and grant, D-10), library map and per-session game
       // maps of this boot (D-05, D-66.3-13). Pure in-memory construction: no I/O, timer or handle. Before 'stores' so the
@@ -1491,7 +1449,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           appRuntime,
           miscRuntime,
           windowRaiser,
-          signInProbe,
           steamSession,
           steamBottle,
           steamUser,
@@ -1518,7 +1475,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           !appRuntime ||
           !miscRuntime ||
           !windowRaiser ||
-          !signInProbe ||
           !steamSession ||
           !steamBottle ||
           !steamUser ||
@@ -1567,7 +1523,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           appRuntime,
           miscRuntime,
           windowRaiser,
-          signIn: signInProbe,
           steamSession,
           steamBottle,
           steamUser,

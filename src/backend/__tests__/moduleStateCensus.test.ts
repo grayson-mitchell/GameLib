@@ -89,7 +89,9 @@ function violations(
 // 313 -> 310 at 97.3-16 (2026-12-15): engineSync.ts, selectionView.ts and offlineRefusal.ts are deleted; measured, 310.
 // 310 -> 308 at 92.3-18: the plan deleted the non-test backend files nile/games.ts, library.ts, user.ts, setup.ts, constants.ts,
 // windowsPostInstall.ts, umuGameId.ts, runnerLaunchArgv.ts (and the nileOracle helpers, which this census does not read); measured, 308.
-const BACKEND_FILES_FLOOR = 308
+// 308 -> 301 at 92.3-19: the plan deleted the non-test backend files signInProbe/classify.ts, outcomes.ts, pass.ts, runnerProbes.ts,
+// sessionEpoch.ts, verdict.ts and utils/boundedOutputCapture.ts; measured, 301.
+const BACKEND_FILES_FLOOR = 301
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()

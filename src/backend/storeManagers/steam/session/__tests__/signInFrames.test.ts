@@ -82,30 +82,15 @@ describe('steamSignInChanged lease-drop listener', () => {
     expect(drop).toHaveBeenCalledTimes(1)
   })
 
-  test('a signedIn or verdict frame leaves the leases held and touches no outcome, epoch or flag', () => {
+  // 92.3-19: the TypeScript outcome map and epoch fence are deleted, so there is nothing here to spy on; the source scan at the
+  // foot of this file fails if the listener ever names them again.
+  test('a signedIn or verdict frame leaves the leases held', () => {
     const { deps, frame } = installLeaseDrop()
     const drop = jest.spyOn(deps.steamUser, 'dropLeases')
-    const note = jest.spyOn(deps.signIn.outcomes, 'noteSignInSucceeded')
-    const out = jest.spyOn(deps.signIn.outcomes, 'noteSignedOut')
-    const record = jest.spyOn(deps.signIn.outcomes, 'record')
-    const before = deps.signIn.epochs.capture('steam')
     frame({ kind: 'signedIn' })
     frame({ kind: 'verdict', outcome: 'expired' })
     frame({ kind: 'verdict', outcome: 'healthy' })
     expect(drop).not.toHaveBeenCalled()
-    expect(note).not.toHaveBeenCalled()
-    expect(out).not.toHaveBeenCalled()
-    expect(record).not.toHaveBeenCalled()
-    expect(deps.signIn.epochs.isCurrent('steam', before)).toBe(true)
-  })
-
-  test('a signedOut frame notes no sign-out and moves no epoch: the shell owner does that', () => {
-    const { deps, frame } = installLeaseDrop()
-    const out = jest.spyOn(deps.signIn.outcomes, 'noteSignedOut')
-    const before = deps.signIn.epochs.capture('steam')
-    frame({ kind: 'signedOut' })
-    expect(out).not.toHaveBeenCalled()
-    expect(deps.signIn.epochs.isCurrent('steam', before)).toBe(true)
   })
 
   test.each([
@@ -142,17 +127,6 @@ describe('steamCredentialsMissingChanged listener', () => {
     // A clear with nothing latched is not an error.
     frame({ credentialsMissing: false })
     expect(flag()).toBeUndefined()
-  })
-
-  test('the frame writes the flag only: no outcome, epoch or publish', () => {
-    const { deps, frame } = installFlag()
-    const record = jest.spyOn(deps.signIn.outcomes, 'record')
-    const publish = jest.spyOn(deps.signIn.outcomes, 'publish')
-    const before = deps.signIn.epochs.capture('steam')
-    frame({ credentialsMissing: true })
-    expect(record).not.toHaveBeenCalled()
-    expect(publish).not.toHaveBeenCalled()
-    expect(deps.signIn.epochs.isCurrent('steam', before)).toBe(true)
   })
 
   test.each([

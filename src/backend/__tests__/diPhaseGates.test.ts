@@ -137,7 +137,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 313 -> 312 by 97.3-15, which deleted drmPaths.ts (its one export moved to meta/steamBridgeArchives.ts); measured 313 before and 312 after.
     // 312 -> 309 by 97.3-16 (engineSync.ts, selectionView.ts and offlineRefusal.ts deleted); measured 309.
     // 309 -> 307 by 92.3-18 (nile/games.ts, library.ts, user.ts, setup.ts and the other nile files deleted); measured 307.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 307)
+    // 307 -> 300 by 92.3-19 (the six `signInProbe/` modules and `utils/boundedOutputCapture.ts` deleted); measured 300.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 300)
   })
 
   const FORBIDDEN = [
@@ -385,9 +386,6 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     'src/backend/sidecar/processGuards.ts',
     'src/backend/storeManagers/steam/gameSessionState.ts',
     'src/backend/storeManagers/steam/state.ts',
-    'src/backend/signInProbe/pass.ts',
-    'src/backend/signInProbe/outcomes.ts',
-    'src/backend/signInProbe/sessionEpoch.ts',
     'src/backend/storeManagers/steam/bottle.ts',
     'src/backend/login/loginWindowSeam.ts'
   ] as const
@@ -408,7 +406,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 313 -> 312 by 97.3-15 (drmPaths.ts deleted); measured 313 before and 312 after.
     // 312 -> 309 by 97.3-16 (engineSync.ts, selectionView.ts and offlineRefusal.ts deleted); measured 309.
     // 309 -> 307 by 92.3-18 (nile/games.ts, library.ts, user.ts, setup.ts and the other nile files deleted); measured 307.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 307)
+    // 307 -> 300 by 92.3-19 (the six `signInProbe/` modules and `utils/boundedOutputCapture.ts` deleted); measured 300.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 300)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {
@@ -441,7 +440,7 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     expect(callsStaticConfigGet('gameConfigs.get(appName)')).toBe(false)
   })
 
-  it('OWNED_66_3 lists the 12 files 66.3 owns, all existing (but the deleted platform delegate) and none sanctioned', () => {
+  it('OWNED_66_3 lists the 9 files 66.3 owns, all existing (but the deleted platform delegate) and none sanctioned', () => {
     // 66.3-17 deleted humble/humbleStores.ts outright (its holder had no remaining reader), so it
     // leaves the owned list: the file went away, it did not move.
     // Phase 86 plan 86-15 (2026-11-23): 28 -> 26. The SteamGridDB secret store and its sidecar
@@ -457,7 +456,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // with src/backend/humble/ (the Humble library, session and secret are Rust's); loginWindowSeam.ts stays (92.2).
     // Phase 95 Plan 14: 14 -> 13. bridge/shimCoverage.ts was deleted (the coverage tables are gamelib-steambridge's).
     // Phase 96 Plan 21: 13 -> 12. bridge/helperRegistry.ts was deleted (the helper registry is gamelib-steambridge's).
-    expect(OWNED_66_3).toHaveLength(12)
+    // Phase 92.3 Plan 19: 12 -> 9. The three `signInProbe/` modules were deleted (the Rust sign-in owner holds the pass, the outcomes and the epochs).
+    expect(OWNED_66_3).toHaveLength(9)
     const root = join(BACKEND, '..', '..')
     const sanctioned = [
       'src/backend/logger/index.ts',

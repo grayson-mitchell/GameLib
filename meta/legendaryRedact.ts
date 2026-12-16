@@ -257,7 +257,7 @@ export function joinPipe(
 }
 
 // The three markers the TypeScript classifiers look for; `legendaryRedact.test.ts` pins the first two to
-// `signInProbe/classify.ts` and the third to `legendary/launchFailure.ts`.
+// the Rust `auth/probe.rs` and the third to `legendary/launchFailure.ts`.
 export const MARKER_AUTH_FAILURE = 'Stored credentials are no longer valid'
 export const MARKER_NETWORK_FAILURE = 'HTTP request for login failed'
 export const MARKER_LOGIN_FAILED = 'Login failed, cannot continue'

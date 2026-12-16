@@ -22,7 +22,6 @@ import {
   type RedactLiterals,
   type RedactRoots
 } from '../gogRedact'
-import { GOG_REFRESH_CONNECTION_FAILURE_MARKER } from '../../src/backend/signInProbe/classify'
 
 const USER_ID = '51234567890123456'
 const GALAXY_ID = '71234567890123456'
@@ -353,10 +352,6 @@ describe('parserMatchCounts', () => {
     const raw = chunkMatchCounts([chunk('null\n', 'stdout')])
     const bad = chunkMatchCounts([chunk('<TOKEN>\n', 'stdout')])
     expect(matchCountDifferences(raw, bad)).toEqual(['stdout.nullLine'])
-  })
-
-  it('the marker equals the one the TypeScript classifier uses', () => {
-    expect(MARKER_REFRESH_FAILURE).toBe(GOG_REFRESH_CONNECTION_FAILURE_MARKER)
   })
 
   it('the marker equals the one the Rust sign-in probe uses (92.1-16: `auth/probe.rs`)', () => {

@@ -39,9 +39,6 @@ import type { MiscRuntime } from 'backend/miscRuntime'
 import type { AbortRegistry } from 'backend/utils/aborthandler/aborthandler'
 import type { WineWindowRaiser } from 'backend/launchrust/raise'
 import type { SteamInstallRuntime } from 'backend/storeManagers/steam/steamInstallRuntime'
-import type { SignInEpochs } from 'backend/signInProbe/sessionEpoch'
-import type { SignInProbeOutcomes } from 'backend/signInProbe/outcomes'
-import type { SignInProbePass } from 'backend/signInProbe/pass'
 import type { SteamSessionShim } from 'backend/storeManagers/steam/session/sessionShim'
 import type { LoginWindowSeamSlot } from 'backend/login/loginWindowSeam'
 import type { SteamBottle } from 'backend/storeManagers/steam/bottle'
@@ -188,8 +185,6 @@ export interface ManagerDeps {
   miscRuntime: MiscRuntime
   /** The boot-owned Wine window raiser: its raise timers run on the boot clock (66.4-13). */
   windowRaiser: WineWindowRaiser
-  /** The boot-owned sign-in fence and outcome map the store user modules write through (D-66.3-13). */
-  signIn: Pick<SignInProbeServices, 'epochs' | 'outcomes'>
   /** The boot-owned Steam sign-in session and auth-unlock state (D-66.3-13). */
   steamSession: SteamSessionServices
   /** The boot-owned Steam bottle helpers over the bottle config store (D-66.3-15). */
@@ -218,16 +213,6 @@ type SteamUserSlice = Pick<
 /** What a Steam function reads from the boot-owned session shim: exactly the members it calls. */
 export interface SteamUserSliceDeps<K extends keyof SteamUserSlice> {
   steamUser: Pick<SteamUserSlice, K>
-}
-
-/**
- * The boot-owned sign-in probe state (D-66.3-13): one epoch fence shared by every store's user
- * module, the outcome map the renderer reads, and the bounded boot probe pass.
- */
-export interface SignInProbeServices {
-  epochs: SignInEpochs
-  outcomes: SignInProbeOutcomes
-  pass: SignInProbePass
 }
 
 /**
@@ -310,8 +295,6 @@ export interface BootServices {
   miscRuntime: MiscRuntime
   /** The boot-owned Wine window raiser: its raise timers run on the boot clock (66.4-13). */
   windowRaiser: WineWindowRaiser
-  /** Built by the 'sign-in-probe-state' boot step, before 'store-managers' (D-66.3-13). */
-  signInProbe: SignInProbeServices
   /** Built by the 'steam-session-state' boot step, before 'store-managers' (D-66.3-13). */
   steamSession: SteamSessionServices
   /** Built by the 'steam-bottle' boot step, before 'store-managers' (D-66.3-15). */

@@ -84,7 +84,8 @@ import { join } from 'path'
 // 97.3-16: 390 -> 389 (engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests are deleted; measured 389).
 // 92.3-18: 389 -> 384. The plan deleted 11 files this walk counts (nile games, library, user, setup, constants, windowsPostInstall; umuGameId;
 // runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
-const BACKEND_FILES_FLOOR = 384
+// 92.3-19: 384 -> 377. The plan deleted 7 files this walk counts (the six `signInProbe/` modules and `utils/boundedOutputCapture.ts`), so the walk reads 377.
+const BACKEND_FILES_FLOOR = 377
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
@@ -479,11 +480,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/sessionShim.ts`,
     member: true,
     why: 'the interface the sidecar boot and every later-phase Steam TS types the session as (the slot name steamUser is kept, the class is gone); deleted with its factory',
-    usedBy: [
-      'src/backend/services/types.ts',
-      'src/backend/signInProbe/pass.ts'
-    ],
+    usedBy: ['src/backend/services/types.ts'],
     // 97.3-16 (D-03): 97 -> 98, last caller `services/types.ts` and `signInProbe/pass.ts`, the manager deps and the sign-in probe.
+    // 92.3-19: `signInProbe/pass.ts` is deleted; `services/types.ts` is the one caller left.
     deletedBy: 98
   },
   {
@@ -509,7 +508,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'steamsvcProbeCredential',
     file: `${SESSION_DIR}/steamsvcShims.ts`,
     channel: 'RUST_STEAMSVC_PROBE_CREDENTIAL',
-    why: 'the boot sign-in probe verdict; the probe pass (signInProbe/pass.ts) owns the sign-in probe state until Phase 94',
+    why: 'the boot sign-in probe verdict; the TypeScript probe pass (signInProbe/pass.ts) that read it is deleted in 92.3-19, and this shim stays until its deletedBy for the steamSvcProbe oracle that recorded its goldens',
     usedBy: [`${SESSION_DIR}/sessionShim.ts`],
     deletedBy: 94
   },
@@ -596,11 +595,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'isLoggedIn',
     file: `${SESSION_DIR}/sessionShim.ts`,
     member: true,
-    why: 'the config mirror isLoggedIn, read synchronously. The last callers are the sign-in probe pass, which flips at 94 (the sign-in probe state, 82 table); the Humble files that also read it were deleted by 94-30',
-    usedBy: [
-      'src/backend/signInProbe/pass.ts',
-      `${STEAM_DIR}/library/index.ts`
-    ],
+    why: 'the config mirror isLoggedIn, read synchronously. The sign-in probe pass that also read it is deleted in 92.3-19; the Humble files that read it were deleted by 94-30',
+    usedBy: [`${STEAM_DIR}/library/index.ts`],
     deletedBy: 94
   },
   {
@@ -608,8 +604,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     name: 'probeCredentialPresence',
     file: `${SESSION_DIR}/sessionShim.ts`,
     member: true,
-    why: 'the steamsvc_probe_credential shim, for the boot sign-in probe pass, which flips at 94',
-    usedBy: ['src/backend/signInProbe/pass.ts'],
+    why: "the steamsvc_probe_credential shim, which the TypeScript boot sign-in probe pass called; the pass is deleted in 92.3-19 and the shell's sign-in owner reads the credential itself, so only the steamSvcProbe oracle names it until its deletedBy",
+    lastCallerDeletedIn: '92.3-19',
     deletedBy: 94
   },
   {

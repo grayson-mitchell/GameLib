@@ -84,7 +84,8 @@ import * as ts from 'typescript'
 // 97.3-16: 390 -> 389 (engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests are deleted; measured 389).
 // 92.3-18: 389 -> 384. The plan deleted 11 files this walk counts (nile games, library, user, setup, constants, windowsPostInstall; umuGameId;
 // runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
-const BACKEND_FILES_FLOOR = 384
+// 92.3-19: 384 -> 377. The plan deleted 7 files this walk counts (the six `signInProbe/` modules and `utils/boundedOutputCapture.ts`), so the walk reads 377.
+const BACKEND_FILES_FLOOR = 377
 const MIRROR_DIR = 'src/backend/storeManagers/steam/mirror'
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
 const SHIM_DIRS = [MIRROR_DIR] as const

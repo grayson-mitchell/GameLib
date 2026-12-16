@@ -66,7 +66,6 @@ function build(over: Partial<Parameters<typeof createStoreManagers>[0]> = {}) {
     appRuntime: fakes.appRuntime,
     miscRuntime: fakes.miscRuntime,
     windowRaiser: fakes.windowRaiser,
-    signIn: fakes.signInProbe,
     steamSession: fakes.steamSession,
     steamBottle: fakes.steamBottle,
     steamUser: fakes.steamUser,
