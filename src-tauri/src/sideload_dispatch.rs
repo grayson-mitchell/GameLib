@@ -385,7 +385,7 @@ pub(crate) fn rpc_sideload_op(op: &'static str, args: &[Value]) -> Result<Value,
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
 
     use gamelib_testutil::FakeHome;
