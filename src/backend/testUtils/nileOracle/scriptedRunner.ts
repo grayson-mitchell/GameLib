@@ -223,7 +223,9 @@ export function createScriptedNileRunner(
     }
     const { stdout, stderr } = streamsOf(cut)
     const outcome = exitOutcome(transcript.meta.exit)
-    if (outcome !== null) return { stdout, stderr: outcome, error: outcome }
+    // A non-zero exit or a signal answers what the shell's runner answers (`call_runner.rs` `settle` ->
+    // `classify_failure`): no stdout, the message as both stderr and error (92.2 review WR-08).
+    if (outcome !== null) return { stdout: '', stderr: outcome, error: outcome }
     return { stdout, stderr }
   }
 

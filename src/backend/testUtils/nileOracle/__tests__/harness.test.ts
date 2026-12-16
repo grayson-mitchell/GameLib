@@ -314,7 +314,9 @@ describe('createScriptedNileRunner', () => {
     )
     expect(seen.join('')).toBe('Progress: 1.0 \nERRout\n')
     expect(result.error).toBe('Process exited with code 3')
-    expect(result.stdout).toBe('out')
+    // A failed run carries no stdout, as the shell's runner answers it (WR-08); the streamed pieces still arrived.
+    expect(result.stdout).toBe('')
+    expect(result.stderr).toBe('Process exited with code 3')
     expect(runner.calls[0]).toMatchObject({
       commandParts: ['install', 'A'],
       env: [['NILE_CONFIG_PATH', '<CONFIG>']],
