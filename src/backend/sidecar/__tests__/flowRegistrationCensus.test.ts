@@ -119,7 +119,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 91.1 Plan 21 (D-22): invoke 14 -> 12 -- `getGameOverride` and `getGameSdl` are native `legendary` channels.
   // Phase 91.2 Plan 06 (gap 3): invoke 12 -> 11 -- `readConfig` is a native `legendary` channel.
   // Phase 92.1 Plan 09 (D-21): invoke 11 -> 9 -- `getAvailableCyberpunkMods` and `setCyberpunkModConfig` are native `gog` channels.
-  'gameDetailsFlowRegistration.ts': { invoke: 9, send: 3 },
+  // Phase 92.3 Plan 11: send 3 -> 2 -- `addNewApp` is a native `sideload` send.
+  'gameDetailsFlowRegistration.ts': { invoke: 9, send: 2 },
   // Phase 94 Plan 29 (D-16): the `humbleFlowRegistration.ts` row (invoke 13, send 1, after 94-13 made
   // `humbleGetGiftedAt` and `humbleGetOwnershipOverrides` native) and the `humbleLoginFlowRegistration.ts` row
   // (invoke 3, send 1) are gone -- every Humble renderer channel is a native `humble` channel, so both modules

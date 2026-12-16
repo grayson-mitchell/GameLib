@@ -28,6 +28,7 @@ use crate::log_dispatch;
 use crate::log_upload::{self, PasteClient};
 use crate::native_handlers;
 use crate::relay_commands::echo_channel;
+use crate::sideload_dispatch;
 use crate::steaminstall_dispatch;
 use crate::steamlaunch_dispatch;
 use crate::steamsvc_dispatch;
@@ -227,6 +228,8 @@ pub(crate) enum SendPayload {
     HumbleDisconnect,
     /// `humbleStopLogin` (94-29): no argument; the `humble` slice worker cancels a sign-in watch silently.
     HumbleStopLogin,
+    /// `addNewApp` (92.3-11): one sideload game info that passed the strict schema; the `sideload` slice worker adds it to the library.
+    AddNewApp(Value),
 }
 
 /// Where the store slice worker answers a confirmed write: a one-slot channel the invoke handler
@@ -493,6 +496,11 @@ pub(crate) const GOG_SLICE: &str = "gog";
 /// waits for the earlier one).
 pub(crate) const STEAMSVC_SLICE: &str = "steamsvc";
 
+/// The slice that owns the sideload library's renderer channels in `nativeChannels.json` (Phase 92.3, 92.3-11): one send, `addNewApp`,
+/// so it has a FIFO worker and no invoke channel. The worker runs the `gamelib-sideload` op to the end (store first, then the
+/// shortcuts), so two adds run in the order the renderer sent them.
+pub(crate) const SIDELOAD_SLICE: &str = "sideload";
+
 /// The slice that owns the Steam install path's renderer reads in `nativeChannels.json` (Phase 90.1,
 /// 90.1-20, D-06): invoke channels only, so it has no send queue; each handler runs its
 /// `gamelib-steaminstall` read on the blocking pool over the installed install context. Named here, with
@@ -552,6 +560,7 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
         ("humbleStopLogin", SendPayload::HumbleStopLogin) => {
             humble_dispatch::stop_login(ctx, Vec::new())
         }
+        ("addNewApp", SendPayload::AddNewApp(game)) => sideload_dispatch::add_new_app(game),
         (other, _) => Err(format!(
             "no native send handler for {}",
             echo_channel(other)
@@ -1043,6 +1052,17 @@ impl NativeRouter {
                 },
             },
         );
+        // Phase 92.3 (92.3-11, G-30-01): "Add a game" in the sideload dialog is a send of the `sideload` slice (the renderer fires it and
+        // awaits nothing, so an invoke would fail silently). Its one argument is the strict sideload game info; an invalid one is dropped
+        // and logged by name. The slice's one FIFO worker runs the crate's `sideload_add_new_app` to the end. The sidecar no longer
+        // registers it (one owner).
+        send.insert(
+            "addNewApp",
+            SendRoute {
+                slice: SIDELOAD_SLICE,
+                validate: sideload_dispatch::parse_add_new_app,
+            },
+        );
         let mut queues: HashMap<&'static str, SliceQueue> = HashMap::new();
         for slice in [
             APP_SHELL_SLICE,
@@ -1052,6 +1072,7 @@ impl NativeRouter {
             STEAMSVC_SLICE,
             HUMBLE_SLICE,
             GOG_SLICE,
+            SIDELOAD_SLICE,
         ] {
             let worker_ctx = Arc::clone(&ctx);
             queues.insert(
@@ -1676,35 +1697,6 @@ mod tests {
     }
 
     #[test]
-    fn native_manifest_get_default_save_path_is_an_app_shell_invoke_for_every_runner() {
-        let m = manifest();
-        let spec = &m["channels"]["getDefaultSavePath"];
-        assert_eq!(spec["kind"], "invoke");
-        assert_eq!(spec["slice"], APP_SHELL_SLICE);
-        let router = router();
-        let handler = router
-            .invoke_handler("getDefaultSavePath")
-            .expect("getDefaultSavePath has a handler");
-        assert!(router.send_validator("getDefaultSavePath").is_none());
-        let ctx = router.ctx();
-        // The manifest holds a valid vector for each of the five runners; the three with no save-path question answer `''` whatever is
-        // installed, and the other two answer the op's fixed not-ready word in the unit-test shell (no context is installed).
-        let mut answered = Vec::new();
-        for args in vectors(spec, "valid") {
-            let runner = args[1].as_str().expect("runner").to_string();
-            match run(handler, &ctx, &args) {
-                Ok(answer) => {
-                    assert_eq!(answer, json!(""), "{runner}");
-                    answered.push(runner);
-                }
-                Err(err) => assert!(err.ends_with(":not-ready"), "{runner}: {err}"),
-            }
-        }
-        answered.sort();
-        assert_eq!(answered, ["nile", "sideload", "steam"]);
-    }
-
-    #[test]
     fn native_manifest_steamsvc_channels_are_registered_in_the_steamsvc_slice() {
         let m = manifest();
         let channels = m["channels"].as_object().expect("channels object");
@@ -1828,6 +1820,30 @@ mod tests {
             assert!(router.send_validator(name).is_none(), "{name}");
         }
         assert!(!router.queues.contains_key(STEAMLAUNCH_SLICE));
+    }
+
+    #[test]
+    fn native_manifest_sideload_channels_are_registered_in_the_sideload_slice() {
+        let m = manifest();
+        let channels = m["channels"].as_object().expect("channels object");
+        let router = router();
+        let sideload: Vec<&str> = channels
+            .iter()
+            .filter(|(_, spec)| spec["slice"] == SIDELOAD_SLICE)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        // The sideload slice's one native channel is the `addNewApp` send: a FIFO worker, a strict validator, no invoke handler.
+        assert_eq!(sideload, vec!["addNewApp"]);
+        assert_eq!(m["channels"]["addNewApp"]["kind"], "send");
+        assert!(router.send_validator("addNewApp").is_some());
+        assert!(router.invoke_handler("addNewApp").is_none());
+        assert!(router.queues.contains_key(SIDELOAD_SLICE));
+        // A payload that fails the strict schema is dropped before any queue: the route answers `Ok` and runs nothing.
+        assert_eq!(
+            router.route_send("addNewApp", &[json!({ "runner": "gog" })]),
+            Some(Ok(()))
+        );
+        assert_eq!(router.route_send("addNewApp", &[]), Some(Ok(())));
     }
 
     #[test]

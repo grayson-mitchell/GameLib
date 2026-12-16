@@ -8,7 +8,7 @@ import type {
   LaunchOption
 } from '../../types'
 
-import { installPlatform, sideloadGameInfoSchema } from './gameInfoSchema'
+import { installPlatform } from './gameInfoSchema'
 import {
   absolutePathArg,
   nonEmptyString,
@@ -26,7 +26,6 @@ const metadataOverrideFields = {
 }
 
 export const gameDetailsSyncArgs = {
-  addNewApp: z.tuple([sideloadGameInfoSchema]),
   changeGameVersionPinnedStatus: z.tuple([
     nonEmptyString(),
     runnerArg(),

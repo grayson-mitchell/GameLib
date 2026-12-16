@@ -30,7 +30,10 @@ use gamelib_safety::wire::{RemoveReply, Reply, Request};
 use gamelib_sideload::ctx::{Platform, PortFuture, SideloadCtx, SideloadPorts};
 use gamelib_sideload::launch::{GamelibLaunchSteps, LaunchHosts};
 
+use gamelib_log::{Level, Prefix};
+
 use crate::ipc_contract::{SideloadStopArgs, SideloadUninstallArgs};
+use crate::native_router::SendPayload;
 
 /// The one context, set once by [`install`].
 static SIDELOAD_CTX: OnceLock<Arc<SideloadCtx>> = OnceLock::new();
@@ -382,6 +385,292 @@ pub(crate) fn rpc_sideload_op_over(
 /// The sideload `rustInvoke` arms: one shared body for every op the 92.3 router calls, each arm of the router naming its own op.
 pub(crate) fn rpc_sideload_op(op: &'static str, args: &[Value]) -> Result<Value, String> {
     rpc_sideload_op_over(sideload_ctx(), op, args, launch_hosts)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The native `addNewApp` send (92.3-11).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// The once-per-boot line (D-53) the first `addNewApp` send logs when it ran: the channel name and nothing the game holds (T-92.3-34).
+const ADD_NEW_APP_NOTE: &str = "addNewApp answered on the native path";
+
+/// Whether `addNewApp` has logged its [`ADD_NEW_APP_NOTE`] line in this process.
+static ADD_NEW_APP_NOTED: AtomicBool = AtomicBool::new(false);
+
+/// One field check of a strict object: the value is the right type and within its bound.
+type FieldCheck = fn(&Value) -> bool;
+
+/// A string of at most `max` UTF-16 units (`z.string().max(max)`).
+fn text_within(value: &Value, max: usize) -> bool {
+    value
+        .as_str()
+        .is_some_and(|text| text.encode_utf16().count() <= max)
+}
+
+/// `str()` of the game-info schema: at most 4096 units.
+fn short_text(value: &Value) -> bool {
+    text_within(value, 4096)
+}
+
+/// `nonEmptyString()`: 1 to 4096 units.
+fn non_empty_text(value: &Value) -> bool {
+    short_text(value) && value.as_str().is_some_and(|text| !text.is_empty())
+}
+
+/// `prose()`: a store description, a changelog, a requirement text, at most 262144 units.
+fn prose_text(value: &Value) -> bool {
+    text_within(value, 262_144)
+}
+
+/// `artUrl()`: at most 65536 units.
+fn art_url(value: &Value) -> bool {
+    text_within(value, 65_536)
+}
+
+fn boolean(value: &Value) -> bool {
+    value.is_boolean()
+}
+
+fn number(value: &Value) -> bool {
+    value.is_number()
+}
+
+/// `z.array(str()).max(max)`.
+fn texts_within(value: &Value, max: usize) -> bool {
+    value
+        .as_array()
+        .is_some_and(|list| list.len() <= max && list.iter().all(short_text))
+}
+
+fn texts_4096(value: &Value) -> bool {
+    texts_within(value, 4096)
+}
+
+fn texts_256(value: &Value) -> bool {
+    texts_within(value, 256)
+}
+
+/// `z.enum(['32', '64', 'unknown'])`.
+fn mac_arch(value: &Value) -> bool {
+    matches!(value.as_str(), Some("32" | "64" | "unknown"))
+}
+
+/// `installPlatform`: every `InstallPlatform` member.
+fn install_platform(value: &Value) -> bool {
+    matches!(
+        value.as_str(),
+        Some(
+            "Windows"
+                | "Win32"
+                | "Mac"
+                | "Android"
+                | "iOS"
+                | "windows"
+                | "osx"
+                | "linux"
+                | "Browser"
+        )
+    )
+}
+
+/// `z.strictObject(fields)`: an object with no key outside `fields`, every required key present, every present key passing its check.
+/// An absent optional key passes; a `null` does not (zod's `.optional()` takes `undefined`, which JSON cannot carry).
+fn strict_object(value: &Value, fields: &[(&str, bool, FieldCheck)]) -> bool {
+    let Value::Object(members) = value else {
+        return false;
+    };
+    members
+        .keys()
+        .all(|key| fields.iter().any(|(name, _, _)| name == key))
+        && fields.iter().all(|(name, required, check)| {
+            members
+                .get(*name)
+                .map_or(!*required, |present| check(present))
+        })
+}
+
+/// The per-language sizes of a manifest: `z.record(z.string(), z.strictObject({ download_size, disk_size }))`.
+fn per_lang_size(value: &Value) -> bool {
+    const SIZES: &[(&str, bool, FieldCheck)] =
+        &[("download_size", true, number), ("disk_size", true, number)];
+    value
+        .as_object()
+        .is_some_and(|sizes| sizes.values().all(|size| strict_object(size, SIZES)))
+}
+
+/// `manifestSchema`.
+fn manifest(value: &Value) -> bool {
+    const FIELDS: &[(&str, bool, FieldCheck)] = &[
+        ("disk_size", true, number),
+        ("download_size", true, number),
+        ("app_name", true, short_text),
+        ("languages", true, texts_4096),
+        ("versionEtag", true, short_text),
+        ("dependencies", true, texts_4096),
+        ("perLangSize", true, per_lang_size),
+    ];
+    strict_object(value, FIELDS)
+}
+
+/// `installedInfoShape`, every key optional (the game's `install` is a `Partial<InstalledInfo>`).
+fn installed_info(value: &Value) -> bool {
+    const FIELDS: &[(&str, bool, FieldCheck)] = &[
+        ("manifest", false, manifest),
+        ("executable", false, short_text),
+        ("install_path", false, short_text),
+        ("install_size", false, short_text),
+        ("is_dlc", false, boolean),
+        ("version", false, short_text),
+        ("platform", false, install_platform),
+        ("appName", false, short_text),
+        ("language", false, short_text),
+        ("branch", false, short_text),
+    ];
+    strict_object(value, FIELDS)
+}
+
+fn about(value: &Value) -> bool {
+    const FIELDS: &[(&str, bool, FieldCheck)] = &[
+        ("description", true, prose_text),
+        ("shortDescription", true, prose_text),
+    ];
+    strict_object(value, FIELDS)
+}
+
+fn requirement(value: &Value) -> bool {
+    const FIELDS: &[(&str, bool, FieldCheck)] = &[
+        ("minimum", true, prose_text),
+        ("recommended", true, prose_text),
+        ("title", true, short_text),
+    ];
+    strict_object(value, FIELDS)
+}
+
+/// `z.array(reqsSchema).max(256)`.
+fn requirements(value: &Value) -> bool {
+    value
+        .as_array()
+        .is_some_and(|list| list.len() <= 256 && list.iter().all(requirement))
+}
+
+/// `extraInfoSchema`.
+fn extra_info(value: &Value) -> bool {
+    const FIELDS: &[(&str, bool, FieldCheck)] = &[
+        ("about", false, about),
+        ("reqs", true, requirements),
+        ("releaseDate", false, short_text),
+        ("storeUrl", false, short_text),
+        ("changelog", false, prose_text),
+        ("genres", false, texts_256),
+    ];
+    strict_object(value, FIELDS)
+}
+
+fn overrides(value: &Value) -> bool {
+    const FIELDS: &[(&str, bool, FieldCheck)] = &[
+        ("title", false, short_text),
+        ("art_cover", false, art_url),
+        ("art_square", false, art_url),
+    ];
+    strict_object(value, FIELDS)
+}
+
+/// `runner: z.literal('sideload')`.
+fn sideload_runner(value: &Value) -> bool {
+    value.as_str() == Some("sideload")
+}
+
+/// The `addNewApp` argument, as `sideloadGameInfoSchema` checked it (`gameInfoSchema.ts`): the strict sideload `GameInfo` the renderer
+/// builds, every key typed and bounded, no key it does not name.
+fn sideload_game_info(value: &Value) -> bool {
+    const FIELDS: &[(&str, bool, FieldCheck)] = &[
+        ("store_url", false, short_text),
+        ("app_name", true, non_empty_text),
+        ("art_cover", true, art_url),
+        ("art_logo", false, art_url),
+        ("art_background", false, art_url),
+        ("art_icon", false, art_url),
+        ("art_square", true, art_url),
+        ("cloud_save_enabled", false, boolean),
+        ("developer", false, short_text),
+        ("extra", false, extra_info),
+        ("folder_name", false, short_text),
+        ("install", true, installed_info),
+        ("is_installed", true, boolean),
+        ("save_folder", false, short_text),
+        ("title", true, short_text),
+        ("canRunOffline", true, boolean),
+        ("thirdPartyManagedApp", false, short_text),
+        ("is_mac_native", false, boolean),
+        ("mac_arch", false, mac_arch),
+        ("is_linux_native", false, boolean),
+        ("is_windows_native", false, boolean),
+        ("metacritic_score", false, number),
+        ("description", false, prose_text),
+        ("version", false, short_text),
+        ("overrides", false, overrides),
+        ("runner", true, sideload_runner),
+        ("browserUrl", false, short_text),
+        ("customUserAgent", false, short_text),
+        ("launchFullScreen", false, boolean),
+    ];
+    strict_object(value, FIELDS)
+}
+
+/// Validates the arguments of an `addNewApp` send, on the caller's thread: exactly one strict sideload game info. A rejection is the fixed
+/// category and nothing the game holds (T-92.3-32): the send is dropped, logged by channel name only, and nothing runs.
+pub(crate) fn parse_add_new_app(args: &[Value]) -> Result<SendPayload, &'static str> {
+    match args {
+        [game] if sideload_game_info(game) => Ok(SendPayload::AddNewApp(game.clone())),
+        _ => Err("bad-args"),
+    }
+}
+
+/// The text a failed add leaves in the log: the crate's own fixed word (`sideload_library:store-write`, `sideload_add_new_app:shutdown`)
+/// or, for anything else, a fixed `failed`. The op's other failures are the text Node threw, which names a path (T-92.3-17).
+fn add_failure_word(answer: &str) -> String {
+    let fixed = answer.len() <= 64
+        && answer.starts_with("sideload_")
+        && answer
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || matches!(b, b'_' | b':' | b'-'));
+    if fixed {
+        answer.to_string()
+    } else {
+        "sideload_add_new_app:failed".to_string()
+    }
+}
+
+/// The body of the native `addNewApp` send over a given context: runs the crate's `sideload_add_new_app` (store first, then the shortcuts,
+/// 92.3-03) to the end on the calling thread, which is the `sideload` slice's one FIFO worker, so adds run in the order they were sent.
+/// The worker holds the slice's shutdown registrant for each job, and the crate holds its own for the op. The answer is dropped, as a send
+/// has no reply: the first add that ran logs the D-53 line, a failure is one fixed word (never a path, a title or the game) and an add
+/// before the context is installed is `sideload_add_new_app:not-ready`.
+fn add_new_app_over(
+    ctx: Option<Arc<SideloadCtx>>,
+    noted: &AtomicBool,
+    game: Value,
+) -> Result<(), String> {
+    let ctx = ctx.ok_or_else(|| "sideload_add_new_app:not-ready".to_string())?;
+    // The worker is a plain thread, so the runtime can be driven from it.
+    match tauri::async_runtime::block_on(gamelib_sideload::dispatch(
+        "sideload_add_new_app",
+        &[game],
+        &ctx,
+    )) {
+        Ok(_) => {
+            if !noted.swap(true, Ordering::SeqCst) {
+                ctx.log(Prefix::General, Level::Info, ADD_NEW_APP_NOTE);
+            }
+            Ok(())
+        }
+        Err(answer) => Err(add_failure_word(&answer)),
+    }
+}
+
+/// The native `addNewApp` send (slice `sideload`, 92.3-11): adds a sideloaded game to the library on the slice's FIFO worker.
+pub(crate) fn add_new_app(game: Value) -> Result<(), String> {
+    add_new_app_over(sideload_ctx().cloned(), &ADD_NEW_APP_NOTED, game)
 }
 
 #[cfg(test)]
@@ -908,5 +1197,158 @@ mod tests {
             !hosts.runner.env.is_empty(),
             "the process environment is the runner's"
         );
+    }
+
+    /// The smallest sideload game info the strict schema admits (the manifest's first valid vector).
+    fn valid_game() -> Value {
+        json!({
+            "runner": "sideload", "app_name": "abc", "title": "A Game", "art_cover": "", "art_square": "",
+            "install": {}, "is_installed": true, "canRunOffline": true
+        })
+    }
+
+    #[test]
+    fn sideload_dispatch_add_new_app_accepts_exactly_one_strict_game_info() {
+        let full = json!({
+            "runner": "sideload", "app_name": "abc", "title": "A Game", "art_cover": "https://x.invalid/c.png",
+            "art_square": "https://x.invalid/s.png", "is_installed": true, "canRunOffline": false,
+            "install": { "executable": "/g/game", "platform": "linux", "is_dlc": false, "install_path": "/g" },
+            "folder_name": "/g", "mac_arch": "64", "browserUrl": "https://x.invalid",
+            "extra": { "reqs": [{ "minimum": "a", "recommended": "b", "title": "c" }], "genres": ["x"] },
+            "overrides": { "title": "T" }
+        });
+        for game in [valid_game(), full] {
+            let payload = parse_add_new_app(std::slice::from_ref(&game)).unwrap();
+            assert!(matches!(payload, SendPayload::AddNewApp(held) if held == game));
+        }
+    }
+
+    #[test]
+    fn sideload_dispatch_add_new_app_refuses_a_bad_payload_with_one_fixed_word_and_never_echoes() {
+        let secret = "SECRET-add-new-app-92";
+        let with = |key: &str, value: Value| {
+            let mut game = valid_game();
+            game[key] = value;
+            game
+        };
+        let without = |key: &str| {
+            let mut game = valid_game();
+            game.as_object_mut().unwrap().remove(key);
+            game
+        };
+        let mut bad: Vec<Vec<Value>> = vec![
+            vec![],
+            vec![valid_game(), valid_game()],
+            vec![json!(secret)],
+            vec![json!([secret])],
+            vec![Value::Null],
+            vec![with("stray", json!(secret))],
+            vec![with("runner", json!("gog"))],
+            vec![with("app_name", json!(""))],
+            vec![with("app_name", json!("a".repeat(4097)))],
+            vec![with("title", json!(1))],
+            vec![with("is_installed", json!(secret))],
+            vec![with("mac_arch", json!(secret))],
+            vec![with("install", json!({ "platform": secret }))],
+            vec![with("install", json!({ "stray": secret }))],
+            vec![with("extra", json!({ "reqs": [{ "minimum": "a" }] }))],
+            vec![with("overrides", json!({ "title": null }))],
+            vec![with("version", Value::Null)],
+        ];
+        for key in [
+            "runner",
+            "app_name",
+            "title",
+            "art_cover",
+            "art_square",
+            "install",
+            "is_installed",
+            "canRunOffline",
+        ] {
+            bad.push(vec![without(key)]);
+        }
+        for args in bad {
+            assert_eq!(parse_add_new_app(&args).err(), Some("bad-args"), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn sideload_dispatch_add_new_app_before_the_context_is_installed_is_not_ready_and_does_not_note(
+    ) {
+        let noted = AtomicBool::new(false);
+        assert_eq!(
+            add_new_app_over(None, &noted, valid_game()).unwrap_err(),
+            "sideload_add_new_app:not-ready"
+        );
+        assert!(!noted.load(Ordering::SeqCst));
+        // The process-wide context is unset in a unit test: the production entry answers the same.
+        assert_eq!(
+            add_new_app(valid_game()).unwrap_err(),
+            "sideload_add_new_app:not-ready"
+        );
+    }
+
+    #[test]
+    fn sideload_dispatch_add_new_app_stores_the_game_adds_its_shortcuts_once_and_notes_once_per_boot(
+    ) {
+        let home = FakeHome::new("sideload-shell-add-new-app-");
+        let log: Log = Arc::new(Mutex::new(Vec::new()));
+        let ctx = Arc::new(seeded(&home, &log, Ok(Value::Null)));
+        let noted = AtomicBool::new(false);
+        let mut first = valid_game();
+        first["app_name"] = json!("added-0001");
+        add_new_app_over(Some(Arc::clone(&ctx)), &noted, first).unwrap();
+        assert!(
+            noted.load(Ordering::SeqCst),
+            "the first add that ran sets the once-per-boot flag"
+        );
+        let stored = std::fs::read_to_string(
+            home.root()
+                .join("userData")
+                .join("sideload_apps")
+                .join("library.json"),
+        )
+        .unwrap();
+        assert!(
+            stored.contains("added-0001"),
+            "the game is stored: {stored}"
+        );
+        assert!(stored.contains(APP), "the seeded game is kept");
+        assert_eq!(
+            names(&log),
+            vec!["shortcuts_add"],
+            "a new game adds its shortcuts once, after the store"
+        );
+        // A second add runs the op again and keeps the flag set (the line is logged once, by the swap).
+        let mut second = valid_game();
+        second["app_name"] = json!("added-0002");
+        add_new_app_over(Some(ctx), &noted, second).unwrap();
+        assert_eq!(names(&log), vec!["shortcuts_add", "shortcuts_add"]);
+        assert!(noted.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn sideload_dispatch_add_new_app_a_failure_is_one_fixed_word_never_the_text_the_op_threw() {
+        let secret = "/srv/oracle/secret/path";
+        for (thrown, word) in [
+            (
+                "sideload_library:store-write",
+                "sideload_library:store-write",
+            ),
+            (
+                "sideload_add_new_app:shutdown",
+                "sideload_add_new_app:shutdown",
+            ),
+            (secret, "sideload_add_new_app:failed"),
+            (
+                "ENOENT: no such file, open '/g/x'",
+                "sideload_add_new_app:failed",
+            ),
+            ("Sideload_Upper", "sideload_add_new_app:failed"),
+            ("", "sideload_add_new_app:failed"),
+            (&"sideload_".repeat(20), "sideload_add_new_app:failed"),
+        ] {
+            assert_eq!(add_failure_word(thrown), word, "{thrown}");
+        }
     }
 }

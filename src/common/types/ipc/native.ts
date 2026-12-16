@@ -43,6 +43,7 @@ import type {
 import type { CatalogLocaleSettings, CatalogProduct } from '../discounts'
 import type { GOGCloudSavesLocation, UserData as GOGUserData } from '../gog'
 import type { GameOverride, SelectiveDownload } from '../legendary'
+import type { SideloadGameInfo } from '../sideload'
 import type { StoreSearchDeal, StoreSearchResponse } from '../storeSearch'
 import type { GetLogFileArgs } from './logger'
 import type { MetadataOverride } from './gameDetails'
@@ -594,4 +595,8 @@ export interface NativeSync {
   // awaits anything or rejects. `humbleStopLogin` is fired when the sign-in route unmounts before a cookie is accepted.
   humbleDisconnect: () => void
   humbleStopLogin: () => void
+  // Phase 92.3 (92.3-11, G-30-01): the Add Game dialog's "Add", a send of the Rust `sideload` slice: the strict sideload game info, queued on
+  // the slice's FIFO worker, which stores it, tells the renderer to refresh and adds the shortcuts. It awaits nothing and never rejects; an
+  // invalid payload runs nothing.
+  addNewApp: (gameInfo: SideloadGameInfo) => void
 }

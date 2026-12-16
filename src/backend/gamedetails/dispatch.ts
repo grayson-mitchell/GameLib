@@ -50,7 +50,6 @@ import type {
   MoveGameArgs,
   Runner
 } from 'common/types'
-import type { SideloadGameInfo } from 'common/types/sideload'
 import { isStore, storeCapabilities } from 'common/storeCapabilities'
 
 import type { Stores, StoreManagers, ManagerDeps } from '../services/types'
@@ -381,8 +380,4 @@ export function changeGameVersionPinnedStatus(
   status: boolean
 ): void {
   deps.managers.library[runner].changeVersionPinnedStatus(appName, status)
-}
-
-export function addNewApp(deps: GameDetailsDeps, args: SideloadGameInfo): void {
-  deps.managers.library['sideload'].addNewApp(args)
 }

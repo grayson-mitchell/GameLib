@@ -3,7 +3,7 @@
  * and 05, D-01/D-03/D-04/D-08, REQ-34.2-01/REQ-34.2-03/REQ-34.2-08/
  * REQ-34.2-09/REQ-34.2-10/REQ-34.2-14).
  *
- * Registers the 12 game-details/settings/override channels (9 invoke + 3
+ * Registers the 11 game-details/settings/override channels (9 invoke + 2
  * send) the game-details page and its settings/override affordances depend
  * on, onto platformApi's `ipcMain` recorder, importing the REAL
  * `backend/gamedetails/dispatch.ts`/`backend/gamedetails/overrides.ts`
@@ -36,12 +36,12 @@
  *     - (Phase 86, 86-10) `getGameMetadataOverride` and `getAllGameOverrides` are
  *       native `info` channels, served by Rust from the StoreHost.
  *
- *   send (3, `ipcMain.on`, Plan 05):
+ *   send (2, `ipcMain.on`, Plan 05):
  *     - `setGameMetadataOverride` -> `gamedetails/overrides` (`main.ts:1445-1447`)
  *     - `changeGameVersionPinnedStatus` -> `gamedetails/dispatch`
  *       (`main.ts:1524-1526`) — takes THREE POSITIONAL arguments (`appName`,
  *       `runner`, `status`), unlike the other two send channels here
- *     - `addNewApp` -> `gamedetails/dispatch` (`main.ts:1443`)
+ *     - (Phase 92.3, 92.3-11) `addNewApp` is a native `sideload` send, served by Rust; its registration here is gone.
  *
  * A `send` channel registered with `ipcMain.handle` (or the reverse) fails
  * 100% SILENTLY at runtime (Phase 31 Pitfall 2) — every registration below
@@ -49,7 +49,7 @@
  * for that exact channel before being written. `repair` is an
  * `addHandler` in `main.ts` (INVOKE) despite feeling fire-and-forget —
  * do not "correct" it to `ipcMain.on`.
- * The 3 send channels above were each opened at their cited `main.ts` line
+ * The 2 send channels above were each opened at their cited `main.ts` line
  * and confirmed to be `addListener`, never `addHandler`, before being
  * written: getting the kind wrong here produces NO runtime signal at all —
  * no reject, no timeout, no `UNPORTED_CHANNEL_MARKER`, no log line (this
@@ -110,14 +110,12 @@ import {
   kill,
   repair,
   changeInstallPath,
-  changeGameVersionPinnedStatus,
-  addNewApp
+  changeGameVersionPinnedStatus
 } from '../gamedetails/dispatch'
 import type { GameDetailsDeps } from '../gamedetails/dispatch'
 import { setGameMetadataOverride } from '../gamedetails/overrides'
 import type { MiscRuntimeSlice } from '../miscRuntime'
 import type { MoveGameArgs, InstallPlatform, Runner } from 'common/types'
-import type { SideloadGameInfo } from 'common/types/sideload'
 
 function logSendFailure(channel: string, error: unknown): void {
   console.warn(
@@ -133,7 +131,7 @@ export interface GameDetailsFlowDeps
 }
 
 /**
- * Registers the 12 game-details/settings/override channels (9 invoke + 3
+ * Registers the 11 game-details/settings/override channels (9 invoke + 2
  * send). Called once from `handlers.ts` — this module owns no side effects
  * at import time beyond the imports above; the caller decides when
  * registration onto the handler registry happens.
@@ -221,7 +219,7 @@ export function registerGameDetailsFlows(deps: GameDetailsFlowDeps): void {
   // channels served by Rust from the StoreHost, so they are no longer registered here and each has
   // exactly one owner.
 
-  // ── send (3) ──────────────────────────────────────────────────────────
+  // ── send (2) ──────────────────────────────────────────────────────────
 
   deps.ipc.on(
     'setGameMetadataOverride',
@@ -259,12 +257,4 @@ export function registerGameDetailsFlows(deps: GameDetailsFlowDeps): void {
       }
     }
   )
-
-  deps.ipc.on('addNewApp', (_event: unknown, ...args: unknown[]) => {
-    try {
-      addNewApp(deps, args[0] as SideloadGameInfo)
-    } catch (error) {
-      logSendFailure('addNewApp', error)
-    }
-  })
 }
