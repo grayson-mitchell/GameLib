@@ -21,7 +21,9 @@
 //! with `launched: false`, before a window is raised or a command runs.
 //!
 //! The result of a native game's run is read (delta `sideload-launch-reads-the-run-result`): a run that failed to start answers
-//! `launched: false` with one fixed line, where the TS answered `launched: true` whatever the run said.
+//! `launched: false` with one fixed line, where the TS answered `launched: true` whatever the run said. A game that ran and then
+//! exited non-zero or was ended by a signal did start (92.3 WR-03): it answers `launched: true` and its exit code or signal is
+//! logged in fixed words ([`run_ended_line`]), never as "the run did not start".
 //!
 //! **Quirk kept on purpose (parity):** a game whose entry has a `browserUrl` throws `Browser games are not supported in this
 //! build`.
@@ -178,6 +180,25 @@ fn unknown_game() -> LaunchError {
 /// The line of a native game whose run did not start (delta `sideload-launch-reads-the-run-result`), in the general log and the
 /// game's own launch log. It carries nothing the run said: no path and no argument.
 const RUN_FAILED_LINE: &str = "Error launching game: the run did not start";
+
+/// The line of a native game that ran and ended badly (92.3 WR-03): `settle` in `gamelib-launch`'s `call_runner` words a
+/// non-zero exit as `Process exited with code <n>` and a signal death as `Process terminated with signal <NAME>`, both fixed text
+/// with no path. Only those two shapes are recognised (the number must be an integer, the signal name alphanumeric); anything else
+/// is a run that did not start and keeps [`RUN_FAILED_LINE`].
+fn run_ended_line(error: &str) -> Option<String> {
+    if let Some(code) = error.strip_prefix("Process exited with code ") {
+        let digits = code.strip_prefix('-').unwrap_or(code);
+        if !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) {
+            return Some(format!("The game exited with code {code}"));
+        }
+    }
+    if let Some(signal) = error.strip_prefix("Process terminated with signal ") {
+        if !signal.is_empty() && signal.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return Some(format!("The game was ended by signal {signal}"));
+        }
+    }
+    None
+}
 
 /// The line of an alternative executable that was not honoured (delta `sideload-launch-honours-launch-arguments`): fixed, it names
 /// no path.
@@ -594,8 +615,14 @@ async fn launch_inner(
         if run.abort.unwrap_or(false) {
             return Ok(true);
         }
-        if run.error.is_some() {
-            // Fixed text: the run's own error can carry a path or an argument.
+        if let Some(error) = &run.error {
+            // A game that ran and ended badly started all the same (92.3 WR-03): its exit code or signal, in fixed words.
+            if let Some(line) = run_ended_line(error) {
+                log_backend(ctx, Level::Warning, &line);
+                writer.error(&line);
+                return Ok(true);
+            }
+            // Fixed text: a spawn failure's own error can carry a path or an argument.
             log_backend(ctx, Level::Error, RUN_FAILED_LINE);
             writer.error(RUN_FAILED_LINE);
             return Ok(false);

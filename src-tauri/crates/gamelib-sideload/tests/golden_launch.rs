@@ -337,6 +337,55 @@ async fn the_permissions_restore_after_a_wrapped_run_names_the_game_not_a_wrappe
     }
 }
 
+/// 92.3 WR-03: a game that ran and exited non-zero, or was ended by a signal, did start. It answers `launched: true` and its exit
+/// code or signal is logged in fixed words, never "the run did not start". A malformed tail is a run that did not start.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_game_that_ran_and_exited_badly_is_launched_and_its_exit_is_logged() {
+    for (error, line) in [
+        ("Process exited with code 3", "The game exited with code 3"),
+        (
+            "Process exited with code -1",
+            "The game exited with code -1",
+        ),
+        (
+            "Process terminated with signal SIGSEGV",
+            "The game was ended by signal SIGSEGV",
+        ),
+    ] {
+        let (rig, answer) = launch_edited("runner-fails--linux", |g| {
+            g["input"]["reply"] = json!([{ "result": { "error": error } }]);
+        })
+        .await;
+        assert_eq!(answer["launched"], json!(true), "{error}");
+        let lines = rig.world.recorded.log_lines();
+        assert!(
+            lines.iter().any(|l| l.ends_with(line)),
+            "{error}: {lines:?}"
+        );
+        assert!(
+            !lines.iter().any(|l| l.contains("the run did not start")),
+            "{error}: {lines:?}"
+        );
+        let written = rig.world.recorded.writer_lines.lock().unwrap().clone();
+        assert!(
+            written.iter().any(|l| l["text"] == line),
+            "{error}: {written:?}"
+        );
+    }
+    // Only the exact shapes: a tail that is not a number or a signal name is a run that did not start.
+    let (rig, answer) = launch_edited("runner-fails--linux", |g| {
+        g["input"]["reply"] =
+            json!([{ "result": { "error": "Process exited with code 1 at /secret/path" } }]);
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(false));
+    let lines = rig.world.recorded.log_lines();
+    assert!(lines
+        .iter()
+        .any(|l| l.ends_with("Error launching game: the run did not start")));
+    assert!(!format!("{lines:?}").contains("/secret/path"));
+}
+
 /// An aborted run is the player ending the game: still a launch. A clean run is one too (the recorded case).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_aborted_run_and_a_clean_run_are_launched() {
