@@ -2,6 +2,9 @@
 
 ## Found in 97.3-18 (2026-12-17): lint and clippy failures inherited from main
 
+**RESOLVED in 97.3-19 (2026-12-17), before the battery:** lint errors in `4dd609d2fb`, clippy warnings in the commit after it. Both
+gates pass, with no ceiling raised and no baseline widened. The text below is the record as found.
+
 Both gates are red on files that are byte-identical to main at `0ad126d879` (the branch's merge base), so they are not caused
 by this plan or this phase. Neither was fixed here (scope boundary), and no ceiling was raised.
 
