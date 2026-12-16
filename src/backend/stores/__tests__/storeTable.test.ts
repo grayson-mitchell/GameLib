@@ -68,7 +68,9 @@ describe('storeTable.json', () => {
     // rows moved to EXTRA_ROWS).
     // 25 -> 17 at Phase 92.1 plan 92.1-16 (2026-12-14): the literal lost the eight GOG stores (gogInstalledGamesStore, gogSyncStore,
     // gogPrivateBranches and the five `gog_*` caches) with their TS stores (their rows moved to EXTRA_ROWS).
-    expect(names.length).toBeGreaterThanOrEqual(17)
+    // 17 -> 13 at Phase 92.3 plan 92.3-20 (2026-12-17): the literal lost the four account config stores (gogConfigStore, humbleConfigStore,
+    // legendaryConfigStore, nileConfigStore) with their TS registrations (their rows moved to EXTRA_ROWS).
+    expect(names.length).toBeGreaterThanOrEqual(13)
     const rows = committed().rows
     const missing: string[] = []
     const wrongKind: string[] = []

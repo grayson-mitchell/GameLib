@@ -28,6 +28,23 @@ const ACCOUNT_ROWS = tableFile.rows.filter(
   (row) => row.family === 'account' && row.name !== null
 )
 
+/**
+ * The account configs whose TS registration is gone (92.3-20): the TS sign-in probe pass that read them synchronously was the last
+ * TS reader, so Rust opens the file and is its only writer (`StoreHost`), and `createStores` builds no TS store over it. The renderer
+ * still reads them by name, through their `storeTable.json` `tsNames`. Only `steam_store/config` keeps TS stores (the bottle helper, 96).
+ */
+const RUST_ONLY_ACCOUNT_KEYS = [
+  'gog_store/config',
+  'humble_store/config',
+  'legendary_store/config',
+  'nile_store/config'
+]
+
+/** The account rows a TS store is still built over: the rest are Rust's alone. */
+const TS_BACKED_ACCOUNT_ROWS = ACCOUNT_ROWS.filter(
+  (row) => !RUST_ONLY_ACCOUNT_KEYS.includes(row.key)
+)
+
 interface Probe {
   set(key: string, value: unknown): void
   get(key: string, fallback?: unknown): unknown
@@ -104,7 +121,19 @@ describe(`the account family (${ACCOUNT_ROWS.length} account rows)`, () => {
     }
   })
 
-  describe.each(ACCOUNT_ROWS.map((row) => [row.key, row] as const))(
+  it.each(RUST_ONLY_ACCOUNT_KEYS)(
+    '%s has no TS store: Rust opens the file and the table row keeps the renderer-facing name (92.3-20)',
+    (rowKey) => {
+      const row = ACCOUNT_ROWS.find((r) => r.key === rowKey)
+      expect(row?.tsNames).toHaveLength(1)
+      const { stores } = build(userData, [])
+      expect(() => storesOfRow(userData, rowKey, stores)).toThrow(
+        `createStores built no store for ${rowKey}`
+      )
+    }
+  )
+
+  describe.each(TS_BACKED_ACCOUNT_ROWS.map((row) => [row.key, row] as const))(
     '%s',
     (_key, row) => {
       it('builds one TS store per name the table lists for the file', () => {
@@ -264,7 +293,8 @@ describe('older profiles: ciphertext and unknown keys survive a re-save untouche
     }
   }
 
-  it.each(['steam_store/config', 'humble_store/config'])(
+  // `humble_store/config` was a second case until 92.3-20 deleted its TS store; its re-save is the Rust host's (`gamelib-store` `host::tighten`).
+  it.each(['steam_store/config'])(
     '%s re-saves with every other key byte-identical',
     (rowKey) => {
       const version = storeSchemaVersionOf(rowKey)

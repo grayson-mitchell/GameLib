@@ -191,8 +191,10 @@ describe('66.1 end state: stores modules', () => {
   // `humbleConfigStore` factory now lives in stores/humbleConfigStore.ts, which the `stores/` prefix filter excludes.
   // 9 -> 8 at Phase 92.1 plan 92.1-16 (2026-12-14): gog/stores.ts was deleted with the GOG TypeScript; the surviving
   // `gogConfigStore` factory now lives in stores/gogConfigStore.ts, which the `stores/` prefix filter excludes.
-  it('finds the 8 stores modules', () => {
-    expect(STORES_MODULES).toHaveLength(8)
+  // 8 -> 7 at Phase 92.3 plan 92.3-20 (2026-12-17): legendary/stores.ts was deleted (its one store, `legendaryConfigStore`, is Rust's);
+  // stores/gogConfigStore.ts and stores/humbleConfigStore.ts went too, which the `stores/` prefix filter never counted.
+  it('finds the 7 stores modules', () => {
+    expect(STORES_MODULES).toHaveLength(7)
     for (const m of STORES_MODULES) {
       expect(existsSync(join(BACKEND, m))).toBe(true)
     }
@@ -274,7 +276,8 @@ describe('66.1 end state: stores modules', () => {
     // deleted with the Humble services (the relocated stores/humbleConfigStore.ts is excluded by the `stores/` prefix).
     // 10 -> 9 at Phase 92.1 plan 92.1-16 (2026-12-14): index.ts plus 8 stores modules now, after gog/stores.ts was deleted with the GOG
     // TypeScript (the relocated stores/gogConfigStore.ts is excluded by the `stores/` prefix).
-    assertAtOrAboveFloor('66.1 stores modules', files.length, 9)
+    // 9 -> 8 at Phase 92.3 plan 92.3-20 (2026-12-17): index.ts plus 7 stores modules now, after legendary/stores.ts was deleted.
+    assertAtOrAboveFloor('66.1 stores modules', files.length, 8)
     const offenders: string[] = []
     for (const f of files) {
       const text = source(join(BACKEND, f))
@@ -698,7 +701,6 @@ describe('66.4 end state: long tail at zero, census is a test, path shim gone', 
     'src/backend/sidecar/sidecarRpc.ts',
     'src/backend/sidecar/storeWriteHandlers.ts',
     'src/backend/store/storeEmbedSeam.ts',
-    'src/backend/storeManagers/nile/user.ts',
     'src/backend/storeManagers/steam/bridge/allowlist.ts',
     'src/backend/storeManagers/steam/bridge/bridgeRoute.ts',
     'src/backend/storeManagers/steam/bridgeBottle.ts',

@@ -6,11 +6,8 @@
  */
 import { createKvsStores } from 'backend/constants/key_value_stores'
 import { createDownloadManagerStores } from 'backend/downloadmanager/stores'
-import { createHumbleStores } from 'backend/stores/humbleConfigStore'
 import { createMacArchStores } from 'backend/macArch/stores'
 import { createRunsForMeStores } from 'backend/runsForMe/stores'
-import { createGogConfigStores } from 'backend/stores/gogConfigStore'
-import { createLegendaryStores } from 'backend/storeManagers/legendary/stores'
 import { createNileStores } from 'backend/storeManagers/nile/stores'
 import { createSideloadStores } from 'backend/storeManagers/sideload/stores'
 import { createSteamStores } from 'backend/storeManagers/steam/stores'
@@ -21,11 +18,8 @@ export function createStores(deps: StoreFamilyDeps): Stores {
   return {
     kvs: createKvsStores(deps),
     downloadManager: createDownloadManagerStores(deps),
-    humble: createHumbleStores(deps),
     macArch: createMacArchStores(deps),
     runsForMe: createRunsForMeStores(deps),
-    gog: createGogConfigStores(deps),
-    legendary: createLegendaryStores(deps),
     nile: createNileStores(deps),
     sideload: createSideloadStores(deps),
     steam: createSteamStores(deps)

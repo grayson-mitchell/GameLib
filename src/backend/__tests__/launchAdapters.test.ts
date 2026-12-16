@@ -76,25 +76,19 @@ function recordingWriter(): { writer: LogWriter; written: Written[] } {
   return { writer, written }
 }
 
-function fakeDeps(options: {
-  reply: unknown
-  isNative: boolean
-  storeExpired?: boolean
-}): {
+function fakeDeps(options: { reply: unknown; isNative: boolean }): {
   deps: LauncherDeps
   calls: Array<[string, unknown[]]>
 } {
   const calls: Array<[string, unknown[]]> = []
   const getGame = jest.fn(() => ({ isNative: () => options.isNative }))
-  const storeExpired =
-    options.storeExpired === undefined ? undefined : () => options.storeExpired
   const deps = {
     requestRustInvoke: (channel: string, args: unknown[]) => {
       calls.push([channel, args])
       return Promise.resolve(options.reply)
     },
     libraryManagers: new Proxy({}, { get: () => ({ getGame }) }),
-    launchHooks: new Proxy({}, { get: () => ({ storeExpired }) })
+    launchHooks: new Proxy({}, { get: () => ({}) })
   } as unknown as LauncherDeps
   return { deps, calls }
 }
@@ -125,11 +119,10 @@ describe('prepareLaunch adapter', () => {
     expect(calls[0]?.[0]).toBe(RUST_LAUNCH_PREPARE)
   })
 
-  it('sends the facts only the TypeScript has', async () => {
+  it("sends the facts only the TypeScript has (the expired flag is Rust's for Epic since 92.3-20, so it is always false here)", async () => {
     const { deps, calls } = fakeDeps({
       reply: { ...result, log: [] },
-      isNative: true,
-      storeExpired: true
+      isNative: true
     })
     const { writer } = recordingWriter()
     const gameInfo = {
@@ -151,13 +144,13 @@ describe('prepareLaunch adapter', () => {
         thirdPartyManagedApp: 'Ubisoft',
         installPath: input.gameInfo.install.install_path,
         isNative: true,
-        storeExpired: true,
+        storeExpired: false,
         namespace: 'ns-1'
       }
     ])
   })
 
-  it('sends a sideload game its folder as the install path, and an absent store fact as not expired', async () => {
+  it('sends a sideload game its folder as the install path, and the store as not expired', async () => {
     const { deps, calls } = fakeDeps({
       reply: { success: true, log: [] },
       isNative: false

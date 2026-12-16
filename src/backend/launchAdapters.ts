@@ -154,7 +154,9 @@ export async function prepareLaunch(
     isNative: deps.libraryManagers[runner]
       .getGame(gameInfo.app_name)
       .isNative(),
-    storeExpired: deps.launchHooks[runner].storeExpired?.() ?? false,
+    // The expired-store rule (R8) is read by Rust's own funnel for Epic (the TS hook is gone, 92.3-20); the flag stays on the
+    // `launch_prepare` wire, always false from here.
+    storeExpired: false,
     namespace: asStoreGame(gameInfo, 'legendary')?.namespace
   })
 

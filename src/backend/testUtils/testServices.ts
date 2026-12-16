@@ -14,11 +14,8 @@ import type { AppPaths } from '../process/context'
 import { createStoreRegistry } from '../stores/storeRegistry'
 import { createKvsStores } from '../constants/key_value_stores'
 import { createDownloadManagerStores } from '../downloadmanager/stores'
-import { createHumbleStores } from '../stores/humbleConfigStore'
 import { createMacArchStores } from '../macArch/stores'
 import { createRunsForMeStores } from '../runsForMe/stores'
-import { createGogConfigStores } from '../stores/gogConfigStore'
-import { createLegendaryStores } from '../storeManagers/legendary/stores'
 import { createNileStores } from '../storeManagers/nile/stores'
 import { createSideloadStores } from '../storeManagers/sideload/stores'
 import { createSteamStores } from '../storeManagers/steam/stores'
@@ -129,11 +126,8 @@ export function createTestManagers(
 const STORE_KEYS = [
   'kvs',
   'downloadManager',
-  'humble',
   'macArch',
   'runsForMe',
-  'gog',
-  'legendary',
   'nile',
   'sideload',
   'steam'
@@ -154,11 +148,8 @@ function familyBuilders(): FamilyBuilders {
   return {
     kvs: (deps) => createKvsStores(deps),
     downloadManager: (deps) => createDownloadManagerStores(deps),
-    humble: (deps) => createHumbleStores(deps),
     macArch: (deps) => createMacArchStores(deps),
     runsForMe: (deps) => createRunsForMeStores(deps),
-    gog: (deps) => createGogConfigStores(deps),
-    legendary: (deps) => createLegendaryStores(deps),
     nile: (deps) => createNileStores(deps),
     sideload: (deps) => createSideloadStores(deps),
     steam: (deps) => createSteamStores(deps)

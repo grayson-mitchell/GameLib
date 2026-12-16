@@ -115,7 +115,7 @@ export interface EnrichmentFlowDeps
   ipc: Pick<IpcRegistry, 'handle'>
   appInfo: Pick<AppInfo, 'version'>
   managers: Pick<StoreManagers, 'library'>
-  stores: Pick<Stores, 'kvs' | 'runsForMe' | 'gog'>
+  stores: Pick<Stores, 'kvs' | 'runsForMe'>
   onlineMonitor: Pick<OnlineMonitor, 'isOnline'>
   paths: Pick<ManagerDeps['paths'], 'appFolder' | 'toolsPath' | 'userData'>
   /** The sidecar -> Rust request leg: `getCrossoverIndex` hands the rating map to Rust through it. */

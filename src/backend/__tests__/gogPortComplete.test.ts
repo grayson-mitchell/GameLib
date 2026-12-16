@@ -14,8 +14,7 @@
  *
  * What stays: every golden of the eleven families (facade included), every `MANIFEST.json` and `deltas.json`, the
  * transcripts and the Rust replays (their provenance is the TS that wrote them, so a golden is never re-recorded from a
- * deleted file), the `mirror/`, `router/` and `gogrust/` modules, `gogRuntime.ts` (`{ mirror }`), the sign-in probe's
- * one TS store (`stores/gogConfigStore.ts`, deleted in 92.2, D-22), `meta/gogRedact.ts` and the nine `gog_store/*` and
+ * deleted file), the `mirror/`, `router/` and `gogrust/` modules, `gogRuntime.ts` (`{ mirror }`), `meta/gogRedact.ts` and the nine `gog_store/*` and
  * `store_cache/gog_*` rows of `storeTable.json`, which the Rust host still opens.
  *
  * Never lower a floor or widen an allow-list to turn a red run green.
@@ -118,8 +117,7 @@ const SPEC: SliceSpec = {
     'src/backend/storeManagers/gog/router/gogRouterLibrary.ts',
     'src/backend/storeManagers/gog/router/gogRouterGame.ts',
     'src/backend/gogrust',
-    'src/backend/storeManagers/gog/gogRuntime.ts',
-    'src/backend/stores/gogConfigStore.ts'
+    'src/backend/storeManagers/gog/gogRuntime.ts'
   ],
   forbiddenIdentifiers: [
     'GOGLibraryManager',

@@ -122,22 +122,6 @@ jest.mock('backend/config', () => {
   return { createGlobalConfig }
 })
 
-// ── legendary stores mock — avoids a real disk-backed CacheStore
-// construction (this repo's own "tests clobbering real store" precedent).
-// `installStore`/`libraryStore` added alongside `gameInfoStore` for Plan
-// 02's `clearCache` coverage — utils.ts's real `clearCache()` body calls
-// `.clear()` on all three; without a mock, the missing two throw
-// synchronously (caught by clearCache's own try/catch, but BEFORE
-// `pushFrontendMessage('refreshLibrary')` ever runs) ────────────────────────
-jest.mock('../../storeManagers/legendary/stores', () => {
-  const stores = {
-    gameInfoStore: { clear: jest.fn() },
-    installStore: { clear: jest.fn() },
-    libraryStore: { clear: jest.fn() }
-  }
-  return { createLegendaryStores: () => stores }
-})
-
 // ── backend/storeManagers mock — the boot's injected library managers come from this module, and
 // `clearCache`'s `startLegendaryCleanup` fires `legendary cleanup` through the injected legendary
 // manager. Without this stub that reaches the REAL legendary runner machinery (`launcher.ts`'s

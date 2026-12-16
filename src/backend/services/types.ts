@@ -61,20 +61,11 @@ export interface Stores {
   downloadManager: ReturnType<
     typeof import('backend/downloadmanager/stores').createDownloadManagerStores
   >
-  humble: ReturnType<
-    typeof import('backend/stores/humbleConfigStore').createHumbleStores
-  >
   macArch: ReturnType<
     typeof import('backend/macArch/stores').createMacArchStores
   >
   runsForMe: ReturnType<
     typeof import('backend/runsForMe/stores').createRunsForMeStores
-  >
-  gog: ReturnType<
-    typeof import('backend/stores/gogConfigStore').createGogConfigStores
-  >
-  legendary: ReturnType<
-    typeof import('backend/storeManagers/legendary/stores').createLegendaryStores
   >
   nile: ReturnType<
     typeof import('backend/storeManagers/nile/stores').createNileStores

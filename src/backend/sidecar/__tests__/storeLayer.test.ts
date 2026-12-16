@@ -135,12 +135,8 @@ describe('round-trip', () => {
     // entry. Do NOT widen this exclusion list to make a failing case pass —
     // a missing store here means the registration (storeRegistration.ts) or
     // the D-15 extraction is wrong, not that the store should be skipped.
-    'gogConfigStore',
     'steamConfigStore',
     'steamBottleConfigStore',
-    'nileConfigStore',
-    'legendaryConfigStore',
-    'humbleConfigStore',
     'sideloadedStore',
     'downloadManager',
     // 'wikigameinfo' is NOT excluded — see the cache-backed round-trip
@@ -153,6 +149,9 @@ describe('round-trip', () => {
     // 'wineDownloaderInfoStore' is not listed: Phase 87 (87-37) deleted its TS registration; Rust owns the file.
     //
     // 'gameOverridesStore' is not listed: Phase 86 (86-11) deleted its TS registration; Rust owns it.
+    //
+    // 'gogConfigStore', 'nileConfigStore', 'legendaryConfigStore' and 'humbleConfigStore' are not listed: Phase 92.3 (92.3-20) deleted their TS
+    // registrations with the TS sign-in probe pass, the last TS reader; Rust opens the files and the renderer's mirror still reads the names.
     //
     // 'gogInstalledGamesStore' is not listed: Phase 92.1 (92.1-16) deleted its TS registration; Rust owns the file and the
     // renderer's mirror still reads the name. 'gogSyncStore' and 'gogPrivateBranches' went the same way and left `StoreStructure`.
