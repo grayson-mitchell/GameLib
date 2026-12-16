@@ -1,0 +1,331 @@
+//! `nile_install` on a real process (92.2-18, D-12, D-13, D-17): the crate's install op runs `gamelib-nile-stub` through the
+//! production seam (`CallRunnerSeam` over `call_runner`, a `SpawnClass::Helper` child) and these tests prove, from outside, what
+//! the golden replay cannot: progress that streams from a real child to both sinks, an install that ends and records its state,
+//! a failed one that records nothing, and a cancel that ends a held run and leaves no process.
+//!
+//! The stub is the user's alternative binary (`altNileBin`), as in `runner_stub.rs`; the real 92.2-06 install transcript
+//! (`golden/install/install-real--darwin`'s `delivered`) reaches it as its script. **A pipe may coalesce chunks**, so the frames
+//! are compared with the recorded ones only when the child's run was cut as the recording was (the same count): `golden_install.rs`
+//! pins the recorded cut deterministically, and this test pins that a real child's output reaches the same frames when it is cut
+//! the same way, and always reaches well-formed ones, in order, on both sinks. The log lines of the install and the state it
+//! leaves are asserted either way.
+#![cfg(feature = "harness")]
+
+mod replay;
+
+use std::time::{Duration, Instant};
+
+use gamelib_core::process::Pipe;
+use gamelib_nile::ctx::NileCtx;
+use gamelib_nile::dispatch;
+use gamelib_nile::game::install::stop;
+use gamelib_nile::library;
+use gamelib_nile::runner::CallRunnerSeam;
+use gamelib_nile::testing::golden_cases;
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+use replay::*;
+
+const STUB: &str = env!("CARGO_BIN_EXE_gamelib-nile-stub");
+
+struct Stub {
+    world: World,
+    tmp: tempfile::TempDir,
+    case: Value,
+}
+
+impl Stub {
+    /// A world over the golden's seed on linux, whose runner is the production seam over the stub.
+    fn new(maxed: bool) -> Stub {
+        let cases = golden_cases("install");
+        let (_, golden) = cases
+            .iter()
+            .find(|(name, _)| name == "install-real--darwin")
+            .expect("the tracer golden is on disk");
+        let mut case = json!({
+            "platform": "linux",
+            "input": { "seed": golden["input"]["seed"].clone() },
+            "delivered": golden["delivered"].clone(),
+        });
+        case["case"] = json!("install-stub");
+        let mut world = world(
+            "install-stub",
+            &case,
+            Script {
+                replies: Vec::new(),
+                answers: Vec::new(),
+                max_workers: maxed.then_some(3),
+                no_dialogs: false,
+            },
+        )
+        .expect("the world is built");
+        // The user's alternative nile: the stub.
+        let config = world.ctx.paths.app_folder.join("config.json");
+        let workers = if maxed {
+            json!({ "maxWorkers": 3, "altNileBin": STUB })
+        } else {
+            json!({ "altNileBin": STUB })
+        };
+        std::fs::write(
+            config,
+            json!({ "version": "v0", "defaultSettings": workers }).to_string(),
+        )
+        .unwrap();
+        world.ctx = world
+            .ctx
+            .clone()
+            .with_runner(Arc::new(CallRunnerSeam::new(world.ctx.launch.clone())));
+        Stub {
+            world,
+            tmp: tempfile::tempdir().unwrap(),
+            case,
+        }
+    }
+
+    fn ctx(&self) -> &NileCtx {
+        &self.world.ctx
+    }
+
+    /// The script the stub replays: the real install transcript's chunks, then the exit.
+    fn script(&self, code: i64, chunks: bool) -> std::path::PathBuf {
+        let list: Vec<Value> = if chunks {
+            delivered_chunks(&self.case, 0)
+                .into_iter()
+                .map(|(pipe, text)| {
+                    json!({
+                        "pipe": if pipe == Pipe::Stdout { "stdout" } else { "stderr" },
+                        "text": text,
+                        "delayMs": 2,
+                    })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let path = self.tmp.path().join("script.json");
+        std::fs::write(&path, json!({ "chunks": list, "code": code }).to_string()).unwrap();
+        path
+    }
+
+    fn host(&self, script: &std::path::Path, hang: bool) -> Value {
+        let mut env = serde_json::Map::new();
+        for key in ["PATH", "SystemRoot"] {
+            if let Ok(value) = std::env::var(key) {
+                env.insert(key.to_string(), json!(value));
+            }
+        }
+        env.insert("NILE_STUB_SCRIPT".into(), json!(script.to_string_lossy()));
+        env.insert(
+            "NILE_STUB_RECORD".into(),
+            json!(self.tmp.path().join("record.json").to_string_lossy()),
+        );
+        env.insert(
+            "NILE_STUB_SPAWNS".into(),
+            json!(self.spawns().to_string_lossy()),
+        );
+        if hang {
+            env.insert("NILE_STUB_HANG".into(), json!("1"));
+        }
+        json!({ "env": env, "path": "" })
+    }
+
+    fn spawns(&self) -> std::path::PathBuf {
+        self.tmp.path().join("spawns.txt")
+    }
+
+    fn spawned(&self) -> Vec<u32> {
+        std::fs::read_to_string(self.spawns())
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| l.trim().parse().ok())
+            .collect()
+    }
+
+    fn args(&self, host: &Value) -> Vec<Value> {
+        let path = self.world.roots.home.join("Games");
+        vec![
+            json!({ "appName": APP, "path": path.to_string_lossy(), "platformToInstall": "Windows" }),
+            host.clone(),
+        ]
+    }
+
+    /// What nile leaves behind when an install ends: its record of the game.
+    fn nile_finishes(&self) {
+        let path = self.world.roots.home.join("Games").join(TITLE);
+        let text = format!(
+            r#"[{{"id":"{APP}","version":"1.0.0","path":{},"size":3268445776}}]"#,
+            json!(path.to_string_lossy())
+        );
+        std::fs::create_dir_all(&self.ctx().paths.nile_config).unwrap();
+        std::fs::write(&self.ctx().paths.installed_json, text).unwrap();
+    }
+}
+
+async fn wait_for(what: &str, bound: Duration, condition: impl Fn() -> bool) {
+    let started = Instant::now();
+    while !condition() {
+        assert!(started.elapsed() < bound, "timed out waiting for {what}");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// The tracer: a real child prints the real install transcript and the install streams its progress to the renderer and the
+/// sidecar, answers done and records the game as installed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_real_install_transcript_streams_the_progress_golden_install_pins() {
+    let stub = Stub::new(true);
+    let host = stub.host(&stub.script(0, true), false);
+    stub.nile_finishes();
+
+    let answer = dispatch("nile_install", &stub.args(&host), stub.ctx()).await;
+    assert_eq!(answer, Ok(json!({ "status": "done" })));
+
+    // The argv nile got: the base path, the global worker count, the app.
+    let record: Value = serde_json::from_str(
+        &std::fs::read_to_string(stub.tmp.path().join("record.json")).unwrap(),
+    )
+    .unwrap();
+    let home = stub.world.roots.home.join("Games");
+    assert_eq!(
+        record["argv"],
+        json!([
+            "install",
+            "--base-path",
+            home.to_string_lossy(),
+            "--max-workers",
+            "3",
+            APP
+        ])
+    );
+
+    // The renderer's updates and the sidecar's frames are the same, in order.
+    let sent = stub.world.recorder.frontend_on("progressUpdate");
+    let frames = stub.world.recorder.sidecar_on("nileProgress");
+    assert!(!sent.is_empty(), "no progressUpdate reached the renderer");
+    assert_eq!(sent, frames, "the sidecar's frames follow the renderer's");
+    for update in &sent {
+        assert_eq!(update["appName"], APP);
+        assert_eq!(update["runner"], "nile");
+        assert_eq!(update["status"], "installing");
+        for field in ["bytes", "eta", "percent", "diskSpeed", "downSpeed"] {
+            assert!(!update["progress"][field].is_null(), "{update}");
+        }
+    }
+    let recorded = golden_cases("install")
+        .into_iter()
+        .find(|(name, _)| name == "install-real--darwin")
+        .unwrap()
+        .1["progress"]
+        .clone();
+    println!(
+        "install_stub: {} updates from a real child, {} recorded",
+        sent.len(),
+        recorded.as_array().map_or(0, Vec::len)
+    );
+    if sent.len() == recorded.as_array().map_or(0, Vec::len) {
+        assert_eq!(
+            Value::Array(sent),
+            recorded,
+            "cut as recorded, the same frames"
+        );
+    }
+
+    // The log and the state.
+    let lines = stub.world.recorder.lines.lock().unwrap().clone();
+    assert!(lines
+        .iter()
+        .any(|l| l.starts_with("INFO Nile: Progress for Caravan SandWitch: ")));
+    assert_eq!(
+        lines.last().map(String::as_str),
+        Some(format!("INFO Nile: install end for {APP}: library says installed=true").as_str())
+    );
+    let entries: Vec<Value> = library::entries(stub.ctx())
+        .iter()
+        .map(|e| e.to_value())
+        .collect();
+    assert_eq!(entries[0]["is_installed"], true);
+    assert_eq!(stub.spawned().len(), 1);
+}
+
+/// A child that exits 1 is the install's error, logged, and nothing is recorded as installed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_install_answers_error_and_records_nothing() {
+    let stub = Stub::new(false);
+    let host = stub.host(&stub.script(1, false), false);
+
+    let answer = dispatch("nile_install", &stub.args(&host), stub.ctx()).await;
+    assert_eq!(
+        answer,
+        Ok(json!({ "status": "error", "error": "Process exited with code 1" }))
+    );
+    let lines = stub.world.recorder.lines.lock().unwrap().clone();
+    assert!(lines
+        .iter()
+        .any(|l| l == &format!("ERROR Nile: Failed to install {APP} Process exited with code 1")));
+    assert!(library::installed_records(stub.ctx()).is_empty());
+    assert!(stub.world.writes.seen.lock().unwrap().is_empty());
+}
+
+/// A held install: a second install of the app is refused in a fixed word, `nile_stop` ends the run under the app name, the
+/// op answers `abort`, no state is written and the child is gone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_held_install_is_refused_twice_and_ended_by_stop_leaving_no_process() {
+    let stub = Stub::new(false);
+    let host = stub.host(&stub.script(0, false), true);
+    let args = stub.args(&host);
+
+    let first = dispatch("nile_install", &args, stub.ctx());
+    let driver = async {
+        wait_for("the stub to start", Duration::from_secs(30), || {
+            !stub.spawned().is_empty()
+        })
+        .await;
+        let pid = stub.spawned()[0];
+        assert!(gamelib_proc::probe::is_alive(pid), "the stub is running");
+        // A second install and an update of the same app are refused: the first holds the app's claim.
+        let again = dispatch("nile_install", &args, stub.ctx()).await;
+        assert_eq!(again, Err("nile_install:already-running".to_string()));
+        let update = dispatch("nile_update", &[json!(APP), host.clone()], stub.ctx()).await;
+        assert_eq!(update, Err("nile_update:already-running".to_string()));
+        assert!(stop(stub.ctx(), APP), "a run was registered under the app");
+        pid
+    };
+    let (answer, pid) = tokio::join!(first, driver);
+    assert_eq!(answer, Ok(json!({ "status": "abort" })));
+    wait_for("the child to be gone", Duration::from_secs(5), || {
+        !gamelib_proc::probe::is_alive(pid)
+    })
+    .await;
+    assert!(library::installed_records(stub.ctx()).is_empty());
+    assert!(stub.world.writes.seen.lock().unwrap().is_empty());
+    // With nothing running, a stop finds nothing.
+    assert!(!stop(stub.ctx(), APP));
+}
+
+/// The arguments are decoded strictly: a flag-shaped app name, an empty path and an extra field are the fixed `bad-args`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn bad_arguments_are_refused_before_any_run() {
+    let stub = Stub::new(false);
+    let host = stub.host(&stub.script(0, false), false);
+    for args in [
+        vec![json!({ "appName": "--x", "path": "/p" }), host.clone()],
+        vec![json!({ "appName": APP, "path": "" }), host.clone()],
+        vec![
+            json!({ "appName": APP, "path": "/p", "extra": 1 }),
+            host.clone(),
+        ],
+        vec![json!({ "appName": APP, "path": "/p" })],
+    ] {
+        assert_eq!(
+            dispatch("nile_install", &args, stub.ctx()).await,
+            Err("nile_install:bad-args".to_string()),
+            "{args:?}"
+        );
+    }
+    assert_eq!(
+        dispatch("nile_stop", &[json!("a b")], stub.ctx()).await,
+        Err("nile_stop:bad-args".to_string())
+    );
+    assert!(stub.spawned().is_empty(), "no run was started");
+}

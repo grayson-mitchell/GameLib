@@ -77,8 +77,11 @@ const FIXTURES_ROOT = join(
  * 92.2-19 feeds the real `launch` capture and its twins to the launch: three `launch-real` cases under `golden/launch`,
  * re-derived from the disk count: 748 + 3 = 751. It also adds `golden/launch/deltas.json` (the named differences of the Rust
  * launch replay): 751 + 1 = 752, and `golden/hooks/deltas.json` (the hooks replay's): 752 + 1 = 753.
+ *
+ * 92.2-18 adds `golden/install/deltas.json` (the named differences of the Rust install replay) and its setup twin
+ * `golden/setup/deltas.json`, re-derived from the merged disk count: 753 + 2 = 755.
  */
-const FILES_FLOOR = 502 + 16 * 6 + 3 + 76 + 61 + 5 + 4 + 1 + 3 + 1 + 1
+const FILES_FLOOR = 502 + 16 * 6 + 3 + 76 + 61 + 5 + 4 + 1 + 3 + 1 + 1 + 1 + 1
 
 /** The files under `golden/` at 92.2-03's start; the carry-forward from 92.2-04 is that this tree is scanned too. */
 const GOLDEN_FLOOR = 236
