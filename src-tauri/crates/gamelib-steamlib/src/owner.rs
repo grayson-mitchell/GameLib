@@ -406,6 +406,17 @@ impl Owner {
             .map(|s| s.entry.clone())
     }
 
+    /// Every entry, in library order, as copies. The lock is held only for the copy: nothing is awaited and no file is read
+    /// under it (T-92.2-49), so a census never stalls a poll or a write behind it.
+    pub fn entries(&self) -> Vec<Json> {
+        self.inner
+            .lock()
+            .entries
+            .values()
+            .map(|slot| slot.entry.clone())
+            .collect()
+    }
+
     /// The runtime this owner was opened on.
     pub fn runtime_handle(&self) -> Handle {
         self.inner.handle.clone()

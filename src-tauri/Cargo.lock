@@ -1955,6 +1955,7 @@ dependencies = [
  "gamelib-legendary",
  "gamelib-log",
  "gamelib-proc",
+ "gamelib-safety",
  "gamelib-store",
  "gamelib-testutil",
  "gamelib-wine",
@@ -2360,6 +2361,7 @@ version = "0.1.0"
 dependencies = [
  "gamelib-core",
  "gamelib-info",
+ "gamelib-safety",
  "gamelib-steamfiles",
  "gamelib-steampoll",
  "gamelib-store",

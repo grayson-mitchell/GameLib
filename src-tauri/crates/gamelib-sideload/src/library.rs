@@ -15,6 +15,7 @@
 use std::path::Path;
 
 use gamelib_log::{Level, Prefix};
+use gamelib_safety::census::{CensusGame, CensusSource};
 use gamelib_store::json::{Json, Obj};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -319,4 +320,71 @@ pub fn run_runner_command(ctx: &SideloadCtx) -> Value {
 /// `getLaunchOptions`: none, and no warning.
 pub fn get_launch_options() -> Vec<Value> {
     Vec::new()
+}
+
+/// The runner key every sideload census key starts with.
+pub const CENSUS_RUNNER: &str = "sideload";
+
+/// The census view of a list of library entries, or the first malformed entry's `Err`. A sideloaded entry carries no install
+/// path, only `install.executable`, so its folder is `dirname(executable)` (the folder `SideloadGame.uninstall` removes).
+pub fn census_games(entries: &[Json]) -> Result<Vec<CensusGame>, String> {
+    let values: Vec<Value> = entries.iter().map(Json::to_value).collect();
+    CensusGame::from_entries(CENSUS_RUNNER, &values)
+}
+
+/// The sideloaded games (key `games` of `sideload_apps/library.json`) as a census source. A store that cannot be opened answers
+/// `Err`, so the census answers `None` (fail closed, as the TypeScript's throwing `getListOfGames` did).
+pub struct SideloadCensus<'a>(pub &'a SideloadCtx);
+
+impl CensusSource for SideloadCensus<'_> {
+    fn runner(&self) -> &str {
+        CENSUS_RUNNER
+    }
+
+    fn games(&self) -> Result<Vec<CensusGame>, String> {
+        census_games(&read_games(self.0)?)
+    }
+}
+
+#[cfg(test)]
+mod census_tests {
+    use super::*;
+    use gamelib_safety::census::collect_known_installs;
+
+    struct Listed(Vec<CensusGame>);
+    impl CensusSource for Listed {
+        fn runner(&self) -> &str {
+            CENSUS_RUNNER
+        }
+        fn games(&self) -> Result<Vec<CensusGame>, String> {
+            Ok(self.0.clone())
+        }
+    }
+
+    #[test]
+    fn a_sideload_folder_is_the_dirname_of_its_executable() {
+        let entries: Vec<Json> = [
+            json!({"app_name": "sideA", "is_installed": true,
+                   "install": {"executable": "/sideload/Game/game.exe"}}),
+            json!({"app_name": "off", "is_installed": false,
+                   "install": {"executable": "/sideload/Off/off.exe"}}),
+            json!({"app_name": "bare", "is_installed": true, "install": {}}),
+        ]
+        .into_iter()
+        .map(Json::from)
+        .collect();
+        let source = Listed(census_games(&entries).unwrap());
+        let known = collect_known_installs(&[&source], None).unwrap();
+        let pairs: Vec<_> = known
+            .iter()
+            .map(|k| (k.key.as_str(), k.path.as_str()))
+            .collect();
+        assert_eq!(pairs, vec![("sideload:sideA", "/sideload/Game")]);
+    }
+
+    #[test]
+    fn an_entry_with_no_app_name_makes_the_list_unreadable() {
+        let entries = vec![Json::from(json!({"is_installed": true}))];
+        assert!(census_games(&entries).is_err());
+    }
 }

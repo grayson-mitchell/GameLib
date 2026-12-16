@@ -26,6 +26,7 @@ use crate::ctx::NileCtx;
 use crate::{decode, OpSlice, RouteFuture};
 use gamelib_launch::runner::call_runner::RunnerHost;
 
+pub mod census;
 pub mod fuel;
 pub mod install_info;
 pub mod load;

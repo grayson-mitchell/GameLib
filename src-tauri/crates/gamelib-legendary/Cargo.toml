@@ -27,6 +27,9 @@ gamelib-info = { path = "../gamelib-info" }
 gamelib-wine = { path = "../gamelib-wine" }
 gamelib-knownfix = { path = "../gamelib-knownfix" }
 gamelib-log = { path = "../gamelib-log" }
+# The cross-store census (92.2-21): `CensusSource` is implemented here over the library state. gamelib-safety is a leaf (no
+# store crate, no `tauri`), so this adds no cycle.
+gamelib-safety = { path = "../gamelib-safety" }
 # `rt-multi-thread` like the other service crates: the shell calls `dispatch_sync` from several plain worker
 # threads, and concurrent `block_on` calls on a current-thread runtime stall.
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
