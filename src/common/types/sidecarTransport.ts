@@ -1815,13 +1815,6 @@ export const RUST_LEGENDARY_INSTALL = 'legendary_install' as const
  */
 export const RUST_LEGENDARY_UPDATE = 'legendary_update' as const
 /**
- * Phase 91.1 (STO-01, 91.1-12): the Rust Epic session probe. `legendary_probe` takes `[]` and answers `'healthy' | 'expired' |
- * 'unknown'`: `legendary status --json` under the abort id `signin-probe-legendary`, its output captured and classified in Rust (a
- * run that could not start is `'unknown'`, never an error). The shell appends the runner host. The TS keeps the outcome bookkeeping
- * and the 45 s bound that aborts the run by its id, so the channel stays inside the generic 60 s cap.
- */
-export const RUST_LEGENDARY_PROBE = 'legendary_probe' as const
-/**
  * Phase 91.1 (STO-01, 91.1-12): whether Epic is signed in. `legendary_is_logged_in` takes `[]` and answers a boolean: the existence of
  * legendary's `user.json` (`LegendaryUser.isLoggedIn()` in Rust). No runner is spawned and the shell appends no host. The boot user
  * reconcile asks it instead of reading the file itself.
@@ -1921,10 +1914,6 @@ export const RUST_GOG_SYNC_SAVES = 'gog_sync_saves' as const
  */
 export const RUST_GOG_REDIST_QUEUE_ELEMENT = 'gog_redist_queue_element' as const
 /**
- * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_probe_session` op, the sign-in probe pass's GOG arm. It takes `[]` and answers `{ credentialsPresent, verdict, epoch }`: the verdict of the one `gogdl auth` in flight, with the sign-in epoch captured before it started. Never an error: a run that could not start is `unknown`. The shell appends the runner host. The caller bounds the run with the abort id `gogdl-get-credentials`, so the channel is under the generic cap. Its caller is the 92.1 probe pass (92.1-12).
- */
-export const RUST_GOG_PROBE_SESSION = 'gog_probe_session' as const
-/**
  * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_clear_cache` op (`clearCache(deps, 'gog', { keepInstalled })`'s GOG half, used by Clear Cache, the version-change clear and the sign-outs). It takes `[{ keepInstalled? }]` and answers `null`: `gog_api_info`, `gog_library`, `gog_install_info` and `gog_achievements` are emptied through the crate's store accessors, so the refresh's clear generation counts it; with `keepInstalled` the installed games' library entries (read before the clear) are written back. The playtime queue is untouched. No runner and no host. A cache that could not be emptied rejects with the fixed `gog_clear_cache:failed` (logged once, no path); a bad argument is `gog_clear_cache:bad-args`. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
  */
 export const RUST_GOG_CLEAR_CACHE = 'gog_clear_cache' as const
@@ -2014,18 +2003,6 @@ export const RUST_NILE_UNINSTALL = 'nile_uninstall' as const
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon `nile_update` op. It takes `[appName, maxWorkers?]` and answers `{ status: 'done' | 'error' | 'abort', error? }`; `maxWorkers` may be `null` or left out. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a download lasts as long as the game is big. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.3 router.
  */
 export const RUST_NILE_UPDATE = 'nile_update' as const
-/**
- * Phase 92.3 (STO-03, 92.3-15, D-20, D-21): the Rust Amazon `nile_is_logged_in` op. It takes `[]` and answers a boolean: whether `current_user.json` holds an account (a stored account whose token no longer works is still signed in here; only the probe can tell). No runner and no host. Bounded: one file read. It has no TypeScript caller yet; the shell's sign-in owner calls the crate in process.
- */
-export const RUST_NILE_IS_LOGGED_IN = 'nile_is_logged_in' as const
-/**
- * Phase 92.3 (STO-03, 92.3-15, D-20, D-21): the Rust Amazon `nile_probe_session` op, the sign-in probe pass's Amazon arm. It takes `[]` and answers `{ outcome, epoch }`: `list-updates --json` under the abort id `signin-probe-nile`, classified (`healthy`, `expired` or `unknown`), with the sign-in epoch captured before the run. Never an error: a run that could not start is `unknown`. The shell appends the runner host. The caller bounds the run with its abort id, so the channel is under the generic cap. It has no TypeScript caller yet; the shell's sign-in owner calls the crate in process.
- */
-export const RUST_NILE_PROBE_SESSION = 'nile_probe_session' as const
-/**
- * Phase 92.3 (STO-03, 92.3-15, D-20, D-21): the Rust Amazon `nile_user_data` op. It takes `[]` and answers `{ name, user_id }` from `current_user.json`, or `null` for no account (the account copy `userData` is written as a side effect, as the TypeScript did). No runner and no host. Bounded: one file read. The renderer's `getAmazonUserInfo` is native over the same op.
- */
-export const RUST_NILE_USER_DATA = 'nile_user_data' as const
 /**
  * Phase 92.3 (STO-03, 92.3-06, D-20, D-21): the Rust sideload `sideload_stop` op. It takes `[appName]` and answers `null`: `SideloadGame.stop`, the tracked kill of the named game's run and, for a game under wine, its wine run and wineserver. Every step is best effort, and an app the library lacks touches nothing. The shell runs it over the launcher steps it builds from its own process facts (never ones the sidecar sent). Bounded. Its caller is the 92.3 router.
  */
@@ -2167,20 +2144,15 @@ export const RUST_HUMBLE_ACTION_POST = 'humble_action_post' as const
 export const RUST_HUMBLE_ACTION_CLOSE = 'humble_action_close' as const
 
 /**
- * Phase 94 (94-29, D-24): the sidecar's three remaining Humble calls, served by `gamelib-humble` (the renderer's
- * Humble channels are native and never reach the sidecar).
+ * Phase 94 (94-29, D-24): the sidecar's Humble call into Rust, served by `gamelib-humble` (the renderer's Humble channels are
+ * native and never reach the sidecar).
  *
- * - `humble_sign_in_probe`: `[{ trigger: 'boot-probe' | 'humble-health-check' }]`. Rust captures its sign-in epoch,
- *   reads the stored session, decides and APPLIES the verdict to the Humble config store, then resolves
- *   `{ outcome: 'healthy' | 'expired' | 'unknown', applied: boolean }` (`applied` is false when a sign-in or a
- *   sign-out landed while the probe ran). The one caller is `probeHumbleSignIn` (`humbleshortcuts/humbleSignIn.ts`).
- * - `humble_is_logged_in`: no args. Resolves a boolean: whether a Humble user is stored. The one caller seeds the
- *   sign-in view at boot (`seedHumbleSignInView`).
  * - `humble_recompute_ownership`: no args. Resolves `null`: re-derives which Humble keys the user already owns on
  *   Steam. The one caller is `recomputeHumbleOwnership` (`humbleshortcuts/humbleOwnership.ts`), after a Steam refresh.
+ *
+ * Phase 92.3 (92.3-19): `humble_sign_in_probe` and `humble_is_logged_in` left the sidecar's channels with the TypeScript sign-in
+ * probe pass that called them. The shell's sign-in owner (`signin_dispatch.rs`) calls the two Rust ops itself.
  */
-export const RUST_HUMBLE_SIGN_IN_PROBE = 'humble_sign_in_probe' as const
-export const RUST_HUMBLE_IS_LOGGED_IN = 'humble_is_logged_in' as const
 export const RUST_HUMBLE_RECOMPUTE_OWNERSHIP =
   'humble_recompute_ownership' as const
 
@@ -2290,8 +2262,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_HUMBLE_ACTION_OPEN,
   RUST_HUMBLE_ACTION_POST,
   RUST_HUMBLE_ACTION_CLOSE,
-  RUST_HUMBLE_SIGN_IN_PROBE,
-  RUST_HUMBLE_IS_LOGGED_IN,
   RUST_HUMBLE_RECOMPUTE_OWNERSHIP,
   RUST_STORE_EMBED_OPEN,
   RUST_STORE_EMBED_SET_BOUNDS,
@@ -2504,7 +2474,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,
   RUST_LEGENDARY_LIBRARY_SNAPSHOT,
-  RUST_LEGENDARY_PROBE,
   RUST_LEGENDARY_UPDATE,
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_INSTALL_INFO,
@@ -2527,7 +2496,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_GOG_FORCE_UNINSTALL,
   RUST_GOG_SYNC_SAVES,
   RUST_GOG_REDIST_QUEUE_ELEMENT,
-  RUST_GOG_PROBE_SESSION,
   RUST_GOG_CLEAR_CACHE,
   RUST_GOG_PRESENCE_SETTING_CHANGED,
   RUST_GOG_ACHIEVEMENTS,
@@ -2550,9 +2518,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_NILE_STOP_GAME,
   RUST_NILE_UNINSTALL,
   RUST_NILE_UPDATE,
-  RUST_NILE_IS_LOGGED_IN,
-  RUST_NILE_PROBE_SESSION,
-  RUST_NILE_USER_DATA,
   RUST_SIDELOAD_STOP,
   RUST_SIDELOAD_UNINSTALL,
   RUST_SHORTCUTS_EXIST,

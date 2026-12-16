@@ -62,9 +62,8 @@ use crate::ipc_contract::{
     GogCheckOfflineInstallerArgs, GogClearCacheArgs, GogExecutableArgs, GogExtraInfoArgs,
     GogForceUninstallArgs, GogImportArgs, GogInstallArgs, GogInstallInfoArgs, GogLaunchOptionsArgs,
     GogLibrarySnapshotArgs, GogListUpdateableArgs, GogMoveInstallArgs, GogPlaytimeGetArgs,
-    GogPresenceSettingChangedArgs, GogProbeSessionArgs, GogProductApiArgs,
-    GogRedistQueueElementArgs, GogRefreshArgs, GogRefreshInstalledArgs, GogRepairArgs,
-    GogSyncSavesArgs, GogUninstallArgs, GogUpdateArgs,
+    GogPresenceSettingChangedArgs, GogProductApiArgs, GogRedistQueueElementArgs, GogRefreshArgs,
+    GogRefreshInstalledArgs, GogRepairArgs, GogSyncSavesArgs, GogUninstallArgs, GogUpdateArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -603,7 +602,9 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "gog_force_uninstall" => GogForceUninstallArgs::from_args(args).map(|_| ()),
         "gog_sync_saves" => GogSyncSavesArgs::from_args(args).map(|_| ()),
         "gog_redist_queue_element" => GogRedistQueueElementArgs::from_args(args).map(|_| ()),
-        "gog_probe_session" => GogProbeSessionArgs::from_args(args).map(|_| ()),
+        // 92.3-19: `gog_probe_session` has no `rustInvoke` channel (so no generated decode): the sign-in owner calls it in process
+        // with no arguments, and anything else is the fixed text.
+        "gog_probe_session" if args.is_empty() => Ok(()),
         "gog_clear_cache" => GogClearCacheArgs::from_args(args).map(|_| ()),
         "gog_presence_setting_changed" => {
             GogPresenceSettingChangedArgs::from_args(args).map(|_| ())

@@ -71,10 +71,9 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::HumbleActionOpen => rpc_humble_action_open(args, app),
         RustInvokeChannel::HumbleActionPost => rpc_humble_action_post(args),
         RustInvokeChannel::HumbleActionClose => rpc_humble_action_close(args),
-        // The sidecar's remaining Humble needs (94-29, D-24): the sign-in probe pass, the view's seed and the
-        // recompute after a Steam refresh. The renderer's Humble channels are native (the `humble` slice).
-        RustInvokeChannel::HumbleSignInProbe => humble_dispatch::rpc_humble_sign_in_probe(args),
-        RustInvokeChannel::HumbleIsLoggedIn => humble_dispatch::rpc_humble_is_logged_in(args),
+        // The sidecar's remaining Humble need (94-29, D-24): the recompute after a Steam refresh. The renderer's
+        // Humble channels are native (the `humble` slice), and the sign-in probe and the signed-in read left the
+        // sidecar in 92.3-19 (`signin_dispatch` calls them in process).
         RustInvokeChannel::HumbleRecomputeOwnership => {
             humble_dispatch::rpc_humble_recompute_ownership(args)
         }
@@ -344,7 +343,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::LaunchRunnerCall => launch_dispatch::rpc_launch_runner_call(args),
         RustInvokeChannel::LegendaryInstall => legendary_dispatch::rpc_legendary_install(args),
         RustInvokeChannel::LegendaryUpdate => legendary_dispatch::rpc_legendary_update(args),
-        RustInvokeChannel::LegendaryProbe => legendary_dispatch::rpc_legendary_probe(args),
         RustInvokeChannel::LegendaryIsLoggedIn => {
             legendary_dispatch::rpc_legendary_is_logged_in(args)
         }
@@ -443,7 +441,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::GogRedistQueueElement => {
             gog_dispatch::rpc_gog_op("gog_redist_queue_element", args)
         }
-        RustInvokeChannel::GogProbeSession => gog_dispatch::rpc_gog_op("gog_probe_session", args),
         RustInvokeChannel::GogClearCache => gog_dispatch::rpc_gog_op("gog_clear_cache", args),
         RustInvokeChannel::GogPresenceSettingChanged => {
             gog_dispatch::rpc_gog_op("gog_presence_setting_changed", args)
@@ -482,11 +479,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::NileStopGame => nile_dispatch::rpc_nile_op("nile_stop_game", args),
         RustInvokeChannel::NileUninstall => nile_dispatch::rpc_nile_op("nile_uninstall", args),
         RustInvokeChannel::NileUpdate => nile_dispatch::rpc_nile_op("nile_update", args),
-        RustInvokeChannel::NileIsLoggedIn => nile_dispatch::rpc_nile_op("nile_is_logged_in", args),
-        RustInvokeChannel::NileProbeSession => {
-            nile_dispatch::rpc_nile_op("nile_probe_session", args)
-        }
-        RustInvokeChannel::NileUserData => nile_dispatch::rpc_nile_op("nile_user_data", args),
         RustInvokeChannel::SideloadStop => {
             sideload_dispatch::rpc_sideload_op("sideload_stop", args)
         }

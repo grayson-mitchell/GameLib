@@ -137,8 +137,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 313 -> 312 by 97.3-15, which deleted drmPaths.ts (its one export moved to meta/steamBridgeArchives.ts); measured 313 before and 312 after.
     // 312 -> 309 by 97.3-16 (engineSync.ts, selectionView.ts and offlineRefusal.ts deleted); measured 309.
     // 309 -> 307 by 92.3-18 (nile/games.ts, library.ts, user.ts, setup.ts and the other nile files deleted); measured 307.
-    // 307 -> 300 by 92.3-19 (the six `signInProbe/` modules and `utils/boundedOutputCapture.ts` deleted); measured 300.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 300)
+    // 307 -> 298 by 92.3-19 (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts` deleted); measured 298.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 298)
   })
 
   const FORBIDDEN = [
@@ -406,8 +406,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 313 -> 312 by 97.3-15 (drmPaths.ts deleted); measured 313 before and 312 after.
     // 312 -> 309 by 97.3-16 (engineSync.ts, selectionView.ts and offlineRefusal.ts deleted); measured 309.
     // 309 -> 307 by 92.3-18 (nile/games.ts, library.ts, user.ts, setup.ts and the other nile files deleted); measured 307.
-    // 307 -> 300 by 92.3-19 (the six `signInProbe/` modules and `utils/boundedOutputCapture.ts` deleted); measured 300.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 300)
+    // 307 -> 298 by 92.3-19 (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts` deleted); measured 298.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 298)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

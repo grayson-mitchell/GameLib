@@ -232,7 +232,8 @@ describe('rustInvokeArgs', () => {
     // 92.3-15 (2026-12-17): 304 -> 305, nile_is_logged_in, nile_probe_session and nile_user_data are added (+3) and legendary_login and legendary_logout (`login` and `logoutLegendary` went native) are removed (-2).
     // 92.3-17 (2026-12-17): 305 -> 304, info_gog_discounts retired (item 18a).
     // 92.3-17 (2026-12-17): 304 -> 301, launch_setup_wine_env_vars, launch_wine_path and launch_ask_force_uninstall retired (item 18a).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(301)
+    // 92.3-19 (2026-12-17): 301 -> 294, legendary_probe, gog_probe_session, humble_sign_in_probe, humble_is_logged_in, nile_is_logged_in, nile_probe_session and nile_user_data retired (the TypeScript sign-in probe pass was their only caller; the shell's sign-in owner calls the ops in process).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(294)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {

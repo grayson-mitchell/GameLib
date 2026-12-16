@@ -1,16 +1,15 @@
 /**
- * The golden read/write helpers of the Phase 92.2 sign-in probe oracles (92.2-05, D-13, D-22).
+ * The golden read/write helpers the safety census oracle (`knownInstalls.oracle.test.ts`) compares its goldens through.
  *
- * Kept as a small module of its own, in the shape of the GOG oracle's `writeOrCompareGolden`, `syncManifest` and
- * empty-cases check, so this plan does not depend on the nile harness (92.2-04 runs beside it in wave 2). Not a test
- * file (`jest.config.js` matches `*.test.ts` only); both oracle files import it.
+ * Written for the Phase 92.2 sign-in probe oracles (92.2-05, D-13, D-22) in the shape of the GOG oracle's `writeOrCompareGolden`,
+ * `syncManifest` and empty-cases check, and relocated here from `signInProbe/__tests__/oracle/` in 92.3-19 when that tree was
+ * deleted. Not a test file (`jest.config.js` matches `*.test.ts` only). The sign-in goldens themselves stay in the `gamelib-signin`
+ * crate's fixtures; nothing records them any more.
  *
- * `GAMELIB_WRITE_SIGNIN_GOLDEN=1` is the only write switch. No expectation is typed by hand: write mode records what
- * the TypeScript did, and the default mode asserts the committed text equals what the TypeScript does now.
+ * `GAMELIB_WRITE_SIGNIN_GOLDEN=1` is the default write switch, which a caller overrides with an explicit `mode`. No expectation is
+ * typed by hand: write mode records what the TypeScript did, and the compare mode asserts the committed text equals what it does now.
  *
  * Layout, per family: `<root>/golden/<family>/<case>.json` and `<root>/golden/<family>/MANIFEST.json` (`{ count, floor }`).
- * The `gamelib-signin` crate does not exist yet (92.2-08 creates it), so its fixtures folder is created by the first
- * write; the nile classify family lives in `gamelib-nile`'s fixtures.
  */
 import {
   existsSync,
@@ -23,24 +22,6 @@ import {
 import { dirname, join } from 'path'
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 
-const REPO_ROOT = join(__dirname, '..', '..', '..')
-const CRATES = join(REPO_ROOT, 'src-tauri', 'crates')
-
-/** Where the `gamelib-signin` goldens live (the verdict, epochs, outcomes and pass families). */
-export const SIGNIN_FIXTURES_ROOT = join(
-  CRATES,
-  'gamelib-signin',
-  'tests',
-  'fixtures'
-)
-/** Where the nile classify goldens live. */
-export const NILE_FIXTURES_ROOT = join(
-  CRATES,
-  'gamelib-nile',
-  'tests',
-  'fixtures'
-)
-
 export type GoldenMode = 'write' | 'compare'
 
 export interface GoldenOptions {
@@ -49,7 +30,7 @@ export interface GoldenOptions {
   root: string
 }
 
-export function goldenMode(options?: { mode?: GoldenMode }): GoldenMode {
+function goldenMode(options?: { mode?: GoldenMode }): GoldenMode {
   if (options?.mode) return options.mode
   return process.env.GAMELIB_WRITE_SIGNIN_GOLDEN === '1' ? 'write' : 'compare'
 }

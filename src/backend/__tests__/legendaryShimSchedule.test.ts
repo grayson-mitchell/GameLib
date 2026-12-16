@@ -51,8 +51,8 @@ import { dirname, join } from 'path'
 // 97.3-16: 390 -> 389 (engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests are deleted; measured 389).
 // 92.3-18: 389 -> 384. The plan deleted 11 files this walk counts (nile games, library, user, setup, constants, windowsPostInstall; umuGameId;
 // runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
-// 92.3-19: 384 -> 377. The plan deleted 7 files this walk counts (the six `signInProbe/` modules and `utils/boundedOutputCapture.ts`), so the walk reads 377.
-const BACKEND_FILES_FLOOR = 377
+// 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
+const BACKEND_FILES_FLOOR = 375
 const LEGENDARYRUST_DIR = 'src/backend/legendaryrust'
 const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
 const FLOWS_FILE = `${LEGENDARYRUST_DIR}/flows.ts`
@@ -67,12 +67,8 @@ const ROUTER_GAME_FILE = `${ROUTER_DIR}/legendaryRouterGame.ts`
 const ROUTER_LIBRARY_FILE = `${ROUTER_DIR}/legendaryRouterLibrary.ts`
 /** The two router files, which import `libraryShims.ts` (the check is per file, so every row of it lists both). */
 const LIBRARY_SHIM_CALLERS = [ROUTER_GAME_FILE, ROUTER_LIBRARY_FILE] as const
-/** The files that import `auth.ts` (the check is per file, so every row of it lists all three): each calls its own shim. */
-const AUTH_CALLERS = [
-  'src/backend/signInProbe/pass.ts',
-  'src/backend/signInProbe/runnerProbes.ts',
-  'src/backend/sidecar/bootstrap.ts'
-] as const
+/** The files that import `auth.ts` (the check is per file, so every row of it lists all of them): the boot only since 92.3-19. */
+const AUTH_CALLERS = ['src/backend/sidecar/bootstrap.ts'] as const
 
 /** The phases a row may be deleted by: 88 to 99, with the inserted 90.x and 91.1 phases. */
 export const ALLOWED_DELETED_BY: readonly number[] = [
@@ -138,16 +134,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: [ROUTER_GAME_FILE],
     deletedBy: 93
   },
-  // 91.1-12: the boot session probe's run (the Rust `auth::probe`); the TS keeps the outcome bookkeeping and the bound-abort. Phase 99
-  // deletes it with the sidecar.
-  {
-    name: 'legendaryProbe',
-    file: AUTH_FILE,
-    shape: 'shim',
-    channel: 'RUST_LEGENDARY_PROBE',
-    callers: AUTH_CALLERS,
-    deletedBy: 99
-  },
+  // 92.3-19: the `legendaryProbe` row is gone with its shim; its only callers were the TypeScript probe pass and `runnerProbes.ts`,
+  // and the shell's sign-in owner runs the Rust `auth::probe` itself.
   // 91.1-12, RESEARCH wave C: the boot user reconcile's Epic half asks Rust whether `user.json` exists instead of reading it. Phase 99
   // deletes it with the sidecar.
   {
@@ -397,7 +385,7 @@ describe('legendaryShimSchedule', () => {
     })
   })
 
-  it('the install and update shims and the progress listener are scheduled for 93, the probe and signed-in shims for 99, the cache and library shims for 98', () => {
+  it('the install and update shims and the progress listener are scheduled for 93, the signed-in shim for 99, the cache and library shims for 98', () => {
     expect(
       SCHEDULE.filter((r) => r.shape === 'shim').map((r) => [
         r.name,
@@ -406,7 +394,6 @@ describe('legendaryShimSchedule', () => {
     ).toEqual([
       ['legendaryInstall', 93],
       ['legendaryUpdate', 93],
-      ['legendaryProbe', 99],
       ['legendaryIsLoggedIn', 99],
       ['legendaryClearCache', 98],
       ['legendaryCleanup', 98],

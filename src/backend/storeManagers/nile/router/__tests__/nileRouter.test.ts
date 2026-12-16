@@ -704,8 +704,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 97.3-16: the walk read 389 files (anti-vacuity only). 92.3-18 deleted 11 files this walk counts (nile games, library, user, setup,
 // constants, windowsPostInstall; umuGameId; runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner): the walk read 395
 // before and reads 384 now, so the floor drops 389 - 384 = 5, under the 11 deleted. Never lower it further.
-// 92.3-19 deleted 7 more files this walk counts (the six `signInProbe/` modules and `utils/boundedOutputCapture.ts`): it reads 377 now.
-const FILES_FLOOR = 377
+// 92.3-19 deleted 9 more files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`): it reads 375 now.
+const FILES_FLOOR = 375
 
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

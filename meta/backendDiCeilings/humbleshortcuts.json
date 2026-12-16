@@ -1,5 +1,0 @@
-{
-  "jestMock": {
-    "src/backend/humbleshortcuts/__tests__/humbleSignIn.test.ts": 1
-  }
-}

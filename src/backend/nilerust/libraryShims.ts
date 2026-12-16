@@ -5,18 +5,15 @@ import {
   RUST_NILE_IMPORT,
   RUST_NILE_INSTALL_INFO,
   RUST_NILE_INSTALL_STATE,
-  RUST_NILE_IS_LOGGED_IN,
   RUST_NILE_LIBRARY_SNAPSHOT,
   RUST_NILE_LIST_UPDATES,
   RUST_NILE_MOVE_INSTALL,
-  RUST_NILE_PROBE_SESSION,
   RUST_NILE_REFRESH,
   RUST_NILE_REFRESH_INSTALLED,
   RUST_NILE_REPAIR,
   RUST_NILE_STOP,
   RUST_NILE_STOP_GAME,
   RUST_NILE_UNINSTALL,
-  RUST_NILE_USER_DATA,
   type RustInvokeChannel
 } from 'common/types/sidecarTransport'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
@@ -155,33 +152,4 @@ export async function nileUninstall(
   args: Args<typeof RUST_NILE_UNINSTALL>
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_NILE_UNINSTALL, args)
-}
-
-/**
- * @public exported on purpose ahead of its first caller: the `rustInvoke` channel (92.3-15) needs a shim row in `nileShimSchedule.test.ts`.
- * Whether `current_user.json` holds an Amazon account (92.3-15, the carry-forward of 92.3-08): `[]`, answering a boolean. A stored
- * account whose token no longer works is still signed in here; only the probe can tell. No caller yet: the sign-in owner's `NileSource`
- * calls the crate in process. Deleted in 98 with the router pair.
- */
-export async function nileIsLoggedIn(deps: RustInvokeDeps): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_NILE_IS_LOGGED_IN, [])
-}
-
-/**
- * @public exported on purpose ahead of its first caller: the `rustInvoke` channel (92.3-15) needs a shim row in `nileShimSchedule.test.ts`.
- * The Amazon session probe's run (92.3-15, the carry-forward of 92.3-08): `[]`, answering `{ outcome, epoch }` (`list-updates --json`
- * under the abort id `signin-probe-nile`, classified in Rust). Never an error: a run that could not start is `unknown`. No caller yet:
- * the sign-in owner's `NileSource` calls the crate in process. Deleted in 98 with the router pair.
- */
-export async function nileProbeSession(deps: RustInvokeDeps): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_NILE_PROBE_SESSION, [])
-}
-
-/**
- * @public exported on purpose ahead of its first caller: the `rustInvoke` channel (92.3-15) needs a shim row in `nileShimSchedule.test.ts`.
- * The stored Amazon account (92.3-15): `[]`, answering `{ name, user_id }` or `null` for no account. No caller yet (the renderer's
- * `getAmazonUserInfo` is native over the same crate op). Deleted in 98 with the router pair.
- */
-export async function nileUserData(deps: RustInvokeDeps): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_NILE_USER_DATA, [])
 }

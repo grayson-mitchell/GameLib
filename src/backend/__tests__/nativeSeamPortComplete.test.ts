@@ -88,7 +88,8 @@ const NATIVE_TYPES = join(ROOT, 'src', 'common', 'types', 'ipc', 'native.ts')
  */
 // 1252 -> 1233 at Phase 97.3 plan 97.3-14: measured after the DRM / overlay / bridge-runtime closure left (the walk read 1233).
 // 1233 -> 1230 at 97.3-16: the three files above and their three tests are deleted; measured, the walk reads 1230.
-const SCANNED_FILES_FLOOR = 1230
+// 1230 -> 1221 at 92.3-19: the sign-in probe tree, `boundedOutputCapture.ts`, `gogrust/auth.ts`, `humbleSignIn.ts` and their tests are deleted; measured, the walk reads 1221.
+const SCANNED_FILES_FLOOR = 1221
 
 function walk(dir: string, out: string[], ext: RegExp): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

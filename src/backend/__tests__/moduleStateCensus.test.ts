@@ -32,12 +32,9 @@ const ceilings = require('../../../meta/backendDiCeilings.cjs') as {
 const SANCTIONED: Readonly<Record<string, number>> = Object.freeze({
   'src/backend/process/runner.ts': 0,
   'src/backend/logger/index.ts': 2,
-  'src/backend/sidecar/bootstrap.ts': 1,
-  // 94-29 (D-24): the Humble signed-in view, a write-through mirror of Rust's sign-in flag so the synchronous
-  // `isLoggedIn` read of the sign-in probe pass stays synchronous (the engine selection view precedent, deleted 97.3-16). It is one
-  // process-lifetime boolean (a sidecar boot is a process) holding only what Rust sent (the boot seed, then the
-  // `humbleSignInChanged` frames); no timer, no handle. Deleted in Phase 92.2 with the sign-in probe pass.
-  'src/backend/humbleshortcuts/humbleSignIn.ts': 1
+  // 92.3-19: the Humble signed-in view (`humbleshortcuts/humbleSignIn.ts`, 94-29) is deleted with the TypeScript sign-in probe pass, so its
+  // one sanctioned process-lifetime boolean is gone and this list is two files.
+  'src/backend/sidecar/bootstrap.ts': 1
 })
 
 /** Pure: every way `found` (file -> site count) departs from `sanctioned`. */
@@ -89,9 +86,9 @@ function violations(
 // 313 -> 310 at 97.3-16 (2026-12-15): engineSync.ts, selectionView.ts and offlineRefusal.ts are deleted; measured, 310.
 // 310 -> 308 at 92.3-18: the plan deleted the non-test backend files nile/games.ts, library.ts, user.ts, setup.ts, constants.ts,
 // windowsPostInstall.ts, umuGameId.ts, runnerLaunchArgv.ts (and the nileOracle helpers, which this census does not read); measured, 308.
-// 308 -> 301 at 92.3-19: the plan deleted the non-test backend files signInProbe/classify.ts, outcomes.ts, pass.ts, runnerProbes.ts,
-// sessionEpoch.ts, verdict.ts and utils/boundedOutputCapture.ts; measured, 301.
-const BACKEND_FILES_FLOOR = 301
+// 308 -> 299 at 92.3-19: the plan deleted the non-test backend files signInProbe/classify.ts, outcomes.ts, pass.ts, runnerProbes.ts,
+// sessionEpoch.ts, verdict.ts, utils/boundedOutputCapture.ts, gogrust/auth.ts and humbleshortcuts/humbleSignIn.ts; measured, 299.
+const BACKEND_FILES_FLOOR = 299
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()
@@ -156,7 +153,6 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
       throw new Error(`${bad.join('\n')}\nsites:\n${rows.join('\n')}`)
     }
     expect(current.moduleState).toEqual({
-      'src/backend/humbleshortcuts/humbleSignIn.ts': 1,
       'src/backend/logger/index.ts': 2,
       'src/backend/sidecar/bootstrap.ts': 1
     })
@@ -180,9 +176,6 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
         'src/backend/x.ts: 1 site(s), not a sanctioned file'
       ),
       expect.stringContaining(
-        'src/backend/humbleshortcuts/humbleSignIn.ts: 0 sites < sanctioned 1'
-      ),
-      expect.stringContaining(
         'src/backend/sidecar/bootstrap.ts: 0 sites < sanctioned 1'
       )
     ])
@@ -190,8 +183,7 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
       violations(
         {
           'src/backend/logger/index.ts': 2,
-          'src/backend/sidecar/bootstrap.ts': 1,
-          'src/backend/humbleshortcuts/humbleSignIn.ts': 1
+          'src/backend/sidecar/bootstrap.ts': 1
         },
         SANCTIONED
       )

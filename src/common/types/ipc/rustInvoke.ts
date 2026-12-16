@@ -13,9 +13,7 @@ import {
   RUST_HUMBLE_ACTION_CLOSE,
   RUST_HUMBLE_ACTION_OPEN,
   RUST_HUMBLE_ACTION_POST,
-  RUST_HUMBLE_IS_LOGGED_IN,
   RUST_HUMBLE_RECOMPUTE_OWNERSHIP,
-  RUST_HUMBLE_SIGN_IN_PROBE,
   RUST_HUMBLE_LOGIN_CLEAR_COOKIES,
   RUST_HUMBLE_LOGIN_CLEAR_STORAGE,
   RUST_HUMBLE_LOGIN_CLOSE,
@@ -210,7 +208,6 @@ import {
   RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_IS_LOGGED_IN,
   RUST_LEGENDARY_LIBRARY_SNAPSHOT,
-  RUST_LEGENDARY_PROBE,
   RUST_LEGENDARY_UPDATE,
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_INSTALL_INFO,
@@ -233,7 +230,6 @@ import {
   RUST_GOG_FORCE_UNINSTALL,
   RUST_GOG_SYNC_SAVES,
   RUST_GOG_REDIST_QUEUE_ELEMENT,
-  RUST_GOG_PROBE_SESSION,
   RUST_GOG_CLEAR_CACHE,
   RUST_GOG_PRESENCE_SETTING_CHANGED,
   RUST_GOG_ACHIEVEMENTS,
@@ -256,9 +252,6 @@ import {
   RUST_NILE_STOP_GAME,
   RUST_NILE_UNINSTALL,
   RUST_NILE_UPDATE,
-  RUST_NILE_IS_LOGGED_IN,
-  RUST_NILE_PROBE_SESSION,
-  RUST_NILE_USER_DATA,
   RUST_SIDELOAD_STOP,
   RUST_SIDELOAD_UNINSTALL,
   RUST_LAUNCH_SETUP_ENV_VARS,
@@ -827,14 +820,7 @@ export const rustInvokeArgs = {
   [RUST_HUMBLE_ACTION_CLOSE]: z
     .tuple([z.object({ sessionId: z.string() }).strict()])
     .meta({ 'x-field-errors': true }),
-  // Phase 94 (94-29, D-24): the sidecar's three remaining Humble calls. The probe names why it reads the stored
-  // session (the read's trigger label); the other two take nothing.
-  [RUST_HUMBLE_SIGN_IN_PROBE]: z.tuple([
-    z
-      .object({ trigger: z.enum(['boot-probe', 'humble-health-check']) })
-      .strict()
-  ]),
-  [RUST_HUMBLE_IS_LOGGED_IN]: z.tuple([]),
+  // Phase 94 (94-29, D-24): the sidecar's remaining Humble call (the probe and the signed-in read left in 92.3-19).
   [RUST_HUMBLE_RECOMPUTE_OWNERSHIP]: z.tuple([]),
   // ---- Store embed
   [RUST_STORE_EMBED_OPEN]: z
@@ -2138,7 +2124,6 @@ export const rustInvokeArgs = {
   ]),
   // Phase 91.1 (STO-01, 91.1-12): the session probe and the signed-in check take no argument; the shell appends the runner host to the
   // probe only.
-  [RUST_LEGENDARY_PROBE]: empty,
   [RUST_LEGENDARY_IS_LOGGED_IN]: empty,
   // Phase 91.1 (STO-01, 91.1-17): the Epic library mirror's boot pull takes no argument.
   [RUST_LEGENDARY_LIBRARY_SNAPSHOT]: empty,
@@ -2348,7 +2333,6 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   // No argument; the shell appends the runner host.
-  [RUST_GOG_PROBE_SESSION]: empty,
   // Phase 92.1 (STO-02, 92.1-02, D-12): the cache clear and the presence, achievements and playtime ops. The crate decodes every value
   // strictly again and answers the fixed `<op>:bad-args`; the shell appends the runner host to the ops that take one. `keepInstalled`
   // is the sign-outs' flag; a left-out `lang` or `appName` is `null` on the wire.
@@ -2417,10 +2401,6 @@ export const rustInvokeArgs = {
     z.string().meta({ title: 'appName' }),
     z.number().int().nonnegative().nullish().meta({ title: 'maxWorkers' })
   ]),
-  // Phase 92.3 (92.3-15): the sign-in reads take no argument; the shell appends the runner host to the probe only.
-  [RUST_NILE_IS_LOGGED_IN]: empty,
-  [RUST_NILE_PROBE_SESSION]: empty,
-  [RUST_NILE_USER_DATA]: empty,
   [RUST_SIDELOAD_STOP]: z.tuple([z.string().meta({ title: 'appName' })]),
   [RUST_SIDELOAD_UNINSTALL]: z.tuple([sideloadUninstallRequest])
 } satisfies Record<RustInvokeChannel, z.ZodTuple>

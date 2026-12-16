@@ -74,8 +74,8 @@ import * as ts from 'typescript'
 // 97.3-16: 390 -> 389 (engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests are deleted; measured 389).
 // 92.3-18: 389 -> 384. The plan deleted 11 files this walk counts (nile games, library, user, setup, constants, windowsPostInstall; umuGameId;
 // runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
-// 92.3-19: 384 -> 377. The plan deleted 7 files this walk counts (the six `signInProbe/` modules and `utils/boundedOutputCapture.ts`), so the walk reads 377.
-const BACKEND_FILES_FLOOR = 377
+// 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
+const BACKEND_FILES_FLOOR = 375
 const HUMBLESHORTCUTS_DIR = 'src/backend/humbleshortcuts'
 const RESOLVERS_FILE = 'src/backend/sidecar/shortcutsResolvers.ts'
 const CHANNEL_PREFIXES = ['RUST_HUMBLE_', 'RUST_SHORTCUTS_'] as const
@@ -139,14 +139,6 @@ const LOGIN_SEAM_CALLERS: readonly string[] = [
   'src/backend/sidecar/oauthLoginCapture.ts',
   'src/backend/sidecar/oauthLoginFlowRegistration.ts',
   'src/backend/testUtils/testServices.ts'
-]
-
-/**
- * The non-test importers of `src/backend/humbleshortcuts/humbleSignIn.ts` (94-29): the probe pass alone since 92.3-14, which took
- * the boot seed and the frame wiring away (the shell's sign-in owner consumes `humbleSignInChanged`). 92.3-19 deletes them together.
- */
-const HUMBLE_SIGN_IN_CALLERS: readonly string[] = [
-  'src/backend/signInProbe/pass.ts'
 ]
 
 /**
@@ -351,35 +343,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     ],
     deletedBy: 98
   },
-  // 94-29 (D-24): the sidecar's three remaining Humble calls, each a one-call seam to Rust's Humble owner until the TS sign-in probe pass (92.3) is deleted
-  // and the Steam refresh trigger (98) moves. The signed-in view is a write-through mirror of Rust's flag
-  // (since 92.3-14 nothing seeds it and no frame reaches it: the shell's sign-in owner consumes `humbleSignInChanged`, so the view
-  // stays until the pass that reads it goes); the probe and the seed are shims; the ownership recompute is a shim the Steam
-  // refresh flow calls.
-  {
-    name: 'humbleSignInView',
-    file: 'src/backend/humbleshortcuts/humbleSignIn.ts',
-    shape: 'view',
-    vectors: 'src/backend/humbleshortcuts/__tests__/humbleSignIn.test.ts',
-    callers: HUMBLE_SIGN_IN_CALLERS,
-    deletedBy: 92.3
-  },
-  {
-    name: 'seedHumbleSignInView',
-    file: 'src/backend/humbleshortcuts/humbleSignIn.ts',
-    shape: 'shim',
-    channel: 'RUST_HUMBLE_IS_LOGGED_IN',
-    callers: HUMBLE_SIGN_IN_CALLERS,
-    deletedBy: 92.3
-  },
-  {
-    name: 'probeHumbleSignIn',
-    file: 'src/backend/humbleshortcuts/humbleSignIn.ts',
-    shape: 'shim',
-    channel: 'RUST_HUMBLE_SIGN_IN_PROBE',
-    callers: HUMBLE_SIGN_IN_CALLERS,
-    deletedBy: 92.3
-  },
+  // 94-29 (D-24): the sidecar's one remaining Humble call, a one-call seam to Rust's Humble owner: the ownership recompute the Steam refresh
+  // flow calls. 92.3-19 deleted the signed-in view, its seed and the probe with the TypeScript sign-in probe pass that read them; the
+  // shell's sign-in owner calls the two Rust ops itself.
   {
     name: 'recomputeHumbleOwnership',
     file: 'src/backend/humbleshortcuts/humbleOwnership.ts',

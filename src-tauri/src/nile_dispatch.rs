@@ -40,10 +40,10 @@ use gamelib_nile::ctx::{NileCtx, NilePaths, Platform};
 
 use crate::ipc_contract::{
     NileChangeInstallPathArgs, NileChangeVersionPinnedStatusArgs, NileForceUninstallArgs,
-    NileImportArgs, NileInstallArgs, NileInstallInfoArgs, NileInstallStateArgs, NileIsLoggedInArgs,
-    NileLibrarySnapshotArgs, NileListUpdatesArgs, NileMoveInstallArgs, NileProbeSessionArgs,
-    NileRefreshArgs, NileRefreshInstalledArgs, NileRepairArgs, NileStopArgs, NileStopGameArgs,
-    NileUninstallArgs, NileUpdateArgs, NileUserDataArgs,
+    NileImportArgs, NileInstallArgs, NileInstallInfoArgs, NileInstallStateArgs,
+    NileLibrarySnapshotArgs, NileListUpdatesArgs, NileMoveInstallArgs, NileRefreshArgs,
+    NileRefreshInstalledArgs, NileRepairArgs, NileStopArgs, NileStopGameArgs, NileUninstallArgs,
+    NileUpdateArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -123,11 +123,9 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "nile_install" => NileInstallArgs::from_args(args).map(|_| ()),
         "nile_install_info" => NileInstallInfoArgs::from_args(args).map(|_| ()),
         "nile_install_state" => NileInstallStateArgs::from_args(args).map(|_| ()),
-        "nile_is_logged_in" => NileIsLoggedInArgs::from_args(args).map(|_| ()),
         "nile_library_snapshot" => NileLibrarySnapshotArgs::from_args(args).map(|_| ()),
         "nile_list_updates" => NileListUpdatesArgs::from_args(args).map(|_| ()),
         "nile_move_install" => NileMoveInstallArgs::from_args(args).map(|_| ()),
-        "nile_probe_session" => NileProbeSessionArgs::from_args(args).map(|_| ()),
         "nile_refresh" => NileRefreshArgs::from_args(args).map(|_| ()),
         "nile_refresh_installed" => NileRefreshInstalledArgs::from_args(args).map(|_| ()),
         "nile_repair" => NileRepairArgs::from_args(args).map(|_| ()),
@@ -135,7 +133,9 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "nile_stop_game" => NileStopGameArgs::from_args(args).map(|_| ()),
         "nile_uninstall" => NileUninstallArgs::from_args(args).map(|_| ()),
         "nile_update" => NileUpdateArgs::from_args(args).map(|_| ()),
-        "nile_user_data" => NileUserDataArgs::from_args(args).map(|_| ()),
+        // 92.3-19: the three sign-in reads have no `rustInvoke` channel (so no generated decode): the sign-in owner calls them in
+        // process with no arguments, and anything else is the fixed text.
+        "nile_is_logged_in" | "nile_probe_session" | "nile_user_data" if args.is_empty() => Ok(()),
         _ => Err([op, ":bad-args"].concat()),
     }
 }
