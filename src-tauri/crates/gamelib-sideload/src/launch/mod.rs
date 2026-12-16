@@ -17,6 +17,9 @@
 //! the TS answered `{}` from `getGameInfo` and threw a `TypeError` at the destructure of `install`): `launch_facts` fails and
 //! `launch` answers `launched: false` before it opens a log or starts anything.
 //!
+//! The wine prepare step's success is checked (delta `sideload-launch-checks-wine-prepare`): a prepare that failed ends the launch
+//! with `launched: false`, before a window is raised or a command runs.
+//!
 //! The result of a native game's run is read (delta `sideload-launch-reads-the-run-result`): a run that failed to start answers
 //! `launched: false` with one fixed line, where the TS answered `launched: true` whatever the run said.
 //!
@@ -385,7 +388,21 @@ async fn launch_inner(
     let wine = if native {
         None
     } else {
-        Some(steps.prepare_wine_launch(app_name, writer).await?)
+        let wine = steps.prepare_wine_launch(app_name, writer).await?;
+        // The prepare's success is checked (delta `sideload-launch-checks-wine-prepare`; the TS ignored it and went on to run the
+        // game in a prefix that was not ready), as the store launches check it: the reason is the game's own log's, and the
+        // dialog shows it when there is one.
+        if !wine.success {
+            writer.error(&format!(
+                "Launch aborted: {}",
+                wine.failure_reason.as_deref().unwrap_or("undefined")
+            ));
+            if let Some(reason) = wine.failure_reason.as_deref().filter(|r| !r.is_empty()) {
+                dialog_launch_aborted(ctx, reason);
+            }
+            return Ok(false);
+        }
+        Some(wine)
     };
 
     let wrappers = steps

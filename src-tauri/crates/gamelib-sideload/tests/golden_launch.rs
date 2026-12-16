@@ -243,3 +243,48 @@ async fn an_aborted_run_and_a_clean_run_are_launched() {
     let (_, clean) = launch_edited("runner-fails--linux", |_| {}).await;
     assert_eq!(clean["launched"], json!(true));
 }
+
+/// Delta `sideload-launch-checks-wine-prepare`: a wine prepare that failed ends the launch, with its reason in the game's own log
+/// and the dialog; no command runs and no `playing` status is sent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_wine_prepare_stops_the_launch() {
+    let (rig, answer) = launch_edited("wine--linux", |g| {
+        g["input"]["launcher"]["prepareWineLaunch"] =
+            json!({ "success": false, "failureReason": "synthetic prefix refusal" });
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(false));
+    let written = rig.world.recorded.writer_lines.lock().unwrap().clone();
+    assert!(
+        written
+            .iter()
+            .any(|l| l["level"] == "ERROR"
+                && l["text"] == "Launch aborted: synthetic prefix refusal"),
+        "{written:?}"
+    );
+    let dialogs = rig.world.recorded.dialogs.lock().unwrap().clone();
+    assert_eq!(dialogs.len(), 1, "{dialogs:?}");
+    assert_eq!(dialogs[0]["message"], json!("synthetic prefix refusal"));
+    assert!(rig.records.wine_commands.lock().unwrap().is_empty());
+    assert!(rig.world.recorded.status_updates.lock().unwrap().is_empty());
+}
+
+/// A prepare that failed with no reason is `Launch aborted: undefined` in the game's log (as every store launch writes it) and
+/// shows no dialog.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_wine_prepare_without_a_reason_shows_no_dialog() {
+    let (rig, answer) = launch_edited("wine--linux", |g| {
+        g["input"]["launcher"]["prepareWineLaunch"] = json!({ "success": false });
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(false));
+    let written = rig.world.recorded.writer_lines.lock().unwrap().clone();
+    assert!(
+        written
+            .iter()
+            .any(|l| l["text"] == "Launch aborted: undefined"),
+        "{written:?}"
+    );
+    assert!(rig.world.recorded.dialogs.lock().unwrap().is_empty());
+    assert!(rig.records.wine_commands.lock().unwrap().is_empty());
+}
