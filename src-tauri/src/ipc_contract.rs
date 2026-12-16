@@ -320,6 +320,7 @@ pub(crate) enum RustInvokeChannel {
     NileStopGame,
     NileUninstall,
     NileUpdate,
+    SideloadStop,
     ShortcutsExist,
     ShortcutsAdd,
     ShortcutsRemove,
@@ -628,6 +629,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::NileStopGame,
         RustInvokeChannel::NileUninstall,
         RustInvokeChannel::NileUpdate,
+        RustInvokeChannel::SideloadStop,
         RustInvokeChannel::ShortcutsExist,
         RustInvokeChannel::ShortcutsAdd,
         RustInvokeChannel::ShortcutsRemove,
@@ -936,6 +938,7 @@ impl RustInvokeChannel {
             "nile_stop_game" => Some(RustInvokeChannel::NileStopGame),
             "nile_uninstall" => Some(RustInvokeChannel::NileUninstall),
             "nile_update" => Some(RustInvokeChannel::NileUpdate),
+            "sideload_stop" => Some(RustInvokeChannel::SideloadStop),
             "shortcuts_exist" => Some(RustInvokeChannel::ShortcutsExist),
             "shortcuts_add" => Some(RustInvokeChannel::ShortcutsAdd),
             "shortcuts_remove" => Some(RustInvokeChannel::ShortcutsRemove),
@@ -1246,6 +1249,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::NileStopGame => "nile_stop_game",
             RustInvokeChannel::NileUninstall => "nile_uninstall",
             RustInvokeChannel::NileUpdate => "nile_update",
+            RustInvokeChannel::SideloadStop => "sideload_stop",
             RustInvokeChannel::ShortcutsExist => "shortcuts_exist",
             RustInvokeChannel::ShortcutsAdd => "shortcuts_add",
             RustInvokeChannel::ShortcutsRemove => "shortcuts_remove",
@@ -7266,6 +7270,18 @@ impl NileUpdateArgs {
         let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_update:bad-args".to_string())?.clone()).map_err(|_| "nile_update:bad-args".to_string())?;
         let max_workers = args.get(1).filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "nile_update:bad-args".to_string())?;
         Ok(Self { app_name, max_workers })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct SideloadStopArgs {
+    pub(crate) app_name: String,
+}
+
+impl SideloadStopArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "sideload_stop:bad-args".to_string())?.clone()).map_err(|_| "sideload_stop:bad-args".to_string())?;
+        Ok(Self { app_name })
     }
 }
 

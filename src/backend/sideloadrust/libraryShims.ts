@@ -1,0 +1,23 @@
+import { RUST_SIDELOAD_STOP } from 'common/types/sidecarTransport'
+import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
+
+/**
+ * The sideload game transport (Phase 92.3, 92.3-06, D-12, D-21): the thin sideload router's calls (92.3-09) reach the sideload ops Rust
+ * owns (`gamelib-sideload`, wired in 92.3-06) through the shims here, one per channel. Each body is one returned typed call (the 86 shape
+ * rule, `checkShimShape`); `sideloadShimSchedule.test.ts` pins that and the phase that deletes each shim (98, with the router pair).
+ *
+ * Every answer is `unknown`, because the transport is untyped; the caller reads what it needs out of it. There is no TypeScript
+ * fallback (D-13, 83 D-04): a rejected call (an argument the crate refused, the shell not ready, a lost reply) rejects the caller.
+ * Nothing in this file holds state, a timer or work at import (the sidecar exit contract).
+ */
+
+/**
+ * The thin router's `stop`: the tracked kill of the named game's run and, for a game under wine, its wine run and wineserver. Best effort
+ * in Rust; an app the library lacks touches nothing and answers `null`. Bounded.
+ */
+export async function sideloadStop(
+  deps: RustInvokeDeps,
+  appName: string
+): Promise<unknown> {
+  return deps.requestRustInvoke(RUST_SIDELOAD_STOP, [appName])
+}

@@ -263,6 +263,7 @@ import {
   RUST_NILE_STOP_GAME,
   RUST_NILE_UNINSTALL,
   RUST_NILE_UPDATE,
+  RUST_SIDELOAD_STOP,
   RUST_LAUNCH_SETUP_ENV_VARS,
   RUST_LAUNCH_SETUP_WINE_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS,
@@ -2483,7 +2484,8 @@ export const rustInvokeArgs = {
   [RUST_NILE_UPDATE]: z.tuple([
     z.string().meta({ title: 'appName' }),
     z.number().int().nonnegative().nullish().meta({ title: 'maxWorkers' })
-  ])
+  ]),
+  [RUST_SIDELOAD_STOP]: z.tuple([z.string().meta({ title: 'appName' })])
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */
