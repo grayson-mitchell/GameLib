@@ -265,13 +265,12 @@ function candidateRuns(text: string): Set<string> {
       start: part.index ?? 0,
       end: (part.index ?? 0) + part[0].length
     }))
-    for (let first = 0; first < parts.length; first++) {
-      const last = Math.min(parts.length, first + MAX_RUN_SEGMENTS)
-      for (let end = first; end < last; end++) {
-        const sub = run.slice(parts[first].start, parts[end].end)
-        if (end > first || sub.length >= 3) runs.add(sub)
-      }
-    }
+    parts.forEach((first, at) => {
+      parts.slice(at, at + MAX_RUN_SEGMENTS).forEach((last, span) => {
+        const sub = run.slice(first.start, last.end)
+        if (span > 0 || sub.length >= 3) runs.add(sub)
+      })
+    })
   }
   return runs
 }
