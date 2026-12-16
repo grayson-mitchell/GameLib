@@ -59,7 +59,7 @@ fn base_name(name: &str) -> &str {
 }
 
 fn selected(name: &str) -> bool {
-    !base_name(name).starts_with("import") && ONLY.is_none_or(|only| only == name)
+    !base_name(name).starts_with("import") && ONLY.map_or(true, |only| only == name)
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -146,6 +146,7 @@ fn script_of(name: &str, case: &Value) -> Result<Script, String> {
         replies,
         answers,
         max_workers: case["input"]["maxWorkers"].as_u64(),
+        no_dialogs: false,
     })
 }
 

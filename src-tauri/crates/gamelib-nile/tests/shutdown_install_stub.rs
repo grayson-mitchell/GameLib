@@ -44,6 +44,7 @@ async fn shutdown_an_install_in_flight_ends_with_the_token_and_leaves_no_orphan(
             replies: Vec::new(),
             answers: Vec::new(),
             max_workers: None,
+            no_dialogs: false,
         },
         global().clone(),
     )

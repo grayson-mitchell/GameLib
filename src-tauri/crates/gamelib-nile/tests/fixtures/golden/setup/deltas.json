@@ -1,0 +1,4 @@
+{
+  "nile-progress-and-setup-bus-events-are-sidecar-frames": "The TS sent the backend bus events gameStatusUpdate and installAwaitingUser-<app> around a setup; the install stall watchdog in the sidecar listens to the second. Rust sends the renderer the gameStatusUpdate message and the sidecar the frame nileInstallAwaitingUser {appName, awaiting}, which the sidecar turns back into the bus event until phase 93 replaces the watchdog; the gameStatusUpdate bus event is not sent.",
+  "nile-setup-thrown-text-is-a-fixed-word": "When powershell.exe could not be started the TS setup() rejected with the operating system's text (spawn powershell ENOENT), which can name a path. Rust answers the fixed word post-install-spawn-failed for that failure and no question is asked, as in the TS; only the text of the failure differs."
+}

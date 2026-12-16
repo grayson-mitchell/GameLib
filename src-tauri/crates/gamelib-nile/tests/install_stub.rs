@@ -56,6 +56,7 @@ impl Stub {
                 replies: Vec::new(),
                 answers: Vec::new(),
                 max_workers: maxed.then_some(3),
+                no_dialogs: false,
             },
         )
         .expect("the world is built");

@@ -690,15 +690,15 @@ mod tests {
     #[test]
     fn a_marker_counts_only_when_powershell_exited_zero() {
         assert_eq!(
-            parse_post_install_result(Some(0), "GAMELIB-POSTINSTALL-EXIT:5\r\n", ""),
+            parse_post_install_result(Some(0), &format!("{POST_INSTALL_EXIT_MARKER}5\r\n"), ""),
             PostInstallResult::Exited(5)
         );
         assert!(matches!(
-            parse_post_install_result(Some(2), "GAMELIB-POSTINSTALL-EXIT:0", ""),
+            parse_post_install_result(Some(2), &format!("{POST_INSTALL_EXIT_MARKER}0"), ""),
             PostInstallResult::Failed(_)
         ));
         assert!(matches!(
-            parse_post_install_result(Some(0), "GAMELIB-POSTINSTALL-EXIT:1.5", ""),
+            parse_post_install_result(Some(0), &format!("{POST_INSTALL_EXIT_MARKER}1.5"), ""),
             PostInstallResult::Failed(_)
         ));
     }

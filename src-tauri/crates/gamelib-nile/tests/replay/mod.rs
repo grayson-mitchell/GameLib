@@ -664,6 +664,8 @@ pub struct Script {
     pub answers: Vec<Option<usize>>,
     /// `maxWorkers` of the global settings.
     pub max_workers: Option<u64>,
+    /// The context holds no dialogs (a headless run): a question is never asked and reads as a dismissal.
+    pub no_dialogs: bool,
 }
 
 /// Builds the world of a case: the roots, the context, the seed applied in the oracle's order (the warm library, the home
@@ -748,11 +750,12 @@ pub fn world_with(
         shutdown.clone(),
         Arc::new(ReqwestHttp::new()),
     ));
-    let launch = Arc::new(
-        LaunchCtx::new(engine, knownfix, wine, info)
-            .with_log_sink(recorder.clone())
-            .with_dialogs(dialogs.clone()),
-    );
+    let launch = LaunchCtx::new(engine, knownfix, wine, info).with_log_sink(recorder.clone());
+    let launch = Arc::new(if script.no_dialogs {
+        launch
+    } else {
+        launch.with_dialogs(dialogs.clone())
+    });
     let ctx = NileCtx::new(launch, paths, platform).with_runner(runner.clone());
     *runner.ctx.lock().unwrap() = Some(ctx.clone());
     let writes = Arc::new(Writes::default());
@@ -1019,6 +1022,8 @@ pub struct Steps {
     pub rust: Mutex<Vec<Value>>,
     pub prefix_checks: Mutex<Vec<Value>>,
     pub wine_commands: Mutex<Vec<Value>>,
+    /// The recording's timeline, when a case compares it (`launcher.verifyWinePrefix`, `wine <command>`).
+    pub timeline: Mutex<Option<Arc<Recorder>>>,
 }
 
 impl Steps {
@@ -1030,6 +1035,19 @@ impl Steps {
             rust: Mutex::new(Vec::new()),
             prefix_checks: Mutex::new(Vec::new()),
             wine_commands: Mutex::new(Vec::new()),
+            timeline: Mutex::new(None),
+        }
+    }
+
+    /// The same steps, noting the prefix check and every wine command on `recorder`'s timeline.
+    pub fn on_timeline(self, recorder: Arc<Recorder>) -> Steps {
+        *self.timeline.lock().unwrap() = Some(recorder);
+        self
+    }
+
+    fn event(&self, text: String) {
+        if let Some(recorder) = self.timeline.lock().unwrap().as_ref() {
+            recorder.event(text);
         }
     }
 
@@ -1120,6 +1138,7 @@ impl SetupSteps for Steps {
         &'a self,
         settings: &'a Value,
     ) -> SeamFuture<'a, Result<(), StepFailed>> {
+        self.event("launcher.verifyWinePrefix".to_string());
         self.prefix_checks
             .lock()
             .unwrap()
@@ -1131,6 +1150,7 @@ impl SetupSteps for Steps {
         &'a self,
         command: WineCommand,
     ) -> SeamFuture<'a, Result<(), StepFailed>> {
+        self.event(format!("wine {}", command.command_parts.join(" ")));
         self.wine_commands.lock().unwrap().push(json!({
             "gameSettings": command.game_settings,
             "gameInstallPath": command.game_install_path,
