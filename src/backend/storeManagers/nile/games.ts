@@ -45,7 +45,7 @@ import { isWindows } from 'backend/constants/environment'
 
 import { readKnownFixLaunchOverrides } from 'backend/launchrust/knownFixes'
 import { trackedKill } from 'backend/launchrust/runner'
-import { bestEffortTrackedKill } from 'backend/storeManagers/storeManagerCommon/bestEffortKill'
+import { bestEffortTrackedKill } from 'backend/storeManagers/bestEffortKill'
 import { settleKnownFixLaunchOverrides } from 'backend/knownFixLaunchReply'
 import type LogWriter from 'backend/logger/targetWriter'
 import { engineKeyFor } from 'backend/enginewine/twin'

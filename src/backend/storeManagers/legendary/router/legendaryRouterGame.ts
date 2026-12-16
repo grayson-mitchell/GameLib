@@ -39,7 +39,7 @@ import { collectKnownInstalls } from 'backend/safety/knownInstalls'
 import { engineKeyFor } from 'backend/enginewine/twin'
 import { launchSettingsFor } from 'backend/launchEngineStep'
 import { trackedKill } from 'backend/launchrust/runner'
-import { bestEffortTrackedKill } from 'backend/storeManagers/storeManagerCommon/bestEffortKill'
+import { bestEffortTrackedKill } from 'backend/storeManagers/bestEffortKill'
 import { legendaryInstall, legendaryUpdate } from 'backend/legendaryrust/flows'
 import {
   legendaryExtraInfo,

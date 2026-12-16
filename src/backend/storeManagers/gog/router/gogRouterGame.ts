@@ -56,7 +56,7 @@ import { checkInstalledMacArch } from 'backend/macArch/recovery'
 import { engineKeyFor } from 'backend/enginewine/twin'
 import { launchSettingsFor } from 'backend/launchEngineStep'
 import { trackedKill } from 'backend/launchrust/runner'
-import { bestEffortTrackedKill } from 'backend/storeManagers/storeManagerCommon/bestEffortKill'
+import { bestEffortTrackedKill } from 'backend/storeManagers/bestEffortKill'
 import { gogInstall, gogUpdate } from 'backend/gogrust/flows'
 import {
   gogApplyMacArch,
