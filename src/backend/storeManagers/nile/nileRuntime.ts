@@ -3,10 +3,11 @@
  * module-level state (user.ts); it is now a closure field of the factory below, built once by the
  * 'nile-runtime' boot step and read through ManagerDeps.nileRuntime.
  *
- * Construction allocates no I/O, timer or handle (sidecar exit contract). Light module: type-only
- * imports.
+ * Construction allocates no I/O, timer or handle (sidecar exit contract): the mirror is empty
+ * collections.
  */
 import type { NileLoginData } from 'common/types/nile'
+import { NileLibraryMirror } from './mirror/NileLibraryMirror'
 
 /**
  * Single-flight around `nile auth --login --non-interactive`. Deliberately NO value cache and NO TTL:
@@ -42,10 +43,13 @@ function createNileLoginFlight(): NileLoginFlight {
 
 export interface NileRuntime {
   loginFlight: NileLoginFlight
+  /** The read-only mirror of Rust's Amazon library (92.3-07, D-14); Rust is the only writer. */
+  mirror: NileLibraryMirror
 }
 
 export function createNileRuntime(): NileRuntime {
   return {
-    loginFlight: createNileLoginFlight()
+    loginFlight: createNileLoginFlight(),
+    mirror: new NileLibraryMirror()
   }
 }
