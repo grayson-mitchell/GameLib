@@ -636,12 +636,12 @@
     {
       "number": "92.2",
       "name": "Amazon, sideload and sign-in probe, Rust side",
-      "status": "in_progress"
+      "status": "pending"
     },
     {
       "number": "92.3",
       "name": "Amazon and sideload cut-over, ManagerHooks deletion and the gate",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "93",
@@ -742,7 +742,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 47 of 67 · 74% · executing"
+    "reason": "Phase 48 of 67 · 74% · executing"
   },
-  "updated_at": "2026-12-16T10:36:06.909Z"
+  "updated_at": "2026-12-16T11:42:53.825Z"
 }
