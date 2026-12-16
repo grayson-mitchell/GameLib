@@ -5,7 +5,7 @@
  *
  * Every case drives the real `NileGame` the library manager hands the download manager (`getGame(app).install(...)`), over
  * the real `NileLibraryManager.runRunnerCommand`, the real `createRunnerAdapter` and the real `createRunnerStreams` on the
- * scripted transport of `nileOracle/scriptedRunner.ts`, and the recording seams of `nileOracle/installRig.ts`. No module is
+ * scripted transport of `nileOracle/scriptedRunner.ts`, and the recording seams of `./installRig.ts`. No module is
  * mocked, nothing is spawned and the case's HOME is a fresh `createFakeHomeProfile()` (D-18).
  *
  * The replies are the real 92.2-06 lifecycle transcripts (`install`, `install-interrupted`, `install-resumed`, `verify`,
@@ -38,7 +38,7 @@ import {
   powershellExit,
   recordInstallCase,
   type InstallCase
-} from 'backend/testUtils/nileOracle/installRig'
+} from './installRig'
 import {
   installLogRecorder,
   installedRecord,
@@ -47,7 +47,7 @@ import {
   runnerWrites,
   transcriptFor,
   type CaseSeed
-} from 'backend/testUtils/nileOracle/libraryRig'
+} from './libraryRig'
 
 const FAMILY = 'install'
 /** The count of goldens this file records (cases x platforms); lowering the committed MANIFEST alone cannot weaken the guard. */

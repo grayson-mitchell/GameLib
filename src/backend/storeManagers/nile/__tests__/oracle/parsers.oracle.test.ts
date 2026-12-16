@@ -51,7 +51,7 @@ import {
   type CaseSeed,
   type DriveContext,
   type LibraryCase
-} from 'backend/testUtils/nileOracle/libraryRig'
+} from './libraryRig'
 
 const FAMILY = 'parsers'
 /** The count of goldens this file records (8 transcripts x 3 platforms x 4 modes); lowering the committed MANIFEST alone cannot weaken the guard. */
@@ -100,8 +100,10 @@ const LIFECYCLE_TRANSCRIPTS = [
 const takeLog = installLogRecorder()
 
 /** The transcript case id of a platform: the macOS capture, or its twin. */
-const idFor = (base: TranscriptName, platform: OraclePlatform): string =>
-  platform === 'darwin' ? base : `${base}--${platform}`
+const idFor = (
+  base: TranscriptName | (typeof LIFECYCLE_TRANSCRIPTS)[number],
+  platform: OraclePlatform
+): string => (platform === 'darwin' ? base : `${base}--${platform}`)
 
 /** The id of the game `install-info` was captured for (the last argv element of that capture). */
 const INSTALL_INFO_APP = (() => {

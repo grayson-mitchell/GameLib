@@ -6,7 +6,7 @@
  * and the retry), the wine path on macOS and Linux, and `askNileSetupRetry`'s dialog answers.
  *
  * Every case drives the real entry over the real `NileLibraryManager` and the recording seams of
- * `nileOracle/installRig.ts`: `spawnAsync` answers the PowerShell result the case scripted (the program's exit code, a
+ * `./installRig.ts`: `spawnAsync` answers the PowerShell result the case scripted (the program's exit code, a
  * failure, no process), the wine command runner records the commands, and the dialog seam presses the buttons the case
  * lists and records the text a player reads. No module is mocked, nothing is spawned and the case's HOME is a fresh
  * `createFakeHomeProfile()` (D-18). A reply typed in this file is a synthetic stand-in for powershell.exe; there is no
@@ -37,14 +37,14 @@ import {
   recordInstallCase,
   type InstallCase,
   type SpawnAnswer
-} from 'backend/testUtils/nileOracle/installRig'
+} from './installRig'
 import {
   installLogRecorder,
   installedRecord,
   installPathOf,
   libraryEntry,
   type CaseSeed
-} from 'backend/testUtils/nileOracle/libraryRig'
+} from './libraryRig'
 import setup, {
   askNileSetupRetry,
   runNileWindowsPostInstall

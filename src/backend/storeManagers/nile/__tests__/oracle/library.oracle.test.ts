@@ -46,7 +46,7 @@ import {
   type CaseSeed,
   type DriveContext,
   type LibraryCase
-} from 'backend/testUtils/nileOracle/libraryRig'
+} from './libraryRig'
 
 const FAMILY = 'library'
 /** The count of goldens this file records (cases x 3 platforms); lowering the committed MANIFEST alone cannot weaken the guard. */

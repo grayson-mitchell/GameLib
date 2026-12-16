@@ -37,14 +37,14 @@ import {
   writeOrCompareGolden,
   type NileOracleProfile,
   type OraclePlatform
-} from './harness'
+} from 'backend/testUtils/nileOracle/harness'
 import {
   createNileCaseRig,
   nileGolden,
   settle,
   type NileCaseRig,
   type NileRunnerStep
-} from './scriptedRunner'
+} from 'backend/testUtils/nileOracle/scriptedRunner'
 
 /** The three owned-or-installed ids the library cases share. */
 export const APP_A = 'oracle-app-0001'

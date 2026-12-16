@@ -41,14 +41,14 @@ import {
   writeOrCompareGolden,
   type NileOracleProfile,
   type OraclePlatform
-} from './harness'
+} from 'backend/testUtils/nileOracle/harness'
 import {
   createNileCaseRig,
   nileGolden,
   settle,
   type NileCaseRig,
   type NileRunnerStep
-} from './scriptedRunner'
+} from 'backend/testUtils/nileOracle/scriptedRunner'
 import {
   applySeed,
   diffFiles,
@@ -58,7 +58,7 @@ import {
   snapshotConfigFiles,
   type CaseSeed
 } from './libraryRig'
-import { englishTranslator } from './launchRig'
+import { englishTranslator } from 'backend/testUtils/nileOracle/launchRig'
 
 type Json = Record<string, unknown>
 
