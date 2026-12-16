@@ -29,10 +29,7 @@ use std::sync::Arc;
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_nile::game::install::{install, repair, stop, update};
 use gamelib_nile::game::InstallArgs;
-use gamelib_nile::library;
-use gamelib_nile::testing::{
-    assert_floor, golden_cases, golden_dir, load_transcript_named, manifest_of,
-};
+use gamelib_nile::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
 use serde_json::{json, Value};
 
 use replay::*;
@@ -98,45 +95,7 @@ fn nile_writes(name: &str, at: usize) -> Vec<(String, String)> {
 }
 
 fn script_of(name: &str, case: &Value) -> Result<Script, String> {
-    let replies = case["reply"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default()
-        .iter()
-        .enumerate()
-        .map(|(at, reply)| {
-            if reply["result"].is_object() {
-                return Ok(Reply::Result(exec_of(&reply["result"])));
-            }
-            if reply["transcript"].is_null() {
-                return Err(format!(
-                    "{name}: reply {at} holds no result and no transcript"
-                ));
-            }
-            // An unobserved run delivers nothing to the recording's sink; its result still holds the whole transcript.
-            let mut chunks = delivered_chunks(case, at);
-            if let (true, Some(id)) = (chunks.is_empty(), reply["transcript"].as_str()) {
-                let crlf = reply["crlf"] == true;
-                chunks = load_transcript_named(id)
-                    .chunks
-                    .iter()
-                    .map(|c| {
-                        let text = if crlf {
-                            c.text.replace("\r\n", "\n").replace('\n', "\r\n")
-                        } else {
-                            c.text.clone()
-                        };
-                        (c.pipe, text)
-                    })
-                    .collect();
-            }
-            Ok(Reply::Transcript {
-                chunks,
-                exit: exit_of(reply),
-                writes: nile_writes(name, at),
-            })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
+    let replies = replies_of(name, case, &nile_writes)?;
     let answers = match base_name(name) {
         // The player answers Cancel.
         "install-setup-fails" => vec![Some(2)],
@@ -216,23 +175,6 @@ fn expected_timeline(case: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// The recorded bus events as the frames Rust sends the sidecar: the install stall watchdog's pause, and one `nileProgress` per
-/// progress update.
-fn expected_frames(case: &Value) -> (Vec<Value>, Vec<Value>) {
-    let awaiting = case["events"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|event| {
-            let name = event["name"].as_str()?;
-            let app = name.strip_prefix("installAwaitingUser-")?;
-            Some(json!({ "appName": app, "awaiting": event["args"][0] }))
-        })
-        .collect();
-    let progress = case["progress"].as_array().cloned().unwrap_or_default();
-    (awaiting, progress)
-}
-
 // ---------------------------------------------------------------------------------------------------------
 // One case
 // ---------------------------------------------------------------------------------------------------------
@@ -300,177 +242,15 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
     let answer = drive(name, case, &world, &ports).await?;
     settle(&world.ctx);
 
-    same_case(
-        name,
-        "result",
-        world.roots.normalise_value(&answer),
-        case["result"]["returned"].clone(),
-    )?;
-
-    // The nile calls.
-    let recorded_calls = case["runnerCalls"].as_array().cloned().unwrap_or_default();
-    let seen = world.runner.calls();
-    if seen.len() != recorded_calls.len() {
-        return Err(format!(
-            "{name}: the crate ran {} calls, the recording has {}",
-            seen.len(),
-            recorded_calls.len()
-        ));
-    }
-    for (at, (args, recorded)) in seen.iter().zip(&recorded_calls).enumerate() {
-        check_call(name, at, args, recorded, &world.roots)?;
-    }
-
-    let log: Vec<Value> = world
-        .recorder
-        .lines
-        .lock()
-        .unwrap()
-        .iter()
-        .map(|line| json!(world.roots.normalise(line)))
-        .collect();
-    same_case(
-        name,
-        "log",
-        Value::Array(log),
-        Value::Array(expected_log(name, case)),
-    )?;
-
-    // The renderer's messages.
-    same_case(
-        name,
-        "progress",
-        Value::Array(world.recorder.frontend_on("progressUpdate")),
-        case["progress"].clone(),
-    )?;
-    same_case(
-        name,
-        "statusUpdates",
-        Value::Array(world.recorder.frontend_on("gameStatusUpdate")),
-        case["statusUpdates"].clone(),
-    )?;
-    let bus: Vec<Value> = world
-        .recorder
-        .frontend
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|(channel, _)| channel != "progressUpdate" && channel != "gameStatusUpdate")
-        .map(|(channel, args)| json!({ "channel": channel, "args": args }))
-        .collect();
-    same_case(name, "bus", Value::Array(bus), case["bus"].clone())?;
-
-    // The sidecar's frames.
     let (awaiting, progress) = expected_frames(case);
-    same_case(
-        name,
-        "events.installAwaitingUser",
-        Value::Array(world.recorder.sidecar_on("nileInstallAwaitingUser")),
-        Value::Array(awaiting),
-    )?;
-    same_case(
-        name,
-        "events.progressUpdate",
-        Value::Array(world.recorder.sidecar_on("nileProgress")),
-        Value::Array(progress),
-    )?;
-
-    // The retry question and the PowerShell children.
-    let asked: Vec<Value> = world
-        .dialogs
-        .asked
-        .lock()
-        .unwrap()
-        .iter()
-        .map(|(title, message, buttons)| json!({ "title": title, "message": message, "buttons": buttons }))
-        .collect();
-    let recorded_dialogs: Vec<Value> = case["dialogs"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|d| json!({ "title": d["title"], "message": d["message"], "buttons": d["buttons"] }))
-        .collect();
-    same_case(
-        name,
-        "dialogs",
-        Value::Array(asked),
-        Value::Array(recorded_dialogs),
-    )?;
-    let spawned: Vec<Value> = spawns
-        .calls
-        .lock()
-        .unwrap()
-        .iter()
-        .map(|(argv, cwd)| {
-            json!({
-                "command": "powershell",
-                "argv": argv,
-                "options": { "cwd": cwd, "windowsHide": true },
-            })
-        })
-        .collect();
-    same_case(
-        name,
-        "spawnCalls",
-        world.roots.normalise_value(&Value::Array(spawned)),
-        case["spawnCalls"].clone(),
-    )?;
-    same_case(
-        name,
-        "rust",
-        Value::Array(Vec::new()),
-        Value::Array(expected_rust(case)),
-    )?;
-
-    // The stores and the files.
-    same_case(
-        name,
-        "storeWrites",
-        Value::Array(writes_of(&world)),
-        Value::Array(recorded_writes(
-            case,
-            &world.roots.normalise_value(&world.seeded_library),
-        )),
-    )?;
-    let after = snapshot_files(&world.ctx.paths.nile_config);
-    let (written, removed) = files_between(&world.roots, &before, &after);
-    let (recorded_written, recorded_removed) = recorded_files(&world.roots, case);
-    same_case(name, "files.filesWritten", written, recorded_written)?;
-    same_case(name, "files.filesRemoved", removed, recorded_removed)?;
-    let library_entries: Vec<Value> = library::entries(&world.ctx)
-        .iter()
-        .map(|e| e.to_value())
-        .filter(|e| e["app_name"] == APP)
-        .collect();
-    let installed: Vec<Value> = library::installed_records(&world.ctx)
-        .iter()
-        .map(|e| e.to_value())
-        .collect();
-    same_case(
-        name,
-        "memory",
-        world
-            .roots
-            .normalise_value(&json!({ "library": library_entries, "installed": installed })),
-        case["memory"].clone(),
-    )?;
-
-    // The timeline of all of it, in order.
-    let timeline: Vec<Value> = world
-        .recorder
-        .timeline
-        .lock()
-        .unwrap()
-        .iter()
-        .map(|entry| json!(entry))
-        .collect();
-    same_case(
-        name,
-        "timeline",
-        world.roots.normalise_value(&Value::Array(timeline)),
-        Value::Array(expected_timeline(case)),
-    )?;
-    Ok(())
+    let expect = Expect {
+        log: expected_log(name, case),
+        rust: expected_rust(case),
+        timeline: expected_timeline(case),
+        awaiting,
+        progress,
+    };
+    compare_install_style(name, case, &world, &spawns, &before, &answer, expect)
 }
 
 async fn replay_cases(cases: &[(String, Value)]) -> Result<usize, String> {

@@ -1,0 +1,121 @@
+{
+  "family": "lifecycle",
+  "case": "move-no-install-path--win32",
+  "platform": "win32",
+  "entry": "NileGame.moveInstall",
+  "input": {
+    "platform": "win32",
+    "note": "the game is not installed: nothing runs",
+    "seed": {
+      "warm": {
+        "config": {
+          "library.json": [
+            {
+              "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+              "product": {
+                "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+                "title": "Caravan SandWitch",
+                "productDetail": {
+                  "iconUrl": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+                  "details": {
+                    "backgroundUrl1": "",
+                    "backgroundUrl2": "",
+                    "developer": "Synthetic Dev",
+                    "esrbRatins": "",
+                    "gameModes": [],
+                    "genres": [
+                      "Synthetic",
+                      "Oracle"
+                    ],
+                    "keywords": [],
+                    "legacyProductIds": [],
+                    "logoUrl": "",
+                    "otherDevelopers": [],
+                    "pegiRating": "",
+                    "pgCrownImageUrl": "",
+                    "publisher": "Synthetic Pub",
+                    "releaseDate": "2020-01-01",
+                    "screenshots": [],
+                    "shortDescription": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+                    "trailerImageUrl": "",
+                    "uskRating": "",
+                    "videos": [],
+                    "websites": {
+                      "official": null,
+                      "steam": null,
+                      "support": null,
+                      "gog": null
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "status": "error",
+      "error": "No install path found"
+    }
+  },
+  "rust": [],
+  "log": [
+    "INFO Nile: Moving Caravan SandWitch to <HOME>/Moved",
+    "ERROR Nile: Error moving Caravan SandWitch to <HOME>/Moved No install path found"
+  ],
+  "postSteps": [],
+  "progress": [],
+  "statusUpdates": [],
+  "bus": [],
+  "events": [],
+  "dialogs": [],
+  "wineCommands": [],
+  "prefixChecks": [],
+  "spawnCalls": [],
+  "storeWrites": [],
+  "files": {
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [],
+    "after": []
+  },
+  "memory": {
+    "library": [
+      {
+        "app_name": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "art_cover": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+        "art_logo": "",
+        "art_background": "",
+        "art_square": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+        "canRunOffline": true,
+        "install": {},
+        "folder_name": "Caravan SandWitch",
+        "is_installed": false,
+        "runner": "nile",
+        "title": "Caravan SandWitch",
+        "description": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "developer": "Synthetic Dev",
+        "extra": {
+          "reqs": [],
+          "genres": [
+            "Synthetic",
+            "Oracle"
+          ],
+          "releaseDate": "2020-01-01"
+        },
+        "is_linux_native": false,
+        "is_mac_native": false
+      }
+    ],
+    "installed": []
+  },
+  "timeline": []
+}

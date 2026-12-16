@@ -49,7 +49,7 @@ pub const SETUP_NOT_FINISHED: &str =
     "Amazon setup did not finish (a setup program did not start or reported an error)";
 
 /// The result a run that could not even start answers: its fixed text is the error.
-fn failed_run(text: &str) -> ExecResult {
+pub(super) fn failed_run(text: &str) -> ExecResult {
     ExecResult {
         stdout: String::new(),
         stderr: String::new(),

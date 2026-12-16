@@ -1172,3 +1172,318 @@ pub fn ports(steps: Arc<Steps>, spawns: Arc<Spawns>) -> SetupPorts {
         is_file: Arc::new(|_| false),
     }
 }
+
+/// The scripted replies of a case, from the recording's `reply` list: a result as it is, or a transcript with the chunks the
+/// recording delivered (an unobserved run delivered none, so its transcript is read from the committed one, with CRLF where the
+/// recording had it), its exit, and the files `writes(name, at)` says nile writes when its `at`-th run ends.
+pub fn replies_of(
+    name: &str,
+    case: &Value,
+    writes: &dyn Fn(&str, usize) -> Vec<(String, String)>,
+) -> Result<Vec<Reply>, String> {
+    case["reply"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .enumerate()
+        .map(|(at, reply)| {
+            if reply["result"].is_object() {
+                return Ok(Reply::Result(exec_of(&reply["result"])));
+            }
+            if reply["transcript"].is_null() {
+                return Err(format!(
+                    "{name}: reply {at} holds no result and no transcript"
+                ));
+            }
+            let mut chunks = delivered_chunks(case, at);
+            if let (true, Some(id)) = (chunks.is_empty(), reply["transcript"].as_str()) {
+                let crlf = reply["crlf"] == true;
+                chunks = load_transcript_named(id)
+                    .chunks
+                    .iter()
+                    .map(|c| {
+                        let text = if crlf {
+                            c.text.replace("\r\n", "\n").replace('\n', "\r\n")
+                        } else {
+                            c.text.clone()
+                        };
+                        (c.pipe, text)
+                    })
+                    .collect();
+            }
+            Ok(Reply::Transcript {
+                chunks,
+                exit: exit_of(reply),
+                writes: writes(name, at),
+            })
+        })
+        .collect()
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The whole-case comparison (golden_install and golden_lifecycle share it)
+// ---------------------------------------------------------------------------------------------------------
+
+/// What a family expects where Rust differs from the recording (its `deltas.json`): the recorded log, the recorded Rust-side
+/// channels and the recorded timeline, each with the family's deltas applied, and the sidecar frames the recorded bus events
+/// become. A family with no delta on a field passes the recorded value (see [`Expect::recorded`]).
+pub struct Expect {
+    pub log: Vec<Value>,
+    pub rust: Vec<Value>,
+    pub timeline: Vec<Value>,
+    /// The `nileInstallAwaitingUser` frames.
+    pub awaiting: Vec<Value>,
+    /// The `nileProgress` frames.
+    pub progress: Vec<Value>,
+}
+
+impl Expect {
+    /// The recording as it is: no delta on the log, the Rust-side channels or the timeline, and the frames its bus events were.
+    pub fn recorded(case: &Value) -> Expect {
+        let list = |field: &str| case[field].as_array().cloned().unwrap_or_default();
+        let (awaiting, progress) = expected_frames(case);
+        Expect {
+            log: list("log"),
+            rust: list("rust"),
+            timeline: list("timeline"),
+            awaiting,
+            progress,
+        }
+    }
+}
+
+/// The recorded bus events as the frames Rust sends the sidecar: the install stall watchdog's pause, and one `nileProgress` per
+/// progress update.
+pub fn expected_frames(case: &Value) -> (Vec<Value>, Vec<Value>) {
+    let awaiting = case["events"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|event| {
+            let name = event["name"].as_str()?;
+            let app = name.strip_prefix("installAwaitingUser-")?;
+            Some(json!({ "appName": app, "awaiting": event["args"][0] }))
+        })
+        .collect();
+    let progress = case["progress"].as_array().cloned().unwrap_or_default();
+    (awaiting, progress)
+}
+
+/// The nile calls against the recording's `runnerCalls`.
+pub fn compare_calls(name: &str, case: &Value, world: &World) -> Result<(), String> {
+    let recorded_calls = case["runnerCalls"].as_array().cloned().unwrap_or_default();
+    let seen = world.runner.calls();
+    if seen.len() != recorded_calls.len() {
+        return Err(format!(
+            "{name}: the crate ran {} calls, the recording has {}",
+            seen.len(),
+            recorded_calls.len()
+        ));
+    }
+    for (at, (args, recorded)) in seen.iter().zip(&recorded_calls).enumerate() {
+        check_call(name, at, args, recorded, &world.roots)?;
+    }
+    Ok(())
+}
+
+/// The log lines in order, against `expected`.
+pub fn compare_log(name: &str, world: &World, expected: Vec<Value>) -> Result<(), String> {
+    let log: Vec<Value> = world
+        .recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|line| json!(world.roots.normalise(line)))
+        .collect();
+    same_case(name, "log", Value::Array(log), Value::Array(expected))
+}
+
+/// The renderer's messages (`progress`, `statusUpdates`, `bus`) and the sidecar's frames.
+pub fn compare_messages(
+    name: &str,
+    case: &Value,
+    world: &World,
+    expect: &Expect,
+) -> Result<(), String> {
+    same_case(
+        name,
+        "progress",
+        Value::Array(world.recorder.frontend_on("progressUpdate")),
+        case["progress"].clone(),
+    )?;
+    same_case(
+        name,
+        "statusUpdates",
+        Value::Array(world.recorder.frontend_on("gameStatusUpdate")),
+        case["statusUpdates"].clone(),
+    )?;
+    let bus: Vec<Value> = world
+        .recorder
+        .frontend
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(channel, _)| channel != "progressUpdate" && channel != "gameStatusUpdate")
+        .map(|(channel, args)| json!({ "channel": channel, "args": args }))
+        .collect();
+    same_case(name, "bus", Value::Array(bus), case["bus"].clone())?;
+    same_case(
+        name,
+        "events.installAwaitingUser",
+        Value::Array(world.recorder.sidecar_on("nileInstallAwaitingUser")),
+        Value::Array(expect.awaiting.clone()),
+    )?;
+    same_case(
+        name,
+        "events.progressUpdate",
+        Value::Array(world.recorder.sidecar_on("nileProgress")),
+        Value::Array(expect.progress.clone()),
+    )
+}
+
+/// The stores and the files: the writes the nile stores took, the files nile's config folder gained, lost or changed, and the
+/// in-memory library and installed map. `rewrite` is applied to every recorded value first (a family's path delta).
+pub fn compare_state(
+    name: &str,
+    case: &Value,
+    world: &World,
+    before: &BTreeMap<String, String>,
+    rewrite: &dyn Fn(&Value) -> Value,
+) -> Result<(), String> {
+    same_case(
+        name,
+        "storeWrites",
+        Value::Array(writes_of(world)),
+        rewrite(&Value::Array(recorded_writes(
+            case,
+            &world.roots.normalise_value(&world.seeded_library),
+        ))),
+    )?;
+    let after = snapshot_files(&world.ctx.paths.nile_config);
+    let (written, removed) = files_between(&world.roots, before, &after);
+    let (recorded_written, recorded_removed) = recorded_files(&world.roots, case);
+    same_case(
+        name,
+        "files.filesWritten",
+        written,
+        rewrite(&recorded_written),
+    )?;
+    same_case(name, "files.filesRemoved", removed, recorded_removed)?;
+    let library_entries: Vec<Value> = library::entries(&world.ctx)
+        .iter()
+        .map(|e| e.to_value())
+        .filter(|e| e["app_name"] == APP)
+        .collect();
+    let installed: Vec<Value> = library::installed_records(&world.ctx)
+        .iter()
+        .map(|e| e.to_value())
+        .collect();
+    same_case(
+        name,
+        "memory",
+        world
+            .roots
+            .normalise_value(&json!({ "library": library_entries, "installed": installed })),
+        rewrite(&case["memory"]),
+    )
+}
+
+/// The ordered timeline of the recorder, against `expected`.
+pub fn compare_timeline(name: &str, world: &World, expected: Vec<Value>) -> Result<(), String> {
+    let timeline: Vec<Value> = world
+        .recorder
+        .timeline
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|entry| json!(entry))
+        .collect();
+    same_case(
+        name,
+        "timeline",
+        world.roots.normalise_value(&Value::Array(timeline)),
+        Value::Array(expected),
+    )
+}
+
+/// The retry question and the PowerShell children of an install-style case.
+pub fn compare_dialogs_and_spawns(
+    name: &str,
+    case: &Value,
+    world: &World,
+    spawns: &Spawns,
+) -> Result<(), String> {
+    let asked: Vec<Value> = world
+        .dialogs
+        .asked
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(title, message, buttons)| json!({ "title": title, "message": message, "buttons": buttons }))
+        .collect();
+    let recorded_dialogs: Vec<Value> = case["dialogs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|d| json!({ "title": d["title"], "message": d["message"], "buttons": d["buttons"] }))
+        .collect();
+    same_case(
+        name,
+        "dialogs",
+        Value::Array(asked),
+        Value::Array(recorded_dialogs),
+    )?;
+    let spawned: Vec<Value> = spawns
+        .calls
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(argv, cwd)| {
+            json!({
+                "command": "powershell",
+                "argv": argv,
+                "options": { "cwd": cwd, "windowsHide": true },
+            })
+        })
+        .collect();
+    same_case(
+        name,
+        "spawnCalls",
+        world.roots.normalise_value(&Value::Array(spawned)),
+        case["spawnCalls"].clone(),
+    )
+}
+
+/// An install-style case after its entry ran: every field of the recording against the crate, the family's deltas in `expect`.
+/// The order is the oracle's: the answer, the nile calls, the log, the messages, the dialogs and PowerShell children, the Rust
+/// channels (the crate asks none), the stores and files, the timeline.
+pub fn compare_install_style(
+    name: &str,
+    case: &Value,
+    world: &World,
+    spawns: &Spawns,
+    before: &BTreeMap<String, String>,
+    answer: &Value,
+    expect: Expect,
+) -> Result<(), String> {
+    same_case(
+        name,
+        "result",
+        world.roots.normalise_value(answer),
+        case["result"]["returned"].clone(),
+    )?;
+    compare_calls(name, case, world)?;
+    compare_log(name, world, expect.log.clone())?;
+    compare_messages(name, case, world, &expect)?;
+    compare_dialogs_and_spawns(name, case, world, spawns)?;
+    same_case(
+        name,
+        "rust",
+        Value::Array(Vec::new()),
+        Value::Array(expect.rust.clone()),
+    )?;
+    compare_state(name, case, world, before, &|value| value.clone())?;
+    compare_timeline(name, world, expect.timeline)
+}

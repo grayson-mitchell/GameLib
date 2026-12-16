@@ -84,7 +84,7 @@ type TranscriptName = (typeof TRANSCRIPTS)[number]
  * The lifecycle capture cases of 92.2-06 (state-changing runs on the operator's title). They are not parser input: each
  * is owned by the golden family that replays it (install, install-interrupted, install-resumed, verify, update and import
  * by 92.2-09's `golden/install`; launch by `golden/launch`, whose three `launch-real` cases feed it (92.2-19); uninstall by
- * the 92.2-20 port). Named here so the check below still fails
+ * `golden/lifecycle`, whose three `uninstall-done` cases feed it (92.2-20)). Named here so the check below still fails
  * on a NEW transcript that no family claims.
  */
 const LIFECYCLE_TRANSCRIPTS = [

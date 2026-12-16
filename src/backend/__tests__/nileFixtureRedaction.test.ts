@@ -80,8 +80,12 @@ const FIXTURES_ROOT = join(
  *
  * 92.2-18 adds `golden/install/deltas.json` (the named differences of the Rust install replay) and its setup twin
  * `golden/setup/deltas.json`, re-derived from the merged disk count: 753 + 2 = 755.
+ *
+ * 92.2-20 adds `golden/lifecycle` (34 case goldens, its MANIFEST and its `deltas.json`), re-derived from the disk count:
+ * 755 + 36 = 791.
  */
-const FILES_FLOOR = 502 + 16 * 6 + 3 + 76 + 61 + 5 + 4 + 1 + 3 + 1 + 1 + 1 + 1
+const FILES_FLOOR =
+  502 + 16 * 6 + 3 + 76 + 61 + 5 + 4 + 1 + 3 + 1 + 1 + 1 + 1 + 36
 
 /** The files under `golden/` at 92.2-03's start; the carry-forward from 92.2-04 is that this tree is scanned too. */
 const GOLDEN_FLOOR = 236

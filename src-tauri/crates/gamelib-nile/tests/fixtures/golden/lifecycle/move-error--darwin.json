@@ -1,0 +1,170 @@
+{
+  "family": "lifecycle",
+  "case": "move-error--darwin",
+  "platform": "darwin",
+  "entry": "NileGame.moveInstall",
+  "input": {
+    "note": "rsync exits 23 (a partial transfer): an error, the old folder stays and nothing is recorded",
+    "seed": {
+      "warm": {
+        "config": {
+          "library.json": [
+            {
+              "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+              "product": {
+                "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+                "title": "Caravan SandWitch",
+                "productDetail": {
+                  "iconUrl": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+                  "details": {
+                    "backgroundUrl1": "",
+                    "backgroundUrl2": "",
+                    "developer": "Synthetic Dev",
+                    "esrbRatins": "",
+                    "gameModes": [],
+                    "genres": [
+                      "Synthetic",
+                      "Oracle"
+                    ],
+                    "keywords": [],
+                    "legacyProductIds": [],
+                    "logoUrl": "",
+                    "otherDevelopers": [],
+                    "pegiRating": "",
+                    "pgCrownImageUrl": "",
+                    "publisher": "Synthetic Pub",
+                    "releaseDate": "2020-01-01",
+                    "screenshots": [],
+                    "shortDescription": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+                    "trailerImageUrl": "",
+                    "uskRating": "",
+                    "videos": [],
+                    "websites": {
+                      "official": null,
+                      "steam": null,
+                      "support": null,
+                      "gog": null
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "installed.json": [
+            {
+              "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+              "version": "1.0.0",
+              "path": "<HOME>/Games/Caravan SandWitch",
+              "size": 3268445776
+            }
+          ]
+        }
+      }
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "status": "error",
+      "error": "rsync error: some files/attrs were not transferred (code 23)\n"
+    }
+  },
+  "rust": [],
+  "log": [
+    "INFO Nile: Moving Caravan SandWitch to <HOME>/Moved",
+    "INFO Backend: moving command (gnu): rsync --archive --compress --no-human-readable --remove-source-files --info=name,progress <HOME>/Games/Caravan SandWitch/ <HOME>/Moved/Caravan SandWitch ",
+    "ERROR Backend: Error: rsync error: some files/attrs were not transferred (code 23)\n",
+    "ERROR Nile: Error moving Caravan SandWitch to <HOME>/Moved rsync error: some files/attrs were not transferred (code 23)\n"
+  ],
+  "postSteps": [],
+  "progress": [],
+  "statusUpdates": [],
+  "bus": [],
+  "events": [],
+  "dialogs": [],
+  "wineCommands": [],
+  "prefixChecks": [],
+  "spawnCalls": [
+    {
+      "command": "rsync",
+      "argv": [
+        "--archive",
+        "--compress",
+        "--no-human-readable",
+        "--remove-source-files",
+        "--info=name,progress",
+        "<HOME>/Games/Caravan SandWitch/",
+        "<HOME>/Moved/Caravan SandWitch"
+      ],
+      "options": {}
+    }
+  ],
+  "processCalls": [
+    {
+      "command": "rsync",
+      "argv": [
+        "--version"
+      ],
+      "options": {
+        "timeoutMs": 5000
+      }
+    }
+  ],
+  "storeWrites": [],
+  "files": {
+    "filesWritten": {},
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [],
+    "after": []
+  },
+  "memory": {
+    "library": [
+      {
+        "app_name": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "art_cover": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+        "art_logo": "",
+        "art_background": "",
+        "art_square": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+        "canRunOffline": true,
+        "install": {
+          "install_path": "<HOME>/Games/Caravan SandWitch",
+          "install_size": "3.04 GiB",
+          "version": "1.0.0",
+          "platform": "Windows"
+        },
+        "folder_name": "Caravan SandWitch",
+        "is_installed": true,
+        "runner": "nile",
+        "title": "Caravan SandWitch",
+        "description": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "developer": "Synthetic Dev",
+        "extra": {
+          "reqs": [],
+          "genres": [
+            "Synthetic",
+            "Oracle"
+          ],
+          "releaseDate": "2020-01-01"
+        },
+        "is_linux_native": false,
+        "is_mac_native": false
+      }
+    ],
+    "installed": [
+      {
+        "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "version": "1.0.0",
+        "path": "<HOME>/Games/Caravan SandWitch",
+        "size": 3268445776
+      }
+    ]
+  },
+  "timeline": [
+    "run rsync --version",
+    "spawn rsync"
+  ]
+}

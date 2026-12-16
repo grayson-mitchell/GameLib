@@ -78,7 +78,30 @@ export interface SpawnCall {
 
 /** What one scripted `spawnAsync` answers: a result, or a rejection with this message. */
 export type SpawnAnswer =
-  | { code: number | null; stdout: string; stderr: string }
+  | {
+      code: number | null
+      stdout: string
+      stderr: string
+      /** What the child printed, one piece per read: each is handed to the call's `onData` before it answers. */
+      chunks?: readonly string[]
+    }
+  | { rejects: string }
+
+/** What one `runner.run` call (the mover's `rsync --version` probe) was given. */
+export interface ProbeCall {
+  command: string
+  argv: string[]
+  options: unknown
+}
+
+/** What one scripted `runner.run` answers: a result (a timed-out run has `code: null`), or a rejection. */
+export type ProbeAnswer =
+  | {
+      code: number | null
+      stdout?: string
+      stderr?: string
+      timedOut?: boolean
+    }
   | { rejects: string }
 
 /** A powershell.exe that ran the program and reported its exit code (the statement's marker line). */
@@ -158,6 +181,16 @@ export interface InstallCase {
   channels?: Readonly<Record<string, (args: unknown[]) => unknown>>
   /** Answers each `spawnAsync` call. */
   spawn?: (call: SpawnCall) => SpawnAnswer
+  /**
+   * Answers each `deps.runner.run` call (the install mover's `rsync --version`). A case that gives it records them as
+   * `processCalls`; one that does not leaves the seam as the rig built it and records none.
+   */
+  probe?: (call: ProbeCall) => ProbeAnswer
+  /**
+   * Records `postSteps`: the TypeScript steps the entry ran that 92.3's shim must still run, named (`removeShortcuts`,
+   * `removeNonSteamGame`, `addShortcuts`), in the order the entry asked for them.
+   */
+  postSteps?: boolean
   /** The buttons pressed, one per dialog; a dialog past the list presses Cancel (index 2). */
   dialogAnswers?: readonly DialogAnswer[]
   /** Whether the app is online (default true). */
@@ -177,6 +210,21 @@ const QUIET_CHANNELS: Readonly<Record<string, (args: unknown[]) => unknown>> = {
   engine_launch_end: () => null,
   engine_launch_settings_get: (args) => (args[0] as { stored: unknown }).stored,
   launch_check_wine_before_launch: () => ({ ok: true, log: [] })
+}
+
+/** The Rust channels the TypeScript's post-steps asked, and the TypeScript step each one is. */
+const POST_STEP_CHANNELS: Readonly<Record<string, string>> = {
+  shortcuts_add: 'addShortcuts',
+  shortcuts_remove: 'removeShortcuts',
+  shortcuts_steam_remove: 'removeNonSteamGame'
+}
+
+/** The post-steps an entry ran, named, in order (a channel that is no post-step is not one). */
+function postStepsOf(rust: ReadonlyArray<{ channel: string }>): string[] {
+  return rust.flatMap(({ channel }) => {
+    const name = POST_STEP_CHANNELS[channel]
+    return name === undefined ? [] : [name]
+  })
 }
 
 /** The JSON a golden holds: `undefined` fields dropped, a non-finite number as its name, deep copy. */
@@ -287,6 +335,7 @@ async function runInstallCase(
   const wineCommands: Json[] = []
   const prefixChecks: Json[] = []
   const spawnCalls: Json[] = []
+  const processCalls: Json[] = []
 
   const rig = createNileCaseRig(profile, script, {
     settings: c.settings,
@@ -382,7 +431,12 @@ async function runInstallCase(
     }
   })
   Object.assign(deps, {
-    spawnAsync: ((command: string, argv: string[], options: unknown) => {
+    spawnAsync: ((
+      command: string,
+      argv: string[],
+      options: unknown,
+      onData?: (data: string) => void
+    ) => {
       const call: SpawnCall = {
         command,
         argv,
@@ -395,11 +449,37 @@ async function runInstallCase(
         return Promise.reject(new Error('unscripted spawnAsync call'))
       }
       const answer = c.spawn(call)
-      return 'rejects' in answer
-        ? Promise.reject(new Error(answer.rejects))
-        : Promise.resolve(answer)
+      if ('rejects' in answer) return Promise.reject(new Error(answer.rejects))
+      for (const chunk of answer.chunks ?? []) onData?.(chunk)
+      return Promise.resolve({
+        code: answer.code,
+        stdout: answer.stdout,
+        stderr: answer.stderr
+      })
     }) as unknown as ManagerDeps['spawnAsync']
   })
+  const probe = c.probe
+  if (probe) {
+    Object.assign(deps, {
+      runner: {
+        ...deps.runner,
+        run: (command: string, argv: readonly string[], options: unknown) => {
+          processCalls.push(plain({ command, argv, options }))
+          step(`run ${command} ${argv.join(' ')}`.trim())
+          const answer = probe({ command, argv: [...argv], options })
+          return 'rejects' in answer
+            ? Promise.reject(new Error(answer.rejects))
+            : Promise.resolve({
+                code: answer.code,
+                signal: null,
+                stdout: answer.stdout ?? '',
+                stderr: answer.stderr ?? '',
+                timedOut: answer.timedOut ?? false
+              })
+        }
+      }
+    })
+  }
   if (c.offline) {
     spies.push(
       jest
@@ -450,6 +530,7 @@ async function runInstallCase(
     wineCommands,
     prefixChecks,
     spawnCalls,
+    ...(probe ? { processCalls } : {}),
     storeWrites: writes,
     files: diffFiles(filesBefore, snapshotConfigFiles(profile)),
     gameFiles: { before: gameFilesBefore, after: listFiles(gamesRoot) },
@@ -475,6 +556,7 @@ async function runInstallCase(
   )
   writeOrCompareGolden(family, caseId, {
     ...golden,
+    ...(c.postSteps ? { postSteps: postStepsOf(golden.rust) } : {}),
     ...(profile.normaliseValue(plain(extras)) as Json)
   })
 }

@@ -1,4 +1,4 @@
-//! The `game` op slice: install, update, repair and stop (92.2-18; uninstall, import and move are 92.2-16's and later). In
+//! The `game` op slice: install, update, repair and stop (92.2-18), and uninstall, import, move and force-uninstall (92.2-20). In
 //! 92.2 every op here is CLI-only (D-20): a name goes in `cli_only_ops` until 92.3 gives it a shell arm and moves it to `ops`.
 //!
 //! To add an op, put its name in `cli_only_ops` (and in `runner_host_ops` when its arguments end in the runner host), each
@@ -14,6 +14,7 @@
 
 pub mod install;
 pub mod progress_sink;
+pub mod uninstall;
 
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::stream::LogHandOff;
@@ -32,8 +33,19 @@ use crate::{decode, OpSlice, RouteFuture};
 pub const SLICE: OpSlice = OpSlice {
     module: "game",
     ops: &[],
-    cli_only_ops: &["nile_install", "nile_repair", "nile_stop", "nile_update"],
-    runner_host_ops: &["nile_install", "nile_repair", "nile_update"],
+    cli_only_ops: &[
+        "nile_install",
+        "nile_repair",
+        "nile_stop",
+        "nile_uninstall",
+        "nile_update",
+    ],
+    runner_host_ops: &[
+        "nile_install",
+        "nile_repair",
+        "nile_uninstall",
+        "nile_update",
+    ],
     route,
 };
 
@@ -252,6 +264,12 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a NileCtx) -> RouteFutur
                     return Err(format!("{op}:bad-args"));
                 }
                 Ok(json!({ "aborted": install::stop(ctx, &app) }))
+            }
+            // `NileGame.uninstall`. Arguments `[appName, RunnerHost]`. Answers the run's `ExecResult`; the shortcut steps of the TS
+            // are the shim's (`uninstall` module doc).
+            "nile_uninstall" => {
+                let (app, host): (String, RunnerHost) = decode_app_host(op, args)?;
+                uninstall::uninstall(ctx, &host, &app).await
             }
             _ => Err(format!("{op}:unrouted")),
         }

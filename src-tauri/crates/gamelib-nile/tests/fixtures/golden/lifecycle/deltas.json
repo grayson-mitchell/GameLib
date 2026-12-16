@@ -1,0 +1,3 @@
+{
+  "nile-lifecycle-post-steps-are-the-shims": "The TS ran removeShortcuts and removeNonSteamGame between a clean uninstall and the install-state write, and started addShortcuts after a done import. Rust runs none of them: 92.3's shim runs them after the op answers (the gamelib-gog precedent), so the Rust-side channels shortcuts_remove, shortcuts_steam_remove and shortcuts_add are not asked by these ops. Every case names the post-steps the TS ran in postSteps, and the replay holds that list to the one the shim keeps. The shim must read the shortcut inputs (the install path) before it calls nile_uninstall, because afterwards the library says the game has no install path."
+}

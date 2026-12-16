@@ -1,0 +1,213 @@
+{
+  "family": "lifecycle",
+  "case": "move-unix-openrsync--darwin",
+  "platform": "darwin",
+  "entry": "NileGame.moveInstall",
+  "input": {
+    "note": "openrsync (macOS 15) moves with its own flags",
+    "seed": {
+      "warm": {
+        "config": {
+          "library.json": [
+            {
+              "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+              "product": {
+                "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+                "title": "Caravan SandWitch",
+                "productDetail": {
+                  "iconUrl": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+                  "details": {
+                    "backgroundUrl1": "",
+                    "backgroundUrl2": "",
+                    "developer": "Synthetic Dev",
+                    "esrbRatins": "",
+                    "gameModes": [],
+                    "genres": [
+                      "Synthetic",
+                      "Oracle"
+                    ],
+                    "keywords": [],
+                    "legacyProductIds": [],
+                    "logoUrl": "",
+                    "otherDevelopers": [],
+                    "pegiRating": "",
+                    "pgCrownImageUrl": "",
+                    "publisher": "Synthetic Pub",
+                    "releaseDate": "2020-01-01",
+                    "screenshots": [],
+                    "shortDescription": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+                    "trailerImageUrl": "",
+                    "uskRating": "",
+                    "videos": [],
+                    "websites": {
+                      "official": null,
+                      "steam": null,
+                      "support": null,
+                      "gog": null
+                    }
+                  }
+                }
+              }
+            }
+          ],
+          "installed.json": [
+            {
+              "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+              "version": "1.0.0",
+              "path": "<HOME>/Games/Caravan SandWitch",
+              "size": 3268445776
+            }
+          ]
+        }
+      }
+    }
+  },
+  "reply": [],
+  "runnerCalls": [],
+  "delivered": [],
+  "result": {
+    "returned": {
+      "status": "done"
+    }
+  },
+  "rust": [],
+  "log": [
+    "INFO Nile: Moving Caravan SandWitch to <HOME>/Moved",
+    "INFO Backend: moving command (openrsync): rsync --archive --compress --remove-source-files --progress <HOME>/Games/Caravan SandWitch/ <HOME>/Moved/Caravan SandWitch ",
+    "INFO Backend: Finished Moving Caravan SandWitch",
+    "INFO Nile: Updated install path for amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b in <CONFIG>/nile/installed.json"
+  ],
+  "postSteps": [],
+  "progress": [
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "moving",
+      "progress": {
+        "percent": 0,
+        "eta": "",
+        "bytes": "0",
+        "file": "data/pak0.bin"
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "moving",
+      "progress": {
+        "percent": 50,
+        "eta": "0:00:01",
+        "bytes": "0",
+        "file": "data/pak0.bin"
+      }
+    },
+    {
+      "appName": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+      "runner": "nile",
+      "status": "moving",
+      "progress": {
+        "percent": 100,
+        "eta": "0:00:00",
+        "bytes": "24 MiB",
+        "file": "data/pak1.bin"
+      }
+    }
+  ],
+  "statusUpdates": [],
+  "bus": [],
+  "events": [],
+  "dialogs": [],
+  "wineCommands": [],
+  "prefixChecks": [],
+  "spawnCalls": [
+    {
+      "command": "rsync",
+      "argv": [
+        "--archive",
+        "--compress",
+        "--remove-source-files",
+        "--progress",
+        "<HOME>/Games/Caravan SandWitch/",
+        "<HOME>/Moved/Caravan SandWitch"
+      ],
+      "options": {}
+    },
+    {
+      "command": "rm",
+      "argv": [
+        "-rf",
+        "<HOME>/Games/Caravan SandWitch"
+      ]
+    }
+  ],
+  "processCalls": [
+    {
+      "command": "rsync",
+      "argv": [
+        "--version"
+      ],
+      "options": {
+        "timeoutMs": 5000
+      }
+    }
+  ],
+  "storeWrites": [],
+  "files": {
+    "filesWritten": {
+      "installed.json": "[{\"id\":\"amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b\",\"version\":\"1.0.0\",\"path\":\"<HOME>/Moved/Caravan SandWitch\",\"size\":3268445776}]"
+    },
+    "filesRemoved": []
+  },
+  "gameFiles": {
+    "before": [],
+    "after": []
+  },
+  "memory": {
+    "library": [
+      {
+        "app_name": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "art_cover": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+        "art_logo": "",
+        "art_background": "",
+        "art_square": "https://example.invalid/amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b/icon.png",
+        "canRunOffline": true,
+        "install": {
+          "install_path": "<HOME>/Moved/Caravan SandWitch",
+          "install_size": "3.04 GiB",
+          "version": "1.0.0",
+          "platform": "Windows"
+        },
+        "folder_name": "Caravan SandWitch",
+        "is_installed": true,
+        "runner": "nile",
+        "title": "Caravan SandWitch",
+        "description": "A synthetic game amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "developer": "Synthetic Dev",
+        "extra": {
+          "reqs": [],
+          "genres": [
+            "Synthetic",
+            "Oracle"
+          ],
+          "releaseDate": "2020-01-01"
+        },
+        "is_linux_native": false,
+        "is_mac_native": false
+      }
+    ],
+    "installed": [
+      {
+        "id": "amzn1.adg.product.1d092246-e48f-40f6-83fd-924af905ca9b",
+        "version": "1.0.0",
+        "path": "<HOME>/Moved/Caravan SandWitch",
+        "size": 3268445776
+      }
+    ]
+  },
+  "timeline": [
+    "run rsync --version",
+    "spawn rsync",
+    "progress",
+    "spawn rm"
+  ]
+}
