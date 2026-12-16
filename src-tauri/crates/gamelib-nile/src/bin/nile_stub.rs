@@ -9,6 +9,8 @@
 //!     [`MAX_DELAY_MS`], so a replayed run of hundreds of chunks stays fast.
 //!   - `code`: the exit code.
 //!   - `hold`: `true` sleeps after the replay until the process is killed (the same as `NILE_STUB_HANG=1`).
+//!   - `installed`: a JSON value written as `<NILE_CONFIG_PATH>/nile/installed.json` after the replay, as nile writes its record
+//!     of the game when an install ends (so a test proves the run, not a seed, left it).
 //! - `NILE_STUB_HANG`: `1` makes the stub never exit after it has printed; the abort and shutdown tests end it.
 //! - `NILE_STUB_RECORD`: when set, a file the stub writes first, holding `{ "argv": [...], "nileConfigPath": string | null }`:
 //!   the arguments after the program name and the `NILE_CONFIG_PATH` the stub was given.
@@ -119,6 +121,15 @@ fn main() {
     let script: Value = serde_json::from_str(&text)
         .unwrap_or_else(|e| fail(&format!("the script is not JSON: {e}")));
     replay(&script);
+    if let Some(installed) = script.get("installed") {
+        let config = std::env::var_os("NILE_CONFIG_PATH")
+            .unwrap_or_else(|| fail("`installed` needs NILE_CONFIG_PATH"));
+        let dir = Path::new(&config).join("nile");
+        let path = dir.join("installed.json");
+        std::fs::create_dir_all(&dir)
+            .and_then(|()| std::fs::write(&path, installed.to_string()))
+            .unwrap_or_else(|e| fail(&format!("cannot write installed.json: {e}")));
+    }
     let hang = std::env::var_os("NILE_STUB_HANG").is_some_and(|v| v == "1")
         || script.get("hold").and_then(Value::as_bool) == Some(true);
     if hang {

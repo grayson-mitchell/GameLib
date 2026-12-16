@@ -89,6 +89,11 @@ impl Stub {
 
     /// The script the stub replays: the real install transcript's chunks, then the exit.
     fn script(&self, code: i64, chunks: bool) -> std::path::PathBuf {
+        self.script_with(code, chunks, None)
+    }
+
+    /// [`Stub::script`], and the record nile writes when the install ends, written by the child itself.
+    fn script_with(&self, code: i64, chunks: bool, installed: Option<Value>) -> std::path::PathBuf {
         let list: Vec<Value> = if chunks {
             delivered_chunks(&self.case, 0)
                 .into_iter()
@@ -104,7 +109,11 @@ impl Stub {
             Vec::new()
         };
         let path = self.tmp.path().join("script.json");
-        std::fs::write(&path, json!({ "chunks": list, "code": code }).to_string()).unwrap();
+        let mut script = json!({ "chunks": list, "code": code });
+        if let Some(installed) = installed {
+            script["installed"] = installed;
+        }
+        std::fs::write(&path, script.to_string()).unwrap();
         path
     }
 
@@ -150,15 +159,11 @@ impl Stub {
         ]
     }
 
-    /// What nile leaves behind when an install ends: its record of the game.
-    fn nile_finishes(&self) {
+    /// What nile leaves behind when an install ends: its record of the game. The stub writes it at the end of its run, so the
+    /// run, not a seed, is what records the install (WR-14).
+    fn nile_record(&self) -> Value {
         let path = self.world.roots.home.join("Games").join(TITLE);
-        let text = format!(
-            r#"[{{"id":"{APP}","version":"1.0.0","path":{},"size":3268445776}}]"#,
-            json!(path.to_string_lossy())
-        );
-        std::fs::create_dir_all(&self.ctx().paths.nile_config).unwrap();
-        std::fs::write(&self.ctx().paths.installed_json, text).unwrap();
+        json!([{ "id": APP, "version": "1.0.0", "path": path.to_string_lossy(), "size": 3268445776u64 }])
     }
 }
 
@@ -175,8 +180,10 @@ async fn wait_for(what: &str, bound: Duration, condition: impl Fn() -> bool) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_real_install_transcript_streams_the_progress_golden_install_pins() {
     let stub = Stub::new(true);
-    let host = stub.host(&stub.script(0, true), false);
-    stub.nile_finishes();
+    let host = stub.host(&stub.script_with(0, true, Some(stub.nile_record())), false);
+    // Nothing records the game before the run: the child has to write it.
+    let _ = std::fs::remove_file(&stub.ctx().paths.installed_json);
+    std::fs::create_dir_all(&stub.ctx().paths.nile_config).unwrap();
 
     let answer = dispatch("nile_install", &stub.args(&host), stub.ctx()).await;
     assert_eq!(answer, Ok(json!({ "status": "done" })));
@@ -223,15 +230,27 @@ async fn the_real_install_transcript_streams_the_progress_golden_install_pins() 
         sent.len(),
         recorded.as_array().map_or(0, Vec::len)
     );
-    if sent.len() == recorded.as_array().map_or(0, Vec::len) {
-        assert_eq!(
-            Value::Array(sent),
-            recorded,
-            "cut as recorded, the same frames"
+    // Unconditional (WR-14): a pipe may coalesce chunks, so a real child can send fewer updates than the recording, but every
+    // update it sends is one of the recorded ones, in the recorded order, and the run ends on the recorded last one.
+    let recorded = recorded.as_array().expect("the recorded progress").clone();
+    let mut rest = recorded.iter();
+    for update in &sent {
+        assert!(
+            rest.any(|r| r == update),
+            "an update the recording does not have, or out of its order: {update}"
         );
     }
+    assert_eq!(
+        sent.last(),
+        recorded.last(),
+        "the run ends on the recorded last update"
+    );
 
-    // The log and the state.
+    // The log and the state: the record the child wrote is what the install read.
+    assert!(
+        stub.ctx().paths.installed_json.exists(),
+        "the run wrote nile's record"
+    );
     let lines = stub.world.recorder.lines.lock().unwrap().clone();
     assert!(lines
         .iter()
