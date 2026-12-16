@@ -1,0 +1,3 @@
+{
+  "nile-proton-wrapper-has-no-leading-space": "A proton launch with no umu and no wrappers built the `--wrapper` value as `${wrapper} \"${bin}\" waitforexitandrun` over an empty wrapper, so the TS handed nile a value that began with a space (92.2-10 recorded it as a quirk). nile splits the value on whitespace, so the space meant nothing; the Rust value starts at the quote. Cases: wine-proton--linux, umu-not-installed--linux, umu-disabled--linux. TS: `--wrapper ' \"<proton>\" waitforexitandrun'`; Rust: `--wrapper '\"<proton>\" waitforexitandrun'`."
+}

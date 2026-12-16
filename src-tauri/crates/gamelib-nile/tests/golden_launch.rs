@@ -31,11 +31,38 @@ const TRACER: &str = "wine--darwin";
 const LAUNCH_FLOOR: usize = 51;
 
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 0] = [];
+const DELTAS: [&str; 1] = ["nile-proton-wrapper-has-no-leading-space"];
 
 /// What the golden expects after the named differences: each rewrite is one case's, documented in `deltas.json`. A case can be
 /// in several.
-fn apply_deltas(_id: &str, _expected: &mut Value) {}
+fn apply_deltas(id: &str, expected: &mut Value) {
+    delta_proton_wrapper(id, expected);
+}
+
+/// `nile-proton-wrapper-has-no-leading-space`: the TS handed nile `--wrapper ' "<proton>" waitforexitandrun'` for a proton launch
+/// with no umu and no wrappers; the Rust value starts at the quote. Cases: wine-proton--linux, umu-not-installed--linux,
+/// umu-disabled--linux.
+fn delta_proton_wrapper(id: &str, expected: &mut Value) {
+    if !matches!(
+        id,
+        "wine-proton--linux" | "umu-not-installed--linux" | "umu-disabled--linux"
+    ) {
+        return;
+    }
+    for call in expected["runnerCalls"].as_array_mut().into_iter().flatten() {
+        let Some(parts) = call["commandParts"].as_array_mut() else {
+            continue;
+        };
+        let Some(at) = parts.iter().position(|part| part == "--wrapper") else {
+            continue;
+        };
+        if let Some(value) = parts.get_mut(at + 1) {
+            if let Some(text) = value.as_str() {
+                *value = Value::String(text.trim_start_matches(' ').to_string());
+            }
+        }
+    }
+}
 
 fn check(condition: bool, what: impl FnOnce() -> String) -> Result<(), String> {
     if condition {
@@ -288,7 +315,11 @@ async fn the_game_is_a_game_class_child() {
 /// Each named difference is applied to the case it names, and to no other: the rewrite changes the golden.
 #[test]
 fn every_delta_changes_the_case_it_names_and_only_that_one() {
-    const DELTA_CASES: [&str; 0] = [];
+    const DELTA_CASES: [&str; 3] = [
+        "wine-proton--linux",
+        "umu-not-installed--linux",
+        "umu-disabled--linux",
+    ];
     for (id, golden) in cases() {
         let mut expected = golden.clone();
         apply_deltas(&id, &mut expected);

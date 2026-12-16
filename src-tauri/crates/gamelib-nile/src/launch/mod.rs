@@ -179,6 +179,21 @@ pub fn game_info(ctx: &NileCtx, app_name: &str) -> Value {
     })
 }
 
+/// A proton launch with no umu and no wrappers builds the `--wrapper` value as `<wrapper> "<proton>" waitforexitandrun` over an
+/// empty wrapper, so the TS handed nile a value that began with a space (a recorded quirk, `deltas.json`
+/// `nile-proton-wrapper-has-no-leading-space`). The value is the proton line alone: nile splits it on whitespace, so the space
+/// meant nothing and a value that starts with a space is only a trap for the next reader.
+fn trim_wrapper_value(flags: &mut [String]) {
+    if let Some(at) = flags.iter().position(|flag| flag == "--wrapper") {
+        if let Some(value) = flags.get_mut(at + 1) {
+            let trimmed = value.trim_start_matches(' ');
+            if trimmed.len() != value.len() {
+                *value = trimmed.to_string();
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // What the funnel asks before a launch
 // ---------------------------------------------------------------------------------------------------------
@@ -374,6 +389,7 @@ async fn launch_inner(
         }
 
         wine_flags = steps.wine_flags(&settings, &wrapper_text)?;
+        trim_wrapper_value(&mut wine_flags);
         wine_flags.push("--wine-prefix".to_string());
         wine_flags.push(
             settings
