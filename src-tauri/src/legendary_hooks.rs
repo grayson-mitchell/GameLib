@@ -2,8 +2,11 @@
 //!
 //! The funnel and the runner's error handler ask the TS library managers for a few things (`ManagerHooks`). Legendary's
 //! five are answered in Rust now (`gamelib_legendary::launch::LegendaryHooks`), and so are GOG's five (92.1-08,
-//! `gamelib_gog::launch::GogHooks` over the GOG context the ops use); every other runner, and every hook a Rust side does not
-//! take, still reaches the sidecar. [`RoutedHooks`] sits in front of all three and is the only place that decides. It overrides
+//! `gamelib_gog::launch::GogHooks` over the GOG context the ops use) and sideload's (92.3-10, `gamelib_sideload::launch::
+//! SideloadHooks` over the sideload context `sideload_dispatch` installs). Nile's arm (`gamelib_nile::launch::NileHooks`, whose
+//! launch steps run nile's prefix setup) is built and proven but not routed to: [`NILE_ON_RUST`] stays `false` until 92.3-12 loads
+//! the Rust nile library. Every other runner, and every hook a Rust side does not take, still reaches the sidecar.
+//! [`RoutedHooks`] sits in front of all of them and is the only place that decides. It overrides
 //! every trait method on purpose: a method left to the trait default would answer `unavailable` for a runner whose TS manager
 //! really implements it, and nothing else would notice (RESEARCH Pitfall 9). The static test below calls each method for each
 //! runner and pins the side that answered; a method added to the trait without a row in that table fails it.
@@ -17,7 +20,9 @@
 //! A gog hook that fails answers a fixed category word (`unavailable`, `failed`) and the shell only logs it: nothing here
 //! branches on the word (92-26), so no routing or retry decision hangs on an error's spelling.
 //!
-//! `wine_settings_write` and `persist_bottle_wine_version` go to the sidecar for every runner, legendary and GOG included.
+//! `wine_settings_write` and `persist_bottle_wine_version` go to the sidecar for every runner, legendary, GOG and sideload
+//! included (so the sideload and nile sources leave `set_wine_version` at the crates' `unavailable` default, as GOG's does: no
+//! Rust write of the setting exists, and a Rust one would land behind the TS config objects' copies).
 //! D-16 listed the settings write-back among the legendary ops that become Rust; the operator amended that half on 2026-12-08,
 //! at plan time (91.1-16, RESEARCH Open Question 4, option a), and 91.1-01 recorded it in COVERAGE.md. A Rust write lands
 //! behind the TS config objects' in-memory copies (`GlobalConfigV0` answers from `this.config`, `GameConfig` writes its whole
@@ -40,14 +45,37 @@ use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::RunnerName;
 use gamelib_legendary::ctx::LegendaryCtx;
 use gamelib_legendary::launch::{LaunchHosts, LaunchSource, LegendaryHooks};
+use gamelib_nile::ctx::NileCtx;
+use gamelib_nile::launch::{
+    GamelibLaunchSteps as NileLaunchSteps, LaunchError as NileLaunchError,
+    LaunchHosts as NileLaunchHosts, LaunchSource as NileLaunchSource, LaunchSteps as NileSteps,
+    NileHooks, PrefixHook,
+};
+use gamelib_nile::runner::SeamFuture;
+use gamelib_sideload::ctx::SideloadCtx;
+use gamelib_sideload::launch::{
+    LaunchHosts as SideloadLaunchHosts, LaunchSource as SideloadLaunchSource, SideloadHooks,
+};
 use serde_json::Value;
 
-use crate::{gog_dispatch, launch_dispatch, legendary_dispatch, single_instance, wine_dispatch};
+use crate::{
+    gog_dispatch, launch_dispatch, legendary_dispatch, nile_dispatch, sideload_dispatch,
+    single_instance, wine_dispatch,
+};
 
-/// The hooks a launch context carries: legendary's and GOG's in Rust, the rest over the sidecar.
+/// Whether the nile runner's five funnel ops are answered by [`NileHooks`] (92.3-10). They are not yet: the arm is built and
+/// proven, but it must not answer before the Rust nile library has loaded, and that load starts in 92.3-12, in the commit that
+/// turns the TypeScript nile boot off. 92.3-12 flips this to `true` in that same commit, so no nile launch ever reaches a Rust
+/// library that has not loaded. `side_table_is_pinned` fails on the flip until its Nile row is changed with it.
+pub(crate) const NILE_ON_RUST: bool = false;
+
+/// The hooks a launch context carries: legendary's, GOG's and sideload's in Rust (nile's built and held, see [`NILE_ON_RUST`]), the
+/// rest over the sidecar.
 pub(crate) struct RoutedHooks {
     legendary: Arc<dyn ManagerHooks>,
     gog: Arc<dyn ManagerHooks>,
+    nile: Arc<dyn ManagerHooks>,
+    sideload: Arc<dyn ManagerHooks>,
     sidecar: Arc<dyn ManagerHooks>,
 }
 
@@ -55,26 +83,34 @@ impl RoutedHooks {
     pub(crate) fn new(
         legendary: Arc<dyn ManagerHooks>,
         gog: Arc<dyn ManagerHooks>,
+        nile: Arc<dyn ManagerHooks>,
+        sideload: Arc<dyn ManagerHooks>,
         sidecar: Arc<dyn ManagerHooks>,
     ) -> RoutedHooks {
         RoutedHooks {
             legendary,
             gog,
+            nile,
+            sideload,
             sidecar,
         }
     }
 
     /// The side that answers one of the five ops a Rust side takes (`game_title`, `force_uninstall`, `launch_facts`,
-    /// `launch`, `sync_saves`): legendary's own for legendary, GOG's own for GOG, the sidecar for every other runner.
+    /// `launch`, `sync_saves`): each runner's own for legendary, GOG and sideload, the sidecar for steam, and for nile until
+    /// [`NILE_ON_RUST`] flips (92.3-12, with the Rust nile boot).
     fn side(&self, runner: RunnerName) -> &Arc<dyn ManagerHooks> {
         match runner {
             RunnerName::Legendary => &self.legendary,
             RunnerName::Gog => &self.gog,
+            RunnerName::Sideload => &self.sideload,
+            RunnerName::Nile if NILE_ON_RUST => &self.nile,
             _ => &self.sidecar,
         }
     }
 
-    /// The side that answers `set_presence` and `clear_presence`: GOG's for the gog runner, the sidecar for every other runner.
+    /// The side that answers `set_presence` and `clear_presence`: GOG's for the gog runner, the sidecar for every other runner
+    /// (the sideload and nile crates define no presence hook: they answer `unavailable`, which the TS wire answered `false`).
     fn presence_side(&self, runner: RunnerName) -> &Arc<dyn ManagerHooks> {
         match runner {
             RunnerName::Gog => &self.gog,
@@ -240,6 +276,135 @@ pub(crate) fn gog_hooks() -> Arc<dyn ManagerHooks> {
     Arc::new(GogHooks::new(Arc::new(GogShellSource)))
 }
 
+/// What the sideload hooks read from the running shell, per call: the sideload context `sideload_dispatch` installed (looked up
+/// late, because the launch context carries the hooks before the sideload one is built), and the same process facts and
+/// `--no-gui` flag [`ShellLaunchSource`] reads. `set_wine_version` stays the crate's `unavailable` default: the router sends
+/// `wine_settings_write` to the sidecar for every runner (see the module comment), so nothing reaches the seam.
+struct SideloadShellSource;
+
+impl SideloadLaunchSource for SideloadShellSource {
+    fn ctx(&self) -> Option<Arc<SideloadCtx>> {
+        sideload_dispatch::sideload_ctx().cloned()
+    }
+
+    fn hosts(&self) -> SideloadLaunchHosts {
+        SideloadLaunchHosts {
+            runner: decoded::<RunnerHost>(launch_dispatch::runner_host()),
+            prepare: decoded(launch_dispatch::prepare_host()),
+            tools: wine_dispatch::tools_host(),
+        }
+    }
+
+    fn cli_no_gui(&self) -> bool {
+        process_cli_no_gui()
+    }
+}
+
+/// Sideload's launch hooks over the running shell.
+pub(crate) fn sideload_hooks() -> Arc<dyn ManagerHooks> {
+    Arc::new(SideloadHooks::new(Arc::new(SideloadShellSource)))
+}
+
+/// What running nile's setup for an app comes to, as the prefix hook needs it: it ran, or it did not (the category is the
+/// crate's own fixed word, which the hook never shows).
+pub(crate) trait NileSetupRun: Send + Sync {
+    fn run<'a>(&'a self, app_name: &'a str) -> SeamFuture<'a, Result<(), ()>>;
+}
+
+/// Nile's setup over the running shell: the nile context `nile_dispatch` installed (looked up at the call), the production setup
+/// ports over this process's runner host, and the crate's `setup` for the app, run under the shutdown token like every nile op
+/// (`gamelib_nile::guarded`: a registrant for exactly the work, cancelled at exit, never started once shutdown has begun).
+struct ShellNileSetup;
+
+impl NileSetupRun for ShellNileSetup {
+    fn run<'a>(&'a self, app_name: &'a str) -> SeamFuture<'a, Result<(), ()>> {
+        Box::pin(async move {
+            let ctx = nile_dispatch::nile_ctx().ok_or(())?;
+            let host = decoded::<RunnerHost>(launch_dispatch::runner_host());
+            let ports = gamelib_nile::setup::SetupPorts::production(ctx, &host);
+            gamelib_nile::guarded("nile_hook_prefix_setup", ctx, async {
+                // The TS `prepareLaunch` ignored the Windows programs that did not finish (`install` is what withdraws a game
+                // for them), so the outcome's count is not read here.
+                gamelib_nile::setup::setup(ctx, &ports, app_name, None)
+                    .await
+                    .map(|_| Value::Null)
+                    .map_err(|failure| failure.category().to_string())
+            })
+            .await
+            .map(|_| ())
+            .map_err(|_| ())
+        })
+    }
+}
+
+/// The store's prepare hook for a nile launch (`launchHooks.prepareLaunch`, `nileSetup`): the launch steps run it when the prefix
+/// or bottle gained the game. A setup that failed is the crate's fixed launch error, never the setup's own text.
+pub(crate) struct NilePrefixHook {
+    setup: Arc<dyn NileSetupRun>,
+}
+
+impl NilePrefixHook {
+    pub(crate) fn new(setup: Arc<dyn NileSetupRun>) -> NilePrefixHook {
+        NilePrefixHook { setup }
+    }
+
+    fn shell() -> NilePrefixHook {
+        NilePrefixHook::new(Arc::new(ShellNileSetup))
+    }
+}
+
+impl PrefixHook for NilePrefixHook {
+    fn run<'a>(&'a self, app_name: &'a str) -> SeamFuture<'a, Result<(), NileLaunchError>> {
+        Box::pin(async move {
+            self.setup
+                .run(app_name)
+                .await
+                .map_err(|()| NileLaunchError::new("Error: the nile setup did not finish"))
+        })
+    }
+}
+
+/// The nile launch steps with the prefix hook filled: what a launch runs its prepare through.
+fn nile_steps(
+    ctx: &Arc<NileCtx>,
+    hosts: NileLaunchHosts,
+    hook: Arc<dyn PrefixHook>,
+) -> Arc<dyn NileSteps> {
+    Arc::new(NileLaunchSteps::new((**ctx).clone(), hosts).with_prefix_hook(hook))
+}
+
+/// What the nile hooks read from the running shell, per call: the nile context (looked up late), the process facts and
+/// `--no-gui` flag [`ShellLaunchSource`] reads, and launch steps whose prefix hook runs nile's setup (92.2-19 carry-forward).
+/// `set_wine_version` stays the crate's `unavailable` default, as sideload's does.
+struct NileShellSource;
+
+impl NileLaunchSource for NileShellSource {
+    fn ctx(&self) -> Option<Arc<NileCtx>> {
+        nile_dispatch::nile_ctx().cloned()
+    }
+
+    fn hosts(&self) -> NileLaunchHosts {
+        NileLaunchHosts {
+            runner: decoded::<RunnerHost>(launch_dispatch::runner_host()),
+            prepare: decoded(launch_dispatch::prepare_host()),
+            tools: wine_dispatch::tools_host(),
+        }
+    }
+
+    fn cli_no_gui(&self) -> bool {
+        process_cli_no_gui()
+    }
+
+    fn steps(&self, ctx: &Arc<NileCtx>, hosts: NileLaunchHosts) -> Arc<dyn NileSteps> {
+        nile_steps(ctx, hosts, Arc::new(NilePrefixHook::shell()))
+    }
+}
+
+/// Nile's launch hooks over the running shell. Built into the router; answers only once [`NILE_ON_RUST`] is `true`.
+pub(crate) fn nile_hooks() -> Arc<dyn ManagerHooks> {
+    Arc::new(NileHooks::new(Arc::new(NileShellSource)))
+}
+
 #[cfg(test)]
 mod tests {
     use std::future::Future;
@@ -274,10 +439,12 @@ mod tests {
         RunnerName::Steam,
     ];
 
-    /// The three sides, each recording what it was asked, and the router over them.
+    /// The five sides, each recording what it was asked, and the router over them.
     struct Sides {
         legendary: Arc<RecordingHooks>,
         gog: Arc<RecordingHooks>,
+        nile: Arc<RecordingHooks>,
+        sideload: Arc<RecordingHooks>,
         sidecar: Arc<RecordingHooks>,
         routed: RoutedHooks,
     }
@@ -286,11 +453,21 @@ mod tests {
         fn new() -> Sides {
             let legendary = Arc::new(RecordingHooks::new());
             let gog = Arc::new(RecordingHooks::new());
+            let nile = Arc::new(RecordingHooks::new());
+            let sideload = Arc::new(RecordingHooks::new());
             let sidecar = Arc::new(RecordingHooks::new());
-            let routed = RoutedHooks::new(legendary.clone(), gog.clone(), sidecar.clone());
+            let routed = RoutedHooks::new(
+                legendary.clone(),
+                gog.clone(),
+                nile.clone(),
+                sideload.clone(),
+                sidecar.clone(),
+            );
             Sides {
                 legendary,
                 gog,
+                nile,
+                sideload,
                 sidecar,
                 routed,
             }
@@ -299,19 +476,28 @@ mod tests {
         /// The side that answers `runner`'s call of a method routed as `takes`.
         fn answering(&self, runner: RunnerName, takes: Takes) -> &Arc<RecordingHooks> {
             match (takes, runner) {
-                (Takes::LegendaryAndGog, RunnerName::Legendary) => &self.legendary,
-                (Takes::LegendaryAndGog | Takes::GogOnly, RunnerName::Gog)
-                | (Takes::GogAlways, _) => &self.gog,
+                (Takes::Funnel, RunnerName::Legendary) => &self.legendary,
+                (Takes::Funnel | Takes::GogOnly, RunnerName::Gog) | (Takes::GogAlways, _) => {
+                    &self.gog
+                }
+                (Takes::Funnel, RunnerName::Sideload) => &self.sideload,
+                (Takes::Funnel, RunnerName::Nile) if NILE_ON_RUST => &self.nile,
                 _ => &self.sidecar,
             }
         }
 
         /// Every side that did not answer.
         fn others(&self, answering: &Arc<RecordingHooks>) -> Vec<&Arc<RecordingHooks>> {
-            [&self.legendary, &self.gog, &self.sidecar]
-                .into_iter()
-                .filter(|side| !Arc::ptr_eq(side, answering))
-                .collect()
+            [
+                &self.legendary,
+                &self.gog,
+                &self.nile,
+                &self.sideload,
+                &self.sidecar,
+            ]
+            .into_iter()
+            .filter(|side| !Arc::ptr_eq(side, answering))
+            .collect()
         }
     }
 
@@ -369,22 +555,30 @@ mod tests {
             "a gog launch reaches the gog side once, and only it"
         );
         assert_eq!(
+            sides.sideload.calls(),
+            [call("side-app", RunnerName::Sideload)],
+            "a sideload launch reaches the sideload side only (92.3-10)"
+        );
+        assert!(
+            sides.nile.calls().is_empty(),
+            "the nile side is built and not routed to until 92.3-12"
+        );
+        assert_eq!(
             sides.sidecar.calls(),
             [
                 call("nile-app", RunnerName::Nile),
-                call("side-app", RunnerName::Sideload),
                 call("steam-app", RunnerName::Steam),
             ],
-            "nile, sideload and steam reach the sidecar"
+            "nile and steam reach the sidecar"
         );
     }
 
     /// Who answers a method.
     #[derive(Clone, Copy)]
     enum Takes {
-        /// Legendary's side for legendary, GOG's for gog; the sidecar for every other runner.
-        LegendaryAndGog,
-        /// GOG's side for the gog runner; the sidecar for every other runner, legendary included.
+        /// Each Rust runner's own side (legendary, GOG, sideload; nile's once [`NILE_ON_RUST`]); the sidecar for every other.
+        Funnel,
+        /// GOG's side for the gog runner; the sidecar for every other runner, legendary and sideload included.
         GogOnly,
         /// GOG's side for every call (the op carries no runner).
         GogAlways,
@@ -396,11 +590,11 @@ mod tests {
     /// `the_table_names_every_method_the_trait_has` reads the trait's source, so a method added to the trait without a row here,
     /// and an override left out of [`RoutedHooks`], both fail.
     const ROUTES: [(&str, Takes); 10] = [
-        ("game_title", Takes::LegendaryAndGog),
-        ("force_uninstall", Takes::LegendaryAndGog),
-        ("launch_facts", Takes::LegendaryAndGog),
-        ("launch", Takes::LegendaryAndGog),
-        ("sync_saves", Takes::LegendaryAndGog),
+        ("game_title", Takes::Funnel),
+        ("force_uninstall", Takes::Funnel),
+        ("launch_facts", Takes::Funnel),
+        ("launch", Takes::Funnel),
+        ("sync_saves", Takes::Funnel),
         // 92.1-10: GOG's presence pair and playtime post moved with the TS boot legs. Another runner's presence is its TS manager's.
         ("set_presence", Takes::GogOnly),
         ("clear_presence", Takes::GogOnly),
@@ -611,6 +805,131 @@ mod tests {
             "a Mac launch carries the Darwin release"
         );
         assert_eq!(GogShellSource.cli_no_gui(), ShellLaunchSource.cli_no_gui());
+    }
+
+    /// A sideload source over a test context: the shell's own source reads the one installed global, which a unit test cannot set.
+    struct TestSideloadSource {
+        ctx: Option<Arc<SideloadCtx>>,
+    }
+
+    impl SideloadLaunchSource for TestSideloadSource {
+        fn ctx(&self) -> Option<Arc<SideloadCtx>> {
+            self.ctx.clone()
+        }
+
+        fn hosts(&self) -> SideloadLaunchHosts {
+            SideloadShellSource.hosts()
+        }
+
+        fn cli_no_gui(&self) -> bool {
+            false
+        }
+    }
+
+    const SIDELOAD_APP: &str = "sideload-app-1";
+
+    /// A sideload context over a fake home whose library holds [`SIDELOAD_APP`].
+    fn seeded_sideload_ctx(home: &gamelib_testutil::FakeHome) -> Arc<SideloadCtx> {
+        let dir = home.root().join("userData").join("sideload_apps");
+        std::fs::create_dir_all(&dir).unwrap();
+        let entry = json!({
+            "runner": "sideload", "app_name": SIDELOAD_APP, "title": "Oracle Sideload",
+            "install": { "executable": "/g/game", "install_path": "/g", "platform": "linux", "is_dlc": false },
+            "art_cover": "https://example.invalid/cover.png", "art_square": "https://example.invalid/square.png",
+            "is_installed": true, "canRunOffline": true
+        });
+        std::fs::write(
+            dir.join("library.json"),
+            json!({ "games": [entry] }).to_string(),
+        )
+        .unwrap();
+        Arc::new(sideload_dispatch::build_ctx(
+            legendary_dispatch::tests::launch_over(home.root()),
+            gamelib_sideload::ctx::Platform::Linux,
+        ))
+    }
+
+    /// The tracer: a sideload hook asked through the router is answered by `SideloadHooks` over the sideload context, and the
+    /// sidecar is never asked.
+    #[test]
+    fn a_sideload_launch_facts_through_the_router_is_answered_by_the_sideload_hooks_over_the_sideload_context(
+    ) {
+        let home = gamelib_testutil::FakeHome::new("hooks-sideload");
+        let source = TestSideloadSource {
+            ctx: Some(seeded_sideload_ctx(&home)),
+        };
+        let sidecar = Arc::new(RecordingHooks::new());
+        let routed = RoutedHooks::new(
+            Arc::new(RecordingHooks::new()),
+            Arc::new(RecordingHooks::new()),
+            Arc::new(RecordingHooks::new()),
+            Arc::new(SideloadHooks::new(Arc::new(source))),
+            sidecar.clone(),
+        );
+        let sideload = RunnerName::Sideload;
+        let title = ready(routed.game_title(sideload, SIDELOAD_APP)).unwrap();
+        assert_eq!(title, "Oracle Sideload", "the library of the context");
+        let facts = ready(routed.launch_facts(sideload, SIDELOAD_APP)).unwrap();
+        assert_eq!(facts.game_info["app_name"], SIDELOAD_APP);
+        // A hook the sideload crate answers with the TS warning and success (it has no force-uninstall or save sync).
+        assert!(ready(routed.force_uninstall(sideload, SIDELOAD_APP)).is_ok());
+        assert!(ready(routed.sync_saves(sideload, SIDELOAD_APP, sync_args())).is_ok());
+        // An app the library lacks is refused with the fixed word, by the crate (not an unreachable sidecar).
+        assert!(matches!(
+            ready(routed.launch_facts(sideload, "not-in-the-library")),
+            Err(HookError("failed"))
+        ));
+        assert!(sidecar.calls().is_empty(), "the sidecar was never asked");
+    }
+
+    /// Before `sideload_dispatch::install` the source has no context, so every sideload hook answers the fixed word `unavailable`.
+    #[test]
+    fn the_sideload_source_has_no_context_before_install_and_every_sideload_hook_answers_unavailable(
+    ) {
+        assert!(SideloadShellSource.ctx().is_none());
+        let hooks = sideload_hooks();
+        let sideload = RunnerName::Sideload;
+        assert!(matches!(
+            ready(hooks.game_title(sideload, "app")),
+            Err(HookError("unavailable"))
+        ));
+        assert!(matches!(
+            ready(hooks.force_uninstall(sideload, "app")),
+            Err(HookError("unavailable"))
+        ));
+        assert!(matches!(
+            ready(hooks.launch_facts(sideload, "app")),
+            Err(HookError("unavailable"))
+        ));
+        assert!(matches!(
+            ready(hooks.launch(sideload, "app", hand_off("app"))),
+            Err(HookError("unavailable"))
+        ));
+        assert!(matches!(
+            ready(hooks.sync_saves(sideload, "app", sync_args())),
+            Err(HookError("unavailable"))
+        ));
+    }
+
+    /// The sideload source reads the process facts the legendary source reads, at the call.
+    #[test]
+    fn the_sideload_source_hands_a_launch_the_runner_host_and_the_wine_host_of_this_process() {
+        let sideload = SideloadShellSource.hosts();
+        let legendary = ShellLaunchSource.hosts();
+        assert_eq!(
+            sideload.runner.path,
+            std::env::var("PATH").unwrap_or_default()
+        );
+        assert_eq!(sideload.runner.path, legendary.runner.path);
+        assert_eq!(sideload.runner.env.len(), legendary.runner.env.len());
+        assert_eq!(
+            sideload.prepare.wine.darwin_release,
+            legendary.prepare.wine.darwin_release
+        );
+        assert_eq!(
+            SideloadShellSource.cli_no_gui(),
+            ShellLaunchSource.cli_no_gui()
+        );
     }
 
     /// The names of the methods declared between `start` and `end` in `source`.
