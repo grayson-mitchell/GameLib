@@ -331,6 +331,46 @@ async fn a_stored_session_in_the_way_is_signed_out_and_asked_again_once() {
     assert_nothing_leaks(&log);
 }
 
+/// 92.3 WR-05: the stale-session sign-out takes the app's account copy with the account file. A user who then abandons the new
+/// sign-in restarts to an Amazon that reads signed out, not one whose `userData` still says signed in with no account behind it.
+#[tokio::test]
+async fn a_stale_session_sign_out_removes_the_stored_account_copy_too() {
+    let (rig, _log, _frames) = observed();
+    write_user(&rig);
+    stores::config_store(&rig.ctx)
+        .unwrap_or_else(|_| panic!("the config store did not open"))
+        .set(
+            stores::USER_DATA_KEY,
+            gamelib_store::json::Json::from(
+                json!({ "name": "Synthetic User", "user_id": "synthetic-user" }),
+            ),
+        )
+        .unwrap();
+    let stale = script(
+        &rig,
+        "already-logged-in-copy",
+        "",
+        "ERROR [CLI]:\tYou are already logged in",
+        0,
+    );
+
+    let answer = op(&rig, "nile_login_data", vec![], &stale).await;
+
+    assert_eq!(answer, Err("nile_login_data:stale-session".to_string()));
+    assert!(!user_file_exists(&rig));
+    assert_eq!(
+        stored_copy(&rig.ctx),
+        Value::Null,
+        "the copy goes with the file"
+    );
+    let later = restarted(&rig);
+    assert_eq!(stored_copy(&later), Value::Null);
+    assert_eq!(
+        dispatch("nile_is_logged_in", &[], &later).await,
+        Ok(json!(false))
+    );
+}
+
 /// Sign-out when nile cannot decrypt its token: the run fails with a traceback and the account file stays behind. It is
 /// removed, so the user can sign in again.
 #[tokio::test]

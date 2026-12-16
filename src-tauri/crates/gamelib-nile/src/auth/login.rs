@@ -186,8 +186,12 @@ async fn attempt(ctx: &NileCtx, host: &RunnerHost) -> Attempt {
     }
 }
 
-/// The account was removed or replaced: the epoch moves and the TS owner is told (`noteSignedOut('nile')`).
+/// The account was removed or replaced: the app's copy of it (`nileConfigStore.userData`, which the renderer reads as "signed in"
+/// at start) goes, the epoch moves and the sign-in owner is told (`noteSignedOut('nile')`). 92.3 WR-05: the copy's removal lives
+/// here, not only in `logout`, so the stale-session sign-out of [`fetch_login_data`] cannot leave a signed-in copy behind an
+/// account file that is gone. A copy already removed is a no-op (nothing is written).
 pub(crate) fn signed_out(ctx: &NileCtx) {
+    crate::library::stores::delete_config_key(ctx, crate::library::stores::USER_DATA_KEY);
     bump_epoch(ctx);
     send_sign_in_change(ctx, NileSignInChange::SignedOut);
 }
