@@ -256,15 +256,38 @@ pub struct Pass {
     state: Arc<Mutex<OwnerState>>,
 }
 
-/// Clears the in-flight latch even if the pass task unwinds.
-struct InFlight(Arc<Mutex<OwnerState>>);
+/// Clears the in-flight latch if the pass task unwinds. A clean exit releases the latch itself, in the same critical
+/// section as its re-run decision ([`settle`]), and disarms this guard: a guard that cleared the latch again on drop
+/// would wipe a re-run (or a whole new pass's latch) a request on another thread set in between.
+struct InFlight {
+    owner: Arc<Mutex<OwnerState>>,
+    armed: bool,
+}
 
 impl Drop for InFlight {
     fn drop(&mut self) {
-        let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if !self.armed {
+            return;
+        }
+        let mut state = self.owner.lock().unwrap_or_else(|e| e.into_inner());
         state.in_flight = false;
         state.rerun_pending = false;
     }
+}
+
+/// The owner's decision once a pass settled, made and acted on under one lock: `true` runs the queued re-run (the latch
+/// stays held); `false` releases the latch, so a request that arrives after this sees no pass in flight and starts one.
+/// The TypeScript decided and released in one synchronous `.finally`; on a multi-thread runtime two critical sections
+/// would leave a window in which a request coalesces into a re-run that is then cleared and lost.
+fn settle(owner: &Mutex<OwnerState>, cancelled: bool) -> bool {
+    let mut state = owner.lock().unwrap_or_else(|e| e.into_inner());
+    if state.rerun_pending && !cancelled {
+        state.rerun_pending = false;
+        return true;
+    }
+    state.in_flight = false;
+    state.rerun_pending = false;
+    false
 }
 
 impl Pass {
@@ -299,16 +322,17 @@ impl Pass {
         }
         let owner = self.state.clone();
         tokio::spawn(async move {
-            let _latch = InFlight(owner.clone());
+            let mut latch = InFlight {
+                owner: owner.clone(),
+                armed: true,
+            };
             loop {
                 run_pass(&deps).await;
-                let mut state = owner.lock().unwrap_or_else(|e| e.into_inner());
-                if state.rerun_pending && !deps.shutdown.token().is_cancelled() {
-                    state.rerun_pending = false;
-                } else {
+                if !settle(&owner, deps.shutdown.token().is_cancelled()) {
                     break;
                 }
             }
+            latch.armed = false;
         });
     }
 
@@ -391,5 +415,74 @@ impl Pass {
                 }
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn in_flight() -> Arc<Mutex<OwnerState>> {
+        Arc::new(Mutex::new(OwnerState {
+            in_flight: true,
+            ..OwnerState::default()
+        }))
+    }
+
+    #[test]
+    fn settling_with_a_queued_rerun_keeps_the_latch_and_runs_once_more() {
+        let owner = in_flight();
+        owner.lock().unwrap().rerun_pending = true;
+        assert!(settle(&owner, false));
+        let state = owner.lock().unwrap();
+        assert!(state.in_flight && !state.rerun_pending);
+    }
+
+    #[test]
+    fn a_request_after_the_latch_release_is_not_lost_to_the_guard() {
+        // WR-16: the pass settled with nothing queued and released the latch ...
+        let owner = in_flight();
+        let latch = InFlight {
+            owner: owner.clone(),
+            armed: true,
+        };
+        assert!(!settle(&owner, false));
+        assert!(!owner.lock().unwrap().in_flight);
+        // ... then a request on another thread takes the latch for its own pass and one more request coalesces into
+        // it, before the first task's guard is dropped.
+        {
+            let mut state = owner.lock().unwrap();
+            state.in_flight = true;
+            state.rerun_pending = true;
+        }
+        let mut latch = latch;
+        latch.armed = false;
+        drop(latch);
+        let state = owner.lock().unwrap();
+        assert!(
+            state.in_flight && state.rerun_pending,
+            "the disarmed guard leaves the new pass's latch and its queued re-run alone"
+        );
+    }
+
+    #[test]
+    fn an_unwinding_pass_still_releases_the_latch() {
+        let owner = in_flight();
+        owner.lock().unwrap().rerun_pending = true;
+        drop(InFlight {
+            owner: owner.clone(),
+            armed: true,
+        });
+        let state = owner.lock().unwrap();
+        assert!(!state.in_flight && !state.rerun_pending);
+    }
+
+    #[test]
+    fn a_cancelled_token_releases_the_latch_with_a_rerun_queued() {
+        let owner = in_flight();
+        owner.lock().unwrap().rerun_pending = true;
+        assert!(!settle(&owner, true));
+        let state = owner.lock().unwrap();
+        assert!(!state.in_flight && !state.rerun_pending);
     }
 }
