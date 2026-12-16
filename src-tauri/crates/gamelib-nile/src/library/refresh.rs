@@ -50,6 +50,7 @@ use crate::command::NileCommand;
 use crate::ctx::NileCtx;
 use crate::mirror::commit;
 use crate::parse::classify::{classify_nile_library_sync, ClassifierInput};
+use crate::parse::json::parse_list_updates;
 use crate::parse::lines::has_error_line;
 use crate::runner::{run_nile, RunOptions};
 
@@ -201,12 +202,8 @@ pub async fn list_updateable_games(
     )
     .await
     .map_err(|_| ListUpdatesError::NotRun)?;
-    if result.stdout.is_empty() {
-        // Nothing installed: nothing to update, output will be empty and JSON.parse can't handle empty strings.
-        return Ok(Vec::new());
-    }
-    let updates: Vec<String> =
-        serde_json::from_str(&result.stdout).map_err(|_| ListUpdatesError::BadOutput)?;
+    // Nothing installed prints nothing, which is no update (`JSON.parse` cannot read an empty string).
+    let updates = parse_list_updates(&result.stdout).map_err(|_| ListUpdatesError::BadOutput)?;
     if !updates.is_empty() {
         log(
             ctx,

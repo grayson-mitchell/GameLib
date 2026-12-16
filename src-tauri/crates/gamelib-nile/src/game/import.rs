@@ -27,24 +27,11 @@ use crate::command::NileCommand;
 use crate::ctx::NileCtx;
 use crate::library::install_info::install_state;
 use crate::library::log;
+use crate::parse::lines::import_error;
 use crate::runner::{run_nile, RunOptions};
 
 /// The fixed text of an import of an app whose install, update, repair, import, move or uninstall is in flight.
 pub const IMPORT_ALREADY_RUNNING: &str = "nile_import:already-running";
-
-/// What nile prints before the reason of a failed import.
-const IMPORT_ERROR_MARK: &str = "ERROR [IMPORT]:\t";
-
-/// `res.stderr.match(/ERROR \[IMPORT]:\t(.*)/)?.[1]`: the text after the first mark up to the end of its line. JS `.` stops at
-/// `\n`, `\r`, U+2028 and U+2029, so a CRLF stream does not carry the carriage return into the error.
-pub fn import_error_line(stderr: &str) -> Option<&str> {
-    let start = stderr.find(IMPORT_ERROR_MARK)? + IMPORT_ERROR_MARK.len();
-    let rest = &stderr[start..];
-    let end = rest
-        .find(['\n', '\r', '\u{2028}', '\u{2029}'])
-        .unwrap_or(rest.len());
-    Some(&rest[..end])
-}
 
 /// `NileGame.importGame(folderPath)`. `Err` is only an app that is already in flight (a fixed text); a run that could not start
 /// answers its own `error`, as `call_runner` does.
@@ -98,8 +85,7 @@ fn finish(ctx: &NileCtx, app: &str, res: ExecResult) -> ExecResult {
         );
         return res;
     }
-    if let Some(reason) = import_error_line(&res.stderr) {
-        let reason = reason.to_string();
+    if let Some(reason) = import_error(&res.stderr) {
         log(
             ctx,
             Level::Error,
@@ -117,26 +103,32 @@ fn finish(ctx: &NileCtx, app: &str, res: ExecResult) -> ExecResult {
 
 #[cfg(test)]
 mod tests {
-    use super::import_error_line;
+    use crate::parse::lines::import_error;
+
+    fn line(stderr: &str) -> Option<String> {
+        import_error(stderr)
+    }
 
     #[test]
     fn the_error_is_the_text_after_the_mark_up_to_the_end_of_the_line() {
         assert_eq!(
-            import_error_line("INFO [CLI]:\t x\nERROR [IMPORT]:\t Game not found\nINFO y"),
+            line("INFO [CLI]:\t x\nERROR [IMPORT]:\t Game not found\nINFO y").as_deref(),
             Some(" Game not found")
         );
         // A CRLF stream (the win32 twin) does not carry the carriage return, as JS `.` does not match it.
         assert_eq!(
-            import_error_line("ERROR [IMPORT]:\t Game not found\r\n"),
+            line("ERROR [IMPORT]:\t Game not found\r\n").as_deref(),
             Some(" Game not found")
         );
         // The first mark wins, as `String.prototype.match` without the g flag does.
         assert_eq!(
-            import_error_line("ERROR [IMPORT]:\ta\nERROR [IMPORT]:\tb"),
+            line("ERROR [IMPORT]:\ta\nERROR [IMPORT]:\tb").as_deref(),
             Some("a")
         );
-        assert_eq!(import_error_line("ERROR [IMPORT]:\t"), Some(""));
-        assert_eq!(import_error_line("ERROR [IMPORT]: no tab"), None);
-        assert_eq!(import_error_line("INFO [IMPORT]:\t fine"), None);
+        assert_eq!(line("ERROR [IMPORT]:\t").as_deref(), Some(""));
+        assert_eq!(line("ERROR [IMPORT]: no tab"), None);
+        assert_eq!(line("INFO [IMPORT]:\t fine"), None);
+        // U+2028 ends the line for JS `.` too.
+        assert_eq!(line("ERROR [IMPORT]:\tab\u{2028}cd").as_deref(), Some("ab"));
     }
 }

@@ -8,6 +8,7 @@
 
 use std::fmt;
 
+use gamelib_store::json::Json;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -85,18 +86,18 @@ pub fn parse_list_updates(stdout: &str) -> Result<Vec<String>, JsonFailure> {
     }
 }
 
-/// What `install --info --json` prints and the TypeScript reads: the download size in bytes (`NileGameDownloadInfo`).
-/// The TypeScript caches it as both the download and the disk size of the manifest.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct InstallInfo {
-    pub download_size: f64,
-}
-
-/// `JSON.parse(stdout)` as the install info. The TypeScript destructured `download_size` and carried an `undefined`
-/// on; here a missing or non-numeric one is [`JsonFailure::WrongShape`], so a size is never invented. Other keys are
-/// ignored.
-pub fn parse_install_info(stdout: &str) -> Result<InstallInfo, JsonFailure> {
-    serde_json::from_value(parse(stdout)?).map_err(|_| JsonFailure::WrongShape)
+/// `const { download_size } = JSON.parse(stdout)` over what `install --info --json` prints (`getInstallInfo`), as the op reads
+/// it: `Ok(Some(size))` for an object holding the key (the value as nile wrote it, number text kept), `Ok(None)` for one
+/// without it or any other value that destructures to `undefined` (the TS carried the `undefined` on, and `JSON.stringify`
+/// drops the key), `Err` for output that is not JSON or is `null` (which cannot be destructured). The op caches the size as
+/// both the download and the disk size of the manifest.
+pub fn parse_install_info(stdout: &str) -> Result<Option<Json>, JsonFailure> {
+    match gamelib_store::json::parse(stdout.as_bytes()) {
+        Ok(Json::Obj(reported)) => Ok(reported.get("download_size").cloned()),
+        Ok(Json::Null) => Err(JsonFailure::WrongShape),
+        Ok(_) => Ok(None),
+        Err(_) => Err(JsonFailure::NotJson),
+    }
 }
 
 #[cfg(test)]
@@ -137,14 +138,16 @@ mod tests {
     }
 
     #[test]
-    fn install_info_reads_the_size() {
+    fn install_info_reads_the_size_as_the_op_does() {
         assert_eq!(
-            parse_install_info("{\"download_size\": 23148356418}\n"),
-            Ok(InstallInfo {
-                download_size: 23148356418.0
-            })
+            parse_install_info("{\"download_size\": 23148356418}\n")
+                .map(|size| size.map(|s| s.to_value())),
+            Ok(Some(serde_json::json!(23148356418u64)))
         );
-        assert_eq!(parse_install_info("{}"), Err(JsonFailure::WrongShape));
+        assert_eq!(parse_install_info("{}"), Ok(None));
+        assert_eq!(parse_install_info("[1]"), Ok(None));
+        assert_eq!(parse_install_info("null"), Err(JsonFailure::WrongShape));
         assert_eq!(parse_install_info("x"), Err(JsonFailure::NotJson));
+        assert_eq!(parse_install_info(""), Err(JsonFailure::NotJson));
     }
 }

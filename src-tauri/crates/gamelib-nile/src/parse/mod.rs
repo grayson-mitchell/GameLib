@@ -14,9 +14,6 @@ pub mod json;
 pub mod lines;
 pub mod progress;
 
-use regex::Regex;
-use std::sync::OnceLock;
-
 /// The names `meta.json`'s `parserMatchCounts` uses (`meta/nileRedact.ts`), in the order [`match_counts`] answers.
 pub const MATCH_COUNT_NAMES: [&str; 11] = [
     "percent",
@@ -42,11 +39,7 @@ fn count_literal(text: &str, literal: &str) -> usize {
 /// recorder counts: a global match), keyed by [`MATCH_COUNT_NAMES`]. The patterns are the ones the parsers themselves
 /// use, so a transcript's recorded counts pin them against the real output.
 pub fn match_counts(text: &str) -> [(&'static str, usize); 11] {
-    static IMPORT: OnceLock<Regex> = OnceLock::new();
-    let import = IMPORT.get_or_init(|| {
-        Regex::new(r"ERROR \[IMPORT\]:\t([^\n\r\x{2028}\x{2029}]*)")
-            .unwrap_or_else(|e| panic!("the import-error pattern does not compile: {e}"))
-    });
+    let import = lines::import_error_re();
     let response = classify::refresh_response_re();
     [
         (

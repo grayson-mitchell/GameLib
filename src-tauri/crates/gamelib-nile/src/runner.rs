@@ -541,7 +541,9 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a NileCtx) -> RouteFutur
                 )
                 .await
                 {
-                    Ok(result) if result.error.is_none() => result.stdout,
+                    Ok(result) if result.error.is_none() => {
+                        crate::parse::lines::version_text(&result.stdout).to_string()
+                    }
                     _ => "invalid".to_string(),
                 };
                 Ok(Value::String(answer))

@@ -19,7 +19,7 @@ use std::sync::Arc;
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::stream::NullSink;
 use gamelib_log::{Level, Prefix};
-use gamelib_store::json::{parse, Json, Obj};
+use gamelib_store::json::{Json, Obj};
 
 use super::load::{
     deep_equal, get_install_metadata, nile_install_fields, read_installed_file, record_id,
@@ -31,6 +31,7 @@ use super::{log, Change};
 use crate::command::NileCommand;
 use crate::ctx::NileCtx;
 use crate::mirror::commit;
+use crate::parse::json::parse_install_info;
 use crate::runner::{run_nile, RunOptions};
 
 /// Why [`install_info`] had no answer.
@@ -125,11 +126,8 @@ pub async fn install_info(
     .await
     .map_err(|_| InstallInfoError::NotRun)?;
     // `const { download_size } = JSON.parse(output)`: an object has it or has not; `null` cannot be destructured.
-    let download_size = match parse(result.stdout.as_bytes()) {
-        Ok(Json::Obj(reported)) => reported.get("download_size").cloned(),
-        Ok(Json::Null) | Err(_) => return Err(InstallInfoError::BadOutput),
-        Ok(_) => None,
-    };
+    let download_size =
+        parse_install_info(&result.stdout).map_err(|_| InstallInfoError::BadOutput)?;
 
     let mut game_info = Obj::new();
     game_info.insert_js("id", text(app_name));

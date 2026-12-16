@@ -1,5 +1,6 @@
-//! Nile's lines: the accumulator that turns pipe pieces into whole lines, the ERROR-level line, the one error line
-//! `import` reads, and the version text (Phase 92.2-13, D-13).
+//! Nile's lines: the ERROR-level line, the one error line `import` reads, and the version text (Phase 92.2-13, D-13). Each is
+//! the function the op itself calls (92.2 review WR-05), so the parser goldens pin the code that ships. The runner splits a
+//! pipe into lines itself; there is no line accumulator here.
 //!
 //! nile logs `LEVEL [TAG]:<TAB> message` on stderr (`INFO [CLI]:\t Found: ...`, `ERROR [IMPORT]:\t ...`). The
 //! TypeScript read exactly one of these shapes: `importGame` matched `/ERROR \[IMPORT]:\t(.*)/` on the run's stderr,
@@ -15,60 +16,6 @@ use std::sync::OnceLock;
 use regex::Regex;
 
 use super::js;
-
-/// The longest unterminated tail a pipe may hold (T-92.2-26): a stream with no newline cannot grow the buffer without
-/// bound; the tail past this is dropped. The same bound `gamelib-gog`'s parser holds (`MAX_TAIL_BYTES`).
-pub const MAX_TAIL_BYTES: usize = 64 * 1024;
-
-/// Whole lines out of a pipe's pieces. One accumulator per pipe: the pieces of stdout and stderr interleave, and a line
-/// never spans the two.
-///
-/// A piece may end anywhere, so the unterminated tail is held for the next piece. A line comes out without its
-/// terminator (`\n` or `\r\n`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct LineAccumulator {
-    tail: String,
-}
-
-impl LineAccumulator {
-    pub fn new() -> LineAccumulator {
-        LineAccumulator::default()
-    }
-
-    /// One piece of the pipe's output: every line it finishes, in order.
-    pub fn push(&mut self, piece: &str) -> Vec<String> {
-        self.tail.push_str(piece);
-        let mut lines = Vec::new();
-        while let Some(end) = self.tail.find('\n') {
-            let rest = self.tail.split_off(end + 1);
-            let mut line = std::mem::replace(&mut self.tail, rest);
-            line.pop();
-            if line.ends_with('\r') {
-                line.pop();
-            }
-            lines.push(line);
-        }
-        if self.tail.len() > MAX_TAIL_BYTES {
-            self.tail.clear();
-        }
-        lines
-    }
-
-    /// The run is over: what the pipe still holds without a newline is a last line.
-    pub fn finish(&mut self) -> Option<String> {
-        let tail = std::mem::take(&mut self.tail);
-        if tail.is_empty() {
-            None
-        } else {
-            Some(tail.strip_suffix('\r').unwrap_or(&tail).to_string())
-        }
-    }
-
-    /// How many bytes of an unterminated line are held (never more than [`MAX_TAIL_BYTES`] after a push).
-    pub fn held(&self) -> usize {
-        self.tail.len()
-    }
-}
 
 /// An ERROR-level nile line: `ERROR [<tag>]:<TAB><message>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,15 +45,20 @@ pub fn has_error_line(text: &str) -> bool {
         .any(|line| error_line(line).is_some())
 }
 
+/// The one import-error pattern: what [`import_error`] reads and what [`super::match_counts`] counts.
+pub(crate) fn import_error_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"ERROR \[IMPORT\]:\t([^\n\r\x{2028}\x{2029}]*)")
+            .unwrap_or_else(|e| panic!("the import-error pattern does not compile: {e}"))
+    })
+}
+
 /// `/ERROR \[IMPORT]:\t(.*)/` over a run's stderr (`importGame`): the text after the tab of the first `[IMPORT]` error
 /// line, `.` stopping at a JS line terminator, so a `\r` of a CRLF stream is not part of it.
 pub fn import_error(stderr: &str) -> Option<String> {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| {
-        Regex::new(r"ERROR \[IMPORT\]:\t([^\n\r\x{2028}\x{2029}]*)")
-            .unwrap_or_else(|e| panic!("the import-error pattern does not compile: {e}"))
-    });
-    re.captures(stderr)
+    import_error_re()
+        .captures(stderr)
         .and_then(|c| c.get(1))
         .map(|m| m.as_str().to_string())
 }
@@ -120,34 +72,6 @@ pub fn version_text(stdout: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn lines_come_out_whole_across_pieces_without_their_terminators() {
-        let mut acc = LineAccumulator::new();
-        assert!(acc.push("INFO [CLI]:\t Fou").is_empty());
-        assert_eq!(
-            acc.push("nd: X\r\nINFO [CLI]:\t two\n"),
-            ["INFO [CLI]:\t Found: X", "INFO [CLI]:\t two"]
-        );
-        assert!(acc.push("tail").is_empty());
-        assert_eq!(acc.finish().as_deref(), Some("tail"));
-        assert_eq!(acc.finish(), None);
-    }
-
-    #[test]
-    fn a_pipe_with_no_newline_holds_a_bounded_tail() {
-        let mut acc = LineAccumulator::new();
-        for _ in 0..40 {
-            acc.push(&"x".repeat(4096));
-            assert!(acc.held() <= MAX_TAIL_BYTES, "{}", acc.held());
-        }
-        // After a newline the tail past the last one is bounded too.
-        let mut acc = LineAccumulator::new();
-        let mut piece = "line\n".to_string();
-        piece.push_str(&"y".repeat(MAX_TAIL_BYTES + 1));
-        assert_eq!(acc.push(&piece), ["line"]);
-        assert!(acc.held() <= MAX_TAIL_BYTES);
-    }
 
     #[test]
     fn an_error_level_line_is_read_by_tag_and_message() {

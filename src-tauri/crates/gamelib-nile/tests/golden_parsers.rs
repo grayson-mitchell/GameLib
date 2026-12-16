@@ -16,8 +16,8 @@
 
 use gamelib_nile::parse::json::{parse_install_info, parse_list_updates, parse_login_data};
 use gamelib_nile::parse::lines::{has_error_line, import_error, version_text};
+use gamelib_nile::parse::match_counts;
 use gamelib_nile::parse::progress::{Action, Progress, ProgressParser};
-use gamelib_nile::parse::{js, match_counts};
 use gamelib_nile::testing::{
     assert_floor, delivered_pieces, fragment, golden_cases, golden_dir, list_transcript_ids,
     load_transcript_named, manifest_of, parsers_case_pieces, Chunk, Fragmentation, Pipe,
@@ -91,9 +91,9 @@ fn replay_parsers_case(name: &str, case: &Value) -> Result<Option<&'static str>,
         }
         "NileLibraryManager.getInstallInfo" => {
             let expected = returned(name, case, "NileLibraryManager.getInstallInfo")?;
-            let info =
-                parse_install_info(&stdout).map_err(|e| format!("{name}: install info: {e}"))?;
-            let size = js::json_number(info.download_size);
+            let size = parse_install_info(&stdout)
+                .map_err(|e| format!("{name}: install info: {e}"))?
+                .map_or(Value::Null, |size| size.to_value());
             let manifest = &expected["manifest"];
             if manifest["download_size"] != size || manifest["disk_size"] != size {
                 return Err(format!("{name}: size {size}, recorded manifest {manifest}"));
