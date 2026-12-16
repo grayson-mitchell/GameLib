@@ -65,13 +65,13 @@ pub fn classify_probe_output(input: ClassifierInput<'_>) -> SignInProbeOutcome {
 
 /// `createBoundedOutputCapture` as an output sink: stdout and stderr interleaved as they arrive, bounded.
 #[derive(Default)]
-struct ProbeCapture {
+pub(crate) struct ProbeCapture {
     held: Mutex<OutputCapture>,
 }
 
 impl ProbeCapture {
     /// The text held so far and whether a chunk was seen (none means a joined spawn).
-    fn take(&self) -> (String, bool) {
+    pub(crate) fn take(&self) -> (String, bool) {
         let held = self.held.lock().unwrap_or_else(|e| e.into_inner());
         (held.text().to_string(), held.observed())
     }

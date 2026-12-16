@@ -196,7 +196,9 @@ describe('Phase 34.4.2 Plan 13 (operator decision D-A) objc2-app-kit NSGraphicsC
  * every dependency was already locked, so no third-party name enters the tree), and by Phase 92.2-02
  * (gamelib-nile and gamelib-nile-cli alone: the same dependency set as gamelib-gog, all already locked), and by Phase 92.2-08
  * (gamelib-signin alone: gamelib-core, serde, serde_json and tokio, all already locked), and by Phase 92.2-14
- * (gamelib-sideload alone: workspace crates and the dependency set gamelib-gog locks, all already locked).
+ * (gamelib-sideload alone: workspace crates and the dependency set gamelib-gog locks, all already locked), and by Phase 92.2-17
+ * (json5 1.3.8, the lenient `fuel.json` reader gamelib-nile needs because the TypeScript used JSON5.parse, and its one new
+ * dependency ucd-trie; research Package Legitimacy Audit verdict OK).
  */
 const CARGO_LOCK_PATH = join(
   __dirname,
@@ -261,7 +263,7 @@ const EXPECTED_LOCKFILE_CRATE_NAMES = [
   "idna_adapter", "image", "indexmap", "infer", "inotify", "inotify-sys",
   "inout", "ipnet", "is-docker", "is-wsl", "itertools", "itoa",
   "javascriptcore-rs", "javascriptcore-rs-sys", "jiff", "jiff-core", "jiff-static", "jiff-tzdb", "jiff-tzdb-platform", "jni", "jni-macros", "jni-sys", "jni-sys-macros",
-  "jobserver", "js-sys", "json-patch", "jsonptr", "keyboard-types", "keyring",
+  "jobserver", "js-sys", "json-patch", "json5", "jsonptr", "keyboard-types", "keyring",
   "lazy_static", "libappindicator", "libappindicator-sys", "libc", "libdbus-sys", "libloading",
   "libm", "libredox", "libudev-sys", "linux-raw-sys", "litemap", "lock_api",
   "log", "lru-slab", "lzma-sys", "mac-notification-sys", "markup5ever", "md-5", "memchr",
@@ -304,7 +306,7 @@ const EXPECTED_LOCKFILE_CRATE_NAMES = [
   "tokio-rustls", "tokio-stream", "tokio-tungstenite", "tokio-util", "toml", "toml_datetime",
   "toml_edit", "toml_parser", "toml_writer", "tower", "tower-http", "tower-layer",
   "tower-service", "tracing", "tracing-attributes", "tracing-core", "tracing-subscriber", "tray-icon", "tree_magic_mini",
-  "try-lock", "tungstenite", "typeid", "typenum", "uds_windows", "unic-char-property",
+  "try-lock", "tungstenite", "typeid", "typenum", "ucd-trie", "uds_windows", "unic-char-property",
   "unic-char-range", "unic-common", "unic-ucd-ident", "unic-ucd-version", "unicode-ident", "unicode-normalization", "unicode-segmentation",
   "untrusted", "url", "urlpattern", "utf8_iter", "uuid", "vec_map",
   "version-compare", "version_check", "vswhom", "vswhom-sys", "walkdir", "want",

@@ -6,7 +6,10 @@
 //! already lists [`SLICE`], and `tests/scaffold.rs` checks the lists against the arms.
 //!
 //! - [`stores`]: `nile_library`, `nile_install_info` and `nileConfigStore` over `gamelib-store`;
-//! - [`load`]: nile's `library.json` and `installed.json` into library entries and the installed map.
+//! - [`load`]: nile's `library.json` and `installed.json` into library entries and the installed map;
+//! - [`refresh`]: the single-flight library sync, `refreshInstalled` and the update list;
+//! - [`install_info`]: nile's install info and its cache, the install state, the install path;
+//! - [`fuel`]: a game's `fuel.json`.
 //!
 //! **State.** [`LibraryState`] is the TypeScript manager's two maps (`library`, `installedGames`) and nothing else, shared by
 //! every clone of the [`NileCtx`] (one per boot). It is one `Mutex` held only for a read or a write of the maps, never across an
@@ -20,15 +23,21 @@ use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::ctx::NileCtx;
-use crate::{OpSlice, RouteFuture};
+use crate::{decode, OpSlice, RouteFuture};
+use gamelib_launch::runner::call_runner::RunnerHost;
 
+pub mod fuel;
+pub mod install_info;
 pub mod load;
+pub mod refresh;
 pub mod stores;
 
 /// The in-memory library state, shared by every clone of the [`NileCtx`] (one per boot).
 #[derive(Debug, Default)]
 pub struct LibraryState {
     inner: Mutex<LibraryInner>,
+    /// The refresh in flight, if any (`refresh` is single flight, T-92.2-39).
+    pub(crate) refresh_flight: Mutex<Option<refresh::RefreshFlight>>,
 }
 
 impl LibraryState {
@@ -104,8 +113,22 @@ impl Change {
 pub const SLICE: OpSlice = OpSlice {
     module: "library",
     ops: &[],
-    cli_only_ops: &["nile_library_load"],
-    runner_host_ops: &[],
+    cli_only_ops: &[
+        "nile_change_install_path",
+        "nile_change_version_pinned_status",
+        "nile_fuel_json",
+        "nile_game_info",
+        "nile_install_info",
+        "nile_install_metadata",
+        "nile_install_state",
+        "nile_library_list",
+        "nile_library_load",
+        "nile_list_updates",
+        "nile_refresh",
+        "nile_refresh_installed",
+        "nile_remove_from_installed_config",
+    ],
+    runner_host_ops: &["nile_install_info", "nile_list_updates", "nile_refresh"],
     route,
 };
 
@@ -124,11 +147,11 @@ pub fn installed_records(ctx: &NileCtx) -> Vec<Json> {
     ctx.library().lock().installed.values().cloned().collect()
 }
 
-/// `refreshInstalled(); loadGamesInAccount();`: the two reads every library read starts from.
-pub fn reload(ctx: &NileCtx) -> Change {
-    let mut change = load::refresh_installed(ctx);
-    change.merge(load::load_games_in_account(ctx));
-    change
+/// `refreshInstalled(); loadGamesInAccount();`: the two reads every library read starts from. One mirror frame.
+pub fn reload(ctx: &NileCtx) {
+    let mut change = load::refresh_installed_change(ctx);
+    change.merge(load::load_games_change(ctx));
+    crate::mirror::commit(ctx, change);
 }
 
 /// An op that takes no arguments: anything sent is the fixed `<op>:bad-args`.
@@ -145,16 +168,105 @@ fn entries_value(ctx: &NileCtx) -> Value {
     Value::Array(entries(ctx).iter().map(Json::to_value).collect())
 }
 
+/// An optional entry as an answer (`undefined` is `null`).
+fn some_value(value: Option<Json>) -> Value {
+    value.map_or(Value::Null, |value| value.to_value())
+}
+
 /// Answers this slice's ops. A name no arm routes answers the fixed `<op>:unrouted`.
 pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a NileCtx) -> RouteFuture<'a> {
     Box::pin(async move {
         match op {
+            // `changeGameInstallPath`: the game's install path moves in memory and in `installed.json`. Arguments
+            // `[appName, newAppPath]`. Answers `null`.
+            "nile_change_install_path" => {
+                let (app_name, new_path) = decode::<(String, String)>(op, args)?;
+                install_info::change_install_path(ctx, &app_name, &new_path);
+                Ok(Value::Null)
+            }
+            // `changeVersionPinnedStatus`: a warning, nothing else. Arguments `[appName, status]`. Answers `null`.
+            "nile_change_version_pinned_status" => {
+                let (app_name, status) = decode::<(String, bool)>(op, args)?;
+                install_info::change_version_pinned_status(ctx, &app_name, status);
+                Ok(Value::Null)
+            }
+            // `fetchFuelJSON`: the game's `fuel.json`, read as JSON5. Arguments `[appName, installedPath | null]`.
+            // Answers the parsed file, or `null`.
+            "nile_fuel_json" => {
+                let (app_name, installed_path) = decode::<(String, Option<String>)>(op, args)?;
+                Ok(
+                    fuel::fetch_fuel_json(ctx, &app_name, installed_path.as_deref())
+                        .unwrap_or(Value::Null),
+                )
+            }
+            // `getGameInfo`: one library entry. Arguments `[appName, forceReload]`. Answers the entry or `null`.
+            "nile_game_info" => {
+                let (app_name, force) = decode::<(String, bool)>(op, args)?;
+                Ok(some_value(load::get_game_info(ctx, &app_name, force)))
+            }
+            // `getInstallInfo`: nile's install info for one game, cached. Arguments `[appName, host]`. A failure is the
+            // fixed `nile_install_info:not-run` or `nile_install_info:bad-output`.
+            "nile_install_info" => {
+                let (app_name, host) = decode::<(String, RunnerHost)>(op, args)?;
+                match install_info::install_info(ctx, &host, &app_name).await {
+                    Ok(info) => Ok(info.to_value()),
+                    Err(error) => Err(error.text().to_string()),
+                }
+            }
+            // `getInstallMetadata`: the game's record in `installed.json`, or `null`. Arguments `[appName]`.
+            "nile_install_metadata" => {
+                let (app_name,) = decode::<(String,)>(op, args)?;
+                Ok(some_value(load::get_install_metadata(ctx, &app_name)))
+            }
+            // `installState`: the game became installed (true) or is gone (false). Arguments `[appName, state]`.
+            // Answers `null`.
+            "nile_install_state" => {
+                let (app_name, state) = decode::<(String, bool)>(op, args)?;
+                install_info::install_state(ctx, &app_name, state);
+                Ok(Value::Null)
+            }
+            // `getListOfGames`: the stored list of library entries. No arguments.
+            "nile_library_list" => {
+                no_args(op, args)?;
+                Ok(Value::Array(
+                    stores::stored_library(ctx)
+                        .iter()
+                        .map(Json::to_value)
+                        .collect(),
+                ))
+            }
             // `refreshInstalled()` then `loadGamesInAccount()`: the library entries nile's `library.json` holds, built with
             // the installed records of `installed.json`. No arguments. Answers the library entries.
             "nile_library_load" => {
                 no_args(op, args)?;
                 reload(ctx);
                 Ok(entries_value(ctx))
+            }
+            // `listUpdateableGames`: the app names nile reports updateable. Arguments `[host]`. A failure is the fixed
+            // `nile_list_updates:not-run` or `nile_list_updates:bad-output`.
+            "nile_list_updates" => {
+                let (host,) = decode::<(RunnerHost,)>(op, args)?;
+                match refresh::list_updateable_games(ctx, &host).await {
+                    Ok(names) => Ok(Value::from(names)),
+                    Err(error) => Err(error.text().to_string()),
+                }
+            }
+            // `refresh`: the single-flight library sync and reload. Arguments `[host]`. Answers the empty run result.
+            "nile_refresh" => {
+                let (host,) = decode::<(RunnerHost,)>(op, args)?;
+                Ok(refresh::refresh(ctx, &host).await)
+            }
+            // `refreshInstalled`: the installed map is read from `installed.json` again. No arguments. Answers `null`.
+            "nile_refresh_installed" => {
+                no_args(op, args)?;
+                load::refresh_installed(ctx);
+                Ok(Value::Null)
+            }
+            // `removeFromInstalledConfig`: the game's record leaves `installed.json`. Arguments `[appName]`. Answers `null`.
+            "nile_remove_from_installed_config" => {
+                let (app_name,) = decode::<(String,)>(op, args)?;
+                load::remove_from_installed_config(ctx, &app_name);
+                Ok(Value::Null)
             }
             _ => Err(format!("{op}:unrouted")),
         }

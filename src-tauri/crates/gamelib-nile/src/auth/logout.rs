@@ -6,9 +6,11 @@
 //! `signedOut` frame (the TS `noteSignedOut('nile')`). The only awaits after the run are the cookie step's window calls,
 //! last.
 //!
-//! **What stays with the TypeScript until 92.3.** The TS cleared `userData` and `expired` from `nileConfigStore` and
-//! emptied the nile library and install-info stores (`clearCache('nile', { keepInstalled })`). The Rust stores arrive with
-//! the library plan (92.2-17) and the wiring with 92.3; the `signedOut` frame is what tells the TS owner today.
+//! **The store half (92.2-17).** The TS cleared `userData` and `expired` from `nileConfigStore` and emptied the nile library
+//! and install-info stores, putting the installed games' entries back (`clearCache('nile', { keepInstalled })`). The nile
+//! stores are declared in `library::stores`, so Rust does the same, in the TS's order: `userData`, the caches, the wiki cache,
+//! `expired`, then the `signedOut` frame, which tells the TS owner. (`userData` is the TS owner's copy of the account; Rust's
+//! is `current_user.json`.)
 //!
 //! **Cookie step.** macOS only (the shell's default-data-store fallback is the only live target): per host of
 //! [`AMAZON_COOKIE_HOSTS`], a census of the jar and the domain-scoped clear, both with the label
@@ -42,6 +44,7 @@ use super::login::signed_out;
 use super::user;
 use crate::command::NileCommand;
 use crate::ctx::{NileCtx, Platform};
+use crate::library::stores;
 use crate::runner::{run_nile, RunOptions};
 
 /// `AMAZON_COOKIE_HOSTS`: the Amazon-owned apex domain. The shell suffix-matches, so it covers `www.amazon.com`, the host
@@ -241,7 +244,19 @@ pub async fn logout(ctx: &NileCtx, host: &RunnerHost) -> Result<(), LogoutError>
             true
         }
     };
+    // The TS owner's copy of the account goes, and the nile caches are emptied with the installed games' entries put back
+    // (`clearCache('nile', { keepInstalled: true })`: an installed game needs no account to launch, and the library list is
+    // where its title and art live), then the expiry flag goes.
+    stores::delete_config_key(ctx, stores::USER_DATA_KEY);
+    if !stores::clear_cache(ctx, true) {
+        log(
+            ctx,
+            Level::Warning,
+            "Could not clear the nile library caches",
+        );
+    }
     clear_wiki_cache(ctx);
+    stores::delete_config_key(ctx, stores::EXPIRED_KEY);
     // `noteSignedOut('nile')`: fences any probe that began before the sign-out and returns the outcome to pending.
     signed_out(ctx);
 

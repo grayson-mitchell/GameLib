@@ -13,8 +13,10 @@
 //! delta changes is compared against what Rust does instead, spelled out in [`rust_expects`]; a behaviour no recording
 //! holds has its own golden under `golden/auth/deltas/` (same shape, with the expectation written in the file), and the
 //! two flows no golden reaches are pinned by `login_stub.rs`. The log targets are the shell's to hand (as `nile_version`),
-//! so they are not compared; the TS stores (`userData`, `expired`, `probeOutcomes`, the nile caches) are the library
-//! plan's and 92.3's, so only the account they held is compared.
+//! so they are not compared. The nile stores are compared where Rust owns them (92.2-17): the expiry flag a sign-in clears
+//! and a sign-out clears, and after a sign-out the account copy gone, the install-info cache empty and the stored list
+//! holding only the installed games. The TS stores that stay the TS owner's (`userData` as a written copy, `probeOutcomes`)
+//! are not: only the account they held is compared.
 //!
 //! A comparison is proved able to fail: a case with one field edited fails naming the case and the field.
 
@@ -43,6 +45,7 @@ use gamelib_log::format::is_js_space;
 use gamelib_log::{Level, Prefix, TargetBatch};
 use gamelib_nile::auth::{login, login_data, logout, probe_session, user, RegisterArgs};
 use gamelib_nile::ctx::{NileCtx, NilePaths, Platform};
+use gamelib_nile::library::stores::{self, NileCache};
 use gamelib_nile::parse::classify::{classify_nile_output, ClassifierInput};
 use gamelib_nile::runner::{NileRunner, SeamFuture};
 use gamelib_nile::testing::{
@@ -68,7 +71,7 @@ const DELTAS: &[&str] = &[
     "nile-probe-undecryptable-token-is-expired",
     "nile-register-error-line-fails-the-sign-in",
     "nile-register-refusal-log-redacts-register-values",
-    "nile-sign-in-store-writes-stay-with-the-ts-until-92-3",
+    "nile-sign-in-outcome-notes-stay-with-the-ts-until-92-3",
     "nile-user-data-answers-name-and-user-id-only",
     "nile-user-data-corrupt-file-is-signed-out",
     "nile-user-data-writes-no-store",
@@ -581,6 +584,7 @@ fn replay_ctx(name: &str, case: &Value) -> Result<Replay, String> {
         .and_then(|view| view.set("seeded-title", Json::from(json!({ "seeded": true }))))
         .map_err(|e| format!("{name}: the wiki cache could not be seeded: {e}"))?;
     }
+    seed_nile_stores(name, case, &ctx)?;
     Ok(Replay {
         _root: root,
         roots,
@@ -590,6 +594,87 @@ fn replay_ctx(name: &str, case: &Value) -> Result<Replay, String> {
         window,
         ctx,
     })
+}
+
+/// The nile stores a sign-in or sign-out moves (92.2-17): a latched expiry flag where the recording had one (a sign-out
+/// always has one to clear), and for a sign-out the TS owner's copy of the account, a cached install info, and a stored
+/// list of one installed game and one that is not.
+fn seed_nile_stores(name: &str, case: &Value, ctx: &NileCtx) -> Result<(), String> {
+    let seeded = |what: &str| format!("{name}: the {what} could not be seeded");
+    let logout = case["entry"] == "NileUser.logout";
+    if case["input"]["expiredLatched"] == true || logout {
+        stores::config_store(ctx)
+            .and_then(|store| {
+                store
+                    .set(stores::EXPIRED_KEY, Json::Bool(true))
+                    .map_err(|_| stores::StoreUnavailable)
+            })
+            .map_err(|_| seeded("expiry latch"))?;
+    }
+    if logout {
+        stores::config_store(ctx)
+            .and_then(|store| {
+                store
+                    .set(stores::USER_DATA_KEY, Json::from(json!({ "user_id": "u" })))
+                    .map_err(|_| stores::StoreUnavailable)
+            })
+            .map_err(|_| seeded("account copy"))?;
+        stores::cache(ctx, NileCache::InstallInfo)
+            .and_then(|view| {
+                view.set("installed-app", Json::from(json!({ "game": {} })))
+                    .map_err(|_| stores::StoreUnavailable)
+            })
+            .map_err(|_| seeded("install info"))?;
+        let list = [("installed-app", true), ("other-app", false)]
+            .map(|(app, installed)| json!({ "app_name": app, "is_installed": installed }));
+        stores::write_library(ctx, list.iter().cloned().map(Json::from).collect())
+            .map_err(|_| seeded("library list"))?;
+    }
+    Ok(())
+}
+
+/// What a sign-in or sign-out leaves in the nile stores: the flag, and for a sign-out the account copy and the caches.
+fn check_nile_stores(name: &str, case: &Value, ctx: &NileCtx) -> Result<(), String> {
+    same_case(
+        name,
+        "state.expired",
+        if stores::expired(ctx) {
+            json!(true)
+        } else {
+            Value::Null
+        },
+        case["state"]["expired"].clone(),
+    )?;
+    if case["entry"] != "NileUser.logout" {
+        return Ok(());
+    }
+    let account = stores::config_store(ctx)
+        .map_err(|_| format!("{name}: the config store did not open"))?
+        .get(stores::USER_DATA_KEY);
+    same_case(
+        name,
+        "nileConfigStore.userData",
+        json!(account.is_some()),
+        json!(false),
+    )?;
+    let install = stores::cache(ctx, NileCache::InstallInfo)
+        .map_err(|_| format!("{name}: the install cache did not open"))?;
+    same_case(
+        name,
+        "nile_install_info",
+        json!(install.entries().len()),
+        json!(0),
+    )?;
+    let kept: Vec<Value> = stores::stored_library(ctx)
+        .iter()
+        .map(Json::to_value)
+        .collect();
+    same_case(
+        name,
+        "nile_library",
+        Value::Array(kept),
+        json!([{ "app_name": "installed-app", "is_installed": true }]),
+    )
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -949,6 +1034,8 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
         // The TS answered and stored the same object; Rust answers the two fields it reads.
         same_case(name, "state.userData", answered, stored)?;
     }
+
+    check_nile_stores(name, case, &replay.ctx)?;
 
     // A sign-out empties the wiki cache the info crate owns.
     if case["entry"] == "NileUser.logout" {

@@ -379,7 +379,11 @@ pub async fn login(ctx: &NileCtx, host: &RunnerHost, data: &RegisterArgs) -> Log
     let Some(account) = user::user_data(ctx) else {
         return LoginOutcome::failed();
     };
-    // A completed sign-in proves the session: the epoch moves and the TS owner clears its expiry flag.
+    // A completed sign-in proves the session: the expiry flag clears and the epoch moves (`noteSignInSucceeded`). The TS
+    // `userData` copy of the account is not Rust's to keep (delta `nile-user-data-writes-no-store`).
+    if crate::library::stores::expired(ctx) {
+        crate::library::stores::delete_config_key(ctx, crate::library::stores::EXPIRED_KEY);
+    }
     bump_epoch(ctx);
     send_sign_in_change(ctx, NileSignInChange::SignedIn);
     LoginOutcome {

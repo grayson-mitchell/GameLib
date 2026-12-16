@@ -70,8 +70,11 @@ const FIXTURES_ROOT = join(
  * 92.2-16 adds `golden/auth/deltas.json` and the three delta goldens under `golden/auth/deltas/` (the stale-session login
  * data, the leftover account file on sign-out and the undecryptable-token probe), re-derived from the disk count:
  * 743 + 4 = 747.
+ *
+ * 92.2-17 adds `golden/library/deltas.json` (the named differences of the Rust library replay), re-derived from the disk
+ * count: 747 + 1 = 748.
  */
-const FILES_FLOOR = 502 + 16 * 6 + 3 + 76 + 61 + 5 + 4
+const FILES_FLOOR = 502 + 16 * 6 + 3 + 76 + 61 + 5 + 4 + 1
 
 /** The files under `golden/` at 92.2-03's start; the carry-forward from 92.2-04 is that this tree is scanned too. */
 const GOLDEN_FLOOR = 236

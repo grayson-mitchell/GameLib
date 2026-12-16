@@ -43,7 +43,7 @@ use gamelib_log::format::is_js_space;
 use gamelib_log::{Level, Prefix, TargetBatch};
 use gamelib_nile::ctx::{NileCtx, NilePaths, Platform};
 use gamelib_nile::library::stores::{self, NileCache};
-use gamelib_nile::library::{self, load};
+use gamelib_nile::library::{self, fuel, install_info, load, refresh};
 use gamelib_nile::runner::{NileRunner, SeamFuture};
 use gamelib_nile::testing::{
     assert_floor, golden_cases, golden_dir, host_form_value, load_transcript_named, manifest_of,
@@ -56,6 +56,21 @@ use serde_json::{json, Value};
 
 /// The cases of `golden/library`; the committed `MANIFEST.json` must equal it.
 const LIBRARY_REPLAY_FLOOR: usize = 168;
+
+/// The names `golden/library/deltas.json` holds: each is where Rust differs from the TypeScript, with its reason.
+const DELTAS: &[&str] = &[
+    "nile-corrupt-installed-json-log-has-no-parser-text",
+    "nile-corrupt-library-json-is-logged-not-thrown",
+    "nile-fuel-json-read-error-has-no-parser-text",
+    "nile-get-game-has-no-instance-cache",
+    "nile-init-does-not-migrate-a-global-nile-config",
+    "nile-install-info-errors-are-fixed-words",
+    "nile-list-updates-errors-are-fixed-words",
+    "nile-refresh-is-single-flight",
+    "nile-sync-error-line-is-not-a-proven-session",
+    "nile-unresolvable-nile-makes-no-recorded-call",
+    "nile-verdict-log-line-is-the-ts-owners",
+];
 
 /// The path tokens the goldens write where a real root stood in the recording.
 const PATH_PLACEHOLDERS: &[&str] = &["<HOME>", "<CONFIG>", "<BIN>", "<ARCH>"];
@@ -840,7 +855,7 @@ fn verdict_frame(outcome: &str) -> Value {
 /// The expectation of a recorded TS case, with the deltas applied (each named in `deltas.json`).
 fn rust_expects(name: &str, case: &Value) -> Result<Expect, String> {
     let base = base_name(own_name(name, case));
-    let mut result = norm_threw(&case["result"]);
+    let result = norm_threw(&case["result"]);
     let mut log: Vec<String> = case["log"]
         .as_array()
         .ok_or_else(|| format!("{name}: no log"))?
@@ -862,6 +877,8 @@ fn rust_expects(name: &str, case: &Value) -> Result<Expect, String> {
     // The recording is the stores' `set` and `delete` calls: consecutive identical ones are one change.
     writes.dedup();
 
+    // delta nile-verdict-log-line-is-the-ts-owners
+    log.retain(|line| !line.starts_with("INFO Backend: [signInProbe] nile verdict="));
     // delta nile-corrupt-installed-json-log-has-no-parser-text
     for line in &mut log {
         if line
@@ -898,10 +915,8 @@ fn rust_expects(name: &str, case: &Value) -> Result<Expect, String> {
             verdict_frames = Vec::new();
             writes = Vec::new();
         }
-        // delta nile-get-game-has-no-instance-cache: Rust has no NileGame objects to cache; the answer is the same facts.
-        "get-game-cached" => {
-            result = json!({ "returned": { "same": true, "other": false } });
-        }
+        // delta nile-unresolvable-nile-makes-no-recorded-call: Rust resolves the binary first and runs nothing.
+        "refresh-runner-rejects" => runner_calls = 0,
         _ => {}
     }
     Ok(Expect {
@@ -921,10 +936,17 @@ fn memory(ctx: &NileCtx) -> Value {
     })
 }
 
-/// How an entry's answer is spelled: a single call's `{returned: v}` or `{threw}`.
+/// The answer of a call that may be absent: `{returned: v}`, `null` for none.
+fn returned(value: Option<Json>) -> Value {
+    json!({ "returned": value.map_or(Value::Null, |v| v.to_value()) })
+}
+
+/// How an entry's answer is spelled: a single call's `{returned: v}` or `{threw}`, a pair's plain array.
 async fn run_entry(name: &str, case: &Value, replay: &Replay) -> Result<Value, String> {
     let ctx = &replay.ctx;
     let input = &case["input"];
+    let host = RunnerHost::default();
+    let app = input["appName"].as_str().unwrap_or_default();
     if input["libraryLoaded"] == true {
         library::reload(ctx);
     }
@@ -935,9 +957,114 @@ async fn run_entry(name: &str, case: &Value, replay: &Replay) -> Result<Value, S
             load::load_games_in_account(ctx);
             json!({ "returned": memory(ctx) })
         }
+        "NileLibraryManager.refreshInstalled" => {
+            load::refresh_installed(ctx);
+            json!({ "returned": memory(ctx) })
+        }
+        "NileLibraryManager.getInstallMetadata" => returned(load::get_install_metadata(ctx, app)),
+        "NileLibraryManager.removeFromInstalledConfig" => {
+            load::remove_from_installed_config(ctx, app);
+            json!({ "returned": memory(ctx) })
+        }
+        "NileLibraryManager.getGameInfo" => {
+            let first = load::get_game_info(ctx, app, false);
+            match input["then"].as_object() {
+                None => returned(first),
+                Some(then) => {
+                    let again = load::get_game_info(
+                        ctx,
+                        then["appName"].as_str().unwrap_or_default(),
+                        then["forceReload"] == true,
+                    );
+                    json!({ "returned": {
+                        "reloaded": first.map_or(Value::Null, |v| v.to_value()),
+                        "forced": again.map_or(Value::Null, |v| v.to_value()),
+                    } })
+                }
+            }
+        }
+        // delta nile-get-game-has-no-instance-cache: Rust has no `NileGame` objects to cache, so what is compared is what the
+        // cache promised: the same game twice is the same answer, and another game is not.
+        "NileLibraryManager.getGame" => {
+            let find = |wanted: &str| {
+                library::entries(ctx)
+                    .into_iter()
+                    .find(|entry| entry.get("app_name").and_then(Json::as_str) == Some(wanted))
+            };
+            let (first, second, other) = (find(app), find(app), find("oracle-app-0002"));
+            // A game that is not in the library has no entry to be the same as.
+            let known = first.is_some();
+            json!({ "returned": { "same": first == second, "other": known && first == other } })
+        }
+        "NileLibraryManager.getListOfGames" => json!({ "returned": Value::Array(
+            stores::stored_library(ctx).iter().map(Json::to_value).collect()) }),
+        "NileLibraryManager.getInstallInfo" => {
+            match install_info::install_info(ctx, &host, app).await {
+                Ok(info) => json!({ "returned": info.to_value() }),
+                Err(_) => json!({ "threw": true }),
+            }
+        }
+        "NileLibraryManager.installState" => {
+            install_info::install_state(ctx, app, input["state"] == true);
+            json!({ "returned": memory(ctx) })
+        }
+        "NileLibraryManager.installState x2" => {
+            for _ in 0..input["calls"].as_u64().unwrap_or(1) {
+                install_info::install_state(ctx, app, input["state"] == true);
+            }
+            json!({ "returned": memory(ctx) })
+        }
+        "NileLibraryManager.syncEntryInstallFields" => {
+            // The oracle fills the installed map from the file first (`installState` is its public caller).
+            load::refresh_installed(ctx);
+            install_info::sync_entry_install_fields(ctx, app);
+            json!({ "returned": memory(ctx) })
+        }
+        "NileLibraryManager.changeGameInstallPath" => {
+            let new_path = roots_expand(&replay.roots, &input["newAppPath"]);
+            install_info::change_install_path(ctx, app, &new_path);
+            json!({ "returned": memory(ctx) })
+        }
+        "NileLibraryManager.changeVersionPinnedStatus" => {
+            install_info::change_version_pinned_status(ctx, app, input["status"] == true);
+            json!({ "returned": Value::Null })
+        }
+        "NileLibraryManager.fetchFuelJSON" => {
+            let explicit = input["installedPath"]
+                .as_str()
+                .map(|p| roots_expand(&replay.roots, &json!(p)));
+            let fuel = fuel::fetch_fuel_json(ctx, app, explicit.as_deref());
+            json!({ "returned": fuel.unwrap_or(Value::Null) })
+        }
+        "NileLibraryManager.listUpdateableGames" => {
+            match refresh::list_updateable_games(ctx, &host).await {
+                Ok(names) => json!({ "returned": names }),
+                Err(_) => json!({ "threw": true }),
+            }
+        }
+        "NileLibraryManager.refresh" => {
+            json!({ "returned": refresh::refresh(ctx, &host).await })
+        }
+        "NileLibraryManager.refresh x2" => {
+            let (a, b) = tokio::join!(refresh::refresh(ctx, &host), refresh::refresh(ctx, &host));
+            json!({ "returned": [a, b] })
+        }
+        // delta nile-init-does-not-migrate-a-global-nile-config: Rust has no init; the boot's refresh is the shell's.
+        "NileLibraryManager.init" => {
+            json!({ "returned": { "refreshed": refresh::refresh(ctx, &host).await } })
+        }
         other => return Err(format!("{name}: no entry for `{other}`")),
     };
     Ok(answer)
+}
+
+/// A seeded path with `<HOME>` as the case's real home.
+fn roots_expand(roots: &Roots, value: &Value) -> String {
+    roots
+        .expand_home(value)
+        .as_str()
+        .unwrap_or_default()
+        .to_string()
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -1057,7 +1184,18 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
 
     // The stores: what they hold, and what they were told, in order.
     let stored = stored_state(&replay);
-    let recorded_stored = &case["state"]["stored"];
+    // delta nile-init-does-not-migrate-a-global-nile-config: nothing is migrated, nothing is signed in, nothing is stored.
+    let migration = base_name(own_name(name, case)) == "init-migrates-global-config";
+    let no_stores = json!({
+        "nile_library": null,
+        "nile_install_info": APPS.iter().map(|app| ((*app).to_string(), Value::Null)).collect::<serde_json::Map<_, _>>(),
+        "expired": null,
+    });
+    let recorded_stored = if migration {
+        &no_stores
+    } else {
+        &case["state"]["stored"]
+    };
     for key in ["nile_library", "nile_install_info", "expired"] {
         same_case(
             name,
@@ -1124,21 +1262,9 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
     Ok(())
 }
 
-/// The cases this file replays: every one whose entry is wired (`HANDLED`).
-fn handled(name: &str) -> bool {
-    HANDLED.iter().any(|prefix| base_name(name) == *prefix)
-}
-
-/// The recorded case names (without the platform) the replay drives. Grown by each task of 92.2-17.
-const HANDLED: &[&str] = &[
-    "load-games",
-    "load-games-fallbacks",
-    "load-games-no-library-file",
-];
-
 async fn replay_cases(cases: &[(String, Value)]) -> Result<usize, String> {
     let mut compared = 0;
-    for (name, case) in cases.iter().filter(|(name, _)| handled(name)) {
+    for (name, case) in cases {
         replay_case(name, case).await?;
         compared += 1;
     }
@@ -1159,9 +1285,145 @@ fn the_manifest_counts_the_cases_on_disk() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn golden_library_replays_every_wired_case() {
+async fn golden_library_replays_every_case_in_one_family_at_the_manifest_floor() {
     let cases = golden_cases("library");
     let compared = replay_cases(&cases).await.unwrap_or_else(|e| panic!("{e}"));
-    let wired = cases.iter().filter(|(name, _)| handled(name)).count();
-    assert_floor("golden/library replay", compared, wired);
+    assert_floor("golden/library replay", compared, LIBRARY_REPLAY_FLOOR);
+}
+
+#[test]
+fn deltas_json_names_the_replay_differences() {
+    let bytes = std::fs::read(golden_dir("library").join("deltas.json")).expect("deltas.json");
+    let file: Value = serde_json::from_slice(&bytes).expect("deltas.json is JSON");
+    let file = file.as_object().expect("deltas.json is an object");
+    let mut keys: Vec<&str> = file.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    let mut want = DELTAS.to_vec();
+    want.sort_unstable();
+    assert_eq!(
+        keys, want,
+        "deltas.json and the replay name the same deltas"
+    );
+    for (key, reason) in file {
+        assert!(
+            reason.as_str().is_some_and(|r| r.len() > 40),
+            "{key}: a delta carries its reason"
+        );
+    }
+}
+
+fn edited(case: &Value, edit: impl FnOnce(&mut Value)) -> Value {
+    let mut copy = case.clone();
+    edit(&mut copy);
+    copy
+}
+
+#[tokio::test]
+async fn a_case_with_one_field_edited_fails_naming_the_case_and_the_field() {
+    let cases = golden_cases("library");
+    let find = |name: &str| {
+        cases
+            .iter()
+            .find(|(n, _)| n == name)
+            .unwrap_or_else(|| panic!("no case {name}"))
+            .1
+            .clone()
+    };
+    let refresh = find("refresh--linux");
+    let latch = find("refresh-latch-clear--linux");
+    let miss = find("install-info-miss--linux");
+    let load = find("load-games--linux");
+    let state = find("install-state-true--linux");
+    let name = "case--x";
+
+    let mutations: Vec<(&str, Value, &str)> = vec![
+        (
+            "abortId",
+            edited(&refresh, |c| {
+                c["runnerCalls"][0]["abortId"] = json!("nile-other")
+            }),
+            "abortId",
+        ),
+        (
+            "commandParts",
+            edited(&miss, |c| {
+                c["runnerCalls"][0]["commandParts"][1] = json!("--other")
+            }),
+            "commandParts",
+        ),
+        (
+            "result",
+            edited(&load, |c| {
+                c["result"]["returned"]["library"][0]["title"] = json!("Another title")
+            }),
+            "result",
+        ),
+        (
+            "log",
+            edited(&refresh, |c| {
+                c["log"][0] = json!("INFO Nile: not what it logs")
+            }),
+            "log",
+        ),
+        (
+            "frame",
+            edited(&refresh, |c| {
+                c["state"]["probePublished"] = json!([{ "nile": "expired" }])
+            }),
+            "frames",
+        ),
+        (
+            "write",
+            edited(&latch, |c| {
+                c["state"]["writes"][0]["key"] = json!("userData")
+            }),
+            "state.writes",
+        ),
+        (
+            "stored list",
+            edited(&state, |c| {
+                c["state"]["stored"]["nile_library"][0]["is_installed"] = json!(false)
+            }),
+            "state.stored.nile_library",
+        ),
+        (
+            "latch",
+            edited(&latch, |c| c["state"]["stored"]["expired"] = json!(true)),
+            "state.stored.expired",
+        ),
+        (
+            "platform",
+            edited(&refresh, |c| c["platform"] = json!("darwin")),
+            "runner",
+        ),
+    ];
+    for (what, case, field) in mutations {
+        let error = replay_case(name, &case)
+            .await
+            .expect_err(&format!("the `{what}` edit must fail"));
+        assert!(
+            error.contains(name) && error.contains(field),
+            "the `{what}` edit failed as `{error}`, which does not name the case and `{field}`"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_unedited_cases_those_edits_start_from_replay() {
+    let cases = golden_cases("library");
+    for wanted in [
+        "refresh--linux",
+        "refresh-latch-clear--linux",
+        "install-info-miss--linux",
+        "load-games--linux",
+        "install-state-true--linux",
+    ] {
+        let (name, case) = cases
+            .iter()
+            .find(|(n, _)| n == wanted)
+            .unwrap_or_else(|| panic!("no case {wanted}"));
+        replay_case(name, case)
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+    }
 }

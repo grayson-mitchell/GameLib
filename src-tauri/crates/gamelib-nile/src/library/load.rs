@@ -29,6 +29,7 @@ use gamelib_store::json::{parse, to_compact_bytes, Json, Num, Obj};
 
 use super::{log, Change, LibraryInner};
 use crate::ctx::NileCtx;
+use crate::mirror::commit;
 
 /// A [`Json`] string.
 pub(crate) fn text(value: &str) -> Json {
@@ -38,6 +39,22 @@ pub(crate) fn text(value: &str) -> Json {
 /// A [`Json`] array of nothing (`[]`).
 pub(crate) fn empty_list() -> Json {
     Json::Arr(Vec::new())
+}
+
+/// `isDeepStrictEqual` over parsed values: object key order does not matter, a number is its value.
+pub(crate) fn deep_equal(a: &Json, b: &Json) -> bool {
+    match (a, b) {
+        (Json::Obj(a), Json::Obj(b)) => {
+            a.len() == b.len()
+                && a.iter()
+                    .all(|(key, value)| b.get(key).is_some_and(|other| deep_equal(value, other)))
+        }
+        (Json::Arr(a), Json::Arr(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(x, y)| deep_equal(x, y))
+        }
+        (Json::Num(_), Json::Num(_)) => a.as_f64() == b.as_f64(),
+        _ => a == b,
+    }
 }
 
 /// JS truthiness of a parsed value (`undefined` is `None`).
@@ -143,9 +160,14 @@ pub fn get_install_metadata(ctx: &NileCtx, app_name: &str) -> Option<Json> {
     }
 }
 
-/// `refreshInstalled`: the installed map is cleared and read from `installed.json` again. What changed is the answer (the
-/// mirror's cue).
-pub fn refresh_installed(ctx: &NileCtx) -> Change {
+/// `refreshInstalled`: the installed map is cleared and read from `installed.json` again. One mirror frame names what
+/// moved.
+pub fn refresh_installed(ctx: &NileCtx) {
+    commit(ctx, refresh_installed_change(ctx));
+}
+
+/// [`refresh_installed`] without the frame: the caller commits (a write that does more than this commits once).
+pub(crate) fn refresh_installed_change(ctx: &NileCtx) -> Change {
     let read = read_installed_file(&ctx.paths.installed_json);
     if matches!(read, InstalledFile::Corrupt) {
         log(ctx, Level::Error, CORRUPT_INSTALLED);
@@ -252,8 +274,13 @@ fn text_of(value: &Json) -> String {
 }
 
 /// `loadGamesInAccount`: every game of `library.json` is set in the library map (a game already there keeps its place and
-/// takes the new entry). No file is nothing to load. What changed is the answer (the mirror's cue).
-pub fn load_games_in_account(ctx: &NileCtx) -> Change {
+/// takes the new entry). No file is nothing to load. One mirror frame names what moved.
+pub fn load_games_in_account(ctx: &NileCtx) {
+    commit(ctx, load_games_change(ctx));
+}
+
+/// [`load_games_in_account`] without the frame.
+pub(crate) fn load_games_change(ctx: &NileCtx) -> Change {
     let path = &ctx.paths.library_json;
     let Ok(bytes) = std::fs::read(path) else {
         if path.exists() {
@@ -313,7 +340,11 @@ pub fn get_game_info(ctx: &NileCtx, app_name: &str, force_reload: bool) -> Optio
 }
 
 /// `removeFromInstalledConfig`: the installed map is cleared and the game's record is dropped from `installed.json`.
-pub fn remove_from_installed_config(ctx: &NileCtx, app_name: &str) -> Change {
+pub fn remove_from_installed_config(ctx: &NileCtx, app_name: &str) {
+    commit(ctx, remove_from_installed_config_change(ctx, app_name));
+}
+
+fn remove_from_installed_config_change(ctx: &NileCtx, app_name: &str) -> Change {
     let before = std::mem::take(&mut ctx.library().lock().installed);
     let mut change = Change::default();
     for id in before.keys() {

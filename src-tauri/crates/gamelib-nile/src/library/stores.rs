@@ -129,3 +129,23 @@ pub fn delete_config_key(ctx: &NileCtx, key: &str) -> bool {
         .and_then(|store| store.remove(key).map_err(|_| StoreUnavailable))
         .unwrap_or(false)
 }
+
+/// `clearCache('nile', { keepInstalled })`: `nile_install_info` and `nile_library` are emptied; with `keep_installed` the
+/// library entries marked installed (read before the clear) are written back after it. Every cache is tried even when an
+/// earlier one fails; `false` when any could not be written.
+pub fn clear_cache(ctx: &NileCtx, keep_installed: bool) -> bool {
+    let kept: Vec<Json> = if keep_installed {
+        stored_library(ctx)
+            .into_iter()
+            .filter(|game| game.get("is_installed") == Some(&Json::Bool(true)))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mut ok = cache(ctx, NileCache::InstallInfo).is_ok_and(|view| view.clear().is_ok());
+    ok &= cache(ctx, NileCache::Library).is_ok_and(|view| view.clear().is_ok());
+    if !kept.is_empty() {
+        ok &= write_library(ctx, kept).is_ok();
+    }
+    ok
+}
