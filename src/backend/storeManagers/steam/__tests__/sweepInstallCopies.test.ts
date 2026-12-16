@@ -2,20 +2,19 @@
  * 96.3-12 (STM-04): the body of the `steamRemoveAllCopies` handler. The sweep runs in Rust (`steambridge_remove_all_copies`,
  * held by the `remove_all_copies` goldens); what is proven here is the part only the TS does: refuse a payload that is not a
  * numeric app name before anything is read or sent, gather the facts, make the one Rust call with exactly those facts (the
- * bottle never among them), and turn every failure into the sweep's own words. The three fact readers are mocked at their
+ * bottle never among them), and turn every failure into the sweep's own words. The three fact readers are spied at their
  * module boundary (their own logic is covered by their suites); `requestRustInvoke` is scripted.
  */
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import * as logger from 'backend/logger'
 import { RUST_STEAMBRIDGE_REMOVE_ALL_COPIES } from 'common/types/sidecarTransport'
+import * as lifecycle from '../bridgeBottleLifecycle'
 import { bridgeRemovalFacts } from '../bridgeBottleLifecycle'
+import * as installRoot from '../library/installRoot'
 import { isBridgeAuthoritativeForInstallState } from '../library/installRoot'
+import * as rustSteamPoll from '../pollRust/rustSteamPoll'
 import { pollRootsFor } from '../pollRust/rustSteamPoll'
 import { sweepSteamInstallCopies } from '../sweepInstallCopies'
-
-jest.mock('../bridgeBottleLifecycle')
-jest.mock('../library/installRoot')
-jest.mock('../pollRust/rustSteamPoll')
 
 const ROOTS = {
   steamRoot: '/steam',
@@ -47,12 +46,14 @@ describe('sweepSteamInstallCopies (96.3-12)', () => {
   let warn: jest.SpyInstance
   beforeEach(() => {
     warn = jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
-    jest.mocked(pollRootsFor).mockReturnValue(ROOTS)
-    jest.mocked(isBridgeAuthoritativeForInstallState).mockReturnValue(false)
-    jest.mocked(bridgeRemovalFacts).mockReturnValue(FACTS)
+    jest.spyOn(rustSteamPoll, 'pollRootsFor').mockReturnValue(ROOTS)
+    jest
+      .spyOn(installRoot, 'isBridgeAuthoritativeForInstallState')
+      .mockReturnValue(false)
+    jest.spyOn(lifecycle, 'bridgeRemovalFacts').mockReturnValue(FACTS)
   })
   afterEach(() => {
-    warn.mockRestore()
+    jest.restoreAllMocks()
   })
 
   it('sends the app name, the gathered removal facts and the native poll roots on one channel, and returns the tally', async () => {

@@ -16,16 +16,29 @@ import { join } from 'path'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
 import { createTestStoreRoot } from 'backend/testUtils/testStoreRoot'
 
-jest.mock('../utils/compatibility_layers', () => ({
-  getDefaultWineBinary: () => ({ name: 'x', bin: '', type: 'wine' })
-}))
-jest.mock('../logger', () => ({
-  logError: jest.fn(),
-  logInfo: jest.fn(),
-  logWarning: jest.fn(),
-  logDebug: jest.fn(),
-  LogPrefix: new Proxy({}, { get: (_t, k) => String(k) })
-}))
+import * as compatibilityLayers from '../utils/compatibility_layers'
+import * as logger from '../logger'
+
+// Spied, not module-mocked (backendDiCeilings jestMock ratchet): a fixed default wine binary
+// and silent log functions for every case.
+beforeEach(() => {
+  jest
+    .spyOn(compatibilityLayers, 'getDefaultWineBinary')
+    .mockReturnValue({ name: 'x', bin: '', type: 'wine' } as ReturnType<
+      typeof compatibilityLayers.getDefaultWineBinary
+    >)
+  for (const name of [
+    'logError',
+    'logInfo',
+    'logWarning',
+    'logDebug'
+  ] as const) {
+    jest.spyOn(logger, name).mockImplementation(() => undefined)
+  }
+})
+afterEach(() => {
+  jest.restoreAllMocks()
+})
 
 import { createGlobalConfig } from '../config'
 

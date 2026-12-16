@@ -8,6 +8,7 @@ import {
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL
 } from 'common/types/sidecarTransport'
+import * as logger from 'backend/logger'
 import { logWarning } from 'backend/logger'
 import type { NonCrossoverEngine } from 'common/types/engine'
 import type { WineInstallation } from 'common/types'
@@ -21,13 +22,24 @@ import {
   type BottleLifecycleDeps
 } from '../bridgeBottleLifecycle'
 
-jest.mock('backend/logger', () => ({
-  getRunnerLogWriter: jest.fn().mockReturnValue({}),
-  logError: jest.fn(),
-  logInfo: jest.fn(),
-  logWarning: jest.fn(),
-  LogPrefix: { Steam: 'Steam' }
-}))
+// The logger is spied, not module-mocked (backendDiCeilings jestMock ratchet): each case
+// starts with silent log functions and an inert runner log writer.
+beforeEach(() => {
+  for (const name of [
+    'logError',
+    'logInfo',
+    'logWarning',
+    'logDebug'
+  ] as const) {
+    jest.spyOn(logger, name).mockImplementation(() => undefined)
+  }
+  jest
+    .spyOn(logger, 'getRunnerLogWriter')
+    .mockReturnValue({} as ReturnType<typeof logger.getRunnerLogWriter>)
+})
+afterEach(() => {
+  jest.restoreAllMocks()
+})
 
 const CX_HINT = ['/cx/bin']
 
@@ -65,8 +77,6 @@ function adapterDeps(options: DepsOptions = {}) {
   } as unknown as BottleLifecycleDeps
   return { deps, calls }
 }
-
-afterEach(() => {})
 
 const PROVISION_NAME = 'GameLibSteamBridge-206060'
 const CANCEL_ID = /^[A-Za-z0-9_-]{1,64}$/

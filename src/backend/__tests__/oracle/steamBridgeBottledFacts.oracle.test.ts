@@ -38,15 +38,26 @@ import {
   getBottleSteamappsDir
 } from 'backend/storeManagers/steam/bottle'
 import { DEFAULT_STEAM_BOTTLE_NAME } from 'backend/storeManagers/steam/constants'
+import * as logger from 'backend/logger'
 
-jest.mock('backend/logger', () => ({
-  logError: jest.fn(),
-  logInfo: jest.fn(),
-  logWarning: jest.fn(),
-  logDebug: jest.fn(),
-  getRunnerLogWriter: jest.fn().mockReturnValue({}),
-  LogPrefix: new Proxy({}, { get: (_target, key) => String(key) })
-}))
+// The logger is spied, not module-mocked (backendDiCeilings jestMock ratchet): each case
+// starts with silent log functions and an inert runner log writer.
+beforeEach(() => {
+  for (const name of [
+    'logError',
+    'logInfo',
+    'logWarning',
+    'logDebug'
+  ] as const) {
+    jest.spyOn(logger, name).mockImplementation(() => undefined)
+  }
+  jest
+    .spyOn(logger, 'getRunnerLogWriter')
+    .mockReturnValue({} as ReturnType<typeof logger.getRunnerLogWriter>)
+})
+afterEach(() => {
+  jest.restoreAllMocks()
+})
 
 const FAMILY = 'bottled_facts'
 const MODE = steamBridgeGoldenMode()
