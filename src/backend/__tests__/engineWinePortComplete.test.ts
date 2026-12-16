@@ -499,7 +499,7 @@ const ENGINE: SliceSpec = {
     'src-tauri/crates/gamelib-engine/tests/fixtures/golden/switch',
     'src-tauri/crates/gamelib-engine/tests/fixtures/vectors',
     'src/backend/storeManagers/steam/engine/prepareBottle.ts',
-    'src/backend/__tests__/launcherOverlayCensus.test.ts',
+    // 92.3-20: `launcherOverlayCensus.test.ts` left this list; it read only `launchAdapters.ts`, which is deleted.
     'src/backend/__tests__/managerOverlayCensus.test.ts'
   ],
   forbiddenIdentifiers: [

@@ -88,7 +88,10 @@ function violations(
 // windowsPostInstall.ts, umuGameId.ts, runnerLaunchArgv.ts (and the nileOracle helpers, which this census does not read); measured, 308.
 // 308 -> 299 at 92.3-19: the plan deleted the non-test backend files signInProbe/classify.ts, outcomes.ts, pass.ts, runnerProbes.ts,
 // sessionEpoch.ts, verdict.ts, utils/boundedOutputCapture.ts, gogrust/auth.ts and humbleshortcuts/humbleSignIn.ts; measured, 299.
-const BACKEND_FILES_FLOOR = 299
+// 299 -> 291 at 92.3-20 (2026-12-17): the plan deleted the non-test backend files stores/gogConfigStore.ts, humbleConfigStore.ts,
+// storeManagers/legendary/stores.ts, launchAdapters.ts, knownFixLaunchReply.ts, launchrust/builders.ts, launchrust/prepare.ts and
+// info/recentGames.ts (8); measured, 291 (the same count as DEFAULT_MIN_BACKEND_FILES in meta/backendDiCeilings.cjs).
+const BACKEND_FILES_FLOOR = 291
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()

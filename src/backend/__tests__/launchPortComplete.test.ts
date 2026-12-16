@@ -847,7 +847,7 @@ describe('funnelOraclePortComplete', () => {
  *
  * `forbiddenIdentifiers` is the funnel body's names that something else could still name, each checked with `git grep -w`
  * on 2026-11-28: only `launcher.ts` and tests named them (`launchrust/funnelHooks.ts` mentions `runLaunchEventCallback`
- * in a comment, which this walk strips; `launcherOverlayCensus.test.ts` and `engineWineShimSchedule.test.ts` are tests).
+ * in a comment, which this walk strips; `engineWineShimSchedule.test.ts` is a test (`launcherOverlayCensus.test.ts` went with `launchAdapters.ts` in 92.3-20)).
  */
 const FUNNEL: SliceSpec = {
   deleted: [

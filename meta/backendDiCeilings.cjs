@@ -105,7 +105,11 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // walk 2066. The floors track the tree the plan shrank; they are not lowered to turn a run green.
 // 314 -> 313 at 97.3-15 (2026-12-15): drmPaths.ts deleted (its one export moved to meta/); measured, the census walk reads 313.
 // 313 -> 310 at 97.3-16 (2026-12-15): engineSync.ts, selectionView.ts and offlineRefusal.ts are deleted; measured, the census walk reads 310.
-const DEFAULT_MIN_BACKEND_FILES = 310
+// 310 -> 291 at 92.3-20 (2026-12-17): 92.3-18 and 92.3-19 never lowered this floor (they lowered the moduleStateCensus floor, which reads the same
+// walk: 310 -> 308 -> 299), and 92.3-20 deleted 8 more non-test backend files (stores/gogConfigStore.ts, humbleConfigStore.ts,
+// storeManagers/legendary/stores.ts, launchAdapters.ts, knownFixLaunchReply.ts, launchrust/builders.ts, launchrust/prepare.ts,
+// info/recentGames.ts); 299 - 8 = 291, measured, and equal to the moduleStateCensus floor.
+const DEFAULT_MIN_BACKEND_FILES = 291
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

@@ -539,15 +539,6 @@ export interface UpdateParams {
   steamOptInDlc?: string[]
 }
 
-export interface LaunchPreperationResult {
-  success: boolean
-  failureReason?: string
-  mangoHudCommand?: string[]
-  gameModeBin?: string
-  gameScopeCommand?: string[]
-  offlineMode?: boolean
-}
-
 /** The handle shape a spawned child is reported through (structurally the runner's ChildHandle). */
 interface SpawnedChildHandle {
   readonly pid: number | undefined
@@ -600,11 +591,6 @@ export interface EnviromentVariable {
 export interface WrapperVariable {
   exe: string
   args: string
-}
-
-export interface WrapperEnv {
-  appName: string
-  appRunner: Runner
 }
 
 type AntiCheat =
