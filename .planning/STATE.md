@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "92.3"
-current_phase_name: Amazon and sideload cut-over, ManagerHooks deletion and the gate
+current_phase: "97.3"
+current_phase_name: Steam bridge cutover, TS deletion and live gate
 status: executing
 stopped_at: 92.2-22 blocked at the pre-push scan (Tasks 2 and 3 done)
-last_updated: "2026-12-16T11:42:53.788Z"
-last_activity: 2026-12-16
-last_activity_desc: Phase 92.2 execution started
-state_head: c964dfc855bd4e981afa759868a6d2bf235ffbdc
+last_updated: "2026-12-16T18:24:44.512Z"
+last_activity: 2026-12-17
+last_activity_desc: Phase 97.3 execution started
+state_head: 0ad126d8797ef458c7b3269a5fcbad0acd58953d
 progress:
   total_phases: 42
   completed_phases: 31
   total_plans: 895
-  completed_plans: 861
+  completed_plans: 882
   percent: 74
 ---
 
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 92.2 — Amazon, sideload and sign-in probe, Rust side
+**Current focus:** Phase 97.3 — Steam bridge cutover, TS deletion and live gate
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 92.3 (Amazon and sideload cut-over, ManagerHooks deletion and the gate) — READY TO EXECUTE
-Plan: 12 of 22
-Status: Ready to execute
-Last activity: 2026-12-16 — Phase 92.2 execution started
+Phase: 97.3 (Steam bridge cutover, TS deletion and live gate) — EXECUTING
+Plan: 18 of 22
+Status: Executing Phase 97.3
+Last activity: 2026-12-17 — Phase 97.3 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
 
 ## Native-Install Arc Phase Map (21–25)

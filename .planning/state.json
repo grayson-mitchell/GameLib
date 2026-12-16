@@ -641,7 +641,7 @@
     {
       "number": "92.3",
       "name": "Amazon and sideload cut-over, ManagerHooks deletion and the gate",
-      "status": "in_progress"
+      "status": "pending"
     },
     {
       "number": "93",
@@ -716,7 +716,7 @@
     {
       "number": "97.3",
       "name": "Steam bridge cutover, TS deletion and live gate",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "98",
@@ -742,7 +742,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 48 of 67 · 74% · executing"
+    "reason": "Phase 63 of 67 · 74% · executing"
   },
-  "updated_at": "2026-12-16T11:42:53.825Z"
+  "updated_at": "2026-12-16T18:24:44.547Z"
 }
