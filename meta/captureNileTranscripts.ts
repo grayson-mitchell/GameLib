@@ -536,6 +536,8 @@ function copyConfig(mode: ConfigMode, dest: string): void {
     recursive: true,
     filter: (src: string): boolean => {
       const name = basename(src)
+      // `nile/backup-*` holds an OLD login moved aside by hand (its token and user data); never part of a copy.
+      if (name.startsWith('backup-')) return false
       if (name === 'nile_config' || name === 'nile') return true
       if (src.split(sep).includes('SDK')) return true
       if (mode === 'signed-out') return false

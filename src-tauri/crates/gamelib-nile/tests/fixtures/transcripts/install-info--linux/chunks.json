@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 125,
+    "text": "INFO [CLI]:\t Found: Kiborg\n"
+  },
+  {
+    "pipe": "stdout",
+    "delayMs": 1862,
+    "text": "{\"download_size\": 23148356418}\n"
+  }
+]

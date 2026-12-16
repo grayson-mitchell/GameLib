@@ -1,0 +1,12 @@
+[
+  {
+    "pipe": "stderr",
+    "delayMs": 127,
+    "text": "INFO [LIBRARY]:\t Synchronizing library\n"
+  },
+  {
+    "pipe": "stderr",
+    "delayMs": 878,
+    "text": "INFO [LIBRARY]:\t Successfully synced the library\n"
+  }
+]
