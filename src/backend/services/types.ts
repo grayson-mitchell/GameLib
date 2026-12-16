@@ -53,7 +53,7 @@ import type { RunnerStreams } from 'backend/runnerStream'
 import type { GogRouterLibrary } from 'backend/storeManagers/gog/router/gogRouterLibrary'
 import type { LegendaryRouterLibrary } from 'backend/storeManagers/legendary/router/legendaryRouterLibrary'
 import type NileLibraryManager from 'backend/storeManagers/nile/library'
-import type SideloadLibraryManager from 'backend/storeManagers/sideload/library'
+import type { SideloadRouterLibrary } from 'backend/storeManagers/sideload/router/sideloadRouterLibrary'
 import type SteamLibraryManager from 'backend/storeManagers/steam/library'
 
 /** One entry per store family; each is what the family's `createXStores` factory returns. */
@@ -100,8 +100,8 @@ export interface StoreManagers {
     /** The Rust-backed router (91.2): reads answer from the mirror, writes go to Rust (D-23). */
     legendary: LegendaryRouterLibrary
     nile: NileLibraryManager
-    /** `sideload` keeps its concrete type: game-details adds a sideloaded app through it. */
-    sideload: SideloadLibraryManager
+    /** The Rust-backed router (92.3-09, D-21): reads answer from the read-only `sideloadedStore` view, the rest are fixed answers. */
+    sideload: SideloadRouterLibrary
     /** `steam` keeps its concrete type: the manager holds the per-boot launch-watch registry. */
     steam: SteamLibraryManager
   }

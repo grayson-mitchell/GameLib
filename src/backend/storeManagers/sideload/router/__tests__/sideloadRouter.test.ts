@@ -5,7 +5,7 @@
  * their own modules (`jest.spyOn`, no module mocks: the backend DI ratchet).
  *
  * The facade replay holds the router to what the TypeScript manager answered: every case of `golden/facade/` (recorded from the TS by
- * `facade.oracle.test.ts` before it is deleted) is replayed over a store seeded from the case's own library, and the compared count is
+ * `facade.oracle.test.ts`, deleted in 92.3-16 with the rest of the TS manager) is replayed over a store seeded from the case's own library, and the compared count is
  * printed against the MANIFEST floor. The unknown-title `isNative` case was not recorded (the TS threw a Node-version-dependent
  * `TypeError`); the router answers `false` for it, which a test here pins.
  *
@@ -480,86 +480,11 @@ describe('SideloadRouterLibrary members', () => {
 
 // ---- the member-surface guard --------------------------------------------------------------------------------------------
 
-/**
- * The public members of a TypeScript class, read from its source: the lines at the class body's own indent that open a method or an
- * arrow-function field and carry no `private` modifier. Derived by reading the class, not from a hand list.
- */
-function publicMembers(source: string, classStart: RegExp): string[] {
-  const start = source.search(classStart)
-  if (start < 0) return []
-  const members = new Set<string>()
-  for (const line of source.slice(start).split('\n').slice(1)) {
-    if (/^}/.test(line)) break
-    const m =
-      /^ {2}(?!private\b|protected\b)(?:public\s+|static\s+|readonly\s+|async\s+|get\s+|set\s+)*([A-Za-z_$][\w$]*)\s*(?:[(<=:])/.exec(
-        line
-      )
-    if (m?.[1] && m[1] !== 'constructor') members.add(m[1])
-  }
-  return [...members].sort()
-}
-
-const read = (path: string): string =>
-  readFileSync(join(__dirname, '..', '..', path), 'utf8')
-
-/**
- * Members of the TypeScript sideload classes the router deliberately lacks: `addNewApp` goes native over `sideload_add_new_app` in
- * 92.3-11 (its one caller, the `addNewApp` dispatch, goes with it), and `runRunnerCommand` is a not-implemented stub no sideload
- * runner has and nothing calls.
- */
-const NOT_ROUTER_MEMBERS: {
-  library: readonly string[]
-  game: readonly string[]
-} = {
-  library: ['addNewApp', 'runRunnerCommand'],
-  game: []
-}
-
-describe('member guard: every member of the TS class is a router member, bar the rows named above', () => {
-  const gameClass = /^export default class SideloadGame\b/m
-  const libraryClass = /^export default class SideloadLibraryManager\b/m
-  const routerGame = Object.getOwnPropertyNames(SideloadRouterGame.prototype)
-  const routerLibrary = Object.getOwnPropertyNames(
-    SideloadRouterLibrary.prototype
-  )
-
-  test('the readers see the TS classes (anti-vacuity)', () => {
-    expect(publicMembers(read('games.ts'), gameClass).length).toBeGreaterThan(
-      15
-    )
-    expect(
-      publicMembers(read('library.ts'), libraryClass).length
-    ).toBeGreaterThan(10)
-  })
-
-  test('every public member of the TS SideloadGame is on SideloadRouterGame', () => {
-    const missing = publicMembers(read('games.ts'), gameClass).filter(
-      (m) => !routerGame.includes(m)
-    )
-    expect(missing).toEqual([...NOT_ROUTER_MEMBERS.game])
-  })
-
-  test('every public member of the TS library manager is on SideloadRouterLibrary, bar the two named', () => {
-    const missing = publicMembers(read('library.ts'), libraryClass).filter(
-      (m) => !routerLibrary.includes(m)
-    )
-    expect(missing).toEqual([...NOT_ROUTER_MEMBERS.library].sort())
-  })
-
-  test('the detector sees a planted member the router lacks', () => {
-    const planted =
-      'export default class SideloadGame {\n  constructor(private x: number) {}\n  planted() {}\n  private hidden() {}\n  async stop(): Promise<void> {}\n}\n'
-    const found = publicMembers(planted, gameClass)
-    expect(found).toEqual(['planted', 'stop'])
-    expect(found.filter((m) => !routerGame.includes(m))).toEqual(['planted'])
-  })
-})
-
 const MEMBER_CALL =
   /(?:\blibrary|\blibraryManagers|\bmanagers\.library)(?:\.sideload|\[\s*['"]sideload['"]\s*\])\s*\??\.\s*([A-Za-z_$][\w$]*)/g
 
 /**
- * Members the router lacks that a live caller outside the TS sideload folder still names, each removed by the plan that owns the
+ * Members the router lacks that a live caller still names, each removed by the plan that owns the
  * caller. Keyed `file#member`; a row must name the 92.3 plan that removes its caller.
  */
 const PENDING_MEMBER_CALLERS: Readonly<Record<string, string>> = {}
@@ -583,11 +508,6 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 97.3-16: the walk read 389 files (anti-vacuity only; never lower it).
 const FILES_FLOOR = 389
 
-/** The TS sideload manager's own files: the code the router replaces, deleted by 92.3-18, so what it calls is not a live caller. */
-const isTsSideloadManager = (path: string): boolean =>
-  path.startsWith('src/backend/storeManagers/sideload/') &&
-  !path.startsWith('src/backend/storeManagers/sideload/router/')
-
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {
     assertAtOrAboveFloor(
@@ -598,9 +518,9 @@ describe('member-surface guard (T-92.1-17 shape)', () => {
   })
 
   test('every member a `src/backend` file calls on the sideload library manager is a router member, bar the pending rows', () => {
-    const missing = missingMembers(
-      backendWalk.files.filter((f) => !isTsSideloadManager(f.path))
-    ).filter((row) => !(row in PENDING_MEMBER_CALLERS))
+    const missing = missingMembers(backendWalk.files).filter(
+      (row) => !(row in PENDING_MEMBER_CALLERS)
+    )
     expect(missing).toEqual([])
   })
 
