@@ -124,10 +124,10 @@ export function powershellByCommand(
 }
 
 /** A dialog answer: the index of the button pressed, or a rejection (a failed transport). */
-export type DialogAnswer = number | { rejects: string }
+type DialogAnswer = number | { rejects: string }
 
 /** What a `drive` is given. */
-export interface InstallDriveContext {
+interface InstallDriveContext {
   profile: NileOracleProfile
   rig: NileCaseRig
   deps: ManagerDeps
