@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "92.2"
 current_phase_name: Amazon, sideload and sign-in probe, Rust side
 status: executing
-stopped_at: Completed 92.2-18-PLAN.md (merged from worktree wt/92.2-18)
-last_updated: "2026-12-16T10:15:39.443Z"
+stopped_at: Completed 92.2-20-PLAN.md
+last_updated: "2026-12-16T10:38:01.046Z"
 last_activity: 2026-12-16
 last_activity_desc: Phase 92.2 execution started
-state_head: 114e9635efde84fc81af04bba2708f7015015eda
+state_head: 7414d3d1d20ac6762a15ed819eed39134731fd81
 progress:
   total_phases: 42
   completed_phases: 31
   total_plans: 874
-  completed_plans: 860
+  completed_plans: 861
   percent: 74
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 92.2 (Amazon, sideload and sign-in probe, Rust side) — EXECUTING
-Plan: 11 of 22
+Plan: 12 of 22
 Status: Ready to execute
 Last activity: 2026-12-16 — Phase 92.2 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
@@ -1020,6 +1020,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92.2 P15 | 45 min | 3 tasks | 10 files |
 | Phase 92.2 P16 | about 3h | 3 tasks | 21 files |
 | Phase 92.2 P17 | 9h | 3 tasks | 22 files |
+| Phase 92.2 P20 | one session | 3 tasks | 13 files |
 
 ## Accumulated Context
 
@@ -2457,6 +2458,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 92.2]: 92.2-17: the mirror carries the in-memory nile library (frame kinds full, entries, removed); an uninstall is one entries frame carrying removed, only a reordered installed map is full
 - [Phase 92.2]: 92.2-17: nile refresh is single flight and only a clean sync (no ERROR line, success marker) clears the expiry latch; the verdict log line and outcome notes stay with the TS owner until 92.3
 - [Phase 92.2]: 92.2-17: sign-in clears the expired latch and sign-out empties the nile stores keeping installed entries, so the golden/auth store-writes delta is retired for a narrower outcome-notes key
+- [Phase 92.2]: 92.2-20: a nile move with no census (knownInstalls null) moves nothing; GOG moves and only refuses the delete
+- [Phase 92.2]: 92.2-20: the shim must read the shortcut inputs before nile_uninstall; afterwards the library says the game has no install path
 
 ### Pending Todos
 
@@ -2917,8 +2920,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-16T10:15:17.338Z
-Stopped at: Completed 92.2-18-PLAN.md (merged from worktree wt/92.2-18)
+Last session: 2026-12-16T10:37:38.631Z
+Stopped at: Completed 92.2-20-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

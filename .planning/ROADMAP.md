@@ -1914,7 +1914,7 @@ Plans:
   3. The probe pass is a Rust leaf crate (`gamelib-signin`) with every TS vector ported, and the Rust cross-store census exists
   4. Every flagged schedule row (F-L, F-S, F-D, F-U) and every GOG router row is retargeted to its surviving caller's phase (cross-runner channels to 98), each with its reason
 
-**Plans:** 20/22 plans executed
+**Plans:** 21/22 plans executed
 
 Plans:
 **Wave 1**
@@ -1946,7 +1946,7 @@ Plans:
 - [x] 92.2-19-PLAN.md — nile launch and NileHooks
 - [x] 92.2-21-PLAN.md — Rust cross-store census with a reader per store; GOG empty-wine-path save fix (delta)
 **Wave 9**
-- [ ] 92.2-20-PLAN.md — golden/lifecycle; nile uninstall, import, move (gamelib-safety), force-uninstall
+- [x] 92.2-20-PLAN.md — golden/lifecycle; nile uninstall, import, move (gamelib-safety), force-uninstall
 **Wave 10**
 - [ ] 92.2-22-PLAN.md — Pre-push scan, push to phase branch, three-OS CI proof, 92.2-HANDOFF ## 92.3 checklist, Closed in 92.2
 
