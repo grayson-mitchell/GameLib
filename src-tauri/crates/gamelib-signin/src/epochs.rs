@@ -38,6 +38,28 @@ impl Epochs {
         self.capture(store) == epoch
     }
 
+    /// Runs `write` only while `epoch` is still the store's current one, and holds the fence for the whole of it: a bump
+    /// (a sign-in or a sign-out) waits until the write is done, so it can never land between the check and the write
+    /// (T-49-10 across threads; the TypeScript ran both on one thread). `None`, and nothing runs, when the epoch moved.
+    ///
+    /// A sign-in bumps before it writes its own flag and outcome ([`crate::Outcomes::note_sign_in_succeeded`]), so
+    /// whichever side holds the fence first, the sign-in's writes land last. `write` must not call back into this
+    /// `Epochs`: the fence is held while it runs.
+    pub fn guarded<R>(
+        &self,
+        store: SignInStore,
+        epoch: u64,
+        write: impl FnOnce() -> R,
+    ) -> Option<R> {
+        let state = self.lock();
+        if state.counters.get(&store).copied().unwrap_or(0) != epoch {
+            return None;
+        }
+        let written = write();
+        drop(state);
+        Some(written)
+    }
+
     pub fn bump(&self, store: SignInStore) {
         *self.lock().counters.entry(store).or_insert(0) += 1;
     }

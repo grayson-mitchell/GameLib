@@ -30,7 +30,7 @@ use crate::epochs::Epochs;
 use crate::outcomes::Outcomes;
 use crate::source::{BoxFuture, ProbeAnswer, SourceError, VerdictSource};
 use crate::store::{FlagStore, SignInProbeOutcome, SignInStore, VerdictStore};
-use crate::verdict::{apply_verdict, SignInVerdict};
+use crate::verdict::{apply_verdict_then, SignInVerdict};
 
 /// The single bound for every store's probe: Rust's `KEYRING_READ_TIMEOUT`, the floor REQ-34.4.1-GAP-11 names.
 pub const SIGN_IN_PROBE_BOUND_MS: u64 = 45_000;
@@ -131,12 +131,6 @@ struct Carried {
     epoch: Option<u64>,
 }
 
-enum Settled {
-    Stale,
-    Unchanged,
-    Verdict(SignInVerdict),
-}
-
 /// One store: probe within the bound, apply, record and publish. `None` when the shutdown token ended it.
 async fn probe_store(deps: &PassDeps, source: &Arc<dyn VerdictSource>) -> Option<String> {
     let store = source.store();
@@ -174,38 +168,36 @@ async fn probe_store(deps: &PassDeps, source: &Arc<dyn VerdictSource>) -> Option
     };
 
     let carried = carried.lock().unwrap_or_else(|e| e.into_inner());
-    let settled = if store == SignInStore::Humble {
+    // The outcome is recorded behind the epoch fence, in the same step as the check (and the flag write): a sign-in on
+    // another thread cannot land between them and have its `healthy` overwritten (T-49-10, WR-17).
+    let record = || deps.outcomes.record(store, Some(outcome));
+    let stale = if store == SignInStore::Humble {
         // Rust already wrote (or declined to write) the verdict: stale when it says so or when the fence moved.
-        if carried.applied == Some(false) || !deps.epochs.is_current(store, epoch) {
-            Settled::Stale
-        } else {
-            Settled::Unchanged
-        }
+        carried.applied == Some(false) || deps.epochs.guarded(store, epoch, record).is_none()
     } else if carried
         .epoch
         .is_some_and(|rust_epoch| !deps.epochs.observe_external(store, rust_epoch))
     {
         // The verdict belongs to a Rust session an answer the pass has already seen replaced: nothing is written.
-        Settled::Stale
+        true
     } else {
         match VerdictStore::try_from(store) {
-            Ok(verdict_store) => Settled::Verdict(apply_verdict(
-                verdict_store,
-                outcome,
-                epoch,
-                &deps.epochs,
-                deps.flags.as_ref(),
-            )),
-            Err(_) => Settled::Unchanged,
+            Ok(verdict_store) => {
+                apply_verdict_then(
+                    verdict_store,
+                    outcome,
+                    epoch,
+                    &deps.epochs,
+                    deps.flags.as_ref(),
+                    record,
+                ) == SignInVerdict::Stale
+            }
+            Err(_) => deps.epochs.guarded(store, epoch, record).is_none(),
         }
     };
-    if matches!(
-        settled,
-        Settled::Stale | Settled::Verdict(SignInVerdict::Stale)
-    ) {
+    if stale {
         return Some(format!("{}:stale", store_label(store)));
     }
-    deps.outcomes.record(store, Some(outcome));
     // Per store, immediately: a fast store's verdict reaches the renderer without waiting on a slower sibling.
     deps.outcomes.publish();
     Some(format!("{}:{}", store_label(store), outcome_label(outcome)))

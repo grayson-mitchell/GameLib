@@ -44,9 +44,34 @@ pub fn apply_verdict(
     epochs: &Epochs,
     flags: &dyn FlagStore,
 ) -> SignInVerdict {
-    if !epochs.is_current(store.into(), captured_epoch) {
-        return SignInVerdict::Stale;
-    }
+    apply_verdict_then(store, outcome, captured_epoch, epochs, flags, || ())
+}
+
+/// [`apply_verdict`], then `then` (the pass records the store's outcome there), all behind the epoch fence
+/// ([`Epochs::guarded`]): the check, the flag write and `then` are one step a sign-in on another thread cannot split.
+/// `then` does not run on a `Stale` verdict.
+pub fn apply_verdict_then(
+    store: VerdictStore,
+    outcome: SignInProbeOutcome,
+    captured_epoch: u64,
+    epochs: &Epochs,
+    flags: &dyn FlagStore,
+    then: impl FnOnce(),
+) -> SignInVerdict {
+    epochs
+        .guarded(store.into(), captured_epoch, || {
+            let verdict = decide_and_write(store, outcome, flags);
+            then();
+            verdict
+        })
+        .unwrap_or(SignInVerdict::Stale)
+}
+
+fn decide_and_write(
+    store: VerdictStore,
+    outcome: SignInProbeOutcome,
+    flags: &dyn FlagStore,
+) -> SignInVerdict {
     let is_set = flags.expired(store) == Some(true);
     match outcome {
         SignInProbeOutcome::Unknown => SignInVerdict::Unchanged,

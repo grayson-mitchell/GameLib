@@ -19,4 +19,4 @@ pub use outcomes::{Outcomes, SIGN_IN_PROBE_OUTCOMES_CHANNEL};
 pub use pass::{bounded_probe, run_pass, Pass, PassDeps, SIGN_IN_PROBE_BOUND_MS};
 pub use source::{ProbeAnswer, SourceError, VerdictSource};
 pub use store::{FlagStore, SignInProbeOutcome, SignInStore, VerdictStore};
-pub use verdict::{apply_verdict, flag_key, SignInVerdict};
+pub use verdict::{apply_verdict, apply_verdict_then, flag_key, SignInVerdict};
