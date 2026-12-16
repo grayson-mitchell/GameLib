@@ -87,7 +87,9 @@ function violations(
 // measured, the census walk reads 314.
 // 314 -> 313 at Phase 97.3 plan 97.3-15 (2026-12-15): drmPaths.ts is deleted (its one export moved to meta/); measured, 313.
 // 313 -> 310 at 97.3-16 (2026-12-15): engineSync.ts, selectionView.ts and offlineRefusal.ts are deleted; measured, 310.
-const BACKEND_FILES_FLOOR = 310
+// 310 -> 308 at 92.3-18: the plan deleted the non-test backend files nile/games.ts, library.ts, user.ts, setup.ts, constants.ts,
+// windowsPostInstall.ts, umuGameId.ts, runnerLaunchArgv.ts (and the nileOracle helpers, which this census does not read); measured, 308.
+const BACKEND_FILES_FLOOR = 308
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()
@@ -98,7 +100,7 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
       current.backendFiles,
       BACKEND_FILES_FLOOR
     )
-    expect(current.backendFiles).toBeGreaterThanOrEqual(310)
+    expect(current.backendFiles).toBeGreaterThanOrEqual(BACKEND_FILES_FLOOR)
   })
 
   describe('cannot pass vacuously (D-05)', () => {

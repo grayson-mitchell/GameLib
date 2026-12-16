@@ -105,6 +105,11 @@ fn ask_on_own_thread(
 /// two ops, [`HOOK_OP_GAME_TITLE`] and [`HOOK_OP_FORCE_UNINSTALL`], carry `{ runner, appName }`, and 88.3-06's eight
 /// funnel ops carry the payload each of them documents below. It is in `LONG_RUNNING_CHANNELS`: the funnel's
 /// `launch` hook spans a whole play session on this channel, so no wall-clock bound is right for it.
+///
+/// From 92.3-18 the five game ops (`game_title`, `force_uninstall`, `launch_facts`, `launch`, `sync_saves`) cross it for `steam`
+/// only: `RoutedHooks` (`legendary_hooks.rs`) answers them for every other runner in Rust, in an exhaustive match, and the
+/// sidecar's schema refuses a game op naming another runner. The wine write-back (`persist_bottle_wine_version`) and
+/// `wine_settings_write` are not game ops: they still cross for every runner until Phase 98.
 pub(crate) const LAUNCH_MANAGER_CALL: &str = "launchManagerCall";
 const HOOK_OP_GAME_TITLE: &str = "game_title";
 const HOOK_OP_FORCE_UNINSTALL: &str = "force_uninstall";

@@ -405,7 +405,7 @@ export const MARKER_LIBRARY_SYNC_SUCCESS = 'Successfully synced the library'
 
 /**
  * The regexes the nile parsers apply, as the TypeScript wrote them (`nile/games.ts` `onInstallOrUpdateOutput` and
- * `importGame`, `signInProbe/classify.ts`). `parserMatchCounts` counts with `gm`.
+ * `importGame`, deleted in 92.3-18; `signInProbe/classify.ts`); Rust's `parse/progress.rs` documents the five progress ones. `parserMatchCounts` counts with `gm`.
  */
 export const PARSER_REGEXES = {
   percent: /Progress: (\d+\.\d+) /,

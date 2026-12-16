@@ -63,7 +63,8 @@ use crate::{
     single_instance, wine_dispatch,
 };
 
-/// The hooks a launch context carries: legendary's, GOG's, sideload's and nile's in Rust, the rest over the sidecar. The nile arm
+/// The hooks a launch context carries: legendary's, GOG's, sideload's and nile's in Rust, Steam's (and the wine write-back for every
+/// runner) over the sidecar. The nile arm
 /// was held behind a `NILE_ON_RUST` switch (92.3-10) until the Rust nile library booted; 92.3-12 turned the switch on in the commit
 /// that starts the boot and the switch is gone, so `side()` routes `RunnerName::Nile` outright.
 pub(crate) struct RoutedHooks {
@@ -92,23 +93,29 @@ impl RoutedHooks {
     }
 
     /// The side that answers one of the five ops a Rust side takes (`game_title`, `force_uninstall`, `launch_facts`,
-    /// `launch`, `sync_saves`): each runner's own for legendary, GOG, sideload and nile (92.3-12), the sidecar for steam.
+    /// `launch`, `sync_saves`): each runner's own for legendary, GOG, sideload and nile (92.3-12), the sidecar for steam only.
+    /// Every runner is named, so a runner added to [`RunnerName`] fails to compile here until someone chooses its side: none can
+    /// fall through to the sidecar by default (92.3-18, 92.2-HANDOFF item 5). The sidecar's schema refuses a game op for any other
+    /// runner, so a wrongly routed call would also be refused over there.
     fn side(&self, runner: RunnerName) -> &Arc<dyn ManagerHooks> {
         match runner {
             RunnerName::Legendary => &self.legendary,
             RunnerName::Gog => &self.gog,
             RunnerName::Sideload => &self.sideload,
             RunnerName::Nile => &self.nile,
-            _ => &self.sidecar,
+            RunnerName::Steam => &self.sidecar,
         }
     }
 
     /// The side that answers `set_presence` and `clear_presence`: GOG's for the gog runner, the sidecar for every other runner
-    /// (the sideload and nile crates define no presence hook: they answer `unavailable`, which the TS wire answered `false`).
+    /// (the legendary, sideload and nile crates define no presence hook: they answer `unavailable`, which the TS wire answered
+    /// `false`; the sidecar's schema takes presence for those runners and Steam, not for GOG). Every runner is named (92.3-18).
     fn presence_side(&self, runner: RunnerName) -> &Arc<dyn ManagerHooks> {
         match runner {
             RunnerName::Gog => &self.gog,
-            _ => &self.sidecar,
+            RunnerName::Legendary | RunnerName::Nile | RunnerName::Sideload | RunnerName::Steam => {
+                &self.sidecar
+            }
         }
     }
 }
@@ -480,7 +487,15 @@ mod tests {
                 }
                 (Takes::Funnel, RunnerName::Sideload) => &self.sideload,
                 (Takes::Funnel, RunnerName::Nile) => &self.nile,
-                _ => &self.sidecar,
+                (Takes::Funnel, RunnerName::Steam)
+                | (
+                    Takes::GogOnly,
+                    RunnerName::Legendary
+                    | RunnerName::Nile
+                    | RunnerName::Sideload
+                    | RunnerName::Steam,
+                )
+                | (Takes::Sidecar, _) => &self.sidecar,
             }
         }
 
@@ -569,12 +584,37 @@ mod tests {
         );
     }
 
+    /// 92.3-18: the sidecar answers a game op for Steam only. A nile or sideload `launch_facts` is answered by its own Rust hooks and
+    /// never sent over `launchManagerCall`; a Steam one crosses to the sidecar and nowhere else. The same for the other four game
+    /// ops, for every runner.
+    #[test]
+    fn the_sidecar_is_asked_for_a_game_op_only_when_the_runner_is_steam() {
+        for runner in RUNNERS {
+            for method in [
+                "game_title",
+                "force_uninstall",
+                "launch_facts",
+                "launch",
+                "sync_saves",
+            ] {
+                let sides = Sides::new();
+                call(&sides.routed, method, runner);
+                assert_eq!(
+                    sides.sidecar.calls().len(),
+                    usize::from(runner == RunnerName::Steam),
+                    "{method} for {}: the sidecar is asked for Steam and for no other runner",
+                    runner.as_str()
+                );
+            }
+        }
+    }
+
     /// Who answers a method.
     #[derive(Clone, Copy)]
     enum Takes {
-        /// Each Rust runner's own side (legendary, GOG, sideload, nile); the sidecar for every other.
+        /// Each Rust runner's own side (legendary, GOG, sideload, nile); the sidecar for Steam.
         Funnel,
-        /// GOG's side for the gog runner; the sidecar for every other runner, legendary and sideload included.
+        /// GOG's side for the gog runner; the sidecar for every other runner, legendary, nile and sideload included.
         GogOnly,
         /// GOG's side for every call (the op carries no runner).
         GogAlways,

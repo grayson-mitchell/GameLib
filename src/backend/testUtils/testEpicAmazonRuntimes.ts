@@ -1,6 +1,6 @@
 /**
  * Fresh, isolated Legendary and Nile runtimes for consumer tests (66.4-11). Every call builds its own
- * collections, login flight and stub slot, so two tests never share state. Required lazily so suites
+ * collections and mirror, so two tests never share state. Required lazily so suites
  * that mock legendary or nile modules are not pulled in at import.
  */
 import type { LegendaryRuntime } from '../storeManagers/legendary/legendaryRuntime'

@@ -559,7 +559,9 @@ function missingMembers(files: readonly StrippedFile[]): string[] {
 const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 97.3-14: 400 -> 390; the DRM / overlay / bridge-runtime closure left 393 scanned files (anti-vacuity only).
 // 97.3-16: 390 -> 389 (engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests deleted; measured 389).
-const FILES_FLOOR = 389
+// 92.3-18: 389 -> 384. The plan deleted 11 files this walk counts (nile games, library, user, setup, constants, windowsPostInstall; umuGameId;
+// runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
+const FILES_FLOOR = 384
 
 describe('member-surface guard (T-91.2-24)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

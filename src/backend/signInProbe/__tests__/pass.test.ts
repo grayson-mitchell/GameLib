@@ -96,9 +96,6 @@ jest.mock('backend/legendaryrust/auth', () => ({
     return Promise.resolve(mockUsers.loggedIn.legendary)
   }
 }))
-jest.mock('backend/storeManagers/nile/user', () => ({
-  NileUser: { isLoggedIn: () => mockUsers.loggedIn.nile }
-}))
 jest.mock('../runnerProbes', () => ({
   ...jest.requireActual('../runnerProbes'),
   probeLegendarySession: () => {
@@ -163,6 +160,9 @@ const probeSlice = {
 
 /** GOG's signed-in flag is its config store's `isLoggedIn` (92.1-12: read in the pass, not through the TypeScript user module). */
 const signGogIn = () => fakeStores.gog.data.set('isLoggedIn', true)
+
+/** Amazon's signed-in flag is its config store's `userData` (92.3-18: read in the pass, the user module is deleted). */
+const signNileIn = () => fakeStores.nile.data.set('userData', { name: 'n' })
 
 const allWrites = () =>
   Object.values(fakeStores).flatMap((fake) => [...fake.sets, ...fake.deletes])
@@ -938,6 +938,7 @@ describe('default registrations (D-14, D-15, D-21)', () => {
       mockUsers.loggedIn[store] = true
     }
     signGogIn()
+    signNileIn()
     humbleSignInView.apply(true)
     await runSignInProbePass(createSignInProbePassDeps(probeSlice, probe))
 

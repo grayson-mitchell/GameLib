@@ -22,7 +22,8 @@ import {
   SIGN_IN_PROBE_OUTPUT_CAP
 } from '../../classify'
 import { probeNileSession, SIGN_IN_PROBE_ABORT_IDS } from '../../runnerProbes'
-import { loadTranscript } from 'backend/testUtils/nileOracle/harness'
+import { readFileSync } from 'fs'
+import { join } from 'path'
 import {
   assertManifest,
   expectEmptyCasesToFail,
@@ -31,6 +32,21 @@ import {
   writeOrCompareGolden
 } from './goldenIo'
 import type { GoldenOptions } from './goldenIo'
+
+/**
+ * One committed transcript's chunks and exit (`transcripts/<id>/{chunks,meta}.json`). 92.3-18: the three lines the TypeScript oracle
+ * harness's `loadTranscript` held for this file, which that harness's deletion left here; this file goes in 92.3-19.
+ */
+function loadTranscript(caseId: string) {
+  const dir = join(NILE_FIXTURES_ROOT, 'transcripts', caseId)
+  const chunks = JSON.parse(
+    readFileSync(join(dir, 'chunks.json'), 'utf8')
+  ) as Array<{ text: string }>
+  const meta = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8')) as {
+    exit: { code: number | null }
+  }
+  return { chunks, meta }
+}
 
 const FAMILY = 'classify'
 const OPTIONS: GoldenOptions = { root: NILE_FIXTURES_ROOT }

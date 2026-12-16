@@ -86,9 +86,12 @@ const FIXTURES_ROOT = join(
  *
  * 92.3-04 adds golden/facade (14 cases, its MANIFEST and its deltas.json), re-derived from the disk count
  * (`find .../tests/fixtures -type f | wc -l`): 791 + 14 + 2 = 807.
+ *
+ * 92.3-18 deletes the ten `golden/hooks/refusal--*` goldens (92.2-HANDOFF item 5), lowering the floor by exactly those ten files,
+ * re-derived from the disk count: 807 - 10 = 797.
  */
 const FILES_FLOOR =
-  502 + 16 * 6 + 3 + 76 + 61 + 5 + 4 + 1 + 3 + 1 + 1 + 1 + 1 + 36 + 14 + 2
+  502 + 16 * 6 + 3 + 76 + 61 + 5 + 4 + 1 + 3 + 1 + 1 + 1 + 1 + 36 + 14 + 2 - 10
 
 /** The files under `golden/` at 92.2-03's start; the carry-forward from 92.2-04 is that this tree is scanned too. */
 const GOLDEN_FLOOR = 236

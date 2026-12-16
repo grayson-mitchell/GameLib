@@ -41,7 +41,9 @@ export const RUST_FILES_FLOOR = 40
 // 347 -> 317 at Phase 97.3 plan 97.3-14 (2026-12-15): the plan deleted exactly 30 production backend files this walk reads (the TS DRM
 // mode, overlay and bridge runtime and what only they imported); it read 350 before and 320 after.
 // 317 -> 316 at Phase 97.3 plan 97.3-16: the plan deleted the production files engineSync.ts, selectionView.ts and offlineRefusal.ts, of which this walk read one more than the other; measured 316.
-export const BACKEND_FILES_FLOOR = 316
+// 316 -> 314 at 92.3-18: the plan deleted the production files nile/games.ts, library.ts, user.ts, setup.ts, constants.ts, windowsPostInstall.ts,
+// umuGameId.ts and runnerLaunchArgv.ts, of which this walk read two more than the others; measured 314.
+export const BACKEND_FILES_FLOOR = 314
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

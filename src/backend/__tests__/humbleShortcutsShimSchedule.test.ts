@@ -72,7 +72,9 @@ import * as ts from 'typescript'
 
 // 97.3-14: 400 -> 390; the DRM / overlay / bridge-runtime closure left the walk reading 393 files (anti-vacuity only).
 // 97.3-16: 390 -> 389 (engineSync.ts, selectionView.ts, offlineRefusal.ts and their tests are deleted; measured 389).
-const BACKEND_FILES_FLOOR = 389
+// 92.3-18: 389 -> 384. The plan deleted 11 files this walk counts (nile games, library, user, setup, constants, windowsPostInstall; umuGameId;
+// runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
+const BACKEND_FILES_FLOOR = 384
 const HUMBLESHORTCUTS_DIR = 'src/backend/humbleshortcuts'
 const RESOLVERS_FILE = 'src/backend/sidecar/shortcutsResolvers.ts'
 const CHANNEL_PREFIXES = ['RUST_HUMBLE_', 'RUST_SHORTCUTS_'] as const
@@ -135,9 +137,6 @@ const LOGIN_SEAM_CALLERS: readonly string[] = [
   'src/backend/sidecar/loginSeamRegistration.ts',
   'src/backend/sidecar/oauthLoginCapture.ts',
   'src/backend/sidecar/oauthLoginFlowRegistration.ts',
-  'src/backend/storeManagers/nile/user.ts',
-  // 92.2-04: the nile oracle's scripted runner seeds the login-window seam slot for the auth goldens (goes with nile in 92.3).
-  'src/backend/testUtils/nileOracle/scriptedRunner.ts',
   'src/backend/testUtils/testServices.ts'
 ]
 
@@ -164,7 +163,6 @@ const SHORTCUT_RESOLVER_CALLERS: readonly string[] = [
   // 92.3-09: the nile and sideload router games add and remove shortcuts and run the uninstall post-steps (deleted in 98 with the router pair, H2).
   'src/backend/storeManagers/nile/router/nileRouterGame.ts',
   'src/backend/storeManagers/sideload/router/sideloadRouterGame.ts',
-  'src/backend/storeManagers/nile/games.ts',
   // 90.2-25: steam/games.ts is deleted; the router is the Steam caller.
   // 90.2-24: the Steam router's addShortcuts/removeShortcuts (the cross-store util, D-04).
   'src/backend/storeManagers/steam/router/steamRouter.ts'

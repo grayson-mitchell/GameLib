@@ -47,7 +47,9 @@ import {
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 
-const BACKEND_FILES_FLOOR = 389
+// 92.3-18: 389 -> 384. The plan deleted 11 files this walk counts (nile games, library, user, setup, constants, windowsPostInstall; umuGameId;
+// runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
+const BACKEND_FILES_FLOOR = 384
 const NILERUST_FILES_FLOOR = 3
 const SCHEDULE_ROWS_FLOOR = 24
 const NILERUST_DIR = 'src/backend/nilerust'
@@ -58,6 +60,7 @@ const PROGRESS_FRAMES_FILE = `${NILERUST_DIR}/progressFrames.ts`
 const BOOTSTRAP_FILE = 'src/backend/sidecar/bootstrap.ts'
 const HANDLERS_FILE = 'src/backend/sidecar/handlers.ts'
 const STORE_MANAGERS_INDEX_FILE = 'src/backend/storeManagers/index.ts'
+const SERVICES_TYPES_FILE = 'src/backend/services/types.ts'
 const NILE_RUNTIME_FILE = 'src/backend/storeManagers/nile/nileRuntime.ts'
 const MIRROR_DIR = 'src/backend/storeManagers/nile/mirror'
 const MIRROR_FILE = `${MIRROR_DIR}/NileLibraryMirror.ts`
@@ -191,7 +194,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     name: 'NileRouterLibrary',
     file: ROUTER_LIBRARY_FILE,
     shape: 'relocated',
-    callers: [STORE_MANAGERS_INDEX_FILE],
+    // 92.3-18: `StoreManagers.library.nile` is typed as the router (the TypeScript `NileLibraryManager` it replaced is deleted).
+    callers: [STORE_MANAGERS_INDEX_FILE, SERVICES_TYPES_FILE],
     deletedBy: 98
   },
   // 92.3-07 (D-14): the read-only library mirror and its bounded boot pull. Their last readers are the router pair's members, which go

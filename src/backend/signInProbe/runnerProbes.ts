@@ -52,6 +52,7 @@
  * existing single GOG id (`gogdl-get-credentials`), so a bound abort can never
  * kill an unrelated runner command.
  */
+import type { ExecResult } from 'common/types'
 import type { SignInProbeOutcome } from 'common/signInState'
 import type { ManagerDeps } from 'backend/services/types'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
@@ -88,10 +89,27 @@ export async function probeLegendarySession(
   }
 }
 
+/**
+ * The one member of the TypeScript nile manager this probe drove. 92.3-18 deleted that manager and the Rust-backed router has no such
+ * member, so from there the probe's call below throws, is caught, and reads `unknown` (as it has since 92.3-12 constructed the
+ * router); Rust runs and classifies the Amazon probe itself (`nile_probe_session`). The pass and this file go in 92.3-19.
+ */
+export interface NileProbeRunner {
+  runRunnerCommand(
+    commandParts: string[],
+    options: {
+      abortId: string
+      skipErrorHandler: boolean
+      logMessagePrefix: string
+      onOutput: (chunk: string) => void
+    }
+  ): Promise<ExecResult>
+}
+
 /** `nile list-updates --json`: classify the captured output (RESEARCH 1c). */
-export async function probeNileSession(
-  deps: RunnerProbeDeps<'nile'>
-): Promise<SignInProbeOutcome> {
+export async function probeNileSession(deps: {
+  libraryManagers: { nile: NileProbeRunner }
+}): Promise<SignInProbeOutcome> {
   try {
     const capture = createBoundedOutputCapture()
     const res = await deps.libraryManagers.nile.runRunnerCommand(

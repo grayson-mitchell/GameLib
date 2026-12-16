@@ -49,7 +49,9 @@ import {
 import { tmpdir } from 'os'
 import { join } from 'path'
 
-const BACKEND_FILES_FLOOR = 389
+// 92.3-18: 389 -> 384. The plan deleted 11 files this walk counts (nile games, library, user, setup, constants, windowsPostInstall; umuGameId;
+// runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
+const BACKEND_FILES_FLOOR = 384
 const SIDELOADRUST_FILES_FLOOR = 1
 const SCHEDULE_ROWS_FLOOR = 5
 const SIDELOADRUST_DIR = 'src/backend/sideloadrust'

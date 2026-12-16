@@ -675,86 +675,11 @@ describe('NileRouterLibrary members', () => {
 
 // ---- the member-surface guard --------------------------------------------------------------------------------------------
 
-/**
- * The public members of a TypeScript class, read from its source: the lines at the class body's own indent that open a method or an
- * arrow-function field and carry no `private` modifier. Derived by reading the class, not from a hand list.
- */
-function publicMembers(source: string, classStart: RegExp): string[] {
-  const start = source.search(classStart)
-  if (start < 0) return []
-  const members = new Set<string>()
-  for (const line of source.slice(start).split('\n').slice(1)) {
-    if (/^}/.test(line)) break
-    const m =
-      /^ {2}(?!private\b|protected\b)(?:public\s+|static\s+|readonly\s+|async\s+|get\s+|set\s+)*([A-Za-z_$][\w$]*)\s*(?:[(<=:])/.exec(
-        line
-      )
-    if (m?.[1] && m[1] !== 'constructor') members.add(m[1])
-  }
-  return [...members].sort()
-}
-
-const read = (path: string): string =>
-  readFileSync(join(__dirname, '..', '..', path), 'utf8')
-
-/**
- * Members of the TypeScript nile classes the router deliberately lacks, each because Rust owns the work (the library load, the
- * install metadata read, the fuel.json read and the one runner entry point) and a later plan removes the last TS caller.
- */
-const RUST_OWNED: { library: readonly string[]; game: readonly string[] } = {
-  library: [
-    'fetchFuelJSON',
-    'getInstallMetadata',
-    'loadGamesInAccount',
-    'removeFromInstalledConfig',
-    'runRunnerCommand'
-  ],
-  game: []
-}
-
-describe('member guard: every member of the TS class is a router member, bar the rows Rust owns', () => {
-  const gameClass = /^export default class NileGameManager\b/m
-  const libraryClass = /^export default class NileLibraryManager\b/m
-  const routerGame = Object.getOwnPropertyNames(NileRouterGame.prototype)
-  const routerLibrary = Object.getOwnPropertyNames(NileRouterLibrary.prototype)
-
-  test('the readers see the TS classes (anti-vacuity)', () => {
-    expect(publicMembers(read('games.ts'), gameClass).length).toBeGreaterThan(
-      15
-    )
-    expect(
-      publicMembers(read('library.ts'), libraryClass).length
-    ).toBeGreaterThan(12)
-  })
-
-  test('every public member of the TS NileGame is on NileRouterGame', () => {
-    const missing = publicMembers(read('games.ts'), gameClass).filter(
-      (m) => !routerGame.includes(m)
-    )
-    expect(missing).toEqual([...RUST_OWNED.game])
-  })
-
-  test('every public member of the TS library manager is on NileRouterLibrary, bar the Rust-owned rows', () => {
-    const missing = publicMembers(read('library.ts'), libraryClass).filter(
-      (m) => !routerLibrary.includes(m)
-    )
-    expect(missing).toEqual([...RUST_OWNED.library].sort())
-  })
-
-  test('the detector sees a planted member the router lacks', () => {
-    const planted =
-      'export default class NileGameManager {\n  constructor(private x: number) {}\n  planted() {}\n  private hidden() {}\n  async stop(): Promise<void> {}\n}\n'
-    const found = publicMembers(planted, gameClass)
-    expect(found).toEqual(['planted', 'stop'])
-    expect(found.filter((m) => !routerGame.includes(m))).toEqual(['planted'])
-  })
-})
-
 const MEMBER_CALL =
   /(?:\blibrary|\blibraryManagers|\bmanagers\.library)(?:\.nile|\[\s*['"]nile['"]\s*\])\s*\??\.\s*([A-Za-z_$][\w$]*)/g
 
 /**
- * Members the router lacks that a live caller outside the TS nile folder still names, each removed by the plan that owns the caller.
+ * Members the router lacks that a live caller still names, each removed by the plan that owns the caller.
  * Keyed `file#member`; a row must name the 92.3 plan that removes its caller.
  */
 const PENDING_MEMBER_CALLERS: Readonly<Record<string, string>> = {
@@ -778,13 +703,10 @@ function missingMembers(files: readonly StrippedFile[]): string[] {
 }
 
 const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
-// 97.3-16: the walk read 389 files (anti-vacuity only; never lower it).
-const FILES_FLOOR = 389
-
-/** The TS nile manager's own files: the code the router replaces, deleted by 92.3-16, so what it calls is not a live caller. */
-const isTsNileManager = (path: string): boolean =>
-  path.startsWith('src/backend/storeManagers/nile/') &&
-  !path.startsWith('src/backend/storeManagers/nile/router/')
+// 97.3-16: the walk read 389 files (anti-vacuity only). 92.3-18 deleted 11 files this walk counts (nile games, library, user, setup,
+// constants, windowsPostInstall; umuGameId; runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner): the walk read 395
+// before and reads 384 now, so the floor drops 389 - 384 = 5, under the 11 deleted. Never lower it further.
+const FILES_FLOOR = 384
 
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {
@@ -796,9 +718,9 @@ describe('member-surface guard (T-92.1-17 shape)', () => {
   })
 
   test('every member a `src/backend` file calls on the nile library manager is a router member, bar the pending rows', () => {
-    const missing = missingMembers(
-      backendWalk.files.filter((f) => !isTsNileManager(f.path))
-    ).filter((row) => !(row in PENDING_MEMBER_CALLERS))
+    const missing = missingMembers(backendWalk.files).filter(
+      (row) => !(row in PENDING_MEMBER_CALLERS)
+    )
     expect(missing).toEqual([])
   })
 
