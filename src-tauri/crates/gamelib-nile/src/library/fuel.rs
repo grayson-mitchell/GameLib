@@ -205,13 +205,11 @@ mod tests {
 
     #[test]
     fn an_oversized_file_is_refused_unread() {
-        let dir = std::env::temp_dir().join(format!("gamelib-nile-fuel-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("fuel.json");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("fuel.json");
         std::fs::write(&path, vec![b' '; (MAX_FUEL_BYTES + 1) as usize]).unwrap();
         assert_eq!(read_bounded(&path), Err("too large"));
         std::fs::write(&path, b"{}").unwrap();
         assert_eq!(read_bounded(&path), Ok(b"{}".to_vec()));
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
