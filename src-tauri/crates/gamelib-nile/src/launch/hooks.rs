@@ -161,8 +161,9 @@ impl ManagerHooks for NileHooks {
             }
             let ctx = source.ctx().ok_or(HookError("unavailable"))?;
             hook_work("nile_hook_force_uninstall", &ctx, async {
-                // `removeFromInstalledConfig(id)`: the game is dropped from nile's own `installed.json` and the library's map.
-                crate::library::load::remove_from_installed_config(&ctx, &app_name);
+                // `NileGame.forceUninstall`: the game is dropped from nile's own `installed.json` and the library's map, through
+                // the same function the `nile_force_uninstall` op answers with.
+                crate::game::uninstall::force_uninstall(&ctx, &app_name);
                 Ok(())
             })
             .await

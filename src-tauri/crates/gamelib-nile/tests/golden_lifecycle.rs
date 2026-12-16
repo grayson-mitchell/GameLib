@@ -24,20 +24,24 @@ mod replay;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use gamelib_launch::runner::call_runner::RunnerHost;
-use gamelib_nile::game::uninstall::uninstall;
+use gamelib_launch::runner::call_runner::{claim_abort_id, RunnerHost};
+use gamelib_nile::game::import::nile_import;
+use gamelib_nile::game::uninstall::{force_uninstall, uninstall};
 use gamelib_nile::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
 use serde_json::{json, Value};
 
 use replay::*;
 
 /// The recorded cases the replay compares at this stage of the plan (the manifest's count once every kind replays).
-const LIFECYCLE_REPLAY_FLOOR: usize = 1;
+const LIFECYCLE_REPLAY_FLOOR: usize = 21;
 /// The cases the manifest counts.
 const LIFECYCLE_CASES: usize = 34;
 
 /// The names `golden/lifecycle/deltas.json` holds: each is where Rust differs from the TypeScript, with its reason.
-const DELTAS: &[&str] = &["nile-lifecycle-post-steps-are-the-shims"];
+const DELTAS: &[&str] = &[
+    "nile-lifecycle-post-steps-are-the-shims",
+    "nile-lifecycle-refuses-an-app-in-flight",
+];
 
 /// What the TypeScript's post-steps were, by case (T-92.2-46): the steps 92.3's shim keeps.
 const POST_STEPS: &[(&str, &[&str])] = &[
@@ -61,9 +65,7 @@ fn base_name(name: &str) -> &str {
 
 /// The cases this stage of the plan replays.
 fn selected(name: &str) -> bool {
-    base_name(name) == "uninstall-done"
-        && name.ends_with("--darwin")
-        && ONLY.map_or(true, |only| only == name)
+    !base_name(name).starts_with("move") && ONLY.map_or(true, |only| only == name)
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -152,6 +154,17 @@ async fn drive(name: &str, case: &Value, world: &World) -> Result<Value, String>
             }
             Ok(answer)
         }
+        "NileGame.importGame" => {
+            let folder = case["runnerCalls"][0]["commandParts"][2]
+                .as_str()
+                .ok_or_else(|| format!("{name}: the recording has no import folder"))?;
+            let mut answer = nile_import(ctx, &host, APP, &world.roots.expand(folder)).await?;
+            if let Some(map) = answer.as_object_mut() {
+                map.remove("fullCommand");
+            }
+            Ok(answer)
+        }
+        "NileGame.forceUninstall" => Ok(force_uninstall(ctx, APP)),
         other => Err(format!("{name}: an entry of {other:?}")),
     }
 }
@@ -283,4 +296,71 @@ async fn a_case_with_one_field_edited_fails_naming_the_case_and_the_field() {
             "{field}: {error}"
         );
     }
+}
+
+fn world_of(case_name: &str) -> (World, Value) {
+    let cases = golden_cases("lifecycle");
+    let (name, case) = cases
+        .into_iter()
+        .find(|(n, _)| n == case_name)
+        .unwrap_or_else(|| panic!("{case_name} is on disk"));
+    let script = script_of(&name, &case).expect("a script");
+    (world(&name, &case, script).expect("a world"), case)
+}
+
+#[tokio::test]
+async fn a_second_op_of_an_app_in_flight_answers_already_running_and_runs_nothing() {
+    let (world, _) = world_of("uninstall-done--darwin");
+    let host = RunnerHost::default();
+    let claim = claim_abort_id(&world.ctx.launch, APP).expect("the app is free");
+    assert_eq!(
+        uninstall(&world.ctx, &host, APP).await.unwrap_err(),
+        "nile_uninstall:already-running"
+    );
+    assert_eq!(
+        nile_import(&world.ctx, &host, APP, "/anywhere")
+            .await
+            .unwrap_err(),
+        "nile_import:already-running"
+    );
+    assert!(world.runner.calls().is_empty(), "no nile run started");
+    drop(claim);
+    // The claim is released: the same op now runs.
+    assert!(uninstall(&world.ctx, &host, APP).await.is_ok());
+}
+
+#[tokio::test]
+async fn the_force_uninstall_op_drops_the_game_and_refuses_a_bad_app_name() {
+    let (world, _) = world_of("force-uninstall--darwin");
+    let answered = gamelib_nile::dispatch("nile_force_uninstall", &[json!(APP)], &world.ctx).await;
+    assert_eq!(answered, Ok(Value::Null));
+    let installed =
+        std::fs::read_to_string(&world.ctx.paths.installed_json).expect("installed.json");
+    assert_eq!(installed.trim(), "[]");
+    for bad in [json!("-x"), json!(""), json!("a b")] {
+        assert_eq!(
+            gamelib_nile::dispatch("nile_force_uninstall", &[bad], &world.ctx).await,
+            Err("nile_force_uninstall:bad-args".to_string())
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_import_and_uninstall_ops_refuse_arguments_that_would_misdirect_the_run() {
+    let (world, _) = world_of("import-done--darwin");
+    let host = json!({});
+    for (op, args) in [
+        ("nile_import", vec![json!("-x"), json!("/g"), host.clone()]),
+        ("nile_import", vec![json!(APP), json!(""), host.clone()]),
+        ("nile_import", vec![json!(APP), host.clone()]),
+        ("nile_uninstall", vec![json!("--all"), host.clone()]),
+        ("nile_uninstall", vec![json!(APP)]),
+    ] {
+        assert_eq!(
+            gamelib_nile::dispatch(op, &args, &world.ctx).await,
+            Err(format!("{op}:bad-args")),
+            "{op} {args:?}"
+        );
+    }
+    assert!(world.runner.calls().is_empty(), "no nile run started");
 }

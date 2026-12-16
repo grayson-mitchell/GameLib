@@ -12,6 +12,7 @@
 //! **Left to the launcher** (as GOG's `addShortcuts`): the shortcuts a finished install adds. 92.3 runs them after the op
 //! answers (delta `nile-install-shortcuts-run-after-the-op`).
 
+pub mod import;
 pub mod install;
 pub mod progress_sink;
 pub mod uninstall;
@@ -34,6 +35,8 @@ pub const SLICE: OpSlice = OpSlice {
     module: "game",
     ops: &[],
     cli_only_ops: &[
+        "nile_force_uninstall",
+        "nile_import",
         "nile_install",
         "nile_repair",
         "nile_stop",
@@ -41,6 +44,7 @@ pub const SLICE: OpSlice = OpSlice {
         "nile_update",
     ],
     runner_host_ops: &[
+        "nile_import",
         "nile_install",
         "nile_repair",
         "nile_uninstall",
@@ -270,6 +274,24 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a NileCtx) -> RouteFutur
             "nile_uninstall" => {
                 let (app, host): (String, RunnerHost) = decode_app_host(op, args)?;
                 uninstall::uninstall(ctx, &host, &app).await
+            }
+            // `NileGame.importGame`. Arguments `[appName, folder, RunnerHost]`. Answers the run's `ExecResult`, its `error` set
+            // from the `ERROR [IMPORT]` line when nile printed one. `addShortcuts` is the shim's (`import` module doc).
+            "nile_import" => {
+                let (app, folder, host): (String, String, RunnerHost) =
+                    decode::<(String, String, RunnerHost)>(op, args)?;
+                if !plain_app_name(&app) || folder.is_empty() {
+                    return Err(format!("{op}:bad-args"));
+                }
+                import::nile_import(ctx, &host, &app, &folder).await
+            }
+            // `NileGame.forceUninstall`. Arguments `[appName]`. Drops the game from nile's `installed.json`; answers `null`.
+            "nile_force_uninstall" => {
+                let (app,) = decode::<(String,)>(op, args)?;
+                if !plain_app_name(&app) {
+                    return Err(format!("{op}:bad-args"));
+                }
+                Ok(uninstall::force_uninstall(ctx, &app))
             }
             _ => Err(format!("{op}:unrouted")),
         }

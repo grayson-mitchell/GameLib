@@ -1173,13 +1173,16 @@ pub fn ports(steps: Arc<Steps>, spawns: Arc<Spawns>) -> SetupPorts {
     }
 }
 
+/// The files nile writes into its config folder when a run ends: `(relative path, text)`.
+pub type Writing = Vec<(String, String)>;
+
 /// The scripted replies of a case, from the recording's `reply` list: a result as it is, or a transcript with the chunks the
 /// recording delivered (an unobserved run delivered none, so its transcript is read from the committed one, with CRLF where the
 /// recording had it), its exit, and the files `writes(name, at)` says nile writes when its `at`-th run ends.
 pub fn replies_of(
     name: &str,
     case: &Value,
-    writes: &dyn Fn(&str, usize) -> Vec<(String, String)>,
+    writes: &dyn Fn(&str, usize) -> Writing,
 ) -> Result<Vec<Reply>, String> {
     case["reply"]
         .as_array()
@@ -1211,6 +1214,21 @@ pub fn replies_of(
                         (c.pipe, text)
                     })
                     .collect();
+            }
+            // A transcript the oracle built (no committed id) and nobody observed delivered no chunks; a single run's output is
+            // what the entry returned.
+            if chunks.is_empty() && reply["transcript"].is_object() {
+                let returned = &case["result"]["returned"];
+                let single = case["reply"]
+                    .as_array()
+                    .is_some_and(|replies| replies.len() == 1);
+                if single {
+                    for (pipe, field) in [(Pipe::Stdout, "stdout"), (Pipe::Stderr, "stderr")] {
+                        if let Some(text) = returned[field].as_str().filter(|t| !t.is_empty()) {
+                            chunks.push((pipe, text.to_string()));
+                        }
+                    }
+                }
             }
             Ok(Reply::Transcript {
                 chunks,

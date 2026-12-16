@@ -13,7 +13,8 @@
 //! (`install.oracle.test.ts`); the recording holds what each seam delivered, so `delivered` and `reply` give the transcript and
 //! the cases below give the rest.
 //!
-//! **Not compared here.** The nine `import` cases are 92.2-20's (`nile_import`); they are listed as skipped, never counted.
+//! **Import.** The nine `import` cases (the real 92.2-06 capture, an `ERROR [IMPORT]` line on an exit-0 run, an exit-1 run, each on
+//! three platforms) replay through `gamelib_nile::game::import::nile_import` (92.2-20); the manifest's 75 are all compared.
 //!
 //! **Deltas.** Rust differs from the TS in a few named places (`golden/install/deltas.json`, each with its reason). A recorded
 //! case a delta changes is compared against what Rust does instead, spelled out in [`expected_log`], [`expected_rust`] and
@@ -27,6 +28,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use gamelib_launch::runner::call_runner::RunnerHost;
+use gamelib_nile::game::import::nile_import;
 use gamelib_nile::game::install::{install, repair, stop, update};
 use gamelib_nile::game::InstallArgs;
 use gamelib_nile::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
@@ -34,9 +36,8 @@ use serde_json::{json, Value};
 
 use replay::*;
 
-/// The recorded cases the replay compares: the manifest's 75 less the nine `import` ones, which 92.2-20 replays.
-const INSTALL_REPLAY_FLOOR: usize = 66;
-const IMPORT_CASES: usize = 9;
+/// The recorded cases the replay compares: all of the manifest's 75, the nine `import` ones (92.2-20) included.
+const INSTALL_REPLAY_FLOOR: usize = 75;
 
 /// The names `golden/install/deltas.json` holds: each is where Rust differs from the TypeScript, with its reason.
 const DELTAS: &[&str] = &[
@@ -56,7 +57,7 @@ fn base_name(name: &str) -> &str {
 }
 
 fn selected(name: &str) -> bool {
-    !base_name(name).starts_with("import") && ONLY.map_or(true, |only| only == name)
+    ONLY.map_or(true, |only| only == name)
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -80,7 +81,8 @@ fn nile_writes(name: &str, at: usize) -> Vec<(String, String)> {
         "install-end-diagnostics" => installed_text("<HOME>/Games/secret/install/place", None),
         "install-resumed" if at == 1 => standard,
         "install-resumed" => return Vec::new(),
-        "install-real"
+        "import"
+        | "install-real"
         | "install-real-line"
         | "install-real-whole"
         | "install-real-split-mid-line"
@@ -229,6 +231,17 @@ async fn drive(
             }
             Ok(answer)
         }
+        "NileGame.importGame" => {
+            // `--path <folder>` is the recorded call's: the folder the oracle handed `importGame`.
+            let folder = case["runnerCalls"][0]["commandParts"][2]
+                .as_str()
+                .ok_or_else(|| format!("{name}: the recording has no import folder"))?;
+            let mut answer = nile_import(ctx, &host, APP, &world.roots.expand(folder)).await?;
+            if let Some(map) = answer.as_object_mut() {
+                map.remove("fullCommand");
+            }
+            Ok(answer)
+        }
         other => Err(format!("{name}: an entry of {other:?}")),
     }
 }
@@ -275,7 +288,7 @@ fn the_manifest_counts_the_cases_on_disk() {
     let (count, floor) = manifest_of(&dir);
     assert_eq!(count, golden_cases("install").len());
     assert_eq!(count, floor);
-    assert_eq!(count - IMPORT_CASES, INSTALL_REPLAY_FLOOR);
+    assert_eq!(count, INSTALL_REPLAY_FLOOR);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
