@@ -5,12 +5,12 @@
  * the wire through once the production TypeScript helper is gone. The goldens are the recording of the
  * wire codec (96-01) that the Rust `helper/protocol.rs` is also held to, so replaying every step here
  * makes the TS test codec, the Rust codec and the recording one truth. The replay only compares: it
- * never writes a golden (the recording belongs to the oracle case).
+ * never writes a golden (nothing re-records one since 97.3-18).
  */
 import { readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
-import { GOLDEN_ROOT } from 'backend/testUtils/steamBridgeOracle/harness'
+import { REPO_ROOT } from 'backend/testUtils/infoPortGate'
 import {
   BRIDGE_SECRET_ENV,
   BRIDGE_SECRET_HEX_LEN,
@@ -33,6 +33,17 @@ import {
   encodeRequest,
   encodeResponse
 } from 'backend/testUtils/steamBridgeHelperWire'
+
+/** The committed golden families of `gamelib-steambridge`. */
+const GOLDEN_ROOT = join(
+  REPO_ROOT,
+  'src-tauri',
+  'crates',
+  'gamelib-steambridge',
+  'tests',
+  'fixtures',
+  'golden'
+)
 
 const FAMILY = 'helper_protocol'
 const FAMILY_DIR = join(GOLDEN_ROOT, FAMILY)

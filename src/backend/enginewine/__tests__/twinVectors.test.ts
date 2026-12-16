@@ -26,7 +26,7 @@
  * `engine_twin.json` vectors that `gamelib-engine`'s `tests/twin_vectors.rs` replays against
  * `key::engine_key_for_json`, `config::is_writable_engine_override`, `config::import_engine_settings` and
  * `game_engine::per_game_bottle_name_for`. The vectors were recorded from the TS by the 87-12 oracle
- * (`engineConfig.oracle.test.ts`), so if either side drifts, one of the two replays fails.
+ * (since retired), so if either side drifts, one of the two replays fails.
  *
  * A long input is stored as a generator (`{ "repeat": { "char", "count" } }`) so the file stays small; it is
  * expanded here and in the Rust replay before the call.

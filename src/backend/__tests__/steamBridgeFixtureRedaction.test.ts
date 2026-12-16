@@ -1,9 +1,9 @@
 /**
  * The permanent identity scan over every committed `gamelib-steambridge` golden (95-02, T-95-05).
  *
- * The bridge oracle harness (`testUtils/steamBridgeOracle/harness.ts`) normalises profile paths to
- * `<HOME>` before anything is written. This test is the check that nothing slipped past it, and the
- * check on any golden written some other way. It walks two roots in the crate's `tests/fixtures`:
+ * The goldens were recorded with profile paths normalised to `<HOME>` (the TypeScript oracle that did it
+ * was retired in 97.3-18). This test is the check that nothing slipped past that, and the check on any
+ * golden or delta written since. It walks two roots in the crate's `tests/fixtures`:
  * `golden`, plus `install_root`, which holds the recorded install-root vectors (T-95.2-06). It
  * fails on a macOS, Linux or Windows home path naming an account (`/Users/<name>`, `/home/<name>`,
  * `C:\Users\<name>`, whatever the JSON escaping) and on a SteamID64 that is not a synthetic one
@@ -18,7 +18,18 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs'
 import { dirname, join, relative } from 'path'
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
-import { GOLDEN_ROOT } from 'backend/testUtils/steamBridgeOracle/harness'
+import { REPO_ROOT } from 'backend/testUtils/infoPortGate'
+
+/** The committed golden families of `gamelib-steambridge`. */
+const GOLDEN_ROOT = join(
+  REPO_ROOT,
+  'src-tauri',
+  'crates',
+  'gamelib-steambridge',
+  'tests',
+  'fixtures',
+  'golden'
+)
 
 /** Account names that name a role, never a person. */
 const SYNTHETIC_ACCOUNTS: readonly string[] = [
@@ -141,8 +152,7 @@ function scanTree(root: string): { files: number; offenders: string[] } {
 const GOLDEN_FILE_FLOOR = 766
 
 /**
- * The dir holding the `install_root` vectors, which `steamBridgeInstallRoot.oracle.test.ts` records on a
- * fake HOME (written only with `GAMELIB_WRITE_STEAMBRIDGE_GOLDEN=1`) and `golden_install_root.rs` replays.
+ * The dir holding the recorded `install_root` vectors, which `golden_install_root.rs` replays.
  * It sits outside `golden/` because both loaders read it from there, so it is scanned as its own root.
  */
 const INSTALL_ROOT_FIXTURE_ROOT = join(dirname(GOLDEN_ROOT), 'install_root')

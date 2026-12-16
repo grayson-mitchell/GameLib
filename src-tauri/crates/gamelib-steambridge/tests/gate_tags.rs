@@ -1,10 +1,10 @@
 //! 95-07: every golden family has a manifest, the family list names every family directory, and every case
-//! carries a tag the TypeScript oracle knows. Prints `gate tag <tag>: <n>` per tag, past libtest's capture.
+//! carries a tag from the closed vocabulary [`GATE_TAGS`]. Prints `gate tag <tag>: <n>` per tag, past libtest's capture.
 //!
 //! This test keeps the tags honest, so a live failure can be mapped to a recorded case: a family directory
 //! nothing would replay (no `MANIFEST.json`), a family this file does not name, and a tag outside the shared
-//! vocabulary each fail. The vocabulary is read from the `GATE_TAGS` literal in the oracle's own source
-//! (`steamBridgeOracle/harness.ts`), so the two cannot drift.
+//! vocabulary each fail. The vocabulary is the [`GATE_TAGS`] literal below: the TypeScript oracle that first
+//! declared it was retired in 97.3-18, and the goldens are no longer recorded, only amended by named deltas.
 //!
 //! The per-tag floor lives here since 95.3-12 ([`TAG_FLOOR`]): the live gate's items map to a tag each (verify
 //! clean and repaired, a verified reinstall, a stop mid-run, a CEG title, a fresh install), and a tag with too
@@ -193,35 +193,35 @@ fn check_families(on_disk: &[String], named: &[&str]) -> Result<(), String> {
     }
 }
 
-/// The tags of the `GATE_TAGS` literal in the oracle harness text, in order. An absent or unterminated
-/// literal, or an empty one, is an error: a vocabulary that parsed to nothing would admit nothing and the
-/// check would fail for the wrong reason.
-fn parse_gate_tags(text: &str) -> Result<Vec<String>, String> {
-    let start = text
-        .find("export const GATE_TAGS = [")
-        .ok_or_else(|| "GATE_TAGS is not declared in the harness".to_string())?;
-    let body = &text[start..];
-    let end = body
-        .find("] as const")
-        .ok_or_else(|| "GATE_TAGS does not end with `] as const`".to_string())?;
-    let tags: Vec<String> = body[..end]
-        .split('\'')
-        .skip(1)
-        .step_by(2)
-        .map(str::to_string)
-        .collect();
-    if tags.is_empty() {
-        return Err("GATE_TAGS parsed empty".to_string());
-    }
-    Ok(tags)
-}
+/// The closed gate-tag vocabulary: every tag a recorded case may carry, `none` last. Moved here from the
+/// retired TypeScript oracle harness in 97.3-18, in the same order.
+const GATE_TAGS: &[&str] = &[
+    "verified-reinstall",
+    "fresh-install",
+    "verify-clean-repaired",
+    "stop-mid-install",
+    "ceg-dead-end",
+    "helper-steam-wait",
+    "two-games-at-once",
+    "launch-verified-relaunch",
+    "stop-mid-session",
+    "deadline-fired",
+    "bottle-reuse",
+    "bottle-remove-sibling-untouched",
+    "builtin-engine-selection",
+    "bottled-relaunch",
+    "bottled-setup-reuse",
+    "bottled-stop",
+    "bridge-known-fix",
+    "drm-mode-launch",
+    "overlay-launch",
+    "overlay-exit-notice",
+    "none",
+];
 
-/// The `GATE_TAGS` of the TypeScript oracle harness.
+/// [`GATE_TAGS`], owned, as `count_tags` takes it.
 fn vocabulary() -> Vec<String> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../src/backend/testUtils/steamBridgeOracle/harness.ts");
-    let text = fs::read_to_string(&path).expect("the TypeScript oracle harness is readable");
-    parse_gate_tags(&text).unwrap_or_else(|e| panic!("{e}"))
+    GATE_TAGS.iter().map(|tag| tag.to_string()).collect()
 }
 
 /// Per-tag case counts across `families` under `root`. A tag outside `vocabulary` is an error.
@@ -279,30 +279,9 @@ fn the_real_tag_census_meets_every_floor() {
 }
 
 #[test]
-fn the_vocabulary_is_the_typescript_oracles_gate_tags() {
-    let tags = vocabulary();
-    assert!(tags.iter().any(|t| t == "none"), "{tags:?}");
-    for tag in [
-        "verified-reinstall",
-        "fresh-install",
-        "verify-clean-repaired",
-        "stop-mid-install",
-        "ceg-dead-end",
-    ] {
-        assert!(tags.iter().any(|t| t == tag), "{tag} is not in {tags:?}");
-    }
-}
-
-/// The closed gate-tag vocabulary: every tag a recorded case may carry, `none` last.
-const GATE_TAGS: &[&str] = &[];
-
-#[test]
 fn the_vocabulary_is_closed_and_every_tag_has_a_case() {
     let tags = vocabulary();
-    assert_eq!(
-        tags, GATE_TAGS,
-        "the vocabulary is the GATE_TAGS literal, in order"
-    );
+    assert_eq!(tags.last().map(String::as_str), Some("none"), "{tags:?}");
     let mut unique = tags.clone();
     unique.sort();
     unique.dedup();
@@ -310,8 +289,8 @@ fn the_vocabulary_is_closed_and_every_tag_has_a_case() {
     let root = golden_root();
     let families = family_dirs(&root).unwrap_or_else(|e| panic!("{e}"));
     let census = count_tags(&root, &families, &tags).unwrap_or_else(|e| panic!("{e}"));
-    for tag in GATE_TAGS {
-        assert!(census[*tag] > 0, "gate tag `{tag}` has no recorded case");
+    for tag in &tags {
+        assert!(census[tag] > 0, "gate tag `{tag}` has no recorded case");
     }
 }
 
@@ -378,24 +357,6 @@ fn tags_are_counted_per_tag_across_families() {
     assert_eq!(counts["none"], 1);
     assert_eq!(counts["fresh-install"], 1);
     assert_eq!(counts["stop-mid-install"], 0);
-}
-
-#[test]
-fn a_vocabulary_that_is_absent_unterminated_or_empty_fails() {
-    assert!(parse_gate_tags("nothing here")
-        .expect_err("absent")
-        .contains("not declared"));
-    assert!(parse_gate_tags("export const GATE_TAGS = ['a', 'b'")
-        .expect_err("unterminated")
-        .contains("does not end"));
-    assert!(parse_gate_tags("export const GATE_TAGS = [\n] as const")
-        .expect_err("empty")
-        .contains("parsed empty"));
-    assert_eq!(
-        parse_gate_tags("export const GATE_TAGS = [\n  'a',\n  'none'\n] as const")
-            .expect("two tags"),
-        vec!["a".to_string(), "none".to_string()]
-    );
 }
 
 #[test]

@@ -1,7 +1,7 @@
 //! Tree seeding and tree comparison for the families that walk or write a game folder (95-08: `walk` and
 //! `originals`; 95-10 `place` reuses them).
 //!
-//! The oracle (`steamBridgeOracle/treeSpec.ts`, `fixtureTrees.ts`) records each case's tree as a declarative
+//! The TypeScript oracle (retired in 97.3-18) recorded each case's tree as a declarative
 //! list in `seed.config.tree`, and a manifest of the game folder after each step in the step's `tree`. This
 //! file rebuilds the first and recomputes the second, so a Rust replay is held to the TypeScript's bytes:
 //!

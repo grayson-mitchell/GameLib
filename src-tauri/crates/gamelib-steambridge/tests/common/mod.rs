@@ -1,7 +1,7 @@
 //! The one golden loader and the scripted ports every Phase 95 bridge replay in this crate uses.
 //!
-//! A golden is `tests/fixtures/golden/<family>/<case>.json`, written by the TypeScript oracle
-//! (`src/backend/testUtils/steamBridgeOracle/harness.ts`); the shape is the shared contract with it and
+//! A golden is `tests/fixtures/golden/<family>/<case>.json`, recorded by the TypeScript oracle retired in
+//! 97.3-18 (no golden is re-recorded; a behaviour change is a named delta). The shape
 //! is the steaminstall one plus two optional step members, `tree` and (95.2-01) `notifies`:
 //!
 //! ```text
