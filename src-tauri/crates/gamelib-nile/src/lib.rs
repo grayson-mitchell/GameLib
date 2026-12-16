@@ -15,6 +15,7 @@
 //! on it (`cargo tree -i gamelib-nile` lists only the CLI).
 
 pub mod auth;
+pub mod command;
 pub mod ctx;
 pub mod game;
 pub mod http;

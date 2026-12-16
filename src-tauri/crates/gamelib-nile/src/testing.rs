@@ -91,3 +91,52 @@ pub fn plain_root(path: &str) -> String {
         None => path.to_string(),
     }
 }
+
+/// The crate's `tests/fixtures` directory.
+pub fn fixtures_root() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+}
+
+fn read_json(path: &std::path::Path) -> Value {
+    let text = std::fs::read_to_string(path)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("{} is not JSON: {e}", path.display()))
+}
+
+/// A golden slice's directory: `fixtures/golden/<slice>`.
+pub fn golden_dir(slice: &str) -> std::path::PathBuf {
+    fixtures_root().join("golden").join(slice)
+}
+
+/// A slice's `MANIFEST.json`: `(count, floor)`.
+pub fn manifest_of(dir: &std::path::Path) -> (usize, usize) {
+    let manifest = read_json(&dir.join("MANIFEST.json"));
+    let number = |key: &str| {
+        manifest[key]
+            .as_u64()
+            .unwrap_or_else(|| panic!("{}: MANIFEST.{key} is not a number", dir.display()))
+            as usize
+    };
+    (number("count"), number("floor"))
+}
+
+/// Every case file of a golden slice, sorted by name (`MANIFEST.json` and a slice's `deltas.json` are not cases).
+pub fn golden_cases(slice: &str) -> Vec<(String, Value)> {
+    let dir = golden_dir(slice);
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("cannot list {}: {e}", dir.display()))
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".json") && name != "MANIFEST.json" && name != "deltas.json")
+        .collect();
+    names.sort();
+    names
+        .into_iter()
+        .map(|name| {
+            let case = read_json(&dir.join(&name));
+            (name.trim_end_matches(".json").to_string(), case)
+        })
+        .collect()
+}
