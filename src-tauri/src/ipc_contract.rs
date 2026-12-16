@@ -304,6 +304,22 @@ pub(crate) enum RustInvokeChannel {
     GogAchievementsClear,
     GogPlaytimeGet,
     NileLibrarySnapshot,
+    NileChangeInstallPath,
+    NileChangeVersionPinnedStatus,
+    NileForceUninstall,
+    NileImport,
+    NileInstall,
+    NileInstallInfo,
+    NileInstallState,
+    NileListUpdates,
+    NileMoveInstall,
+    NileRefresh,
+    NileRefreshInstalled,
+    NileRepair,
+    NileStop,
+    NileStopGame,
+    NileUninstall,
+    NileUpdate,
     ShortcutsExist,
     ShortcutsAdd,
     ShortcutsRemove,
@@ -596,6 +612,22 @@ impl RustInvokeChannel {
         RustInvokeChannel::GogAchievementsClear,
         RustInvokeChannel::GogPlaytimeGet,
         RustInvokeChannel::NileLibrarySnapshot,
+        RustInvokeChannel::NileChangeInstallPath,
+        RustInvokeChannel::NileChangeVersionPinnedStatus,
+        RustInvokeChannel::NileForceUninstall,
+        RustInvokeChannel::NileImport,
+        RustInvokeChannel::NileInstall,
+        RustInvokeChannel::NileInstallInfo,
+        RustInvokeChannel::NileInstallState,
+        RustInvokeChannel::NileListUpdates,
+        RustInvokeChannel::NileMoveInstall,
+        RustInvokeChannel::NileRefresh,
+        RustInvokeChannel::NileRefreshInstalled,
+        RustInvokeChannel::NileRepair,
+        RustInvokeChannel::NileStop,
+        RustInvokeChannel::NileStopGame,
+        RustInvokeChannel::NileUninstall,
+        RustInvokeChannel::NileUpdate,
         RustInvokeChannel::ShortcutsExist,
         RustInvokeChannel::ShortcutsAdd,
         RustInvokeChannel::ShortcutsRemove,
@@ -888,6 +920,22 @@ impl RustInvokeChannel {
             "gog_achievements_clear" => Some(RustInvokeChannel::GogAchievementsClear),
             "gog_playtime_get" => Some(RustInvokeChannel::GogPlaytimeGet),
             "nile_library_snapshot" => Some(RustInvokeChannel::NileLibrarySnapshot),
+            "nile_change_install_path" => Some(RustInvokeChannel::NileChangeInstallPath),
+            "nile_change_version_pinned_status" => Some(RustInvokeChannel::NileChangeVersionPinnedStatus),
+            "nile_force_uninstall" => Some(RustInvokeChannel::NileForceUninstall),
+            "nile_import" => Some(RustInvokeChannel::NileImport),
+            "nile_install" => Some(RustInvokeChannel::NileInstall),
+            "nile_install_info" => Some(RustInvokeChannel::NileInstallInfo),
+            "nile_install_state" => Some(RustInvokeChannel::NileInstallState),
+            "nile_list_updates" => Some(RustInvokeChannel::NileListUpdates),
+            "nile_move_install" => Some(RustInvokeChannel::NileMoveInstall),
+            "nile_refresh" => Some(RustInvokeChannel::NileRefresh),
+            "nile_refresh_installed" => Some(RustInvokeChannel::NileRefreshInstalled),
+            "nile_repair" => Some(RustInvokeChannel::NileRepair),
+            "nile_stop" => Some(RustInvokeChannel::NileStop),
+            "nile_stop_game" => Some(RustInvokeChannel::NileStopGame),
+            "nile_uninstall" => Some(RustInvokeChannel::NileUninstall),
+            "nile_update" => Some(RustInvokeChannel::NileUpdate),
             "shortcuts_exist" => Some(RustInvokeChannel::ShortcutsExist),
             "shortcuts_add" => Some(RustInvokeChannel::ShortcutsAdd),
             "shortcuts_remove" => Some(RustInvokeChannel::ShortcutsRemove),
@@ -1182,6 +1230,22 @@ impl RustInvokeChannel {
             RustInvokeChannel::GogAchievementsClear => "gog_achievements_clear",
             RustInvokeChannel::GogPlaytimeGet => "gog_playtime_get",
             RustInvokeChannel::NileLibrarySnapshot => "nile_library_snapshot",
+            RustInvokeChannel::NileChangeInstallPath => "nile_change_install_path",
+            RustInvokeChannel::NileChangeVersionPinnedStatus => "nile_change_version_pinned_status",
+            RustInvokeChannel::NileForceUninstall => "nile_force_uninstall",
+            RustInvokeChannel::NileImport => "nile_import",
+            RustInvokeChannel::NileInstall => "nile_install",
+            RustInvokeChannel::NileInstallInfo => "nile_install_info",
+            RustInvokeChannel::NileInstallState => "nile_install_state",
+            RustInvokeChannel::NileListUpdates => "nile_list_updates",
+            RustInvokeChannel::NileMoveInstall => "nile_move_install",
+            RustInvokeChannel::NileRefresh => "nile_refresh",
+            RustInvokeChannel::NileRefreshInstalled => "nile_refresh_installed",
+            RustInvokeChannel::NileRepair => "nile_repair",
+            RustInvokeChannel::NileStop => "nile_stop",
+            RustInvokeChannel::NileStopGame => "nile_stop_game",
+            RustInvokeChannel::NileUninstall => "nile_uninstall",
+            RustInvokeChannel::NileUpdate => "nile_update",
             RustInvokeChannel::ShortcutsExist => "shortcuts_exist",
             RustInvokeChannel::ShortcutsAdd => "shortcuts_add",
             RustInvokeChannel::ShortcutsRemove => "shortcuts_remove",
@@ -6980,6 +7044,228 @@ pub(crate) struct NileLibrarySnapshotArgs;
 impl NileLibrarySnapshotArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileChangeInstallPathArgs {
+    pub(crate) app_name: String,
+    pub(crate) new_app_path: String,
+}
+
+impl NileChangeInstallPathArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_change_install_path:bad-args".to_string())?.clone()).map_err(|_| "nile_change_install_path:bad-args".to_string())?;
+        let new_app_path = serde_json::from_value(args.get(1).ok_or_else(|| "nile_change_install_path:bad-args".to_string())?.clone()).map_err(|_| "nile_change_install_path:bad-args".to_string())?;
+        Ok(Self { app_name, new_app_path })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileChangeVersionPinnedStatusArgs {
+    pub(crate) app_name: String,
+    pub(crate) status: bool,
+}
+
+impl NileChangeVersionPinnedStatusArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_change_version_pinned_status:bad-args".to_string())?.clone()).map_err(|_| "nile_change_version_pinned_status:bad-args".to_string())?;
+        let status = serde_json::from_value(args.get(1).ok_or_else(|| "nile_change_version_pinned_status:bad-args".to_string())?.clone()).map_err(|_| "nile_change_version_pinned_status:bad-args".to_string())?;
+        Ok(Self { app_name, status })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileForceUninstallArgs {
+    pub(crate) app_name: String,
+}
+
+impl NileForceUninstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_force_uninstall:bad-args".to_string())?.clone()).map_err(|_| "nile_force_uninstall:bad-args".to_string())?;
+        Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileImportArgs {
+    pub(crate) app_name: String,
+    pub(crate) folder_path: String,
+}
+
+impl NileImportArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_import:bad-args".to_string())?.clone()).map_err(|_| "nile_import:bad-args".to_string())?;
+        let folder_path = serde_json::from_value(args.get(1).ok_or_else(|| "nile_import:bad-args".to_string())?.clone()).map_err(|_| "nile_import:bad-args".to_string())?;
+        Ok(Self { app_name, folder_path })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct NileInstallArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    pub(crate) path: String,
+    #[serde(rename = "platformToInstall")]
+    #[serde(default)]
+    pub(crate) platform_to_install: Option<String>,
+    #[serde(rename = "maxWorkers")]
+    #[serde(default)]
+    pub(crate) max_workers: Option<i64>,
+}
+
+impl NileInstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "nile_install:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "nile_install:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileInstallInfoArgs {
+    pub(crate) app_name: String,
+}
+
+impl NileInstallInfoArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_install_info:bad-args".to_string())?.clone()).map_err(|_| "nile_install_info:bad-args".to_string())?;
+        Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileInstallStateArgs {
+    pub(crate) app_name: String,
+    pub(crate) state: bool,
+}
+
+impl NileInstallStateArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_install_state:bad-args".to_string())?.clone()).map_err(|_| "nile_install_state:bad-args".to_string())?;
+        let state = serde_json::from_value(args.get(1).ok_or_else(|| "nile_install_state:bad-args".to_string())?.clone()).map_err(|_| "nile_install_state:bad-args".to_string())?;
+        Ok(Self { app_name, state })
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct NileListUpdatesArgs;
+
+impl NileListUpdatesArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct NileMoveInstallArgsInputsKnownInstallsItem {
+    pub(crate) key: String,
+    pub(crate) path: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct NileMoveInstallArgsInputs {
+    #[serde(rename = "knownInstalls")]
+    pub(crate) known_installs: Option<Vec<NileMoveInstallArgsInputsKnownInstallsItem>>,
+    #[serde(rename = "protectedRoots")]
+    #[serde(default)]
+    pub(crate) protected_roots: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileMoveInstallArgs {
+    pub(crate) app_name: String,
+    pub(crate) new_install_path: String,
+    pub(crate) inputs: NileMoveInstallArgsInputs,
+}
+
+impl NileMoveInstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_move_install:bad-args".to_string())?.clone()).map_err(|_| "nile_move_install:bad-args".to_string())?;
+        let new_install_path = serde_json::from_value(args.get(1).ok_or_else(|| "nile_move_install:bad-args".to_string())?.clone()).map_err(|_| "nile_move_install:bad-args".to_string())?;
+        let inputs = serde_json::from_value(args.get(2).ok_or_else(|| "nile_move_install:bad-args".to_string())?.clone()).map_err(|_| "nile_move_install:bad-args".to_string())?;
+        Ok(Self { app_name, new_install_path, inputs })
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct NileRefreshArgs;
+
+impl NileRefreshArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct NileRefreshInstalledArgs;
+
+impl NileRefreshInstalledArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileRepairArgs {
+    pub(crate) app_name: String,
+}
+
+impl NileRepairArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_repair:bad-args".to_string())?.clone()).map_err(|_| "nile_repair:bad-args".to_string())?;
+        Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileStopArgs {
+    pub(crate) app_name: String,
+}
+
+impl NileStopArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_stop:bad-args".to_string())?.clone()).map_err(|_| "nile_stop:bad-args".to_string())?;
+        Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileStopGameArgs {
+    pub(crate) app_name: String,
+    pub(crate) stop_wine: bool,
+}
+
+impl NileStopGameArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_stop_game:bad-args".to_string())?.clone()).map_err(|_| "nile_stop_game:bad-args".to_string())?;
+        let stop_wine = serde_json::from_value(args.get(1).ok_or_else(|| "nile_stop_game:bad-args".to_string())?.clone()).map_err(|_| "nile_stop_game:bad-args".to_string())?;
+        Ok(Self { app_name, stop_wine })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileUninstallArgs {
+    pub(crate) app_name: String,
+}
+
+impl NileUninstallArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_uninstall:bad-args".to_string())?.clone()).map_err(|_| "nile_uninstall:bad-args".to_string())?;
+        Ok(Self { app_name })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct NileUpdateArgs {
+    pub(crate) app_name: String,
+    pub(crate) max_workers: Option<i64>,
+}
+
+impl NileUpdateArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(args.first().ok_or_else(|| "nile_update:bad-args".to_string())?.clone()).map_err(|_| "nile_update:bad-args".to_string())?;
+        let max_workers = args.get(1).filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "nile_update:bad-args".to_string())?;
+        Ok(Self { app_name, max_workers })
     }
 }
 

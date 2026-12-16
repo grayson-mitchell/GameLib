@@ -588,8 +588,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 97.3-05 (2026-12-15): 304 -> 305, steambridge_dialog_displayed.
     // 97.3-10 (2026-12-15): 305 -> 304, launch_flight_end retired.
     // 97.3-17 (2026-12-15): 305 -> 287, steambridge_launch and 17 more channels without a TS sender retired end to end.
-    // 92.3-01 (2026-12-17): 287 -> 288, nile_library_snapshot (the Amazon mirror's boot pull).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(288)
+    // 92.3-01 (2026-12-17): 287 -> 304, the seventeen Amazon channels (nile_library_snapshot and sixteen more) the 92.3 router reaches over `rustInvoke`.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(304)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1373,8 +1373,24 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'gog_probe_session',
       // Phase 92.1 plan 02 (2026-12-13): gog_uninstall, the first GOG write channel. PROVEN: gog_dispatch::tests drives the host append, the strict census and the reply after the installed-list frame.
       'gog_uninstall',
-      // Phase 92.3 plan 01: the Amazon library channels the 92.3 router reaches over `rustInvoke` (`nile_dispatch::rpc_nile_op`). PROVEN: `nile_dispatch::tests` drives the not-ready and fixed bad-args answers; `nileChannelParity.test.ts` holds the constants, tuples, arms and the crate's `ops` equal both ways.
+      // Phase 92.3 plan 01: the seventeen Amazon channels the 92.3 router reaches over `rustInvoke` (`nile_dispatch::rpc_nile_op`). PROVEN: `nile_dispatch::tests` drives the not-ready and fixed bad-args answers; `nileChannelParity.test.ts` holds the constants, tuples, arms and the crate's `ops` equal both ways.
       'nile_library_snapshot',
+      'nile_refresh',
+      'nile_refresh_installed',
+      'nile_install_info',
+      'nile_list_updates',
+      'nile_change_install_path',
+      'nile_change_version_pinned_status',
+      'nile_install_state',
+      'nile_install',
+      'nile_update',
+      'nile_repair',
+      'nile_stop',
+      'nile_uninstall',
+      'nile_import',
+      'nile_move_install',
+      'nile_force_uninstall',
+      'nile_stop_game',
       // Phase 94 plan 11: the shortcut exists check (`shortcutsResolvers.ts` resolver). PROVEN: `shortcuts_dispatch::tests`
       // drives the arm's decode, not-ready and a real exists answer on a FakeHome; `golden_paths.rs` replays the TS goldens.
       'shortcuts_exist',

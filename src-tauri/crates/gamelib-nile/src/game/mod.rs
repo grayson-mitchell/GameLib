@@ -1,5 +1,6 @@
 //! The `game` op slice: install, update, repair and stop (92.2-18), and uninstall, import, move and force-uninstall (92.2-20). In
-//! 92.2 every op here is CLI-only (D-20): a name goes in `cli_only_ops` until 92.3 gives it a shell arm and moves it to `ops`.
+//! 92.2 every op here was CLI-only (D-20); 92.3-01 gave each a shell arm and moved it to `ops`. A new op goes in `cli_only_ops`
+//! until its channel lands.
 //!
 //! To add an op, put its name in `cli_only_ops` (and in `runner_host_ops` when its arguments end in the runner host), each
 //! list sorted and `nile_`-prefixed, and add its `"nile_..." => {` arm to [`route`]. Nothing outside this module changes:
@@ -36,8 +37,7 @@ use move_install::MoveInputs;
 
 pub const SLICE: OpSlice = OpSlice {
     module: "game",
-    ops: &[],
-    cli_only_ops: &[
+    ops: &[
         "nile_force_uninstall",
         "nile_import",
         "nile_install",
@@ -47,6 +47,7 @@ pub const SLICE: OpSlice = OpSlice {
         "nile_uninstall",
         "nile_update",
     ],
+    cli_only_ops: &[],
     runner_host_ops: &[
         "nile_import",
         "nile_install",

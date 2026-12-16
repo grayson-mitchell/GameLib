@@ -144,7 +144,11 @@ describe('renderer channel allow-list', () => {
       'gogSignInChanged',
       // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG redistributables update or a 32-bit verdict.
       'gogRedistQueued',
-      'gogMacArchVerdict'
+      'gogMacArchVerdict',
+      // 92.3-01 (T-92.3-04): Rust to sidecar only; the renderer cannot forge an Amazon library change, progress or awaiting-user pause.
+      'nileLibraryChanged',
+      'nileProgress',
+      'nileInstallAwaitingUser'
     ]) {
       expect(l.has(n)).toBe(false)
     }
@@ -180,7 +184,7 @@ describe('renderer channel allow-list', () => {
     expect(preloadChannels().has('legendaryLibraryChanged')).toBe(false)
   })
 
-  test('the GOG frames are shell-originated send channels the renderer cannot reach (T-92.1-14, T-92.1-15)', () => {
+  test('the GOG and Amazon frames are shell-originated send channels the renderer cannot reach (T-92.1-14, T-92.1-15, T-92.3-04)', () => {
     for (const name of [
       'gogLibraryChanged',
       'gogProgress',
@@ -188,7 +192,11 @@ describe('renderer channel allow-list', () => {
       'gogSignInChanged',
       // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG redistributables update or a 32-bit verdict.
       'gogRedistQueued',
-      'gogMacArchVerdict'
+      'gogMacArchVerdict',
+      // 92.3-01 (T-92.3-04): the renderer cannot forge an Amazon library change, progress or awaiting-user pause.
+      'nileLibraryChanged',
+      'nileProgress',
+      'nileInstallAwaitingUser'
     ]) {
       const entry = channelSchemas[name]
       expect(entry?.kind).toBe('send')

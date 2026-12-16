@@ -17,6 +17,7 @@ import { z } from 'zod'
 import {
   gogGameInfoSchema,
   legendaryGameInfoSchema,
+  nileGameInfoSchema,
   steamGameInfoSchema
 } from './gameInfoSchema'
 import { nonEmptyString } from './schemaTypes'
@@ -358,6 +359,77 @@ const gogInstallAwaitingUserFrame = z.strictObject({
   appName: nonEmptyString(256),
   awaiting: z.boolean()
 })
+// Phase 92.3 (92.3-01, D-14): what Rust's Amazon library state tells the sidecar's read-only mirror. Keep in lockstep with
+// `gamelib-nile` `mirror.rs` (`NileMirrorFrame::to_value`, `NileSnapshot::to_value`). A `nileLibraryChanged` frame is one library
+// `rev`: `entries` are whole library entries as a read answers them (the strict nile GameInfo schema, installed overlay included),
+// `installed` are `{ appName, info }` pairs (the installed map's key and its whole `installed.json` record) and `removed` are the app
+// names whose installed record went. `kind: "full"` is the whole picture (the mirror replaces what it holds; `removed` is empty);
+// `"entries"` adds or replaces `entries` and `installed` and drops `removed` first; `"removed"` only drops (`entries` and `installed`
+// are empty). App names are strings, kept as strings. Every array is bounded so one frame cannot be oversized. An installed record is
+// nile's own (`{ id, version, path, size? }`), so the schema types those members and leaves any other key nile writes alone. No
+// account field rides on it. Shell-only (T-92.3-04). The sign-in change (`nileSignInChanged`) has NO schema here: the shell's sign-in
+// owner consumes it (Decision B).
+const nileLibraryMax = 20000
+const nileInstalledRecord = z.looseObject({
+  id: z.string().max(256),
+  version: z.string().max(4096).optional(),
+  path: z.string().max(4096).optional(),
+  size: z.number().finite().optional()
+})
+const nileLibraryFrameBase = z.strictObject({
+  rev: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  kind: z.enum(['full', 'entries', 'removed']),
+  entries: z.array(nileGameInfoSchema).max(nileLibraryMax),
+  installed: z
+    .array(
+      z.strictObject({
+        appName: z.string().max(256),
+        info: nileInstalledRecord
+      })
+    )
+    .max(nileLibraryMax),
+  removed: z.array(z.string().max(256)).max(nileLibraryMax)
+})
+export const nileLibraryChanged = nileLibraryFrameBase.refine(
+  ({ kind, entries, installed, removed }) =>
+    kind === 'full'
+      ? removed.length === 0
+      : kind === 'removed'
+        ? entries.length === 0 && installed.length === 0
+        : true,
+  'a full frame has no removals and a removed frame has no entries'
+)
+/**
+ * The answer to `nile_library_snapshot`, validated by the boot pull before the mirror takes it: the frame's own member schemas, so the
+ * two cannot drift, but strict (a snapshot is the whole picture, so it has no `kind` or `removed`).
+ */
+export const nileLibrarySnapshotReply = nileLibraryFrameBase
+  .pick({ rev: true, entries: true, installed: true })
+  .strict()
+// Phase 92.3 (92.3-01, D-12): the Rust Amazon install and update's progress, one frame per parser update, carrying the `GameStatus`
+// the renderer's `progressUpdate` message carries (`{ appName, runner: 'nile', status, progress }`; `progress.rs` `Progress::payload`).
+// `progress_sink.rs` is the sender and the listener turns it back into the backend bus `progressUpdate-<app>` event the install stall
+// watchdog re-arms on; Phase 93 deletes both with the watchdog. A number the parser could not read is `null`, as `JSON.stringify`
+// writes a non-finite one (`js::json_number`). Never renderer-reachable.
+const nileProgressFrame = z.strictObject({
+  appName: nonEmptyString(256),
+  runner: z.literal('nile'),
+  status: z.enum(['installing', 'updating']),
+  progress: z.strictObject({
+    bytes: z.string().max(256),
+    eta: z.string().max(256),
+    percent: z.number().finite().nullable(),
+    diskSpeed: z.number().finite().nullable(),
+    downSpeed: z.number().finite().nullable()
+  })
+})
+// Phase 92.3 (92.3-01, D-12): the install stall watchdog's pause while an Amazon install waits on the user (`setup.rs`
+// `AwaitingUser`): `awaiting: true` when the wait begins and `false` when it ends, whatever ended it. The listener re-emits it as
+// `installAwaitingUser-<app>` until Phase 93. Never renderer-reachable.
+const nileInstallAwaitingUserFrame = z.strictObject({
+  appName: nonEmptyString(256),
+  awaiting: z.boolean()
+})
 // Phase 92.1 (92.1-11, D-17): the one-way frame Rust's GOG boot sends when its redistributables check found an update due: the
 // download-queue element (`gamelib-gog` `redist::queue_element`, the shape `createRedistDMQueueElement` builds). The listener adds it
 // to the download queue unless a `gog-redist` element is already queued. `gameInfo` is the library's own `gog-redist` entry and is
@@ -580,7 +652,16 @@ export const sidecarInternalSendArgs = {
   // Shell-originated, ack-less (92.1-11, D-17): the GOG boot found the redistributables update due. Never renderer-reachable.
   gogRedistQueued: z.tuple([gogRedistQueuedFrame]),
   // Shell-originated, ack-less (92.1-11, D-17): a native Mac GOG title settled on a 32-bit verdict. Never renderer-reachable.
-  gogMacArchVerdict: z.tuple([gogMacArchVerdictFrame])
+  gogMacArchVerdict: z.tuple([gogMacArchVerdictFrame]),
+  // Shell-originated (92.3-01, D-14): one rev of Rust's Amazon library state, for the sidecar's read-only mirror. Never
+  // renderer-reachable.
+  nileLibraryChanged: z.tuple([nileLibraryChanged]),
+  // Shell-originated, ack-less, ordered (92.3-01, D-12): a Rust Amazon install or update's progress, re-emitted on the sidecar
+  // bus for the stall watchdog until Phase 93. Never renderer-reachable.
+  nileProgress: z.tuple([nileProgressFrame]),
+  // Shell-originated, ack-less (92.3-01, D-12): the Amazon install is waiting on the user (or no longer). Never
+  // renderer-reachable.
+  nileInstallAwaitingUser: z.tuple([nileInstallAwaitingUserFrame])
 }
 
 /** Channels only the Rust shell invokes; the 67-19 relay allow-list excludes them. */
@@ -606,7 +687,10 @@ export const sidecarInternalCallers = {
   gogInstallAwaitingUser: 'shell',
   gogSignInChanged: 'shell',
   gogRedistQueued: 'shell',
-  gogMacArchVerdict: 'shell'
+  gogMacArchVerdict: 'shell',
+  nileLibraryChanged: 'shell',
+  nileProgress: 'shell',
+  nileInstallAwaitingUser: 'shell'
 } as const
 
 /** One `runnerOutput` frame, as validated off the wire. */

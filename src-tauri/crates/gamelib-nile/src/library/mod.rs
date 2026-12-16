@@ -1,5 +1,6 @@
-//! The `library` op slice: the Amazon library, its refresh and the installed map (92.2-17, D-13). In 92.2 every op here is
-//! CLI-only (D-20): a name goes in `cli_only_ops` until 92.3 gives it a shell arm and moves it to `ops`.
+//! The `library` op slice: the Amazon library, its refresh and the installed map (92.2-17, D-13). In 92.2 every op here was
+//! CLI-only (D-20): a name goes in `cli_only_ops` until 92.3 gives it a shell arm and moves it to `ops` (92.3-01 did, for the
+//! ops the thin router calls).
 //!
 //! To add an op, put its name in `cli_only_ops` (and in `runner_host_ops` when its arguments end in the runner host), each list
 //! sorted and `nile_`-prefixed, and add its `"nile_..." => {` arm to [`route`]. Nothing outside this module changes: `lib.rs`
@@ -113,20 +114,25 @@ impl Change {
 
 pub const SLICE: OpSlice = OpSlice {
     module: "library",
-    ops: &["nile_library_snapshot"],
-    cli_only_ops: &[
+    ops: &[
         "nile_change_install_path",
         "nile_change_version_pinned_status",
-        "nile_fuel_json",
-        "nile_game_info",
         "nile_install_info",
-        "nile_install_metadata",
         "nile_install_state",
-        "nile_library_list",
-        "nile_library_load",
+        "nile_library_snapshot",
         "nile_list_updates",
         "nile_refresh",
         "nile_refresh_installed",
+    ],
+    // CLI-only by design (92.3-01): the router reads the mirror for `nile_game_info`, `nile_library_list` and
+    // `nile_install_metadata`; `nile_library_load` is the shell's boot step; `nile_fuel_json` and
+    // `nile_remove_from_installed_config` are steps inside other ops.
+    cli_only_ops: &[
+        "nile_fuel_json",
+        "nile_game_info",
+        "nile_install_metadata",
+        "nile_library_list",
+        "nile_library_load",
         "nile_remove_from_installed_config",
     ],
     runner_host_ops: &["nile_install_info", "nile_list_updates", "nile_refresh"],

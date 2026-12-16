@@ -247,6 +247,22 @@ import {
   RUST_GOG_ACHIEVEMENTS_CLEAR,
   RUST_GOG_PLAYTIME_GET,
   RUST_NILE_LIBRARY_SNAPSHOT,
+  RUST_NILE_CHANGE_INSTALL_PATH,
+  RUST_NILE_CHANGE_VERSION_PINNED_STATUS,
+  RUST_NILE_FORCE_UNINSTALL,
+  RUST_NILE_IMPORT,
+  RUST_NILE_INSTALL,
+  RUST_NILE_INSTALL_INFO,
+  RUST_NILE_INSTALL_STATE,
+  RUST_NILE_LIST_UPDATES,
+  RUST_NILE_MOVE_INSTALL,
+  RUST_NILE_REFRESH,
+  RUST_NILE_REFRESH_INSTALLED,
+  RUST_NILE_REPAIR,
+  RUST_NILE_STOP,
+  RUST_NILE_STOP_GAME,
+  RUST_NILE_UNINSTALL,
+  RUST_NILE_UPDATE,
   RUST_LAUNCH_SETUP_ENV_VARS,
   RUST_LAUNCH_SETUP_WINE_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS,
@@ -681,6 +697,21 @@ const gogRemoval = z
   })
   .strict()
   .meta({ title: 'removal' })
+
+/**
+ * Phase 92.3 (92.3-01): the census `nile_move_install` is sent, the shape the crate's `MoveInputs` reads: every other install as
+ * `{ key, path }` (`null` when a store could not be listed, which refuses the move) and the extra protected roots. The shell sends no
+ * runner host with it.
+ */
+const nileMoveInputs = z
+  .object({
+    knownInstalls: z
+      .array(z.object({ key: z.string(), path: z.string() }).strict())
+      .nullable(),
+    protectedRoots: z.array(z.string()).optional()
+  })
+  .strict()
+  .meta({ title: 'inputs' })
 
 export const rustInvokeArgs = {
   // ---- Keychain
@@ -2405,7 +2436,54 @@ export const rustInvokeArgs = {
   // Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon library ops. The crate decodes every value strictly again
   // (deny_unknown_fields, the plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host to
   // the ops that take one.
-  [RUST_NILE_LIBRARY_SNAPSHOT]: empty
+  [RUST_NILE_LIBRARY_SNAPSHOT]: empty,
+  [RUST_NILE_CHANGE_INSTALL_PATH]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.string().meta({ title: 'newAppPath' })
+  ]),
+  [RUST_NILE_CHANGE_VERSION_PINNED_STATUS]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.boolean().meta({ title: 'status' })
+  ]),
+  [RUST_NILE_FORCE_UNINSTALL]: z.tuple([z.string().meta({ title: 'appName' })]),
+  [RUST_NILE_IMPORT]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.string().meta({ title: 'folderPath' })
+  ]),
+  [RUST_NILE_INSTALL]: z.tuple([
+    z
+      .object({
+        appName: z.string(),
+        path: z.string(),
+        platformToInstall: z.string().nullish(),
+        maxWorkers: z.number().int().nonnegative().nullish()
+      })
+      .strict()
+  ]),
+  [RUST_NILE_INSTALL_INFO]: z.tuple([z.string().meta({ title: 'appName' })]),
+  [RUST_NILE_INSTALL_STATE]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.boolean().meta({ title: 'state' })
+  ]),
+  [RUST_NILE_LIST_UPDATES]: empty,
+  [RUST_NILE_MOVE_INSTALL]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.string().meta({ title: 'newInstallPath' }),
+    nileMoveInputs
+  ]),
+  [RUST_NILE_REFRESH]: empty,
+  [RUST_NILE_REFRESH_INSTALLED]: empty,
+  [RUST_NILE_REPAIR]: z.tuple([z.string().meta({ title: 'appName' })]),
+  [RUST_NILE_STOP]: z.tuple([z.string().meta({ title: 'appName' })]),
+  [RUST_NILE_STOP_GAME]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.boolean().meta({ title: 'stopWine' })
+  ]),
+  [RUST_NILE_UNINSTALL]: z.tuple([z.string().meta({ title: 'appName' })]),
+  [RUST_NILE_UPDATE]: z.tuple([
+    z.string().meta({ title: 'appName' }),
+    z.number().int().nonnegative().nullish().meta({ title: 'maxWorkers' })
+  ])
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */

@@ -450,6 +450,8 @@ pub(crate) fn start_reader(
                 crate::legendary_dispatch::on_sidecar_ready_legendary();
                 // Phase 92.1 (92.1-01): and for the GOG library mirror.
                 crate::gog_dispatch::on_sidecar_ready_gog();
+                // Phase 92.3 (92.3-01): and for the Amazon library mirror.
+                crate::nile_dispatch::on_sidecar_ready_nile();
                 continue;
             }
             let value: Value = match serde_json::from_str(trimmed) {
