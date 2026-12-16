@@ -10,11 +10,11 @@
  * channels of the `legendary` slice since Phase 91.1 Plan 20, so the module registers three fewer — verified against `main.ts`
  * by 34.5-RESEARCH.md and this plan's own `<interfaces>` block):
  *
- *   invoke (deps.ipc.handle, 6 since 92.1-13; `authGOG` is native):
+ *   invoke (deps.ipc.handle, 5 since 92.3-15; `authGOG` and `getAmazonLoginData` are native):
  *     - `login`                -> main.ts:877 -> `LegendaryUser.login(sid)`
  *     - `logoutLegendary`      -> main.ts:879 -> `LegendaryUser.logout()`
  *     - `authGOG`              -> native `gog` channel since 92.1-13 (D-21), no longer registered here
- *     - `getAmazonLoginData`   -> main.ts:882 -> `NileUser.getLoginData()`
+ *     - `getAmazonLoginData`   -> native `nile` channel since 92.3-15 (D-21), no longer registered here
  *     - `authAmazon`           -> main.ts:883 -> `NileUser.login(data)`
  *     - `getAmazonUserInfo`    -> main.ts:872 -> `NileUser.getUserData()`
  *     - `logoutAmazon`         -> main.ts:884 -> `NileUser.logout()`
@@ -113,8 +113,8 @@ function rustFailureWord(error: unknown, op: string): string {
 }
 
 /**
- * Registers the 6 auth channels (all invoke; `authGOG` and `logoutGOG` are native `gog` channels since 92.1-13): Epic's `login`/`logoutLegendary` and Amazon's
- * `getAmazonLoginData`/`authAmazon`/`getAmazonUserInfo`/`logoutAmazon`. Called once from
+ * Registers the 5 auth channels (all invoke; `authGOG` and `logoutGOG` are native `gog` channels since 92.1-13, `getAmazonLoginData` a native `nile` one since 92.3-15): Epic's `login`/`logoutLegendary` and Amazon's
+ * `authAmazon`/`getAmazonUserInfo`/`logoutAmazon`. Called once from
  * `handlers.ts` — this module owns no side effects at import time beyond the imports above; the
  * caller decides when registration onto the handler registry happens.
  *
@@ -190,15 +190,8 @@ export function registerRunnerAuthFlows(deps: RunnerAuthFlowDeps): void {
   // `authGOG` (main.ts:878 -> `GOGUser.login(code)`) is a native `gog` channel since 92.1-13 (D-21): the shell hands the authorization code
   // to the Rust `gog_login` and the sidecar registers nothing for it.
 
-  // Source: main.ts:882 -> `NileUser.getLoginData()`. D-12, corrected: the nile CLI's own
-  // credential directory is `nile_config` (`nile/constants.ts:4`, wired via `NILE_CONFIG_PATH` at
-  // `nile/library.ts:486`) — not `nile_store` (`nile/stores.ts:13`), which is the
-  // separate PROFILE `configStore` cwd this handler's sibling `getAmazonUserInfo` reads/writes
-  // through. Both derive from `appFolder` and resolve through `appPaths`'s already-implemented
-  // `userData`, so this delegation needs no new path work.
-  deps.ipc.handle('getAmazonLoginData', () => {
-    return NileUser.getLoginData(userDeps())
-  })
+  // `getAmazonLoginData` (main.ts:882 -> `NileUser.getLoginData()`) is a native `nile` channel since 92.3-15 (D-21): the shell asks the crate's
+  // `nile_login_data`, and the sidecar registers nothing for it.
 
   // ORDERING CONSTRAINT (T-34.5-34, closes T-34.4.1-44b): Source: main.ts:883 ->
   // `NileUser.login(data)`. This channel MINTS a real Amazon credential from a value that can

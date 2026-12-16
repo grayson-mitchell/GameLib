@@ -144,6 +144,7 @@ mod login_window;
 mod native_handlers;
 mod native_router;
 mod nile_dispatch;
+mod nile_native;
 mod notification_show;
 mod relay_commands;
 mod rust_dispatch;
@@ -2614,6 +2615,7 @@ mod tests {
         "native_handlers.rs",
         "native_router.rs",
         "nile_dispatch.rs",
+        "nile_native.rs",
         "notification_show.rs",
         "relay_commands.rs",
         "rust_dispatch.rs",
@@ -2701,6 +2703,7 @@ mod tests {
         include_str!("native_handlers.rs"),
         include_str!("native_router.rs"),
         include_str!("nile_dispatch.rs"),
+        include_str!("nile_native.rs"),
         include_str!("notification_show.rs"),
         include_str!("relay_commands.rs"),
         include_str!("rust_dispatch.rs"),

@@ -32,8 +32,9 @@ const MODULES: ModuleSpec[] = [
   {
     name: 'runnerAuth',
     // Phase 92.1 Plan 13 (D-21): 7 -> 6. `authGOG` is a native `gog` channel (`logoutGOG`, a send, was never counted here).
+    // Phase 92.3 Plan 15 (D-21): 6 -> 5. `getAmazonLoginData` is a native `nile` channel.
     path: join(__dirname, '../runnerAuthFlowRegistration.ts'),
-    expectedCount: 6
+    expectedCount: 5
   },
   // Phase 87 Plan 36 (D-23): the `wineTools` module (`wineToolsFlowRegistration.ts`) is deleted: its last channel,
   // `runWineCommand`, is a scheduled resolver (`engineWineResolvers.ts`), like every channel of the wine tools cluster.
@@ -186,8 +187,9 @@ describe('invoke-return-value sweep anti-rot gate (F-34.5-G6-08 / U-34.5-15)', (
   // Phase 91.1 Plan 21 (D-22): 18 -> 17, `egsSync` is a native `legendary` channel (the `runnerMisc` spec above, 11 -> 10).
   // Phase 92.1 Plans 04, 09 and 13 (D-21): 17 -> 13, the three GOG channels of `runnerMisc` and `authGOG` are native `gog` channels.
   // Phase 92.3 Plan 11: 13 -> 12, `getDefaultSavePath` is a native `app-shell` channel (the `runnerMisc` spec above, 7 -> 6).
-  it('extracts exactly 12 channels total', () => {
-    expect(allChannels).toHaveLength(12)
+  // Phase 92.3 Plan 15: 12 -> 11, `getAmazonLoginData` is a native `nile` channel (the `runnerAuth` spec above, 6 -> 5).
+  it('extracts exactly 11 channels total', () => {
+    expect(allChannels).toHaveLength(11)
   })
 
   it.each(MODULES)('$name has exactly $expectedCount channels', (spec) => {

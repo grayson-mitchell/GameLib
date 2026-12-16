@@ -131,11 +131,10 @@ const flowDeps = {
 registerRunnerAuthFlows(flowDeps)
 
 // ── Describe 1: Registration kind (bidirectional) ──────────────────────────────────────────────
-describe('registration kind — the 6 sidecar-owned auth channels are registered with the correct kind, both directions', () => {
+describe('registration kind — the 5 sidecar-owned auth channels are registered with the correct kind, both directions', () => {
   const HANDLE_CHANNELS = [
     'login',
     'logoutLegendary',
-    'getAmazonLoginData',
     'authAmazon',
     'getAmazonUserInfo',
     'logoutAmazon'

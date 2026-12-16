@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 import type { UserInfo } from '../../types'
-import type { NileLoginData, NileUserData } from '../nile'
+import type { NileUserData } from '../nile'
 
 import { nonEmptyString, type InvokeFns } from './schemaTypes'
 
@@ -24,8 +24,7 @@ export const runnerAuthAsyncArgs = {
   // Phase 92.1 (92.1-13, D-21): `authGOG` is a native `gog` channel (`nativeChannels.json`); the Rust decode is its schema.
   authAmazon: z.tuple([nileRegisterData]),
   logoutLegendary: noArgs,
-  logoutAmazon: noArgs,
-  getAmazonLoginData: noArgs
+  logoutAmazon: noArgs
 }
 
 interface RunnerAuthAsyncReturns {
@@ -40,7 +39,6 @@ interface RunnerAuthAsyncReturns {
   }>
   logoutLegendary: Promise<void>
   logoutAmazon: Promise<void>
-  getAmazonLoginData: Promise<NileLoginData>
 }
 
 export type RunnerAuthAsync = InvokeFns<

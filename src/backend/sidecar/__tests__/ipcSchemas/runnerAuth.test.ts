@@ -34,8 +34,7 @@ const asyncTable: FixtureTable<typeof runnerAuthAsyncArgs> = {
     ]
   },
   logoutLegendary: noArgs,
-  logoutAmazon: noArgs,
-  getAmazonLoginData: noArgs
+  logoutAmazon: noArgs
 }
 
 describe('runnerAuth IPC schemas', () => {

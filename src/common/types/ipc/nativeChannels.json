@@ -3848,6 +3848,14 @@
       "valid": [[]],
       "invalid": [["extra"], [null], [true], [{}]]
     },
+    "getAmazonLoginData": {
+      "kind": "invoke",
+      "slice": "nile",
+      "args": [],
+      "returns": "NileLoginData",
+      "valid": [[]],
+      "invalid": [[1], ["x"], [null]]
+    },
     "getDefaultSavePath": {
       "kind": "invoke",
       "slice": "app-shell",

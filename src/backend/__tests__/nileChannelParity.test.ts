@@ -130,10 +130,12 @@ function extractUnbounded(source: string): string[] {
 
 /**
  * The ops of `gamelib-nile`'s `ops` whose app channel is native (not `rustInvoke`), with the plan that gives each its native channel.
- * Such an op has no `RUST_NILE_*` constant, tuple or router arm, by design. Empty in 92.3-01: 92.3-15 adds the sign-in ops when it
+ * Such an op has no `RUST_NILE_*` constant, tuple or router arm, by design. Empty in 92.3-01: 92.3-15 adds the sign-in ops (and `nile_version`) as it
  * moves them from `cli_only_ops` to `ops`.
  */
-const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {}
+const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
+  nile_login_data: '92.3-15: getAmazonLoginData, a native `nile` channel'
+}
 
 /**
  * Ops that stay in `cli_only_ops` by design, with no channel (92.3-01): the router reads the mirror for `nile_game_info`,

@@ -43,6 +43,7 @@ import type {
 import type { CatalogLocaleSettings, CatalogProduct } from '../discounts'
 import type { GOGCloudSavesLocation, UserData as GOGUserData } from '../gog'
 import type { GameOverride, SelectiveDownload } from '../legendary'
+import type { NileLoginData } from '../nile'
 import type { SideloadGameInfo } from '../sideload'
 import type { StoreSearchDeal, StoreSearchResponse } from '../storeSearch'
 import type { GetLogFileArgs } from './logger'
@@ -403,6 +404,11 @@ export interface NativeAsync {
   authGOG: (
     code: string
   ) => Promise<{ status: 'done' | 'error'; data?: GOGUserData }>
+  // Phase 92.3 (92.3-15, D-21): the Amazon sign-in window's PKCE login data, answered by the Rust `nile` slice over the crate's
+  // `nile_login_data` (takes no argument; any other argument is rejected with the invalid-args marker). A stored session that is in the way
+  // (including a token nile can no longer decrypt) is removed and nile is asked again, so the window opens. A failure rejects with a fixed
+  // `nile_login_data:<word>`. Nothing the data holds reaches a log line.
+  getAmazonLoginData: () => Promise<NileLoginData>
   // Phase 90 (90-15, SC1, D-06): the Steam QR sign-in the login window drives, answered by the Rust `steamsvc`
   // slice over the installed `gamelib-steamsvc` services (`SignIn::start_qr` and `poll_qr`). Neither takes an
   // argument. A start is `done` with the challenge to draw, or `error`; a poll is `waiting` (with `challengeUrl`

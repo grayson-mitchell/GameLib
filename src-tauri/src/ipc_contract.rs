@@ -1518,6 +1518,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "enableEosOverlay",
     "getAllGameOverrides",
     "getAlternativeWine",
+    "getAmazonLoginData",
     "getAnticheatInfo",
     "getAvailableCyberpunkMods",
     "getDefaultEngine",
