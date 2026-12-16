@@ -19,7 +19,6 @@ import type { AppPaths } from 'backend/process/context'
 import type { NileRuntime } from './nileRuntime'
 import { isMac } from 'backend/constants/environment'
 import type { LoginWindowSeamSlot } from '../../login/loginWindowSeam'
-import type { SignInNoteDeps } from 'backend/signInProbe/outcomes'
 
 /** What the CLI-driven NileUser methods need: the nile manager and the stores clearCache wipes. */
 /** The persisted-config slice the user reads and writes. */
@@ -38,7 +37,6 @@ interface NileLoginSeamDeps {
 }
 
 export type NileUserDeps = ClearCacheDeps &
-  SignInNoteDeps &
   NileLoginSeamDeps & {
     libraryManagers: Pick<ManagerDeps['libraryManagers'], 'nile'>
     /** The boot-owned login-data single-flight (66.4-11). */
@@ -237,9 +235,9 @@ export class NileUser {
     }
 
     // Phase 49 (R2): a completed sign-in proves the session, so the expiry flag
-    // clears and the fence moves.
+    // clears. The outcome and the epoch fence are the shell's sign-in owner's since
+    // 92.3-14 (it consumes `nileSignInChanged`, Decision B); nothing is noted here.
     deps.stores.nile.configStore.delete('expired')
-    deps.signIn.outcomes.noteSignInSucceeded('nile')
 
     return {
       status: 'done',
@@ -273,10 +271,11 @@ export class NileUser {
     deps.stores.nile.configStore.delete('userData')
     // The installed games' library entries stay (debug/signed-out-installed-games-hidden).
     void clearCache(deps, 'nile', { keepInstalled: true })
-    // Phase 49 (R2): sign-out clears the expiry flag and fences any probe that
-    // began before it, so a late verdict cannot re-latch a signed-out store.
+    // Phase 49 (R2): sign-out clears the expiry flag. Fencing a probe that began
+    // before it is the shell's sign-in owner's since 92.3-14 (it consumes
+    // `nileSignInChanged`, Decision B), so a late verdict cannot re-latch a
+    // signed-out store; nothing is noted here.
     deps.stores.nile.configStore.delete('expired')
-    deps.signIn.outcomes.noteSignedOut('nile')
 
     try {
       await clearAmazonCookiesForLogout(deps)
