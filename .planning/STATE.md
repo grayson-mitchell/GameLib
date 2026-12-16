@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "97.3"
 current_phase_name: Steam bridge cutover, TS deletion and live gate
 status: executing
-stopped_at: 92.2-22 blocked at the pre-push scan (Tasks 2 and 3 done)
-last_updated: "2026-12-16T18:24:44.512Z"
+stopped_at: Completed 97.3-18-PLAN.md
+last_updated: "2026-12-16T19:05:52.483Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 97.3 execution started
-state_head: 0ad126d8797ef458c7b3269a5fcbad0acd58953d
+state_head: dcb38ff204c7d0d5849dfa9b3875f30048a8d28c
 progress:
   total_phases: 42
   completed_phases: 31
   total_plans: 895
-  completed_plans: 882
+  completed_plans: 883
   percent: 74
 ---
 
@@ -77,8 +77,8 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 97.3 (Steam bridge cutover, TS deletion and live gate) — EXECUTING
-Plan: 18 of 22
-Status: Executing Phase 97.3
+Plan: 19 of 22
+Status: Ready to execute
 Last activity: 2026-12-17 — Phase 97.3 execution started
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
 
@@ -1021,6 +1021,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92.2 P16 | about 3h | 3 tasks | 21 files |
 | Phase 92.2 P17 | 9h | 3 tasks | 22 files |
 | Phase 92.2 P20 | one session | 3 tasks | 13 files |
+| Phase 97.3 P18 | 38 min | 3 tasks | 26 files |
 
 ## Accumulated Context
 
@@ -2460,6 +2461,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 92.2]: 92.2-17: sign-in clears the expired latch and sign-out empties the nile stores keeping installed entries, so the golden/auth store-writes delta is retired for a narrower outcome-notes key
 - [Phase 92.2]: 92.2-20: a nile move with no census (knownInstalls null) moves nothing; GOG moves and only refuses the delete
 - [Phase 92.2]: 92.2-20: the shim must read the shortcut inputs before nile_uninstall; afterwards the library says the game has no install path
+- [Phase 97.3]: 97.3-18: the bridge gate-tag vocabulary is a Rust literal in gate_tags.rs; bridge goldens are never re-recorded, only amended by named deltas
+- [Phase 97.3]: 97.3-18: lint errors and 11 darwin clippy warnings inherited from main (92.3) left unfixed and no ceiling raised; logged in the phase deferred-items.md
 
 ### Pending Todos
 
@@ -2921,9 +2924,9 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-16T10:54:12.713Z
-Stopped at: 92.2-22 blocked at the pre-push scan (Tasks 2 and 3 done)
-Resume file: .planning/phases/92.2-amazon-and-sideloaded-runners/92.2-22-SUMMARY.md
+Last session: 2026-12-16T19:05:28.689Z
+Stopped at: Completed 97.3-18-PLAN.md
+Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
 

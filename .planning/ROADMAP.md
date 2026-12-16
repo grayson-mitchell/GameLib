@@ -2801,36 +2801,36 @@ Plans:
 - (h) Other 97.2 hand-offs: the Rust reactions table (the one behind the `overlay-exit-notice` tag's cases) keeps an earlier launch's entry until `settled()` or a quit drops it (a later launch of the same app does not drop it as the TypeScript did; 97.2-07 SUMMARY `structural_differences`); the Rust watch logs `overlay attach: attached` without the raw console line (RESEARCH delta 1, T-28-04), so a gate UAT item reads only `attached` and `not attached within` (97.2-03 SUMMARY `deltas`); `OverlayEnv::from_process()` reads the three overlay environment variables once per process where the TypeScript read them per launch (97.2-05 SUMMARY)
 - (i) Fix the four open 97.2 review warnings before 97.3 turns the code on (`97.2-REVIEW.md`; dispositions open in `97.2-REVIEW-DISPOSITION.md`): WR-01 `ReactionsTable::insert` never prunes, so a Stop, deadline or superseded session's entry leaks (prune older generations in `insert`, remove the entry in `stop_session` and `on_deadline`); WR-02 `on_launcher_settled` can run before `on_spawned`, skipping the unmonitored DRM relog (relog in `on_spawned` when `wrapper_settled && !monitored`); WR-03 `crossover_bin_dir` and `detect_crossover` run before `PREPARE_REGISTRANT` is taken and without the cancel token (`overlay/prepare.rs`); WR-04 `ProdOverlaySteps::end_session_with` runs `wineserver -k` on a bare `spawn_blocking` with no Registrant, a 15 s bound against the 5 s exit budget (`overlay/steps.rs`). IN-01 to IN-06 are advisory.
 
-**Plans:** 22 plans
+**Plans:** 18/22 plans executed
 
 *(strict sequence except Wave 1: plans that compile the same crate or edit the schedule tests never share a wave; 97.3-02 is TS-only and runs beside 97.3-01)*
 
 Plans:
 **Wave 1**
-- [ ] 97.3-01-PLAN.md — 97.2 review fixes before the head runs: reactions table pruning, relog order, overlay Registrants, FIFO-safe console read; dispositions closed (carry-forward (i))
-- [ ] 97.3-02-PLAN.md — The update gate as a TS pre-step before steamlaunch_play (`prepareBridgeLaunch`, dated 93; D-14, Open Question 1)
+- [x] 97.3-01-PLAN.md — 97.2 review fixes before the head runs: reactions table pruning, relog order, overlay Registrants, FIFO-safe console read; dispositions closed (carry-forward (i))
+- [x] 97.3-02-PLAN.md — The update gate as a TS pre-step before steamlaunch_play (`prepareBridgeLaunch`, dated 93; D-14, Open Question 1)
 
 **Waves 2 to 6** *(the head made live-ready, still dark)*
-- [ ] 97.3-03-PLAN.md — Merged settings, protected bottle names, path-free engine log lines, the settings parity report
-- [ ] 97.3-04-PLAN.md — Three-state connectivity end to end; 97 WR-02 (`iface_usable`) and WR-03 (log-only fresh offline)
-- [ ] 97.3-05-PLAN.md — The head dialog ack: `head:` ids, the registered 15 s timer, the `steambridge_dialog_displayed` route
-- [ ] 97.3-06-PLAN.md — `head::install`/`bridge_play` on the session runtime, the start line, the reaction plan, lazy reaction effects, the production smoke
-- [ ] 97.3-07-PLAN.md — The shell builds and installs the head's port graph at boot (carry-forward (c)), pure at install
+- [x] 97.3-03-PLAN.md — Merged settings, protected bottle names, path-free engine log lines, the settings parity report
+- [x] 97.3-04-PLAN.md — Three-state connectivity end to end; 97 WR-02 (`iface_usable`) and WR-03 (log-only fresh offline)
+- [x] 97.3-05-PLAN.md — The head dialog ack: `head:` ids, the registered 15 s timer, the `steambridge_dialog_displayed` route
+- [x] 97.3-06-PLAN.md — `head::install`/`bridge_play` on the session runtime, the start line, the reaction plan, lazy reaction effects, the production smoke
+- [x] 97.3-07-PLAN.md — The shell builds and installs the head's port graph at boot (carry-forward (c)), pure at install
 
 **Wave 7** *(the flip)*
-- [ ] 97.3-08-PLAN.md — Play, Launch without Steam and the direct verdict run the Rust head in process (`PlayTerminals::bridge_launch`), no wire change
+- [x] 97.3-08-PLAN.md — Play, Launch without Steam and the direct verdict run the Rust head in process (`PlayTerminals::bridge_launch`), no wire change
 
 **Waves 8 to 17** *(retirement and deletion, each plan ending green)*
-- [ ] 97.3-09-PLAN.md — The router stops reaching the TS head; the head and direct-launch closure deleted
-- [ ] 97.3-10-PLAN.md — Handoff, the flight id and `launch_flight_end` retired end to end; retired-names gates
-- [ ] 97.3-11-PLAN.md — The 98 drivers' DRM runner and engine facts come from Rust (todo drm-wineserver-bin-dir)
-- [ ] 97.3-12-PLAN.md — One Rust op for the live bridge bottle settings; wine tools and engine deps on it
-- [ ] 97.3-13-PLAN.md — The reactions wire retired: plan required, `steamBridgeSessionEvent` and its registrations gone (carry-forward (b))
-- [ ] 97.3-14-PLAN.md — Overlay override re-homed (a); the TS DRM, overlay and runtime closure deleted (d)
-- [ ] 97.3-15-PLAN.md — Archive helpers moved to `meta/`; the eleven-plus-four known-fix rows resolved, no gate widened
-- [ ] 97.3-16-PLAN.md — Remaining dead exports deleted, rows re-dated by last caller; the runner adapter decided
-- [ ] 97.3-17-PLAN.md — Orphaned rustInvoke channels retired, `steambridge_launch` first (Open Question 2)
-- [ ] 97.3-18-PLAN.md — The TS bridge oracle retired, gate tags in Rust, the PHASE_97 census, final floors and ceilings
+- [x] 97.3-09-PLAN.md — The router stops reaching the TS head; the head and direct-launch closure deleted
+- [x] 97.3-10-PLAN.md — Handoff, the flight id and `launch_flight_end` retired end to end; retired-names gates
+- [x] 97.3-11-PLAN.md — The 98 drivers' DRM runner and engine facts come from Rust (todo drm-wineserver-bin-dir)
+- [x] 97.3-12-PLAN.md — One Rust op for the live bridge bottle settings; wine tools and engine deps on it
+- [x] 97.3-13-PLAN.md — The reactions wire retired: plan required, `steamBridgeSessionEvent` and its registrations gone (carry-forward (b))
+- [x] 97.3-14-PLAN.md — Overlay override re-homed (a); the TS DRM, overlay and runtime closure deleted (d)
+- [x] 97.3-15-PLAN.md — Archive helpers moved to `meta/`; the eleven-plus-four known-fix rows resolved, no gate widened
+- [x] 97.3-16-PLAN.md — Remaining dead exports deleted, rows re-dated by last caller; the runner adapter decided
+- [x] 97.3-17-PLAN.md — Orphaned rustInvoke channels retired, `steambridge_launch` first (Open Question 2)
+- [x] 97.3-18-PLAN.md — The TS bridge oracle retired, gate tags in Rust, the PHASE_97 census, final floors and ceilings
 
 **Waves 18 to 21** *(evidence)*
 - [ ] 97.3-19-PLAN.md — Full battery recorded as `battery_head`; `97.3-UAT.md` and the gate-97.3 probe
