@@ -140,3 +140,204 @@ pub fn golden_cases(slice: &str) -> Vec<(String, Value)> {
         })
         .collect()
 }
+
+/// Which pipe a chunk arrived on.
+pub use gamelib_core::process::Pipe;
+
+/// One piece of output as a parser is handed it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chunk {
+    pub pipe: Pipe,
+    pub text: String,
+}
+
+/// A committed transcript case: the chunks as captured and its `meta.json`.
+#[derive(Debug, Clone)]
+pub struct Transcript {
+    pub case_id: String,
+    pub chunks: Vec<Chunk>,
+    pub meta: Value,
+}
+
+impl Transcript {
+    /// The text of one pipe, in arrival order (the unit `parserMatchCounts` counts over).
+    pub fn pipe_text(&self, pipe: Pipe) -> String {
+        self.chunks
+            .iter()
+            .filter(|c| c.pipe == pipe)
+            .map(|c| c.text.as_str())
+            .collect()
+    }
+
+    /// The recorded exit: a non-zero code or a signal is an errored run.
+    pub fn errored(&self) -> bool {
+        let exit = &self.meta["exit"];
+        exit["code"].as_i64().is_some_and(|code| code != 0) || exit["signal"].is_string()
+    }
+}
+
+/// A committed transcript by case id. Panics, naming the path, when a file is missing or malformed: a test seam, not a
+/// runtime path.
+pub fn load_transcript_named(case_id: &str) -> Transcript {
+    let dir = fixtures_root().join("transcripts").join(case_id);
+    assert!(
+        dir.is_dir(),
+        "no transcript case {case_id} at {}",
+        dir.display()
+    );
+    let chunks = read_json(&dir.join("chunks.json"));
+    let chunks = chunks
+        .as_array()
+        .unwrap_or_else(|| panic!("{case_id}: chunks.json is not an array"))
+        .iter()
+        .map(|chunk| Chunk {
+            pipe: match chunk["pipe"].as_str() {
+                Some("stdout") => Pipe::Stdout,
+                Some("stderr") => Pipe::Stderr,
+                other => panic!("{case_id}: a chunk's pipe is {other:?}"),
+            },
+            text: chunk["text"].as_str().unwrap_or("").to_string(),
+        })
+        .collect();
+    Transcript {
+        case_id: case_id.to_string(),
+        chunks,
+        meta: read_json(&dir.join("meta.json")),
+    }
+}
+
+/// Every committed transcript case id, sorted.
+pub fn list_transcript_ids() -> Vec<String> {
+    let mut ids: Vec<String> = std::fs::read_dir(fixtures_root().join("transcripts"))
+        .unwrap_or_else(|e| panic!("cannot list the transcripts: {e}"))
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// How a transcript's pieces are cut when replayed (`fragment` of the oracle harness, `nileOracle/harness.ts`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fragmentation {
+    /// The chunks as captured.
+    Recorded,
+    /// Whole lines, one piece per line.
+    Line,
+    /// One piece per pipe, in the order the pipes first appeared.
+    Whole,
+    /// `Line`, with each line of two or more characters cut in half before its terminator.
+    SplitMidLine,
+}
+
+impl Fragmentation {
+    /// The mode name a golden records (`input.mode`, `reply[].fragment`).
+    pub fn from_name(name: &str) -> Option<Fragmentation> {
+        match name {
+            "recorded" => Some(Fragmentation::Recorded),
+            "line" => Some(Fragmentation::Line),
+            "whole" => Some(Fragmentation::Whole),
+            "split-mid-line" => Some(Fragmentation::SplitMidLine),
+            _ => None,
+        }
+    }
+}
+
+/// `text.replace(/\r?\n/g, '\r\n')`.
+fn to_crlf(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\n', "\r\n")
+}
+
+/// Re-cuts a transcript's chunks the way a pipe could have delivered them, in the way the oracle harness does. The
+/// text of each pipe, joined, is the same in every mode (and in CRLF form with each `\n` as `\r\n`). Lengths are
+/// counted in characters, which equals the TypeScript's UTF-16 units for the BMP text the transcripts hold.
+pub fn fragment(chunks: &[Chunk], mode: Fragmentation, crlf: bool) -> Vec<Chunk> {
+    let source: Vec<Chunk> = chunks
+        .iter()
+        .map(|c| Chunk {
+            pipe: c.pipe,
+            text: if crlf {
+                to_crlf(&c.text)
+            } else {
+                c.text.clone()
+            },
+        })
+        .collect();
+    match mode {
+        Fragmentation::Recorded => source.into_iter().filter(|c| !c.text.is_empty()).collect(),
+        Fragmentation::Whole => {
+            let mut order: Vec<Pipe> = Vec::new();
+            for c in &source {
+                if !order.contains(&c.pipe) {
+                    order.push(c.pipe);
+                }
+            }
+            order
+                .into_iter()
+                .filter_map(|pipe| {
+                    let text: String = source
+                        .iter()
+                        .filter(|c| c.pipe == pipe)
+                        .map(|c| c.text.as_str())
+                        .collect();
+                    (!text.is_empty()).then_some(Chunk { pipe, text })
+                })
+                .collect()
+        }
+        Fragmentation::Line | Fragmentation::SplitMidLine => {
+            let mut lines: Vec<Chunk> = Vec::new();
+            let mut held = [String::new(), String::new()];
+            let slot = |pipe: Pipe| usize::from(pipe == Pipe::Stderr);
+            for c in &source {
+                let held = &mut held[slot(c.pipe)];
+                held.push_str(&c.text);
+                while let Some(at) = held.find('\n') {
+                    let rest = held.split_off(at + 1);
+                    lines.push(Chunk {
+                        pipe: c.pipe,
+                        text: std::mem::replace(held, rest),
+                    });
+                }
+            }
+            for pipe in [Pipe::Stdout, Pipe::Stderr] {
+                if !held[slot(pipe)].is_empty() {
+                    lines.push(Chunk {
+                        pipe,
+                        text: std::mem::take(&mut held[slot(pipe)]),
+                    });
+                }
+            }
+            if mode == Fragmentation::Line {
+                return lines;
+            }
+            let mut out = Vec::new();
+            for line in lines {
+                let content = line
+                    .text
+                    .strip_suffix('\n')
+                    .map(|t| t.strip_suffix('\r').unwrap_or(t))
+                    .unwrap_or(&line.text);
+                let length = content.chars().count();
+                if length < 2 {
+                    out.push(line);
+                    continue;
+                }
+                let cut = line
+                    .text
+                    .char_indices()
+                    .nth(length / 2)
+                    .map_or(line.text.len(), |(at, _)| at);
+                out.push(Chunk {
+                    pipe: line.pipe,
+                    text: line.text[..cut].to_string(),
+                });
+                out.push(Chunk {
+                    pipe: line.pipe,
+                    text: line.text[cut..].to_string(),
+                });
+            }
+            out
+        }
+    }
+}

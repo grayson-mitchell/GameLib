@@ -22,6 +22,7 @@ pub mod http;
 pub mod launch;
 pub mod library;
 pub mod mirror;
+pub mod parse;
 pub mod runner;
 pub mod setup;
 #[cfg(feature = "testing")]
