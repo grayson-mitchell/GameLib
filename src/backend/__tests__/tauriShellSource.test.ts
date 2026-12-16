@@ -592,7 +592,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 92.3-06 (2026-12-17): 304 -> 306, sideload_stop and sideload_uninstall (the sideload router's stop and uninstall).
     // 92.3-11 (2026-12-17): 306 -> 304, legendary_default_save_path and gog_default_save_paths (`getDefaultSavePath` went native; 306 - 2 = 304).
     // 92.3-15 (2026-12-17): 304 -> 305, nile_is_logged_in, nile_probe_session and nile_user_data are added (+3) and legendary_login and legendary_logout (`login` and `logoutLegendary` went native) are gone (-2).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(305)
+    // 92.3-17 (2026-12-17): 305 -> 304, info_gog_discounts (item 18a: the native `getGogDiscounts` runs the info crate op in process, so the routed arm had no caller).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(304)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1094,14 +1095,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'info_anticheat_download',
       'info_anticheat_info',
       'info_anticheat_status',
-
-      // Phase 86 plan 18 -- GOG discounts, a pass-through arm into `gamelib-info`. PROVEN:
-      // `golden_discounts.rs` replays every 86-06 TS golden (13 cases, the live ones by count, ids
-      // and a SHA-256 of the products) against the crate's op, and `info_dispatch::tests` drives
-      // the arm's validation and the token's absence from logs. Phase 92.1 plan 04 deleted the TS resolver
-      // (info/discounts.ts), the arm's one caller: the native `getGogDiscounts` handler (`gog_native.rs`) calls the
-      // crate's op in-process, so the sidecar no longer reaches this arm. The arm stays until its contract entry goes.
-      'info_gog_discounts',
 
       // Phase 86 plan 19 -- the CrossOver rating map, a pass-through arm into `gamelib-info`. PROVEN:
       // `golden_crossover.rs` replays every 86-06 TS golden (19 cases: the live index by entry count

@@ -356,19 +356,6 @@ pub(crate) fn rpc_info_anticheat_download(args: &[Value]) -> Result<Value, Strin
     anticheat_download_with(installed("info_anticheat_download")?, args)
 }
 
-/// `info_gog_discounts`: validated by the generated args struct, then the crate (which validates again
-/// with its own `deny_unknown_fields` structs and bounds the locale). The one caller is the TS resolver
-/// `getGogDiscounts` (86-18, D-24), which collects the GOG token. Nothing here formats an argument:
-/// the token is in `args` and stays there.
-fn gog_discounts_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
-    InfoGogDiscountsArgs::from_args(args)?;
-    gamelib_info::dispatch_sync("info_gog_discounts", args, ctx)
-}
-
-pub(crate) fn rpc_info_gog_discounts(args: &[Value]) -> Result<Value, String> {
-    gog_discounts_with(installed("info_gog_discounts")?, args)
-}
-
 /// `info_crossover_rating_map`: validated by the generated args struct, then the crate (which validates
 /// again: its own `deny_unknown_fields` structs, the 20000-game bound and the runner names). The one
 /// caller is the TS resolver `getCrossoverIndex` (86-19, D-24), which gathers the library's games.
@@ -2742,59 +2729,6 @@ mod tests {
         assert_eq!(
             rpc_info_anticheat_download(&[json!({})]),
             Err("info_anticheat_download:not-ready".to_string())
-        );
-    }
-
-    #[test]
-    fn the_gog_discounts_rpc_op_validates_first_runs_the_crate_and_never_logs_the_token() {
-        let home = FakeHome::new("info-dispatch-");
-        let mut ctx = test_ctx(&home, None);
-        let canned = Arc::new(CannedCatalog(Mutex::new(Vec::new())));
-        ctx.http = canned.clone();
-        let lines = Arc::new(KeptLines(Mutex::new(Vec::new())));
-        ctx.log = Some(lines.clone());
-        let locale = json!({ "countryCode": "US", "locale": "en-US", "currencyCode": "USD" });
-        for bad in [
-            vec![],
-            vec![json!({})],
-            vec![json!({ "locale": locale, "hideOwned": 1, "wishlistOnly": false, "token": null })],
-            vec![
-                json!({ "locale": locale, "hideOwned": false, "wishlistOnly": false, "token": 5 }),
-            ],
-        ] {
-            assert_eq!(
-                gog_discounts_with(&ctx, &bad),
-                Err("info_gog_discounts:bad-args".to_string()),
-                "{bad:?}"
-            );
-        }
-        assert!(canned.0.lock().unwrap().is_empty());
-        // A good call: one request, the token in the header and nowhere else.
-        let answer = gog_discounts_with(
-            &ctx,
-            &[json!({
-                "locale": locale, "hideOwned": true, "wishlistOnly": false, "token": "TOKEN-VALUE"
-            })],
-        );
-        assert_eq!(answer, Ok(json!([{ "id": "1", "title": "Game" }])));
-        let seen = canned.0.lock().unwrap();
-        assert_eq!(seen.len(), 1);
-        assert!(!seen[0].url.contains("TOKEN-VALUE"));
-        assert!(seen[0]
-            .headers
-            .iter()
-            .any(|(k, v)| k == "Authorization" && v == "Bearer TOKEN-VALUE"));
-        assert!(lines
-            .0
-            .lock()
-            .unwrap()
-            .iter()
-            .all(|l| !l.contains("TOKEN-VALUE")));
-        // No test installs the global context, so this is the pre-install answer.
-        assert!(info_ctx().is_none());
-        assert_eq!(
-            rpc_info_gog_discounts(&[json!({})]),
-            Err("info_gog_discounts:not-ready".to_string())
         );
     }
 

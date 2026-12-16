@@ -427,8 +427,8 @@ describe('storeSearchPortComplete', () => {
  * request shape are `gamelib-info` `discounts`; the TS fetcher and its oracle are deleted, and the
  * goldens and recordings stay for `golden_discounts`. `getGogDiscounts` kept a sidecar registration as a
  * resolver until 92.1-04 (D-24: the GOG access token needed the `gogdl` child process, which was TS); it
- * is now a native `gog` channel that reads the Rust GOG credentials and calls `info_gog_discounts`
- * in-process, so the resolver `info/discounts.ts` and its test are deleted and the sidecar registers nothing
+ * is now a native `gog` channel that reads the Rust GOG credentials and runs the info crate's discounts op
+ * in-process (the routed rustInvoke arm was deleted in 92.3-17), so the resolver `info/discounts.ts` and its test are deleted and the sidecar registers nothing
  * for the channel. The humble badge tests under `src/backend/discounts/__tests__` test code in `common/` and
  * stay.
  */

@@ -1110,17 +1110,6 @@ export const RUST_INFO_ANTICHEAT_STATUS = 'info_anticheat_status' as const
 export const RUST_INFO_ANTICHEAT_DOWNLOAD = 'info_anticheat_download' as const
 
 /**
- * Phase 86 (SVC-01, 86-18): the GOG catalog discounts, served by `gamelib-info` `discounts`. Args
- * `{ locale: { countryCode, locale, currencyCode }, hideOwned, wishlistOnly, token }`, where `token`
- * is the GOG access token the caller collected (or `null`): it comes from the `gogdl` child process,
- * which stays TypeScript until phase 92.1 (D-24; moved 92 -> 92.1), and is used for the one call only, never logged.
- * Resolves the product list as the catalog sent it, pages 1 to 30 merged in page order and
- * deduplicated by id; rejects with the text of what failed (`Request failed with status code 500`).
- * A flag with a `null` token resets both flags in Rust, as the TS did.
- */
-export const RUST_INFO_GOG_DISCOUNTS = 'info_gog_discounts' as const
-
-/**
  * Phase 86 (SVC-01, 86-19): the CrossOver rating map of the whole library, served by `gamelib-info`
  * `crossover`. Args `{ games: [{ appName, title, runner }] }`, at most 20000 games, every `runner` one
  * of the five runners: the TS resolver `getCrossoverIndex` (info/crossover.ts) only gathers that list
@@ -2457,7 +2446,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_INFO_ANTICHEAT_INFO,
   RUST_INFO_ANTICHEAT_STATUS,
   RUST_INFO_ANTICHEAT_DOWNLOAD,
-  RUST_INFO_GOG_DISCOUNTS,
   RUST_INFO_CROSSOVER_RATING_MAP,
   RUST_INFO_UMU_GET,
   RUST_INFO_WIKI_GET,
@@ -2778,7 +2766,6 @@ export const RUST_INFO_CHANNELS = [
   RUST_INFO_ANTICHEAT_INFO,
   RUST_INFO_ANTICHEAT_STATUS,
   RUST_INFO_ANTICHEAT_DOWNLOAD,
-  RUST_INFO_GOG_DISCOUNTS,
   RUST_INFO_CROSSOVER_RATING_MAP,
   RUST_INFO_UMU_GET,
   RUST_INFO_WIKI_GET,

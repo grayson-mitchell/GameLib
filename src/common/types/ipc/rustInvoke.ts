@@ -118,7 +118,6 @@ import {
   RUST_INFO_ANTICHEAT_INFO,
   RUST_INFO_ANTICHEAT_STATUS,
   RUST_INFO_CROSSOVER_RATING_MAP,
-  RUST_INFO_GOG_DISCOUNTS,
   RUST_INFO_OVERRIDES_ATTACH,
   RUST_INFO_OVERRIDES_GET,
   RUST_INFO_OVERRIDES_GET_ALL,
@@ -1626,25 +1625,6 @@ export const rustInvokeArgs = {
     z.object({ latestFileHash: z.string().optional() }).strict()
   ]),
   [RUST_INFO_ANTICHEAT_DOWNLOAD]: z.tuple([z.object({}).strict()]),
-  // Phase 86 (SVC-01): GOG discounts. The crate re-validates every arg (deny_unknown_fields; each
-  // locale part is at most 32 UTF-16 units). `token` is the GOG access token or null; it is never
-  // logged.
-  [RUST_INFO_GOG_DISCOUNTS]: z.tuple([
-    z
-      .object({
-        locale: z
-          .object({
-            countryCode: z.string(),
-            locale: z.string(),
-            currencyCode: z.string()
-          })
-          .strict(),
-        hideOwned: z.boolean(),
-        wishlistOnly: z.boolean(),
-        token: z.string().nullable()
-      })
-      .strict()
-  ]),
   // Phase 86 (SVC-01): the CrossOver rating map. The crate re-validates every arg (deny_unknown_fields,
   // at most 20000 games, a runner that is not one of the five rejects the call).
   [RUST_INFO_CROSSOVER_RATING_MAP]: z.tuple([
