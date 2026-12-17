@@ -35,3 +35,15 @@ Window 1 (an abort during `getDiskInfo` in `updateBridge.ts`) was closed in `c04
 
 `ready: blocked` until the owner picks A, B or C. Phase 95.3 kept the window open by the owner's choice (2026-12-09),
 repeating 95.2's stance.
+
+## Re-scoped 2026-12-17 (Phase 93, plan 93-20)
+
+Not closed, narrowed. Since Phase 93 the download queue is Rust's, and its own Steam route is closed: a native Steam
+install or update started by the queue, and the Rust route that decides whether a run is a bridge run, run under
+`cancel_until_settled` (93-10, `src-tauri/src/downloads_runners.rs`), which repeats the app's cancel every 100 ms until
+the run has answered. A cancel that arrives before the op registers is signalled again.
+
+The remaining window is the TS bridge update and verify callers, until Phase 98 deletes the bridge drivers. Both are in
+`src/backend/storeManagers/steam/bridgeMaintenanceDriver.ts` (`updateBridge.ts` and `verifyBridge.ts` above no longer
+exist). This includes an update the queue has already handed off to the TS. The bridge install driver sends its
+`steaminstall_cancel` through the same one-shot listener in `installFlight.ts`, so it has the same shape.
