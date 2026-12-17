@@ -60,6 +60,10 @@ pub struct RunOutcome {
     /// The store's own client took the download over; its poller owns the terminal status.
     pub handed_off_to_steam: bool,
     pub error: Option<RunError>,
+    /// The runner answered without saying how the run ended (the TS `status: undefined`). `status`
+    /// then means nothing: nothing is said about the end, and history records no status for a new
+    /// entry and `abort` for one it replaces.
+    pub unreported: bool,
 }
 
 impl RunOutcome {
@@ -70,6 +74,15 @@ impl RunOutcome {
             deferred_to_setup: false,
             handed_off_to_steam: false,
             error: None,
+            unreported: false,
+        }
+    }
+
+    /// An answer that carries no status.
+    pub fn unreported() -> RunOutcome {
+        RunOutcome {
+            unreported: true,
+            ..RunOutcome::of(DmStatus::Done)
         }
     }
 }

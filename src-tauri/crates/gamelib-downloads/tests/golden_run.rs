@@ -6,6 +6,9 @@
 //! lines, the runner calls and the host calls. The queue's own effects (store writes, queue sends,
 //! its statuses and log lines, what pause does) are filtered out of the golden here, and a minimal
 //! driver stands in for the queue: it starts the head, and on a settle notifies and takes the next.
+//!
+//! [`run_family_full_order`] replays the same cases again, through the assembled actor and with
+//! nothing filtered out: the queue's effects are compared too, in the recorded order.
 
 mod common;
 
@@ -24,7 +27,7 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use common::assert_json_eq;
-use common::fakes::{park, Fakes};
+use common::fakes::{on_paused_runtime, park, replay_scenario, Fakes};
 
 const FAMILY: &str = "run";
 
@@ -212,6 +215,17 @@ async fn replay(name: &str, golden: &Value) {
         deltas_applied > 0,
         "{name}: a recorded delta must change something"
     );
+}
+
+/// Every case through `spawn_actor`: the case's steps are the queue's commands, the runner settles
+/// on the case's `settle` steps, and every effect of every kind is compared in order (D-11).
+#[test]
+fn run_family_full_order() {
+    let cases = common::cases(FAMILY, RUN_FLOOR);
+    assert!(cases.iter().any(|(name, _)| name == "install_stall_reason"));
+    for (name, golden) in cases {
+        on_paused_runtime(move || async move { replay_scenario(FAMILY, &name, &golden).await });
+    }
 }
 
 /// The cases of `golden/run`, equal to the MANIFEST's floor. A later edit may raise this, never

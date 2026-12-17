@@ -17,16 +17,54 @@ pub const ROW_KEY: &str = "store/download-manager";
 const QUEUE: &str = "queue";
 const FINISHED: &str = "finished";
 
+/// One write a [`DownloadStore`] has made.
+#[derive(Debug, Clone, Copy)]
+pub enum StoreWrite<'a> {
+    Set { key: &'a str, value: &'a Json },
+    Delete { key: &'a str },
+}
+
+type WriteObserver = Arc<dyn Fn(StoreWrite<'_>) + Send + Sync>;
+
 /// The download manager's row. Cheap to clone: it shares the host's open [`Store`].
 #[derive(Clone)]
 pub struct DownloadStore {
     store: Arc<Store>,
+    observer: Option<WriteObserver>,
 }
 
 impl DownloadStore {
     /// Wraps the open [`ROW_KEY`] row. The caller opens it from its one `StoreHost`.
     pub fn new(store: Arc<Store>) -> DownloadStore {
-        DownloadStore { store }
+        DownloadStore {
+            store,
+            observer: None,
+        }
+    }
+
+    /// Calls `observer` after every write this makes, on the writing thread. Unlike a
+    /// [`Store::on_change`] listener it also hears a set of the value the key already holds, which
+    /// is what the golden replays compare.
+    pub fn observed(
+        mut self,
+        observer: impl Fn(StoreWrite<'_>) + Send + Sync + 'static,
+    ) -> DownloadStore {
+        self.observer = Some(Arc::new(observer));
+        self
+    }
+
+    /// Whether the row holds a `queue` key at all (the TS `downloadManager.has('queue')`).
+    pub fn has_queue(&self) -> bool {
+        self.store.get(QUEUE).is_some()
+    }
+
+    fn set(&self, key: &str, elements: &[Json]) -> io::Result<()> {
+        let value = Json::Arr(elements.to_vec());
+        self.store.set(key, value.clone())?;
+        if let Some(observer) = &self.observer {
+            observer(StoreWrite::Set { key, value: &value });
+        }
+        Ok(())
     }
 
     /// `(queue, finished)` as persisted. A key that is absent, or that holds something other than
@@ -45,7 +83,7 @@ impl DownloadStore {
 
     /// Writes the queue (the TS `downloadManager.set('queue', elements)`).
     pub fn save_queue(&self, elements: &[Json]) -> io::Result<()> {
-        self.store.set(QUEUE, Json::Arr(elements.to_vec()))
+        self.set(QUEUE, elements)
     }
 
     /// Writes the queue after a removal, in the order the TS `removeFromQueue` writes it: remove
@@ -53,12 +91,15 @@ impl DownloadStore {
     /// a set.
     pub fn clear_then_save_queue(&self, elements: &[Json]) -> io::Result<()> {
         self.store.remove(QUEUE)?;
+        if let Some(observer) = &self.observer {
+            observer(StoreWrite::Delete { key: QUEUE });
+        }
         self.save_queue(elements)
     }
 
     /// Writes the finished history (the TS `downloadManager.set('finished', elements)`).
     pub fn save_finished(&self, elements: &[Json]) -> io::Result<()> {
-        self.store.set(FINISHED, Json::Arr(elements.to_vec()))
+        self.set(FINISHED, elements)
     }
 }
 

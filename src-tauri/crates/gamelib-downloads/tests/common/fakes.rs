@@ -5,21 +5,30 @@
 //! from the case's `input`: whether the app is online, the `rust` answers, the `games`, the
 //! `controllers` with a registered abort and the fixture `files`. A runner call blocks until a
 //! `settle` step ends it.
+//!
+//! [`Scenario`] puts the assembled actor over those fakes and a real store row, and
+//! [`replay_scenario`] holds it to a golden recorded through the whole TS queue.
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use gamelib_core::shutdown::Shutdown;
+use gamelib_downloads::actor::spawn_actor;
 use gamelib_downloads::element;
-use gamelib_downloads::handle::QueueState;
+use gamelib_downloads::handle::{Command, DownloadsHandle, QueueState};
 use gamelib_downloads::ports::{
     BoxFuture, CancelDelete, Clock, Dialog, DownloadsCtx, Emitter, Host, RunError, RunOutcome,
     Runner,
 };
+use gamelib_downloads::store::{DownloadStore, StoreWrite, ROW_KEY};
 use gamelib_i18n::Catalog;
 use gamelib_log::{Level, Prefix};
+use gamelib_store::host::StoreHost;
 use gamelib_store::json::Json;
+use gamelib_store::table::row_for_key;
 use serde_json::{json, Map, Value};
 use tokio::sync::oneshot;
 use tokio::time::Instant;
@@ -61,6 +70,7 @@ struct PendingRun {
     op: &'static str,
     runner: String,
     app: String,
+    cancel: CancellationToken,
     answer: oneshot::Sender<RunOutcome>,
 }
 
@@ -107,7 +117,13 @@ const UPDATE_ARGS: &[(&str, &str)] = &[
 ];
 
 impl FakeRunner {
-    fn call(&self, op: &'static str, element: &Json, args: Value) -> BoxFuture<RunOutcome> {
+    fn call(
+        &self,
+        op: &'static str,
+        element: &Json,
+        args: Value,
+        cancel: CancellationToken,
+    ) -> BoxFuture<RunOutcome> {
         let app = element::app_name(element).unwrap().to_owned();
         let runner = element::runner(element).unwrap().to_owned();
         self.recorder.record(json!({
@@ -118,6 +134,7 @@ impl FakeRunner {
             op,
             runner,
             app,
+            cancel,
             answer,
         });
         Box::pin(async move {
@@ -141,6 +158,13 @@ impl FakeRunner {
         call.answer
             .send(outcome_of(result))
             .unwrap_or_else(|_| panic!("nobody awaits the runner call for {app}"));
+    }
+
+    /// The cancel token the oldest pending call for `app` was handed.
+    pub fn cancel_token(&self, app: &str) -> CancellationToken {
+        let pending = self.pending.lock().unwrap();
+        let call = pending.iter().find(|call| call.app == app);
+        call.unwrap().cancel.clone()
     }
 
     /// The calls no `settle` ended, as the golden's `pending` spells them.
@@ -174,6 +198,9 @@ pub fn outcome_of(result: &Value) -> RunOutcome {
         };
     }
     let resolve = &result["resolve"];
+    if resolve.get("status").is_none() {
+        return RunOutcome::unreported();
+    }
     let text = |key: &str| resolve.get(key).and_then(Value::as_str);
     let error = (text("error").is_some() || text("errorAction").is_some()).then(|| RunError {
         message: text("error").unwrap_or_default().to_owned(),
@@ -185,18 +212,19 @@ pub fn outcome_of(result: &Value) -> RunOutcome {
         deferred_to_setup: resolve["deferredToSetup"] == json!(true),
         handed_off_to_steam: resolve["handedOffToSteam"] == json!(true),
         error,
+        unreported: false,
     }
 }
 
 impl Runner for FakeRunner {
-    fn install(&self, element: Json, _cancel: CancellationToken) -> BoxFuture<RunOutcome> {
+    fn install(&self, element: Json, cancel: CancellationToken) -> BoxFuture<RunOutcome> {
         let args = call_args(&element, INSTALL_ARGS);
-        self.call("install", &element, args)
+        self.call("install", &element, args, cancel)
     }
 
-    fn update(&self, element: Json, _cancel: CancellationToken) -> BoxFuture<RunOutcome> {
+    fn update(&self, element: Json, cancel: CancellationToken) -> BoxFuture<RunOutcome> {
         let args = call_args(&element, UPDATE_ARGS);
-        self.call("update", &element, args)
+        self.call("update", &element, args, cancel)
     }
 
     fn abortable(&self, element: &Json) -> bool {
@@ -224,7 +252,7 @@ impl Runner for FakeRunner {
 /// Records notifications, dialogs, log lines and the requests the TS made over its Rust channel.
 pub struct FakeHost {
     recorder: Recorder,
-    online: bool,
+    online: AtomicBool,
     /// Per channel, the scripted answers in order; the last one repeats.
     rust: Mutex<HashMap<String, VecDeque<Value>>>,
     games: Map<String, Value>,
@@ -232,6 +260,59 @@ pub struct FakeHost {
 }
 
 impl FakeHost {
+    pub fn set_online(&self, online: bool) {
+        self.online.store(online, Ordering::SeqCst);
+    }
+
+    fn game(&self, runner: &str, app_name: &str) -> Value {
+        let key = format!("{runner}:{app_name}");
+        self.games.get(&key).cloned().unwrap_or_default()
+    }
+
+    /// The shell's Steam size lookup, as far as a recording shows it.
+    fn steam_size_text(&self, element: &Json) -> String {
+        let info = element.to_value()["params"]["gameInfo"].clone();
+        if info["is_installed"] == json!(true) {
+            if let Some(size) = info["install"]["install_size"].as_str() {
+                return size.to_owned();
+            }
+        }
+        let app = element::app_name(element).unwrap();
+        let warn = |text: &str| log_as(&self.recorder, Level::Warning, "Steam", text);
+        if app.is_empty() || !app.bytes().all(|byte| byte.is_ascii_digit()) {
+            warn("getSteamInstallSize: rejected an appId that is not a numeric string (T-06-01)");
+            return "?? MB".to_owned();
+        }
+        let channel = "steamcm_store_appdetails";
+        log_as(
+            &self.recorder,
+            Level::Debug,
+            "Steam",
+            &format!("[steamcm] rust {channel}"),
+        );
+        self.recorder
+            .record(json!({ "kind": "rust", "channel": channel, "args": [{ "appId": app }] }));
+        let answer = self.answer(
+            channel,
+            json!({ "resolve": { "ok": false, "kind": "unavailable" } }),
+        );
+        let failed = format!("getSteamInstallSize: store appdetails failed for appId {app}:");
+        if let Some(reason) = answer["reject"].as_str() {
+            warn(&format!("{failed} Error: {reason}"));
+        } else if answer["resolve"]["ok"] != json!(true) {
+            warn(&format!(
+                "{failed} {}",
+                answer["resolve"]["kind"].as_str().unwrap()
+            ));
+        } else if let Some(bytes) = answer["resolve"]["result"]["storageBytes"]
+            .as_u64()
+            .filter(|bytes| *bytes > 0)
+        {
+            return file_size(bytes);
+        }
+        "?? MB".to_owned()
+    }
+
     fn answer(&self, channel: &str, default: Value) -> Value {
         let mut rust = self.rust.lock().unwrap();
         match rust.get_mut(channel) {
@@ -242,9 +323,21 @@ impl FakeHost {
     }
 }
 
+/// The TS `getFileSize`, for the sizes the recordings hold.
+fn file_size(bytes: u64) -> String {
+    let units = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let mut size = bytes as f64;
+    let mut unit = 0;
+    while size >= 1024.0 && unit + 1 < units.len() {
+        size /= 1024.0;
+        unit += 1;
+    }
+    format!("{} {}", (size * 100.0).round() / 100.0, units[unit])
+}
+
 impl Host for FakeHost {
     fn online(&self) -> bool {
-        self.online
+        self.online.load(Ordering::SeqCst)
     }
 
     fn epic_outage(&self) -> BoxFuture<bool> {
@@ -252,7 +345,11 @@ impl Host for FakeHost {
             "kind": "rust", "channel": "launch_epic_service_offline", "args": [null]
         }));
         let answer = self.answer("launch_epic_service_offline", json!({ "resolve": false }));
-        Box::pin(async move { answer["resolve"] == json!(true) })
+        // A request answers on a later turn, as the TS one did.
+        Box::pin(async move {
+            tokio::task::yield_now().await;
+            answer["resolve"] == json!(true)
+        })
     }
 
     fn fetch_known_fixes(&self, app_name: &str, runner: &str) {
@@ -281,20 +378,95 @@ impl Host for FakeHost {
         }
     }
 
-    fn size_text(&self, _element: Json) -> BoxFuture<Result<String, String>> {
-        Box::pin(async { Ok("?? MB".to_owned()) })
+    fn size_text(&self, element: Json) -> BoxFuture<Result<String, String>> {
+        let text = if element::size_from_steam_store(&element) {
+            self.steam_size_text(&element)
+        } else {
+            let params = element.to_value()["params"].clone();
+            let mut options = Map::new();
+            for key in ["branch", "build"] {
+                if let Some(value) = params.get(key) {
+                    options.insert(key.to_owned(), value.clone());
+                }
+            }
+            let app = element::app_name(&element).unwrap();
+            let runner = element::runner(&element).unwrap();
+            self.recorder.record(json!({
+                "kind": "runner", "op": "getInstallInfo", "runner": runner, "appName": app,
+                "args": [params["platformToInstall"], options],
+            }));
+            let info = self.game(runner, app);
+            match info["installInfo"]["manifest"]["download_size"].as_u64() {
+                Some(bytes) if bytes > 0 => file_size(bytes),
+                _ => "?? MB".to_owned(),
+            }
+        };
+        Box::pin(async move { Ok(text) })
     }
 
-    fn gog_redist_element(&self, _element: Json) -> BoxFuture<Result<Option<Json>, String>> {
-        Box::pin(async { Ok(None) })
+    fn gog_redist_element(&self, element: Json) -> BoxFuture<Result<Option<Json>, String>> {
+        let app = element::app_name(&element).unwrap();
+        let manifest = self.game("gog", app)["installInfo"]["manifest"].clone();
+        let windows =
+            element::platform(&element).is_some_and(|p| p.eq_ignore_ascii_case("windows"));
+        let mut redist = None;
+        if let (true, Some(dependencies)) = (windows, manifest.get("dependencies")) {
+            let channel = "gog_redist_queue_element";
+            let mut info = json!({
+                "app_name": "gog-redist", "title": "Title of gog-redist",
+                "is_installed": false, "install": {},
+            });
+            if let Some(scripted) = self.game("gog", "gog-redist")["info"].as_object() {
+                for (key, value) in scripted {
+                    info[key] = value.clone();
+                }
+            }
+            self.recorder.record(
+                json!({ "kind": "rust", "channel": channel, "args": [{ "gameInfo": info }] }),
+            );
+            let mut built = self.answer(channel, Value::Null)["resolve"].clone();
+            built["params"]["dependencies"] = dependencies.clone();
+            redist = Some(Json::from(built));
+        }
+        Box::pin(async move { Ok(redist) })
     }
 
-    fn steam_head_installed(&self, _element: Json) -> BoxFuture<bool> {
-        Box::pin(async { false })
+    fn steam_head_installed(&self, element: Json) -> BoxFuture<bool> {
+        let channel = "steaminstall_queue_head_installed";
+        self.recorder.record(json!({
+            "kind": "rust",
+            "channel": channel,
+            "args": [{
+                "appId": element::app_name(&element).unwrap(),
+                "params": element.to_value()["params"],
+            }],
+        }));
+        let answer = self.answer(channel, json!({ "resolve": false }));
+        Box::pin(async move { answer["resolve"] == json!(true) })
     }
 
-    fn cancel_delete(&self, _element: Json) -> BoxFuture<CancelDelete> {
-        Box::pin(async { CancelDelete::Done })
+    /// A Steam delete is a request, recorded with its app id only (what it is allowed to touch is
+    /// the shell adapter's business). Any other delete removes the game's folder in the fake home.
+    fn cancel_delete(&self, element: Json) -> BoxFuture<CancelDelete> {
+        let app = element::app_name(&element).unwrap();
+        let runner = element::runner(&element).unwrap();
+        let mut outcome = CancelDelete::Done;
+        if runner == "steam" {
+            let channel = "steaminstall_delete_cancelled";
+            self.recorder
+                .record(json!({ "kind": "rust", "channel": channel, "args": [{ "appId": app }] }));
+            let answer = self.answer(channel, Value::Null);
+            if answer["resolve"]["status"] == json!("refused") {
+                outcome = CancelDelete::Refused;
+            } else if answer["resolve"]["keptSharedDirectory"] == json!(true) {
+                outcome = CancelDelete::KeptSharedDirectory;
+            }
+        } else if let Some(folder) = self.game(runner, app)["info"]["folder_name"].as_str() {
+            let path = element::install_path(&element).unwrap();
+            let relative = path.strip_prefix("{home}/").unwrap();
+            std::fs::remove_dir_all(self.home.path().join(relative).join(folder)).unwrap();
+        }
+        Box::pin(async move { outcome })
     }
 
     fn game_title(&self, runner: &str, app_name: &str) -> Option<String> {
@@ -340,10 +512,14 @@ impl Host for FakeHost {
 }
 
 fn record_log(recorder: &Recorder, level: Level, message: &str) {
+    log_as(recorder, level, Prefix::DownloadManager.as_str(), message);
+}
+
+fn log_as(recorder: &Recorder, level: Level, prefix: &str, message: &str) {
     recorder.record(json!({
         "kind": "log",
         "level": level.as_str(),
-        "prefix": Prefix::DownloadManager.as_str(),
+        "prefix": prefix,
         "text": message,
     }));
 }
@@ -425,7 +601,7 @@ impl Fakes {
         });
         let host = Arc::new(FakeHost {
             recorder: recorder.clone(),
-            online: input["online"].as_bool().unwrap_or(true),
+            online: AtomicBool::new(input["online"].as_bool().unwrap_or(true)),
             rust: Mutex::new(rust),
             games: input["games"].as_object().cloned().unwrap_or_default(),
             home,
@@ -473,5 +649,265 @@ impl Fakes {
 pub async fn park() {
     for _ in 0..64 {
         tokio::task::yield_now().await;
+    }
+}
+
+/// The assembled download queue over one case's fakes and a real `store/download-manager` row in a
+/// tempdir. Every store write is recorded among the other effects.
+pub struct Scenario {
+    pub fakes: Fakes,
+    pub handle: DownloadsHandle,
+    dir: tempfile::TempDir,
+}
+
+impl Scenario {
+    /// Writes the input's `seed` (none for `null`) and boots the queue over it.
+    pub fn new(input: &Value) -> Scenario {
+        let fakes = Fakes::for_input(input);
+        let dir = tempfile::tempdir().unwrap();
+        let mut seed = input["seed"].clone();
+        if let Some(document) = seed.as_object_mut() {
+            // Stamped as already migrated. The recordings are of the queue over its seed as
+            // written, and `gamelib-store` would otherwise migrate the file as it opens it.
+            document.insert(
+                "__internal__".to_owned(),
+                json!({ "gamelib": { "schemaVersion": 3 } }),
+            );
+            std::fs::write(store_path(&dir), seed.to_string()).unwrap();
+        }
+        let handle = boot(&fakes, &dir);
+        Scenario { fakes, handle, dir }
+    }
+
+    /// A new process over the same store file.
+    pub fn restart(&mut self) {
+        self.handle = boot(&self.fakes, &self.dir);
+    }
+
+    /// The store document on disk, or `null` when there is no file.
+    pub fn file(&self) -> Value {
+        let path = store_path(&self.dir);
+        if path.exists() {
+            super::read_json(&path)
+        } else {
+            Value::Null
+        }
+    }
+
+    /// Sends `command` without waiting, so the commands of a burst are all queued before the actor
+    /// takes the first.
+    pub fn send(&self, command: Command) {
+        self.handle.try_send(command).unwrap();
+    }
+
+    /// The last published snapshot, spelled as the TS `getQueueInformation` answer.
+    pub fn info(&self) -> Value {
+        let snapshot = self.handle.snapshot();
+        let list = |items: &[Json]| items.iter().map(Json::to_value).collect::<Vec<_>>();
+        json!({
+            "elements": list(&snapshot.elements),
+            "finished": list(&snapshot.finished),
+            "state": snapshot.state.as_str(),
+        })
+    }
+
+    /// Sends one command and lets everything it causes happen.
+    pub async fn run(&self, command: Command) {
+        self.send(command);
+        park().await;
+    }
+
+    pub async fn enqueue(&self, app: &str, runner: &str) {
+        self.run(Command::Enqueue {
+            element: Json::from(element_value(app, runner)),
+        })
+        .await;
+    }
+
+    pub async fn settle(&self, app: &str, status: &str) {
+        self.fakes
+            .runner
+            .settle(app, &json!({ "resolve": { "status": status } }));
+        park().await;
+    }
+
+    /// The synchronous part of one golden step.
+    fn apply(&mut self, step: &Value) {
+        let text = |key: &str| step[key].as_str().unwrap().to_owned();
+        match step["do"].as_str().unwrap() {
+            "enqueue" => self.send(Command::Enqueue {
+                element: Json::from(step["element"].clone()),
+            }),
+            "remove" => self.send(Command::Remove {
+                app_name: text("appName"),
+            }),
+            "pause" => self.send(Command::Pause),
+            "resume" => self.send(Command::Resume),
+            "cancel" => self.send(Command::Cancel {
+                remove_downloaded: step["removeDownloaded"].as_bool().unwrap(),
+            }),
+            "startup" => self.send(Command::Startup),
+            "online" => {
+                let online = step["value"].as_bool().unwrap();
+                self.fakes.host.set_online(online);
+                self.send(Command::Online(online));
+            }
+            "progress" => self.send(Command::Progress {
+                app: text("appName"),
+                payload: Json::from(json!({
+                    "appName": text("appName"), "status": "installing", "progress": step["payload"]
+                })),
+            }),
+            "awaiting" => self.send(Command::AwaitingUser {
+                app: text("appName"),
+                value: step["value"].as_bool().unwrap(),
+            }),
+            "settle" => self.fakes.runner.settle(&text("appName"), &step["result"]),
+            "restart" => self.restart(),
+            "burst" => {
+                for inner in step["steps"].as_array().unwrap() {
+                    self.apply(inner);
+                }
+            }
+            "info" => {}
+            other => panic!("unknown step {other}"),
+        }
+    }
+
+    /// Does one golden step and runs the queue on until it waits for something.
+    pub async fn step(&mut self, step: &Value) {
+        match step["do"].as_str().unwrap() {
+            "advance" => {
+                tokio::time::advance(Duration::from_millis(step["ms"].as_u64().unwrap())).await
+            }
+            // What the TS shell did at stdin EOF: pause a running queue, then abort everything.
+            "quit" => {
+                if self.handle.is_running() {
+                    self.run(Command::Pause).await;
+                }
+                self.fakes.recorder.record(json!({ "kind": "abortAll" }));
+            }
+            _ => self.apply(step),
+        }
+        park().await;
+        self.fakes.record_removed_files();
+    }
+}
+
+/// An install element for `app`, as a case's `enqueue` step spells one.
+pub fn element_value(app: &str, runner: &str) -> Value {
+    json!({
+        "type": "install",
+        "addToQueueTime": 1000,
+        "startTime": 0,
+        "endTime": 0,
+        "params": {
+            "appName": app,
+            "runner": runner,
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": { "app_name": app, "title": format!("Title of {app}"), "runner": runner },
+        },
+    })
+}
+
+fn store_path(dir: &tempfile::TempDir) -> PathBuf {
+    dir.path().join("download-manager.json")
+}
+
+fn boot(fakes: &Fakes, dir: &tempfile::TempDir) -> DownloadsHandle {
+    let row = row_for_key(ROW_KEY).unwrap();
+    let store = StoreHost::new().open_row(row, store_path(dir)).unwrap();
+    let recorder = fakes.recorder.clone();
+    let store = DownloadStore::new(store).observed(move |write| {
+        let (op, key, value) = match write {
+            StoreWrite::Set { key, value } => ("set", key, value.to_value()),
+            StoreWrite::Delete { key } => ("delete", key, Value::Null),
+        };
+        recorder.record(json!({
+            "kind": "store", "op": op, "store": ROW_KEY, "key": key, "value": value
+        }));
+    });
+    spawn_actor(fakes.ctx.clone(), store, QueueState::Idle)
+}
+
+/// Applies a case's `deltas.json` entry to one recorded effect. Answers whether it changed it.
+fn apply_delta(effect: &mut Value, delta: &Value) -> bool {
+    let prefix = &delta["logPrefix"];
+    if prefix.is_null() || effect["kind"] != json!("log") || effect["prefix"] != prefix["from"] {
+        return false;
+    }
+    effect["prefix"] = prefix["to"].clone();
+    true
+}
+
+/// Replays one case of `family` through the actor and compares it, step by step, with what the TS
+/// recorded: every effect of every kind in order, each `info` answer, the store file afterwards and
+/// the runner calls left unanswered.
+///
+/// Two rules, and no other difference: the case's `deltas.json` entry is applied to the recording,
+/// and a recorded `steaminstall_delete_cancelled` request is compared by its app id (the known
+/// installs and protected roots in it are built by the shell's adapter).
+pub async fn replay_scenario(family: &str, name: &str, golden: &Value) {
+    let mut scenario = Scenario::new(&golden["input"]);
+    park().await;
+    scenario.fakes.recorder.take();
+    let deltas = super::deltas(family);
+    let delta = deltas.get(name);
+    let mut deltas_applied = 0;
+    let inputs = golden["input"]["steps"].as_array().unwrap();
+    let recorded = golden["steps"].as_array().unwrap();
+    assert_eq!(inputs.len(), recorded.len());
+    for (index, (step, want)) in inputs.iter().zip(recorded).enumerate() {
+        scenario.step(step).await;
+        let kind = step["do"].as_str().unwrap();
+        let what = format!("{family}/{name}, step {index} ({kind})");
+        let mut effects = want["effects"].as_array().unwrap().clone();
+        for effect in &mut effects {
+            if let Some(delta) = delta {
+                deltas_applied += usize::from(apply_delta(effect, delta));
+            }
+            if effect["channel"] == json!("steaminstall_delete_cancelled") {
+                effect["args"] = json!([{ "appId": effect["args"][0]["appId"] }]);
+            }
+        }
+        let got = scenario.fakes.recorder.take();
+        super::assert_json_eq(&what, &Value::Array(got), &Value::Array(effects));
+        if let Some(result) = want.get("result") {
+            super::assert_json_eq(&format!("{what}: info"), &scenario.info(), result);
+        }
+    }
+    super::assert_json_eq(
+        &format!("{family}/{name}: the store file"),
+        &scenario.file(),
+        &golden["file"],
+    );
+    assert_eq!(
+        json!(scenario.fakes.runner.pending()),
+        golden["pending"],
+        "{family}/{name}: the runner calls left unanswered"
+    );
+    assert_eq!(
+        delta.is_some(),
+        deltas_applied > 0,
+        "{family}/{name}: a recorded delta must change something"
+    );
+}
+
+/// Runs `test` on a runtime of its own: a paused clock at zero and no task of another case's.
+pub fn on_paused_runtime<F: std::future::Future<Output = ()>>(
+    test: impl FnOnce() -> F + Send + 'static,
+) {
+    let ran = std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .start_paused(true)
+            .build()
+            .unwrap();
+        runtime.block_on(test());
+    })
+    .join();
+    if let Err(panic) = ran {
+        std::panic::resume_unwind(panic);
     }
 }
