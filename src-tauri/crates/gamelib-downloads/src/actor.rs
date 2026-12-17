@@ -168,8 +168,9 @@ struct Actor {
     store: DownloadStore,
     queue: Vec<Json>,
     state: QueueState,
-    /// The element a pause or a cancel acts on: the persisted head at boot, then whatever a loop
-    /// last started or deferred. It is not cleared when its run ends.
+    /// The element a pause acts on, and the only one a cancel may delete the files of: the
+    /// persisted head at boot, then whatever a loop last started or deferred. It is cleared when its
+    /// download settles and leaves the queue.
     current: Option<Json>,
     /// The pause was the connectivity monitor's, so coming back online resumes it.
     auto_paused: bool,
@@ -224,7 +225,11 @@ impl Actor {
                 self.pause(true);
             }
             Command::Resume => self.resume(false).await,
-            Command::Cancel { remove_downloaded } => self.cancel(remove_downloaded),
+            Command::Cancel {
+                app_name,
+                runner,
+                remove_downloaded,
+            } => self.cancel(&app_name, &runner, remove_downloaded),
             Command::Startup => {
                 // Ahead of anything that looks at the state or the head, so no gate on starting a
                 // run can skip it (D-13).
@@ -777,6 +782,15 @@ impl Actor {
         if paused {
             return self.end_loop();
         }
+        // It is over. A cancel still on its way from an open dialog must not find it, or it would
+        // delete what was just installed.
+        if self
+            .current
+            .as_ref()
+            .is_some_and(|current| element::same_entry(current, &element))
+        {
+            self.current = None;
+        }
         // A run deferred to a guided setup installed nothing, so it is not history.
         if !outcome.deferred_to_setup {
             let status = (!outcome.unreported).then_some(outcome.status);
@@ -936,19 +950,32 @@ impl Actor {
         }
     }
 
-    fn cancel(&mut self, remove_downloaded: bool) {
-        let Some(current) = self.current.clone() else {
+    /// Cancels the download of `app` on `runner`, which is the one the user was asked about. The
+    /// question can have stood for any length of time: a download that has left the queue since is
+    /// over, and neither it nor whatever is downloading now is touched. One that is queued and is
+    /// not the current element has not been started, so it only leaves the queue: nothing on disk
+    /// is its to delete.
+    fn cancel(&mut self, app: &str, runner: &str, remove_downloaded: bool) {
+        let named =
+            |e: &Json| element::app_name(e) == Some(app) && element::runner(e) == Some(runner);
+        let Some(queued) = self.queue.iter().find(|e| named(e)).cloned() else {
             return;
         };
-        for dlc in element::install_dlcs(&current) {
+        let current = self.current.clone().filter(|e| named(e));
+        for dlc in element::install_dlcs(current.as_ref().unwrap_or(&queued)) {
             self.remove_from_queue(dlc, true);
         }
-        if self.state == QueueState::Running {
-            self.stop(&current);
+        if let Some(current) = &current {
+            if self.state == QueueState::Running {
+                self.stop(current);
+            }
+            self.unqueue(app);
         }
-        self.unqueue(element::app_name(&current).unwrap_or_default());
         // Forced: a cancelled Steam download never gets a `done` from Steam's poller.
-        self.remove_from_queue(element::app_name(&current).unwrap_or_default(), true);
+        self.remove_from_queue(app, true);
+        let Some(current) = current else {
+            return;
+        };
         if remove_downloaded {
             self.delete_cancelled(current);
         }

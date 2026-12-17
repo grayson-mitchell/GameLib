@@ -787,6 +787,21 @@ impl Scenario {
         })
     }
 
+    /// The cancel of the download at the head of the last published queue. The TS cancel named no
+    /// download and every recorded one is of the head.
+    pub fn cancel_of_head(&self, remove_downloaded: bool) -> Command {
+        let head = self.handle.snapshot().elements.into_iter().next();
+        let text = |read: fn(&Json) -> Option<&str>| {
+            let value = head.as_ref().and_then(read);
+            value.unwrap_or_default().to_owned()
+        };
+        Command::Cancel {
+            app_name: text(element::app_name),
+            runner: text(element::runner),
+            remove_downloaded,
+        }
+    }
+
     /// Sends one command and lets everything it causes happen.
     pub async fn run(&self, command: Command) {
         self.send(command);
@@ -819,9 +834,7 @@ impl Scenario {
             }),
             "pause" => self.send(Command::Pause),
             "resume" => self.send(Command::Resume),
-            "cancel" => self.send(Command::Cancel {
-                remove_downloaded: step["removeDownloaded"].as_bool().unwrap(),
-            }),
+            "cancel" => self.send(self.cancel_of_head(step["removeDownloaded"].as_bool().unwrap())),
             "startup" => self.send(Command::Startup),
             "online" => {
                 let online = step["value"].as_bool().unwrap();

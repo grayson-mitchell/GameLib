@@ -125,14 +125,14 @@ function handleStopInstallation(
     variant: 'primary',
     onClick: () => {
       storage.setItem(appName, JSON.stringify({ ...progress, folder: path }))
-      window.api.cancelDownload(false)
+      window.api.cancelDownload(false, appName, runner)
     }
   }
   const deleteFiles: ButtonOptions = {
     text: t('gamelib:downloadManager.cancelDialog.deleteFiles', 'Delete Files'),
     variant: 'danger',
     onClick: () => {
-      window.api.cancelDownload(true)
+      window.api.cancelDownload(true, appName, runner)
       storage.removeItem(appName)
     }
   }

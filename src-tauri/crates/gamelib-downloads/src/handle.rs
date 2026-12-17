@@ -59,8 +59,13 @@ pub enum Command {
     Pause,
     /// The user resumed the queue.
     Resume,
-    /// The user cancelled the current download, with or without deleting what it wrote.
-    Cancel { remove_downloaded: bool },
+    /// The user cancelled the download of `app_name` on `runner`, with or without deleting what it
+    /// wrote. It names the download the user was asked about, which may be over by now.
+    Cancel {
+        app_name: String,
+        runner: String,
+        remove_downloaded: bool,
+    },
     /// The once-per-boot resume of the persisted queue (D-03, D-04).
     Startup,
     /// Connectivity changed: `false` auto-pauses a running queue, `true` resumes an auto-pause.

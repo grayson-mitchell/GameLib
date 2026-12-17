@@ -395,7 +395,11 @@ pub(crate) enum QueueSend {
     Remove(String),
     Pause,
     Resume,
-    Cancel { remove_downloaded: bool },
+    Cancel {
+        remove_downloaded: bool,
+        app_name: String,
+        runner: String,
+    },
 }
 
 pub(crate) fn parse_remove(args: &[Value]) -> Result<SendPayload, &'static str> {
@@ -423,9 +427,20 @@ pub(crate) fn parse_resume(args: &[Value]) -> Result<SendPayload, &'static str> 
 
 pub(crate) fn parse_cancel(args: &[Value]) -> Result<SendPayload, &'static str> {
     match args {
-        [Value::Bool(remove_downloaded)] => Ok(SendPayload::Downloads(QueueSend::Cancel {
-            remove_downloaded: *remove_downloaded,
-        })),
+        [Value::Bool(remove_downloaded), Value::String(app_name), Value::String(runner)]
+            if !app_name.is_empty()
+                && app_name.chars().count() <= 256
+                && matches!(
+                    runner.as_str(),
+                    "legendary" | "gog" | "sideload" | "nile" | "steam"
+                ) =>
+        {
+            Ok(SendPayload::Downloads(QueueSend::Cancel {
+                remove_downloaded: *remove_downloaded,
+                app_name: app_name.clone(),
+                runner: runner.clone(),
+            }))
+        }
         _ => Err("invalid_type"),
     }
 }
@@ -436,7 +451,15 @@ fn run_send_in(slot: &Slot, send: QueueSend) -> Result<(), String> {
         QueueSend::Remove(app_name) => Command::Remove { app_name },
         QueueSend::Pause => Command::Pause,
         QueueSend::Resume => Command::Resume,
-        QueueSend::Cancel { remove_downloaded } => Command::Cancel { remove_downloaded },
+        QueueSend::Cancel {
+            remove_downloaded,
+            app_name,
+            runner,
+        } => Command::Cancel {
+            app_name,
+            runner,
+            remove_downloaded,
+        },
     };
     let sent = tauri::async_runtime::block_on(async {
         tokio::time::timeout(ENQUEUE_BOUND, handle.send(command)).await
@@ -945,7 +968,7 @@ mod tests {
             ),
             (parse_pause, vec![]),
             (parse_resume, vec![]),
-            (parse_cancel, vec![json!(true)]),
+            (parse_cancel, vec![json!(true), json!("a"), json!("gog")]),
         ] {
             let Ok(SendPayload::Downloads(send)) = parse(&args) else {
                 panic!("{args:?} was refused");
@@ -961,6 +984,8 @@ mod tests {
                 Command::Pause,
                 Command::Resume,
                 Command::Cancel {
+                    app_name: "a".to_string(),
+                    runner: "gog".to_string(),
                     remove_downloaded: true
                 },
             ]
@@ -978,6 +1003,11 @@ mod tests {
         assert!(parse_cancel(&[]).is_err());
         assert!(parse_cancel(&[json!("true")]).is_err());
         assert!(parse_cancel(&[json!(true), json!(true)]).is_err());
+        // A cancel that does not name the download the user was asked about is no cancel.
+        assert!(parse_cancel(&[json!(true)]).is_err());
+        assert!(parse_cancel(&[json!(true), json!("a")]).is_err());
+        assert!(parse_cancel(&[json!(true), json!(""), json!("gog")]).is_err());
+        assert!(parse_cancel(&[json!(true), json!("a"), json!("zoom")]).is_err());
     }
 
     #[test]

@@ -648,5 +648,9 @@ export interface NativeSync {
   removeFromDMQueue: (appName: string) => void
   pauseCurrentDownload: () => void
   resumeCurrentDownload: () => void
-  cancelDownload: (removeDownloaded: boolean) => void
+  cancelDownload: (
+    removeDownloaded: boolean,
+    appName: string,
+    runner: Runner
+  ) => void
 }

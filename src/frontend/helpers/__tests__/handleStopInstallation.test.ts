@@ -67,7 +67,7 @@ describe('handleStopInstallation', () => {
 
   test('Delete Files cancels with removal and clears progress', () => {
     button(open('gog'), 0).onClick?.()
-    expect(cancelDownload).toHaveBeenCalledWith(true)
+    expect(cancelDownload).toHaveBeenCalledWith(true, 'app1', 'gog')
     expect(removeItem).toHaveBeenCalledWith('app1')
     expect(setItem).not.toHaveBeenCalled()
   })
@@ -78,7 +78,7 @@ describe('handleStopInstallation', () => {
       'app1',
       JSON.stringify({ ...progress, folder: '/games' })
     )
-    expect(cancelDownload).toHaveBeenCalledWith(false)
+    expect(cancelDownload).toHaveBeenCalledWith(false, 'app1', 'gog')
     expect(removeItem).not.toHaveBeenCalled()
   })
 
@@ -96,7 +96,7 @@ describe('handleStopInstallation', () => {
     ])
     expect(o.message as string).toContain('delete them')
     button(o, 0).onClick?.()
-    expect(cancelDownload).toHaveBeenCalledWith(true)
+    expect(cancelDownload).toHaveBeenCalledWith(true, 'app1', 'steam')
     expect(removeItem).toHaveBeenCalledWith('app1')
   })
 })

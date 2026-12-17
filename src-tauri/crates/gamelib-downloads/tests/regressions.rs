@@ -179,11 +179,7 @@ async fn cancel_with_a_start_queued_moves_the_queue_on() {
     let mut queue = Queue::with(&["a", "b"]).await;
     queue.run(Command::Pause).await;
     queue.run(Command::Resume).await;
-    queue
-        .run(Command::Cancel {
-            remove_downloaded: false,
-        })
-        .await;
+    queue.run(cancel_of("a", "gog", false)).await;
     assert_eq!(queue.installs("b"), 0);
 
     queue.settle("a", "abort").await;
@@ -197,11 +193,7 @@ async fn cancel_with_a_start_queued_moves_the_queue_on() {
 #[tokio::test(start_paused = true)]
 async fn re_enqueue_of_a_cancelled_head_waits_for_its_abort() {
     let mut queue = Queue::with(&["a"]).await;
-    queue
-        .run(Command::Cancel {
-            remove_downloaded: false,
-        })
-        .await;
+    queue.run(cancel_of("a", "gog", false)).await;
     queue.scenario.enqueue("a", "gog").await;
     assert_eq!(queue.installs("a"), 1);
 
@@ -267,11 +259,7 @@ async fn stall_records_error_and_starts_next() {
 #[tokio::test(start_paused = true)]
 async fn cancel_running_head_then_next() {
     let mut queue = Queue::with(&["a", "b"]).await;
-    queue
-        .run(Command::Cancel {
-            remove_downloaded: false,
-        })
-        .await;
+    queue.run(cancel_of("a", "gog", false)).await;
     queue.advance(200).await;
     assert_eq!(queue.installs("b"), 0);
 
@@ -327,11 +315,7 @@ async fn live_head_is_not_restarted(how: Interruption) {
     if how == Interruption::PauseCancelThenResume {
         queue.run(Command::Pause).await;
     }
-    queue
-        .run(Command::Cancel {
-            remove_downloaded: false,
-        })
-        .await;
+    queue.run(cancel_of("a", "gog", false)).await;
     queue.advance(10).await;
     if how == Interruption::CancelThenEnqueue {
         queue.scenario.enqueue("c", "gog").await;
@@ -456,12 +440,16 @@ async fn pause_when_idle_is_noop() {
     assert_eq!(queue.state(), "running");
 }
 
+fn cancel_of(app: &str, runner: &str, remove_downloaded: bool) -> Command {
+    Command::Cancel {
+        app_name: app.to_owned(),
+        runner: runner.to_owned(),
+        remove_downloaded,
+    }
+}
+
 async fn cancel(queue: &Queue) {
-    queue
-        .run(Command::Cancel {
-            remove_downloaded: false,
-        })
-        .await;
+    queue.run(queue.scenario.cancel_of_head(false)).await;
 }
 
 // Mechanism 1 of the wedge: the element a cancel acts on. Before anything has run it is the
@@ -483,8 +471,8 @@ async fn wedge_current_cleared_before_restart() {
     assert_eq!(queue.pending(), ["install:gog:b"]);
     assert!(queue.scenario.handle.is_running());
 
-    cancel(&queue).await;
-    cancel(&queue).await;
+    queue.run(cancel_of("b", "gog", false)).await;
+    queue.run(cancel_of("b", "gog", false)).await;
     assert_eq!(queue.queued(), ["c"]);
     assert_eq!(queue.installs("c"), 0);
 
@@ -1049,4 +1037,96 @@ async fn a_cleared_history_stays_cleared() {
     queue.settle("a", "done").await;
     assert_eq!(queue.history_writes(), [["a:done"]]);
     assert_eq!(queue.finished(), ["a:done"]);
+}
+
+/// A queue whose GOG games `a` and `b` each have a folder on disk that a cancel with "Delete Files"
+/// would remove.
+fn with_folders() -> Queue {
+    Queue::new(json!({
+        "files": ["games/A/keep", "games/B/keep"],
+        "games": {
+            "gog:a": { "info": { "folder_name": "A" } },
+            "gog:b": { "info": { "folder_name": "B" } },
+        },
+    }))
+}
+
+impl Queue {
+    /// The fixture files that have been deleted so far.
+    fn removed_files(&mut self) -> Vec<String> {
+        self.scenario.fakes.record_removed_files();
+        let effects = self.effects().iter();
+        effects
+            .filter(|e| e["kind"] == "fileRemoved")
+            .map(|e| e["path"].as_str().unwrap().to_owned())
+            .collect()
+    }
+}
+
+// The confirmation dialog stays open for as long as the user takes, so the download it asks about
+// can finish first. What it installed is then not the cancel's to delete (93 review CR-02).
+#[tokio::test(start_paused = true)]
+async fn delete_files_after_the_download_completed_deletes_nothing() {
+    let mut queue = with_folders();
+    queue.scenario.enqueue("a", "gog").await;
+    queue.settle("a", "done").await;
+    queue.run(cancel_of("a", "gog", true)).await;
+
+    assert!(queue.removed_files().is_empty());
+    assert_eq!(queue.finished(), ["a:done"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn delete_files_after_the_next_download_started_leaves_that_one_alone() {
+    let mut queue = with_folders();
+    queue.scenario.enqueue("a", "gog").await;
+    queue.scenario.enqueue("b", "gog").await;
+    queue.settle("a", "done").await;
+    let token = queue.scenario.fakes.runner.cancel_token("b");
+
+    queue.run(cancel_of("a", "gog", true)).await;
+
+    assert!(queue.removed_files().is_empty());
+    assert!(!token.is_cancelled());
+    assert_eq!(queue.queued(), ["b"]);
+    assert_eq!(queue.pending(), ["install:gog:b"]);
+    assert_eq!(queue.state(), "running");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cancel_names_the_runner_as_well_as_the_app() {
+    let mut queue = with_folders();
+    queue.scenario.enqueue("a", "gog").await;
+    let token = queue.scenario.fakes.runner.cancel_token("a");
+
+    queue.run(cancel_of("a", "nile", true)).await;
+
+    assert!(queue.removed_files().is_empty());
+    assert!(!token.is_cancelled());
+    assert_eq!(queue.queued(), ["a"]);
+}
+
+// A queued download that nothing has started has no files of its own yet.
+#[tokio::test(start_paused = true)]
+async fn delete_files_for_a_download_that_has_not_started_only_unqueues_it() {
+    let mut queue = with_folders();
+    queue.scenario.enqueue("a", "gog").await;
+    queue.scenario.enqueue("b", "gog").await;
+    let token = queue.scenario.fakes.runner.cancel_token("a");
+
+    queue.run(cancel_of("b", "gog", true)).await;
+
+    assert!(queue.removed_files().is_empty());
+    assert!(!token.is_cancelled());
+    assert_eq!(queue.queued(), ["a"]);
+    assert_eq!(queue.pending(), ["install:gog:a"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn delete_files_for_the_running_download_still_deletes_them() {
+    let mut queue = with_folders();
+    queue.scenario.enqueue("a", "gog").await;
+    queue.run(cancel_of("a", "gog", true)).await;
+
+    assert_eq!(queue.removed_files(), ["{home}/games/A/keep"]);
 }
