@@ -111,7 +111,8 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // info/recentGames.ts); 299 - 8 = 291, measured, and equal to the moduleStateCensus floor.
 // 291 -> 282 at Phase 93 plan 93-21 (2026-12-17): the plan deleted six production backend files (five of backend/downloadmanager/ and
 // launchrust/knownFixes.ts); measured, and equal to the moduleStateCensus floor.
-const DEFAULT_MIN_BACKEND_FILES = 282
+// 282 -> 278 at Phase 93 plan 93-22 (2026-12-17): the plan deleted the four progress listener modules; measured 278.
+const DEFAULT_MIN_BACKEND_FILES = 278
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

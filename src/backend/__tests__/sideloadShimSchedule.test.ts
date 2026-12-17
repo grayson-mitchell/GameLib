@@ -56,7 +56,8 @@ import { join } from 'path'
 // prepare, info/recentGames, the gog, humble and legendary config stores, among them); measured 367.
 // 367 -> 358 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
 // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 358.
-const BACKEND_FILES_FLOOR = 358
+// 358 -> 354 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 354.
+const BACKEND_FILES_FLOOR = 354
 const SIDELOADRUST_FILES_FLOOR = 1
 const SCHEDULE_ROWS_FLOOR = 5
 const SIDELOADRUST_DIR = 'src/backend/sideloadrust'

@@ -199,7 +199,7 @@ pub fn manifest_download_size(info: &gamelib_store::json::Json) -> f64 {
 }
 
 /// `sendGameStatusUpdate`: the renderer's `gameStatusUpdate`. The TS also emitted it on the backend bus, which nothing
-/// but a test listens to (`golden/flows/deltas.json`, `legendary-bus-events-are-sidecar-frames`).
+/// but a test listens to (`golden/flows/deltas.json`, `legendary-bus-events-are-observer-calls`).
 pub fn send_game_status(ctx: &LegendaryCtx, app_name: &str, status: &str) {
     ctx.launch.engine.emitter.emit(
         "gameStatusUpdate",

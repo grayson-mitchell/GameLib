@@ -3,10 +3,8 @@
 //!
 //! 1. the info log line (`Progress for <title>: ...`),
 //! 2. the renderer's `progressUpdate` message (`FrontendEmitter`), with the TS `GameStatus` payload unchanged, and
-//! 3. the same payload as a `legendaryProgress` frame to the sidecar (`EngineUi::send_to_sidecar`; dropped when the
-//!    engine has no UI, as headless), so the TS install-stall watchdog, which re-arms only on the backend bus
-//!    `progressUpdate-<app>` event, keeps seeing progress until phase 93 replaces it (the frame's schema and
-//!    listener are 91-19 and 91-20).
+//! 3. the same payload handed to the install observer (`gamelib_engine::install_observer`), which feeds the download
+//!    queue's stall watchdog. Nothing goes to the sidecar (93-22).
 //!
 //! The state lives in the context ([`LegendaryCtx::progress`]). A run start hands the app a fresh state, the parser reads whole lines (each pipe's unterminated tail is held
 //! for the next piece, and read by [`ProgressSink::finish`] at the run's end), and the sink holds no timer or task.
@@ -22,8 +20,6 @@ use crate::parse::progress::{Action, ChunkOutcome};
 
 /// The renderer message of an update.
 pub const PROGRESS_UPDATE: &str = "progressUpdate";
-/// The frame the sidecar's watchdog listener turns back into the backend bus event.
-pub const PROGRESS_FRAME: &str = "legendaryProgress";
 /// The title of the EOS overlay's progress lines. The overlay is not a library title, so it has no game info to read one from.
 pub const EOS_OVERLAY_TITLE: &str = "EOS Overlay";
 
@@ -98,11 +94,7 @@ impl ProgressSink {
         }
         let engine = &self.ctx.launch.engine;
         engine.emitter.emit(PROGRESS_UPDATE, vec![payload.clone()]);
-        // Outside the `ui` branch: the stall watchdog's tap does not depend on a frame being delivered.
         gamelib_engine::install_observer::progress(&self.app_name, &payload);
-        if let Some(ui) = &engine.ui {
-            ui.send_to_sidecar(PROGRESS_FRAME, vec![payload]);
-        }
     }
 }
 
@@ -270,7 +262,7 @@ mod tests {
         [DLManager] INFO:  + Disk\t- 3.00 MiB/s (write) / 0.00 MiB/s (read)\n";
 
     #[test]
-    fn a_chunk_outcome_reaches_the_observer_with_the_payload_its_frame_carries() {
+    fn a_chunk_outcome_reaches_the_observer_and_sends_the_sidecar_no_frame() {
         let recorder = recorder();
         let home = FakeHome::new("legendary-observer-frame-");
         let frames = Arc::new(Frames::default());
@@ -286,10 +278,7 @@ mod tests {
         assert_eq!(seen[0]["appName"], app);
         assert_eq!(seen[0]["runner"], "legendary");
         assert_eq!(seen[0]["progress"]["bytes"], "1.25MB");
-        assert_eq!(
-            frames.sent(),
-            vec![(PROGRESS_FRAME.to_string(), vec![seen[0].clone()])]
-        );
+        assert_eq!(frames.sent(), []);
     }
 
     #[test]

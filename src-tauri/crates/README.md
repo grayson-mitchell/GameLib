@@ -546,11 +546,11 @@ like 90 it has no live gate of its own (D-03), and its live proof rides 90.2's g
   depot's owner app on the plan's branch (a `CodeScope`), with the TS reply mapping (EResult 40 blocked,
   `transient:<kind>` otherwise). The install-root guard runs before a job starts. `ShellJobHost` and its four
   `rpc_depot_*` handlers are deleted (SC2).
-- **The progress mapper and the `steamInstallProgress` frame.** `progress.rs` turns depot events into the
-  renderer's `progressUpdate` payload (percent, bytes, rate, ETA, with the TS caps and the unchanged-counter resend)
-  and emits it to the renderer. The sidecar bus copy goes as one ack-less `steamInstallProgress { event, payload }`
-  frame, which the sidecar's listener (`session/installProgressFrames.ts`) validates strictly and re-emits under the
-  payload's own name. The `gameStatusUpdate` bus mirror is not sent: it had no consumer.
+- **The progress mapper and the install observer.** `progress.rs` turns depot events into the renderer's
+  `progressUpdate` payload (percent, bytes, rate, ETA, with the TS caps and the unchanged-counter resend) and emits
+  it to the renderer. The shell's `ShellFrontend::bus` hands the bus copy to the download queue's install observer
+  (`gamelib_engine::install_observer`); nothing is framed to the sidecar (93-22). The `gameStatusUpdate` bus mirror
+  is not sent: it had no consumer.
 - **Errors through the catalog.** `errors.rs` ports the depot error classifier (EResult, code, stall and text
   precedence) and the outcome mapping, and renders the user copy through `gamelib-i18n`'s catalog: the shell builds a
   default catalog at boot with no I/O and swaps in the profile language's catalog per op. Errors carry fixed codes; no

@@ -17,9 +17,6 @@ export type BackendEvents = {
     oldValue: unknown
     newValue: unknown
   }) => void
-  [key: `progressUpdate-${string}`]: (progress: GameStatus) => void
-  // Pauses the install stall watchdog while an install waits on the user (quick 261205-cdu).
-  [key: `installAwaitingUser-${string}`]: (awaiting: boolean) => void
   wineVersionInstalled: (versionInfo: WineVersionInfo, path: string) => void
   wineVersionUninstalled: (versionInfo: WineVersionInfo) => void
   releasesInfoReady: (releasesInfo: ReleasesInfo) => void

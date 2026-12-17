@@ -19,8 +19,7 @@
  * - an aliased import (`rmSync as drop`) or a destructured re-binding (`const { rm: drop } = fsp`)
  * - computed member access (`fs['rmSync'](...)`)
  * - rimraf and fs-extra's remove/emptyDir
- * - wrapper helpers that delete recursively under another name: removeFolder in backend/utils.ts
- *   is one, and its call sites are not reported
+ * - wrapper helpers that delete recursively under another name: their call sites are not reported
  * - shell deletes through spawn or exec (rm -rf, rd /s)
  * - any delete in a file the gate does not list
  *

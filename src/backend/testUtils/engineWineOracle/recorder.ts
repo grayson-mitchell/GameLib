@@ -35,7 +35,7 @@ import axios, {
   type InternalAxiosRequestConfig
 } from 'axios'
 import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'fs'
-import { dirname, join } from 'path'
+import { join } from 'path'
 
 export type OracleMode = 'record' | 'write' | 'compare'
 
@@ -606,70 +606,6 @@ export function installRecorder(options: RecorderOptions): Recorder {
         }
       }
       if (current === state) current = null
-    }
-  }
-}
-
-/** One download a case expects: the body served for `url`, and the progress it reports. */
-export interface DownloadRecording {
-  url: string
-  /** A synthetic body (built from in-repo data, never a downloaded binary: T-87-11). */
-  body: Buffer | string
-  /** Progress callbacks fired, in order, before the body is written. */
-  progress?: readonly { transferred: number; total: number }[]
-  /** The download fails with this message instead of writing anything. */
-  fail?: string
-}
-
-export interface DownloadStub {
-  /** The stand-in for a `downloadFile(url, destination, onProgress?)` seam. */
-  download(
-    url: string,
-    destination: string,
-    onProgress?: (p: { transferred: number; total: number }) => void
-  ): Promise<void>
-  /** `url` of every download asked for, in order. */
-  readonly requested: readonly string[]
-  /** Throws when a recording was never asked for. */
-  expectAllServed(): void
-}
-
-/**
- * Replaces a `downloadFile`-shaped seam (the wine-manager's EasyDl flow, which bypasses the axios
- * adapter) with a stand-in that serves a recorded or synthetic body by URL, keyed exactly. A URL
- * with no recording throws by name rather than serving a default, so a case cannot pass over a
- * download it never described. Each recording is served once.
- */
-export function stubDownloadFile(
-  recordings: readonly DownloadRecording[]
-): DownloadStub {
-  const pending = new Map<string, DownloadRecording[]>()
-  for (const rec of recordings) {
-    pending.set(rec.url, [...(pending.get(rec.url) ?? []), rec])
-  }
-  const requested: string[] = []
-  return {
-    requested,
-    async download(url, destination, onProgress) {
-      requested.push(url)
-      const queue = pending.get(url)
-      const rec = queue?.shift()
-      if (!rec) {
-        throw new Error(`oracle recorder: no download recorded for ${url}`)
-      }
-      for (const step of rec.progress ?? []) onProgress?.(step)
-      if (rec.fail !== undefined) throw new Error(rec.fail)
-      mkdirSync(dirname(destination), { recursive: true })
-      writeFileSync(destination, rec.body)
-      await Promise.resolve()
-    },
-    expectAllServed() {
-      const left = [...pending.values()].flat()
-      if (left.length > 0) {
-        throw new Error(
-          `oracle recorder: downloads recorded but never requested: ${left.map((r) => r.url).join(', ')}`
-        )
-      }
     }
   }
 }

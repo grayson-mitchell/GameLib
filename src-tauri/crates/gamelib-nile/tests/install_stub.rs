@@ -177,10 +177,11 @@ async fn wait_for(what: &str, bound: Duration, condition: impl Fn() -> bool) {
 }
 
 /// The tracer: a real child prints the real install transcript and the install streams its progress to the renderer and the
-/// sidecar, answers done and records the game as installed.
+/// install observer, answers done and records the game as installed. A current-thread runtime: the observer recording is
+/// the test thread's own.
 // Unix only: a Windows pipe merges the stub's first paced writes into one read, an all-zero update the recording lacks.
 #[cfg(unix)]
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn the_real_install_transcript_streams_the_progress_golden_install_pins() {
     let stub = Stub::new(true);
     let host = stub.host(&stub.script_with(0, true, Some(stub.nile_record())), false);
@@ -209,11 +210,21 @@ async fn the_real_install_transcript_streams_the_progress_golden_install_pins() 
         ])
     );
 
-    // The renderer's updates and the sidecar's frames are the same, in order.
+    // The renderer's updates and the install observer's payloads are the same, in order, and none is framed to the sidecar.
     let sent = stub.world.recorder.frontend_on("progressUpdate");
-    let frames = stub.world.recorder.sidecar_on("nileProgress");
+    let observed = stub
+        .world
+        .recorder
+        .observed_progress
+        .lock()
+        .unwrap()
+        .clone();
     assert!(!sent.is_empty(), "no progressUpdate reached the renderer");
-    assert_eq!(sent, frames, "the sidecar's frames follow the renderer's");
+    assert_eq!(
+        sent, observed,
+        "the observer's payloads follow the renderer's"
+    );
+    assert!(stub.world.recorder.sidecar_on("nileProgress").is_empty());
     for update in &sent {
         assert_eq!(update["appName"], APP);
         assert_eq!(update["runner"], "nile");

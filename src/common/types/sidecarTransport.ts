@@ -1800,7 +1800,7 @@ export const RUST_LEGENDARY_GAMES_LIST = 'legendary_games_list' as const
  * Phase 91 (STO-01, 91-19, D-12): the Rust Epic install. `legendary_install` takes `[{ appName, path, sdlList?, platformToInstall }]`
  * (the TS `InstallArgs` and the app name; `sdlList` is the SDL tags to install, `platformToInstall` one of `Win32`, `Windows` or
  * `Mac`) and answers `{ status: 'done' | 'error' | 'abort', error? }`; the shell appends the runner host (the environment and `PATH`) itself.
- * Progress reaches the renderer as `progressUpdate` and the sidecar as a `legendaryProgress` frame. An install runs as long as its
+ * Progress reaches the renderer as `progressUpdate` and the download queue's watchdog in-process. An install runs as long as its
  * download does, so the channel is unbounded (`UNBOUNDED_RUST_CHANNELS`); the app name's abort id (the TS abort registry forwards to
  * `launch_runner_abort`) and the app shutdown end it. The TS download manager reaches it through the D-12 shim (91-20); the renderer
  * never does (rustInvoke is sidecar-only), and no native channel exists for it in 91 (91.1, D-22).

@@ -67,7 +67,12 @@ const SPEC: SliceSpec = {
     `${ORACLE}/__tests__/store.oracle.test.ts`,
     `${ORACLE}/__tests__/watchdog.oracle.test.ts`,
     `${ORACLE}/harness.ts`,
-    'src/backend/sidecar/downloadQueueFlowRegistration.ts'
+    'src/backend/sidecar/downloadQueueFlowRegistration.ts',
+    // 93-22: the modules that only re-emitted a Rust run's progress frames for the TS stall watchdog.
+    'src/backend/gogrust/progressFrames.ts',
+    'src/backend/legendaryrust/progressFrames.ts',
+    'src/backend/nilerust/progressFrames.ts',
+    'src/backend/storeManagers/steam/session/installProgressFrames.ts'
   ],
   kept: [
     GOLDEN,

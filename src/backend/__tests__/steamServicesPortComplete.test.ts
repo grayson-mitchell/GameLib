@@ -175,7 +175,8 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // 92.3-20: 1127 -> 1119, the Launcher's dead modules (launchAdapters, builders, prepare, knownFixLaunchReply, recentGames and the config stores) and their tests leave the walk; measured 1119.
 // 1119 -> 1110 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
 // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 1110.
-const SCANNED_FILES_FLOOR = 1110
+// 1110 -> 1106 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 1106.
+const SCANNED_FILES_FLOOR = 1106
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

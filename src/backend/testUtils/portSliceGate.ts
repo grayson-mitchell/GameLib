@@ -48,7 +48,8 @@ export const RUST_FILES_FLOOR = 40
 // config stores) and the 92.3-19 sign-in probe files are counted in the same measurement; measured 297.
 // 297 -> 288 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
 // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 288.
-export const BACKEND_FILES_FLOOR = 288
+// 288 -> 284 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 284.
+export const BACKEND_FILES_FLOOR = 284
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

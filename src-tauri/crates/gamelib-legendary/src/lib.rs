@@ -402,7 +402,7 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
         // `LegendaryGame.install({ path, sdlList, platformToInstall })` up to its result (the TS shortcuts and macOS
         // post-steps stay with the TS caller until 91.1). Arguments `[{ appName, path, sdlList?, platformToInstall },
         // host]`. Answers `{ status: "done" | "error" | "abort", error? }`; progress reaches the renderer as
-        // `progressUpdate` and the sidecar as `legendaryProgress`. Where the TS rejected the answer is an error text
+        // `progressUpdate` and the download queue's watchdog through the install observer. Where the TS rejected the answer is an error text
         // (`<op>:failed`, the thrown install info message, `<op>:<category>` of an installer that could not start).
         "legendary_install" => {
             let (a, host) = decode::<(InstallWire, RunnerHost)>(op, args)?;

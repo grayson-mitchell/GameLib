@@ -20,7 +20,7 @@
 //! default: a wrong default, a missing parameter or an unescaped title fails here. That the keys the Rust says are the
 //! recorded ones is its own test ([`golden_setup_keys_are_the_recorded_keys_and_all_ship`]).
 //!
-//! **Deltas** (`golden/install/deltas.json`): `gog-setup-bus-events-are-sidecar-frames` (the awaiting-user wait is a
+//! **Deltas** (`golden/install/deltas.json`): `gog-setup-bus-events-are-observer-calls` (the awaiting-user wait is a
 //! sidecar frame, not an event on the app's bus, and the frames are compared here, true then false on every path), and
 //! the replay-side facts that are not behaviour: `EngineUi::notify` cannot throw, so the case whose notification threw
 //! runs with no notification surface, which the TS reads as the same warning; the recording's `type` and `cancelId` of
@@ -244,10 +244,17 @@ impl EngineUi for Recorder {
 
     fn raise_main_window(&self) {}
 
-    fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
-        assert_eq!(channel, "gogInstallAwaitingUser");
-        let awaiting = args[0]["awaiting"].as_bool().unwrap();
-        assert_eq!(args[0]["appName"], json!(APP));
+    fn send_to_sidecar(&self, channel: &str, _args: Vec<Value>) {
+        panic!("the setup sends the sidecar no frame: {channel}");
+    }
+}
+
+/// The install stall watchdog's pause.
+impl gamelib_engine::install_observer::InstallObserver for Recorder {
+    fn progress(&self, _app_name: &str, _payload: &Value) {}
+
+    fn awaiting_user(&self, app_name: &str, awaiting: bool) {
+        assert_eq!(app_name, APP);
         self.awaiting.lock().unwrap().push(awaiting);
     }
 }
@@ -338,6 +345,7 @@ fn fixture(
     let tmp = tempfile::tempdir().unwrap();
     let roots = Roots::new(tmp.path());
     let recorder = Arc::new(Recorder::default());
+    gamelib_engine::testing::observe_installs_on_this_thread(recorder.clone());
     let shutdown = Shutdown::new();
     let mut engine = EngineCtx::new(
         Arc::new(StoreHost::new()),
@@ -1005,7 +1013,7 @@ async fn replay_setup(name: &str, case: &Value) -> Result<(), String> {
         Value::Array(want_timeline),
     )?;
 
-    // The awaiting-user frames (delta `gog-setup-bus-events-are-sidecar-frames`): true then false whenever the
+    // The awaiting-user calls (delta `gog-setup-bus-events-are-observer-calls`): true then false whenever the
     // elevated steps were flushed, on every path. The case with no notification surface has no surface for them.
     if !notice_throws {
         let flushed = case["spawns"].as_array().is_some_and(|s| !s.is_empty());

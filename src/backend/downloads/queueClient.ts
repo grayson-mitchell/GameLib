@@ -12,7 +12,7 @@ import {
 
 import type { RequestRustInvoke } from '../host'
 
-export interface DownloadQueueInfo {
+interface DownloadQueueInfo {
   elements: DMQueueElement[]
   finished: DMQueueElement[]
   state: DownloadManagerState

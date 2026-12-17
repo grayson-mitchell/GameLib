@@ -141,7 +141,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 298 -> 290 by 92.3-20 (2026-12-17): the 8 non-test backend files named in `DEFAULT_MIN_BACKEND_FILES` (meta/backendDiCeilings.cjs); measured 290.
     // 290 -> 281 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
     // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 281.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 281)
+    // 281 -> 277 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 277.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 277)
   })
 
   const FORBIDDEN = [
@@ -419,7 +420,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 298 -> 290 by 92.3-20 (2026-12-17): the same 8 non-test backend files; measured 290.
     // 290 -> 281 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
     // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 281.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 281)
+    // 281 -> 277 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 277.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 277)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

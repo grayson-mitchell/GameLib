@@ -11,8 +11,8 @@
 //! aborted, the renderer's messages, the progress frames, the log lines, the library state and the overlay's size.
 //!
 //! `golden/eos/deltas.json` names the differences:
-//! - `eos-bus-events-are-sidecar-frames`: as in `golden/flows`, each backend bus `progressUpdate-<app>` is one
-//!   `legendaryProgress` frame to the sidecar, and the bus `gameStatusUpdate` is not sent;
+//! - `eos-bus-events-are-observer-calls`: as in `golden/flows`, each backend bus `progressUpdate-<app>` is one
+//!   install observer call, and the bus `gameStatusUpdate` is not sent;
 //! - `eos-thrown-is-failed`: where the TS threw a `TypeError` (a proton game with no `winePrefix`; no recorded case throws now) the op answers
 //!   `<op>:failed`;
 //! - `eos-prefix-from-the-settings-seam`: the Linux prefix lookup reads the settings through the context's
@@ -44,6 +44,7 @@ use std::sync::{Arc, Mutex};
 use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
+use gamelib_engine::testing::RecordingInstallObserver;
 use gamelib_engine::testing::{RecordingEmitter, RecordingUi, UiEvent};
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
@@ -784,6 +785,7 @@ fn replay_case(id: &str, recorded: &Value) -> Result<(), String> {
         || "the golden records a rust invocation or a store write".to_string(),
     )?;
 
+    let observed = RecordingInstallObserver::on_this_thread();
     let calls = golden["calls"].as_array().ok_or("no calls")?;
     check(calls.len() == 1, || {
         format!("{} calls, the replay runs one", calls.len())
@@ -886,8 +888,8 @@ fn replay_case(id: &str, recorded: &Value) -> Result<(), String> {
         format!("renderer messages differ.\nRust:   {got_frontend:?}\ngolden: {want_frontend:?}")
     })?;
 
-    // The bus emits `progressUpdate-<app>` are the `legendaryProgress` frames, one to one; the bus
-    // `gameStatusUpdate` entries repeat the renderer's and are not sent (`eos-bus-events-are-sidecar-frames`).
+    // The bus emits `progressUpdate-<app>` are the install observer's payloads, one to one; the bus
+    // `gameStatusUpdate` entries repeat the renderer's and are not sent (`eos-bus-events-are-observer-calls`).
     let bus = golden["bus"].as_array().ok_or("no bus")?;
     let bus_statuses: Vec<&Value> = bus
         .iter()
@@ -902,18 +904,19 @@ fn replay_case(id: &str, recorded: &Value) -> Result<(), String> {
     check(bus_statuses == frontend_statuses, || {
         "the golden's bus gameStatusUpdate entries differ from the renderer's".to_string()
     })?;
-    let want_frames: Vec<UiEvent> = bus
+    let want_observed: Vec<Value> = bus
         .iter()
         .filter(|m| {
             m["channel"]
                 .as_str()
                 .is_some_and(|c| c.starts_with("progressUpdate-"))
         })
-        .map(|m| UiEvent::SendToSidecar {
-            channel: "legendaryProgress".to_string(),
-            args: vec![m["payload"].clone()],
-        })
+        .map(|m| m["payload"].clone())
         .collect();
+    let got_observed = observed.progress_payloads();
+    check(got_observed == want_observed, || {
+        format!("observed progress differs.\nRust:   {got_observed:?}\ngolden: {want_observed:?}")
+    })?;
     // The library's own mirror frames (91.1-14) are Rust-only and have no TS golden: the recorded frames are the
     // progress ones.
     let (got_dialogs, got_frames): (Vec<UiEvent>, Vec<UiEvent>) = rig
@@ -929,17 +932,17 @@ fn replay_case(id: &str, recorded: &Value) -> Result<(), String> {
     check(got_dialogs == want_dialogs, || {
         format!("dialogs differ.\nRust:   {got_dialogs:?}\ngolden: {want_dialogs:?}")
     })?;
-    check(got_frames == want_frames, || {
-        format!("sidecar frames differ.\nRust:   {got_frames:?}\ngolden: {want_frames:?}")
+    check(got_frames.is_empty(), || {
+        format!("the run sent the sidecar a frame: {got_frames:?}")
     })?;
     let progress_updates = got_frontend
         .iter()
         .filter(|m| m["channel"] == "progressUpdate")
         .count();
-    check(progress_updates == got_frames.len(), || {
+    check(progress_updates == got_observed.len(), || {
         format!(
-            "{progress_updates} progressUpdate messages but {} frames",
-            got_frames.len()
+            "{progress_updates} progressUpdate messages but {} observer calls",
+            got_observed.len()
         )
     })?;
 
@@ -1509,7 +1512,7 @@ fn deltas_names_the_differences() {
     assert_eq!(
         keys,
         [
-            "eos-bus-events-are-sidecar-frames",
+            "eos-bus-events-are-observer-calls",
             "eos-install-ends-with-the-status-it-had",
             "eos-install-keeps-the-size-in-mib",
             "eos-latest-version-is-empty-when-not-installed",

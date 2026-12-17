@@ -1,6 +1,5 @@
 import { sidecarInternalSendArgs } from 'common/types/ipc/sidecarInternal'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import type { AppRuntime } from 'backend/appRuntime'
 import type { IpcRegistry } from 'backend/sidecar/ipcRegistry'
 import type { z } from 'zod'
 import type { nileLibraryChanged } from 'common/types/ipc/sidecarInternal'
@@ -47,31 +46,5 @@ export function registerNileLibraryChangedListener(
     if (mirror().applyFrame(parsed.data[0]) === 'stale') {
       logInfo(NILE_LIBRARY_FRAME_STALE, LogPrefix.Nile)
     }
-  })
-}
-
-/** The one line an awaiting-user frame that fails its schema leaves, with nothing from the frame in it. */
-const NILE_INSTALL_AWAITING_USER_FRAME_DROPPED =
-  'nileInstallAwaitingUser: dropped a frame that failed its schema'
-
-/**
- * `nileInstallAwaitingUser`: the install stall watchdog's pause while an Amazon install waits on the user (`setup.rs`
- * `AwaitingUser`), `awaiting: true` when the wait begins and `false` when it ends, whatever ended it. Re-emitted as the
- * `installAwaitingUser-<appName>` bus event the watchdog listens on, the same event and the same path GOG's frame takes
- * (`registerGogInstallAwaitingUserListener`), until Phase 93 deletes both (D-12). One emit per frame.
- */
-export function registerNileInstallAwaitingUserListener(
-  ipc: Pick<IpcRegistry, 'on'>,
-  events: Pick<AppRuntime['events'], 'emit'>
-): void {
-  ipc.on('nileInstallAwaitingUser', (_event: unknown, ...args: unknown[]) => {
-    const parsed =
-      sidecarInternalSendArgs.nileInstallAwaitingUser.safeParse(args)
-    if (!parsed.success) {
-      logWarning(NILE_INSTALL_AWAITING_USER_FRAME_DROPPED, LogPrefix.Nile)
-      return
-    }
-    const { appName, awaiting } = parsed.data[0]
-    events.emit(`installAwaitingUser-${appName}`, awaiting)
   })
 }

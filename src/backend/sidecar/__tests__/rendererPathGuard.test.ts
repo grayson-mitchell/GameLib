@@ -8,8 +8,7 @@
  * `wineToolsFlowRegistration.ts` (`runWineCommandForGame`) calls
  * `assertCommandParts`; and `assertContainedPath`'s production call sites
  * are `protocol.ts`'s deep-link `altExe` check (its end-to-end cases live in
- * `__tests__/protocol.test.ts`), `utils.ts`'s internal `removeFolder` helper
- * (end-to-end in `__tests__/utils.test.ts`) and
+ * `__tests__/protocol.test.ts`) and
  * `shellFilesFlowRegistration.ts`'s `showConfigFileInFolder`.
  *
  * Every case below names, in its own title, the PROPERTY it measures (not

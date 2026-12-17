@@ -56,10 +56,10 @@ import { dirname, join } from 'path'
 // prepare, info/recentGames, the gog, humble and legendary config stores, among them); measured 367.
 // 367 -> 358 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
 // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 358.
-const BACKEND_FILES_FLOOR = 358
+// 358 -> 354 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 354.
+const BACKEND_FILES_FLOOR = 354
 const LEGENDARYRUST_DIR = 'src/backend/legendaryrust'
 const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
-const PROGRESS_FILE = `${LEGENDARYRUST_DIR}/progressFrames.ts`
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
 const CACHE_FILE = `${LEGENDARYRUST_DIR}/cacheShims.ts`
 const MIRROR_FILE =
@@ -114,16 +114,6 @@ interface ScheduleRow {
  * callers; a shim needs a channel.
  */
 export const SCHEDULE: readonly ScheduleRow[] = [
-  // 91-20, D-12: the listener puts the shell's `legendaryProgress` frames on the backend bus, for the TS stall watchdog. The
-  // install and update shims it was the wiring of went with the TS download queue (93-21), so it has its own row; 93 deletes it
-  // with the frame.
-  {
-    name: 'registerLegendaryProgressListener',
-    file: PROGRESS_FILE,
-    shape: 'relocated',
-    callers: ['src/backend/sidecar/handlers.ts'],
-    deletedBy: 93
-  },
   // 92.3-19: the `legendaryProbe` row is gone with its shim; its only callers were the TypeScript probe pass and `runnerProbes.ts`,
   // and the shell's sign-in owner runs the Rust `auth::probe` itself.
   // 91.1-12, RESEARCH wave C: the boot user reconcile's Epic half asks Rust whether `user.json` exists instead of reading it. Phase 99
@@ -375,7 +365,7 @@ describe('legendaryShimSchedule', () => {
     })
   })
 
-  it('the progress listener is scheduled for 93, the signed-in shim for 99, the cache and library shims for 98', () => {
+  it('the signed-in shim is scheduled for 99, the cache and library shims for 98', () => {
     expect(
       SCHEDULE.filter((r) => r.shape === 'shim').map((r) => [
         r.name,
@@ -400,9 +390,8 @@ describe('legendaryShimSchedule', () => {
       ['legendaryRefresh', 98],
       ['legendaryRefreshInstalled', 98]
     ])
-    expect(scheduledKeys(SCHEDULE)).toContain(
-      key(PROGRESS_FILE, 'registerLegendaryProgressListener')
-    )
+    // 93-22 (D-16): the progress listener row is deleted with its frame.
+    expect(SCHEDULE.filter((r) => r.deletedBy === 93)).toEqual([])
   })
 
   it('every row has a unique file and name', () => {
@@ -508,7 +497,7 @@ describe('legendaryShimSchedule detector (planted fixtures)', () => {
     shape: 'shim',
     channel: 'RUST_LEGENDARY_X',
     callers: [],
-    deletedBy: 93,
+    deletedBy: 98,
     ...over
   })
 
@@ -592,14 +581,12 @@ describe('legendaryShimSchedule detector (planted fixtures)', () => {
       ).toEqual({ unscheduled: [], orphaned: [] })
     })
 
-    it('removing the progress listener row leaves the listener unscheduled (the real schedule, a scratch copy)', () => {
-      const stripped = SCHEDULE.filter(
-        (r) => r.name !== 'registerLegendaryProgressListener'
-      )
+    it('removing the signed-in shim row leaves the shim unscheduled (the real schedule, a scratch copy)', () => {
+      const stripped = SCHEDULE.filter((r) => r.name !== 'legendaryIsLoggedIn')
       expect(stripped).toHaveLength(SCHEDULE.length - 1)
       expect(
         diff(discover(allWalk.files), scheduledKeys(stripped)).unscheduled
-      ).toEqual([key(PROGRESS_FILE, 'registerLegendaryProgressListener')])
+      ).toEqual([key(AUTH_FILE, 'legendaryIsLoggedIn')])
     })
 
     it('a wiring entry that is not file#name, not a register* helper, not exported or imported by nothing is refused', () => {
@@ -769,11 +756,11 @@ describe('legendaryShimSchedule detector (planted fixtures)', () => {
       ])
     })
 
-    it('a deletedBy outside the allowed set fails, and 91.1 and 93 are inside it', () => {
+    it('a deletedBy outside the allowed set fails, and 91.1 and 98 are inside it', () => {
       expect(
         deletedByProblems([
           shimRow({ deletedBy: 91.1 }),
-          shimRow({ deletedBy: 93 }),
+          shimRow({ deletedBy: 98 }),
           shimRow({ deletedBy: 99 })
         ])
       ).toEqual([])

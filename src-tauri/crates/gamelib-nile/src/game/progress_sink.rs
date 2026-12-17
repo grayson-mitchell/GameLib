@@ -3,10 +3,8 @@
 //!
 //! 1. the info log line (`Progress for <title>: ...`, `Nile` prefix),
 //! 2. the renderer's `progressUpdate` message (`ctx.emitter()`), with the TS `GameStatus` payload unchanged, and
-//! 3. the same payload as a `nileProgress` frame to the sidecar (`ctx.ui()` `send_to_sidecar`; dropped when the engine has
-//!    no UI, as headless), so the TS install-stall watchdog, which re-arms only on the backend bus event
-//!    `progressUpdate-<app>`, keeps seeing progress until phase 93 replaces it (delta
-//!    `nile-progress-and-setup-bus-events-are-sidecar-frames`).
+//! 3. the same payload handed to the install observer (`gamelib_engine::install_observer`), which feeds the download
+//!    queue's stall watchdog. Nothing goes to the sidecar (93-22; delta `nile-progress-and-setup-bus-events-are-observer-calls`).
 //!
 //! **State.** The TS kept `tmpProgress` on the game object, so it lived as long as the app did: a run that stopped part way
 //! left its fields for the next run's first update (`install-resumed` pins the 142 updates that follow). `ctx.rs` holds no
@@ -29,8 +27,6 @@ use crate::parse::progress::{Action, Progress, ProgressParser};
 
 /// The renderer message of an update.
 pub const PROGRESS_UPDATE: &str = "progressUpdate";
-/// The frame the sidecar's watchdog listener turns back into the backend bus event `progressUpdate-<app>`.
-pub const PROGRESS_FRAME: &str = "nileProgress";
 
 /// One context's parsers, one per app.
 #[derive(Default)]
@@ -111,11 +107,7 @@ impl ProgressSink {
         self.ctx
             .emitter()
             .emit(PROGRESS_UPDATE, vec![payload.clone()]);
-        // Outside the `ui` branch: the stall watchdog's tap does not depend on a frame being delivered.
         gamelib_engine::install_observer::progress(&self.app_name, &payload);
-        if let Some(ui) = self.ctx.ui() {
-            ui.send_to_sidecar(PROGRESS_FRAME, vec![payload]);
-        }
     }
 }
 
@@ -284,7 +276,7 @@ mod tests {
         [PROGRESS] INFO:  + Disk\t- 3.00 MiB/s (write) / 0.00 MiB/s (read)\n";
 
     #[test]
-    fn an_update_reaches_the_observer_with_the_payload_its_frame_carries() {
+    fn an_update_reaches_the_observer_and_sends_the_sidecar_no_frame() {
         let recorder = recorder();
         let home = FakeHome::new("nile-observer-frame-");
         let frames = Arc::new(Frames::default());
@@ -297,10 +289,7 @@ mod tests {
         assert_eq!(seen.len(), 1);
         assert_eq!(seen[0]["appName"], app);
         assert_eq!(seen[0]["progress"]["percent"].as_f64(), Some(12.5));
-        assert_eq!(
-            frames.sent(),
-            vec![(PROGRESS_FRAME.to_string(), vec![seen[0].clone()])]
-        );
+        assert_eq!(frames.sent(), []);
     }
 
     #[test]

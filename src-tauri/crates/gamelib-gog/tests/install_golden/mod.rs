@@ -225,8 +225,20 @@ pub struct Recorder {
     pub sidecar: Mutex<Vec<(String, Vec<Value>)>>,
     pub notices: Mutex<Vec<(String, String)>>,
     pub awaiting: Mutex<Vec<bool>>,
+    pub observed_progress: Mutex<Vec<Value>>,
     pub timeline: Mutex<Vec<String>>,
     last: Mutex<Option<tokio::time::Instant>>,
+}
+
+/// The install stall watchdog's two taps.
+impl gamelib_engine::install_observer::InstallObserver for Recorder {
+    fn progress(&self, _app_name: &str, payload: &Value) {
+        self.observed_progress.lock().unwrap().push(payload.clone());
+    }
+
+    fn awaiting_user(&self, _app_name: &str, awaiting: bool) {
+        self.awaiting.lock().unwrap().push(awaiting);
+    }
 }
 
 impl Recorder {
@@ -293,12 +305,6 @@ impl EngineUi for Recorder {
     fn raise_main_window(&self) {}
 
     fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
-        if channel == "gogInstallAwaitingUser" {
-            self.awaiting
-                .lock()
-                .unwrap()
-                .push(args[0]["awaiting"].as_bool().unwrap());
-        }
         self.sidecar
             .lock()
             .unwrap()
@@ -1172,6 +1178,7 @@ pub fn build_world(name: &str, case: &Value) -> Result<World, String> {
     }
 
     let recorder = Arc::new(Recorder::default());
+    gamelib_engine::testing::observe_installs_on_this_thread(recorder.clone());
     let shutdown = Shutdown::new();
     let clock = Arc::new(FixedClock::new(1_796_990_400_000));
     // A notice that cannot be shown (the oracle's notification threw) is a headless engine: no UI to ask.

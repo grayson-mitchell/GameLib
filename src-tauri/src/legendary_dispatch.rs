@@ -387,8 +387,7 @@ pub(crate) fn rpc_legendary_update_over(
 
 /// The `legendary_install` `rustInvoke` arm (91-19, D-12): `legendary install` for one Epic title, run to its end and
 /// answered as `{ status: 'done' | 'error' | 'abort', error? }`. Progress reaches the renderer as `progressUpdate` and
-/// the sidecar as a `legendaryProgress` frame, written to the sidecar's stdin from this thread before the arm returns, so
-/// it arrives ahead of the reply on the one ordered pipe. The shell appends the runner host. An install runs as long as
+/// the download queue's watchdog through the install observer. The shell appends the runner host. An install runs as long as
 /// its download, so the sidecar lists the channel as unbounded (`UNBOUNDED_RUST_CHANNELS`); the app name's abort id,
 /// `launch_runner_abort`, the crate's `guarded` registrant and the shutdown token end it.
 pub(crate) fn rpc_legendary_install(args: &[Value]) -> Result<Value, String> {

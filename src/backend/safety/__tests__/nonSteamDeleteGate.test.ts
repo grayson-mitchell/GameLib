@@ -4,7 +4,6 @@
  * exception stays, named and justified below. A source scan, so a new `rmSync(x, { recursive })`
  * in these files fails here instead of shipping an unguarded delete.
  */
-import { readFileSync } from 'fs'
 import { join, sep } from 'path'
 import {
   findRawRecursiveDeletes,
@@ -27,41 +26,13 @@ const GUARDED_FILES = [
  */
 const FLOOR = 2
 
-interface Allowed {
-  file: string
-  /** The enclosing function, matched by name rather than by line so edits above do not stale it. */
-  fn: string
-  reason: string
-}
-
-const ALLOWED: Allowed[] = [
-  {
-    file: 'src/backend/utils.ts',
-    fn: 'removeFolder',
-    reason:
-      'download-queue partial-install cleanup: resolves its target through assertContainedPath under the default install path, no renderer channel reaches it (Phase 72 D-09), and it is outside D-10/D-11 (uninstall and reset)'
-  }
-]
-
-/** The name of the nearest `function name(` at or above a 1-based line. */
-function enclosingFunction(file: string, line: number): string | undefined {
-  const lines = readFileSync(join(REPO_ROOT, file), 'utf8').split('\n')
-  for (let i = Math.min(line, lines.length) - 1; i >= 0; i--) {
-    const m = /^\s*(?:export\s+)?(?:async\s+)?function\s+(\w+)/.exec(
-      lines[i] ?? ''
-    )
-    if (m) return m[1]
-  }
-  return undefined
-}
-
 function scan(): RawRecursiveDelete[] {
   return scanGuardedFiles(
     GUARDED_FILES.map((f) => join(REPO_ROOT, f)),
     FLOOR
   ).map((d) => ({
     ...d,
-    // Forward slashes on every OS, so the comparison with ALLOWED holds on Windows too.
+    // Forward slashes on every OS, so a failure names the same path everywhere.
     file: d.file
       .slice(REPO_ROOT.length + 1)
       .split(sep)
@@ -69,22 +40,9 @@ function scan(): RawRecursiveDelete[] {
   }))
 }
 
-const isAllowed = (d: RawRecursiveDelete): boolean =>
-  ALLOWED.some(
-    (a) => a.file === d.file && a.fn === enclosingFunction(d.file, d.line)
-  )
-
 describe('non-Steam uninstall/reset files hold no raw recursive delete (82-07)', () => {
-  it('finds only the allowlisted removeFolder', () => {
-    const offenders = scan().filter((d) => !isAllowed(d))
-    expect(offenders).toEqual([])
-  })
-
-  it('the allowlist is not stale: the removeFolder delete is still found', () => {
-    const allowedFound = scan().filter(isAllowed)
-    expect(allowedFound).toHaveLength(ALLOWED.length)
-    expect(allowedFound[0]?.file).toBe('src/backend/utils.ts')
-    for (const a of ALLOWED) expect(a.reason.length).toBeGreaterThan(40)
+  it('finds none', () => {
+    expect(scan()).toEqual([])
   })
 
   it('scans every guarded file (the floor is met, an empty list throws)', () => {
@@ -99,20 +57,17 @@ describe('non-Steam uninstall/reset files hold no raw recursive delete (82-07)',
       'src/backend/utils/uninstaller.ts'
     )
     expect(injected).toHaveLength(1)
-    expect(injected.filter((d) => !isAllowed(d))).toHaveLength(1)
     // The DI-converted shape (WR-07): a member call on an injected deps object.
     const di = findRawRecursiveDeletes(
       'deps.fs.rmSync(prefix, { recursive: true })\n',
       'src/backend/utils/uninstaller.ts'
     )
     expect(di).toHaveLength(1)
-    expect(di.filter((d) => !isAllowed(d))).toHaveLength(1)
     // Options held in a variable are suspect too.
     const opaque = findRawRecursiveDeletes(
       'rmSync(prefix, OPTS)\n',
       'src/backend/utils/uninstaller.ts'
     )
     expect(opaque).toHaveLength(1)
-    expect(opaque.filter((d) => !isAllowed(d))).toHaveLength(1)
   })
 })

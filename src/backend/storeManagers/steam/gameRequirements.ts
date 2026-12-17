@@ -1,23 +1,10 @@
 import { GameInfo } from 'common/types'
 import { logWarning, LogPrefix } from 'backend/logger'
 import { getFileSize } from 'backend/utils'
-import { isMac, isLinux } from 'backend/constants/environment'
 import { RUST_STEAMCM_STORE_APPDETAILS } from 'common/types/sidecarTransport'
 import { invokeSteamCm } from './session/leaseClient'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
-/**
- * Maps the host OS to Steam's depot `oslist` vocabulary ('windows'|'macos'|
- * 'linux') — the SAME strings depot/select.ts's DepotSelectOpts.os matches
- * PICS depot config.oslist against. NOT the InstallPlatform vocabulary
- * library.ts's hostInstallPlatform() uses ('Windows'/'Mac'/'linux') — the two
- * must not be conflated.
- */
-export function hostSteamDepotOs(): 'macos' | 'linux' | 'windows' {
-  if (isMac) return 'macos'
-  if (isLinux) return 'linux'
-  return 'windows'
-}
 /**
  * Returns a human-readable install size string for a Steam game.
  *

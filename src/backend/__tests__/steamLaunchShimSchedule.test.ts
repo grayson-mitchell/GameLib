@@ -881,7 +881,7 @@ interface RouterBranch {
   /** Its repo-relative file. */
   file: string
   /** The bridge phase that ports it away (95.1 to 95.3 shared-redist, install, update/verify/uninstall, 96 launch and bottle lifecycle, 97 DRM/overlay, 98 the router's own cutover). */
-  deletedBy: 93 | 95.1 | 95.2 | 95.3 | 96 | 97 | 98
+  deletedBy: 95.1 | 95.2 | 95.3 | 96 | 97 | 98
 }
 
 /**

@@ -6,15 +6,10 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import * as logger from 'backend/logger'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
-import {
-  registerNileInstallAwaitingUserListener,
-  registerNileLibraryChangedListener
-} from '../oneWayFrames'
+import { registerNileLibraryChangedListener } from '../oneWayFrames'
 
 const NILE_LIBRARY_FRAME_DROPPED =
   'nileLibraryChanged: dropped a frame that failed its schema'
-const NILE_INSTALL_AWAITING_USER_FRAME_DROPPED =
-  'nileInstallAwaitingUser: dropped a frame that failed its schema'
 const NILE_LIBRARY_FRAME_STALE =
   'nileLibraryChanged: dropped a frame that is not newer than the mirror'
 
@@ -112,65 +107,5 @@ describe('nileLibraryChanged listener', () => {
     expect(source).not.toMatch(/setTimeout|setInterval|new Promise/)
     expect(source).not.toMatch(/from '[^']*(stores|TypeCheckedStoreBackend)'/)
     expect(source).not.toMatch(/nileSignInChanged|applySignInVerdict/)
-  })
-})
-
-describe('nileInstallAwaitingUser listener', () => {
-  const CHANNEL = 'nileInstallAwaitingUser'
-
-  function install() {
-    const listeners = new Map<string, Listener>()
-    const emit = jest.fn()
-    registerNileInstallAwaitingUserListener(
-      {
-        on: (channel, listener) => {
-          listeners.set(channel, listener)
-        }
-      },
-      { emit } as never
-    )
-    const frame = (...args: unknown[]): void => {
-      listeners.get(CHANNEL)?.({}, ...args)
-    }
-    return { listeners, emit, frame }
-  }
-
-  test('registers exactly one listener, on its channel', () => {
-    expect([...install().listeners.keys()]).toEqual([CHANNEL])
-  })
-
-  test('a frame for app A emits installAwaitingUser-A with the flag, true then false, the event the GOG frame emits', () => {
-    const { emit, frame } = install()
-    frame({ appName: 'amzn1.adg.product.x', awaiting: true })
-    frame({ appName: 'amzn1.adg.product.x', awaiting: false })
-    expect(emit).toHaveBeenCalledTimes(2)
-    expect(emit).toHaveBeenNthCalledWith(
-      1,
-      'installAwaitingUser-amzn1.adg.product.x',
-      true
-    )
-    expect(emit).toHaveBeenNthCalledWith(
-      2,
-      'installAwaitingUser-amzn1.adg.product.x',
-      false
-    )
-  })
-
-  test.each([
-    ['no frame', []],
-    ['a non-object', ['x']],
-    ['an empty app name', [{ appName: '', awaiting: true }]],
-    ['a missing flag', [{ appName: 'A' }]],
-    ['a non-boolean flag', [{ appName: 'A', awaiting: 'yes' }]],
-    ['an extra key', [{ appName: 'A', awaiting: true, extra: 1 }]],
-    ['a second argument', [{ appName: 'A', awaiting: true }, 1]]
-  ])('a malformed frame is dropped with one fixed line: %s', (_n, args) => {
-    const { emit, frame } = install()
-    frame(...args)
-    expect(emit).not.toHaveBeenCalled()
-    expect(logWarning).toHaveBeenCalledTimes(1)
-    expect(logWarning.mock.calls[0]?.[0]).toBe(
-      NILE_INSTALL_AWAITING_USER_FRAME_DROPPED
-    )
   })
 })
