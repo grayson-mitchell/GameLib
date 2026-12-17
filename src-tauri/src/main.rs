@@ -124,6 +124,7 @@ mod dialogs;
 mod engine_dispatch;
 mod engine_log;
 mod downloads_dispatch;
+mod downloads_host;
 mod downloads_native;
 mod downloads_runners;
 mod gog_dispatch;
