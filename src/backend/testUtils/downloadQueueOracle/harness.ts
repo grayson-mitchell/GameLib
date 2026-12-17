@@ -675,7 +675,7 @@ async function englishT(): Promise<typeof i18next.t> {
     ns: ['translation', 'gamelib'],
     defaultNS: 'translation'
   })
-  if (instance.t('notify.install.finished') !== 'Installation Finished') {
+  if (instance.t('notify.update.finished') !== 'Update Finished') {
     throw new Error('the English catalogue did not load: refusing to record')
   }
   return instance.t.bind(instance)

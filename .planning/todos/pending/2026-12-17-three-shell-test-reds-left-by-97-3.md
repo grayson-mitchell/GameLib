@@ -22,3 +22,7 @@ files:
 ## Solution
 
 For each one, decide whether the test or the code is wrong, then fix it. For item 1, check that the UI wiring the test guarded still exists in another form. For item 3, add the channels to `OPS` if the crate really serves them.
+
+## Also seen (Phase 93, wave 2 gate, 2026-12-17)
+
+A fourth shell bin test is red on main: `steamlaunch_dispatch::tests::steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record` (steamlaunch_dispatch.rs:2721, `gamelibDelete` false where the test expects true). Plan 93-08 saw the same four fail on `fbd06dfdc0`. Cause not investigated.
