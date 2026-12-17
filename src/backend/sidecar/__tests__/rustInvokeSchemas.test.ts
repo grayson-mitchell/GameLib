@@ -94,14 +94,6 @@ const fixture = (name: string): Record<string, unknown> =>
     readFileSync(join(__dirname, '../../../../meta/fixtures', name), 'utf8')
   )
 
-// 96.1-06: the facts a launch carries when the TS has nothing to protect and no engine to name (a bottle stop sends none, 97.3-11).
-const BOTTLE_FACTS = {
-  protectedNames: [],
-  drmRunnerBinDir: null,
-  registeredWineserverBin: null,
-  hintWineBins: []
-}
-
 describe('rustInvokeArgs', () => {
   it('has exactly one schema per RUST_INVOKE_CHANNELS entry', () => {
     expect(Object.keys(rustInvokeArgs).sort()).toEqual(
