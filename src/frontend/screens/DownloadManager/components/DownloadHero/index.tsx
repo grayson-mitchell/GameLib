@@ -188,7 +188,8 @@ export default function DownloadHero({ element, state }: Props) {
       progress,
       runner,
       showDialogModal,
-      title
+      title,
+      element.type === 'update'
     )
   }
 

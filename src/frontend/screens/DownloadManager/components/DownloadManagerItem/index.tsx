@@ -130,7 +130,8 @@ const DownloadManagerItem = ({
       progress,
       runner,
       showDialogModal,
-      gameInfo.title
+      gameInfo.title,
+      type === 'update'
     )
   }
 

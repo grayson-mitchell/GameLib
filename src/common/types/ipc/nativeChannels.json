@@ -4264,11 +4264,31 @@
         {
           "name": "removeDownloaded",
           "type": "boolean"
+        },
+        {
+          "name": "appName",
+          "type": "string"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
         }
       ],
       "returns": "void",
-      "valid": [[true], [false]],
-      "invalid": [[], ["true"], [null], [true, true]]
+      "valid": [
+        [true, "a", "gog"],
+        [false, "570", "steam"]
+      ],
+      "invalid": [
+        [],
+        [true],
+        [true, "a"],
+        ["true", "a", "gog"],
+        [true, "", "gog"],
+        [true, "a", "zoom"],
+        [true, "a", "gog", true]
+      ]
     },
     "getDMQueueInformation": {
       "kind": "invoke",

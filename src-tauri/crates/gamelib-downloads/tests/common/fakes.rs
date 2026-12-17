@@ -274,6 +274,7 @@ pub struct FakeHost {
     games: Map<String, Value>,
     home: tempfile::TempDir,
     hold: Mutex<Option<Hold>>,
+    head_check: Mutex<Option<oneshot::Receiver<()>>>,
 }
 
 /// One armed [`FakeHost::hold_at_log`].
@@ -314,6 +315,13 @@ impl FakeHost {
             entered,
             _release: release_tx,
         }
+    }
+
+    /// Makes the next check of a Steam head answer only once the returned sender is used or dropped.
+    pub fn hold_head_check(&self) -> oneshot::Sender<()> {
+        let (release, held) = oneshot::channel();
+        *self.head_check.lock().unwrap() = Some(held);
+        release
     }
 
     pub fn set_online(&self, online: bool) {
@@ -498,7 +506,13 @@ impl Host for FakeHost {
             }],
         }));
         let answer = self.answer(channel, json!({ "resolve": false }));
-        Box::pin(async move { answer["resolve"] == json!(true) })
+        let held = self.head_check.lock().unwrap().take();
+        Box::pin(async move {
+            if let Some(held) = held {
+                let _ = held.await;
+            }
+            answer["resolve"] == json!(true)
+        })
     }
 
     /// A Steam delete is a request, recorded with its app id only (what it is allowed to touch is
@@ -674,6 +688,7 @@ impl Fakes {
             games: input["games"].as_object().cloned().unwrap_or_default(),
             home,
             hold: Mutex::default(),
+            head_check: Mutex::default(),
         });
         let locales = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../public/locales");
         let ctx = DownloadsCtx {
@@ -685,7 +700,10 @@ impl Fakes {
             clock: Arc::new(FakeClock {
                 recorder: recorder.clone(),
             }),
-            catalog: Arc::new(Catalog::load(&locales, "en")),
+            catalog: {
+                let catalog = Arc::new(Catalog::load(&locales, "en"));
+                Arc::new(move || Arc::clone(&catalog))
+            },
             shutdown: Shutdown::new(),
         };
         Fakes {
@@ -787,6 +805,21 @@ impl Scenario {
         })
     }
 
+    /// The cancel of the download at the head of the last published queue. The TS cancel named no
+    /// download and every recorded one is of the head.
+    pub fn cancel_of_head(&self, remove_downloaded: bool) -> Command {
+        let head = self.handle.snapshot().elements.into_iter().next();
+        let text = |read: fn(&Json) -> Option<&str>| {
+            let value = head.as_ref().and_then(read);
+            value.unwrap_or_default().to_owned()
+        };
+        Command::Cancel {
+            app_name: text(element::app_name),
+            runner: text(element::runner),
+            remove_downloaded,
+        }
+    }
+
     /// Sends one command and lets everything it causes happen.
     pub async fn run(&self, command: Command) {
         self.send(command);
@@ -819,9 +852,7 @@ impl Scenario {
             }),
             "pause" => self.send(Command::Pause),
             "resume" => self.send(Command::Resume),
-            "cancel" => self.send(Command::Cancel {
-                remove_downloaded: step["removeDownloaded"].as_bool().unwrap(),
-            }),
+            "cancel" => self.send(self.cancel_of_head(step["removeDownloaded"].as_bool().unwrap())),
             "startup" => self.send(Command::Startup),
             "online" => {
                 let online = step["value"].as_bool().unwrap();

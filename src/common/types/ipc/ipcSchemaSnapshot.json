@@ -191,6 +191,21 @@
         {
           "name": "removeDownloaded",
           "type": "boolean"
+        },
+        {
+          "name": "appName",
+          "type": "string"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
         }
       ],
       "returns": "void"

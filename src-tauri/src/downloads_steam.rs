@@ -23,7 +23,7 @@ use gamelib_steamlaunch::{ops, route};
 use gamelib_store::json::Json;
 use serde_json::Value;
 
-use crate::downloads_runners::{cancel_until_settled, params_of, picked};
+use crate::downloads_runners::{cancel_until_settled, params_of, picked, AppRuns};
 use crate::steamlaunch_dispatch::run_in_process;
 
 /// The shutdown registrant a Stop holds while it works.
@@ -241,6 +241,8 @@ pub(crate) struct SteamRunner {
     steam: Arc<dyn Steam>,
     handoff: Arc<dyn BridgeHandOff>,
     shutdown: Shutdown,
+    /// The runs that have not answered: a cancel is signalled by app, so only an app's newest run sends it.
+    runs: AppRuns,
 }
 
 impl SteamRunner {
@@ -259,6 +261,7 @@ impl SteamRunner {
             steam,
             handoff,
             shutdown,
+            runs: AppRuns::default(),
         }
     }
 
@@ -285,6 +288,7 @@ impl SteamRunner {
             if cancel.is_cancelled() {
                 return RunOutcome::of(DmStatus::Abort);
             }
+            let turn = this.runs.begin(app.clone());
             this.handoff.run_begins(&app);
             match this.steam.orphan(app.clone()).await {
                 Err(text) => return outcome_of_refusal(text, cancel.is_cancelled()),
@@ -296,7 +300,9 @@ impl SteamRunner {
                 .steam
                 .install(app.clone(), steam_install_args(&element));
             let signal = || {
-                this.steam.cancel(&app);
+                if turn.is_newest() {
+                    this.steam.cancel(&app);
+                }
             };
             let answer = cancel_until_settled(run, cancel.clone(), &this.shutdown, signal).await;
             match answer {
@@ -341,10 +347,13 @@ impl SteamRunner {
             if cancel.is_cancelled() {
                 return RunOutcome::of(DmStatus::Abort);
             }
+            let turn = this.runs.begin(app.clone());
             this.handoff.run_begins(&app);
             let run = this.steam.update(app.clone(), update_overwrites(&element));
             let signal = || {
-                this.steam.cancel(&app);
+                if turn.is_newest() {
+                    this.steam.cancel(&app);
+                }
             };
             let answer = cancel_until_settled(run, cancel.clone(), &this.shutdown, signal).await;
             match answer {
@@ -426,6 +435,8 @@ mod tests {
         Answer(T),
         /// Waits for the first cancel signal, then answers: a run that unwinds on its cancel.
         OnCancel(T),
+        /// Answers once the token is cancelled by the test, whatever is signalled.
+        When(CancellationToken, T),
     }
 
     #[derive(Default)]
@@ -449,6 +460,10 @@ mod tests {
                     Script::Answer(answer) => answer,
                     Script::OnCancel(answer) => {
                         cancelled.cancelled().await;
+                        answer
+                    }
+                    Script::When(ready, answer) => {
+                        ready.cancelled().await;
                         answer
                     }
                 }
@@ -652,6 +667,56 @@ mod tests {
                 .expect("the run settled")
                 .unwrap()
         })
+    }
+
+    /// A run that tripped its watchdog is cancelled and settled without its answer, so the app can be run again while it is
+    /// still signalling (93 review WR-02).
+    #[test]
+    fn a_run_that_has_not_answered_its_cancel_does_not_signal_the_apps_next_run() {
+        let failed = || done(json!({ "status": "error", "error": "no" }), false);
+        let rig = installing(Script::When(CancellationToken::new(), failed()));
+        block_paused(async {
+            let signals = || rig.steam.cancels.lock().unwrap().len();
+            let wait = || tokio::time::sleep(Duration::from_secs(1));
+
+            let tripped = CancellationToken::new();
+            let first = tokio::spawn(
+                rig.runner
+                    .steam_install(element("install", json!({})), tripped.clone()),
+            );
+            wait().await;
+            tripped.cancel();
+            wait().await;
+            assert!(
+                signals() >= 2,
+                "the tripped run is signalled until it answers"
+            );
+
+            let answer = CancellationToken::new();
+            *rig.steam.install.lock().unwrap() = Some(Script::When(answer.clone(), failed()));
+            let retry = tokio::spawn(
+                rig.runner
+                    .steam_install(element("install", json!({})), CancellationToken::new()),
+            );
+            // Once the retry has begun.
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let before = signals();
+            wait().await;
+            assert_eq!(
+                signals(),
+                before,
+                "the retry was signalled by the tripped run"
+            );
+
+            answer.cancel();
+            assert_eq!(retry.await.unwrap().status, DmStatus::Error);
+            wait().await;
+            assert!(
+                signals() > before,
+                "with the retry over, the tripped run is signalled again"
+            );
+            first.abort();
+        });
     }
 
     #[test]

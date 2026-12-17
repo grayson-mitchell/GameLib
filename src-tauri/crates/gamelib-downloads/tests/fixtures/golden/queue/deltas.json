@@ -146,6 +146,448 @@
     },
     "why": "A cancel that arrives while the run is still asking whether Epic is down, before any runner was called and so before any abort was registered. The TS ran on: it announced the installation, called the runner for a game that was no longer in the queue, and recorded it as finished `done`. The run looks at its token after that check, so the runner is not called and the download ends as the cancel it was. The recorded settle is skipped: there is no runner call to settle."
   },
+  "cancel_removes_install_dlcs": {
+    "effects": {
+      "5": [
+        [
+          5,
+          0,
+          6
+        ],
+        [
+          5,
+          12,
+          15
+        ],
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "keep",
+                "runner": "gog",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "keep",
+                  "title": "Title of keep",
+                  "runner": "gog"
+                },
+                "size": "?? MB"
+              }
+            },
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "dlc2",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "dlc2",
+                  "title": "Title of dlc2",
+                  "runner": "steam"
+                },
+                "size": "?? MB"
+              }
+            }
+          ]
+        },
+        [
+          5,
+          16,
+          19
+        ],
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "keep",
+                  "runner": "gog",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "keep",
+                    "title": "Title of keep",
+                    "runner": "gog"
+                  },
+                  "size": "?? MB"
+                }
+              },
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "dlc2",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "dlc2",
+                    "title": "Title of dlc2",
+                    "runner": "steam"
+                  },
+                  "size": "?? MB"
+                }
+              }
+            ],
+            "running"
+          ]
+        }
+      ],
+      "7": [
+        [
+          7,
+          0,
+          9
+        ],
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "keep",
+                  "runner": "gog",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "keep",
+                    "title": "Title of keep",
+                    "runner": "gog"
+                  },
+                  "size": "?? MB"
+                }
+              },
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "dlc2",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "dlc2",
+                    "title": "Title of dlc2",
+                    "runner": "steam"
+                  },
+                  "size": "?? MB"
+                }
+              }
+            ],
+            "running"
+          ]
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 0,
+              "params": {
+                "appName": "keep",
+                "runner": "gog",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "keep",
+                  "title": "Title of keep",
+                  "runner": "gog"
+                },
+                "size": "?? MB"
+              }
+            },
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "dlc2",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "dlc2",
+                  "title": "Title of dlc2",
+                  "runner": "steam"
+                },
+                "size": "?? MB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 1797508800000,
+                "endTime": 0,
+                "params": {
+                  "appName": "keep",
+                  "runner": "gog",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "keep",
+                    "title": "Title of keep",
+                    "runner": "gog"
+                  },
+                  "size": "?? MB"
+                }
+              },
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "dlc2",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "dlc2",
+                    "title": "Title of dlc2",
+                    "runner": "steam"
+                  },
+                  "size": "?? MB"
+                }
+              }
+            ],
+            "running"
+          ]
+        },
+        [
+          7,
+          12,
+          17
+        ]
+      ]
+    },
+    "results": {
+      "6": {
+        "elements": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 0,
+            "endTime": 0,
+            "params": {
+              "appName": "keep",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "keep",
+                "title": "Title of keep",
+                "runner": "gog"
+              },
+              "size": "?? MB"
+            }
+          },
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 0,
+            "endTime": 0,
+            "params": {
+              "appName": "dlc2",
+              "runner": "steam",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "dlc2",
+                "title": "Title of dlc2",
+                "runner": "steam"
+              },
+              "size": "?? MB"
+            }
+          }
+        ],
+        "finished": [],
+        "state": "running"
+      },
+      "8": {
+        "elements": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 0,
+            "params": {
+              "appName": "keep",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "keep",
+                "title": "Title of keep",
+                "runner": "gog"
+              },
+              "size": "?? MB"
+            }
+          },
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 0,
+            "endTime": 0,
+            "params": {
+              "appName": "dlc2",
+              "runner": "steam",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "dlc2",
+                "title": "Title of dlc2",
+                "runner": "steam"
+              },
+              "size": "?? MB"
+            }
+          }
+        ],
+        "finished": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 1797508800000,
+            "params": {
+              "appName": "a",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "a",
+                "title": "Title of a",
+                "runner": "gog"
+              },
+              "installDlcs": [
+                "dlc1",
+                "dlc2"
+              ],
+              "size": "?? MB"
+            },
+            "status": "abort"
+          }
+        ],
+        "state": "running"
+      }
+    },
+    "file": {
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 3
+        }
+      },
+      "queue": [
+        {
+          "type": "install",
+          "addToQueueTime": 1000,
+          "startTime": 1797508800000,
+          "endTime": 0,
+          "params": {
+            "appName": "keep",
+            "runner": "gog",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "keep",
+              "title": "Title of keep",
+              "runner": "gog"
+            },
+            "size": "?? MB"
+          }
+        },
+        {
+          "type": "install",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "dlc2",
+            "runner": "steam",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "dlc2",
+              "title": "Title of dlc2",
+              "runner": "steam"
+            },
+            "size": "?? MB"
+          }
+        }
+      ],
+      "finished": [
+        {
+          "type": "install",
+          "addToQueueTime": 1000,
+          "startTime": 1797508800000,
+          "endTime": 1797508800000,
+          "params": {
+            "appName": "a",
+            "runner": "gog",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "a",
+              "title": "Title of a",
+              "runner": "gog"
+            },
+            "installDlcs": [
+              "dlc1",
+              "dlc2"
+            ],
+            "size": "?? MB"
+          },
+          "status": "abort"
+        }
+      ]
+    },
+    "why": "93 review WR-05. A queue entry is an app name and a runner. The TS removed by app name alone, so cancelling a GOG install that lists the DLC id dlc2 also took the Steam download named dlc2 out of the queue. The cancel removes only its own runner's DLC entries, and the Steam download stays queued behind the next head."
+  },
   "offline_while_user_paused": {
     "effects": {
       "1": [
@@ -606,15 +1048,65 @@
   },
   "quirk_enqueue_in_startup_window": {
     "effects": {
-      "2": []
+      "0": [
+        [
+          0,
+          0,
+          6
+        ]
+      ]
     },
     "skip": [
       6
     ],
+    "results": {
+      "1": {
+        "elements": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 500,
+            "endTime": 0,
+            "params": {
+              "appName": "a",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "a",
+                "title": "Title of a",
+                "runner": "gog"
+              },
+              "size": "1 GiB"
+            }
+          },
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 0,
+            "endTime": 0,
+            "params": {
+              "appName": "b",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "b",
+                "title": "Title of b",
+                "runner": "gog"
+              },
+              "size": "?? MB"
+            }
+          }
+        ],
+        "finished": [],
+        "state": "idle"
+      }
+    },
     "pending": [
       "install:gog:b"
     ],
-    "why": "An enqueue inside the startup window started the persisted head `a`. When the startup timer then fired, the TS started `a` a second time beside the first run, and the settle of that second run started `b` a second time too, so both games were installed twice at once. The startup resume starts nothing unless the queue is idle: it does nothing here, `a` and `b` each run once, and the recorded settle of the second run of `a` is skipped because there is no such run."
+    "why": "An enqueue inside the startup window started the persisted head `a`, on a pass that was not the startup one: a persisted Steam head would have been started unattended (D-03), and ahead of the prune. When the startup timer then fired, the TS started `a` a second time beside the first run, and the settle of that second run started `b` a second time too, so both games were installed twice at once. A persisted head waits for the startup resume: the enqueue only adds `b`, the startup resume starts `a` as recorded, `a` and `b` each run once, and the recorded settle of the second run of `a` is skipped because there is no such run."
   },
   "quirk_pause_stale_current": {
     "effects": {

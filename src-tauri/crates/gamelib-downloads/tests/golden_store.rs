@@ -49,11 +49,7 @@ async fn apply(scenario: &mut Scenario, input: &Value) {
                 json!(app),
                 "a forced removal can only be replayed for the persisted head"
             );
-            scenario
-                .run(Command::Cancel {
-                    remove_downloaded: false,
-                })
-                .await;
+            scenario.run(scenario.cancel_of_head(false)).await;
         }
         "removeFromQueue" => {
             scenario

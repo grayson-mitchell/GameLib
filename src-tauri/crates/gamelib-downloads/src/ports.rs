@@ -38,6 +38,10 @@ pub struct RunError {
     pub timed_out: bool,
 }
 
+/// The catalogue in the user's language now. It is asked at each use and never held, so a language
+/// changed in Settings reaches the next notice.
+pub type CatalogSource = Arc<dyn Fn() -> Arc<Catalog> + Send + Sync>;
+
 /// What one run is run with: the ports, the catalogue its copy comes from and the shutdown it
 /// registers in-flight work with (D-15). Production passes `gamelib_core::shutdown::global().clone()`,
 /// a test its own `Shutdown::new()`.
@@ -47,7 +51,7 @@ pub struct DownloadsCtx {
     pub host: Arc<dyn Host>,
     pub emitter: Arc<dyn Emitter>,
     pub clock: Arc<dyn Clock>,
-    pub catalog: Arc<Catalog>,
+    pub catalog: CatalogSource,
     pub shutdown: Shutdown,
 }
 

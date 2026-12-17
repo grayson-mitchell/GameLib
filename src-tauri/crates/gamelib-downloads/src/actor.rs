@@ -103,12 +103,14 @@ pub fn spawn_actor(
         ctx,
         store,
         current: queue.first().cloned(),
-        boot_head: queue.first().cloned(),
+        boot_queue: queue.clone(),
         queue,
         state: startup_state,
+        pause_holds: startup_state == QueueState::Paused,
         auto_paused: false,
         held_at_startup: false,
         started_up: false,
+        resumed: false,
         quitting,
         snapshots,
         reports,
@@ -168,8 +170,12 @@ struct Actor {
     store: DownloadStore,
     queue: Vec<Json>,
     state: QueueState,
-    /// The element a pause or a cancel acts on: the persisted head at boot, then whatever a loop
-    /// last started or deferred. It is not cleared when its run ends.
+    /// A pause nobody has lifted yet: not a resume, and not a cancel of the download it was made
+    /// on. Nothing is started while it holds, including a head whose check the pause overtook.
+    pause_holds: bool,
+    /// The element a pause acts on, and the only one a cancel may delete the files of: the
+    /// persisted head at boot, then whatever a loop last started or deferred. It is cleared when its
+    /// download settles and leaves the queue.
     current: Option<Json>,
     /// The pause was the connectivity monitor's, so coming back online resumes it.
     auto_paused: bool,
@@ -178,9 +184,12 @@ struct Actor {
     held_at_startup: bool,
     /// The first [`Command::Startup`] has been handled, so the prune has run.
     started_up: bool,
-    /// The head this process booted with. Until [`Command::Startup`] it is held offline like the
-    /// startup resume's head, whichever command reaches it first.
-    boot_head: Option<Json>,
+    /// The queue this process booted with: what an earlier one left behind. Until
+    /// [`Command::Startup`] these are the startup resume's to start, or a resume's, and are held
+    /// offline like it; only these are deferred as persisted Steam downloads (D-03).
+    boot_queue: Vec<Json>,
+    /// A resume has been handled, so the persisted downloads were asked for.
+    resumed: bool,
     /// The handle's quitting flag, set synchronously by whoever marks the quit (D-02).
     quitting: Arc<AtomicBool>,
     snapshots: watch::Sender<QueueSnapshot>,
@@ -218,13 +227,17 @@ impl Actor {
         match command {
             Command::Enqueue { element } => self.enqueue(element).await,
             Command::Remove { app_name } => {
-                self.remove_from_queue(&app_name, false);
+                self.remove_from_queue(&app_name, None, false);
             }
             Command::Pause => {
                 self.pause(true);
             }
             Command::Resume => self.resume(false).await,
-            Command::Cancel { remove_downloaded } => self.cancel(remove_downloaded),
+            Command::Cancel {
+                app_name,
+                runner,
+                remove_downloaded,
+            } => self.cancel(&app_name, &runner, remove_downloaded),
             Command::Startup => {
                 // Ahead of anything that looks at the state or the head, so no gate on starting a
                 // run can skip it (D-13).
@@ -235,6 +248,7 @@ impl Actor {
                     // The pause was the pruned head's, so nothing is left to hold the queue.
                     if held && !self.head_is_user_paused() {
                         self.state = QueueState::Idle;
+                        self.pause_holds = false;
                         self.publish();
                     }
                 }
@@ -282,6 +296,12 @@ impl Actor {
 
     fn is_quitting(&self) -> bool {
         self.quitting.load(Ordering::SeqCst)
+    }
+
+    /// Whether `element` is for a download this process booted with.
+    fn is_persisted(&self, element: &Json) -> bool {
+        let mut booted = self.boot_queue.iter();
+        booted.any(|boot| element::same_entry(boot, element))
     }
 
     fn head_is_user_paused(&self) -> bool {
@@ -450,7 +470,7 @@ impl Actor {
         );
         self.emit();
         self.publish();
-        if self.state == QueueState::Idle || self.current.is_none() {
+        if self.state == QueueState::Idle || (self.current.is_none() && !self.pause_holds) {
             self.advance(false).await;
         }
     }
@@ -458,14 +478,21 @@ impl Actor {
     /// Takes the first element for `app` out of the queue (the TS `removeFromQueue`). A completed
     /// Steam element gets its `done` from Steam's own poller, so only `force_status` sends one.
     /// `false` when the queue could not be saved.
-    fn remove_from_queue(&mut self, app: &str, force_status: bool) -> bool {
+    /// Removes `app`'s element from the queue. A queue entry is an app name and a runner, so every
+    /// caller that knows the runner names it; only the renderer's remove command does not.
+    fn remove_from_queue(&mut self, app: &str, runner: Option<&str>, force_status: bool) -> bool {
         if app.is_empty() || !self.store.has_queue() {
             return true;
         }
-        let index = self
-            .queue
-            .iter()
-            .position(|e| element::app_name(e) == Some(app));
+        let index = self.queue.iter().position(|e| {
+            element::app_name(e) == Some(app)
+                && runner.is_none_or(|runner| element::runner(e) == Some(runner))
+        });
+        if index.is_none() && self.queue.iter().any(|e| element::app_name(e) == Some(app)) {
+            // What is queued under this name is another store's download. It stays, and a status
+            // names no runner, so none is sent.
+            return true;
+        }
         let mut external = false;
         if let Some(index) = index {
             external = element::is_steam_managed_externally(&self.queue[index]);
@@ -562,6 +589,11 @@ impl Actor {
             if self.is_live(&head) {
                 return;
             }
+            // A persisted download waits for the startup resume, which prunes the queue first and
+            // defers a Steam one (D-03). An enqueue, or the end of a run, is not that resume.
+            if !self.started_up && !self.resumed && self.is_persisted(&head) {
+                return self.end_loop();
+            }
             if element::kind(&head) == Some(Kind::Install)
                 && element::is_steam_managed_externally(&head)
             {
@@ -602,14 +634,23 @@ impl Actor {
             return;
         }
         if !installed {
+            // A pause, or a lost connection, may have arrived while the host was answering.
+            if self.pause_holds {
+                return self.end_loop();
+            }
             return self.start_or_defer(startup, head).await;
         }
         let app = element::app_name(&head).unwrap_or_default().to_owned();
-        if self.current.as_ref().and_then(element::app_name) == Some(app.as_str()) {
+        if self
+            .current
+            .as_ref()
+            .is_some_and(|current| element::same_entry(current, &head))
+        {
             self.current = None;
         }
         // Dropped, and not recorded as finished: it installed nothing.
-        if !self.remove_from_queue(&app, true) {
+        let runner = element::runner(&head);
+        if !self.remove_from_queue(&app, runner, true) || self.pause_holds {
             return self.end_loop();
         }
         self.advance(startup).await;
@@ -620,7 +661,7 @@ impl Actor {
         if self.is_quitting() {
             return self.end_loop();
         }
-        if startup && element::is_steam_managed_externally(&head) {
+        if startup && element::is_steam_managed_externally(&head) && self.is_persisted(&head) {
             // A persisted Steam head is offered for resuming and not started unattended (D-03).
             let app = element::app_name(&head).unwrap_or_default().to_owned();
             self.current = Some(head);
@@ -633,13 +674,9 @@ impl Actor {
             self.emit();
             return self.end_loop();
         }
-        // The boot head is held before the startup resume too: an enqueue in the wait for it would
-        // otherwise start the persisted head offline, and lose it as a failed download (D-02).
-        let unresumed = !self.started_up
-            && self
-                .boot_head
-                .as_ref()
-                .is_some_and(|boot| element::same_entry(boot, &head));
+        // A persisted head is held before the startup resume too: a resume in the wait for it would
+        // otherwise start it offline, and lose it as a failed download (D-02).
+        let unresumed = !self.started_up && self.is_persisted(&head);
         if (startup || unresumed) && !self.ctx.host.online() && !element::user_paused(&head) {
             return self.hold_offline(head);
         }
@@ -681,6 +718,7 @@ impl Actor {
         );
         self.current = Some(head);
         self.state = QueueState::Paused;
+        self.pause_holds = true;
         self.auto_paused = true;
         self.held_at_startup = true;
         self.emit();
@@ -773,19 +811,57 @@ impl Actor {
         }
         element::set_end_time(&mut element, self.ctx.clock.now_ms());
         let paused = self.state == QueueState::Paused;
-        process_notification(&self.ctx, &element, &outcome, paused);
-        if paused {
+        // A run that finished is finished, whether or not a pause raced its last moments.
+        let done = outcome.status == DmStatus::Done && !outcome.unreported;
+        process_notification(&self.ctx, &element, &outcome, paused && !done);
+        if paused && !done {
             return self.end_loop();
         }
+        // It is over. A cancel still on its way from an open dialog must not find it, or it would
+        // delete what was just installed.
+        if self
+            .current
+            .as_ref()
+            .is_some_and(|current| element::same_entry(current, &element))
+        {
+            self.current = None;
+        }
+        let runner = element::runner(&element).map(str::to_owned);
+        let user_paused = self
+            .queue
+            .first()
+            .is_some_and(|head| element::same_entry(head, &element) && element::user_paused(head));
         // A run deferred to a guided setup installed nothing, so it is not history.
         if !outcome.deferred_to_setup {
             let status = (!outcome.unreported).then_some(outcome.status);
             self.add_to_finished(element, status);
         }
-        if !self.remove_from_queue(&app, false) {
+        if !self.remove_from_queue(&app, runner.as_deref(), false) {
             return self.end_loop();
         }
+        if paused {
+            return self.pause_outlived_its_download(user_paused);
+        }
         self.advance(startup).await;
+    }
+
+    /// The end of a run that finished while the queue was paused. Nothing is started: a pause the
+    /// user pressed moves to the new head, where it is persisted as it was (D-01). With nothing
+    /// left queued there is nothing to hold, and a pause would hold back the next download.
+    fn pause_outlived_its_download(&mut self, user_paused: bool) {
+        if self.queue.is_empty() {
+            self.state = QueueState::Idle;
+            self.pause_holds = false;
+            self.auto_paused = false;
+            self.held_at_startup = false;
+            self.emit();
+        } else if user_paused {
+            let mut queue = self.queue.clone();
+            if element::set_user_paused(&mut queue[0]) && self.save_queue(queue) {
+                self.emit();
+            }
+        }
+        self.end_loop();
     }
 
     fn in_flight(&self, app: &str) -> bool {
@@ -859,6 +935,7 @@ impl Actor {
             }
         }
         self.state = QueueState::Paused;
+        self.pause_holds = true;
         self.auto_paused = false;
         self.held_at_startup = false;
         self.emit();
@@ -871,6 +948,8 @@ impl Actor {
         if self.is_quitting() {
             return;
         }
+        self.resumed = true;
+        self.pause_holds = false;
         self.auto_paused = false;
         self.held_at_startup = false;
         let mut queue = self.queue.clone();
@@ -936,23 +1015,38 @@ impl Actor {
         }
     }
 
-    fn cancel(&mut self, remove_downloaded: bool) {
-        let Some(current) = self.current.clone() else {
+    /// Cancels the download of `app` on `runner`, which is the one the user was asked about. The
+    /// question can have stood for any length of time: a download that has left the queue since is
+    /// over, and neither it nor whatever is downloading now is touched. One that is queued and is
+    /// not the current element has not been started, so it only leaves the queue: nothing on disk
+    /// is its to delete.
+    fn cancel(&mut self, app: &str, runner: &str, remove_downloaded: bool) {
+        let named =
+            |e: &Json| element::app_name(e) == Some(app) && element::runner(e) == Some(runner);
+        let Some(queued) = self.queue.iter().find(|e| named(e)).cloned() else {
             return;
         };
-        for dlc in element::install_dlcs(&current) {
-            self.remove_from_queue(dlc, true);
+        let current = self.current.clone().filter(|e| named(e));
+        for dlc in element::install_dlcs(current.as_ref().unwrap_or(&queued)) {
+            self.remove_from_queue(dlc, Some(runner), true);
         }
-        if self.state == QueueState::Running {
-            self.stop(&current);
+        if let Some(current) = &current {
+            if self.state == QueueState::Running {
+                self.stop(current);
+            }
+            self.unqueue(app);
         }
-        self.unqueue(element::app_name(&current).unwrap_or_default());
         // Forced: a cancelled Steam download never gets a `done` from Steam's poller.
-        self.remove_from_queue(element::app_name(&current).unwrap_or_default(), true);
+        self.remove_from_queue(app, Some(runner), true);
+        let Some(current) = current else {
+            return;
+        };
         if remove_downloaded {
             self.delete_cancelled(current);
         }
         self.current = None;
+        // The pause was this download's.
+        self.pause_holds = false;
     }
 
     /// Deletes what a cancelled download left behind, off the loop, and tells the user when a Steam
@@ -991,7 +1085,7 @@ impl Actor {
                 CancelDelete::KeptSharedDirectory | CancelDelete::Done => None,
             };
             if let Some((key, default)) = body {
-                let body = ctx.catalog.t_unescaped(key, default, &Map::new());
+                let body = (ctx.catalog)().t_unescaped(key, default, &Map::new());
                 ctx.host.notify(&title, &body);
             }
             drop(registrant);

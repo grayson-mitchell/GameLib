@@ -10,15 +10,16 @@
 use std::future::Future;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use gamelib_core::shutdown::Shutdown;
 use gamelib_downloads::actor::spawn_actor;
 use gamelib_downloads::handle::{Command, DownloadsHandle, QueueState};
-use gamelib_downloads::ports::{Clock, DownloadsCtx};
+use gamelib_downloads::ports::{CatalogSource, Clock, DownloadsCtx};
 use gamelib_downloads::store::{DownloadStore, ROW_KEY};
 use gamelib_engine::install_observer::InstallObserver;
+use gamelib_i18n::Catalog;
 use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
@@ -31,7 +32,7 @@ use crate::ipc_contract::{
     DownloadsEnqueueArgs, DownloadsInfoArgs, DownloadsIsRunningArgs, DownloadsMarkQuittingArgs,
 };
 
-type Slot = OnceLock<DownloadsHandle>;
+pub(crate) type Slot = OnceLock<DownloadsHandle>;
 
 /// The process's one handle.
 static HANDLE: Slot = OnceLock::new();
@@ -97,12 +98,9 @@ pub(crate) fn install(app: &tauri::AppHandle, user_data: &Path) -> bool {
         return false;
     };
     let (app_root, asset_dir) = crate::steampoll_dispatch::app_root_and_asset_dir(app);
-    let language = gamelib_steampoll::profile::SidecarProfile::current()
-        .and_then(|profile| profile.language());
-    let catalog = crate::humble_dispatch::load_catalog(
-        &app_root.join(asset_dir).join("locales"),
-        language.as_deref(),
-    );
+    let catalog = catalog_source(app_root.join(asset_dir).join("locales"), || {
+        gamelib_steampoll::profile::SidecarProfile::current().and_then(|profile| profile.language())
+    });
     let ctx = DownloadsCtx {
         runner: Arc::new(ShellRunner::new()),
         host: Arc::new(host),
@@ -126,6 +124,27 @@ pub(crate) fn install(app: &tauri::AppHandle, user_data: &Path) -> bool {
         crate::gog_dispatch::release_held_redist(handle);
     }
     true
+}
+
+/// The queue's catalogue source: the catalogue in the language `language` answers at each call (`en` for none), loaded from
+/// `locales_dir` and reloaded only when that language has changed.
+fn catalog_source(
+    locales_dir: std::path::PathBuf,
+    language: impl Fn() -> Option<String> + Send + Sync + 'static,
+) -> CatalogSource {
+    let cache: Mutex<Option<(String, Arc<Catalog>)>> = Mutex::new(None);
+    Arc::new(move || {
+        let language = language().unwrap_or_else(|| "en".to_owned());
+        let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((cached, catalog)) = cache.as_ref() {
+            if *cached == language {
+                return Arc::clone(catalog);
+            }
+        }
+        let catalog = Arc::new(Catalog::load(&locales_dir, &language));
+        *cache = Some((language, Arc::clone(&catalog)));
+        catalog
+    })
 }
 
 /// Waits `delay`, then asks the actor to resume the persisted queue. An exit that begins first ends it with nothing sent.
@@ -309,7 +328,7 @@ fn acceptable_element(element: &Value) -> bool {
     downloads_native::valid_queue_element(&probe)
 }
 
-fn enqueue_in(slot: &Slot, args: &[Value]) -> Result<Value, String> {
+pub(crate) fn enqueue_in(slot: &Slot, args: &[Value]) -> Result<Value, String> {
     let decoded = DownloadsEnqueueArgs::from_args(args)?;
     let op = "downloads_enqueue";
     if args.len() != 1 || !acceptable_element(&decoded.element) {
@@ -395,7 +414,11 @@ pub(crate) enum QueueSend {
     Remove(String),
     Pause,
     Resume,
-    Cancel { remove_downloaded: bool },
+    Cancel {
+        remove_downloaded: bool,
+        app_name: String,
+        runner: String,
+    },
 }
 
 pub(crate) fn parse_remove(args: &[Value]) -> Result<SendPayload, &'static str> {
@@ -423,9 +446,20 @@ pub(crate) fn parse_resume(args: &[Value]) -> Result<SendPayload, &'static str> 
 
 pub(crate) fn parse_cancel(args: &[Value]) -> Result<SendPayload, &'static str> {
     match args {
-        [Value::Bool(remove_downloaded)] => Ok(SendPayload::Downloads(QueueSend::Cancel {
-            remove_downloaded: *remove_downloaded,
-        })),
+        [Value::Bool(remove_downloaded), Value::String(app_name), Value::String(runner)]
+            if !app_name.is_empty()
+                && app_name.chars().count() <= 256
+                && matches!(
+                    runner.as_str(),
+                    "legendary" | "gog" | "sideload" | "nile" | "steam"
+                ) =>
+        {
+            Ok(SendPayload::Downloads(QueueSend::Cancel {
+                remove_downloaded: *remove_downloaded,
+                app_name: app_name.clone(),
+                runner: runner.clone(),
+            }))
+        }
         _ => Err("invalid_type"),
     }
 }
@@ -436,7 +470,15 @@ fn run_send_in(slot: &Slot, send: QueueSend) -> Result<(), String> {
         QueueSend::Remove(app_name) => Command::Remove { app_name },
         QueueSend::Pause => Command::Pause,
         QueueSend::Resume => Command::Resume,
-        QueueSend::Cancel { remove_downloaded } => Command::Cancel { remove_downloaded },
+        QueueSend::Cancel {
+            remove_downloaded,
+            app_name,
+            runner,
+        } => Command::Cancel {
+            app_name,
+            runner,
+            remove_downloaded,
+        },
     };
     let sent = tauri::async_runtime::block_on(async {
         tokio::time::timeout(ENQUEUE_BOUND, handle.send(command)).await
@@ -559,6 +601,41 @@ mod tests {
         let (handle, ends) = DownloadsHandle::channel(capacity, QueueSnapshot::default());
         assert!(slot.set(handle).is_ok());
         (slot, ends)
+    }
+
+    /// The queue's notices are in the language of the moment, as the TypeScript's were (93 review WR-06).
+    #[test]
+    fn the_queues_catalog_follows_a_language_changed_while_running() {
+        let locales = Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/locales");
+        let german: Value = serde_json::from_str(
+            &std::fs::read_to_string(locales.join("de/translation.json")).unwrap(),
+        )
+        .unwrap();
+        let german = german["notify"]["install"]["paused"].as_str().unwrap();
+        assert_ne!(german, "Installation Paused");
+
+        let language: Arc<Mutex<Option<String>>> = Arc::default();
+        let setting = Arc::clone(&language);
+        let catalog = catalog_source(locales, move || setting.lock().unwrap().clone());
+        let finished = || {
+            catalog().t_unescaped(
+                "notify.install.paused",
+                "the default",
+                &serde_json::Map::new(),
+            )
+        };
+
+        assert_eq!(finished(), "Installation Paused");
+        let first = catalog();
+        assert!(
+            Arc::ptr_eq(&first, &catalog()),
+            "loaded again for no change"
+        );
+
+        *language.lock().unwrap() = Some("de".to_owned());
+        assert_eq!(finished(), german);
+        *language.lock().unwrap() = Some("en".to_owned());
+        assert_eq!(finished(), "Installation Paused");
     }
 
     fn drain(ends: &mut ActorEnds) -> Vec<Command> {
@@ -945,7 +1022,7 @@ mod tests {
             ),
             (parse_pause, vec![]),
             (parse_resume, vec![]),
-            (parse_cancel, vec![json!(true)]),
+            (parse_cancel, vec![json!(true), json!("a"), json!("gog")]),
         ] {
             let Ok(SendPayload::Downloads(send)) = parse(&args) else {
                 panic!("{args:?} was refused");
@@ -961,6 +1038,8 @@ mod tests {
                 Command::Pause,
                 Command::Resume,
                 Command::Cancel {
+                    app_name: "a".to_string(),
+                    runner: "gog".to_string(),
                     remove_downloaded: true
                 },
             ]
@@ -978,6 +1057,11 @@ mod tests {
         assert!(parse_cancel(&[]).is_err());
         assert!(parse_cancel(&[json!("true")]).is_err());
         assert!(parse_cancel(&[json!(true), json!(true)]).is_err());
+        // A cancel that does not name the download the user was asked about is no cancel.
+        assert!(parse_cancel(&[json!(true)]).is_err());
+        assert!(parse_cancel(&[json!(true), json!("a")]).is_err());
+        assert!(parse_cancel(&[json!(true), json!(""), json!("gog")]).is_err());
+        assert!(parse_cancel(&[json!(true), json!("a"), json!("zoom")]).is_err());
     }
 
     #[test]

@@ -346,7 +346,7 @@ impl GatePorts for ShellPorts<'_> {
     }
 
     fn enqueue(&self, element: Value) -> Result<(), String> {
-        downloads_dispatch::rpc_downloads_enqueue(&[json!({ "element": element })]).map(|_| ())
+        enqueue_update(element, downloads_dispatch::rpc_downloads_enqueue)
     }
 
     fn now_ms(&self) -> u64 {
@@ -356,6 +356,14 @@ impl GatePorts for ShellPorts<'_> {
     fn cancelled(&self) -> bool {
         self.session.token().is_cancelled()
     }
+}
+
+/// Hands `element` to the `downloads_enqueue` arm, whose one argument is the element itself.
+fn enqueue_update(
+    element: Value,
+    enqueue: impl FnOnce(&[Value]) -> Result<Value, String>,
+) -> Result<(), String> {
+    enqueue(&[element]).map(|_| ())
 }
 
 /// The process's gates in flight.
@@ -561,6 +569,59 @@ mod tests {
             downloads_native::valid_queue_element(&queued[0]),
             "the queue's own validator takes it"
         );
+    }
+
+    /// An installed game as a Steam Refresh assembles its library entry, every key included.
+    fn library_entry() -> Value {
+        json!({
+            "runner": "steam",
+            "app_name": APP,
+            "title": "Game",
+            "art_cover": "https://cdn.example/header.jpg",
+            "art_square": "",
+            "is_mac_native": false,
+            "is_linux_native": false,
+            "is_windows_native": true,
+            "metacritic_score": 96,
+            "is_delisted": false,
+            "mac_arch": "unknown",
+            "steamPlatformsCaptured": true,
+            "is_installed": true,
+            "install": {
+                "install_path": "/games/Game",
+                "install_size": "1 GiB",
+                "platform": "Windows",
+                "version": "123",
+            },
+            "extra": {
+                "reqs": [],
+                "about": { "description": "d", "shortDescription": "s" },
+                "genres": ["Action"],
+                "steamPlaytimeMinutes": 12,
+                "steamLastPlayed": 1700000000,
+            },
+            "canRunOffline": true,
+            "installable": true,
+            "store_url": "https://store.steampowered.com/app/70/",
+        })
+    }
+
+    /// CR-01: the element goes through the real `downloads_enqueue` arm, strict validator included.
+    #[test]
+    fn update_now_reaches_the_queue_through_the_enqueue_arm() {
+        use gamelib_downloads::handle::{Command, DownloadsHandle, QueueSnapshot};
+        let slot = OnceLock::new();
+        let (handle, mut ends) = DownloadsHandle::channel(4, QueueSnapshot::default());
+        assert!(slot.set(handle).is_ok());
+        let update = element::build_update_element(&Json::from(library_entry()), APP, false, 42);
+        enqueue_update(update.to_value(), |args| {
+            downloads_dispatch::enqueue_in(&slot, args)
+        })
+        .expect("the arm takes the update");
+        let Ok(Command::Enqueue { element }) = ends.commands.try_recv() else {
+            panic!("no enqueue reached the actor");
+        };
+        assert_eq!(element.to_value(), update.to_value());
     }
 
     #[test]

@@ -179,11 +179,7 @@ async fn cancel_with_a_start_queued_moves_the_queue_on() {
     let mut queue = Queue::with(&["a", "b"]).await;
     queue.run(Command::Pause).await;
     queue.run(Command::Resume).await;
-    queue
-        .run(Command::Cancel {
-            remove_downloaded: false,
-        })
-        .await;
+    queue.run(cancel_of("a", "gog", false)).await;
     assert_eq!(queue.installs("b"), 0);
 
     queue.settle("a", "abort").await;
@@ -197,11 +193,7 @@ async fn cancel_with_a_start_queued_moves_the_queue_on() {
 #[tokio::test(start_paused = true)]
 async fn re_enqueue_of_a_cancelled_head_waits_for_its_abort() {
     let mut queue = Queue::with(&["a"]).await;
-    queue
-        .run(Command::Cancel {
-            remove_downloaded: false,
-        })
-        .await;
+    queue.run(cancel_of("a", "gog", false)).await;
     queue.scenario.enqueue("a", "gog").await;
     assert_eq!(queue.installs("a"), 1);
 
@@ -267,11 +259,7 @@ async fn stall_records_error_and_starts_next() {
 #[tokio::test(start_paused = true)]
 async fn cancel_running_head_then_next() {
     let mut queue = Queue::with(&["a", "b"]).await;
-    queue
-        .run(Command::Cancel {
-            remove_downloaded: false,
-        })
-        .await;
+    queue.run(cancel_of("a", "gog", false)).await;
     queue.advance(200).await;
     assert_eq!(queue.installs("b"), 0);
 
@@ -327,11 +315,7 @@ async fn live_head_is_not_restarted(how: Interruption) {
     if how == Interruption::PauseCancelThenResume {
         queue.run(Command::Pause).await;
     }
-    queue
-        .run(Command::Cancel {
-            remove_downloaded: false,
-        })
-        .await;
+    queue.run(cancel_of("a", "gog", false)).await;
     queue.advance(10).await;
     if how == Interruption::CancelThenEnqueue {
         queue.scenario.enqueue("c", "gog").await;
@@ -395,8 +379,10 @@ fn persisted(elements: Vec<Value>) -> Queue {
 async fn startup_once() {
     let mut queue = persisted(vec![element_value("a", "gog")]);
     queue.advance(1000).await;
+    // An enqueue in the wait for the startup resume leaves the persisted head to it.
     queue.scenario.enqueue("b", "gog").await;
-    assert_eq!(queue.installs("a"), 1);
+    assert_eq!(queue.installs("a"), 0);
+    assert_eq!(queue.state(), "idle");
 
     queue.advance(4000).await;
     queue.run(Command::Startup).await;
@@ -456,12 +442,16 @@ async fn pause_when_idle_is_noop() {
     assert_eq!(queue.state(), "running");
 }
 
+fn cancel_of(app: &str, runner: &str, remove_downloaded: bool) -> Command {
+    Command::Cancel {
+        app_name: app.to_owned(),
+        runner: runner.to_owned(),
+        remove_downloaded,
+    }
+}
+
 async fn cancel(queue: &Queue) {
-    queue
-        .run(Command::Cancel {
-            remove_downloaded: false,
-        })
-        .await;
+    queue.run(queue.scenario.cancel_of_head(false)).await;
 }
 
 // Mechanism 1 of the wedge: the element a cancel acts on. Before anything has run it is the
@@ -483,8 +473,8 @@ async fn wedge_current_cleared_before_restart() {
     assert_eq!(queue.pending(), ["install:gog:b"]);
     assert!(queue.scenario.handle.is_running());
 
-    cancel(&queue).await;
-    cancel(&queue).await;
+    queue.run(cancel_of("b", "gog", false)).await;
+    queue.run(cancel_of("b", "gog", false)).await;
     assert_eq!(queue.queued(), ["c"]);
     assert_eq!(queue.installs("c"), 0);
 
@@ -998,12 +988,12 @@ async fn enqueue_offline_before_startup_holds_the_persisted_head() {
 
     assert_eq!(queue.installs("a"), 0);
     assert!(queue.pending().is_empty());
-    assert_eq!(queue.state(), "paused");
+    assert_eq!(queue.state(), "idle");
     assert_eq!(queue.queued(), ["a", "b"]);
     assert!(queue.history_writes().is_empty());
     assert_eq!(head_user_paused(&queue), None);
 
-    // The startup resume finds the hold and changes nothing; coming online runs the head.
+    // The startup resume holds the head; coming online runs it.
     queue.run(Command::Startup).await;
     assert_eq!(queue.installs("a"), 0);
     assert_eq!(queue.state(), "paused");
@@ -1049,4 +1039,345 @@ async fn a_cleared_history_stays_cleared() {
     queue.settle("a", "done").await;
     assert_eq!(queue.history_writes(), [["a:done"]]);
     assert_eq!(queue.finished(), ["a:done"]);
+}
+
+/// A queue whose GOG games `a` and `b` each have a folder on disk that a cancel with "Delete Files"
+/// would remove.
+fn with_folders() -> Queue {
+    Queue::new(json!({
+        "files": ["games/A/keep", "games/B/keep"],
+        "games": {
+            "gog:a": { "info": { "folder_name": "A" } },
+            "gog:b": { "info": { "folder_name": "B" } },
+        },
+    }))
+}
+
+impl Queue {
+    /// The fixture files that have been deleted so far.
+    fn removed_files(&mut self) -> Vec<String> {
+        self.scenario.fakes.record_removed_files();
+        let effects = self.effects().iter();
+        effects
+            .filter(|e| e["kind"] == "fileRemoved")
+            .map(|e| e["path"].as_str().unwrap().to_owned())
+            .collect()
+    }
+}
+
+// The confirmation dialog stays open for as long as the user takes, so the download it asks about
+// can finish first. What it installed is then not the cancel's to delete (93 review CR-02).
+#[tokio::test(start_paused = true)]
+async fn delete_files_after_the_download_completed_deletes_nothing() {
+    let mut queue = with_folders();
+    queue.scenario.enqueue("a", "gog").await;
+    queue.settle("a", "done").await;
+    queue.run(cancel_of("a", "gog", true)).await;
+
+    assert!(queue.removed_files().is_empty());
+    assert_eq!(queue.finished(), ["a:done"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn delete_files_after_the_next_download_started_leaves_that_one_alone() {
+    let mut queue = with_folders();
+    queue.scenario.enqueue("a", "gog").await;
+    queue.scenario.enqueue("b", "gog").await;
+    queue.settle("a", "done").await;
+    let token = queue.scenario.fakes.runner.cancel_token("b");
+
+    queue.run(cancel_of("a", "gog", true)).await;
+
+    assert!(queue.removed_files().is_empty());
+    assert!(!token.is_cancelled());
+    assert_eq!(queue.queued(), ["b"]);
+    assert_eq!(queue.pending(), ["install:gog:b"]);
+    assert_eq!(queue.state(), "running");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cancel_names_the_runner_as_well_as_the_app() {
+    let mut queue = with_folders();
+    queue.scenario.enqueue("a", "gog").await;
+    let token = queue.scenario.fakes.runner.cancel_token("a");
+
+    queue.run(cancel_of("a", "nile", true)).await;
+
+    assert!(queue.removed_files().is_empty());
+    assert!(!token.is_cancelled());
+    assert_eq!(queue.queued(), ["a"]);
+}
+
+// A queued download that nothing has started has no files of its own yet.
+#[tokio::test(start_paused = true)]
+async fn delete_files_for_a_download_that_has_not_started_only_unqueues_it() {
+    let mut queue = with_folders();
+    queue.scenario.enqueue("a", "gog").await;
+    queue.scenario.enqueue("b", "gog").await;
+    let token = queue.scenario.fakes.runner.cancel_token("a");
+
+    queue.run(cancel_of("b", "gog", true)).await;
+
+    assert!(queue.removed_files().is_empty());
+    assert!(!token.is_cancelled());
+    assert_eq!(queue.queued(), ["a"]);
+    assert_eq!(queue.pending(), ["install:gog:a"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn delete_files_for_the_running_download_still_deletes_them() {
+    let mut queue = with_folders();
+    queue.scenario.enqueue("a", "gog").await;
+    queue.run(cancel_of("a", "gog", true)).await;
+
+    assert_eq!(queue.removed_files(), ["{home}/games/A/keep"]);
+}
+
+// An enqueue in the wait for the startup resume used to start the persisted head on a pass that was
+// not the startup one, so a Steam download ran with nobody asking for it (93 review CR-04, D-03).
+#[tokio::test(start_paused = true)]
+async fn enqueue_before_startup_does_not_start_a_persisted_steam_head() {
+    let mut queue = persisted(vec![element_value("570", "steam")]);
+    park().await;
+    queue.scenario.enqueue("b", "gog").await;
+
+    assert_eq!(queue.installs("570"), 0);
+    assert_eq!(queue.installs("b"), 0);
+    assert!(queue.pending().is_empty());
+    assert_eq!(queue.state(), "idle");
+    assert_eq!(queue.queued(), ["570", "b"]);
+
+    queue.run(Command::Startup).await;
+    assert_eq!(queue.installs("570"), 0);
+    assert!(queue.pending().is_empty());
+    assert!(queue.effects().iter().any(|e| e["kind"] == "log"
+        && e["text"]
+            .as_str()
+            .unwrap()
+            .contains("surfacing as resumable")));
+
+    // The user's Resume is what starts it.
+    queue.run(Command::Resume).await;
+    assert_eq!(queue.pending(), ["install:steam:570"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_persisted_steam_download_behind_a_cancelled_head_waits_for_startup() {
+    let mut queue = persisted(vec![
+        element_value("a", "gog"),
+        element_value("570", "steam"),
+    ]);
+    park().await;
+    cancel(&queue).await;
+    queue.scenario.enqueue("b", "gog").await;
+
+    assert_eq!(queue.installs("570"), 0);
+    assert!(queue.pending().is_empty());
+
+    queue.run(Command::Startup).await;
+    assert_eq!(queue.installs("570"), 0);
+    assert!(queue.pending().is_empty());
+}
+
+// D-03 is about what an earlier process left behind. A Steam download asked for in this one is not
+// deferred because the startup loop is what reaches it.
+#[tokio::test(start_paused = true)]
+async fn a_steam_download_asked_for_before_startup_runs_after_the_persisted_head() {
+    let mut queue = persisted(vec![element_value("a", "gog")]);
+    park().await;
+    queue.scenario.enqueue("570", "steam").await;
+    queue.run(Command::Startup).await;
+    assert_eq!(queue.pending(), ["install:gog:a"]);
+
+    queue.settle("a", "done").await;
+    assert_eq!(queue.installs("570"), 1);
+    assert_eq!(queue.state(), "running");
+}
+
+/// A queue that is waiting for the host to say whether the Steam install `570` at its head is
+/// already installed, and the sender that lets it answer. `rest` is queued behind `570`.
+async fn checking_a_steam_head(
+    input: Value,
+    rest: &[&str],
+) -> (Queue, tokio::sync::oneshot::Sender<()>) {
+    let queue = Queue::new(input);
+    queue.scenario.enqueue("a", "gog").await;
+    queue.scenario.enqueue("570", "steam").await;
+    for app in rest {
+        queue.scenario.enqueue(app, "gog").await;
+    }
+    let answer = queue.scenario.fakes.host.hold_head_check();
+    queue.settle("a", "done").await;
+    assert_eq!(queue.queued().first().map(String::as_str), Some("570"));
+    assert!(queue.pending().is_empty());
+    (queue, answer)
+}
+
+// The check answers asynchronously, and the actor serves commands meanwhile (93 review WR-01).
+#[tokio::test(start_paused = true)]
+async fn a_pause_while_a_steam_head_is_checked_holds() {
+    let (mut queue, answer) = checking_a_steam_head(json!({}), &[]).await;
+    queue.run(Command::Pause).await;
+    drop(answer);
+    park().await;
+
+    assert_eq!(queue.installs("570"), 0);
+    assert!(queue.pending().is_empty());
+    assert_eq!(queue.state(), "paused");
+
+    // Nor does queueing another download end the pause.
+    queue.scenario.enqueue("b", "gog").await;
+    assert_eq!(queue.installs("570"), 0);
+    assert_eq!(queue.state(), "paused");
+
+    queue.run(Command::Resume).await;
+    assert_eq!(queue.installs("570"), 1);
+    assert_eq!(queue.state(), "running");
+}
+
+#[tokio::test(start_paused = true)]
+async fn going_offline_while_a_steam_head_is_checked_holds() {
+    let (mut queue, answer) = checking_a_steam_head(json!({}), &[]).await;
+    queue.online(false).await;
+    drop(answer);
+    park().await;
+
+    assert_eq!(queue.installs("570"), 0);
+    assert_eq!(queue.state(), "paused");
+
+    queue.online(true).await;
+    assert_eq!(queue.installs("570"), 1);
+    assert_eq!(queue.state(), "running");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pause_holds_the_download_behind_a_steam_head_found_installed() {
+    let input = json!({
+        "rust": { "steaminstall_queue_head_installed": [{ "resolve": true }] },
+    });
+    let (mut queue, answer) = checking_a_steam_head(input, &["b"]).await;
+    queue.run(Command::Pause).await;
+    drop(answer);
+    park().await;
+
+    assert_eq!(queue.queued(), ["b"]);
+    assert_eq!(queue.installs("b"), 0);
+    assert_eq!(queue.state(), "paused");
+
+    queue.run(Command::Resume).await;
+    assert_eq!(queue.installs("b"), 1);
+}
+
+// The pause was the cancelled download's: what is queued after it runs.
+#[tokio::test(start_paused = true)]
+async fn an_enqueue_after_the_paused_download_was_cancelled_starts() {
+    let mut queue = Queue::with(&["a"]).await;
+    queue.run(Command::Pause).await;
+    queue.settle("a", "abort").await;
+    cancel(&queue).await;
+    queue.scenario.enqueue("b", "gog").await;
+    assert_eq!(queue.installs("b"), 1);
+    assert_eq!(queue.state(), "running");
+}
+
+// A pause can race the last moments of a download, and the runner still answers `done` (93 review
+// WR-04).
+#[tokio::test(start_paused = true)]
+async fn a_download_that_finished_under_a_user_pause_is_recorded_and_removed() {
+    let mut queue = Queue::with(&["a", "b"]).await;
+    queue.run(Command::Pause).await;
+    queue.settle("a", "done").await;
+
+    assert_eq!(queue.history_writes(), [["a:done"]]);
+    assert_eq!(queue.queued(), ["b"]);
+    assert_eq!(
+        queue.notifications(),
+        [
+            "Title of a: Installation Started",
+            "Title of a: Installation Finished",
+        ]
+    );
+    // The queue is still paused, over a restart as well, and nothing behind it has started.
+    assert_eq!(queue.state(), "paused");
+    assert_eq!(head_user_paused(&queue), Some(json!(true)));
+    assert_eq!(queue.installs("b"), 0);
+    assert!(queue.pending().is_empty());
+
+    queue.run(Command::Resume).await;
+    assert_eq!(queue.installs("a"), 1);
+    assert_eq!(queue.installs("b"), 1);
+    assert_eq!(queue.state(), "running");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_download_that_finished_under_an_offline_pause_is_not_run_again() {
+    let mut queue = Queue::with(&["a", "b"]).await;
+    queue.online(false).await;
+    queue.settle("a", "done").await;
+
+    assert_eq!(queue.history_writes(), [["a:done"]]);
+    assert_eq!(queue.queued(), ["b"]);
+    assert_eq!(queue.state(), "paused");
+    assert_eq!(head_user_paused(&queue), None);
+    assert_eq!(queue.installs("b"), 0);
+
+    queue.online(true).await;
+    assert_eq!(queue.installs("a"), 1);
+    assert_eq!(queue.installs("b"), 1);
+}
+
+// Nothing is left for the pause to hold, so it does not hold back the next download.
+#[tokio::test(start_paused = true)]
+async fn the_last_download_finishing_under_a_pause_leaves_the_queue_idle() {
+    let mut queue = Queue::with(&["a"]).await;
+    queue.run(Command::Pause).await;
+    queue.settle("a", "done").await;
+
+    assert!(queue.queued().is_empty());
+    assert_eq!(queue.state(), "idle");
+
+    queue.scenario.enqueue("c", "gog").await;
+    assert_eq!(queue.installs("c"), 1);
+    assert_eq!(queue.state(), "running");
+}
+
+impl Queue {
+    /// The persisted queue as `runner:app`.
+    fn queued_entries(&self) -> Vec<String> {
+        let file = self.scenario.file();
+        let elements = file["queue"].as_array().into_iter().flatten();
+        let text = |e: &Value, key: &str| e["params"][key].as_str().unwrap().to_owned();
+        elements
+            .map(|e| format!("{}:{}", text(e, "runner"), text(e, "appName")))
+            .collect()
+    }
+}
+
+// GOG and Steam both use numeric ids, and a queue entry is an app name and a runner (93 review
+// WR-05).
+#[tokio::test(start_paused = true)]
+async fn a_settle_does_not_remove_the_other_stores_download_of_the_same_app_name() {
+    let mut queue = Queue::new(json!({}));
+    queue.scenario.enqueue("1", "gog").await;
+    queue.scenario.enqueue("1", "nile").await;
+
+    queue.run(cancel_of("1", "gog", false)).await;
+    assert_eq!(queue.queued_entries(), ["nile:1"]);
+
+    queue.settle("1", "abort").await;
+    assert_eq!(queue.queued_entries(), ["nile:1"]);
+    assert_eq!(queue.installs("1"), 2);
+    assert_eq!(queue.pending(), ["install:nile:1"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cancel_does_not_remove_the_other_stores_download_of_the_same_app_name() {
+    let queue = Queue::new(json!({}));
+    queue.scenario.enqueue("1", "gog").await;
+    queue.scenario.enqueue("1", "nile").await;
+
+    queue.run(cancel_of("1", "nile", false)).await;
+
+    assert_eq!(queue.queued_entries(), ["gog:1"]);
+    assert_eq!(queue.pending(), ["install:gog:1"]);
 }

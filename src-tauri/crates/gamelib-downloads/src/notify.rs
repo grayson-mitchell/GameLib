@@ -34,7 +34,7 @@ pub fn process_notification(
         .or_else(|| element::game_info_title(element).map(str::to_owned))
         .unwrap_or_else(|| app.to_owned());
     let notify = |key: &str, default: &str| {
-        let body = ctx.catalog.t_unescaped(key, default, &Map::new());
+        let body = (ctx.catalog)().t_unescaped(key, default, &Map::new());
         ctx.host.notify(&title, &body);
     };
     // Each arm names its key in full, so a search for a key finds its use.
