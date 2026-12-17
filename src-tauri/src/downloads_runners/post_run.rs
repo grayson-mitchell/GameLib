@@ -1,9 +1,11 @@
 //! What the store routers did after a finished install or update, for the Rust download manager (Phase 93, STO-04, D-12): the
-//! shortcuts add, through the shortcut dispatcher the sideload ports already call.
+//! shortcuts add, through the shortcut dispatcher the sideload ports already call, and the arch check of a native Mac GOG build,
+//! through the GOG boot sweep's probe and step.
 //!
 //! [`after_done`] is called once a run's outcome is decided and returns at once: the steps run on the shell runtime under a
 //! `Shutdown` registrant (D-15), end when the exit begins, and a failure is a log line with the router's words. Nothing here
-//! reaches the sidecar through a frame or an op of its own (D-16).
+//! reaches the sidecar through a frame or an op of its own (D-16): a 32-bit verdict goes to the Windows-reinstall offer through
+//! the GOG sweep's existing hand-off.
 //!
 //! The game's title, art, install path and executable are read from the runner's stored library entry and the settings from the
 //! stored global config, never from the queue element (T-93-30).
@@ -14,8 +16,10 @@ use std::sync::Arc;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_downloads::ports::BoxFuture;
 use gamelib_engine::config::{self as engine_config, SettingsFacts};
+use gamelib_gog::boot::{mac_arch, MacArchVerdict};
 use gamelib_gog::ctx::Platform;
 use gamelib_log::{Level, Prefix};
+use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
 use super::Store;
@@ -38,9 +42,28 @@ pub(super) struct Finished {
     pub(super) store: Store,
     pub(super) kind: Kind,
     pub(super) app: String,
+    /// The folder an install was asked to go under; empty for an update.
+    pub(super) path: String,
+    /// The platform an install was asked for, lower case; empty for an update.
+    pub(super) platform: String,
 }
 
 impl Finished {
+    pub(super) fn of(store: Store, kind: Kind, app: String, element: &Json) -> Finished {
+        let params = super::params_of(element);
+        let text = |key: &str| {
+            let value = params.get(key).and_then(Value::as_str);
+            value.unwrap_or_default().to_owned()
+        };
+        Finished {
+            store,
+            kind,
+            app,
+            path: text("path"),
+            platform: text("platformToInstall").to_lowercase(),
+        }
+    }
+
     /// Whether the store's router had anything to do after a `done` of this kind.
     fn has_steps(&self) -> bool {
         matches!((self.store, self.kind), (Store::Gog, Kind::Install))
@@ -62,6 +85,16 @@ pub(crate) trait PostRunPorts: Send + Sync + 'static {
 
     /// The GOG product API's `images.icon`, `None` for none or any failure.
     fn gog_product_icon(&self, app: String) -> BoxFuture<Option<String>>;
+
+    /// Probes, records and applies the arch verdict of the native GOG build at `install_path`; `None` when there is none.
+    fn check_mac_arch(
+        &self,
+        app: String,
+        install_path: String,
+    ) -> BoxFuture<Option<MacArchVerdict>>;
+
+    /// Offers the Windows version of a GOG title whose native build is 32-bit.
+    fn offer_windows_reinstall(&self, app: &str);
 
     /// The `shortcuts_add` dispatcher. It refuses a tokio thread, so it is called through `call_on_thread`.
     fn shortcuts_add(&self) -> PortCall;
@@ -107,7 +140,33 @@ pub(super) fn after_done(ports: &Arc<dyn PostRunPorts>, shutdown: &Shutdown, don
 }
 
 async fn steps(ports: Arc<dyn PostRunPorts>, shutdown: Shutdown, done: Finished) {
-    add_shortcuts(&*ports, &shutdown, &done).await;
+    tokio::join!(
+        add_shortcuts(&*ports, &shutdown, &done),
+        check_mac_arch(&*ports, &done)
+    );
+}
+
+/// `checkMacArch`: a native Mac build a GOG install put on a Mac. It is at the installed entry's path, else in the game's folder
+/// under the path the install was asked for.
+async fn check_mac_arch(ports: &dyn PostRunPorts, done: &Finished) {
+    let native = done.store == Store::Gog
+        && done.kind == Kind::Install
+        && matches!(done.platform.as_str(), "mac" | "osx");
+    if !native || ports.platform() != Platform::Mac {
+        return;
+    }
+    let entry = ports.entry(Store::Gog, &done.app);
+    let install_path = match entry["install"]["install_path"].as_str() {
+        Some(path) => path.to_owned(),
+        None => Path::new(&done.path)
+            .join(entry["folder_name"].as_str().unwrap_or_default())
+            .to_string_lossy()
+            .into_owned(),
+    };
+    let verdict = ports.check_mac_arch(done.app.clone(), install_path).await;
+    if verdict == Some(MacArchVerdict::Bits32) {
+        ports.offer_windows_reinstall(&done.app);
+    }
 }
 
 async fn add_shortcuts(ports: &dyn PostRunPorts, shutdown: &Shutdown, done: &Finished) {
@@ -222,6 +281,22 @@ impl PostRunPorts for ShellPostRunPorts {
         })
     }
 
+    fn check_mac_arch(
+        &self,
+        app: String,
+        install_path: String,
+    ) -> BoxFuture<Option<MacArchVerdict>> {
+        Box::pin(async move {
+            let ctx = gog_dispatch::gog_ctx()?;
+            let probe = gog_dispatch::production_probe(ctx.platform)?;
+            mac_arch::check_installed(ctx, &*probe, &app, &install_path).await
+        })
+    }
+
+    fn offer_windows_reinstall(&self, app: &str) {
+        gog_dispatch::offer_windows_reinstall(app);
+    }
+
     fn shortcuts_add(&self) -> PortCall {
         Arc::new(shortcuts_dispatch::rpc_shortcuts_add)
     }
@@ -258,6 +333,9 @@ mod tests {
         icon_asks: Mutex<Vec<String>>,
         adds: Arc<Mutex<Vec<Vec<Value>>>>,
         warnings: Mutex<Vec<(Prefix, String)>>,
+        verdict: Option<MacArchVerdict>,
+        checks: Mutex<Vec<(String, String)>>,
+        offers: Mutex<Vec<String>>,
     }
 
     impl Recorder {
@@ -274,6 +352,9 @@ mod tests {
                 icon_asks: Mutex::default(),
                 adds: Arc::default(),
                 warnings: Mutex::default(),
+                verdict: None,
+                checks: Mutex::default(),
+                offers: Mutex::default(),
             }
         }
 
@@ -303,6 +384,19 @@ mod tests {
         fn gog_product_icon(&self, app: String) -> BoxFuture<Option<String>> {
             self.icon_asks.lock().unwrap().push(app);
             Box::pin(std::future::ready(self.icon.clone()))
+        }
+
+        fn check_mac_arch(
+            &self,
+            app: String,
+            install_path: String,
+        ) -> BoxFuture<Option<MacArchVerdict>> {
+            self.checks.lock().unwrap().push((app, install_path));
+            Box::pin(std::future::ready(self.verdict))
+        }
+
+        fn offer_windows_reinstall(&self, app: &str) {
+            self.offers.lock().unwrap().push(app.to_owned());
         }
 
         fn shortcuts_add(&self) -> PortCall {
@@ -562,6 +656,92 @@ mod tests {
         );
     }
 
+    fn mac_check(ports: &Recorder, store: Store, kind: Kind, platform: &str) {
+        let done = Finished {
+            store,
+            kind,
+            app: "77".to_owned(),
+            path: "/games".to_owned(),
+            platform: platform.to_owned(),
+        };
+        tauri::async_runtime::block_on(check_mac_arch(ports, &done));
+    }
+
+    #[test]
+    fn a_native_mac_gog_install_is_checked_at_the_installed_path() {
+        for platform in ["osx", "mac"] {
+            let ports = Recorder::of(Platform::Mac, gog_entry("/elsewhere/oracle"));
+            mac_check(&ports, Store::Gog, Kind::Install, platform);
+            assert_eq!(
+                *ports.checks.lock().unwrap(),
+                vec![("77".to_owned(), "/elsewhere/oracle".to_owned())]
+            );
+        }
+    }
+
+    #[test]
+    fn a_native_mac_gog_install_with_no_installed_record_is_checked_in_its_folder() {
+        let ports = Recorder::of(Platform::Mac, json!({ "folder_name": "Oracle" }));
+        mac_check(&ports, Store::Gog, Kind::Install, "osx");
+        let folder = Path::new("/games").join("Oracle");
+        assert_eq!(
+            *ports.checks.lock().unwrap(),
+            vec![("77".to_owned(), folder.to_string_lossy().into_owned())]
+        );
+    }
+
+    #[test]
+    fn a_windows_build_a_host_that_is_not_a_mac_and_an_update_are_not_checked() {
+        for (host, store, kind, platform) in [
+            (Platform::Mac, Store::Gog, Kind::Install, "windows"),
+            (Platform::Linux, Store::Gog, Kind::Install, "osx"),
+            (Platform::Windows, Store::Gog, Kind::Install, "osx"),
+            (Platform::Mac, Store::Gog, Kind::Update, "osx"),
+            (Platform::Mac, Store::Legendary, Kind::Install, "mac"),
+            (Platform::Mac, Store::Nile, Kind::Install, "osx"),
+        ] {
+            let ports = Recorder::of(host, gog_entry("/elsewhere/oracle"));
+            mac_check(&ports, store, kind, platform);
+            assert!(ports.checks.lock().unwrap().is_empty());
+        }
+    }
+
+    #[test]
+    fn only_a_32_bit_verdict_offers_the_windows_version() {
+        for (verdict, offered) in [
+            (Some(MacArchVerdict::Bits32), vec!["77".to_owned()]),
+            (Some(MacArchVerdict::Bits64), Vec::new()),
+            (None, Vec::new()),
+        ] {
+            let mut ports = Recorder::of(Platform::Mac, gog_entry("/elsewhere/oracle"));
+            ports.verdict = verdict;
+            mac_check(&ports, Store::Gog, Kind::Install, "osx");
+            assert_eq!(*ports.offers.lock().unwrap(), offered);
+        }
+    }
+
+    #[test]
+    fn a_done_mac_gog_install_through_the_runner_reaches_the_check() {
+        let ports = Arc::new(Recorder::of(Platform::Mac, gog_entry("/elsewhere/oracle")));
+        let scripted = Arc::new(Scripted::default());
+        *scripted.answer.lock().unwrap() = Some(Ok(json!({ "status": "done" })));
+        let shell = ShellRunner::over(Arc::new(scripted), Shutdown::new())
+            .with_post_run(Arc::clone(&ports) as Arc<dyn PostRunPorts>);
+        let element = Json::from(json!({ "type": "install", "params": {
+            "appName": "77", "runner": "gog", "path": "/games", "platformToInstall": "osx",
+        }}));
+        let run = shell.install(element, CancellationToken::new());
+        let outcome = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap()
+            .block_on(run);
+        assert_eq!(outcome, RunOutcome::of(DmStatus::Done));
+        wait_until("the check never ran", || {
+            !ports.checks.lock().unwrap().is_empty()
+        });
+    }
+
     #[test]
     fn an_exit_that_has_begun_ends_the_steps() {
         let ports = Arc::new(Recorder::of(Platform::Mac, gog_entry("/nowhere/oracle")));
@@ -571,6 +751,8 @@ mod tests {
             store: Store::Gog,
             kind: Kind::Install,
             app: "77".to_owned(),
+            path: "/games".to_owned(),
+            platform: "windows".to_owned(),
         };
         after_done(
             &(Arc::clone(&ports) as Arc<dyn PostRunPorts>),

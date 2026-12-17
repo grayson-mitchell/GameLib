@@ -546,8 +546,24 @@ fn hand_off_mac_arch(ctx: &GogCtx, hand_offs: &HandOffs, applied: &[(String, Mac
     }
 }
 
+/// Offers the Windows version of `app_name` for a native Mac build recorded as 32-bit, after a queued install's arch check
+/// (93-15): the sweep's own `gogMacArchVerdict` hand-off, held for READY as the sweep's is. Nothing before the context is installed.
+pub(crate) fn offer_windows_reinstall(app_name: &str) {
+    if let Some(ctx) = gog_ctx() {
+        offer_windows_reinstall_over(ctx, ONLINE_GATE.hand_offs(), app_name);
+    }
+}
+
+fn offer_windows_reinstall_over(ctx: &GogCtx, hand_offs: &HandOffs, app_name: &str) {
+    hand_off_mac_arch(
+        ctx,
+        hand_offs,
+        &[(app_name.to_owned(), MacArchVerdict::Bits32)],
+    );
+}
+
 /// The probe a context's boot task sweeps with: the real one on a Mac, none elsewhere (only a Mac has a native build to measure).
-fn production_probe(platform: Platform) -> Option<Arc<dyn MacArchProbe>> {
+pub(crate) fn production_probe(platform: Platform) -> Option<Arc<dyn MacArchProbe>> {
     (platform == Platform::Mac)
         .then(|| Arc::new(GogShellMacArchProbe::new()) as Arc<dyn MacArchProbe>)
 }
@@ -2909,6 +2925,27 @@ pub(crate) mod tests {
         let held = gate.hand_offs().lock().held.clone();
         assert_eq!(held.len(), 1, "the owed legs ran once: {held:?}");
         assert_eq!(held[0].0, REDIST_QUEUED_FRAME);
+    }
+
+    #[test]
+    fn gog_dispatch_a_queued_installs_offer_is_held_for_ready_as_the_sweeps_frame() {
+        let home = FakeHome::new("gog-shell-handoff-offer-");
+        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
+        let (ctx, _runner) = boot_ctx(
+            &home,
+            Some(&seen),
+            Platform::Mac,
+            BootHttp::new(false),
+            Vec::new(),
+            false,
+        );
+        let gate = leaked_gate();
+        offer_windows_reinstall_over(&ctx, gate.hand_offs(), "2000000001");
+        let held = gate.hand_offs().lock().held.clone();
+        assert_eq!(
+            held,
+            vec![(MAC_ARCH_VERDICT_FRAME, json!({ "appName": "2000000001" }))]
+        );
     }
 
     /// The sweep's 32-bit verdicts, and only those, are handed over as `{ appName }` (the 64-bit one needs nothing from the TS).

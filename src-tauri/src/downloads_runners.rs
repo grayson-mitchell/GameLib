@@ -385,13 +385,7 @@ impl ShellRunner {
         ShellRunner { steam, ..self }
     }
 
-    fn run(
-        &self,
-        call: Call,
-        kind: Kind,
-        app: String,
-        cancel: CancellationToken,
-    ) -> BoxFuture<RunOutcome> {
+    fn run(&self, call: Call, done: Finished, cancel: CancellationToken) -> BoxFuture<RunOutcome> {
         // Cancelled before it began: nothing is started, so there is nothing to signal.
         if cancel.is_cancelled() {
             return ready(RunOutcome::of(DmStatus::Abort));
@@ -400,6 +394,7 @@ impl ShellRunner {
         let shutdown = self.shutdown.clone();
         let post = Arc::clone(&self.post);
         let store = call.store;
+        let app = done.app.clone();
         Box::pin(async move {
             let run = stores.run(call);
             let signal = || {
@@ -408,7 +403,7 @@ impl ShellRunner {
             let answer = cancel_until_settled(run, cancel.clone(), &shutdown, signal).await;
             let outcome = outcome_of(answer, cancel.is_cancelled());
             if outcome.status == DmStatus::Done {
-                post_run::after_done(&post, &shutdown, Finished { store, kind, app });
+                post_run::after_done(&post, &shutdown, done);
             }
             outcome
         })
@@ -449,7 +444,8 @@ impl Runner for ShellRunner {
                 vec![nile_install_args(&element, self.stores.nile_max_workers())],
             ),
         };
-        self.run(Call { store, op, args }, Kind::Install, app, cancel)
+        let done = Finished::of(store, Kind::Install, app, &element);
+        self.run(Call { store, op, args }, done, cancel)
     }
 
     fn update(&self, element: Json, cancel: CancellationToken) -> BoxFuture<RunOutcome> {
@@ -470,7 +466,8 @@ impl Runner for ShellRunner {
                 nile_update_args(&element, self.stores.nile_max_workers()),
             ),
         };
-        self.run(Call { store, op, args }, Kind::Update, app, cancel)
+        let done = Finished::of(store, Kind::Update, app, &element);
+        self.run(Call { store, op, args }, done, cancel)
     }
 
     fn abortable(&self, element: &Json) -> bool {
