@@ -3,7 +3,7 @@ phase: "93"
 slug: "download-manager"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
 # audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
-status: draft
+status: validated
 nyquist_compliant: true
 wave_0_complete: true
 created: "2026-12-17"
@@ -140,3 +140,11 @@ None has been run in this phase.
 - [x] `nyquist_compliant: true` set in frontmatter
 
 **Approval:** pending (`status:` is set by validate-phase). The 93-18, 93-19, 93-21 and 93-22 rows were turned green by plan 93-22 (2026-12-17) from one run of the full backend/common/meta jest suite, `cargo test --bin gamelib-shell` (four failures, all red on main before the plan) and the download, runner and engine crates' tests.
+
+## Validation Audit 2026-12-17
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
