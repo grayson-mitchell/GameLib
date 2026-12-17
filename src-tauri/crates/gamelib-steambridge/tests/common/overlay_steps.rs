@@ -425,7 +425,6 @@ impl RunToolPort for ScriptedTools {
     ) -> BoxFuture<ToolRun> {
         let mut argv = vec![tool.to_string()];
         argv.extend(args);
-        #[cfg(unix)]
         if tool == "/bin/cp" {
             if let Some(token) = locked(&self.quit_on_cp).as_ref() {
                 token.cancel();
@@ -460,6 +459,7 @@ impl RunToolPort for ScriptedTools {
                 }
             }
             Some(reply) => {
+                #[cfg(unix)]
                 if tool == "/bin/cp" {
                     if let Some(effect) = reply["effect"].as_str() {
                         apply_cp_effect(effect, &argv);
