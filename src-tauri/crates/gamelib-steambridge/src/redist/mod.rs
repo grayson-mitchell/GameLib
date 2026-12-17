@@ -17,7 +17,8 @@
 //! The op (95.1-07). `steambridge_redist_install` decodes [`RedistInstallArgs`] strictly (`ops.rs`), then
 //! [`install_op`] applies the entry rules in order: the per-game rule (the bottle is the one
 //! `bridge_bottle_name_for(appId)` names and `bottleSettings.wineCrossoverBottle` must say the same, so the bare
-//! shared bottle can never be addressed, T-95.1-12), the platform gate (off macOS the op answers `skipped` and
+//! shared bottle can never be addressed, T-95.1-12; on a non-CrossOver wine, where `WINEPREFIX` selects the bottle,
+//! a non-empty `bottleSettings.winePrefix` must be that bottle's folder too, 95.1 IN-04), the platform gate (off macOS the op answers `skipped` and
 //! touches nothing, A6), `track_op` for the whole run (so `steaminstall_cancel` by app id and a quit reach it,
 //! before any read or spawn, T-95.1-14), and the single-flight for the app's bottle ([`single_flight`]) around the
 //! pass ([`run::run_pass`]).
@@ -36,7 +37,7 @@ pub mod pure;
 pub mod run;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, RwLock};
 
@@ -146,6 +147,29 @@ impl RedistInstallArgs {
             .get("wineCrossoverBottle")?
             .as_str()?;
         (given == name).then_some(name)
+    }
+
+    /// The prefix half of the per-game rule: whether wine run with these settings stays in `name`'s own folder.
+    /// On a CrossOver wine `CX_BOTTLE` selects the bottle and the prefix is inert, as
+    /// `session::launch::prefix_confined` reads it. On any other wine a non-empty `winePrefix` must be the bottle's
+    /// folder, compared lexically. An absent or empty prefix is accepted: recorded payloads carry none, and the
+    /// production fallback settings always set the bottle's folder.
+    pub fn prefix_is_own_bottle(&self, user_home: &Path, name: &str) -> bool {
+        let kind = self
+            .bottle_settings
+            .get("wineVersion")
+            .and_then(|v| v.get("type"))
+            .and_then(Value::as_str);
+        if kind == Some("crossover") {
+            return true;
+        }
+        match self.bottle_settings.get("winePrefix") {
+            None | Some(Value::Null) => true,
+            Some(Value::String(prefix)) => {
+                prefix.is_empty() || Path::new(prefix) == bottle_dir(user_home, name)
+            }
+            Some(_) => false,
+        }
     }
 }
 
@@ -308,6 +332,9 @@ pub fn install_op_with_runner(
     let Some(bottle_name) = args.per_game_bottle() else {
         return Err(bad_args());
     };
+    if !args.prefix_is_own_bottle(&ctx.user_home, &bottle_name) {
+        return Err(bad_args());
+    }
     if ctx.shutdown.token().is_cancelled() {
         return Err(SHUTTING_DOWN.to_string());
     }
@@ -332,7 +359,6 @@ mod tests {
     use crate::ports::WineOutcome;
     use gamelib_core::clock::SystemClock;
     use gamelib_steaminstall::plan::CancelToken;
-    use std::path::Path;
     use std::time::Duration;
 
     struct Nothing;
@@ -1127,6 +1153,62 @@ mod tests {
         }
         assert_eq!(counts.opt_in_reads.load(Ordering::SeqCst), 0);
         assert!(std::fs::read_dir(home.path()).unwrap().next().is_none());
+    }
+
+    // ---- 95.1 IN-04: on a non-CrossOver wine the prefix selects where the pass runs ----
+
+    fn with_wine(app_id: &str, kind: &str, prefix: Option<&Path>) -> RedistInstallArgs {
+        let mut settings = json!({
+            "wineCrossoverBottle": format!("GameLibSteamBridge-{app_id}"),
+            "wineVersion": { "type": kind },
+        });
+        if let Some(prefix) = prefix {
+            settings["winePrefix"] = json!(prefix.to_string_lossy());
+        }
+        args_with(app_id, json!({ "bottleSettings": settings }))
+    }
+
+    #[test]
+    fn a_wine_engine_prefix_that_is_not_the_games_bottle_is_refused_before_anything_runs() {
+        let home = tempfile::tempdir().unwrap();
+        let rig = Arc::new(Rig::new(None));
+        let ctx = ctx_with_rig(home.path(), &rig);
+        let bottle = bottle_of(home.path(), "9510841");
+        std::fs::create_dir_all(&bottle).unwrap();
+        let other = home.path().join("someone-elses-prefix");
+        let out = install_op_with_runner(&ctx, &with_wine("9510841", "wine", Some(&other)), None);
+        assert_eq!(out, Err("steambridge_redist_install:bad-args".to_string()));
+        assert!(rig.calls().is_empty());
+        assert!(!bottle.join(LEDGER_FILE).exists());
+        assert!(!other.exists());
+    }
+
+    fn allowed(app_id: &str, kind: &str, prefix: impl FnOnce(&Path) -> Option<PathBuf>) {
+        let home = tempfile::tempdir().unwrap();
+        let rig = Arc::new(Rig::new(None));
+        let ctx = ctx_with_rig(home.path(), &rig);
+        seed_ledger(&bottle_of(home.path(), app_id), Some(settled_at(&[])));
+        let prefix = prefix(home.path());
+        let args = with_wine(app_id, kind, prefix.as_deref());
+        assert_eq!(
+            status_of(&install_op_with_runner(&ctx, &args, None)),
+            "settled"
+        );
+    }
+
+    #[test]
+    fn a_wine_engine_prefix_that_is_the_games_bottle_runs() {
+        allowed("9510842", "wine", |home| Some(bottle_of(home, "9510842")));
+    }
+
+    #[test]
+    fn a_crossover_wine_runs_whatever_the_prefix_says() {
+        allowed("9510843", "crossover", |home| Some(home.join("unrelated")));
+    }
+
+    #[test]
+    fn a_wine_engine_with_no_prefix_runs() {
+        allowed("9510844", "wine", |_| None);
     }
 
     #[test]
