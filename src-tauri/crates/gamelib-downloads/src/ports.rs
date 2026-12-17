@@ -62,6 +62,10 @@ pub trait Runner: Send + Sync {
     /// Updates `element`, with the same token contract as [`Runner::install`].
     fn update(&self, element: Json, cancel: CancellationToken) -> BoxFuture<RunOutcome>;
 
+    /// Whether an abort is registered for the element's app (the TS `aborts.has`). The stall
+    /// watchdog asks before it signals one, so a trip with nothing to signal says so.
+    fn abortable(&self, element: &Json) -> bool;
+
     /// Signals the abort registered for the element's app (the TS abort registry). `true` when
     /// there was one to signal.
     fn abort(&self, element: &Json) -> bool;
