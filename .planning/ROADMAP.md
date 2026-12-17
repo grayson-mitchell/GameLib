@@ -2019,7 +2019,7 @@ Plans:
   3. The finished list and persisted queue state survive restart
   4. The TypeScript download manager, `easydl` and their sidecar registrations are deleted in this phase
 
-**Plans:** 8/22 plans executed
+**Plans:** 9/22 plans executed
 
 Plans:
 **Wave 1**
@@ -2035,7 +2035,7 @@ Plans:
 - [x] 93-08-PLAN.md — shell dispatch and the `gamelib-downloads` dependency: frontendReady latch, online edges, mark-quitting, four ops, zod-equal validators
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 93-09-PLAN.md — run step and notifications, replayed against the run golden; `DownloadsCtx` with the shutdown
+- [x] 93-09-PLAN.md — run step and notifications, replayed against the run golden; `DownloadsCtx` with the shutdown
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 93-10-PLAN.md — shell runners and host: typed runner calls, cancel until settled, cancel-folder removal
