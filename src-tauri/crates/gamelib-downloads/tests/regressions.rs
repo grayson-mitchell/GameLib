@@ -986,3 +986,67 @@ async fn relaunch_offline_steam_head_deferred() {
     assert_eq!(queue.queued(), ["570"]);
     assert_eq!(queue.state(), "idle");
 }
+
+#[tokio::test(start_paused = true)]
+async fn enqueue_offline_before_startup_holds_the_persisted_head() {
+    let mut queue = Queue::new(json!({
+        "online": false,
+        "seed": { "queue": [element_value("a", "gog")], "finished": [] },
+    }));
+    park().await;
+    queue.scenario.enqueue("b", "gog").await;
+
+    assert_eq!(queue.installs("a"), 0);
+    assert!(queue.pending().is_empty());
+    assert_eq!(queue.state(), "paused");
+    assert_eq!(queue.queued(), ["a", "b"]);
+    assert!(queue.history_writes().is_empty());
+    assert_eq!(head_user_paused(&queue), None);
+
+    // The startup resume finds the hold and changes nothing; coming online runs the head.
+    queue.run(Command::Startup).await;
+    assert_eq!(queue.installs("a"), 0);
+    assert_eq!(queue.state(), "paused");
+    queue.online(true).await;
+    assert_eq!(queue.installs("a"), 1);
+    assert_eq!(queue.installs("b"), 0);
+    assert_eq!(queue.state(), "running");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_run_the_exit_cut_short_stays_queued() {
+    let mut queue = Queue::with(&["a", "b"]).await;
+    queue.scenario.fakes.ctx.shutdown.token().cancel();
+    // A store op the shutdown ended answers an abort, exactly as a cancelled one does.
+    queue.settle("a", "abort").await;
+
+    assert_eq!(queue.queued(), ["a", "b"]);
+    assert!(queue.history_writes().is_empty());
+    assert!(queue.finished().is_empty());
+    assert_eq!(queue.installs("b"), 0);
+    assert!(queue.pending().is_empty());
+}
+
+/// The renderer's "clear finished" is a write of the `finished` key, past the actor.
+#[tokio::test(start_paused = true)]
+async fn a_cleared_history_stays_cleared() {
+    let mut entry = element_value("old", "gog");
+    entry["status"] = json!("done");
+    let mut queue = Queue::new(json!({ "seed": { "queue": [], "finished": [entry] } }));
+    assert_eq!(queue.finished(), ["old:done"]);
+
+    queue
+        .scenario
+        .store
+        .set("finished", gamelib_store::json::Json::Arr(Vec::new()))
+        .unwrap();
+    assert!(
+        queue.finished().is_empty(),
+        "the answer to getDMQueueInformation follows the clear"
+    );
+
+    queue.scenario.enqueue("a", "gog").await;
+    queue.settle("a", "done").await;
+    assert_eq!(queue.history_writes(), [["a:done"]]);
+    assert_eq!(queue.finished(), ["a:done"]);
+}

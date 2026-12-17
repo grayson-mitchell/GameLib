@@ -54,8 +54,10 @@ use crate::run::run_element;
 use crate::store::DownloadStore;
 use crate::watchdog::WatchdogEvent;
 
-/// How many commands may wait for the loop before a sender waits for room (T-93-21).
-const COMMAND_CAPACITY: usize = 256;
+/// How many commands may wait for the loop before a sender waits for room (T-93-21). The loop never
+/// waits for a run, so it drains them between store writes; progress updates stop at three quarters
+/// ([`DownloadsHandle::try_send_progress`]), and the rest is for commands that must not be dropped.
+const COMMAND_CAPACITY: usize = 1024;
 
 /// How many watchdog events a run may have unread. A run reads them as they come; one that falls
 /// this far behind loses events, with a log line.
@@ -75,6 +77,7 @@ pub fn spawn_actor(
     startup_state: QueueState,
 ) -> DownloadsHandle {
     let (queue, finished) = store.load();
+    let history = store.clone();
     // A head the user paused stays paused over a restart (D-01).
     let startup_state = if queue.first().is_some_and(element::user_paused) {
         QueueState::Paused
@@ -85,10 +88,11 @@ pub fn spawn_actor(
         COMMAND_CAPACITY,
         QueueSnapshot {
             elements: queue.clone(),
-            finished: finished.clone(),
+            finished,
             state: startup_state,
         },
     );
+    let handle = handle.reading_history_from(history);
     let ActorEnds {
         commands,
         snapshots,
@@ -99,8 +103,8 @@ pub fn spawn_actor(
         ctx,
         store,
         current: queue.first().cloned(),
+        boot_head: queue.first().cloned(),
         queue,
-        finished,
         state: startup_state,
         auto_paused: false,
         held_at_startup: false,
@@ -163,7 +167,6 @@ struct Actor {
     ctx: DownloadsCtx,
     store: DownloadStore,
     queue: Vec<Json>,
-    finished: Vec<Json>,
     state: QueueState,
     /// The element a pause or a cancel acts on: the persisted head at boot, then whatever a loop
     /// last started or deferred. It is not cleared when its run ends.
@@ -175,6 +178,9 @@ struct Actor {
     held_at_startup: bool,
     /// The first [`Command::Startup`] has been handled, so the prune has run.
     started_up: bool,
+    /// The head this process booted with. Until [`Command::Startup`] it is held offline like the
+    /// startup resume's head, whichever command reaches it first.
+    boot_head: Option<Json>,
     /// The handle's quitting flag, set synchronously by whoever marks the quit (D-02).
     quitting: Arc<AtomicBool>,
     snapshots: watch::Sender<QueueSnapshot>,
@@ -253,7 +259,7 @@ impl Actor {
             }
             // The fact is the shared flag; the command is only a wake-up.
             Command::MarkQuitting => self.abort_for_quit(),
-            // No run is bridged until the shell's runner adapters exist.
+            // A handed-off bridge run settles inside its runner call, so nothing sends this.
             Command::BridgeSettled { .. } => {}
         }
     }
@@ -289,7 +295,7 @@ impl Actor {
     fn publish(&self) {
         self.snapshots.send_replace(QueueSnapshot {
             elements: self.queue.clone(),
-            finished: self.finished.clone(),
+            finished: self.store.finished(),
             state: self.state,
         });
     }
@@ -297,7 +303,7 @@ impl Actor {
     fn emit(&self) {
         self.ctx
             .emitter
-            .queue_changed(&self.queue, &self.finished, self.state);
+            .queue_changed(&self.queue, &self.store.finished(), self.state);
     }
 
     /// Persists `queue` and takes it as the queue. `false`, with the queue unchanged, when the write
@@ -329,18 +335,17 @@ impl Actor {
 
     fn prune_unknown_runners(&mut self) {
         let mut queue = self.queue.clone();
-        let mut history = self.finished.clone();
+        let mut history = self.store.finished();
         let pruned = finished::prune_unknown_runners(&mut queue, &mut history);
         if !pruned.queue.is_empty() {
             self.save_queue(queue);
         }
         if !pruned.finished.is_empty() {
-            match self.store.save_finished(&history) {
-                Ok(()) => self.finished = history,
-                Err(error) => self.log(
+            if let Err(error) = self.store.save_finished(&history) {
+                self.log(
                     Level::Error,
                     &format!("Could not save the finished downloads: {error}"),
-                ),
+                );
             }
         }
         if let Some(warning) = pruned.warning() {
@@ -488,7 +493,8 @@ impl Actor {
         // History is not paused.
         element::strip_user_paused(&mut element);
         let app = element::app_name(&element).unwrap_or_default().to_owned();
-        let mut history = self.finished.clone();
+        // Read now: the renderer clears the history by writing this same row.
+        let mut history = self.store.finished();
         finished::upsert_finished(&mut history, element, status);
         if let Err(error) = self.store.save_finished(&history) {
             self.log(
@@ -497,7 +503,6 @@ impl Actor {
             );
             return;
         }
-        self.finished = history;
         self.log(
             Level::Info,
             &format!("{app} added to download manager finished."),
@@ -628,7 +633,14 @@ impl Actor {
             self.emit();
             return self.end_loop();
         }
-        if startup && !self.ctx.host.online() && !element::user_paused(&head) {
+        // The boot head is held before the startup resume too: an enqueue in the wait for it would
+        // otherwise start the persisted head offline, and lose it as a failed download (D-02).
+        let unresumed = !self.started_up
+            && self
+                .boot_head
+                .as_ref()
+                .is_some_and(|boot| element::same_entry(boot, &head));
+        if (startup || unresumed) && !self.ctx.host.online() && !element::user_paused(&head) {
             return self.hold_offline(head);
         }
         element::set_start_time(&mut head, self.ctx.clock.now_ms());
