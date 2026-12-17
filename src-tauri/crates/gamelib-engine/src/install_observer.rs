@@ -1,10 +1,8 @@
 //! The in-process tap on a running install or update (Phase 93, D-05..D-07): every progress update a runner crate
 //! sends and every wait on the user a setup step begins or ends, for the download queue's stall watchdog.
 //!
-//! The runner crates call [`progress`] and [`awaiting_user`] beside the sidecar frames they already send, and outside
-//! any `if let Some(ui)`: `EngineUi::send_to_sidecar` drops a frame when the engine has no UI, so a tap built on frame
-//! delivery would go blind. The observer is process-wide and set once by the shell; until it is set both calls do
-//! nothing.
+//! The runner crates call [`progress`] and [`awaiting_user`] in-process, whether or not the engine has a UI; nothing
+//! goes to the sidecar. The observer is process-wide and set once by the shell; until it is set both calls do nothing.
 
 use serde_json::Value;
 use std::sync::{Arc, OnceLock};
@@ -15,7 +13,7 @@ use std::sync::{Arc, OnceLock};
 /// not block, wait or panic: it hands the event to a channel and returns (T-93-06).
 pub trait InstallObserver: Send + Sync {
     /// One progress update of `app_name`. `payload` is the `GameStatus` object the renderer's `progressUpdate`
-    /// message and the runner's sidecar frame carry. An update is not an advance: a runner may repeat its figures.
+    /// message carries. An update is not an advance: a runner may repeat its figures.
     fn progress(&self, app_name: &str, payload: &Value);
 
     /// A wait on the user (a permission prompt, a setup question) for `app_name` began (`true`) or ended (`false`).

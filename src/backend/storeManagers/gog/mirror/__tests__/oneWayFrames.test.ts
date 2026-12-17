@@ -1,7 +1,6 @@
 /**
- * The ack-less GOG frames Rust sends the sidecar (Phase 92.1-06, D-12, D-22): `gogInstallAwaitingUser` becomes the
- * `installAwaitingUser-<app>` bus event the install stall watchdog pauses on. `gogSignInChanged` has no listener since 92.3-14: the
- * shell's sign-in owner consumes it.
+ * The ack-less GOG frames Rust sends the sidecar (Phase 92.1-06, D-22). `gogSignInChanged` has no listener since 92.3-14: the
+ * shell's sign-in owner consumes it. There is no awaiting-user frame since 93-22: the stall watchdog is Rust.
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
@@ -9,13 +8,8 @@ import * as logger from 'backend/logger'
 import * as recovery from 'backend/macArch/recovery'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import { createTestManagerDeps } from 'backend/testUtils/testServices'
-import {
-  registerGogInstallAwaitingUserListener,
-  registerGogMacArchVerdictListener
-} from '../oneWayFrames'
+import { registerGogMacArchVerdictListener } from '../oneWayFrames'
 
-const GOG_INSTALL_AWAITING_USER_FRAME_DROPPED =
-  'gogInstallAwaitingUser: dropped a frame that failed its schema'
 const GOG_MAC_ARCH_VERDICT_FRAME_DROPPED =
   'gogMacArchVerdict: dropped a frame that failed its schema'
 
@@ -29,66 +23,6 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.restoreAllMocks()
-})
-
-describe('gogInstallAwaitingUser listener', () => {
-  const CHANNEL = 'gogInstallAwaitingUser'
-
-  function install() {
-    const listeners = new Map<string, Listener>()
-    const emit = jest.fn()
-    registerGogInstallAwaitingUserListener(
-      {
-        on: (channel, listener) => {
-          listeners.set(channel, listener)
-        }
-      },
-      { emit } as never
-    )
-    const frame = (...args: unknown[]): void => {
-      listeners.get(CHANNEL)?.({}, ...args)
-    }
-    return { listeners, emit, frame }
-  }
-
-  test('registers exactly one listener, on its channel', () => {
-    expect([...install().listeners.keys()]).toEqual([CHANNEL])
-  })
-
-  test('a frame for app A emits installAwaitingUser-A with the flag, true then false', () => {
-    const { emit, frame } = install()
-    frame({ appName: '1207658930', awaiting: true })
-    frame({ appName: '1207658930', awaiting: false })
-    expect(emit).toHaveBeenCalledTimes(2)
-    expect(emit).toHaveBeenNthCalledWith(
-      1,
-      'installAwaitingUser-1207658930',
-      true
-    )
-    expect(emit).toHaveBeenNthCalledWith(
-      2,
-      'installAwaitingUser-1207658930',
-      false
-    )
-  })
-
-  test.each([
-    ['no frame', []],
-    ['a non-object', ['x']],
-    ['no flag', [{ appName: 'A' }]],
-    ['a non-boolean flag', [{ appName: 'A', awaiting: 'yes' }]],
-    ['an empty app name', [{ appName: '', awaiting: true }]],
-    ['an extra key', [{ appName: 'A', awaiting: true, extra: 1 }]],
-    ['a second argument', [{ appName: 'A', awaiting: true }, 1]]
-  ])('a malformed frame is dropped with one fixed line: %s', (_n, args) => {
-    const { emit, frame } = install()
-    frame(...args)
-    expect(emit).not.toHaveBeenCalled()
-    expect(logWarning).toHaveBeenCalledTimes(1)
-    expect(logWarning.mock.calls[0]?.[0]).toBe(
-      GOG_INSTALL_AWAITING_USER_FRAME_DROPPED
-    )
-  })
 })
 
 describe('gogSignInChanged', () => {

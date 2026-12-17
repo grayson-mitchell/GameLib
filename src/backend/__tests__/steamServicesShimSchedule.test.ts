@@ -89,7 +89,8 @@ import { join } from 'path'
 // prepare, info/recentGames, the gog, humble and legendary config stores, among them); measured 367.
 // 367 -> 358 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
 // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 358.
-const BACKEND_FILES_FLOOR = 358
+// 358 -> 354 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 354.
+const BACKEND_FILES_FLOOR = 354
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
@@ -167,14 +168,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${SESSION_DIR}/signInFrames.ts`,
     why: "the shell's sign-in owner writes Steam's `credentialsMissing` flag by the `steamCredentialsMissingChanged` frame (Decision D), because the Steam config store stays TypeScript until 98",
     deletedBy: 98
-  },
-  // 90.1-20 (Headline 4, Pitfall 1): a Rust install's progress reaches the TS stall watchdog's bus.
-  {
-    shape: 'listener',
-    name: 'registerSteamInstallProgressListener',
-    file: `${SESSION_DIR}/installProgressFrames.ts`,
-    why: "the download manager's stall watchdog (withStallTimeout) stays TS until 93; a Rust install's progress reaches its bus through one ordered frame until then",
-    deletedBy: 93
   },
   // 90.1-21 (D-23, D-07): the steaminstall shim layer. Each deletedBy is the phase of the row's LAST TS caller, from the
   // 90.1-03 census; `usedBy` on a shim row names the intended callers (not checked, only a survivor's is).

@@ -22,7 +22,8 @@ use common::*;
 use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
-use gamelib_engine::testing::{RecordingEmitter, RecordingUi, UiEvent};
+use gamelib_engine::testing::RecordingInstallObserver;
+use gamelib_engine::testing::{RecordingEmitter, RecordingUi};
 use gamelib_gog::command::Secret;
 use gamelib_gog::ctx::{GogCtx, GogPaths, Platform};
 use gamelib_gog::dispatch;
@@ -267,25 +268,12 @@ fn updates(world: &World) -> Vec<Value> {
         .collect()
 }
 
-fn frames(world: &World) -> Vec<Value> {
-    world
-        .ui
-        .events()
-        .into_iter()
-        .filter_map(|event| match event {
-            UiEvent::SendToSidecar { channel, mut args } if channel == "gogProgress" => {
-                Some(args.remove(0))
-            }
-            _ => None,
-        })
-        .collect()
-}
-
-/// The tracer (D-14): the real download transcript streams `progressUpdate` to the renderer and one `gogProgress` frame to the
-/// sidecar for each, and the finished install writes one `installed.json` entry.
+/// The tracer (D-14): the real download transcript streams `progressUpdate` to the renderer and one install observer call
+/// for each, and the finished install writes one `installed.json` entry.
 #[tokio::test]
 async fn tracer_install_streams_progress_and_records_the_install() {
     let w = world(Shutdown::new());
+    let observed = RecordingInstallObserver::on_this_thread();
     seed(&w);
     let case = transcript("install-capture-title");
     let args = [install_args(&w), w.rig.host(&case)];
@@ -315,9 +303,9 @@ async fn tracer_install_streams_progress_and_records_the_install() {
         assert_eq!(update["status"], "installing");
     }
     assert_eq!(
-        frames(&w),
+        observed.progress_payloads(),
         sent,
-        "each update is one frame, with the same payload"
+        "each update is one observer call, with the same payload"
     );
     let log = w.log.all().join("\n");
     assert!(
@@ -346,8 +334,8 @@ async fn tracer_install_streams_progress_and_records_the_install() {
         "a finished run clears the resume baseline"
     );
     println!(
-        "tracer install frames={} installed={}",
-        frames(&w).len(),
+        "tracer install observed={} installed={}",
+        observed.progress_payloads().len(),
         entries.len()
     );
 }
@@ -425,6 +413,7 @@ async fn a_failed_download_answers_error_records_nothing_and_clears_the_baseline
 #[tokio::test]
 async fn the_branch_password_reaches_gogdl_only_after_password() {
     let w = world(Shutdown::new());
+    let observed = RecordingInstallObserver::on_this_thread();
     // Setting it drops the install info cached for the app, so the seed comes after.
     set_branch_password(&w.rig.ctx, APP, &Secret::new(PASSWORD));
     seed(&w);
@@ -455,7 +444,12 @@ async fn the_branch_password_reaches_gogdl_only_after_password() {
         );
     }
 
-    let sent = serde_json::to_string(&(updates(&w), frames(&w))).unwrap();
+    let sent = format!(
+        "{:?} {:?} {:?}",
+        updates(&w),
+        observed.progress_payloads(),
+        w.ui.events()
+    );
     assert!(!sent.contains(PASSWORD), "{sent}");
     let log = w.log.all().join("\n");
     assert!(!log.contains(PASSWORD), "the password reached a log: {log}");

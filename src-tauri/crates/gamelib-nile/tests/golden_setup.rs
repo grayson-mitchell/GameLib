@@ -40,7 +40,7 @@ const SETUP_REPLAY_FLOOR: usize = 60;
 
 /// The names `golden/setup/deltas.json` holds: each is where Rust differs from the TypeScript, with its reason.
 const DELTAS: &[&str] = &[
-    "nile-progress-and-setup-bus-events-are-sidecar-frames",
+    "nile-progress-and-setup-bus-events-are-observer-calls",
     "nile-setup-thrown-text-is-a-fixed-word",
 ];
 
@@ -348,8 +348,8 @@ fn expected_result(case: &Value) -> Value {
     case["result"].clone()
 }
 
-/// delta `nile-progress-and-setup-bus-events-are-sidecar-frames`: the TS backend-bus event `gameStatusUpdate` is not sent (the
-/// renderer gets the message), and `installAwaitingUser-<app>` is the `nileInstallAwaitingUser` frame (the timeline keeps its
+/// delta `nile-progress-and-setup-bus-events-are-observer-calls`: the TS backend-bus event `gameStatusUpdate` is not sent (the
+/// renderer gets the message), and `installAwaitingUser-<app>` is the install observer's awaiting call (the timeline keeps its
 /// name).
 fn expected_timeline(case: &Value) -> Vec<Value> {
     case["timeline"]
@@ -361,7 +361,7 @@ fn expected_timeline(case: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// The recorded bus events as the frames Rust sends the sidecar.
+/// The recorded bus events as the install observer calls Rust makes.
 fn expected_awaiting(case: &Value) -> Vec<Value> {
     case["events"]
         .as_array()
@@ -532,7 +532,7 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
     same_case(
         name,
         "events.installAwaitingUser",
-        Value::Array(world.recorder.sidecar_on("nileInstallAwaitingUser")),
+        Value::Array(world.recorder.observed_awaiting.lock().unwrap().clone()),
         Value::Array(expected_awaiting(case)),
     )?;
 

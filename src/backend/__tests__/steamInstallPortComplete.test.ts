@@ -174,7 +174,7 @@ const KEPT = [
   // The shim layer over the steaminstall channels.
   `${STEAM}/session/installShims.ts`,
   `${STEAM}/session/installReplies.ts`,
-  `${STEAM}/session/installProgressFrames.ts`,
+  // 93-22: session/installProgressFrames.ts is deleted (downloadPortComplete.test.ts owns that gate).
   // The route shells' survivors (90.1-22, -24, -25). 90.2-25 deleted the shells themselves (installRouteShell.ts,
   // uninstallRouteShell.ts): the router's members call Rust's route (steamLaunchPortComplete.test.ts owns that gate).
   `${STEAM}/installFlight.ts`,

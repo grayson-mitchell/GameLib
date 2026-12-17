@@ -3,10 +3,8 @@
 //!
 //! 1. the info log line (`Progress for <title>: ...`, `Gog` prefix),
 //! 2. the renderer's `progressUpdate` message (`ctx.emitter()`), with the TS `GameStatus` payload unchanged, and
-//! 3. the same payload as a `gogProgress` frame to the sidecar (`ctx.ui()` `send_to_sidecar`; dropped when the engine
-//!    has no UI, as headless), so the TS install-stall watchdog, which re-arms only on the backend bus event
-//!    `progressUpdate-<app>`, keeps seeing progress until phase 93 replaces it (92.1 turns the frame back into the bus
-//!    event; delta `gog-progress-bus-events-are-sidecar-frames`).
+//! 3. the same payload handed to the install observer (`gamelib_engine::install_observer`), which feeds the download
+//!    queue's stall watchdog. Nothing goes to the sidecar (93-22; delta `gog-progress-bus-events-are-observer-calls`).
 //!
 //! **State.** `ctx.rs` holds no progress slot, so the state lives in a registry of this module keyed by the address of
 //! the context's shared launch `Arc` (every clone of a [`GogCtx`] shares it, as it shares the library and auth state) and
@@ -31,8 +29,6 @@ use crate::parse::progress::{Action, ChunkOutcome, ProgressState, ResumeBaseline
 
 /// The renderer message of an update.
 pub const PROGRESS_UPDATE: &str = "progressUpdate";
-/// The frame the sidecar's watchdog listener turns back into the backend bus event `progressUpdate-<app>`.
-pub const PROGRESS_FRAME: &str = "gogProgress";
 
 #[derive(Default)]
 struct Inner {
@@ -164,11 +160,7 @@ impl ProgressSink {
         self.ctx
             .emitter()
             .emit(PROGRESS_UPDATE, vec![payload.clone()]);
-        // Outside the `ui` branch: the stall watchdog's tap does not depend on a frame being delivered.
         gamelib_engine::install_observer::progress(&self.app_name, &payload);
-        if let Some(ui) = self.ctx.ui() {
-            ui.send_to_sidecar(PROGRESS_FRAME, vec![payload]);
-        }
     }
 }
 
@@ -356,7 +348,7 @@ mod tests {
     }
 
     #[test]
-    fn an_update_reaches_the_observer_with_the_payload_its_frame_carries() {
+    fn an_update_reaches_the_observer_and_sends_the_sidecar_no_frame() {
         let recorder = recorder();
         let home = FakeHome::new("gog-observer-frame-");
         let frames = Arc::new(Frames::default());
@@ -370,10 +362,7 @@ mod tests {
         let seen = recorder.progress_of(app);
         assert_eq!(seen.len(), 1);
         assert_eq!(seen[0]["progress"]["percent"].as_f64(), Some(12.5));
-        assert_eq!(
-            frames.sent(),
-            vec![(PROGRESS_FRAME.to_string(), vec![seen[0].clone()])]
-        );
+        assert_eq!(frames.sent(), []);
     }
 
     #[test]

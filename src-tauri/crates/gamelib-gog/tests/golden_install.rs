@@ -11,13 +11,13 @@
 //! abort id, the log message prefix, the game's log writer); the renderer's `progressUpdate` and `gameStatusUpdate` frames and
 //! the other frames it was pushed (`bus`); the log lines (the `Gog` prefix); `installed.json` after; the files under the
 //! install folder and the gogdl config folder; the ordered timeline; and, for a Windows build, the elevated spawns, the
-//! dialogs, the notifications and the awaiting-user frames.
+//! dialogs, the notifications and the awaiting-user calls.
 //!
 //! **Deltas** (`golden/install/deltas.json`, each held to its cases below):
 //! - `gog-install-post-steps-run-in-ts`: `addShortcuts` and `checkInstalledMacArch` stay in the TS caller (Decision 3), so the
 //!   recording's two timeline markers are not Rust's.
-//! - `gog-progress-bus-events-are-sidecar-frames`: the TS emitted `progressUpdate-<app>` on its backend bus; Rust sends the same
-//!   payload as one `gogProgress` frame, compared here to equal the `progressUpdate` it goes with.
+//! - `gog-progress-bus-events-are-observer-calls`: the TS emitted `progressUpdate-<app>` on its backend bus; Rust hands the same
+//!   payload to the install observer, compared here to equal the `progressUpdate` it goes with.
 //! - the fixes of Task 3 (each its own key, in [`DELTAS`] with the cases it names, applied by [`expected_case`]), and the parser's own deltas (`golden/parsers/deltas.json`, read through
 //!   `parser_deltas`): a case whose real transcript a parser delta names is compared to what the parser sends over that same
 //!   transcript, not to the TS recording.
@@ -70,10 +70,10 @@ use serde_json::{json, Map, Value};
 const INSTALL_FAMILY_FLOOR: usize = 25;
 
 /// The delta keys of `golden/install/deltas.json` this file holds, with the cases each names (`None`: a fact of every case).
-/// The file holds these keys and the two of 92-16 (`gog-required-redist-sorted-scan`, `gog-setup-bus-events-are-sidecar-frames`).
+/// The file holds these keys and the two of 92-16 (`gog-required-redist-sorted-scan`, `gog-setup-bus-events-are-observer-calls`).
 const DELTAS: &[(&str, &[&str])] = &[
     ("gog-install-post-steps-run-in-ts", &[]),
-    ("gog-progress-bus-events-are-sidecar-frames", &[]),
+    ("gog-progress-bus-events-are-observer-calls", &[]),
     (
         "gog-update-abort-answers-abort",
         &["update--darwin--aborted"],
@@ -565,13 +565,8 @@ async fn replay_case(name: &str, golden: &Value) -> Result<(), String> {
         .collect();
     same(name, "bus", Value::Array(got_bus), case["bus"].clone())?;
 
-    // The sidecar's `gogProgress` frames are the `progressUpdate` payloads (delta `gog-progress-bus-events-are-sidecar-frames`).
-    let sidecar = world.recorder.sidecar.lock().unwrap().clone();
-    let progress_frames: Vec<Value> = sidecar
-        .iter()
-        .filter(|(channel, _)| channel == "gogProgress")
-        .map(|(_, args)| args[0].clone())
-        .collect();
+    // The install observer's payloads are the `progressUpdate` payloads (delta `gog-progress-bus-events-are-observer-calls`).
+    let observed_progress = world.recorder.observed_progress.lock().unwrap().clone();
     let updates: Vec<Value> = frames
         .iter()
         .filter(|(channel, _)| channel == "progressUpdate")
@@ -579,8 +574,8 @@ async fn replay_case(name: &str, golden: &Value) -> Result<(), String> {
         .collect();
     same(
         name,
-        "gogProgress frames",
-        Value::Array(progress_frames),
+        "observed progress",
+        Value::Array(observed_progress),
         Value::Array(updates),
     )?;
 
@@ -668,7 +663,7 @@ async fn replay_case(name: &str, golden: &Value) -> Result<(), String> {
         Value::Array(recorded_timeline(case, title, progress.as_ref())),
     )?;
 
-    // A Windows build: the elevated spawns, the dialogs, the notifications and the awaiting-user frames.
+    // A Windows build: the elevated spawns, the dialogs, the notifications and the awaiting-user calls.
     let want_spawns: Vec<Value> = case["spawns"]
         .as_array()
         .into_iter()
@@ -1905,7 +1900,7 @@ async fn lifecycle_compare(name: &str, case: &Value, world: &World) -> Result<()
         )),
     )?;
 
-    // The elevated launches, the dialogs, the notices and the awaiting-user frames.
+    // The elevated launches, the dialogs, the notices and the awaiting-user calls.
     let want_spawns: Vec<Value> = case["spawns"]
         .as_array()
         .into_iter()

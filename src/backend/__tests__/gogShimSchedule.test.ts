@@ -63,10 +63,12 @@ import { dirname, join } from 'path'
 // prepare, info/recentGames, the gog, humble and legendary config stores, among them); measured 367.
 // 367 -> 358 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
 // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 358.
-const BACKEND_FILES_FLOOR = 358
+// 358 -> 354 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 354.
+const BACKEND_FILES_FLOOR = 354
 // 6 -> 5 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 5.
-const GOGRUST_FILES_FLOOR = 5
-const SCHEDULE_ROWS_FLOOR = 28
+// 5 -> 4 and 28 -> 26 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` and the two bus listener rows are deleted; measured 4 and 26.
+const GOGRUST_FILES_FLOOR = 4
+const SCHEDULE_ROWS_FLOOR = 26
 const GOGRUST_DIR = 'src/backend/gogrust'
 const CHANNEL_PREFIXES = ['RUST_GOG_'] as const
 const LIBRARY_SHIM_FILE = `${GOGRUST_DIR}/libraryShims.ts`
@@ -83,7 +85,6 @@ const ROUTER_LIBRARY_FILE = `${ROUTER_DIR}/gogRouterLibrary.ts`
 const MIRROR_DIR = 'src/backend/storeManagers/gog/mirror'
 const MIRROR_FILE = `${MIRROR_DIR}/GogLibraryMirror.ts`
 const MIRROR_FRAMES_FILE = `${MIRROR_DIR}/oneWayFrames.ts`
-const PROGRESS_FRAMES_FILE = `${GOGRUST_DIR}/progressFrames.ts`
 const HANDLERS_FILE = 'src/backend/sidecar/handlers.ts'
 const GOG_RUNTIME_FILE = 'src/backend/storeManagers/gog/gogRuntime.ts'
 const BEST_EFFORT_KILL_FILE = 'src/backend/storeManagers/bestEffortKill.ts'
@@ -347,9 +348,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: [BOOTSTRAP_FILE],
     deletedBy: 98
   },
-  // 92.1-06: the frame listeners. The library one goes with the mirror (98, H2) and the sign-in one with the TypeScript probe pass
-  // (92.3, D-22); the progress and awaiting-user ones re-emit onto the bus for the install stall watchdog, so 93 deletes them
-  // with it (D-12).
+  // 92.1-06: the frame listener that is left. It goes with the mirror (98, H2); the sign-in one was deleted in 92.3 (D-22) and the
+  // progress and awaiting-user ones in 93-22 with their frames (the stall watchdog is Rust, D-12, D-16).
   {
     name: 'registerGogLibraryChangedListener',
     file: MIRROR_FRAMES_FILE,
@@ -358,23 +358,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: [HANDLERS_FILE],
     deletedBy: 98
   },
-  {
-    name: 'registerGogInstallAwaitingUserListener',
-    file: MIRROR_FRAMES_FILE,
-    shape: 'listener',
-    wiring: [HANDLERS_FILE],
-    callers: [HANDLERS_FILE],
-    deletedBy: 93
-  },
   // 92.3-14: `registerGogSignInChangedListener` is deleted: the shell's sign-in owner consumes the frame.
-  {
-    name: 'registerGogProgressListener',
-    file: PROGRESS_FRAMES_FILE,
-    shape: 'listener',
-    wiring: [HANDLERS_FILE],
-    callers: [HANDLERS_FILE],
-    deletedBy: 93
-  },
   // 92.1-11: the GOG boot's hand-off to the sidecar. The 32-bit verdict feeds the Windows-reinstall offer and its prompt chain,
   // which stay TypeScript until 98 (H2). The redistributables one is in-process since 93-18.
   {
@@ -610,19 +594,16 @@ describe('gogShimSchedule', () => {
     )
   })
 
-  it('the shims are scheduled by their last caller: the two bus listeners for 93, the sign-in probe pass rows for 92.3, the router pair, the mirror, the router-called shims, the settings, cache and refresh fan-out for 98', () => {
+  it('every row is scheduled for 98: the router pair, the mirror, the router-called shims, the settings, cache and refresh fan-out; none is left for 92.3 or 93', () => {
     const byPhase = (phase: number): string[] =>
       SCHEDULE.filter((r) => r.deletedBy === phase)
         .map((r) => r.name)
         .sort()
-    expect(byPhase(93)).toEqual([
-      'registerGogInstallAwaitingUserListener',
-      'registerGogProgressListener'
-    ])
+    // 93-22 (D-16): the last two 93 rows, the progress and awaiting-user listeners, are deleted with their frames.
+    expect(byPhase(93)).toEqual([])
     // 92.3-19: the last 92.3 row, `gogProbeSession`, is deleted with the TypeScript probe pass.
     expect(byPhase(92.3)).toEqual([])
-    // 93 holds 2 rows (the redistributables listener row left with its frame, 93-18, and the three queue shim rows with the TS queue, 93-21) and 92.3 now holds none (the default-locations row left the schedule with its shim, 92.3-11, the sign-in listener row with its export, 92.3-14, and the probe row, 92.3-19): 2 rows are not 98.
-    expect(byPhase(98)).toHaveLength(SCHEDULE.length - 2)
+    expect(byPhase(98)).toHaveLength(SCHEDULE.length)
     expect(byPhase(98)).toEqual(
       expect.arrayContaining([
         'gogAchievementsClear',
@@ -646,10 +627,8 @@ describe('gogShimSchedule', () => {
       'GogRouterLibrary',
       'bestEffortTrackedKill',
       'hydrateGogLibraryMirror',
-      'registerGogInstallAwaitingUserListener',
       'registerGogLibraryChangedListener',
-      'registerGogMacArchVerdictListener',
-      'registerGogProgressListener'
+      'registerGogMacArchVerdictListener'
     ])
   })
 
@@ -755,7 +734,7 @@ describe('gogShimSchedule detector (planted fixtures)', () => {
     shape: 'shim',
     channel: 'RUST_GOG_X',
     callers: [],
-    deletedBy: 93,
+    deletedBy: 98,
     ...over
   })
 
@@ -990,7 +969,7 @@ describe('gogShimSchedule detector (planted fixtures)', () => {
       shape: 'listener',
       callers: ['src/backend/h.ts'],
       wiring: ['src/backend/h.ts'],
-      deletedBy: 93,
+      deletedBy: 98,
       ...over
     })
     const file = planted(FILE, 'export function registerX(ipc) { ipc.on("x") }')
@@ -1053,7 +1032,7 @@ describe('gogShimSchedule detector (planted fixtures)', () => {
       file: `${GOGRUST_DIR}/keep.ts`,
       shape: 'relocated',
       callers: ['src/backend/a.ts'],
-      deletedBy: 93
+      deletedBy: 98
     }
 
     it('a row whose file exists and exports its name passes; a missing file or export fails', () => {

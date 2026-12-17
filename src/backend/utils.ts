@@ -1233,9 +1233,11 @@ function sendGameStatusUpdate(deps: StatusUpdateDeps, payload: GameStatus) {
   deps.appRuntime.events.emit('gameStatusUpdate', payload)
 }
 
-function sendProgressUpdate(deps: StatusUpdateDeps, payload: GameStatus) {
+function sendProgressUpdate(
+  deps: Pick<StatusUpdateDeps, 'sendFrontendMessage'>,
+  payload: GameStatus
+) {
   deps.sendFrontendMessage('progressUpdate', payload)
-  deps.appRuntime.events.emit(`progressUpdate-${payload.appName}`, payload)
 }
 
 interface ProgressCallback {

@@ -1,6 +1,5 @@
 import { sidecarInternalSendArgs } from 'common/types/ipc/sidecarInternal'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
-import type { AppRuntime } from 'backend/appRuntime'
 import type { ManagerDeps } from 'backend/services/types'
 import type { IpcRegistry } from 'backend/sidecar/ipcRegistry'
 import { offerWindowsReinstall } from 'backend/macArch/recovery'
@@ -47,31 +46,6 @@ export function registerGogLibraryChangedListener(
     if (mirror().applyFrame(parsed.data[0]) === 'stale') {
       logInfo(GOG_LIBRARY_FRAME_STALE, LogPrefix.Gog)
     }
-  })
-}
-
-/** The one line an awaiting-user frame that fails its schema leaves, with nothing from the frame in it. */
-const GOG_INSTALL_AWAITING_USER_FRAME_DROPPED =
-  'gogInstallAwaitingUser: dropped a frame that failed its schema'
-
-/**
- * `gogInstallAwaitingUser`: the install stall watchdog's pause while a GOG install waits on the user (`setup.rs`
- * `AwaitingUser`), `awaiting: true` when the wait begins and `false` when it ends, whatever ended it. Re-emitted as the
- * `installAwaitingUser-<appName>` bus event the watchdog listens on, until Phase 93 deletes both (D-12). One emit per frame.
- */
-export function registerGogInstallAwaitingUserListener(
-  ipc: Pick<IpcRegistry, 'on'>,
-  events: Pick<AppRuntime['events'], 'emit'>
-): void {
-  ipc.on('gogInstallAwaitingUser', (_event: unknown, ...args: unknown[]) => {
-    const parsed =
-      sidecarInternalSendArgs.gogInstallAwaitingUser.safeParse(args)
-    if (!parsed.success) {
-      logWarning(GOG_INSTALL_AWAITING_USER_FRAME_DROPPED, LogPrefix.Gog)
-      return
-    }
-    const { appName, awaiting } = parsed.data[0]
-    events.emit(`installAwaitingUser-${appName}`, awaiting)
   })
 }
 

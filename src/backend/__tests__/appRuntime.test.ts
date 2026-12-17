@@ -38,13 +38,13 @@ describe('createAppRuntime', () => {
     expect(onB).toHaveBeenCalledTimes(1)
   })
 
-  it('carries the typed progress and status events on one bus', () => {
+  it('carries the typed status event on the bus', () => {
     const { events } = createTestAppRuntime()
-    const onProgress = jest.fn()
-    events.on('progressUpdate-app', onProgress)
+    const onStatus = jest.fn()
+    events.on('gameStatusUpdate', onStatus)
     const status = { appName: 'app', runner: 'gog' } as unknown as GameStatus
-    events.emit('progressUpdate-app', status)
-    expect(onProgress).toHaveBeenCalledWith(status)
+    events.emit('gameStatusUpdate', status)
+    expect(onStatus).toHaveBeenCalledWith(status)
   })
 
   it('the frontend-ready flag flips once per instance', () => {
