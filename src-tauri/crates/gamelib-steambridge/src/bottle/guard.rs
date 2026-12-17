@@ -6,7 +6,8 @@
 //!
 //! 1. only a numeric app id yields a per-game name at all (`bridge_bottle_name_for`, T-17-04);
 //! 2. the name survives the `sanitize_bottle_name` round trip unchanged (T-17-01);
-//! 3. it is not protected: `GameLibSteam` always, plus each trimmed name the caller sends (CR-01);
+//! 3. it is not protected by any trimmed name the caller sends (CR-01); the shared `GameLibSteam` bottle needs no check
+//!    here, because no per-game name can spell it (96.3-06);
 //! 4. containment: its directory is exactly one segment under the Bottles root, never above or elsewhere.
 //!
 //! The chain is pure: it reads no file but the root path it is given and spawns nothing. Inputs are data (D-06): the
@@ -76,8 +77,8 @@ fn reason_word(refusal: &GuardRefusal) -> &'static str {
 }
 
 /// The per-game bottle name for `app_id`, or why the guard refused. `protected_names` are the caller's (the Phase 17
-/// stored name, the shared bottle setting); each is trimmed, and a blank one protects nothing. `GameLibSteam` is
-/// always protected. `home` roots the Bottles directory the containment check measures against.
+/// stored name, the shared bottle setting); each is trimmed, and a blank one protects nothing. No per-game name can
+/// be the shared `GameLibSteam`. `home` roots the Bottles directory the containment check measures against.
 pub fn per_game_name(
     app_id: &str,
     protected_names: &[String],
@@ -101,7 +102,8 @@ pub fn per_game_name(
     }
     let name = raw_name;
     // (3) Refuse every non-per-game bottle this chain could ever be asked to touch (CR-01).
-    if name == STEAM_BOTTLE_DEFAULT_NAME || protected_names.iter().any(|p| p.trim() == name) {
+    // `name` always starts with `GameLibSteamBridge-` (prefix plus ASCII digits), so it is never the shared Steam bottle's.
+    if protected_names.iter().any(|p| p.trim() == name) {
         return Err(refuse(GuardRefusal::Protected(name.clone()), app_id, &name));
     }
     // (4) Containment: the bottle directory sits exactly one segment (the name) below the Bottles root.
@@ -185,10 +187,10 @@ mod tests {
     }
 
     #[test]
-    fn a_blank_protected_name_protects_nothing_and_an_empty_list_still_protects_the_default() {
+    fn a_blank_protected_name_protects_nothing_and_no_per_game_name_is_the_default() {
         assert!(per_game_name("206060", &["  ".to_string(), String::new()], home()).is_ok());
         assert!(per_game_name("206060", &[], home()).is_ok());
-        // `GameLibSteam` can never be a per-game name, so the always-protected default is held by the const.
+        // The shape of a per-game name excludes the shared bottle; the const assertion pins the name it excludes.
         assert_eq!(STEAM_BOTTLE_DEFAULT_NAME, "GameLibSteam");
         assert_ne!(
             bridge_bottle_name_for("206060").as_deref(),
@@ -286,7 +288,7 @@ mod tests {
             assert_ne!(name, STEAM_BOTTLE_DEFAULT_NAME);
             assert_eq!(per_game_app_id(&name), Some(id));
         }
-        // The one definition is the engine's, which its own removal refuses by the same name.
+        // The one definition is the engine's; its own removal cannot build this name either.
         assert_eq!(
             STEAM_BOTTLE_DEFAULT_NAME,
             gamelib_engine::bottles::paths::STEAM_BOTTLE_DEFAULT_NAME
