@@ -606,15 +606,65 @@
   },
   "quirk_enqueue_in_startup_window": {
     "effects": {
-      "2": []
+      "0": [
+        [
+          0,
+          0,
+          6
+        ]
+      ]
     },
     "skip": [
       6
     ],
+    "results": {
+      "1": {
+        "elements": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 500,
+            "endTime": 0,
+            "params": {
+              "appName": "a",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "a",
+                "title": "Title of a",
+                "runner": "gog"
+              },
+              "size": "1 GiB"
+            }
+          },
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 0,
+            "endTime": 0,
+            "params": {
+              "appName": "b",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "b",
+                "title": "Title of b",
+                "runner": "gog"
+              },
+              "size": "?? MB"
+            }
+          }
+        ],
+        "finished": [],
+        "state": "idle"
+      }
+    },
     "pending": [
       "install:gog:b"
     ],
-    "why": "An enqueue inside the startup window started the persisted head `a`. When the startup timer then fired, the TS started `a` a second time beside the first run, and the settle of that second run started `b` a second time too, so both games were installed twice at once. The startup resume starts nothing unless the queue is idle: it does nothing here, `a` and `b` each run once, and the recorded settle of the second run of `a` is skipped because there is no such run."
+    "why": "An enqueue inside the startup window started the persisted head `a`, on a pass that was not the startup one: a persisted Steam head would have been started unattended (D-03), and ahead of the prune. When the startup timer then fired, the TS started `a` a second time beside the first run, and the settle of that second run started `b` a second time too, so both games were installed twice at once. A persisted head waits for the startup resume: the enqueue only adds `b`, the startup resume starts `a` as recorded, `a` and `b` each run once, and the recorded settle of the second run of `a` is skipped because there is no such run."
   },
   "quirk_pause_stale_current": {
     "effects": {

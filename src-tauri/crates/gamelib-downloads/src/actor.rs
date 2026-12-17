@@ -103,12 +103,13 @@ pub fn spawn_actor(
         ctx,
         store,
         current: queue.first().cloned(),
-        boot_head: queue.first().cloned(),
+        boot_queue: queue.clone(),
         queue,
         state: startup_state,
         auto_paused: false,
         held_at_startup: false,
         started_up: false,
+        resumed: false,
         quitting,
         snapshots,
         reports,
@@ -179,9 +180,12 @@ struct Actor {
     held_at_startup: bool,
     /// The first [`Command::Startup`] has been handled, so the prune has run.
     started_up: bool,
-    /// The head this process booted with. Until [`Command::Startup`] it is held offline like the
-    /// startup resume's head, whichever command reaches it first.
-    boot_head: Option<Json>,
+    /// The queue this process booted with: what an earlier one left behind. Until
+    /// [`Command::Startup`] these are the startup resume's to start, or a resume's, and are held
+    /// offline like it; only these are deferred as persisted Steam downloads (D-03).
+    boot_queue: Vec<Json>,
+    /// A resume has been handled, so the persisted downloads were asked for.
+    resumed: bool,
     /// The handle's quitting flag, set synchronously by whoever marks the quit (D-02).
     quitting: Arc<AtomicBool>,
     snapshots: watch::Sender<QueueSnapshot>,
@@ -287,6 +291,12 @@ impl Actor {
 
     fn is_quitting(&self) -> bool {
         self.quitting.load(Ordering::SeqCst)
+    }
+
+    /// Whether `element` is for a download this process booted with.
+    fn is_persisted(&self, element: &Json) -> bool {
+        let mut booted = self.boot_queue.iter();
+        booted.any(|boot| element::same_entry(boot, element))
     }
 
     fn head_is_user_paused(&self) -> bool {
@@ -567,6 +577,11 @@ impl Actor {
             if self.is_live(&head) {
                 return;
             }
+            // A persisted download waits for the startup resume, which prunes the queue first and
+            // defers a Steam one (D-03). An enqueue, or the end of a run, is not that resume.
+            if !self.started_up && !self.resumed && self.is_persisted(&head) {
+                return self.end_loop();
+            }
             if element::kind(&head) == Some(Kind::Install)
                 && element::is_steam_managed_externally(&head)
             {
@@ -625,7 +640,7 @@ impl Actor {
         if self.is_quitting() {
             return self.end_loop();
         }
-        if startup && element::is_steam_managed_externally(&head) {
+        if startup && element::is_steam_managed_externally(&head) && self.is_persisted(&head) {
             // A persisted Steam head is offered for resuming and not started unattended (D-03).
             let app = element::app_name(&head).unwrap_or_default().to_owned();
             self.current = Some(head);
@@ -638,13 +653,9 @@ impl Actor {
             self.emit();
             return self.end_loop();
         }
-        // The boot head is held before the startup resume too: an enqueue in the wait for it would
-        // otherwise start the persisted head offline, and lose it as a failed download (D-02).
-        let unresumed = !self.started_up
-            && self
-                .boot_head
-                .as_ref()
-                .is_some_and(|boot| element::same_entry(boot, &head));
+        // A persisted head is held before the startup resume too: a resume in the wait for it would
+        // otherwise start it offline, and lose it as a failed download (D-02).
+        let unresumed = !self.started_up && self.is_persisted(&head);
         if (startup || unresumed) && !self.ctx.host.online() && !element::user_paused(&head) {
             return self.hold_offline(head);
         }
@@ -885,6 +896,7 @@ impl Actor {
         if self.is_quitting() {
             return;
         }
+        self.resumed = true;
         self.auto_paused = false;
         self.held_at_startup = false;
         let mut queue = self.queue.clone();

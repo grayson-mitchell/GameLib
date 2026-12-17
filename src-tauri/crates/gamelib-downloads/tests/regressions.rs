@@ -379,8 +379,10 @@ fn persisted(elements: Vec<Value>) -> Queue {
 async fn startup_once() {
     let mut queue = persisted(vec![element_value("a", "gog")]);
     queue.advance(1000).await;
+    // An enqueue in the wait for the startup resume leaves the persisted head to it.
     queue.scenario.enqueue("b", "gog").await;
-    assert_eq!(queue.installs("a"), 1);
+    assert_eq!(queue.installs("a"), 0);
+    assert_eq!(queue.state(), "idle");
 
     queue.advance(4000).await;
     queue.run(Command::Startup).await;
@@ -986,12 +988,12 @@ async fn enqueue_offline_before_startup_holds_the_persisted_head() {
 
     assert_eq!(queue.installs("a"), 0);
     assert!(queue.pending().is_empty());
-    assert_eq!(queue.state(), "paused");
+    assert_eq!(queue.state(), "idle");
     assert_eq!(queue.queued(), ["a", "b"]);
     assert!(queue.history_writes().is_empty());
     assert_eq!(head_user_paused(&queue), None);
 
-    // The startup resume finds the hold and changes nothing; coming online runs the head.
+    // The startup resume holds the head; coming online runs it.
     queue.run(Command::Startup).await;
     assert_eq!(queue.installs("a"), 0);
     assert_eq!(queue.state(), "paused");
@@ -1129,4 +1131,65 @@ async fn delete_files_for_the_running_download_still_deletes_them() {
     queue.run(cancel_of("a", "gog", true)).await;
 
     assert_eq!(queue.removed_files(), ["{home}/games/A/keep"]);
+}
+
+// An enqueue in the wait for the startup resume used to start the persisted head on a pass that was
+// not the startup one, so a Steam download ran with nobody asking for it (93 review CR-04, D-03).
+#[tokio::test(start_paused = true)]
+async fn enqueue_before_startup_does_not_start_a_persisted_steam_head() {
+    let mut queue = persisted(vec![element_value("570", "steam")]);
+    park().await;
+    queue.scenario.enqueue("b", "gog").await;
+
+    assert_eq!(queue.installs("570"), 0);
+    assert_eq!(queue.installs("b"), 0);
+    assert!(queue.pending().is_empty());
+    assert_eq!(queue.state(), "idle");
+    assert_eq!(queue.queued(), ["570", "b"]);
+
+    queue.run(Command::Startup).await;
+    assert_eq!(queue.installs("570"), 0);
+    assert!(queue.pending().is_empty());
+    assert!(queue.effects().iter().any(|e| e["kind"] == "log"
+        && e["text"]
+            .as_str()
+            .unwrap()
+            .contains("surfacing as resumable")));
+
+    // The user's Resume is what starts it.
+    queue.run(Command::Resume).await;
+    assert_eq!(queue.pending(), ["install:steam:570"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_persisted_steam_download_behind_a_cancelled_head_waits_for_startup() {
+    let mut queue = persisted(vec![
+        element_value("a", "gog"),
+        element_value("570", "steam"),
+    ]);
+    park().await;
+    cancel(&queue).await;
+    queue.scenario.enqueue("b", "gog").await;
+
+    assert_eq!(queue.installs("570"), 0);
+    assert!(queue.pending().is_empty());
+
+    queue.run(Command::Startup).await;
+    assert_eq!(queue.installs("570"), 0);
+    assert!(queue.pending().is_empty());
+}
+
+// D-03 is about what an earlier process left behind. A Steam download asked for in this one is not
+// deferred because the startup loop is what reaches it.
+#[tokio::test(start_paused = true)]
+async fn a_steam_download_asked_for_before_startup_runs_after_the_persisted_head() {
+    let mut queue = persisted(vec![element_value("a", "gog")]);
+    park().await;
+    queue.scenario.enqueue("570", "steam").await;
+    queue.run(Command::Startup).await;
+    assert_eq!(queue.pending(), ["install:gog:a"]);
+
+    queue.settle("a", "done").await;
+    assert_eq!(queue.installs("570"), 1);
+    assert_eq!(queue.state(), "running");
 }
