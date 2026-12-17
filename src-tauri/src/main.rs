@@ -125,6 +125,7 @@ mod engine_dispatch;
 mod engine_log;
 mod downloads_dispatch;
 mod downloads_native;
+mod downloads_runners;
 mod gog_dispatch;
 mod gog_native;
 mod humble_action_transport;

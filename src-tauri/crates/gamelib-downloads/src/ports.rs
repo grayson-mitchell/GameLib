@@ -17,7 +17,8 @@ use gamelib_i18n::Catalog;
 
 use gamelib_log::Level;
 use gamelib_store::json::Json;
-use tokio_util::sync::CancellationToken;
+/// Re-exported so a [`Runner`] implementation names the token from here and needs no `tokio-util` of its own.
+pub use tokio_util::sync::CancellationToken;
 
 use crate::element::DmStatus;
 use crate::handle::QueueState;
