@@ -10,6 +10,9 @@
 //! [`cancel_until_settled`] repeats it until the run has answered. The signal is `call_runner::run_abort`, the runner half of
 //! `abort_run`: the other half ends a tracked game registered under the same id, which is not this run's to end.
 //!
+//! **After a `done`.** What the store's router did after a finished install or update runs in [`post_run`], started once the
+//! outcome is decided and never awaited by the run.
+//!
 //! **No caller yet.** The cutover (93-17) puts [`ShellRunner`] in the `DownloadsCtx`.
 #![allow(dead_code)]
 
@@ -24,6 +27,10 @@ use gamelib_downloads::ports::{BoxFuture, CancellationToken, RunError, RunOutcom
 use gamelib_launch::runner::call_runner;
 use gamelib_store::json::Json;
 use serde_json::{Map, Value};
+
+mod post_run;
+
+use post_run::{Finished, Kind, PostRunPorts};
 
 use crate::downloads_steam::SteamRunner;
 use crate::native_router::on_plain_thread;
@@ -345,6 +352,8 @@ pub(crate) struct ShellRunner {
     /// Steam's installs and updates go through the launch path, not a store op.
     steam: SteamRunner,
     shutdown: Shutdown,
+    /// What the steps after a `done` run through.
+    post: Arc<dyn PostRunPorts>,
 }
 
 impl ShellRunner {
@@ -361,7 +370,14 @@ impl ShellRunner {
             stores,
             steam: SteamRunner::new(shutdown.clone()),
             shutdown,
+            post: Arc::new(post_run::ShellPostRunPorts),
         }
+    }
+
+    /// This runner with `post` as the ports of its post-run steps.
+    #[cfg(test)]
+    fn with_post_run(self, post: Arc<dyn PostRunPorts>) -> ShellRunner {
+        ShellRunner { post, ..self }
     }
 
     /// This runner with `steam` as its Steam adapter.
@@ -369,13 +385,20 @@ impl ShellRunner {
         ShellRunner { steam, ..self }
     }
 
-    fn run(&self, call: Call, app: String, cancel: CancellationToken) -> BoxFuture<RunOutcome> {
+    fn run(
+        &self,
+        call: Call,
+        kind: Kind,
+        app: String,
+        cancel: CancellationToken,
+    ) -> BoxFuture<RunOutcome> {
         // Cancelled before it began: nothing is started, so there is nothing to signal.
         if cancel.is_cancelled() {
             return ready(RunOutcome::of(DmStatus::Abort));
         }
         let stores = Arc::clone(&self.stores);
         let shutdown = self.shutdown.clone();
+        let post = Arc::clone(&self.post);
         let store = call.store;
         Box::pin(async move {
             let run = stores.run(call);
@@ -383,7 +406,11 @@ impl ShellRunner {
                 stores.abort(store, &app);
             };
             let answer = cancel_until_settled(run, cancel.clone(), &shutdown, signal).await;
-            outcome_of(answer, cancel.is_cancelled())
+            let outcome = outcome_of(answer, cancel.is_cancelled());
+            if outcome.status == DmStatus::Done {
+                post_run::after_done(&post, &shutdown, Finished { store, kind, app });
+            }
+            outcome
         })
     }
 }
@@ -422,7 +449,7 @@ impl Runner for ShellRunner {
                 vec![nile_install_args(&element, self.stores.nile_max_workers())],
             ),
         };
-        self.run(Call { store, op, args }, app, cancel)
+        self.run(Call { store, op, args }, Kind::Install, app, cancel)
     }
 
     fn update(&self, element: Json, cancel: CancellationToken) -> BoxFuture<RunOutcome> {
@@ -443,7 +470,7 @@ impl Runner for ShellRunner {
                 nile_update_args(&element, self.stores.nile_max_workers()),
             ),
         };
-        self.run(Call { store, op, args }, app, cancel)
+        self.run(Call { store, op, args }, Kind::Update, app, cancel)
     }
 
     fn abortable(&self, element: &Json) -> bool {

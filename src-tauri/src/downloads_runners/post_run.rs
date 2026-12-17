@@ -1,0 +1,585 @@
+//! What the store routers did after a finished install or update, for the Rust download manager (Phase 93, STO-04, D-12): the
+//! shortcuts add, through the shortcut dispatcher the sideload ports already call.
+//!
+//! [`after_done`] is called once a run's outcome is decided and returns at once: the steps run on the shell runtime under a
+//! `Shutdown` registrant (D-15), end when the exit begins, and a failure is a log line with the router's words. Nothing here
+//! reaches the sidecar through a frame or an op of its own (D-16).
+//!
+//! The game's title, art, install path and executable are read from the runner's stored library entry and the settings from the
+//! stored global config, never from the queue element (T-93-30).
+
+use std::path::Path;
+use std::sync::Arc;
+
+use gamelib_core::shutdown::Shutdown;
+use gamelib_downloads::ports::BoxFuture;
+use gamelib_engine::config::{self as engine_config, SettingsFacts};
+use gamelib_gog::ctx::Platform;
+use gamelib_log::{Level, Prefix};
+use serde_json::{json, Value};
+
+use super::Store;
+use crate::sideload_dispatch::{self, PortCall};
+use crate::{gog_dispatch, launch_dispatch, legendary_dispatch, nile_dispatch, shortcuts_dispatch};
+
+/// The shutdown registrant held while a finished run's steps run.
+const POST_RUN_REGISTRANT: &str = "downloads-post-run";
+
+/// What kind of run finished.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Kind {
+    Install,
+    Update,
+}
+
+/// The run whose steps are to be done, taken from its queue element before the run starts.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Finished {
+    pub(super) store: Store,
+    pub(super) kind: Kind,
+    pub(super) app: String,
+}
+
+impl Finished {
+    /// Whether the store's router had anything to do after a `done` of this kind.
+    fn has_steps(&self) -> bool {
+        matches!((self.store, self.kind), (Store::Gog, Kind::Install))
+    }
+}
+
+/// What the steps ask of the shell. Production is [`ShellPostRunPorts`]; a test records.
+pub(crate) trait PostRunPorts: Send + Sync + 'static {
+    fn platform(&self) -> Platform;
+
+    /// The game's entry in `store`'s library, `{}` when the library holds none.
+    fn entry(&self, store: Store, app: &str) -> Value;
+
+    /// The stored global settings, as the shortcut ops read them.
+    fn settings(&self) -> Value;
+
+    /// The GOG install's primary play task, or why there is none.
+    fn gog_executable(&self, app: &str) -> Result<String, String>;
+
+    /// The GOG product API's `images.icon`, `None` for none or any failure.
+    fn gog_product_icon(&self, app: String) -> BoxFuture<Option<String>>;
+
+    /// The `shortcuts_add` dispatcher. It refuses a tokio thread, so it is called through `call_on_thread`.
+    fn shortcuts_add(&self) -> PortCall;
+
+    /// A warning in the general log.
+    fn warn(&self, prefix: Prefix, line: &str);
+}
+
+fn runner_of(store: Store) -> &'static str {
+    match store {
+        Store::Gog => "gog",
+        Store::Legendary => "legendary",
+        Store::Nile => "nile",
+    }
+}
+
+fn prefix_of(store: Store) -> Prefix {
+    match store {
+        Store::Gog => Prefix::Gog,
+        Store::Legendary => Prefix::Legendary,
+        Store::Nile => Prefix::Nile,
+    }
+}
+
+/// Starts the steps of a run that answered `done` and returns at once. The registrant is taken before the spawn, so an exit
+/// that begins now already waits for them.
+pub(super) fn after_done(ports: &Arc<dyn PostRunPorts>, shutdown: &Shutdown, done: Finished) {
+    if !done.has_steps() {
+        return;
+    }
+    let registrant = shutdown.register(POST_RUN_REGISTRANT);
+    let exit = shutdown.token();
+    let ports = Arc::clone(ports);
+    let shutdown = shutdown.clone();
+    drop(tauri::async_runtime::spawn(async move {
+        let _held = registrant;
+        tokio::select! {
+            biased;
+            _ = exit.cancelled() => {}
+            _ = steps(ports, shutdown, done) => {}
+        }
+    }));
+}
+
+async fn steps(ports: Arc<dyn PostRunPorts>, shutdown: Shutdown, done: Finished) {
+    add_shortcuts(&*ports, &shutdown, &done).await;
+}
+
+async fn add_shortcuts(ports: &dyn PostRunPorts, shutdown: &Shutdown, done: &Finished) {
+    let entry = ports.entry(done.store, &done.app);
+    let settings = ports.settings();
+    let game = game_input(ports, done.store, &done.app, &entry, &settings).await;
+    // `notify: false`: a store's own add shows nothing, and a partial failure is an error.
+    let arg = json!({ "game": game, "settings": settings, "notify": false });
+    let answer =
+        sideload_dispatch::call_on_thread(shutdown, &ports.shortcuts_add(), vec![arg]).await;
+    if !matches!(answer, Ok(Ok(_))) {
+        // The router's words. The dispatcher's own text is left out: it can name a file.
+        ports.warn(
+            prefix_of(done.store),
+            &format!("Could not add shortcuts for {}", done.app),
+        );
+    }
+}
+
+/// `shortcutInputs(..., 'add')`'s game: the stored entry's fields, and for GOG the store executable on Windows and the product
+/// API's icon when the add draws an icon and the install ships none.
+async fn game_input(
+    ports: &dyn PostRunPorts,
+    store: Store,
+    app: &str,
+    entry: &Value,
+    settings: &Value,
+) -> Value {
+    let mut game = sideload_dispatch::shortcut_game(runner_of(store), app, entry);
+    if store != Store::Gog {
+        return game;
+    }
+    let windows = ports.platform() == Platform::Windows;
+    if windows {
+        match ports.gog_executable(app) {
+            Ok(executable) => game["gogExecutable"] = Value::String(executable),
+            Err(error) => ports.warn(
+                Prefix::Backend,
+                &format!("Could not read the GOG executable for {app}: {error}"),
+            ),
+        }
+    }
+    let draws_icon =
+        !windows || (settings["addSteamShortcuts"] == true && game["canAddSteamShortcut"] == true);
+    let ships_icon = game["installPath"].as_str().is_some_and(|path| {
+        !path.is_empty() && gamelib_shortcuts::icons::gog_local_icon(Path::new(path), app).is_some()
+    });
+    if draws_icon && !ships_icon {
+        if let Some(icon) = ports.gog_product_icon(app.to_owned()).await {
+            game["gogProductIcon"] = Value::String(icon);
+        }
+    }
+    game
+}
+
+/// [`PostRunPorts`] over the process's installed contexts. A context that is not installed answers nothing: the entry is `{}`,
+/// which the shortcut op refuses.
+pub(super) struct ShellPostRunPorts;
+
+impl PostRunPorts for ShellPostRunPorts {
+    fn platform(&self) -> Platform {
+        if cfg!(target_os = "macos") {
+            Platform::Mac
+        } else if cfg!(target_os = "windows") {
+            Platform::Windows
+        } else {
+            Platform::Linux
+        }
+    }
+
+    fn entry(&self, store: Store, app: &str) -> Value {
+        let found = match store {
+            Store::Gog => gog_dispatch::gog_ctx()
+                .and_then(|ctx| gamelib_gog::library::overlay::game_info(ctx, app)),
+            Store::Legendary => legendary_dispatch::legendary_ctx().and_then(|ctx| {
+                gamelib_legendary::library::game_info(ctx, app, false)
+                    .ok()
+                    .flatten()
+            }),
+            Store::Nile => nile_dispatch::nile_ctx()
+                .and_then(|ctx| gamelib_nile::library::load::get_game_info(ctx, app, false)),
+        };
+        found.map_or_else(|| json!({}), |entry| entry.to_value())
+    }
+
+    fn settings(&self) -> Value {
+        let Some(launch) = launch_dispatch::launch_ctx() else {
+            return sideload_dispatch::shortcut_settings(&serde_json::Map::new());
+        };
+        let facts = SettingsFacts {
+            // The factory default of `defaultSteamPath`, as the sideload ports read it.
+            steam_root_default: Some(gamelib_steamfiles::discover::discover_default().path),
+            ..legendary_dispatch::settings_facts(&|key| std::env::var(key).ok())
+        };
+        sideload_dispatch::shortcut_settings(&engine_config::global_settings_merged(
+            &launch.engine,
+            &facts,
+        ))
+    }
+
+    fn gog_executable(&self, app: &str) -> Result<String, String> {
+        let ctx = gog_dispatch::gog_ctx().ok_or_else(|| "GOG is not ready".to_owned())?;
+        gamelib_gog::library::reads::executable(ctx, app)
+    }
+
+    fn gog_product_icon(&self, app: String) -> BoxFuture<Option<String>> {
+        Box::pin(async move {
+            let ctx = gog_dispatch::gog_ctx()?;
+            let response = gamelib_gog::library::reads::product_api(ctx, &app, &[], None).await?;
+            let icon = response.data.get("images")?.get("icon")?.as_str()?;
+            Some(icon.to_owned())
+        })
+    }
+
+    fn shortcuts_add(&self) -> PortCall {
+        Arc::new(shortcuts_dispatch::rpc_shortcuts_add)
+    }
+
+    fn warn(&self, prefix: Prefix, line: &str) {
+        if let Some(launch) = launch_dispatch::launch_ctx() {
+            launch.log_sink.general(prefix, Level::Warning, line);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::Scripted;
+    use super::super::ShellRunner;
+    use super::*;
+    use gamelib_downloads::element::DmStatus;
+    use gamelib_downloads::ports::{CancellationToken, RunOutcome, Runner};
+    use gamelib_store::json::Json;
+    use gamelib_testutil::FakeHome;
+    use std::sync::{mpsc, Mutex};
+    use std::time::{Duration, Instant};
+
+    /// Recording ports. The shortcuts call records its argument, waits for the gate when there is one and answers `add`.
+    struct Recorder {
+        platform: Platform,
+        entry: Value,
+        settings: Value,
+        executable: Result<String, String>,
+        icon: Option<String>,
+        add: Result<Value, String>,
+        gate: Arc<Mutex<Option<mpsc::Receiver<()>>>>,
+        asked: Mutex<Vec<(Store, String)>>,
+        icon_asks: Mutex<Vec<String>>,
+        adds: Arc<Mutex<Vec<Vec<Value>>>>,
+        warnings: Mutex<Vec<(Prefix, String)>>,
+    }
+
+    impl Recorder {
+        fn of(platform: Platform, entry: Value) -> Recorder {
+            Recorder {
+                platform,
+                entry,
+                settings: settings(false),
+                executable: Ok("bin/game.exe".to_owned()),
+                icon: Some("//images.gog.example/a_icon.png".to_owned()),
+                add: Ok(Value::Null),
+                gate: Arc::default(),
+                asked: Mutex::default(),
+                icon_asks: Mutex::default(),
+                adds: Arc::default(),
+                warnings: Mutex::default(),
+            }
+        }
+
+        fn warned(&self) -> Vec<(Prefix, String)> {
+            self.warnings.lock().unwrap().clone()
+        }
+    }
+
+    impl PostRunPorts for Recorder {
+        fn platform(&self) -> Platform {
+            self.platform
+        }
+
+        fn entry(&self, store: Store, app: &str) -> Value {
+            self.asked.lock().unwrap().push((store, app.to_owned()));
+            self.entry.clone()
+        }
+
+        fn settings(&self) -> Value {
+            self.settings.clone()
+        }
+
+        fn gog_executable(&self, _app: &str) -> Result<String, String> {
+            self.executable.clone()
+        }
+
+        fn gog_product_icon(&self, app: String) -> BoxFuture<Option<String>> {
+            self.icon_asks.lock().unwrap().push(app);
+            Box::pin(std::future::ready(self.icon.clone()))
+        }
+
+        fn shortcuts_add(&self) -> PortCall {
+            let (adds, gate, answer) = (
+                Arc::clone(&self.adds),
+                Arc::clone(&self.gate),
+                self.add.clone(),
+            );
+            Arc::new(move |args: &[Value]| {
+                let held = gate.lock().unwrap().take();
+                if let Some(held) = held {
+                    held.recv_timeout(Duration::from_secs(10))
+                        .expect("the gate was opened");
+                }
+                adds.lock().unwrap().push(args.to_vec());
+                answer.clone()
+            })
+        }
+
+        fn warn(&self, prefix: Prefix, line: &str) {
+            self.warnings
+                .lock()
+                .unwrap()
+                .push((prefix, line.to_owned()));
+        }
+    }
+
+    fn settings(steam: bool) -> Value {
+        json!({
+            "addDesktopShortcuts": true,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": steam,
+        })
+    }
+
+    fn gog_entry(install_path: &str) -> Value {
+        json!({
+            "app_name": "77",
+            "runner": "gog",
+            "title": "Oracle",
+            "art_square": "https://art/square.jpg",
+            "art_cover": "https://art/cover.jpg",
+            "art_logo": "https://art/logo.png",
+            "install": { "install_path": install_path, "executable": "start.sh", "is_dlc": false },
+        })
+    }
+
+    fn input_of(ports: &Recorder, store: Store) -> Value {
+        tauri::async_runtime::block_on(game_input(
+            ports,
+            store,
+            "77",
+            &ports.entry.clone(),
+            &ports.settings.clone(),
+        ))
+    }
+
+    #[test]
+    fn gog_shortcut_input_is_the_stored_entry_with_the_product_icon() {
+        let ports = Recorder::of(Platform::Mac, gog_entry("/nowhere/oracle"));
+        assert_eq!(
+            input_of(&ports, Store::Gog),
+            json!({
+                "appName": "77",
+                "runner": "gog",
+                "title": "Oracle",
+                "isDlc": false,
+                "artSquare": "https://art/square.jpg",
+                "artCover": "https://art/cover.jpg",
+                "artLogo": "https://art/logo.png",
+                "installPath": "/nowhere/oracle",
+                "executable": "start.sh",
+                "canAddSteamShortcut": true,
+                "gogProductIcon": "//images.gog.example/a_icon.png",
+            })
+        );
+    }
+
+    #[test]
+    fn gog_shortcut_input_of_a_missing_entry_has_an_empty_title_and_no_steam() {
+        let mut ports = Recorder::of(Platform::Linux, json!({}));
+        ports.icon = None;
+        assert_eq!(
+            input_of(&ports, Store::Gog),
+            json!({
+                "appName": "77",
+                "runner": "gog",
+                "title": "",
+                "isDlc": false,
+                "canAddSteamShortcut": false,
+            })
+        );
+    }
+
+    #[test]
+    fn gog_shortcut_input_asks_no_api_for_an_install_that_ships_an_icon() {
+        for icon in ["goggame-77.ico", "support/icon.png"] {
+            let home = FakeHome::new("downloads-post-run-icon-");
+            let file = home.root().join(icon);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, b"icon").unwrap();
+            let ports = Recorder::of(Platform::Mac, gog_entry(&home.root().to_string_lossy()));
+            let game = input_of(&ports, Store::Gog);
+            assert!(game.get("gogProductIcon").is_none(), "{icon}");
+            assert!(ports.icon_asks.lock().unwrap().is_empty(), "{icon}");
+        }
+    }
+
+    #[test]
+    fn gog_shortcut_input_on_windows_has_the_executable_and_an_icon_only_for_steam() {
+        let mut ports = Recorder::of(Platform::Windows, gog_entry("/nowhere/oracle"));
+        let game = input_of(&ports, Store::Gog);
+        assert_eq!(game["gogExecutable"], "bin/game.exe");
+        assert!(game.get("gogProductIcon").is_none());
+        assert!(ports.icon_asks.lock().unwrap().is_empty());
+
+        ports.settings = settings(true);
+        let game = input_of(&ports, Store::Gog);
+        assert_eq!(game["gogProductIcon"], "//images.gog.example/a_icon.png");
+    }
+
+    #[test]
+    fn gog_shortcut_input_leaves_out_an_executable_it_cannot_read_and_says_so() {
+        let mut ports = Recorder::of(Platform::Windows, gog_entry("/nowhere/oracle"));
+        ports.executable = Err("No game metadata, cannot get executable".to_owned());
+        let game = input_of(&ports, Store::Gog);
+        assert!(game.get("gogExecutable").is_none());
+        assert_eq!(
+            ports.warned(),
+            vec![(
+                Prefix::Backend,
+                "Could not read the GOG executable for 77: No game metadata, cannot get executable"
+                    .to_owned()
+            )]
+        );
+    }
+
+    fn element(runner: &str, kind: &str) -> Json {
+        Json::from(json!({
+            "type": kind,
+            "params": {
+                "appName": "77",
+                "runner": runner,
+                "path": "/games",
+                "platformToInstall": "Windows",
+                "gameInfo": { "app_name": "77", "title": "From the element", "runner": runner },
+            }
+        }))
+    }
+
+    /// Runs one element through a [`ShellRunner`] whose store op answers `answer`. Answers the outcome and the runner's
+    /// shutdown, on which the post-run registrant is held until the steps have ended.
+    fn run(
+        ports: &Arc<Recorder>,
+        runner: &str,
+        kind: &str,
+        answer: Value,
+    ) -> (RunOutcome, Shutdown) {
+        let scripted = Arc::new(Scripted::default());
+        *scripted.answer.lock().unwrap() = Some(Ok(answer));
+        let shutdown = Shutdown::new();
+        let shell = ShellRunner::over(Arc::new(scripted), shutdown.clone())
+            .with_post_run(Arc::clone(ports) as Arc<dyn PostRunPorts>);
+        let element = element(runner, kind);
+        let run = match kind {
+            "install" => shell.install(element, CancellationToken::new()),
+            _ => shell.update(element, CancellationToken::new()),
+        };
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        (runtime.block_on(run), shutdown)
+    }
+
+    /// Waits for `ready`. (`Shutdown::drain` cancels the token, so it cannot be polled while the steps run.)
+    fn wait_until(what: &str, ready: impl Fn() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !ready() {
+            assert!(Instant::now() < deadline, "{what}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn a_done_gog_install_answers_first_and_then_adds_the_shortcuts() {
+        let ports = Recorder::of(Platform::Mac, gog_entry("/nowhere/oracle"));
+        let (open, held) = mpsc::channel();
+        *ports.gate.lock().unwrap() = Some(held);
+        let ports = Arc::new(ports);
+
+        let (outcome, shutdown) = run(&ports, "gog", "install", json!({ "status": "done" }));
+        // The add is held at its gate, and the run has already answered.
+        assert_eq!(outcome, RunOutcome::of(DmStatus::Done));
+        assert!(ports.adds.lock().unwrap().is_empty());
+
+        wait_until("the add was never called", || {
+            ports.gate.lock().unwrap().is_none()
+        });
+        // The add is running and the steps hold their registrant. (`drain` begins the exit; the add's own thread runs on.)
+        assert!(shutdown
+            .drain(Duration::ZERO)
+            .contains(&POST_RUN_REGISTRANT));
+        open.send(()).unwrap();
+        wait_until("the add never answered", || {
+            !ports.adds.lock().unwrap().is_empty()
+        });
+        let adds = ports.adds.lock().unwrap().clone();
+        assert_eq!(adds.len(), 1);
+        assert_eq!(adds[0].len(), 1);
+        let arg = &adds[0][0];
+        assert_eq!(arg["notify"], false);
+        assert_eq!(arg["settings"], settings(false));
+        assert_eq!(arg["game"]["runner"], "gog");
+        assert_eq!(arg["game"]["title"], "Oracle", "not the element's title");
+        assert_eq!(
+            *ports.asked.lock().unwrap(),
+            vec![(Store::Gog, "77".to_owned())]
+        );
+        assert!(ports.warned().is_empty());
+    }
+
+    #[test]
+    fn a_gog_install_that_did_not_finish_and_any_gog_update_add_nothing() {
+        for (kind, answer) in [
+            (
+                "install",
+                json!({ "status": "error", "error": "disk full" }),
+            ),
+            ("install", json!({ "status": "abort" })),
+            ("update", json!({ "status": "done" })),
+            ("update", json!({ "status": "error" })),
+            ("update", json!({ "status": "abort" })),
+        ] {
+            let ports = Arc::new(Recorder::of(Platform::Mac, gog_entry("/nowhere/oracle")));
+            let (_, _shutdown) = run(&ports, "gog", kind, answer.clone());
+            // Steps that had been started would have read the entry long before this.
+            std::thread::sleep(Duration::from_millis(100));
+            assert!(ports.adds.lock().unwrap().is_empty(), "{kind} {answer}");
+            assert!(ports.asked.lock().unwrap().is_empty(), "{kind} {answer}");
+        }
+    }
+
+    #[test]
+    fn a_failed_add_is_logged_and_the_run_is_still_done() {
+        let mut ports = Recorder::of(Platform::Mac, gog_entry("/nowhere/oracle"));
+        ports.add = Err("shortcuts_add:failed".to_owned());
+        let ports = Arc::new(ports);
+        let (outcome, _shutdown) = run(&ports, "gog", "install", json!({ "status": "done" }));
+        assert_eq!(outcome, RunOutcome::of(DmStatus::Done));
+        wait_until("the failure was never logged", || {
+            !ports.warned().is_empty()
+        });
+        assert_eq!(
+            ports.warned(),
+            vec![(Prefix::Gog, "Could not add shortcuts for 77".to_owned())]
+        );
+    }
+
+    #[test]
+    fn an_exit_that_has_begun_ends_the_steps() {
+        let ports = Arc::new(Recorder::of(Platform::Mac, gog_entry("/nowhere/oracle")));
+        let shutdown = Shutdown::new();
+        shutdown.token().cancel();
+        let done = Finished {
+            store: Store::Gog,
+            kind: Kind::Install,
+            app: "77".to_owned(),
+        };
+        after_done(
+            &(Arc::clone(&ports) as Arc<dyn PostRunPorts>),
+            &shutdown,
+            done,
+        );
+        wait_until("the registrant was never released", || {
+            shutdown.drain(Duration::ZERO).is_empty()
+        });
+        assert!(ports.asked.lock().unwrap().is_empty());
+    }
+}
