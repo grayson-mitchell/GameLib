@@ -1,0 +1,523 @@
+{
+  "family": "run",
+  "case": "update_done",
+  "input": {
+    "seed": null,
+    "steps": [
+      {
+        "do": "enqueue",
+        "element": {
+          "type": "update",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "a",
+            "runner": "gog",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "a",
+              "title": "Title of a",
+              "runner": "gog"
+            },
+            "build": "42",
+            "branch": "beta",
+            "installLanguage": "de-DE",
+            "installDlcs": [
+              "d1"
+            ],
+            "dependencies": [
+              "MSVC2017"
+            ],
+            "unattended": true
+          }
+        }
+      },
+      {
+        "do": "settle",
+        "appName": "a",
+        "result": {
+          "resolve": {
+            "status": "done"
+          }
+        }
+      },
+      {
+        "do": "info"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "effects": [
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "a",
+              "runner": "gog",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "a",
+              "runner": "gog",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "runner",
+          "atMs": 0,
+          "op": "getInstallInfo",
+          "runner": "gog",
+          "appName": "a",
+          "args": [
+            "osx",
+            {
+              "branch": "beta",
+              "build": "42"
+            }
+          ]
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "update",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "a",
+                "runner": "gog",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "a",
+                  "title": "Title of a",
+                  "runner": "gog"
+                },
+                "build": "42",
+                "branch": "beta",
+                "installLanguage": "de-DE",
+                "installDlcs": [
+                  "d1"
+                ],
+                "dependencies": [
+                  "MSVC2017"
+                ],
+                "unattended": true,
+                "size": "?? MB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "Title of a  was added to the download queue."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "update",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "a",
+                  "runner": "gog",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "a",
+                    "title": "Title of a",
+                    "runner": "gog"
+                  },
+                  "build": "42",
+                  "branch": "beta",
+                  "installLanguage": "de-DE",
+                  "installDlcs": [
+                    "d1"
+                  ],
+                  "dependencies": [
+                    "MSVC2017"
+                  ],
+                  "unattended": true,
+                  "size": "?? MB"
+                }
+              }
+            ],
+            "idle"
+          ]
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "update",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 0,
+              "params": {
+                "appName": "a",
+                "runner": "gog",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "a",
+                  "title": "Title of a",
+                  "runner": "gog"
+                },
+                "build": "42",
+                "branch": "beta",
+                "installLanguage": "de-DE",
+                "installDlcs": [
+                  "d1"
+                ],
+                "dependencies": [
+                  "MSVC2017"
+                ],
+                "unattended": true,
+                "size": "?? MB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "update",
+                "addToQueueTime": 1000,
+                "startTime": 1797508800000,
+                "endTime": 0,
+                "params": {
+                  "appName": "a",
+                  "runner": "gog",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "a",
+                    "title": "Title of a",
+                    "runner": "gog"
+                  },
+                  "build": "42",
+                  "branch": "beta",
+                  "installLanguage": "de-DE",
+                  "installDlcs": [
+                    "d1"
+                  ],
+                  "dependencies": [
+                    "MSVC2017"
+                  ],
+                  "unattended": true,
+                  "size": "?? MB"
+                }
+              }
+            ],
+            "running"
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "a",
+              "runner": "gog",
+              "status": "updating"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "a",
+              "runner": "gog",
+              "status": "updating"
+            }
+          ]
+        },
+        {
+          "kind": "notify",
+          "atMs": 0,
+          "title": "Title of a",
+          "body": "Update Started"
+        },
+        {
+          "kind": "runner",
+          "atMs": 0,
+          "op": "update",
+          "runner": "gog",
+          "appName": "a",
+          "args": [
+            {
+              "build": "42",
+              "branch": "beta",
+              "language": "de-DE",
+              "dlcs": [
+                "d1"
+              ],
+              "dependencies": [
+                "MSVC2017"
+              ],
+              "unattended": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effects": [
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "a",
+              "runner": "gog",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "a",
+              "runner": "gog",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "notify",
+          "atMs": 0,
+          "title": "Title of a",
+          "body": "Update Finished"
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "Finished Update of a"
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "finished",
+          "value": [
+            {
+              "type": "update",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 1797508800000,
+              "params": {
+                "appName": "a",
+                "runner": "gog",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "a",
+                  "title": "Title of a",
+                  "runner": "gog"
+                },
+                "build": "42",
+                "branch": "beta",
+                "installLanguage": "de-DE",
+                "installDlcs": [
+                  "d1"
+                ],
+                "dependencies": [
+                  "MSVC2017"
+                ],
+                "unattended": true,
+                "size": "?? MB"
+              },
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "a added to download manager finished."
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "delete",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": null
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": []
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "a",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "a",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "a removed from download manager."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [],
+            "running"
+          ]
+        }
+      ]
+    },
+    {
+      "effects": [],
+      "result": {
+        "elements": [],
+        "finished": [
+          {
+            "type": "update",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 1797508800000,
+            "params": {
+              "appName": "a",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "a",
+                "title": "Title of a",
+                "runner": "gog"
+              },
+              "build": "42",
+              "branch": "beta",
+              "installLanguage": "de-DE",
+              "installDlcs": [
+                "d1"
+              ],
+              "dependencies": [
+                "MSVC2017"
+              ],
+              "unattended": true,
+              "size": "?? MB"
+            },
+            "status": "done"
+          }
+        ],
+        "state": "idle"
+      }
+    }
+  ],
+  "file": {
+    "__internal__": {
+      "gamelib": {
+        "schemaVersion": 3
+      }
+    },
+    "finished": [
+      {
+        "type": "update",
+        "addToQueueTime": 1000,
+        "startTime": 1797508800000,
+        "endTime": 1797508800000,
+        "params": {
+          "appName": "a",
+          "runner": "gog",
+          "path": "{home}/games",
+          "platformToInstall": "osx",
+          "gameInfo": {
+            "app_name": "a",
+            "title": "Title of a",
+            "runner": "gog"
+          },
+          "build": "42",
+          "branch": "beta",
+          "installLanguage": "de-DE",
+          "installDlcs": [
+            "d1"
+          ],
+          "dependencies": [
+            "MSVC2017"
+          ],
+          "unattended": true,
+          "size": "?? MB"
+        },
+        "status": "done"
+      }
+    ],
+    "queue": []
+  },
+  "pending": []
+}

@@ -1,0 +1,462 @@
+{
+  "family": "queue",
+  "case": "startup_prunes_unknown_runner",
+  "input": {
+    "seed": {
+      "queue": [
+        {
+          "type": "install",
+          "addToQueueTime": 1000,
+          "startTime": 500,
+          "endTime": 0,
+          "params": {
+            "appName": "z1",
+            "runner": "zoom",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "z1",
+              "title": "Title of z1",
+              "runner": "zoom"
+            },
+            "size": "1 GiB"
+          }
+        },
+        {
+          "type": "install",
+          "addToQueueTime": 1000,
+          "startTime": 500,
+          "endTime": 0,
+          "params": {
+            "appName": "g",
+            "runner": "gog",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "g",
+              "title": "Title of g",
+              "runner": "gog"
+            },
+            "size": "1 GiB"
+          }
+        }
+      ],
+      "finished": [
+        {
+          "type": "install",
+          "addToQueueTime": 1000,
+          "startTime": 500,
+          "endTime": 0,
+          "params": {
+            "appName": "z2",
+            "runner": "zoom",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "z2",
+              "title": "Title of z2",
+              "runner": "zoom"
+            },
+            "size": "1 GiB"
+          },
+          "status": "done"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "startup"
+      },
+      {
+        "do": "info"
+      },
+      {
+        "do": "settle",
+        "appName": "g",
+        "result": {
+          "resolve": {
+            "status": "done"
+          }
+        }
+      },
+      {
+        "do": "info"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "effects": [
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 500,
+              "endTime": 0,
+              "params": {
+                "appName": "g",
+                "runner": "gog",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "g",
+                  "title": "Title of g",
+                  "runner": "gog"
+                },
+                "size": "1 GiB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "finished",
+          "value": []
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "WARNING",
+          "prefix": "DownloadManager",
+          "text": "Dropped 2 persisted download element(s) with an unknown runner: z1, z2"
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 0,
+              "params": {
+                "appName": "g",
+                "runner": "gog",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "g",
+                  "title": "Title of g",
+                  "runner": "gog"
+                },
+                "size": "1 GiB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 1797508800000,
+                "endTime": 0,
+                "params": {
+                  "appName": "g",
+                  "runner": "gog",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "g",
+                    "title": "Title of g",
+                    "runner": "gog"
+                  },
+                  "size": "1 GiB"
+                }
+              }
+            ],
+            "running"
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "g",
+              "runner": "gog",
+              "status": "installing",
+              "folder": "{home}/games"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "g",
+              "runner": "gog",
+              "status": "installing",
+              "folder": "{home}/games"
+            }
+          ]
+        },
+        {
+          "kind": "notify",
+          "atMs": 0,
+          "title": "Title of g",
+          "body": "Installation Started"
+        },
+        {
+          "kind": "rust",
+          "atMs": 0,
+          "channel": "knownfix_fetch_remote",
+          "args": [
+            {
+              "appName": "g",
+              "runner": "gog"
+            }
+          ]
+        },
+        {
+          "kind": "runner",
+          "atMs": 0,
+          "op": "install",
+          "runner": "gog",
+          "appName": "g",
+          "args": [
+            {
+              "path": "{home}/games",
+              "sdlList": [],
+              "platformToInstall": "osx"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effects": [],
+      "result": {
+        "elements": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 0,
+            "params": {
+              "appName": "g",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "g",
+                "title": "Title of g",
+                "runner": "gog"
+              },
+              "size": "1 GiB"
+            }
+          }
+        ],
+        "finished": [],
+        "state": "running"
+      }
+    },
+    {
+      "effects": [
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "g",
+              "runner": "gog",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "g",
+              "runner": "gog",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "notify",
+          "atMs": 0,
+          "title": "Title of g",
+          "body": "Installation Finished"
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "Finished Installation of g"
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "finished",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 1797508800000,
+              "params": {
+                "appName": "g",
+                "runner": "gog",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "g",
+                  "title": "Title of g",
+                  "runner": "gog"
+                },
+                "size": "1 GiB"
+              },
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "g added to download manager finished."
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "delete",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": null
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": []
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "g",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "g",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "g removed from download manager."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [],
+            "running"
+          ]
+        }
+      ]
+    },
+    {
+      "effects": [],
+      "result": {
+        "elements": [],
+        "finished": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 1797508800000,
+            "params": {
+              "appName": "g",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "g",
+                "title": "Title of g",
+                "runner": "gog"
+              },
+              "size": "1 GiB"
+            },
+            "status": "done"
+          }
+        ],
+        "state": "idle"
+      }
+    }
+  ],
+  "file": {
+    "finished": [
+      {
+        "type": "install",
+        "addToQueueTime": 1000,
+        "startTime": 1797508800000,
+        "endTime": 1797508800000,
+        "params": {
+          "appName": "g",
+          "runner": "gog",
+          "path": "{home}/games",
+          "platformToInstall": "osx",
+          "gameInfo": {
+            "app_name": "g",
+            "title": "Title of g",
+            "runner": "gog"
+          },
+          "size": "1 GiB"
+        },
+        "status": "done"
+      }
+    ],
+    "__internal__": {
+      "gamelib": {
+        "schemaVersion": 3
+      }
+    },
+    "queue": []
+  },
+  "pending": []
+}

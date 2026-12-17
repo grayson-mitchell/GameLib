@@ -1,0 +1,619 @@
+{
+  "family": "run",
+  "case": "install_stall_after_progress_and_wait",
+  "input": {
+    "seed": null,
+    "steps": [
+      {
+        "do": "enqueue",
+        "element": {
+          "type": "install",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "570",
+            "runner": "steam",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "570",
+              "title": "Title of 570",
+              "runner": "steam"
+            }
+          }
+        }
+      },
+      {
+        "do": "advance",
+        "ms": 300000
+      },
+      {
+        "do": "progress",
+        "appName": "570",
+        "payload": {
+          "percent": 10
+        }
+      },
+      {
+        "do": "advance",
+        "ms": 300000
+      },
+      {
+        "do": "info"
+      },
+      {
+        "do": "awaiting",
+        "appName": "570",
+        "value": true
+      },
+      {
+        "do": "advance",
+        "ms": 900000
+      },
+      {
+        "do": "info"
+      },
+      {
+        "do": "awaiting",
+        "appName": "570",
+        "value": false
+      },
+      {
+        "do": "advance",
+        "ms": 480000
+      },
+      {
+        "do": "info"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "effects": [
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "570",
+              "runner": "steam",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "570",
+              "runner": "steam",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "DEBUG",
+          "prefix": "Steam",
+          "text": "[steamcm] rust steamcm_store_appdetails"
+        },
+        {
+          "kind": "rust",
+          "atMs": 0,
+          "channel": "steamcm_store_appdetails",
+          "args": [
+            {
+              "appId": "570"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "WARNING",
+          "prefix": "Steam",
+          "text": "getSteamInstallSize: store appdetails failed for appId 570: unavailable"
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "570",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "570",
+                  "title": "Title of 570",
+                  "runner": "steam"
+                },
+                "size": "?? MB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "Title of 570  was added to the download queue."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "570",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "570",
+                    "title": "Title of 570",
+                    "runner": "steam"
+                  },
+                  "size": "?? MB"
+                }
+              }
+            ],
+            "idle"
+          ]
+        },
+        {
+          "kind": "rust",
+          "atMs": 0,
+          "channel": "steaminstall_queue_head_installed",
+          "args": [
+            {
+              "appId": "570",
+              "params": {
+                "appName": "570",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "570",
+                  "title": "Title of 570",
+                  "runner": "steam"
+                },
+                "size": "?? MB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 0,
+              "params": {
+                "appName": "570",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "570",
+                  "title": "Title of 570",
+                  "runner": "steam"
+                },
+                "size": "?? MB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 1797508800000,
+                "endTime": 0,
+                "params": {
+                  "appName": "570",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "570",
+                    "title": "Title of 570",
+                    "runner": "steam"
+                  },
+                  "size": "?? MB"
+                }
+              }
+            ],
+            "running"
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "570",
+              "runner": "steam",
+              "status": "installing",
+              "folder": "{home}/games"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "570",
+              "runner": "steam",
+              "status": "installing",
+              "folder": "{home}/games"
+            }
+          ]
+        },
+        {
+          "kind": "rust",
+          "atMs": 0,
+          "channel": "knownfix_fetch_remote",
+          "args": [
+            {
+              "appName": "570",
+              "runner": "steam"
+            }
+          ]
+        },
+        {
+          "kind": "runner",
+          "atMs": 0,
+          "op": "install",
+          "runner": "steam",
+          "appName": "570",
+          "args": [
+            {
+              "path": "{home}/games",
+              "sdlList": [],
+              "platformToInstall": "osx"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effects": []
+    },
+    {
+      "effects": []
+    },
+    {
+      "effects": []
+    },
+    {
+      "effects": [],
+      "result": {
+        "elements": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 0,
+            "params": {
+              "appName": "570",
+              "runner": "steam",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "570",
+                "title": "Title of 570",
+                "runner": "steam"
+              },
+              "size": "?? MB"
+            }
+          }
+        ],
+        "finished": [],
+        "state": "running"
+      }
+    },
+    {
+      "effects": [
+        {
+          "kind": "log",
+          "atMs": 600000,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "Stall watchdog paused for 570: the install is waiting on the user"
+        }
+      ]
+    },
+    {
+      "effects": []
+    },
+    {
+      "effects": [],
+      "result": {
+        "elements": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 0,
+            "params": {
+              "appName": "570",
+              "runner": "steam",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "570",
+                "title": "Title of 570",
+                "runner": "steam"
+              },
+              "size": "?? MB"
+            }
+          }
+        ],
+        "finished": [],
+        "state": "running"
+      }
+    },
+    {
+      "effects": [
+        {
+          "kind": "log",
+          "atMs": 1500000,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "Stall watchdog re-armed for 570 after 900s waiting on the user"
+        }
+      ]
+    },
+    {
+      "effects": [
+        {
+          "kind": "log",
+          "atMs": 1980000,
+          "level": "WARNING",
+          "prefix": "DownloadManager",
+          "text": "Stall watchdog tripped for 570 but no abort controller is registered — nothing could be signalled"
+        },
+        {
+          "kind": "log",
+          "atMs": 1980000,
+          "level": "ERROR",
+          "prefix": "DownloadManager",
+          "text": "Installation of 570 failed with: install stalled — no progress observed for 480s (no-progress bound 8m)"
+        },
+        {
+          "kind": "log",
+          "atMs": 1980000,
+          "level": "WARNING",
+          "prefix": "DownloadManager",
+          "text": "No in-flight download to abort for 570 — the install failed outside its abort controller's lifetime"
+        },
+        {
+          "kind": "runner",
+          "atMs": 1980000,
+          "op": "stop",
+          "runner": "steam",
+          "appName": "570",
+          "args": [
+            false
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 1980000,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "570",
+              "runner": "steam",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 1980000,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "570",
+              "runner": "steam",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "raiseWindow",
+          "atMs": 1980000
+        },
+        {
+          "kind": "dialog",
+          "atMs": 1980000,
+          "args": [
+            "Error",
+            "The installation of Title of 570 failed: No download progress for 8 minutes — the install was stopped",
+            "ERROR",
+            null,
+            null
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 1980000,
+          "level": "WARNING",
+          "prefix": "DownloadManager",
+          "text": "Installation of 570 failed!"
+        },
+        {
+          "kind": "notify",
+          "atMs": 1980000,
+          "title": "Title of 570",
+          "body": "Installation Failed"
+        },
+        {
+          "kind": "store",
+          "atMs": 1980000,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "finished",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 1797510780000,
+              "params": {
+                "appName": "570",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "570",
+                  "title": "Title of 570",
+                  "runner": "steam"
+                },
+                "size": "?? MB"
+              },
+              "status": "error"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 1980000,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "570 added to download manager finished."
+        },
+        {
+          "kind": "store",
+          "atMs": 1980000,
+          "op": "delete",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": null
+        },
+        {
+          "kind": "store",
+          "atMs": 1980000,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": []
+        },
+        {
+          "kind": "log",
+          "atMs": 1980000,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "570 removed from download manager."
+        },
+        {
+          "kind": "emit",
+          "atMs": 1980000,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [],
+            "running"
+          ]
+        }
+      ]
+    },
+    {
+      "effects": [],
+      "result": {
+        "elements": [],
+        "finished": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 1797510780000,
+            "params": {
+              "appName": "570",
+              "runner": "steam",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "570",
+                "title": "Title of 570",
+                "runner": "steam"
+              },
+              "size": "?? MB"
+            },
+            "status": "error"
+          }
+        ],
+        "state": "idle"
+      }
+    }
+  ],
+  "file": {
+    "__internal__": {
+      "gamelib": {
+        "schemaVersion": 3
+      }
+    },
+    "finished": [
+      {
+        "type": "install",
+        "addToQueueTime": 1000,
+        "startTime": 1797508800000,
+        "endTime": 1797510780000,
+        "params": {
+          "appName": "570",
+          "runner": "steam",
+          "path": "{home}/games",
+          "platformToInstall": "osx",
+          "gameInfo": {
+            "app_name": "570",
+            "title": "Title of 570",
+            "runner": "steam"
+          },
+          "size": "?? MB"
+        },
+        "status": "error"
+      }
+    ],
+    "queue": []
+  },
+  "pending": [
+    "install:steam:570"
+  ]
+}

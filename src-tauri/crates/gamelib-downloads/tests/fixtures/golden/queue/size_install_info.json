@@ -1,0 +1,540 @@
+{
+  "family": "queue",
+  "case": "size_install_info",
+  "input": {
+    "seed": null,
+    "games": {
+      "nile:kib": {
+        "installInfo": {
+          "manifest": {
+            "download_size": 1536
+          }
+        }
+      },
+      "nile:gib": {
+        "installInfo": {
+          "manifest": {
+            "download_size": 5905580032
+          }
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "enqueue",
+        "element": {
+          "type": "install",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "kib",
+            "runner": "nile",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "kib",
+              "title": "Title of kib",
+              "runner": "nile"
+            },
+            "branch": "beta",
+            "build": "42"
+          }
+        }
+      },
+      {
+        "do": "enqueue",
+        "element": {
+          "type": "install",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "gib",
+            "runner": "nile",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "gib",
+              "title": "Title of gib",
+              "runner": "nile"
+            }
+          }
+        }
+      },
+      {
+        "do": "info"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "effects": [
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "kib",
+              "runner": "nile",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "kib",
+              "runner": "nile",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "runner",
+          "atMs": 0,
+          "op": "getInstallInfo",
+          "runner": "nile",
+          "appName": "kib",
+          "args": [
+            "osx",
+            {
+              "branch": "beta",
+              "build": "42"
+            }
+          ]
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "kib",
+                "runner": "nile",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "kib",
+                  "title": "Title of kib",
+                  "runner": "nile"
+                },
+                "branch": "beta",
+                "build": "42",
+                "size": "1.5 KiB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "Title of kib  was added to the download queue."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "kib",
+                  "runner": "nile",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "kib",
+                    "title": "Title of kib",
+                    "runner": "nile"
+                  },
+                  "branch": "beta",
+                  "build": "42",
+                  "size": "1.5 KiB"
+                }
+              }
+            ],
+            "idle"
+          ]
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 0,
+              "params": {
+                "appName": "kib",
+                "runner": "nile",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "kib",
+                  "title": "Title of kib",
+                  "runner": "nile"
+                },
+                "branch": "beta",
+                "build": "42",
+                "size": "1.5 KiB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 1797508800000,
+                "endTime": 0,
+                "params": {
+                  "appName": "kib",
+                  "runner": "nile",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "kib",
+                    "title": "Title of kib",
+                    "runner": "nile"
+                  },
+                  "branch": "beta",
+                  "build": "42",
+                  "size": "1.5 KiB"
+                }
+              }
+            ],
+            "running"
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "kib",
+              "runner": "nile",
+              "status": "installing",
+              "folder": "{home}/games"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "kib",
+              "runner": "nile",
+              "status": "installing",
+              "folder": "{home}/games"
+            }
+          ]
+        },
+        {
+          "kind": "notify",
+          "atMs": 0,
+          "title": "Title of kib",
+          "body": "Installation Started"
+        },
+        {
+          "kind": "rust",
+          "atMs": 0,
+          "channel": "knownfix_fetch_remote",
+          "args": [
+            {
+              "appName": "kib",
+              "runner": "nile"
+            }
+          ]
+        },
+        {
+          "kind": "runner",
+          "atMs": 0,
+          "op": "install",
+          "runner": "nile",
+          "appName": "kib",
+          "args": [
+            {
+              "path": "{home}/games",
+              "sdlList": [],
+              "platformToInstall": "osx",
+              "build": "42",
+              "branch": "beta"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effects": [
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "gib",
+              "runner": "nile",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "gib",
+              "runner": "nile",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "runner",
+          "atMs": 0,
+          "op": "getInstallInfo",
+          "runner": "nile",
+          "appName": "gib",
+          "args": [
+            "osx",
+            {}
+          ]
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 0,
+              "params": {
+                "appName": "kib",
+                "runner": "nile",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "kib",
+                  "title": "Title of kib",
+                  "runner": "nile"
+                },
+                "branch": "beta",
+                "build": "42",
+                "size": "1.5 KiB"
+              }
+            },
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "gib",
+                "runner": "nile",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "gib",
+                  "title": "Title of gib",
+                  "runner": "nile"
+                },
+                "size": "5.5 GiB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "Title of gib  was added to the download queue."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 1797508800000,
+                "endTime": 0,
+                "params": {
+                  "appName": "kib",
+                  "runner": "nile",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "kib",
+                    "title": "Title of kib",
+                    "runner": "nile"
+                  },
+                  "branch": "beta",
+                  "build": "42",
+                  "size": "1.5 KiB"
+                }
+              },
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "gib",
+                  "runner": "nile",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "gib",
+                    "title": "Title of gib",
+                    "runner": "nile"
+                  },
+                  "size": "5.5 GiB"
+                }
+              }
+            ],
+            "running"
+          ]
+        }
+      ]
+    },
+    {
+      "effects": [],
+      "result": {
+        "elements": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 0,
+            "params": {
+              "appName": "kib",
+              "runner": "nile",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "kib",
+                "title": "Title of kib",
+                "runner": "nile"
+              },
+              "branch": "beta",
+              "build": "42",
+              "size": "1.5 KiB"
+            }
+          },
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 0,
+            "endTime": 0,
+            "params": {
+              "appName": "gib",
+              "runner": "nile",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "gib",
+                "title": "Title of gib",
+                "runner": "nile"
+              },
+              "size": "5.5 GiB"
+            }
+          }
+        ],
+        "finished": [],
+        "state": "running"
+      }
+    }
+  ],
+  "file": {
+    "queue": [
+      {
+        "type": "install",
+        "addToQueueTime": 1000,
+        "startTime": 1797508800000,
+        "endTime": 0,
+        "params": {
+          "appName": "kib",
+          "runner": "nile",
+          "path": "{home}/games",
+          "platformToInstall": "osx",
+          "gameInfo": {
+            "app_name": "kib",
+            "title": "Title of kib",
+            "runner": "nile"
+          },
+          "branch": "beta",
+          "build": "42",
+          "size": "1.5 KiB"
+        }
+      },
+      {
+        "type": "install",
+        "addToQueueTime": 1000,
+        "startTime": 0,
+        "endTime": 0,
+        "params": {
+          "appName": "gib",
+          "runner": "nile",
+          "path": "{home}/games",
+          "platformToInstall": "osx",
+          "gameInfo": {
+            "app_name": "gib",
+            "title": "Title of gib",
+            "runner": "nile"
+          },
+          "size": "5.5 GiB"
+        }
+      }
+    ],
+    "__internal__": {
+      "gamelib": {
+        "schemaVersion": 3
+      }
+    }
+  },
+  "pending": [
+    "install:nile:kib"
+  ]
+}

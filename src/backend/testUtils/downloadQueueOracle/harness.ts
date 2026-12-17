@@ -594,7 +594,7 @@ type QueueStep =
 
 /** What the fake library manager of one game answers. */
 interface GameFixture {
-  /** Merged over `{ app_name, title: 'Title of <appName>' }`; answered by `getGameInfo`. */
+  /** Merged over `{ app_name, title: 'Title of <appName>', is_installed: false, install: {} }`; answered by `getGameInfo`. */
   info?: Record<string, unknown>
   /** Answered by `getInstallInfo`; absent means `null`. */
   installInfo?: unknown
@@ -744,6 +744,13 @@ function assertInsideHome(scenario: QueueScenario, home: string): void {
   }
 }
 
+/** An error with no stack frames: the logger prints a logged error's stack, and frames are host paths. */
+function scriptedError(message: string): Error {
+  const error = new Error(message)
+  error.stack = `Error: ${message}`
+  return error
+}
+
 interface PendingRun {
   op: 'install' | 'update'
   runner: string
@@ -796,6 +803,8 @@ export async function runQueueScenario(
     const infoOf = (runner: string, appName: string) => ({
       app_name: appName,
       title: `Title of ${appName}`,
+      is_installed: false,
+      install: {},
       ...(toReal(games[`${runner}:${appName}`]?.info ?? {}) as object)
     })
     const run = (op: PendingRun['op'], runner: string, appName: string) => {
@@ -949,7 +958,7 @@ export async function runQueueScenario(
           }
           const answer = answers.length > 1 ? answers.shift()! : answers[0]!
           return 'reject' in answer
-            ? Promise.reject(new Error(answer.reject))
+            ? Promise.reject(scriptedError(answer.reject))
             : Promise.resolve(toReal(answer.resolve))
         },
         appState: {
@@ -1046,7 +1055,10 @@ export async function runQueueScenario(
           } else {
             const { message, isTimeout } = step.result.reject
             call.reject(
-              Object.assign(new Error(message), isTimeout ? { isTimeout } : {})
+              Object.assign(
+                scriptedError(message),
+                isTimeout ? { isTimeout } : {}
+              )
             )
           }
           return undefined
