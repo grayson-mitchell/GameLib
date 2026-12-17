@@ -8,14 +8,16 @@
 //! **Cancel.** A run claims its app's abort id and registers its child under it some time after it started, and it can make
 //! several runs under the one claim. One signal at cancel time can therefore find nothing (RESEARCH Pitfall 3), so
 //! [`cancel_until_settled`] repeats it until the run has answered. The signal is `call_runner::run_abort`, the runner half of
-//! `abort_run`: the other half ends a tracked game registered under the same id, which is not this run's to end.
+//! `abort_run`: the other half ends a tracked game registered under the same id, which is not this run's to end. It names an
+//! app and no run, so only an app's newest run sends it ([`AppRuns`]).
 //!
 //! **After a `done`.** What the store's router did after a finished install or update runs in [`post_run`], started once the
 //! outcome is decided and never awaited by the run.
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::pin::pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use gamelib_core::shutdown::Shutdown;
@@ -70,6 +72,67 @@ pub(crate) async fn cancel_until_settled<T>(
     }
     drop(registrant);
     run.await
+}
+
+/// The runs that have not answered, by app and oldest first.
+///
+/// A cancel signal names an app and no run. A run that tripped its watchdog is settled without its answer and goes on
+/// signalling until it has one, which may be never, and the app's next run must not be what that ends. So a run signals only
+/// while it is its app's newest ([`AppRun::is_newest`]), and takes the signalling up again once the later runs are over.
+#[derive(Clone, Default)]
+pub(crate) struct AppRuns(Arc<Mutex<AppRunTable>>);
+
+#[derive(Default)]
+struct AppRunTable {
+    next: u64,
+    live: HashMap<String, Vec<u64>>,
+}
+
+/// One run's place in [`AppRuns`], given up when it is dropped.
+pub(crate) struct AppRun {
+    runs: AppRuns,
+    key: String,
+    id: u64,
+}
+
+impl AppRuns {
+    fn table(&self) -> MutexGuard<'_, AppRunTable> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Enters a run of `key` as its newest.
+    pub(crate) fn begin(&self, key: String) -> AppRun {
+        let mut table = self.table();
+        table.next += 1;
+        let id = table.next;
+        table.live.entry(key.clone()).or_default().push(id);
+        drop(table);
+        AppRun {
+            runs: self.clone(),
+            key,
+            id,
+        }
+    }
+}
+
+impl AppRun {
+    /// Whether no later run of the same app is still unanswered.
+    pub(crate) fn is_newest(&self) -> bool {
+        let table = self.runs.table();
+        table.live.get(&self.key).and_then(|ids| ids.last()) == Some(&self.id)
+    }
+}
+
+impl Drop for AppRun {
+    fn drop(&mut self) {
+        let mut table = self.runs.table();
+        if let Some(ids) = table.live.get_mut(&self.key) {
+            ids.retain(|id| *id != self.id);
+            if ids.is_empty() {
+                table.live.remove(&self.key);
+            }
+        }
+    }
 }
 
 /// A store whose installs and updates this adapter runs.
@@ -349,6 +412,8 @@ pub(crate) struct ShellRunner {
     /// Steam's installs and updates go through the launch path, not a store op.
     steam: SteamRunner,
     shutdown: Shutdown,
+    /// The store ops' runs that have not answered.
+    runs: AppRuns,
     /// What the steps after a `done` run through.
     post: Arc<dyn PostRunPorts>,
 }
@@ -367,6 +432,7 @@ impl ShellRunner {
             stores,
             steam: SteamRunner::new(shutdown.clone()),
             shutdown,
+            runs: AppRuns::default(),
             post: Arc::new(post_run::ShellPostRunPorts),
         }
     }
@@ -393,10 +459,13 @@ impl ShellRunner {
         let post = Arc::clone(&self.post);
         let store = call.store;
         let app = done.app.clone();
+        let turn = self.runs.begin(format!("{store:?}:{app}"));
         Box::pin(async move {
             let run = stores.run(call);
             let signal = || {
-                stores.abort(store, &app);
+                if turn.is_newest() {
+                    stores.abort(store, &app);
+                }
             };
             let answer = cancel_until_settled(run, cancel.clone(), &shutdown, signal).await;
             let outcome = outcome_of(answer, cancel.is_cancelled());
@@ -990,6 +1059,93 @@ mod tests {
             *scripted.signals.lock().unwrap(),
             vec![(Store::Gog, "77".to_owned())]
         );
+    }
+
+    /// Stores whose runs answer only what the test sends them, whatever is signalled.
+    #[derive(Default)]
+    struct Deaf {
+        runs: Mutex<
+            std::collections::VecDeque<tokio::sync::oneshot::Receiver<Result<Value, String>>>,
+        >,
+        signals: std::sync::atomic::AtomicUsize,
+    }
+
+    impl Stores for Arc<Deaf> {
+        fn run(&self, _call: Call) -> BoxFuture<Result<Value, String>> {
+            let answer = self.runs.lock().unwrap().pop_front().expect("a run");
+            Box::pin(async move {
+                match answer.await {
+                    Ok(answer) => answer,
+                    Err(_) => std::future::pending().await,
+                }
+            })
+        }
+
+        fn nile_max_workers(&self) -> Option<u32> {
+            None
+        }
+
+        fn has_abort(&self, _store: Store, _app: &str) -> bool {
+            true
+        }
+
+        fn abort(&self, _store: Store, _app: &str) -> bool {
+            self.signals.fetch_add(1, Ordering::SeqCst);
+            true
+        }
+    }
+
+    /// A run that tripped its watchdog is cancelled and settled without its answer, so the app can be run again while it is
+    /// still signalling (93 review WR-02).
+    #[test]
+    fn a_run_that_has_not_answered_its_cancel_does_not_signal_the_apps_next_run() {
+        block_paused(async {
+            let deaf: Arc<Deaf> = Arc::default();
+            let (_wedged, first_answer) = tokio::sync::oneshot::channel();
+            let (retry_answer, second_answer) = tokio::sync::oneshot::channel();
+            deaf.runs
+                .lock()
+                .unwrap()
+                .extend([first_answer, second_answer]);
+            let shell = ShellRunner::over(Arc::new(Arc::clone(&deaf)), Shutdown::new());
+            let signals = || deaf.signals.load(Ordering::SeqCst);
+            let wait = || tokio::time::sleep(Duration::from_secs(1));
+
+            let tripped = CancellationToken::new();
+            let first =
+                tokio::spawn(shell.install(element("gog", "77", "install"), tripped.clone()));
+            wait().await;
+            tripped.cancel();
+            wait().await;
+            assert!(
+                signals() >= 2,
+                "the tripped run is signalled until it answers"
+            );
+
+            let retry = tokio::spawn(
+                shell.install(element("gog", "77", "install"), CancellationToken::new()),
+            );
+            // Once the retry has begun.
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let before = signals();
+            wait().await;
+            assert_eq!(
+                signals(),
+                before,
+                "the retry was signalled by the tripped run"
+            );
+
+            retry_answer
+                .send(Err("gog_install:failed".to_owned()))
+                .unwrap();
+            assert_eq!(retry.await.unwrap().status, DmStatus::Error);
+            wait().await;
+            assert!(
+                signals() > before,
+                "with the retry over, the tripped run is signalled again"
+            );
+            first.abort();
+        });
     }
 
     #[test]
