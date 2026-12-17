@@ -111,7 +111,7 @@ impl Run<'_> {
         if !external {
             ctx.host.notify(
                 &self.title,
-                &ctx.catalog.t_unescaped(
+                &(ctx.catalog)().t_unescaped(
                     "notify.install.startInstall",
                     "Installation Started",
                     &Map::new(),
@@ -166,7 +166,11 @@ impl Run<'_> {
                     message: trip.message(STALL_LABEL),
                     ..RunError::default()
                 });
-                (failed, stall_log_line(&trip), stall_reason(&ctx.catalog))
+                (
+                    failed,
+                    stall_log_line(&trip),
+                    stall_reason(&(ctx.catalog)()),
+                )
             }
         };
         if outcome.status == DmStatus::Error {
@@ -219,7 +223,7 @@ impl Run<'_> {
         if external && failed {
             let buttons = match outcome.error.as_ref().and_then(|e| e.action.as_deref()) {
                 Some("signIn") => vec![DialogButton {
-                    text: ctx.catalog.t(
+                    text: (ctx.catalog)().t(
                         "gamelib:box.error.install.signInToSteam",
                         "Sign in to Steam",
                         &Map::new(),
@@ -239,8 +243,8 @@ impl Run<'_> {
                 }),
             );
             ctx.host.dialog(Dialog {
-                title: ctx.catalog.t("box.error.title", "Error", &Map::new()),
-                message: ctx.catalog.t(
+                title: (ctx.catalog)().t("box.error.title", "Error", &Map::new()),
+                message: (ctx.catalog)().t(
                     "gamelib:box.error.install.failed",
                     "The installation of {{title}} failed: {{error}}",
                     &params,
@@ -273,8 +277,7 @@ impl Run<'_> {
             .game_status(Json::from(self.status_payload("updating")));
         ctx.host.notify(
             &self.title,
-            &ctx.catalog
-                .t_unescaped("notify.update.started", "Update Started", &Map::new()),
+            &(ctx.catalog)().t_unescaped("notify.update.started", "Update Started", &Map::new()),
         );
 
         let ran = ctx
@@ -308,7 +311,7 @@ impl Run<'_> {
         if self.runner != "legendary" || !self.ctx.host.epic_outage().await {
             return false;
         }
-        let catalog = &self.ctx.catalog;
+        let catalog = (self.ctx.catalog)();
         self.ctx.host.dialog(Dialog {
             title: catalog.t("box.warning.title", "Warning", &Map::new()),
             message: catalog.t(key, default, &Map::new()),

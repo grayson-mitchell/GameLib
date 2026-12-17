@@ -1085,7 +1085,7 @@ impl Actor {
                 CancelDelete::KeptSharedDirectory | CancelDelete::Done => None,
             };
             if let Some((key, default)) = body {
-                let body = ctx.catalog.t_unescaped(key, default, &Map::new());
+                let body = (ctx.catalog)().t_unescaped(key, default, &Map::new());
                 ctx.host.notify(&title, &body);
             }
             drop(registrant);

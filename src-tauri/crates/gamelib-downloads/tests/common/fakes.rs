@@ -700,7 +700,10 @@ impl Fakes {
             clock: Arc::new(FakeClock {
                 recorder: recorder.clone(),
             }),
-            catalog: Arc::new(Catalog::load(&locales, "en")),
+            catalog: {
+                let catalog = Arc::new(Catalog::load(&locales, "en"));
+                Arc::new(move || Arc::clone(&catalog))
+            },
             shutdown: Shutdown::new(),
         };
         Fakes {
