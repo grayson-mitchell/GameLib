@@ -1,4 +1,53 @@
 {
+  "quirk_enqueue_in_startup_window": {
+    "effects": {
+      "6": [[6, 0, 10]]
+    },
+    "pending": ["install:gog:b"],
+    "why": "The startup resume started the running head `a` a second time. When that second run of `a` settled, its loop went on to the head `b`, whose run the first loop had already started and nobody had aborted, and the TS started `b` again, so `b` was installed twice at once. A settle does not start a head whose app has a live run: the last step ends with the removal of `a` and one run of `b` is left pending."
+  },
+  "quirk_resume_before_abort_settled": {
+    "effects": {
+      "2": [[2, 0, 2]],
+      "4": [
+        [4, 0, 2],
+        [2, 2, 7]
+      ],
+      "6": [
+        [6, 0, 6],
+        [4, 6, 8],
+        [6, 6, 9],
+        [4, 11, 12]
+      ]
+    },
+    "results": {
+      "5": {
+        "elements": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 0,
+            "params": {
+              "appName": "a",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "a",
+                "title": "Title of a",
+                "runner": "gog"
+              },
+              "size": "?? MB"
+            }
+          }
+        ],
+        "finished": [],
+        "state": "running"
+      }
+    },
+    "why": "A resume before the aborted run had settled. The TS started a second run of `a` at once, beside the first, and then took the first run's `abort` for the outcome of the download: it showed a `canceled` notification, recorded `a` as finished `abort` and removed it from the queue while its new run was in flight. The resume now publishes `running` and queues the start behind the aborted run. That run's settle is superseded: it says, records and removes nothing, and the new run starts then. The new run's `done` is the one outcome of the download, and it is the one that takes `a` out of the queue."
+  },
   "startup_offline_today": {
     "logPrefix": {
       "from": "Backend",

@@ -12,9 +12,16 @@
 //! the top of the loop, `head_checked` continues after the Steam check and `settled` after the run.
 //! Whether a loop is the startup one travels with its continuation, as the TS `isStartup` local did.
 //!
-//! This is the parity port (D-11): it does what the TS did on every recorded scenario, including
-//! that two loops can run at once and start the same head twice.
+//! It does what the TS did on every recorded scenario, except where the case's entry in
+//! `tests/fixtures/golden/queue/deltas.json` says it fixes a TS defect (D-11).
+//!
+//! An app has one run at a time. A resume that arrives before the run a pause aborted has settled
+//! queues its start behind that run, and every start, queued or not, takes the next generation
+//! number. A settle whose generation is older than its app's latest is superseded: it starts the
+//! queued run and records nothing. A pause, a cancel, a stall trip and a quit take no generation, so
+//! the settle of the run they end is processed like any other.
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -84,6 +91,9 @@ pub fn spawn_actor(
         reports,
         runs: Vec::new(),
         next_run: 0,
+        generation: 0,
+        latest: HashMap::new(),
+        queued: HashMap::new(),
     };
     tokio::spawn(actor.serve(commands, reports_rx));
     handle
@@ -107,15 +117,27 @@ enum Report {
     RunSettled { run: u64, outcome: RunOutcome },
 }
 
-/// One run that has been started and has not reported back.
+/// One run that has been started and has not reported back: its app's in-flight marker.
 struct InFlight {
     id: u64,
+    /// The generation it was started as.
+    generation: u64,
+    /// Whether a pause or a cancel has stopped it. Such a run is only unwinding, so its app's next
+    /// run may be queued behind it.
+    aborted: bool,
     /// Whether the loop that started it is the startup one.
     startup: bool,
     /// The element as it was when the run started, with its `startTime`.
     element: Json,
     cancel: CancellationToken,
     events: mpsc::Sender<WatchdogEvent>,
+}
+
+/// A start waiting for the aborted run of the same app to settle.
+struct QueuedStart {
+    startup: bool,
+    /// The head as it was stamped and published when the start was queued.
+    element: Json,
 }
 
 struct Actor {
@@ -137,6 +159,12 @@ struct Actor {
     reports: mpsc::UnboundedSender<Report>,
     runs: Vec<InFlight>,
     next_run: u64,
+    /// The last generation handed out.
+    generation: u64,
+    /// Per app, the generation of the latest run started or queued.
+    latest: HashMap<String, u64>,
+    /// Per app, the start waiting for that app's aborted run to settle.
+    queued: HashMap<String, QueuedStart>,
 }
 
 impl Actor {
@@ -174,7 +202,7 @@ impl Actor {
                     self.started_up = true;
                     self.prune_unknown_runners();
                 }
-                self.advance(true).await;
+                self.advance_from(true, false).await;
             }
             Command::Online(online) => self.connectivity(online).await,
             Command::Progress { app, payload } => {
@@ -433,9 +461,26 @@ impl Actor {
         self.publish();
     }
 
+    /// Whether `head`'s app is already being downloaded or about to be: a run of it that was not
+    /// aborted is in flight, or a start of it is queued. Starting it again would install it twice
+    /// and supersede the run that is doing the work.
+    fn is_live(&self, head: &Json) -> bool {
+        let app = element::app_name(head);
+        app.is_some_and(|app| self.queued.contains_key(app))
+            || self
+                .runs
+                .iter()
+                .any(|run| !run.aborted && element::app_name(&run.element) == app)
+    }
+
     /// The top of the TS `initQueue` loop: does with the head what it asks for, up to the next
-    /// thing that has to be waited for.
+    /// thing that has to be waited for. Nothing, not even the state, changes for a head that is
+    /// already live: its own settle moves the queue on.
     async fn advance(&mut self, startup: bool) {
+        self.advance_from(startup, true).await;
+    }
+
+    async fn advance_from(&mut self, startup: bool, guarded: bool) {
         loop {
             // An exit starts nothing new. What is queued stays queued.
             if self.ctx.shutdown.token().is_cancelled() {
@@ -460,6 +505,9 @@ impl Actor {
                 self.emit();
                 self.publish();
                 continue;
+            }
+            if guarded && self.is_live(&head) {
+                return;
             }
             if element::kind(&head) == Some(Kind::Install)
                 && element::is_steam_managed_externally(&head)
@@ -497,6 +545,9 @@ impl Actor {
             Some(head) if element::same_entry(head, &checked) => head.clone(),
             _ => return self.advance(startup).await,
         };
+        if self.is_live(&head) {
+            return;
+        }
         if !installed {
             return self.start_or_defer(startup, head).await;
         }
@@ -535,13 +586,39 @@ impl Actor {
         self.state = QueueState::Running;
         self.emit();
         self.publish();
-        self.start_run(startup, head).await;
+        let app = element::app_name(&head).unwrap_or_default().to_owned();
+        let (mut in_flight, mut live) = (false, false);
+        for run in &self.runs {
+            if element::app_name(&run.element) == Some(app.as_str()) {
+                in_flight = true;
+                live |= !run.aborted;
+            }
+        }
+        let generation = match self.latest.get(&app) {
+            // Only an unguarded startup gets here: its second run of the head supersedes nothing.
+            Some(latest) if live => *latest,
+            _ => {
+                self.generation += 1;
+                self.latest.insert(app.clone(), self.generation);
+                self.generation
+            }
+        };
+        if in_flight && !live {
+            // The run a pause or a cancel aborted has not let go of the app yet.
+            let start = QueuedStart {
+                startup,
+                element: head,
+            };
+            self.queued.insert(app, start);
+            return;
+        }
+        self.start_run(startup, generation, head).await;
     }
 
     /// Spawns the run of `element` and returns once it has been polled for the first time, so what a
     /// run does before its first wait is done before the loop takes its next command (as in the TS,
     /// where that part was synchronous). The run itself is not waited for.
-    async fn start_run(&mut self, startup: bool, element: Json) {
+    async fn start_run(&mut self, startup: bool, generation: u64, element: Json) {
         let id = self.next_run;
         self.next_run += 1;
         let cancel = self.ctx.shutdown.token().child_token();
@@ -576,6 +653,8 @@ impl Actor {
 
         self.runs.push(InFlight {
             id,
+            generation,
+            aborted: false,
             startup,
             element,
             cancel,
@@ -590,11 +669,19 @@ impl Actor {
             return;
         };
         let InFlight {
+            generation,
             startup,
             mut element,
             ..
         } = self.runs.remove(index);
         let app = element::app_name(&element).unwrap_or_default().to_owned();
+        match self.latest.get(&app) {
+            Some(latest) if generation < *latest => return self.superseded(startup, &app).await,
+            _ => {}
+        }
+        if !self.in_flight(&app) {
+            self.latest.remove(&app);
+        }
         if self.ctx.shutdown.token().is_cancelled() && outcome.status != DmStatus::Done {
             // The exit cancelled it. Settling it would take the download out of the queue.
             self.log(
@@ -618,6 +705,57 @@ impl Actor {
             return self.end_loop();
         }
         self.advance(startup).await;
+    }
+
+    fn in_flight(&self, app: &str) -> bool {
+        let mut runs = self.runs.iter();
+        runs.any(|run| element::app_name(&run.element) == Some(app))
+    }
+
+    /// The end of a run that a later start of its app has superseded. The download is not over, so
+    /// nothing is said, recorded or removed; the app is free now, so the queued run starts.
+    async fn superseded(&mut self, startup: bool, app: &str) {
+        if self.in_flight(app) || self.ctx.shutdown.token().is_cancelled() {
+            return;
+        }
+        let queued = self.queued.remove(app);
+        let head = self.queue.first().cloned();
+        match (queued, head, self.latest.get(app).copied()) {
+            (Some(queued), Some(head), Some(generation))
+                if self.state == QueueState::Running && element::app_name(&head) == Some(app) =>
+            {
+                if head == queued.element {
+                    self.start_run(queued.startup, generation, head).await;
+                } else {
+                    // Replaced by a re-enqueue while it waited, so it is stamped and published anew.
+                    self.start_or_defer(queued.startup, head).await;
+                }
+            }
+            // The head the start was queued for has left the queue since.
+            _ => {
+                self.latest.remove(app);
+                if self.state != QueueState::Paused {
+                    self.advance(startup).await;
+                }
+            }
+        }
+    }
+
+    /// Drops the start queued for `app`, if there is one. The run it was queued behind is the app's
+    /// latest again, so that run's settle is processed and moves the queue on.
+    fn unqueue(&mut self, app: &str) {
+        if self.queued.remove(app).is_none() {
+            return;
+        }
+        let in_flight = self
+            .runs
+            .iter()
+            .filter(|run| element::app_name(&run.element) == Some(app))
+            .map(|run| run.generation)
+            .max();
+        if let Some(generation) = in_flight {
+            self.latest.insert(app.to_owned(), generation);
+        }
     }
 
     fn pause(&mut self) {
@@ -646,16 +784,20 @@ impl Actor {
         }
     }
 
-    /// Stops `element`'s download: the abort registered for its app, the runner's own stop, and the
-    /// token of every run of it in flight.
-    fn stop(&self, element: &Json) {
+    /// Stops `element`'s download: the abort registered for its app, the runner's own stop, the
+    /// token of every run of it in flight, and any start queued behind one.
+    fn stop(&mut self, element: &Json) {
         self.ctx.runner.abort(element);
         self.ctx.runner.stop(element);
         let app = element::app_name(element);
-        for run in &self.runs {
+        for run in &mut self.runs {
             if element::app_name(&run.element) == app {
+                run.aborted = true;
                 run.cancel.cancel();
             }
+        }
+        if let Some(app) = app {
+            self.unqueue(app);
         }
     }
 
@@ -669,6 +811,7 @@ impl Actor {
         if self.state == QueueState::Running {
             self.stop(&current);
         }
+        self.unqueue(element::app_name(&current).unwrap_or_default());
         // Forced: a cancelled Steam download never gets a `done` from Steam's poller.
         self.remove_from_queue(element::app_name(&current).unwrap_or_default(), true);
         if remove_downloaded {

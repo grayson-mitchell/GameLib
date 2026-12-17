@@ -15,6 +15,28 @@ const FAMILY: &str = "queue";
 /// lower it.
 const QUEUE_FLOOR: usize = 29;
 
+/// The cases whose replay differs from the TS recording, each with its reason in `deltas.json`.
+const DELTA_CASES: &[&str] = &[
+    "quirk_enqueue_in_startup_window",
+    "quirk_resume_before_abort_settled",
+    "startup_offline_today",
+];
+
+#[test]
+fn delta_cases_are_the_documented_ones() {
+    let deltas = common::deltas(FAMILY);
+    let deltas = deltas.as_object().unwrap();
+    let mut keys: Vec<&str> = deltas.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, DELTA_CASES);
+    for (case, delta) in deltas {
+        assert!(
+            delta["why"].as_str().is_some_and(|why| !why.is_empty()),
+            "{case} has no prose"
+        );
+    }
+}
+
 #[test]
 fn every_golden_replays_equal() {
     let cases = common::cases(FAMILY, QUEUE_FLOOR);
