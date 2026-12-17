@@ -309,6 +309,10 @@ pub(crate) enum RustInvokeChannel {
     NileUpdate,
     SideloadStop,
     SideloadUninstall,
+    DownloadsEnqueue,
+    DownloadsInfo,
+    DownloadsIsRunning,
+    DownloadsMarkQuitting,
     ShortcutsExist,
     ShortcutsAdd,
     ShortcutsRemove,
@@ -606,6 +610,10 @@ impl RustInvokeChannel {
         RustInvokeChannel::NileUpdate,
         RustInvokeChannel::SideloadStop,
         RustInvokeChannel::SideloadUninstall,
+        RustInvokeChannel::DownloadsEnqueue,
+        RustInvokeChannel::DownloadsInfo,
+        RustInvokeChannel::DownloadsIsRunning,
+        RustInvokeChannel::DownloadsMarkQuitting,
         RustInvokeChannel::ShortcutsExist,
         RustInvokeChannel::ShortcutsAdd,
         RustInvokeChannel::ShortcutsRemove,
@@ -903,6 +911,10 @@ impl RustInvokeChannel {
             "nile_update" => Some(RustInvokeChannel::NileUpdate),
             "sideload_stop" => Some(RustInvokeChannel::SideloadStop),
             "sideload_uninstall" => Some(RustInvokeChannel::SideloadUninstall),
+            "downloads_enqueue" => Some(RustInvokeChannel::DownloadsEnqueue),
+            "downloads_info" => Some(RustInvokeChannel::DownloadsInfo),
+            "downloads_is_running" => Some(RustInvokeChannel::DownloadsIsRunning),
+            "downloads_mark_quitting" => Some(RustInvokeChannel::DownloadsMarkQuitting),
             "shortcuts_exist" => Some(RustInvokeChannel::ShortcutsExist),
             "shortcuts_add" => Some(RustInvokeChannel::ShortcutsAdd),
             "shortcuts_remove" => Some(RustInvokeChannel::ShortcutsRemove),
@@ -1202,6 +1214,10 @@ impl RustInvokeChannel {
             RustInvokeChannel::NileUpdate => "nile_update",
             RustInvokeChannel::SideloadStop => "sideload_stop",
             RustInvokeChannel::SideloadUninstall => "sideload_uninstall",
+            RustInvokeChannel::DownloadsEnqueue => "downloads_enqueue",
+            RustInvokeChannel::DownloadsInfo => "downloads_info",
+            RustInvokeChannel::DownloadsIsRunning => "downloads_is_running",
+            RustInvokeChannel::DownloadsMarkQuitting => "downloads_mark_quitting",
             RustInvokeChannel::ShortcutsExist => "shortcuts_exist",
             RustInvokeChannel::ShortcutsAdd => "shortcuts_add",
             RustInvokeChannel::ShortcutsRemove => "shortcuts_remove",
@@ -7019,6 +7035,45 @@ impl SideloadUninstallArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "sideload_uninstall:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "sideload_uninstall:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct DownloadsEnqueueArgs {
+    pub(crate) element: Value,
+}
+
+impl DownloadsEnqueueArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let element = serde_json::from_value(args.first().ok_or_else(|| "downloads_enqueue:bad-args".to_string())?.clone()).map_err(|_| "downloads_enqueue:bad-args".to_string())?;
+        Ok(Self { element })
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DownloadsInfoArgs;
+
+impl DownloadsInfoArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DownloadsIsRunningArgs;
+
+impl DownloadsIsRunningArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DownloadsMarkQuittingArgs;
+
+impl DownloadsMarkQuittingArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
     }
 }
 

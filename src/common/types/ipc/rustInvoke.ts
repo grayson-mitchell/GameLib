@@ -253,6 +253,10 @@ import {
   RUST_NILE_UPDATE,
   RUST_SIDELOAD_STOP,
   RUST_SIDELOAD_UNINSTALL,
+  RUST_DOWNLOADS_ENQUEUE,
+  RUST_DOWNLOADS_INFO,
+  RUST_DOWNLOADS_IS_RUNNING,
+  RUST_DOWNLOADS_MARK_QUITTING,
   RUST_LAUNCH_SETUP_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPER_ENV_VARS,
   RUST_LAUNCH_SETUP_WRAPPERS,
@@ -616,6 +620,19 @@ const knownFixGameSettings = z
     'gameSettings must be an object'
   )
   .meta({ title: 'gameSettings', 'x-rust-value': true })
+
+/**
+ * Phase 93 (93-08): the one queue element `downloads_enqueue` is sent, opaque to the generated Rust decode
+ * (`x-rust-value`): the shell checks it with its own validator before the queue sees it.
+ */
+const downloadsQueueElement = z
+  .unknown()
+  .refine(
+    (value) =>
+      typeof value === 'object' && value !== null && !Array.isArray(value),
+    'element must be an object'
+  )
+  .meta({ title: 'element', 'x-rust-value': true })
 
 /** A string-to-string env map as the known-fix overlay op takes it, opaque to the generated decode. */
 const knownFixEnvMap = (title: string) =>
@@ -2400,7 +2417,11 @@ export const rustInvokeArgs = {
     z.number().int().nonnegative().nullish().meta({ title: 'maxWorkers' })
   ]),
   [RUST_SIDELOAD_STOP]: z.tuple([z.string().meta({ title: 'appName' })]),
-  [RUST_SIDELOAD_UNINSTALL]: z.tuple([sideloadUninstallRequest])
+  [RUST_SIDELOAD_UNINSTALL]: z.tuple([sideloadUninstallRequest]),
+  [RUST_DOWNLOADS_ENQUEUE]: z.tuple([downloadsQueueElement]),
+  [RUST_DOWNLOADS_INFO]: empty,
+  [RUST_DOWNLOADS_IS_RUNNING]: empty,
+  [RUST_DOWNLOADS_MARK_QUITTING]: empty
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */

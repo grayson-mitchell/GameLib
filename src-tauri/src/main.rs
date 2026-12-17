@@ -123,6 +123,7 @@ mod depot_dispatch;
 mod dialogs;
 mod engine_dispatch;
 mod engine_log;
+mod downloads_dispatch;
 mod gog_dispatch;
 mod gog_native;
 mod humble_action_transport;
