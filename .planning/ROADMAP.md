@@ -2019,7 +2019,7 @@ Plans:
   3. The finished list and persisted queue state survive restart
   4. The TypeScript download manager, `easydl` and their sidecar registrations are deleted in this phase
 
-**Plans:** 11/22 plans executed
+**Plans:** 13/22 plans executed
 
 Plans:
 **Wave 1**
@@ -2042,8 +2042,8 @@ Plans:
 - [x] 93-11-PLAN.md — queue actor with a shutdown registrant per run; queue, store and run goldens in full order
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 93-12-PLAN.md — Steam install/update routes, host members and abort arms behind the bridge hand-off port
-- [ ] 93-13-PLAN.md — quirk fixes as recorded deltas (generation token, a stall moves the queue on, startup and empty-queue pause)
+- [x] 93-12-PLAN.md — Steam install/update routes, host members and abort arms behind the bridge hand-off port
+- [x] 93-13-PLAN.md — quirk fixes as recorded deltas (generation token, a stall moves the queue on, startup and empty-queue pause)
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 93-14-PLAN.md — D-17 bridge hand-off frames (router, install, update, settle), run-settled op, cancel and stall trip, EOF settling

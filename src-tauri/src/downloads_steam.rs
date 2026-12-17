@@ -448,9 +448,10 @@ impl SteamRunner {
                 _ = exit.cancelled() => Ok(()),
             };
             if let Err(error) = ended {
-                crate::shell_log(&format!(
-                    "SteamGame.stop: appId {app} was not stopped: {error}"
-                ));
+                crate::shell_log_detail(
+                    &format!("SteamGame.stop: appId {app} was not stopped"),
+                    &error,
+                );
             }
             drop(registrant);
         });
