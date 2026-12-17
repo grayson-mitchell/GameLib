@@ -94,9 +94,11 @@ pub fn session_stop_op(args: &[Value]) -> Result<Value, String> {
     Ok(json!({ "stopped": outcome.stopped }))
 }
 
-/// `steambridge_session_phase`: answers `{ phase }`, `'starting'` or `'running'` for an app with a live monitor-phase
-/// session and `null` for one with none (the TypeScript `getBottleProcessMonitorPhase` read: a session whose launch has
-/// not reached its monitor reads `null`). A payload that is not one strict `{ appId }` object with a digits-only appId of at
+/// `steambridge_session_phase`: answers `{ phase, launching }`. `phase` is `'starting'` or `'running'` for an app with a live
+/// monitor-phase session and `null` for one with none (the TypeScript `getBottleProcessMonitorPhase` read: a session whose
+/// launch has not reached its monitor reads `null`). `launching` is `true` while the launch head is running a Play of the app,
+/// most of which is before any session exists: verify and update refuse on it (97.3 review CR-61). It is not folded into
+/// `phase`, which the launch route reads as a live monitor. A payload that is not one strict `{ appId }` object with a digits-only appId of at
 /// most ten answers `steambridge_session_phase:bad-args`; before the session context is installed
 /// `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`.
 pub fn session_phase_op(args: &[Value]) -> Result<Value, String> {
@@ -105,7 +107,9 @@ pub fn session_phase_op(args: &[Value]) -> Result<Value, String> {
     if ctx.shutdown.token().is_cancelled() {
         return Err(SHUTTING_DOWN.to_string());
     }
-    Ok(json!({ "phase": ctx.registry.monitor_phase(&app_id) }))
+    // The head first: a run that settles between the two reads has put its session in the registry by then.
+    let launching = crate::head::launching(&app_id);
+    Ok(json!({ "phase": ctx.registry.monitor_phase(&app_id), "launching": launching }))
 }
 
 #[cfg(test)]
@@ -177,22 +181,22 @@ mod tests {
         // The launch has begun and no monitor phase exists yet: the TypeScript read answered nothing.
         assert_eq!(
             session_phase_op(&phase_args("206060")),
-            Ok(json!({ "phase": null }))
+            Ok(json!({ "phase": null, "launching": false }))
         );
         assert!(ctx.registry.set_phase("206060", g, Phase::Starting));
         assert_eq!(
             session_phase_op(&phase_args("206060")),
-            Ok(json!({ "phase": "starting" }))
+            Ok(json!({ "phase": "starting", "launching": false }))
         );
         assert!(ctx.registry.set_phase("206060", g, Phase::Running));
         assert_eq!(
             session_phase_op(&phase_args("206060")),
-            Ok(json!({ "phase": "running" }))
+            Ok(json!({ "phase": "running", "launching": false }))
         );
         // Another app's session is not this one's phase.
         assert_eq!(
             session_phase_op(&phase_args("2060600")),
-            Ok(json!({ "phase": null }))
+            Ok(json!({ "phase": null, "launching": false }))
         );
         reset_for_test();
     }
@@ -203,7 +207,7 @@ mod tests {
         installed(Shutdown::new());
         assert_eq!(
             session_phase_op(&phase_args("206060")),
-            Ok(json!({ "phase": null }))
+            Ok(json!({ "phase": null, "launching": false }))
         );
         reset_for_test();
     }
@@ -289,7 +293,7 @@ mod tests {
         );
         let bridge = bridge_ctx(shutdown);
         let out = dispatch(SESSION_PHASE_OP, Some(&bridge), &phase_args("206060"));
-        assert_eq!(out, Ok(json!({ "phase": null })));
+        assert_eq!(out, Ok(json!({ "phase": null, "launching": false })));
         // The registrant of the op is released on return; only the live session's own is left.
         assert_eq!(
             bridge.shutdown.drain(std::time::Duration::ZERO),
@@ -628,7 +632,7 @@ mod tests {
         assert_eq!(launched["started"], json!(true));
         assert_eq!(
             dispatch(SESSION_PHASE_OP, Some(&bridge), &phase_args("206060")),
-            Ok(json!({ "phase": null })),
+            Ok(json!({ "phase": null, "launching": false })),
             "a launch with no monitor has no monitor phase"
         );
         assert_eq!(

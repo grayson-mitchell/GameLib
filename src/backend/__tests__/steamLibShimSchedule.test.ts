@@ -57,6 +57,9 @@
  *
  * 96.4-04 (2026-12-12): the remaining 96.4 rows re-dated by last caller (D-964-01): the three session-mirror shims 97
  * (the launch head's session state), `bridgeLaunchesInFlight` 98 (its maintenance-driver caller); no row is dated 96.4.
+ *
+ * 97.3 review CR-61: `bridgeLaunchesInFlight` is deleted with its last reader; the maintenance driver asks Rust whether a
+ * launch head is in flight.
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import {
@@ -327,16 +330,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'the native install in flight, joined to the Rust session flag (89-18); the TS install flow holds its promise',
     // 95-04 (D-06): 95 -> 101, differing from the 98 the plan's table gave. The raw importer pass finds live readers past 98: libraryShims.ts's reconcileCalls (steamlibReconcile, 101) reads .keys(), beside refreshShim.ts (98), installFlight.ts and bridgeLaunchUpdateGate.ts (96); never retire early.
     deletedBy: 101
-  },
-  {
-    name: 'bridgeLaunchesInFlight',
-    file: SESSION_FILE,
-    shape: 'survivor',
-    member: true,
-    why: 'a bridge launch from Play until the wine spawn settles; its last caller is bridgeMaintenanceDriver.ts, which outlives the launch head and goes with the router (98)',
-    // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds gameBridgeLaunchGate.ts (97), gameSessionState.ts and
-    // bridgeMaintenanceDriver.ts; the maintenance driver (98) is the last caller.
-    deletedBy: 98
   },
   // D-30/D-07: the poll controls. The polls run in Rust; these start, stop and read them for callers that are later-phase TS.
   // `startInstallPolling`: census of the export is 90.1 (`gameInstall`, `gameInstallDepot`, `updateNative`, `resume`), but
@@ -757,8 +750,9 @@ describe('steamLibShimSchedule', () => {
     expect(count('view')).toBe(1)
     expect(count('listener')).toBe(1)
     // Two join tables. 96.2-22 deleted `bridgeLaunchBottles` with its last reader and writer (four became three); 97.3-13
-    // deleted `bottleSettles` (the early cancel of the exit settle) with the head's launch gate (three became two).
-    expect(SCHEDULE.filter((r) => r.file === SESSION_FILE)).toHaveLength(2)
+    // deleted `bottleSettles` (the early cancel of the exit settle) with the head's launch gate (three became two);
+    // the 97.3 review (CR-61) deleted `bridgeLaunchesInFlight` with its last reader (two became one).
+    expect(SCHEDULE.filter((r) => r.file === SESSION_FILE)).toHaveLength(1)
     expect(
       SCHEDULE.filter((r) => r.shape === 'survivor' && r.why === D30)
     ).toHaveLength(3)

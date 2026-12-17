@@ -48,6 +48,8 @@ interface HarnessOptions {
   prefetch?: (args: unknown) => Promise<unknown>
   /** The phase the Rust bridged session answers (`steambridge_session_phase`); the default is no session. */
   sessionPhase?: 'starting' | 'running'
+  /** Whether the Rust launch head is running a Play of the app (the same answer's `launching`); the default is no. */
+  sessionLaunching?: boolean
   /** The phase question rejects (Rust not ready, shutting down, a timeout): an unreadable phase reads as running (WR-02). */
   sessionPhaseRejects?: boolean
 }
@@ -91,7 +93,10 @@ function makeHarness(
       if (options.sessionPhaseRejects) {
         return Promise.reject(new Error('steambridge:not-ready'))
       }
-      return Promise.resolve({ phase: options.sessionPhase ?? null })
+      return Promise.resolve({
+        phase: options.sessionPhase ?? null,
+        launching: options.sessionLaunching ?? false
+      })
     }
     calls.push({ channel, args })
     events.push(channel)
@@ -583,42 +588,32 @@ describe('bridgeMaintenanceDriver.driveBridgeUpdate', () => {
     ).toHaveLength(512)
   })
 
-  it.each([
-    [
-      'a bridge launch in flight',
-      (g: Harness) =>
-        g.deps.steamSession.gameSession.bridgeLaunchesInFlight.set(
-          APP_ID,
-          Promise.resolve(true)
-        )
-    ]
-  ])(
-    'a running game (%s) decides nothing: running with redistSkipped, and the op refuses first',
-    async (_label, makeRunning) => {
-      const refusal = {
-        status: 'error',
-        error: 'Quit Avernum 4 before updating it.'
-      }
-      h = makeHarness({
+  it('a launch still in its Rust head (no session yet) decides nothing: running with redistSkipped, and the op refuses first', async () => {
+    const refusal = {
+      status: 'error',
+      error: 'Quit Avernum 4 before updating it.'
+    }
+    h = makeHarness(
+      {
         steambridge_update: { result: refusal, drmPrefetch: null },
         steambridge_install_finish: { sent: false }
-      })
-      makeRunning(h)
-      const engine = engineOf()
+      },
+      { sessionLaunching: true }
+    )
+    const engine = engineOf()
 
-      const result = await driveBridgeUpdate(h.game, USER, engine.collab)
+    const result = await driveBridgeUpdate(h.game, USER, engine.collab)
 
-      expect(result).toEqual(refusal)
-      expect(engine.calls).toEqual([])
-      const args = of(h, 'steambridge_update')[0]?.args[0] as Record<
-        string,
-        unknown
-      >
-      expect(args.running).toBe(true)
-      expect(typeof args.redistSkipped).toBe('string')
-      expect('bottleSettings' in args).toBe(false)
-    }
-  )
+    expect(result).toEqual(refusal)
+    expect(engine.calls).toEqual([])
+    const args = of(h, 'steambridge_update')[0]?.args[0] as Record<
+      string,
+      unknown
+    >
+    expect(args.running).toBe(true)
+    expect(typeof args.redistSkipped).toBe('string')
+    expect('bottleSettings' in args).toBe(false)
+  })
 
   it.each(['starting', 'running'] as const)(
     'a live Rust bridged session (%s) decides nothing: running with redistSkipped, and the op refuses first (96.2-18)',
@@ -1030,17 +1025,16 @@ describe('bridgeMaintenanceDriver.driveBridgeVerify', () => {
     )
   })
 
-  it('a running game is sent as running with redistSkipped and no engine decision', async () => {
-    h = makeHarness({
-      steambridge_verify: {
-        outcome: 'error',
-        error: 'Quit Avernum 4 before verifying it.',
-        drmPrefetch: null
-      }
-    })
-    h.deps.steamSession.gameSession.bridgeLaunchesInFlight.set(
-      APP_ID,
-      Promise.resolve(true)
+  it('a launch still in its Rust head is sent as running with redistSkipped and no engine decision', async () => {
+    h = makeHarness(
+      {
+        steambridge_verify: {
+          outcome: 'error',
+          error: 'Quit Avernum 4 before verifying it.',
+          drmPrefetch: null
+        }
+      },
+      { sessionLaunching: true }
     )
     const engine = engineOf()
 

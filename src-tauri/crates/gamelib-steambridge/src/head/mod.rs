@@ -69,6 +69,12 @@ pub fn current() -> Option<Arc<HeadCtx>> {
     HEAD.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
+/// Whether a head run is in flight for `app_id`: from the moment the installed head admitted the Play until the run settled,
+/// which starts long before the launch op begins a session (97.3 review CR-61). `false` before the head is installed.
+pub fn launching(app_id: &str) -> bool {
+    current().is_some_and(|ctx| ctx.in_flight.contains(app_id))
+}
+
 /// The runner registered for `app_id` in the installed head's registry (a DRM or overlay clone), `None` before the head
 /// is installed or when the app has none. The redist pass reads it so its session end stops the runner's wineserver and
 /// the pass runs under the runner's bottle settings (97.3-11, T-97.1-47).

@@ -258,6 +258,7 @@ describe('the bridge reply narrowers (95-01)', () => {
       'parseBottleProvisionReply',
       'parseBridgeBottleSettingsReply',
       'parseBridgeInstallReply',
+      'parseBridgeRunningReply',
       'parseBridgeUninstallReply',
       'parseBridgeUpdateReply',
       'parseBridgeVerifyReply',
@@ -776,6 +777,26 @@ describe('parseBridgeBottleSettingsReply (97.3-12)', () => {
     expect(String(warn.mock.calls[0][0])).toContain('steambridge:not-ready')
     replies.parseBridgeBottleSettingsReply(new Error('/Users/p/secret path'))
     expect(String(warn.mock.calls[1][0])).not.toContain('secret')
+  })
+})
+
+describe('parseBridgeRunningReply (97.3 review CR-61)', () => {
+  it('only no session and no head in flight is not running', () => {
+    expect(
+      replies.parseBridgeRunningReply({ phase: null, launching: false })
+    ).toBe(false)
+  })
+
+  it.each([
+    ['a head in flight', { phase: null, launching: true }],
+    ['a starting session', { phase: 'starting', launching: false }],
+    ['a running session', { phase: 'running', launching: false }],
+    ['no launching member', { phase: null }],
+    ['a launching member that is not a boolean', { phase: null, launching: 0 }],
+    ['a reply that is not an object', null],
+    ['a rejection', new Error('steambridge:not-ready')]
+  ])('%s reads as running', (_label, raw) => {
+    expect(replies.parseBridgeRunningReply(raw)).toBe(true)
   })
 })
 

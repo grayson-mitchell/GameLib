@@ -41,15 +41,6 @@ export interface SteamGameSessionState {
    */
   nativeInstallsInFlight: TokenedInFlightMap
   /**
-   * G26: a second Play during bridge pre-flight joined nothing and ran a
-   * concurrent engine switch in the same bottle (UAT 38: DXVK removal failed,
-   * marker dxvk:"failed"). One launch per appId at a time, released when it
-   * settles. This is the Phase 97 head's join and the only bridge table TS keeps (96.2-22): a launched
-   * session is Rust's alone (its registry, 96.2-10). (97.3-16: `syncBridgeRunning`, which reported this table into the
-   * owner's bridge-running set, is deleted: nothing writes the table, so no file called it.)
-   */
-  bridgeLaunchesInFlight: Map<string, Promise<boolean>>
-  /**
    * 97.3-02 (D-14, Pitfall 5): appId -> the pre-launch update gate a Play press is waiting on. A second press while
    * the first gate's dialog is open joins it (one dialog, one answer); the key is deleted when the gate settles. A
    * plain per-boot Map: no timer, no handle.
@@ -221,7 +212,6 @@ export function createSteamGameSessionState(
   const nativeInstallsInFlight = new TokenedInFlightMap(rust)
   return {
     nativeInstallsInFlight,
-    bridgeLaunchesInFlight: new Map<string, Promise<boolean>>(),
     updateGatesInFlight: new Map<string, Promise<'launch' | 'abort'>>(),
     loggedEmptyGameInfoMisses: new Set<string>(),
     isNativeInstallInFlight: (appId) => nativeInstallsInFlight.has(appId)

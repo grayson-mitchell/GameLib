@@ -174,6 +174,11 @@ impl InFlight {
         self.len() == 0
     }
 
+    /// Whether a run is in flight for `app_id`.
+    pub fn contains(&self, app_id: &str) -> bool {
+        locked(&self.runs).contains_key(app_id)
+    }
+
     fn enter(&self, app_id: &str) -> Entered<'_> {
         let mut runs = locked(&self.runs);
         if let Some(existing) = runs.get(app_id) {

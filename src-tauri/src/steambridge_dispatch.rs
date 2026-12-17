@@ -4521,7 +4521,11 @@ mod tests {
 
         let session = Arc::new(SessionCtx::new(gamelib_core::shutdown::Shutdown::new()));
         gamelib_steambridge::session::install_for_test(session.clone());
-        assert_eq!(ask(), Ok(json!({ "phase": null })), "no session");
+        assert_eq!(
+            ask(),
+            Ok(json!({ "phase": null, "launching": false })),
+            "no session"
+        );
         let generation = session
             .registry
             .begin(
@@ -4534,11 +4538,14 @@ mod tests {
         assert!(session
             .registry
             .set_phase("206060", generation, Phase::Starting));
-        assert_eq!(ask(), Ok(json!({ "phase": "starting" })));
+        assert_eq!(
+            ask(),
+            Ok(json!({ "phase": "starting", "launching": false }))
+        );
         assert!(session
             .registry
             .set_phase("206060", generation, Phase::Running));
-        assert_eq!(ask(), Ok(json!({ "phase": "running" })));
+        assert_eq!(ask(), Ok(json!({ "phase": "running", "launching": false })));
         gamelib_steambridge::session::reset_for_test();
     }
 

@@ -560,7 +560,7 @@ const CENSUS: Readonly<Record<string, CensusDisposition>> = {
   // D-26 join tables: which installs and launches are in flight in this process.
   [`${STEAM}/gameSessionState.ts`]: {
     disposition: 'survivor',
-    rows: ['nativeInstallsInFlight', 'bridgeLaunchesInFlight']
+    rows: ['nativeInstallsInFlight']
   },
   // Non-state helpers kept for Phase 90's Steam services. None holds a module-level collection.
   [`${LIB}/acfState.ts`]: {
@@ -918,7 +918,8 @@ describe('D-25 census (89-21): no TS state owner is left for a ported module', (
     // last reader and writer (the Rust session registry replaced it).
     // 17 -> 16 at 97.3-13 (2026-12-15): the `bottleSettles` member left with the launch gate's early cancel.
     // 16 -> 14 at 97.3-17 (2026-12-15): steamlibBridgeRunningSet and steamlibBridgeRunningClear left with their channel.
-    expect(facts.length).toBeGreaterThanOrEqual(14)
+    // 14 -> 13 at the 97.3 review (CR-61): the `bridgeLaunchesInFlight` member left with its last reader.
+    expect(facts.length).toBeGreaterThanOrEqual(13)
   })
 
   it('the state-owner detector can fail: a module-level Map or Set is caught, a closure one and a type are not', () => {

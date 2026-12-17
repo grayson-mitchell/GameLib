@@ -900,12 +900,17 @@ const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'survivor',
     name: 'parseSessionPhaseReply',
     file: `${SESSION_DIR}/bridgeReplies.ts`,
-    why: 'narrows steambridge_session_phase to starting, running or null, reading an unreadable answer as unknown with one word logged (never as nothing live: the readers are guards that fail closed); liveLaunchPhase (bridge/livePhase.ts) reads it from 96.2-18, and since 97.1-12 (D-15) the maintenance driver and the engine facts read it directly',
-    usedBy: [
-      `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
-      `${STEAM_DIR}/engine/steamEngineDeps.ts`
-    ],
+    why: 'narrows steambridge_session_phase to starting, running or null, reading an unreadable answer as unknown with one word logged (never as nothing live: the readers are guards that fail closed); liveLaunchPhase (bridge/livePhase.ts) reads it from 96.2-18, and since 97.1-12 (D-15) the engine facts read it directly',
+    usedBy: [`${STEAM_DIR}/engine/steamEngineDeps.ts`],
     // 97.1-12 (D-01, D-03): 97 -> 98, as the shim above.
+    deletedBy: 98
+  },
+  {
+    shape: 'survivor',
+    name: 'parseBridgeRunningReply',
+    file: `${SESSION_DIR}/bridgeReplies.ts`,
+    why: 'narrows steambridge_session_phase to whether verify and update must refuse: a live phase, a launch head in flight or an unreadable answer is running (97.3 review CR-61); the maintenance driver reads it',
+    usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
     deletedBy: 98
   },
   {

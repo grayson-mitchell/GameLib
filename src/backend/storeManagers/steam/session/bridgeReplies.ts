@@ -340,6 +340,16 @@ export function parseSessionPhaseReply(
 }
 
 /**
+ * Narrows `steambridge_session_phase` for the verify and update gate: `false` only for exactly `{ phase: null,
+ * launching: false }`, which is no session and no launch head running a Play of the app. A live phase, a head in flight
+ * (most of a launch is before its session exists) and every unreadable answer read as running (97.3 review CR-61).
+ */
+export function parseBridgeRunningReply(raw: unknown): boolean {
+  if (parseSessionPhaseReply(raw) !== null) return true
+  return !isObj(raw) || raw.launching !== false
+}
+
+/**
  * Narrows `steambridge_session_stop` (96.2-12): `true` only for exactly `{ stopped: true }`, `false` for `{ stopped: false }`
  * (nothing of the bridge's was running), silently. Any other shape is `false` with one warning, and so is a rejection, with
  * its category word only (`steambridge_session_stop:bad-args` for a non-Steam appId, never a path): an unreadable answer is

@@ -53,9 +53,7 @@ describe('createSteamGameSessionState', () => {
     const one = createSteamGameSessionState()
     const two = createSteamGameSessionState()
     one.loggedEmptyGameInfoMisses.add('730')
-    one.bridgeLaunchesInFlight.set('730', Promise.resolve(true))
     expect(two.loggedEmptyGameInfoMisses.size).toBe(0)
-    expect(two.bridgeLaunchesInFlight.size).toBe(0)
   })
 
   it("has no bridgeLaunchBottles member: a launched session is Rust's alone (96.2-22)", () => {

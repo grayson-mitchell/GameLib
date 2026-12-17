@@ -8,7 +8,8 @@
  * the owner's observation; the verify and update contexts, estimates, depot jobs and follow-ups, and for an update the
  * one `done` and the toast through the owed finish. What stays TS, and why:
  *
- * - the facts only TS holds: whether the game runs (the bottle monitor phase or a bridge launch in flight), the in-flight
+ * - the facts only TS holds or asks for: whether the game runs (Rust's answer: a bridged session's phase or a launch head
+ *   in flight), the in-flight
  *   table (`nativeInstallsInFlight`), the removal guard facts from the one `bridgeRemovalFacts` (a read failure sends
  *   `knownInstalls: null`, which the engine guard refuses, so the bottle is left in place), the poll roots and whether the
  *   bridge copy decides `is_installed` for the observation. The bottle is never sent: Rust derives it from the app id;
@@ -53,12 +54,12 @@ import {
   steambridgeVerify
 } from './session/bridgeShims'
 import {
+  parseBridgeRunningReply,
   parseBridgeUninstallReply,
   parseBridgeUpdateReply,
   parseBridgeVerifyReply,
   parseDrmPrefetchReply,
   parseInstallFinishReply,
-  parseSessionPhaseReply,
   type BridgeDrmPrefetch,
   type BridgeInstallReply
 } from './session/bridgeReplies'
@@ -120,21 +121,17 @@ const defaultCollaborators: MaintenanceCollaborators = {
 }
 
 /**
- * True while a launch of the bridge game is live (`steambridge_session_phase`: the Rust session registry's phase, 96.2-18)
- * or a bridge launch is in flight (`isBridgeGameRunning`). An `'unknown'` phase (Rust could not answer) counts as running:
- * verify and update refuse rather than run on a tree a live game may hold (96.2 WR-02).
+ * True while a launch of the bridge game is live or starting: `steambridge_session_phase` answers the Rust session
+ * registry's phase (96.2-18) and whether the Rust launch head is running a Play of the app (97.3 review CR-61). An answer
+ * Rust could not give counts as running: verify and update refuse rather than run on a tree a live game may hold (96.2 WR-02).
  */
 async function bridgeGameRunning(steamGame: SteamGameHandle): Promise<boolean> {
   const { deps, appId } = steamGame
   // 97.1-12 (D-15): this driver holds Steam appIds only, so `livePhase.ts`'s non-Steam guard has no case here and Rust is
   // asked directly.
-  const phase = await steambridgeSessionPhase(deps, { appId }).then(
-    parseSessionPhaseReply,
-    parseSessionPhaseReply
-  )
-  return (
-    phase !== null ||
-    deps.steamSession.gameSession.bridgeLaunchesInFlight.has(appId)
+  return steambridgeSessionPhase(deps, { appId }).then(
+    parseBridgeRunningReply,
+    parseBridgeRunningReply
   )
 }
 
@@ -291,8 +288,8 @@ export async function driveBridgeUninstall(
 }
 
 /**
- * Verifies a bridge game over the Rust op. TS keeps the state it owns: it reads `running` (the live launch phase, either
- * monitor's, or a bridge launch in flight) and `busy` (a live `nativeInstallsInFlight` entry, an install or update) and sends both, so
+ * Verifies a bridge game over the Rust op. TS keeps the state it owns: it asks Rust for `running` (the live launch phase or
+ * a launch head in flight) and `busy` (a live `nativeInstallsInFlight` entry, an install or update) and sends both, so
  * Rust refuses with its copy and no call; a run tearing down settles first (T-23-15); its own run is registered in the
  * in-flight table while it runs (so an auto-update or an install joins it instead of racing on the same tree) and
  * released after; a live abort signal is reused or one is created. The DRM tail runs when Rust answers `drmPrefetch`,
