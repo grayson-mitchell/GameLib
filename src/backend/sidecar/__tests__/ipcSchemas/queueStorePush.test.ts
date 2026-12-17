@@ -12,8 +12,6 @@ import {
   type FixtureTable
 } from 'backend/testUtils/ipcSchemaFixtures'
 
-const noArgs = { valid: [[]], invalid: [['x']] }
-
 const queuePush: FixtureTable<typeof downloadQueueFrontendMessagesArgs> = {
   changedDMQueueInformation: {
     valid: [[[], 'idle']],
