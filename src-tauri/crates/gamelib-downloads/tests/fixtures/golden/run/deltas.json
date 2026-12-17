@@ -1,1 +1,23 @@
-{}
+{
+  "install_known_fixes_fetched": {
+    "logPrefix": {
+      "from": "Backend",
+      "to": "DownloadManager"
+    },
+    "why": "The TS logged this line under its Backend prefix; Host::log writes under the download manager prefix. Level and text are unchanged."
+  },
+  "install_offline": {
+    "logPrefix": {
+      "from": "Backend",
+      "to": "DownloadManager"
+    },
+    "why": "The TS logged this line under its Backend prefix; Host::log writes under the download manager prefix. Level and text are unchanged."
+  },
+  "update_offline": {
+    "logPrefix": {
+      "from": "Backend",
+      "to": "DownloadManager"
+    },
+    "why": "The TS logged this line under its Backend prefix; Host::log writes under the download manager prefix. Level and text are unchanged."
+  }
+}

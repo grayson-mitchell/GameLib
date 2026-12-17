@@ -10,6 +10,7 @@
 //! an install's `path` without `'` and its `sdlList` without empty entries, an update's `unattended`
 //! as a boolean. Which of the params a runner passes on is the runner adapter's business.
 
+use gamelib_i18n::Catalog;
 use gamelib_log::Level;
 use gamelib_store::json::Json;
 use serde_json::{json, Map};
@@ -17,8 +18,8 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::element::{self, DmStatus};
-use crate::ports::{Dialog, DialogButton, DownloadsCtx, RunError, RunOutcome};
-use crate::watchdog::{with_stall_timeout, WatchdogEvent};
+use crate::ports::{BoxFuture, Dialog, DialogButton, DownloadsCtx, RunError, RunOutcome};
+use crate::watchdog::{with_stall_timeout, Trip, WatchdogEvent, INSTALL_NO_PROGRESS_TIMEOUT};
 
 /// Which of the two sequences a run is: the element's `type`.
 pub use crate::element::Kind as RunKind;
@@ -138,22 +139,40 @@ impl Run<'_> {
         )
         .await;
 
-        let (outcome, reason) = match ended {
-            Ok(outcome) => {
-                let reason = outcome.error.as_ref().map(reason_of);
-                (outcome, reason)
+        // Each failure has a line for the log and a reason for the dialog. They differ only for a
+        // stall: the log line is stable English and the reason is the catalogue's.
+        let (outcome, logged, reason) = match ended {
+            Ok(outcome) => match &outcome.error {
+                Some(error) if outcome.status == DmStatus::Error && error.timed_out => {
+                    let failed = failed_with(error.clone());
+                    (failed, TIMED_OUT.to_owned(), TIMED_OUT.to_owned())
+                }
+                error => {
+                    let message = error.as_ref().map_or("", |e| e.message.as_str());
+                    let (logged, reason) = (message.to_owned(), message.to_owned());
+                    (outcome, logged, reason)
+                }
+            },
+            Err(trip) => {
+                // The trip is only the watchdog's report: the runner is still unwinding.
+                cancel.cancel();
+                unwind(ctx, run);
+                let failed = failed_with(RunError {
+                    message: trip.message(STALL_LABEL),
+                    ..RunError::default()
+                });
+                (failed, stall_log_line(&trip), stall_reason(&ctx.catalog))
             }
-            Err(_trip) => (RunOutcome::of(DmStatus::Error), None),
         };
         if outcome.status == DmStatus::Error {
-            self.log_failure("Installation", reason.as_deref().unwrap_or(""));
+            self.log_failure("Installation", &logged);
         }
-        self.finish_install(&outcome, reason.as_deref(), external);
+        self.finish_install(&outcome, &reason, external);
         outcome
     }
 
     /// The TS `finally` of an install, in its order: the abort, Steam's stop, the status, the dialog.
-    fn finish_install(&self, outcome: &RunOutcome, reason: Option<&str>, external: bool) {
+    fn finish_install(&self, outcome: &RunOutcome, reason: &str, external: bool) {
         let ctx = self.ctx;
         let failed = outcome.status == DmStatus::Error;
         if failed {
@@ -208,9 +227,11 @@ impl Run<'_> {
             params.insert("title".to_owned(), json!(self.title));
             params.insert(
                 "error".to_owned(),
-                json!(reason
-                    .filter(|text| !text.is_empty())
-                    .unwrap_or("Unknown error")),
+                json!(if reason.is_empty() {
+                    "Unknown error"
+                } else {
+                    reason
+                }),
             );
             ctx.host.dialog(Dialog {
                 title: ctx.catalog.t("box.error.title", "Error", &Map::new()),
@@ -307,10 +328,60 @@ impl Run<'_> {
     }
 }
 
-/// The reason text of a failure the runner reported.
-fn reason_of(error: &RunError) -> String {
-    error.message.clone()
+/// The reason of a run whose runner gave up on a request that never answered.
+const TIMED_OUT: &str = "install did not settle — connection may be stale";
+
+/// What a stalled run's [`RunError`] is labelled with.
+const STALL_LABEL: &str = "installQueueElement install stall watchdog";
+
+/// The reason the user is shown for a stalled install, naming the window in minutes (D-05).
+pub fn stall_reason(catalog: &Catalog) -> String {
+    let mut params = Map::new();
+    params.insert(
+        "defaultValue_one".to_owned(),
+        json!("No download progress for {{count}} minute — the install was stopped"),
+    );
+    catalog.t_count(
+        "gamelib:box.error.install.stalled",
+        "No download progress for {{count}} minutes — the install was stopped",
+        window_minutes(),
+        &params,
+    )
 }
+
+fn window_minutes() -> u64 {
+    (INSTALL_NO_PROGRESS_TIMEOUT.as_secs() + 30) / 60
+}
+
+fn stall_log_line(trip: &Trip) -> String {
+    format!(
+        "install stalled — no progress observed for {}s (no-progress bound {}m)",
+        (trip.since_progress.as_millis() + 500) / 1000,
+        window_minutes()
+    )
+}
+
+/// An error outcome that defers and hands off nothing.
+fn failed_with(error: RunError) -> RunOutcome {
+    RunOutcome {
+        error: Some(error),
+        ..RunOutcome::of(DmStatus::Error)
+    }
+}
+
+/// Lets a run that tripped its watchdog go on to its own end. The element is settled without it, so
+/// the next one can start, but the runner still has a download to stop: dropping its future would
+/// abandon that half way. It is in-flight work until then, so an exit's drain waits for it (D-15).
+fn unwind(ctx: &DownloadsCtx, run: BoxFuture<RunOutcome>) {
+    let registrant = ctx.shutdown.register(UNWIND_REGISTRANT);
+    tokio::spawn(async move {
+        run.await;
+        drop(registrant);
+    });
+}
+
+/// The shutdown registrant a tripped run holds until its runner answers.
+pub const UNWIND_REGISTRANT: &str = "downloads-run-unwind";
 
 /// `element` with one `params` key replaced.
 fn with_param(element: &mut Json, key: &str, value: Json) {

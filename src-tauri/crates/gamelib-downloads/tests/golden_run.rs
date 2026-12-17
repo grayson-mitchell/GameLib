@@ -12,11 +12,11 @@ mod common;
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use gamelib_downloads::element;
+use gamelib_downloads::element::{self, DmStatus};
 use gamelib_downloads::notify::process_notification;
 use gamelib_downloads::ports::RunOutcome;
-use gamelib_downloads::run::run_element;
-use gamelib_downloads::watchdog::WatchdogEvent;
+use gamelib_downloads::run::{run_element, RunKind, UNWIND_REGISTRANT};
+use gamelib_downloads::watchdog::{WatchdogEvent, INSTALL_NO_PROGRESS_TIMEOUT};
 use gamelib_store::json::Json;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -76,6 +76,17 @@ fn owned(effect: &Value, step: &str) -> bool {
         }
         other => panic!("unclassified effect {other}"),
     }
+}
+
+/// Applies the case's entry in `deltas.json`, if it has one, to one recorded effect. Answers
+/// whether it changed the effect.
+fn apply_delta(effect: &mut Value, delta: &Value) -> bool {
+    let prefix = &delta["logPrefix"];
+    if prefix.is_null() || effect["kind"] != json!("log") || effect["prefix"] != prefix["from"] {
+        return false;
+    }
+    effect["prefix"] = prefix["to"].clone();
+    true
 }
 
 struct Running {
@@ -161,6 +172,9 @@ impl Driver {
 async fn replay(name: &str, golden: &Value) {
     let mut fakes = Fakes::for_input(&golden["input"]);
     let mut driver = Driver::default();
+    let deltas = common::deltas(FAMILY);
+    let delta = deltas.get(name);
+    let mut deltas_applied = 0;
     let inputs = golden["input"]["steps"].as_array().unwrap();
     let recorded = golden["steps"].as_array().unwrap();
     assert_eq!(inputs.len(), recorded.len());
@@ -169,13 +183,18 @@ async fn replay(name: &str, golden: &Value) {
         driver.pump(&fakes).await;
         fakes.record_removed_files();
         let kind = step["do"].as_str().unwrap();
-        let want: Vec<Value> = want["effects"]
+        let mut want: Vec<Value> = want["effects"]
             .as_array()
             .unwrap()
             .iter()
             .filter(|effect| owned(effect, kind))
             .cloned()
             .collect();
+        if let Some(delta) = delta {
+            for effect in &mut want {
+                deltas_applied += usize::from(apply_delta(effect, delta));
+            }
+        }
         let got = fakes.recorder.take();
         assert_json_eq(
             &format!("{name}, step {index} ({kind})"),
@@ -188,13 +207,130 @@ async fn replay(name: &str, golden: &Value) {
         golden["pending"],
         "{name}: the runner calls left unanswered"
     );
+    assert_eq!(
+        delta.is_some(),
+        deltas_applied > 0,
+        "{name}: a recorded delta must change something"
+    );
 }
+
+/// The cases of `golden/run`, equal to the MANIFEST's floor. A later edit may raise this, never
+/// lower it.
+const RUN_FLOOR: usize = 24;
 
 #[tokio::test(start_paused = true)]
 async fn install_done_toast() {
-    replay(
-        "install_done_toast",
-        &common::case(FAMILY, "install_done_toast"),
-    )
-    .await;
+    let name = "install_done_toast";
+    replay(name, &common::case(FAMILY, name)).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn install_stall_reason() {
+    let name = "install_stall_reason";
+    let golden = common::case(FAMILY, name);
+    replay(name, &golden).await;
+    // The replay held the run to the recording; this holds the recording to D-05's two texts.
+    let effects = golden["steps"][2]["effects"].to_string();
+    assert!(effects.contains(
+        "Installation of 570 failed with: install stalled — no progress observed for 480s (no-progress bound 8m)"
+    ));
+    assert!(effects.contains(
+        "The installation of Title of 570 failed: No download progress for 8 minutes — the install was stopped"
+    ));
+}
+
+#[tokio::test]
+async fn every_golden_replays_equal() {
+    let cases = common::cases(FAMILY, RUN_FLOOR);
+    let deltas = common::deltas(FAMILY);
+    for case in deltas.as_object().unwrap().keys() {
+        assert!(
+            cases.iter().any(|(name, _)| name == case),
+            "deltas.json names {case}, which is no case"
+        );
+    }
+    for (name, golden) in cases {
+        // Each case gets a runtime of its own: a paused clock at zero and no task of another's.
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_time()
+                .start_paused(true)
+                .build()
+                .unwrap();
+            runtime.block_on(replay(&name, &golden));
+        })
+        .join()
+        .unwrap();
+    }
+}
+
+/// An element of `kind` for `app`, as a case's `enqueue` step spells one.
+fn element_of(kind: &str, app: &str, runner: &str) -> Json {
+    Json::from(json!({
+        "type": kind,
+        "params": { "appName": app, "runner": runner, "path": "{home}/games" }
+    }))
+}
+
+// D-06. However long an update takes and however silent it is, nothing times it.
+#[tokio::test(start_paused = true)]
+async fn update_never_starts_a_watchdog() {
+    for runner in ["gog", "legendary", "nile", "steam"] {
+        let fakes = Fakes::for_input(&json!({ "controllers": ["a"] }));
+        let ctx = fakes.ctx.clone();
+        let (_events, events_rx) = mpsc::channel(1);
+        let task = tokio::spawn(async move {
+            let element = element_of("update", "a", runner);
+            let cancel = CancellationToken::new();
+            run_element(&ctx, &element, RunKind::Update, cancel, events_rx).await
+        });
+        park().await;
+        fakes.recorder.take();
+        tokio::time::advance(INSTALL_NO_PROGRESS_TIMEOUT * 10).await;
+        park().await;
+        assert!(!task.is_finished(), "{runner}");
+        assert_eq!(fakes.recorder.take(), Vec::<Value>::new(), "{runner}");
+        fakes
+            .runner
+            .settle("a", &json!({ "resolve": { "status": "done" } }));
+        assert_eq!(task.await.unwrap().status, DmStatus::Done, "{runner}");
+    }
+}
+
+// A trip settles the element at once, and the runner's call lives on until the runner answers it.
+#[tokio::test(start_paused = true)]
+async fn a_tripped_run_is_cancelled_and_still_driven_to_its_end() {
+    let fakes = Fakes::for_input(&json!({}));
+    let ctx = fakes.ctx.clone();
+    let cancel = CancellationToken::new();
+    let (_events, events_rx) = mpsc::channel(1);
+    let task = tokio::spawn({
+        let cancel = cancel.clone();
+        async move {
+            let element = element_of("install", "a", "gog");
+            run_element(&ctx, &element, RunKind::Install, cancel, events_rx).await
+        }
+    });
+    park().await;
+    assert!(!cancel.is_cancelled());
+    tokio::time::advance(INSTALL_NO_PROGRESS_TIMEOUT).await;
+
+    let outcome = task.await.unwrap();
+    assert_eq!(outcome.status, DmStatus::Error);
+    assert_eq!(
+        outcome.error.unwrap().message,
+        "installQueueElement install stall watchdog: no progress observed for 480s (no-progress bound 480s)"
+    );
+    assert!(cancel.is_cancelled());
+    park().await;
+    assert_eq!(fakes.runner.pending(), ["install:gog:a"]);
+    assert!(fakes.runner.every_pending_call_is_awaited());
+    let shutdown = &fakes.ctx.shutdown;
+    assert_eq!(shutdown.drain(Duration::ZERO), [UNWIND_REGISTRANT]);
+
+    fakes
+        .runner
+        .settle("a", &json!({ "resolve": { "status": "abort" } }));
+    park().await;
+    assert_eq!(shutdown.drain(Duration::ZERO), Vec::<&str>::new());
 }
