@@ -545,6 +545,7 @@ strip = true
 [workspace]
 members = [
   "crates/gamelib-core",
+  "crates/gamelib-downloads",
   "crates/gamelib-scan",
   "crates/gamelib-scan-cli",
   "crates/gamelib-depot",
