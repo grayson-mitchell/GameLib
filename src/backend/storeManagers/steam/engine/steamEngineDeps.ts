@@ -99,8 +99,10 @@ function steamWineBinHints(services: {
 
 /**
  * The settings a switch to CrossOver restores through (97.3-12): the composed bridge bottle settings Rust answers
- * (`steambridge_bridge_bottle_settings`), which for a title whose selection the caller already set to CrossOver is
- * the live runner's, else stock CrossOver. `undefined` when Rust cannot answer (one fixed word logged): the switch
+ * (`steambridge_bridge_bottle_settings`), in its order: a registered runner's, else a registered non-CrossOver
+ * selection's engine, else stock CrossOver. No caller sets the selection to CrossOver first, so nothing here makes the
+ * answer CrossOver's: while Rust still holds a pinned or Wine Manager selection for the app, it is that engine's
+ * settings. `undefined` when Rust cannot answer (one fixed word logged): the switch
  * then refuses for want of settings rather than restoring under a guess.
  */
 async function crossoverRestoreSettings(
@@ -117,7 +119,7 @@ async function crossoverRestoreSettings(
 /**
  * The facts the Rust engine switch takes as values (87-42): what the TS switch's deps held as callbacks.
  * `monitorPhase` (the live launch phase, `steambridge_session_phase`) and `ownBottle` are read now, `crossoverSettings` only when the switch is to CrossOver (the one
- * case that runs a restore through it; it reads the registered selection, which the caller has set for `appId`), and
+ * case that runs a restore through it; it reads whatever selection Rust holds for `appId`, see `crossoverRestoreSettings`), and
  * `fallbackSettings` is the global game settings the DXVK step builds over.
  */
 export async function steamPrepareFacts(
