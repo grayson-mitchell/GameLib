@@ -5,10 +5,10 @@
 //!
 //! - **The name rule (this caller's, before anything is touched):** macOS only; the appId is digits
 //!   only (`^\d+$`, ASCII), the name is `GameLibSteamBridge-<appId>` and never anything else, it is not
-//!   in the protected set (the Steam bottle's default name plus the caller's `protectedNames`: the stored
-//!   Phase 17 bottle name and the shared CrossOver bottle), and its directory is a direct child of the
-//!   Bottles root. The bare shared `GameLibSteamBridge` bottle is retired and can never be a target: its
-//!   name has no `-<digits>` tail, so no appId produces it.
+//!   in the protected set (the caller's `protectedNames`: the stored Phase 17 bottle name and the shared
+//!   CrossOver bottle), and its directory is a direct child of the Bottles root. The shared `GameLibSteam`
+//!   bottle and the retired shared `GameLibSteamBridge` bottle can never be targets: neither name ends in
+//!   `-<digits>`, so no appId produces them.
 //! - **The order, run by the core:** the guard's check before any spawn; then, unless the bottle is a
 //!   link (only unlinked, D-15), the wineserver stop, the survivor reap (scope all), a capped
 //!   `cxbottle --bottle <name> --delete --force` whenever CrossOver is found
@@ -27,7 +27,7 @@ use gamelib_safety::wire::{Known, Request, Target, TargetKind};
 use serde_json::{json, Value};
 
 use crate::bottles::lifecycle::direct_child_dir;
-use crate::bottles::paths::{is_clean_bottle_name, BOTTLES_REL, STEAM_BOTTLE_DEFAULT_NAME};
+use crate::bottles::paths::{is_clean_bottle_name, BOTTLES_REL};
 use crate::bottles::remove_core::{
     remove_bottle_dir, CoreOutcome, CxbottlePolicy, RemovalGuard, RemovalPlan, SafetyGuard,
 };
@@ -55,8 +55,7 @@ pub struct RemoveBridgeRequest {
     #[serde(default)]
     pub protected_roots: Vec<String>,
     /// Bottle names that are never a target: the stored Phase 17 bottle name and the shared CrossOver
-    /// bottle (`wineCrossoverBottle`), as the caller reads them. The Steam bottle's default name is
-    /// always protected on top of these.
+    /// bottle (`wineCrossoverBottle`), as the caller reads them.
     #[serde(default)]
     pub protected_names: Vec<String>,
 }
@@ -149,7 +148,8 @@ fn target(ctx: &EngineCtx, req: &RemoveBridgeRequest) -> Result<(String, String)
     if !is_clean_bottle_name(&name) {
         return Err("unsafe-name");
     }
-    if name == STEAM_BOTTLE_DEFAULT_NAME || req.protected_names.iter().any(|p| p.trim() == name) {
+    // `name` always ends in `-<digits>` (prefix plus ASCII digits), so it is never the shared Steam bottle's.
+    if req.protected_names.iter().any(|p| p.trim() == name) {
         return Err("protected-name");
     }
     let dir = direct_child_dir(ctx, &name).ok_or("outside-bottles-root")?;
@@ -211,10 +211,11 @@ pub async fn remove_bridge_bottle_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bottles::paths::STEAM_BOTTLE_DEFAULT_NAME;
 
     /// 96.3-06 (Pitfall 7): the shared Steam bottle's name is `paths`' one definition, and no per-game name this removal
-    /// builds (`GameLibSteamBridge-<digits>`) can equal it: it is only ever a prefix of one, which is the look-alike the
-    /// `name == STEAM_BOTTLE_DEFAULT_NAME` refusal in [`target`] stands guard against.
+    /// builds (`GameLibSteamBridge-<digits>`) can equal it: it is only ever a prefix of one, and the name rule in
+    /// [`target`] (a `-<digits>` tail) makes that look-alike unreachable.
     #[test]
     fn the_shared_steam_bottle_name_is_the_one_paths_definition_and_never_a_bridge_name() {
         assert_eq!(STEAM_BOTTLE_DEFAULT_NAME, "GameLibSteam");
@@ -224,7 +225,7 @@ mod tests {
             assert_ne!(name, STEAM_BOTTLE_DEFAULT_NAME);
             assert!(is_clean_bottle_name(&name));
         }
-        // The shared name itself is a clean name: only the appId rule and the protected-name refusal keep it a non-target.
+        // The shared name itself is a clean name: the appId rule is what keeps it a non-target.
         assert!(is_clean_bottle_name(STEAM_BOTTLE_DEFAULT_NAME));
         assert!(!is_clean_bottle_name(" GameLibSteam "));
     }
