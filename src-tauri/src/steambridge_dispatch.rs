@@ -4486,6 +4486,8 @@ mod tests {
     fn steambridge_session_phase_refuses_malformed_waits_for_the_boot_and_answers_the_phase() {
         use gamelib_steambridge::bottle::BottleFacts;
         use gamelib_steambridge::session::registry::Phase;
+        // An id of this test's own: `launching` reads the process-wide head, which other tests in this binary run Plays on.
+        const PHASE_APP: &str = "4294900061";
         let _turn = turn();
         gamelib_steambridge::session::reset_for_test();
         let home = fictional_home();
@@ -4512,7 +4514,7 @@ mod tests {
             rpc_steambridge_session_phase(&[json!({ "appId": "1", "extra": true })]),
             Err("steambridge_session_phase:bad-args".to_string())
         );
-        let ask = || rpc_steambridge_session_phase(&[json!({ "appId": "206060" })]);
+        let ask = || rpc_steambridge_session_phase(&[json!({ "appId": PHASE_APP })]);
         assert_eq!(
             ask(),
             Err(gamelib_steambridge::ops::NOT_READY.to_string()),
@@ -4530,21 +4532,21 @@ mod tests {
             .registry
             .begin(
                 &session.shutdown,
-                "206060",
-                "GameLibSteamBridge-206060",
+                PHASE_APP,
+                "GameLibSteamBridge-4294900061",
                 BottleFacts::default(),
             )
             .generation;
         assert!(session
             .registry
-            .set_phase("206060", generation, Phase::Starting));
+            .set_phase(PHASE_APP, generation, Phase::Starting));
         assert_eq!(
             ask(),
             Ok(json!({ "phase": "starting", "launching": false }))
         );
         assert!(session
             .registry
-            .set_phase("206060", generation, Phase::Running));
+            .set_phase(PHASE_APP, generation, Phase::Running));
         assert_eq!(ask(), Ok(json!({ "phase": "running", "launching": false })));
         gamelib_steambridge::session::reset_for_test();
     }
