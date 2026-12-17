@@ -20,8 +20,13 @@
  * are relative to `PINNED_NOW_MS`.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
-import { dirname, join } from 'path'
+import { dirname, join, resolve as resolvePath, sep } from 'path'
 import { runInThisContext } from 'vm'
+import type { Readable } from 'stream'
+import { EventEmitter } from 'events'
+import i18next from 'i18next'
+import { i18nextLanguageOptions, localeFileSegments } from 'common/languages'
+import { releaseOnStdinEof } from 'backend/sidecar/stdinEofRelease'
 import { bindLogTransport } from 'backend/logger'
 import type { LogTransport } from 'backend/logger/forwarder'
 import { createAppRuntime } from 'backend/appRuntime'
@@ -35,7 +40,7 @@ import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
 import type { GoldenMode, GoldenOptions } from 'backend/testUtils/goldenIo'
 import { createTestStores } from 'backend/testUtils/testServices'
 import { createTestStoreRoot } from 'backend/testUtils/testStoreRoot'
-import type { DMStatus, GameStatus, Runner } from 'common/types'
+import type { DMQueueElement, DMStatus, GameStatus, Runner } from 'common/types'
 
 /** The instant every download-manager oracle case treats as "now". */
 const PINNED_NOW_MS = Date.UTC(2026, 11, 17, 12, 0, 0)
@@ -105,6 +110,23 @@ export type Effect =
       key: string | null
       value: unknown
     }
+  /** A send on the `gameStatusUpdate` event of the backend event bus. */
+  | { kind: 'event'; atMs: number; channel: string; args: unknown[] }
+  | { kind: 'notify'; atMs: number; title: string; body: string }
+  | { kind: 'dialog'; atMs: number; args: unknown[] }
+  | { kind: 'raiseWindow'; atMs: number }
+  | {
+      kind: 'runner'
+      atMs: number
+      op: string
+      runner: string
+      appName: string
+      args: unknown[]
+    }
+  | { kind: 'rust'; atMs: number; channel: string; args: unknown[] }
+  | { kind: 'abortAll'; atMs: number }
+  /** A fixture file that was there before the step and is gone after it. */
+  | { kind: 'fileRemoved'; atMs: number; path: string }
 
 interface Recorder {
   readonly effects: Effect[]
@@ -528,4 +550,614 @@ export async function runStoreScenario(
     }
     return steps
   })
+}
+
+// ---------------------------------------------------------------------------------------------
+// The queue (93-06): state machine and run sequence
+// ---------------------------------------------------------------------------------------------
+
+/** A scripted answer of a Rust request. */
+type RustAnswer = { resolve: unknown } | { reject: string }
+
+/** How a `settle` ends a pending `install()` or `update()` call. */
+type RunResult =
+  | { resolve: unknown }
+  | { reject: { message: string; isTimeout?: true } }
+
+type QueueStep =
+  | { do: 'enqueue'; element: Record<string, unknown> }
+  | { do: 'remove'; appName: string }
+  | { do: 'pause' }
+  | { do: 'resume' }
+  /** `awaitRemoved`: a fixture path (relative to the fake HOME) the real `rm` must have removed before the step ends. */
+  | { do: 'cancel'; removeDownloaded: boolean; awaitRemoved?: string }
+  /** The boot's `initQueue(true)`. */
+  | { do: 'startup' }
+  | { do: 'online'; value: boolean }
+  | { do: 'advance'; ms: number }
+  | {
+      do: 'progress'
+      appName: string
+      payload: { percent?: number; bytes?: string }
+    }
+  | { do: 'awaiting'; appName: string; value: boolean }
+  /** Ends the oldest pending runner call for `appName`. */
+  | { do: 'settle'; appName: string; result: RunResult }
+  /** `getQueueInformation()`; its answer is the step's `result`. */
+  | { do: 'info' }
+  /** The real `releaseOnStdinEof` at stdin EOF: pause when running, then `abortAll`. */
+  | { do: 'quit' }
+  /** A new process over the same store file: new queue, then its boot `start()`. */
+  | { do: 'restart' }
+  /** The inner steps in one tick: nothing runs between them but their own synchronous part. */
+  | { do: 'burst'; steps: QueueStep[] }
+
+/** What the fake library manager of one game answers. */
+interface GameFixture {
+  /** Merged over `{ app_name, title: 'Title of <appName>', is_installed: false, install: {} }`; answered by `getGameInfo`. */
+  info?: Record<string, unknown>
+  /** Answered by `getInstallInfo`; absent means `null`. */
+  installInfo?: unknown
+}
+
+/**
+ * One run of the real `createDownloadQueue` over the real `store/download-manager` store, with fake
+ * deps at the deps boundary. The queue is constructed and `start()`ed before the first step, as the
+ * boot does. Runner calls (`install`, `update`) block until a `settle` step ends them.
+ *
+ * `{home}` in any string stands for the case's fake HOME, in the input and in the recording.
+ */
+export interface QueueScenario {
+  /** The store's document before the run; `null` for no file at all. */
+  seed: Record<string, unknown> | null
+  /** What the online monitor answers at the start; default `true`. */
+  online?: boolean
+  /** Keyed `<runner>:<appName>`. A game without an entry has the default info and no install info. */
+  games?: Record<string, GameFixture>
+  /** Per channel, the answers in order; the last one repeats. Merged over `DEFAULT_RUST_ANSWERS`. */
+  rust?: Record<string, RustAnswer[]>
+  /** App names the TypeScript abort registry holds a controller for. */
+  controllers?: string[]
+  /** Files created under the fake HOME before the run (relative, `/`-separated). */
+  files?: string[]
+  steps: QueueStep[]
+}
+
+interface QueueStepRecord {
+  effects: Effect[]
+  result?: unknown
+}
+
+interface QueueRecording {
+  steps: QueueStepRecord[]
+  /** The store document after the last step, or `null` when there is no file. */
+  file: unknown
+  /** The runner calls no `settle` ended, in call order, as `<op>:<runner>:<appName>`. */
+  pending: string[]
+}
+
+/** The answers of the channels most cases do not care about. Anything else must be scripted. */
+const DEFAULT_RUST_ANSWERS: Record<string, RustAnswer[]> = {
+  launch_epic_service_offline: [{ resolve: false }],
+  knownfix_fetch_remote: [{ resolve: null }],
+  steaminstall_queue_head_installed: [{ resolve: false }],
+  steamcm_store_appdetails: [{ resolve: { ok: false, kind: 'unavailable' } }]
+}
+
+/** The English catalogue through the real i18next, configured as `meta/genI18nGolden.ts` does. */
+async function englishT(): Promise<typeof i18next.t> {
+  // The backend jest project auto-mocks `i18next` with a key echo; the real one is loaded past it.
+  const real = jest.requireActual<typeof import('i18next')>('i18next')
+  const Backend = jest.requireActual<import('i18next').Module>(
+    'i18next-fs-backend/cjs'
+  )
+  const instance = real.createInstance()
+  const localesDir = join(
+    __dirname,
+    '..',
+    '..',
+    '..',
+    '..',
+    'public',
+    'locales'
+  )
+  await instance.use(Backend).init({
+    backend: {
+      allowMultiLoading: false,
+      loadPath: (language: string, namespace: string) =>
+        join(localesDir, ...localeFileSegments(language, namespace))
+    },
+    debug: false,
+    returnEmptyString: false,
+    returnNull: false,
+    fallbackLng: 'en',
+    ...i18nextLanguageOptions('en'),
+    ns: ['translation', 'gamelib'],
+    defaultNS: 'translation'
+  })
+  if (instance.t('notify.install.finished') !== 'Installation Finished') {
+    throw new Error('the English catalogue did not load: refusing to record')
+  }
+  return instance.t.bind(instance)
+}
+
+/** `value` with every string mapped by `fn`, as plain JSON. */
+function mapStrings(value: unknown, fn: (text: string) => string): unknown {
+  if (typeof value === 'string') return fn(value)
+  if (Array.isArray(value)) return value.map((item) => mapStrings(item, fn))
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, mapStrings(item, fn)])
+    )
+  }
+  return value
+}
+
+/** Every element a scenario can hand the queue: the seeded rows and the enqueued ones. */
+function scenarioElements(scenario: QueueScenario): unknown[] {
+  const out: unknown[] = []
+  for (const key of ['queue', 'finished']) {
+    const list = scenario.seed?.[key]
+    if (Array.isArray(list)) out.push(...(list as unknown[]))
+  }
+  const walk = (steps: QueueStep[]) => {
+    for (const step of steps) {
+      if (step.do === 'enqueue') out.push(step.element)
+      if (step.do === 'burst') walk(step.steps)
+    }
+  }
+  walk(scenario.steps)
+  for (const answers of Object.values(scenario.rust ?? {})) {
+    for (const answer of answers) {
+      if ('resolve' in answer) out.push(answer.resolve)
+    }
+  }
+  return out
+}
+
+/**
+ * T-93-09: the real queue can delete a folder. Refuses, before anything runs, a scenario whose
+ * install paths or fixture files are not inside the case's fake HOME.
+ */
+function assertInsideHome(scenario: QueueScenario, home: string): void {
+  const inside = (candidate: string) =>
+    resolvePath(candidate).startsWith(resolvePath(home) + sep)
+  for (const element of scenarioElements(scenario)) {
+    const path = (element as { params?: { path?: unknown } } | null)?.params
+      ?.path
+    if (path === undefined || path === 'default') continue
+    if (
+      typeof path !== 'string' ||
+      !inside(path.replaceAll('{home}', home).replaceAll("'", ''))
+    ) {
+      throw new Error(
+        `refusing a scenario path outside the fake HOME: ${JSON.stringify(path)}`
+      )
+    }
+  }
+  for (const file of scenario.files ?? []) {
+    if (!inside(join(home, file))) {
+      throw new Error(
+        `refusing a fixture file outside the fake HOME: ${JSON.stringify(file)}`
+      )
+    }
+  }
+}
+
+/** An error with no stack frames: the logger prints a logged error's stack, and frames are host paths. */
+function scriptedError(message: string): Error {
+  const error = new Error(message)
+  error.stack = `Error: ${message}`
+  return error
+}
+
+interface PendingRun {
+  op: 'install' | 'update'
+  runner: string
+  appName: string
+  resolve(value: unknown): void
+  reject(error: Error): void
+}
+
+/** Runs `scenario` against the real queue and returns what it did, step by step. */
+export async function runQueueScenario(
+  scenario: QueueScenario
+): Promise<QueueRecording> {
+  // Before the case env: i18next's init needs the real timers.
+  const t = await englishT()
+  return withCaseEnv(async (env) => {
+    const home = env.home
+    assertInsideHome(scenario, home)
+    const toReal = (value: unknown) =>
+      mapStrings(value, (text) => text.replaceAll('{home}', home))
+    const toRecorded = (value: unknown) =>
+      mapStrings(plain(value), (text) =>
+        text.includes(home)
+          ? text.replaceAll(home, '{home}').replaceAll('\\', '/')
+          : text
+      )
+
+    const userData = join(home, 'Library', 'Application Support', 'GameLib')
+    const file = join(userData, 'store', 'download-manager.json')
+    mkdirSync(dirname(file), { recursive: true })
+    if (scenario.seed !== null) {
+      writeFileSync(file, JSON.stringify(toReal(scenario.seed), null, '\t'))
+    }
+    const watched = new Set(scenario.files ?? [])
+    for (const relative of watched) {
+      mkdirSync(dirname(join(home, relative)), { recursive: true })
+      writeFileSync(join(home, relative), 'fixture')
+    }
+
+    const recorder = createRecorder()
+    const atMs = () => recorder.atMs()
+    const pending: PendingRun[] = []
+    const unscripted: string[] = []
+    const rustAnswers = structuredCloneJson({
+      ...DEFAULT_RUST_ANSWERS,
+      ...scenario.rust
+    })
+    let online = scenario.online ?? true
+
+    const games = scenario.games ?? {}
+    const infoOf = (runner: string, appName: string) => ({
+      app_name: appName,
+      title: `Title of ${appName}`,
+      is_installed: false,
+      install: {},
+      ...(toReal(games[`${runner}:${appName}`]?.info ?? {}) as object)
+    })
+    const run = (op: PendingRun['op'], runner: string, appName: string) => {
+      return new Promise<unknown>((resolve, reject) => {
+        pending.push({ op, runner, appName, resolve, reject })
+      })
+    }
+    const manager = (runner: Runner) => {
+      const call = (op: string, appName: string, args: unknown[]) =>
+        recorder.push({
+          kind: 'runner',
+          atMs: atMs(),
+          op,
+          runner,
+          appName,
+          args: toRecorded(args) as unknown[]
+        })
+      return {
+        getGameInfo: (appName: string) => infoOf(runner, appName),
+        getListOfGames: () =>
+          Object.keys(games)
+            .filter((key) => key.startsWith(`${runner}:`))
+            .map((key) => infoOf(runner, key.slice(runner.length + 1))),
+        getInstallInfo: (appName: string, ...args: unknown[]) => {
+          call('getInstallInfo', appName, args)
+          return Promise.resolve(
+            games[`${runner}:${appName}`]?.installInfo ?? null
+          )
+        },
+        getGame: (appName: string) => ({
+          getGameInfo: () => infoOf(runner, appName),
+          stop: (...args: unknown[]) => {
+            call('stop', appName, args)
+            return Promise.resolve()
+          },
+          install: (...args: unknown[]) => {
+            call('install', appName, args)
+            return run('install', runner, appName)
+          },
+          update: (...args: unknown[]) => {
+            call('update', appName, args)
+            return run('update', runner, appName)
+          }
+        })
+      }
+    }
+
+    /** One process: the store handle, the event bus and the queue built over them. */
+    const boot = () => {
+      const root = createTestStoreRoot(userData, {
+        wrapSink: (inner) => ({
+          ...inner,
+          send(frame) {
+            if (frame.op !== 'flush') {
+              recorder.push({
+                kind: 'store',
+                atMs: atMs(),
+                op: frame.op,
+                store: frame.store,
+                key: frame.key ?? null,
+                value:
+                  typeof frame.valueJson === 'string'
+                    ? toRecorded(JSON.parse(frame.valueJson))
+                    : null
+              })
+            }
+            inner.send(frame)
+          }
+        })
+      })
+      const stores = createTestStores({}, root)
+      const appRuntime = createAppRuntime()
+      appRuntime.events.on('gameStatusUpdate', (payload: GameStatus) => {
+        recorder.push({
+          kind: 'event',
+          atMs: atMs(),
+          channel: 'gameStatusUpdate',
+          args: toRecorded([payload]) as unknown[]
+        })
+      })
+      let onConnectivity: (status: string) => void = () => undefined
+      const aborts = {
+        has: (id: string) => (scenario.controllers ?? []).includes(id),
+        call: (id: string) => {
+          recorder.push({ kind: 'abort', atMs: atMs(), appName: id })
+        },
+        abortAll: () => {
+          recorder.push({ kind: 'abortAll', atMs: atMs() })
+        }
+      }
+      const inHome = (...parts: string[]) => join(home, ...parts)
+      const queue = createDownloadQueue({
+        stores: { downloadManager: stores.downloadManager, steam: {} },
+        managers: {
+          library: {
+            legendary: manager('legendary'),
+            gog: manager('gog'),
+            nile: manager('nile'),
+            sideload: manager('sideload'),
+            steam: manager('steam')
+          }
+        },
+        onlineMonitor: {
+          isOnline: () => online,
+          onConnectivityChange: (listener: (status: string) => void) => {
+            onConnectivity = listener
+          }
+        },
+        appRuntime,
+        aborts,
+        sendFrontendMessage: (channel: string, ...args: unknown[]) => {
+          recorder.push(
+            channel === 'showDialog'
+              ? {
+                  kind: 'dialog',
+                  atMs: atMs(),
+                  args: toRecorded(args) as unknown[]
+                }
+              : {
+                  kind: 'emit',
+                  atMs: atMs(),
+                  channel,
+                  args: toRecorded(args) as unknown[]
+                }
+          )
+          return true
+        },
+        notifications: {
+          show: (content: { title: string; body: string }) => {
+            recorder.push({
+              kind: 'notify',
+              atMs: atMs(),
+              title: content.title,
+              body: content.body
+            })
+          }
+        },
+        requestRustInvoke: (channel: string, args: unknown[]) => {
+          recorder.push({
+            kind: 'rust',
+            atMs: atMs(),
+            channel,
+            args: toRecorded(args) as unknown[]
+          })
+          const answers = rustAnswers[channel]
+          if (!answers || answers.length === 0) {
+            unscripted.push(channel)
+            return Promise.reject(
+              new Error(`unscripted rust channel: ${channel}`)
+            )
+          }
+          const answer = answers.length > 1 ? answers.shift()! : answers[0]!
+          return 'reject' in answer
+            ? Promise.reject(scriptedError(answer.reject))
+            : Promise.resolve(toReal(answer.resolve))
+        },
+        appState: {
+          raiseMainWindowForInAppDialog: () => {
+            recorder.push({ kind: 'raiseWindow', atMs: atMs() })
+          }
+        },
+        dialogs: {},
+        config: {
+          getSettings: () => ({
+            defaultInstallPath: inHome('Games', 'GameLib'),
+            sharedWinePrefix: ''
+          })
+        },
+        steamSession: {},
+        steamBottle: {},
+        paths: {
+          userHome: home,
+          userData,
+          appFolder: inHome('appFolder'),
+          toolsPath: inHome('tools'),
+          gamesConfigPath: inHome('appFolder', 'GamesConfig'),
+          fixesPath: inHome('appFolder', 'fixes'),
+          heroicInstallPath: inHome('Games', 'GameLib'),
+          defaultWinePrefixDir: inHome('Games', 'Prefixes'),
+          defaultWinePrefix: inHome('Games', 'Prefixes', 'default'),
+          sharedWinePrefix: inHome('Games', 'Prefixes', 'shared')
+        }
+      } as never)
+      queue.start()
+      return {
+        queue,
+        aborts,
+        appRuntime,
+        connectivity: (status: string) => onConnectivity(status)
+      }
+    }
+
+    let proc = boot()
+
+    /** The synchronous part of one step. */
+    const apply = (step: QueueStep): unknown => {
+      switch (step.do) {
+        case 'enqueue':
+          void proc.queue.addToQueue(toReal(step.element) as DMQueueElement)
+          return undefined
+        case 'remove':
+          proc.queue.removeFromQueue(step.appName)
+          return undefined
+        case 'pause':
+          proc.queue.pauseCurrentDownload()
+          return undefined
+        case 'resume':
+          proc.queue.resumeCurrentDownload()
+          return undefined
+        case 'cancel':
+          proc.queue.cancelCurrentDownload({
+            removeDownloaded: step.removeDownloaded
+          })
+          return undefined
+        case 'startup':
+          void proc.queue.initQueue(true)
+          return undefined
+        case 'online':
+          online = step.value
+          proc.connectivity(step.value ? 'online' : 'offline')
+          return undefined
+        case 'advance':
+          env.advance(step.ms)
+          return undefined
+        case 'progress':
+          proc.appRuntime.events.emit(`progressUpdate-${step.appName}`, {
+            appName: step.appName,
+            status: 'installing',
+            progress: step.payload
+          } as unknown as GameStatus)
+          return undefined
+        case 'awaiting':
+          proc.appRuntime.events.emit(
+            `installAwaitingUser-${step.appName}`,
+            step.value
+          )
+          return undefined
+        case 'settle': {
+          const index = pending.findIndex(
+            (call) => call.appName === step.appName
+          )
+          if (index < 0) {
+            throw new Error(`no pending runner call to settle: ${step.appName}`)
+          }
+          const call = pending.splice(index, 1)[0]!
+          if ('resolve' in step.result) {
+            call.resolve(toReal(step.result.resolve))
+          } else {
+            const { message, isTimeout } = step.result.reject
+            call.reject(
+              Object.assign(
+                scriptedError(message),
+                isTimeout ? { isTimeout } : {}
+              )
+            )
+          }
+          return undefined
+        }
+        case 'info':
+          return toRecorded(proc.queue.getQueueInformation())
+        case 'quit': {
+          const input = new EventEmitter()
+          releaseOnStdinEof(input as unknown as Readable, {
+            outboundHttp: {
+              markShuttingDown: () => undefined,
+              destroyAll: () => ({ destroyed: 0, hosts: [] })
+            },
+            downloadQueue: proc.queue,
+            aborts: proc.aborts
+          })
+          input.emit('end')
+          return undefined
+        }
+        case 'restart':
+          proc = boot()
+          return undefined
+        case 'burst':
+          for (const inner of step.steps) apply(inner)
+          return undefined
+      }
+    }
+
+    const tBefore = i18next.t
+    const target = i18next as { t: typeof i18next.t }
+    target.t = t
+    const steps: QueueStepRecord[] = []
+    try {
+      await flushMicrotasks()
+      recorder.drainLogs()
+      recorder.effects.splice(0)
+      for (const step of scenario.steps) {
+        const result = apply(step)
+        await flushMicrotasks()
+        if (step.do === 'cancel' && step.awaitRemoved) {
+          await waitUntilGone(join(home, step.awaitRemoved))
+        }
+        recorder.drainLogs()
+        for (const relative of [...watched].sort()) {
+          if (existsSync(join(home, relative))) continue
+          watched.delete(relative)
+          recorder.effects.push({
+            kind: 'fileRemoved',
+            atMs: atMs(),
+            path: `{home}/${relative}`
+          })
+        }
+        const effects = recorder.effects
+          .splice(0)
+          // The sidecar's own EOF lines are not the queue's.
+          .filter(
+            (effect) =>
+              !(effect.kind === 'log' && effect.text.includes('[sidecar]'))
+          )
+          .map((effect) =>
+            effect.kind === 'log'
+              ? { ...effect, text: toRecorded(effect.text) as string }
+              : effect
+          )
+        steps.push({
+          effects,
+          ...(step.do === 'info' ? { result } : {})
+        })
+      }
+    } finally {
+      target.t = tBefore
+    }
+    if (unscripted.length > 0) {
+      throw new Error(`unscripted rust channels: ${unscripted.join(', ')}`)
+    }
+    return {
+      steps,
+      file: existsSync(file)
+        ? toRecorded(JSON.parse(readFileSync(file, 'utf8')))
+        : null,
+      pending: pending.map(
+        (call) => `${call.op}:${call.runner}:${call.appName}`
+      )
+    }
+  })
+}
+
+const structuredCloneJson = <T>(value: T): T =>
+  JSON.parse(JSON.stringify(value)) as T
+
+/** Waits, in real time and bounded, for a real `rm` to have removed `path`. */
+async function waitUntilGone(path: string): Promise<void> {
+  // `Date` and `setTimeout` are fake here; `performance` and `setImmediate` are not.
+  const deadline = performance.now() + 5000
+  while (existsSync(path)) {
+    if (performance.now() > deadline) {
+      throw new Error(`fixture path was never removed: ${path}`)
+    }
+    await flushMicrotasks()
+  }
+  await flushMicrotasks()
 }

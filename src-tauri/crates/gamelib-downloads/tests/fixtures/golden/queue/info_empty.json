@@ -1,0 +1,24 @@
+{
+  "family": "queue",
+  "case": "info_empty",
+  "input": {
+    "seed": null,
+    "steps": [
+      {
+        "do": "info"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "effects": [],
+      "result": {
+        "elements": [],
+        "finished": [],
+        "state": "idle"
+      }
+    }
+  ],
+  "file": null,
+  "pending": []
+}
