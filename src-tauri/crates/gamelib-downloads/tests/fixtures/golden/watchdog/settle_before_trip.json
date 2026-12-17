@@ -1,0 +1,44 @@
+{
+  "family": "watchdog",
+  "case": "settle_before_trip",
+  "input": {
+    "appName": "app1",
+    "stallMs": 480000,
+    "label": "installQueueElement install stall watchdog",
+    "inputs": [
+      {
+        "do": "controller",
+        "present": true
+      },
+      {
+        "do": "progress",
+        "appName": "app1",
+        "percent": 1,
+        "bytes": "1 MiB"
+      },
+      {
+        "do": "advance",
+        "ms": 60000
+      },
+      {
+        "do": "settle"
+      },
+      {
+        "do": "advance",
+        "ms": 960000
+      }
+    ]
+  },
+  "effects": [
+    {
+      "kind": "resolve",
+      "atMs": 60000
+    },
+    {
+      "kind": "listeners",
+      "atMs": 1020000,
+      "progress": 0,
+      "awaiting": 0
+    }
+  ]
+}

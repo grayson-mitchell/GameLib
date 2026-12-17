@@ -1,0 +1,46 @@
+{
+  "family": "watchdog",
+  "case": "settle_while_awaiting",
+  "input": {
+    "appName": "app1",
+    "stallMs": 480000,
+    "label": "installQueueElement install stall watchdog",
+    "inputs": [
+      {
+        "do": "awaiting",
+        "appName": "app1",
+        "value": true
+      },
+      {
+        "do": "advance",
+        "ms": 60000
+      },
+      {
+        "do": "settle"
+      },
+      {
+        "do": "advance",
+        "ms": 960000
+      }
+    ]
+  },
+  "effects": [
+    {
+      "kind": "log",
+      "atMs": 0,
+      "level": "INFO",
+      "prefix": "DownloadManager",
+      "text": "Stall watchdog paused for app1: the install is waiting on the user"
+    },
+    {
+      "kind": "resolve",
+      "atMs": 60000
+    },
+    {
+      "kind": "listeners",
+      "atMs": 1020000,
+      "progress": 0,
+      "awaiting": 0
+    }
+  ]
+}

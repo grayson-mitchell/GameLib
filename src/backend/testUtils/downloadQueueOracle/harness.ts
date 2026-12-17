@@ -19,12 +19,13 @@
  * every other effect it records and log lines land in call order among them. Effect times (`atMs`)
  * are relative to `PINNED_NOW_MS`.
  */
-import { existsSync, mkdirSync, writeFileSync } from 'fs'
-import { join } from 'path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { dirname, join } from 'path'
 import { runInThisContext } from 'vm'
 import { bindLogTransport } from 'backend/logger'
 import type { LogTransport } from 'backend/logger/forwarder'
 import { createAppRuntime } from 'backend/appRuntime'
+import { createDownloadQueue } from 'backend/downloadmanager/downloadqueue'
 import {
   INSTALL_NO_PROGRESS_TIMEOUT_MS,
   withStallTimeout
@@ -32,7 +33,9 @@ import {
 import { createFakeClock } from 'backend/testUtils/fakeClock'
 import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
 import type { GoldenMode, GoldenOptions } from 'backend/testUtils/goldenIo'
-import type { GameStatus, Runner } from 'common/types'
+import { createTestStores } from 'backend/testUtils/testServices'
+import { createTestStoreRoot } from 'backend/testUtils/testStoreRoot'
+import type { DMStatus, GameStatus, Runner } from 'common/types'
 
 /** The instant every download-manager oracle case treats as "now". */
 const PINNED_NOW_MS = Date.UTC(2026, 11, 17, 12, 0, 0)
@@ -51,7 +54,11 @@ export const goldenRoot = join(
   'fixtures'
 )
 
-/** `GAMELIB_WRITE_DOWNLOADS_GOLDEN=1` writes the goldens, anything else compares. */
+/**
+ * `GAMELIB_WRITE_DOWNLOADS_GOLDEN=1` writes the goldens, anything else compares.
+ *
+ * @public consumed by the later Phase 93 oracles (queue and run families)
+ */
 export function goldenMode(): GoldenMode {
   return process.env.GAMELIB_WRITE_DOWNLOADS_GOLDEN === '1'
     ? 'write'
@@ -89,6 +96,15 @@ export type Effect =
       msSinceProgress: number | null
     }
   | { kind: 'listeners'; atMs: number; progress: number; awaiting: number }
+  | { kind: 'emit'; atMs: number; channel: string; args: unknown[] }
+  | {
+      kind: 'store'
+      atMs: number
+      op: string
+      store: string
+      key: string | null
+      value: unknown
+    }
 
 interface Recorder {
   readonly effects: Effect[]
@@ -351,5 +367,165 @@ export async function runWatchdogScenario(
       )
     })
     return recorder.effects
+  })
+}
+
+// ---------------------------------------------------------------------------------------------
+// The store
+// ---------------------------------------------------------------------------------------------
+
+type StoreInput =
+  /** The boot's `initQueue(true)`: prunes, then surfaces or runs the head. */
+  | { do: 'initStartup' }
+  /**
+   * `initQueue()` over the persisted queue. Each element's `update()` answers
+   * `outcomes[appName]`; a missing `status` there is an `undefined` status. This is the only way
+   * to the queue's private `addToFinished`.
+   */
+  | { do: 'runQueue'; outcomes: Record<string, { status?: DMStatus }> }
+  | { do: 'removeFromQueue'; appName: string; forceStatusUpdate?: boolean }
+  /** `getQueueInformation()`; its answer is the step's `result`. */
+  | { do: 'read' }
+
+/**
+ * A run of the real `createDownloadQueue` over the real `store/download-manager` store. `seed` is
+ * the store's document before the run, or `null` for no file at all.
+ */
+export interface StoreScenario {
+  seed: Record<string, unknown> | null
+  inputs: StoreInput[]
+}
+
+/** What one input of a store scenario did. `file` is the store file's text afterwards. */
+interface StoreStep {
+  effects: Effect[]
+  result?: unknown
+  file: string | null
+}
+
+/** Plain, JSON-safe copy of a value. */
+const plain = (value: unknown): unknown =>
+  value === undefined ? null : (JSON.parse(JSON.stringify(value)) as unknown)
+
+/**
+ * Runs `scenario` against the real queue and the real store definition (`stores.ts`, through the
+ * test disk sink that stands in for the Rust store owner) and returns one step per input. Games
+ * are fakes that answer the scripted outcome; a Rust request rejects by name.
+ */
+export async function runStoreScenario(
+  scenario: StoreScenario
+): Promise<StoreStep[]> {
+  return withCaseEnv(async (env) => {
+    const userData = join(env.home, 'Library', 'Application Support', 'GameLib')
+    const file = join(userData, 'store', 'download-manager.json')
+    mkdirSync(dirname(file), { recursive: true })
+    if (scenario.seed !== null) {
+      writeFileSync(file, JSON.stringify(scenario.seed, null, '\t'))
+    }
+
+    const recorder = createRecorder()
+    const root = createTestStoreRoot(userData, {
+      wrapSink: (inner) => ({
+        ...inner,
+        send(frame) {
+          if (frame.op !== 'flush') {
+            recorder.push({
+              kind: 'store',
+              atMs: recorder.atMs(),
+              op: frame.op,
+              store: frame.store,
+              key: frame.key ?? null,
+              value:
+                typeof frame.valueJson === 'string'
+                  ? (JSON.parse(frame.valueJson) as unknown)
+                  : null
+            })
+          }
+          inner.send(frame)
+        }
+      })
+    })
+    const stores = createTestStores({}, root)
+
+    let outcomes: Record<string, { status?: DMStatus }> = {}
+    const manager = {
+      getGame: (appName: string) => ({
+        getGameInfo: () => ({ title: `Title of ${appName}` }),
+        stop: () => Promise.resolve(),
+        update: () => {
+          const outcome = outcomes[appName]
+          if (!outcome) {
+            return Promise.reject(new Error(`unscripted update: ${appName}`))
+          }
+          return Promise.resolve({ ...outcome })
+        }
+      })
+    }
+    const queue = createDownloadQueue({
+      stores: { downloadManager: stores.downloadManager, steam: {} },
+      managers: {
+        library: {
+          legendary: manager,
+          gog: manager,
+          nile: manager,
+          sideload: manager,
+          steam: manager
+        }
+      },
+      onlineMonitor: {
+        isOnline: () => true,
+        onConnectivityChange: () => undefined
+      },
+      appRuntime: createAppRuntime(),
+      aborts: { has: () => false, call: () => undefined },
+      sendFrontendMessage: (channel: string, ...args: unknown[]) => {
+        recorder.push({
+          kind: 'emit',
+          atMs: recorder.atMs(),
+          channel,
+          args: plain(args) as unknown[]
+        })
+        return true
+      },
+      notifications: { show: () => undefined },
+      requestRustInvoke: (channel: string) =>
+        Promise.reject(new Error(`unscripted rust channel: ${channel}`)),
+      appState: {},
+      dialogs: {},
+      config: {},
+      steamSession: {},
+      steamBottle: {},
+      paths: {}
+    } as never)
+
+    const steps: StoreStep[] = []
+    recorder.drainLogs()
+    recorder.effects.splice(0)
+    for (const input of scenario.inputs) {
+      let result: unknown
+      switch (input.do) {
+        case 'initStartup':
+          await queue.initQueue(true)
+          break
+        case 'runQueue':
+          outcomes = input.outcomes
+          await queue.initQueue()
+          break
+        case 'removeFromQueue':
+          queue.removeFromQueue(input.appName, input.forceStatusUpdate)
+          break
+        case 'read':
+          result = plain(queue.getQueueInformation())
+          break
+      }
+      await flushMicrotasks()
+      recorder.drainLogs()
+      steps.push({
+        effects: recorder.effects.splice(0),
+        ...(input.do === 'read' ? { result } : {}),
+        file: existsSync(file) ? readFileSync(file, 'utf8') : null
+      })
+    }
+    return steps
   })
 }

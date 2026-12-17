@@ -1,0 +1,272 @@
+{
+  "family": "store",
+  "case": "single_element_roundtrip",
+  "input": {
+    "seed": {
+      "queue": [
+        {
+          "type": "update",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "solo",
+            "runner": "gog",
+            "path": "/games/solo",
+            "platformToInstall": "Windows",
+            "size": "1 MiB",
+            "gameInfo": {
+              "app_name": "solo",
+              "title": "Title of solo",
+              "runner": "gog"
+            }
+          }
+        }
+      ]
+    },
+    "inputs": [
+      {
+        "do": "read"
+      },
+      {
+        "do": "runQueue",
+        "outcomes": {
+          "solo": {
+            "status": "done"
+          }
+        }
+      },
+      {
+        "do": "read"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "effects": [],
+      "result": {
+        "elements": [
+          {
+            "type": "update",
+            "addToQueueTime": 1000,
+            "startTime": 0,
+            "endTime": 0,
+            "params": {
+              "appName": "solo",
+              "runner": "gog",
+              "path": "/games/solo",
+              "platformToInstall": "Windows",
+              "size": "1 MiB",
+              "gameInfo": {
+                "app_name": "solo",
+                "title": "Title of solo",
+                "runner": "gog"
+              }
+            }
+          }
+        ],
+        "finished": [],
+        "state": "idle"
+      },
+      "file": "{\n\t\"queue\": [\n\t\t{\n\t\t\t\"type\": \"update\",\n\t\t\t\"addToQueueTime\": 1000,\n\t\t\t\"startTime\": 0,\n\t\t\t\"endTime\": 0,\n\t\t\t\"params\": {\n\t\t\t\t\"appName\": \"solo\",\n\t\t\t\t\"runner\": \"gog\",\n\t\t\t\t\"path\": \"/games/solo\",\n\t\t\t\t\"platformToInstall\": \"Windows\",\n\t\t\t\t\"size\": \"1 MiB\",\n\t\t\t\t\"gameInfo\": {\n\t\t\t\t\t\"app_name\": \"solo\",\n\t\t\t\t\t\"title\": \"Title of solo\",\n\t\t\t\t\t\"runner\": \"gog\"\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t]\n}"
+    },
+    {
+      "effects": [
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "update",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 0,
+              "params": {
+                "appName": "solo",
+                "runner": "gog",
+                "path": "/games/solo",
+                "platformToInstall": "Windows",
+                "size": "1 MiB",
+                "gameInfo": {
+                  "app_name": "solo",
+                  "title": "Title of solo",
+                  "runner": "gog"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "update",
+                "addToQueueTime": 1000,
+                "startTime": 1797508800000,
+                "endTime": 0,
+                "params": {
+                  "appName": "solo",
+                  "runner": "gog",
+                  "path": "/games/solo",
+                  "platformToInstall": "Windows",
+                  "size": "1 MiB",
+                  "gameInfo": {
+                    "app_name": "solo",
+                    "title": "Title of solo",
+                    "runner": "gog"
+                  }
+                }
+              }
+            ],
+            "running"
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "solo",
+              "runner": "gog",
+              "status": "updating"
+            }
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "solo",
+              "runner": "gog",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "Finished Update of solo"
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "finished",
+          "value": [
+            {
+              "type": "update",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 1797508800000,
+              "params": {
+                "appName": "solo",
+                "runner": "gog",
+                "path": "/games/solo",
+                "platformToInstall": "Windows",
+                "size": "1 MiB",
+                "gameInfo": {
+                  "app_name": "solo",
+                  "title": "Title of solo",
+                  "runner": "gog"
+                }
+              },
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "solo added to download manager finished."
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "delete",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": null
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": []
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "solo",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "solo removed from download manager."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [],
+            "running"
+          ]
+        }
+      ],
+      "file": "{\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 3\n\t\t}\n\t},\n\t\"finished\": [\n\t\t{\n\t\t\t\"type\": \"update\",\n\t\t\t\"addToQueueTime\": 1000,\n\t\t\t\"startTime\": 1797508800000,\n\t\t\t\"endTime\": 1797508800000,\n\t\t\t\"params\": {\n\t\t\t\t\"appName\": \"solo\",\n\t\t\t\t\"runner\": \"gog\",\n\t\t\t\t\"path\": \"/games/solo\",\n\t\t\t\t\"platformToInstall\": \"Windows\",\n\t\t\t\t\"size\": \"1 MiB\",\n\t\t\t\t\"gameInfo\": {\n\t\t\t\t\t\"app_name\": \"solo\",\n\t\t\t\t\t\"title\": \"Title of solo\",\n\t\t\t\t\t\"runner\": \"gog\"\n\t\t\t\t}\n\t\t\t},\n\t\t\t\"status\": \"done\"\n\t\t}\n\t],\n\t\"queue\": []\n}"
+    },
+    {
+      "effects": [],
+      "result": {
+        "elements": [],
+        "finished": [
+          {
+            "type": "update",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 1797508800000,
+            "params": {
+              "appName": "solo",
+              "runner": "gog",
+              "path": "/games/solo",
+              "platformToInstall": "Windows",
+              "size": "1 MiB",
+              "gameInfo": {
+                "app_name": "solo",
+                "title": "Title of solo",
+                "runner": "gog"
+              }
+            },
+            "status": "done"
+          }
+        ],
+        "state": "idle"
+      },
+      "file": "{\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 3\n\t\t}\n\t},\n\t\"finished\": [\n\t\t{\n\t\t\t\"type\": \"update\",\n\t\t\t\"addToQueueTime\": 1000,\n\t\t\t\"startTime\": 1797508800000,\n\t\t\t\"endTime\": 1797508800000,\n\t\t\t\"params\": {\n\t\t\t\t\"appName\": \"solo\",\n\t\t\t\t\"runner\": \"gog\",\n\t\t\t\t\"path\": \"/games/solo\",\n\t\t\t\t\"platformToInstall\": \"Windows\",\n\t\t\t\t\"size\": \"1 MiB\",\n\t\t\t\t\"gameInfo\": {\n\t\t\t\t\t\"app_name\": \"solo\",\n\t\t\t\t\t\"title\": \"Title of solo\",\n\t\t\t\t\t\"runner\": \"gog\"\n\t\t\t\t}\n\t\t\t},\n\t\t\t\"status\": \"done\"\n\t\t}\n\t],\n\t\"queue\": []\n}"
+    }
+  ]
+}

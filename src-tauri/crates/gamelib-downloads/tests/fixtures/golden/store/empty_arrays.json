@@ -1,0 +1,33 @@
+{
+  "family": "store",
+  "case": "empty_arrays",
+  "input": {
+    "seed": {
+      "queue": [],
+      "finished": []
+    },
+    "inputs": [
+      {
+        "do": "initStartup"
+      },
+      {
+        "do": "read"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "effects": [],
+      "file": "{\n\t\"queue\": [],\n\t\"finished\": []\n}"
+    },
+    {
+      "effects": [],
+      "result": {
+        "elements": [],
+        "finished": [],
+        "state": "idle"
+      },
+      "file": "{\n\t\"queue\": [],\n\t\"finished\": []\n}"
+    }
+  ]
+}

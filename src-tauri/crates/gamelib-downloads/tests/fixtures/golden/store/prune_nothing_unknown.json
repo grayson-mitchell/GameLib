@@ -1,0 +1,73 @@
+{
+  "family": "store",
+  "case": "prune_nothing_unknown",
+  "input": {
+    "seed": {
+      "queue": [],
+      "finished": [
+        {
+          "type": "update",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "g1",
+            "runner": "gog",
+            "path": "/games/g1",
+            "platformToInstall": "Windows",
+            "size": "1 MiB",
+            "gameInfo": {
+              "app_name": "g1",
+              "title": "Title of g1",
+              "runner": "gog"
+            }
+          },
+          "status": "done"
+        }
+      ]
+    },
+    "inputs": [
+      {
+        "do": "initStartup"
+      },
+      {
+        "do": "read"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "effects": [],
+      "file": "{\n\t\"queue\": [],\n\t\"finished\": [\n\t\t{\n\t\t\t\"type\": \"update\",\n\t\t\t\"addToQueueTime\": 1000,\n\t\t\t\"startTime\": 0,\n\t\t\t\"endTime\": 0,\n\t\t\t\"params\": {\n\t\t\t\t\"appName\": \"g1\",\n\t\t\t\t\"runner\": \"gog\",\n\t\t\t\t\"path\": \"/games/g1\",\n\t\t\t\t\"platformToInstall\": \"Windows\",\n\t\t\t\t\"size\": \"1 MiB\",\n\t\t\t\t\"gameInfo\": {\n\t\t\t\t\t\"app_name\": \"g1\",\n\t\t\t\t\t\"title\": \"Title of g1\",\n\t\t\t\t\t\"runner\": \"gog\"\n\t\t\t\t}\n\t\t\t},\n\t\t\t\"status\": \"done\"\n\t\t}\n\t]\n}"
+    },
+    {
+      "effects": [],
+      "result": {
+        "elements": [],
+        "finished": [
+          {
+            "type": "update",
+            "addToQueueTime": 1000,
+            "startTime": 0,
+            "endTime": 0,
+            "params": {
+              "appName": "g1",
+              "runner": "gog",
+              "path": "/games/g1",
+              "platformToInstall": "Windows",
+              "size": "1 MiB",
+              "gameInfo": {
+                "app_name": "g1",
+                "title": "Title of g1",
+                "runner": "gog"
+              }
+            },
+            "status": "done"
+          }
+        ],
+        "state": "idle"
+      },
+      "file": "{\n\t\"queue\": [],\n\t\"finished\": [\n\t\t{\n\t\t\t\"type\": \"update\",\n\t\t\t\"addToQueueTime\": 1000,\n\t\t\t\"startTime\": 0,\n\t\t\t\"endTime\": 0,\n\t\t\t\"params\": {\n\t\t\t\t\"appName\": \"g1\",\n\t\t\t\t\"runner\": \"gog\",\n\t\t\t\t\"path\": \"/games/g1\",\n\t\t\t\t\"platformToInstall\": \"Windows\",\n\t\t\t\t\"size\": \"1 MiB\",\n\t\t\t\t\"gameInfo\": {\n\t\t\t\t\t\"app_name\": \"g1\",\n\t\t\t\t\t\"title\": \"Title of g1\",\n\t\t\t\t\t\"runner\": \"gog\"\n\t\t\t\t}\n\t\t\t},\n\t\t\t\"status\": \"done\"\n\t\t}\n\t]\n}"
+    }
+  ]
+}
