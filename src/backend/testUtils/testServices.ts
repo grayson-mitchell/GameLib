@@ -286,10 +286,10 @@ export function createTestManagerDeps(
       overrides.runner ??
       unscriptedMembers<ManagerDeps['runner']>('process runner', {}),
     clock: overrides.clock ?? createFakeClock(),
-    getDownloadQueue:
-      overrides.getDownloadQueue ??
+    getQueueClient:
+      overrides.getQueueClient ??
       (() => {
-        throw new Error('unscripted call: getDownloadQueue')
+        throw new Error('unscripted call: getQueueClient')
       }),
     config,
     gameConfigs: overrides.gameConfigs ?? createTestGameConfigs(),

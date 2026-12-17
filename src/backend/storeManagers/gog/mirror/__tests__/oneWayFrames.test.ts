@@ -135,8 +135,15 @@ const settle = () => new Promise((resolve) => setImmediate(resolve))
 describe('gogRedistQueued listener', () => {
   const CHANNEL = 'gogRedistQueued'
 
-  function install(queued: string[] = [], addToQueue = jest.fn()) {
-    addToQueue.mockResolvedValue(undefined)
+  function install(
+    queued: string[] = [],
+    enqueue = jest.fn(),
+    info = () =>
+      Promise.resolve({
+        elements: queued.map((appName) => ({ params: { appName } }))
+      })
+  ) {
+    enqueue.mockResolvedValue(undefined)
     const listeners = new Map<string, Listener>()
     registerGogRedistQueuedListener(
       {
@@ -146,18 +153,13 @@ describe('gogRedistQueued listener', () => {
       },
       () =>
         ({
-          getDownloadQueue: () => ({
-            getQueueInformation: () => ({
-              elements: queued.map((appName) => ({ params: { appName } }))
-            }),
-            addToQueue
-          })
+          getQueueClient: () => ({ info, enqueue })
         }) as never
     )
     const frame = (...args: unknown[]): void => {
       listeners.get(CHANNEL)?.({}, ...args)
     }
-    return { listeners, addToQueue, frame }
+    return { listeners, enqueue, frame }
   }
 
   test('registers exactly one listener, on its channel', () => {
@@ -165,34 +167,46 @@ describe('gogRedistQueued listener', () => {
   })
 
   test('the element is added to the download queue once', async () => {
-    const { addToQueue, frame } = install()
+    const { enqueue, frame } = install()
     frame(redistElement())
     await settle()
-    expect(addToQueue).toHaveBeenCalledTimes(1)
-    expect(addToQueue).toHaveBeenCalledWith(redistElement())
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    expect(enqueue).toHaveBeenCalledWith(redistElement())
     expect(logWarning).not.toHaveBeenCalled()
   })
 
   test('an element with the same app name already queued is not added again (the TS rule)', async () => {
-    const { addToQueue, frame } = install(['1207658930', 'gog-redist'])
+    const { enqueue, frame } = install(['1207658930', 'gog-redist'])
     frame(redistElement())
     await settle()
-    expect(addToQueue).not.toHaveBeenCalled()
+    expect(enqueue).not.toHaveBeenCalled()
   })
 
   test('another game queued does not stop the redistributables being added', async () => {
-    const { addToQueue, frame } = install(['1207658930'])
+    const { enqueue, frame } = install(['1207658930'])
     frame(redistElement())
     await settle()
-    expect(addToQueue).toHaveBeenCalledTimes(1)
+    expect(enqueue).toHaveBeenCalledTimes(1)
   })
 
   test('a queue that refuses the element leaves one fixed line holding nothing from the error', async () => {
-    const addToQueue = jest.fn()
-    const { frame } = install([], addToQueue)
-    addToQueue.mockRejectedValue(new Error('SECRET-queue-failure'))
+    const enqueue = jest.fn()
+    const { frame } = install([], enqueue)
+    enqueue.mockRejectedValue(new Error('SECRET-queue-failure'))
     frame(redistElement())
     await settle()
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    expect(logWarning).toHaveBeenCalledTimes(1)
+    expect(logWarning.mock.calls[0]?.[0]).toBe(GOG_REDIST_QUEUE_FAILED)
+  })
+
+  test('a queue that cannot be read adds nothing and leaves the same fixed line', async () => {
+    const { enqueue, frame } = install([], jest.fn(), () =>
+      Promise.reject(new Error('SECRET-queue-read'))
+    )
+    frame(redistElement())
+    await settle()
+    expect(enqueue).not.toHaveBeenCalled()
     expect(logWarning).toHaveBeenCalledTimes(1)
     expect(logWarning.mock.calls[0]?.[0]).toBe(GOG_REDIST_QUEUE_FAILED)
   })
@@ -214,10 +228,10 @@ describe('gogRedistQueued listener', () => {
   ])(
     'a malformed frame is dropped with one fixed line: %s',
     async (_n, args) => {
-      const { addToQueue, frame } = install()
+      const { enqueue, frame } = install()
       frame(...args)
       await settle()
-      expect(addToQueue).not.toHaveBeenCalled()
+      expect(enqueue).not.toHaveBeenCalled()
       expect(logWarning).toHaveBeenCalledTimes(1)
       expect(logWarning.mock.calls[0]?.[0]).toBe(
         GOG_REDIST_QUEUED_FRAME_DROPPED

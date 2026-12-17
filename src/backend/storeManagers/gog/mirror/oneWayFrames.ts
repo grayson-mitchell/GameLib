@@ -88,12 +88,12 @@ const GOG_REDIST_QUEUE_FAILED =
  * `gogRedistQueued` (D-17, Decision 4 of 92-20): the redistributables update Rust's GOG boot found due, as the download-queue
  * element `createRedistDMQueueElement` built. It is added to the download queue unless an element with the same app name
  * (`gog-redist`) is already queued, the TS `pushRedistUpdateToQueue` rule. The add is not awaited (the frame has no reply); a
- * queue that refuses it leaves one fixed line. `manager` is read per frame, because ManagerDeps is built from the services after
+ * queue that cannot be read or refuses it leaves one fixed line. `manager` is read per frame, because ManagerDeps is built from the services after
  * the handlers are registered. The listener creates no timer or handle and does nothing at import.
  */
 export function registerGogRedistQueuedListener(
   ipc: Pick<IpcRegistry, 'on'>,
-  manager: () => Pick<ManagerDeps, 'getDownloadQueue'>
+  manager: () => Pick<ManagerDeps, 'getQueueClient'>
 ): void {
   ipc.on('gogRedistQueued', (_event: unknown, ...args: unknown[]) => {
     const parsed = sidecarInternalSendArgs.gogRedistQueued.safeParse(args)
@@ -104,14 +104,17 @@ export function registerGogRedistQueuedListener(
     // The strict schema holds the element to the shape the download queue's own builder makes; its `gameInfo` is the library's
     // own entry, which the schema only checks to be an object.
     const element = parsed.data[0] as unknown as DMQueueElement
-    const queue = manager().getDownloadQueue()
-    const queued = queue
-      .getQueueInformation()
-      .elements.some((e) => e.params.appName === element.params.appName)
-    if (queued) return
-    queue.addToQueue(element).catch(() => {
-      logWarning(GOG_REDIST_QUEUE_FAILED, LogPrefix.Gog)
-    })
+    const queue = manager().getQueueClient()
+    void queue
+      .info()
+      .then(({ elements }) => {
+        if (elements.some((e) => e.params.appName === element.params.appName))
+          return
+        return queue.enqueue(element)
+      })
+      .catch(() => {
+        logWarning(GOG_REDIST_QUEUE_FAILED, LogPrefix.Gog)
+      })
   })
 }
 

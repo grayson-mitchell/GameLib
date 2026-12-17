@@ -31,7 +31,13 @@ interface QuitMessageBoxOptions {
 export interface QuitHandlerDeps {
   runner: Pick<ProcessRunner, 'killAllTracked' | 'teardownAll'>
   isLocked(): boolean
-  isRunning(): boolean
+  /** Whether the download queue is running a download. A rejection is read as running. */
+  isRunning(): Promise<boolean>
+  /**
+   * Tells the download queue the app is quitting. Awaited before anything is killed, so a run the quit ends is
+   * recorded as an interruption and not as a finished download (93-05, D-02).
+   */
+  markQuitting(): Promise<void>
   /**
    * Whether Rust's native helper registry holds a hosted bridged game (96-17, SC3, D-07). Fail closed: a rejection, and any
    * answer but `false`, is read as hosting, so the dialog asks (88.2 prohibition 4).
@@ -203,7 +209,12 @@ export function createQuitHandler(deps: QuitHandlerDeps): QuitHandler {
         (value) => value !== false,
         () => true
       )
-    const isRunning = deps.isRunning()
+    const isRunning = await Promise.resolve()
+      .then(() => deps.isRunning())
+      .then(
+        (value) => value,
+        () => true
+      )
     // A failed registry read asks: never end or orphan a game without the prompt (88.2 prohibition 4). Whether the
     // read answered is kept too: the list is read only after an answered `true` (quick 261204-l6w, Q-02).
     const gameRead = await deps.isGameRunning().then(
@@ -248,6 +259,17 @@ export function createQuitHandler(deps: QuitHandlerDeps): QuitHandler {
       if (response === 0) {
         return
       }
+
+      // First, before any teardown or kill: a runner that dies under the queue before it knows of the quit would be
+      // recorded as finished and dropped (93-05, D-02). A queue that cannot be told must not strand the quit.
+      await Promise.resolve()
+        .then(() => deps.markQuitting())
+        .catch((error: unknown) => {
+          deps.logError([
+            'Marking the download queue as quitting failed; quitting anyway:',
+            error
+          ])
+        })
 
       // Long-lived children (comet, the Steam bridge helper) go first, through their own
       // teardowns (stopBridgeHelper etc.): a raw SIGTERM from killAllTracked would bypass

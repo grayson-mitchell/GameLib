@@ -166,6 +166,10 @@ import { createSpawnAsync } from '../spawnAsync'
 import { createQuitHandler } from '../quitHandler'
 import { tOrFallback } from '../i18nFallback'
 import { createDownloadQueue } from '../downloadmanager/downloadqueue'
+import {
+  createTsQueueClient,
+  type DownloadQueueClient
+} from '../downloads/queueClient'
 import { createSteamSessionShim } from '../storeManagers/steam/session/sessionShim'
 import { steambridgeHelperHosting } from '../storeManagers/steam/session/bridgeShims'
 import { parseHelperHostingReply } from '../storeManagers/steam/session/bridgeReplies'
@@ -378,6 +382,11 @@ function requireAppRuntime(state: BootState): AppRuntime {
   const { appRuntime } = state.services
   if (!appRuntime) throw new Error('app-runtime step has not run')
   return appRuntime
+}
+
+/** The queue client over this boot's download queue. Call it late: 'download-queue' builds the queue. */
+function queueClientFor(state: BootState): DownloadQueueClient {
+  return createTsQueueClient(requireServices(state).downloadQueue)
 }
 
 function requireServices(state: BootState): BootServices {
@@ -1268,7 +1277,8 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
             runner: ctx.runner,
             isLocked: () => existsSync(join(ctx.paths.gamesConfigPath, 'lock')),
             // Read lazily: this handler is built before 'download-queue' and only fires after boot.
-            isRunning: () => requireServices(state).downloadQueue.isRunning(),
+            isRunning: () => queueClientFor(state).isRunning(),
+            markQuitting: () => queueClientFor(state).markQuitting(),
             // Rust answers whether a native helper hosts a bridged game (96-17); the host is read lazily like its
             // siblings, and the narrower reads anything but `{ hosting: false }` as hosting.
             isBridgeHosting: () =>
@@ -1499,7 +1509,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           spawnAsync,
           runner,
           clock: ctx.clock,
-          getDownloadQueue: () => requireServices(state).downloadQueue,
+          getQueueClient: () => queueClientFor(state),
           storeRoot: requireStoreRoot(state),
           config,
           gameConfigs,

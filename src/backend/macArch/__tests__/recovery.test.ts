@@ -42,8 +42,8 @@ const getGameInfo = jest.fn()
 const deps = {
   stores: { macArch: macArchStores },
   miscRuntime: { macArchPrompts: createMacArchPromptChain() },
-  getDownloadQueue: () => ({
-    addToQueue: (...a: unknown[]) => addToQueue(...a)
+  getQueueClient: () => ({
+    enqueue: (...a: unknown[]) => enqueue(...a)
   }),
   libraryManagers: {
     gog: {
@@ -56,7 +56,7 @@ const uninstallGameCallback = jest.fn()
 jest.mock('backend/utils/uninstaller', () => ({
   uninstallGameCallback: (...a: unknown[]) => uninstallGameCallback(...a)
 }))
-const addToQueue = jest.fn()
+const enqueue = jest.fn()
 
 const m = macArch as jest.Mocked<typeof macArch>
 
@@ -147,7 +147,7 @@ describe('offerWindowsReinstall', () => {
   test('decline: nothing uninstalled or queued', async () => {
     await offerWindowsReinstall(deps, 'gog', 'g1')
     expect(uninstallGameCallback).not.toHaveBeenCalled()
-    expect(addToQueue).not.toHaveBeenCalled()
+    expect(enqueue).not.toHaveBeenCalled()
   })
   test('accept: uninstall then queue a Windows install', async () => {
     m.promptMac32WindowsReinstall.mockResolvedValue(true)
@@ -172,8 +172,8 @@ describe('offerWindowsReinstall', () => {
       false,
       false
     )
-    expect(addToQueue).toHaveBeenCalledTimes(1)
-    const el = addToQueue.mock.calls[0][0]
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    const el = enqueue.mock.calls[0][0]
     expect(el.type).toBe('install')
     expect(el.params).toMatchObject({
       appName: 'g1',
@@ -193,7 +193,7 @@ describe('offerWindowsReinstall', () => {
     })
     await offerWindowsReinstall(deps, 'gog', 'g1')
     expect(uninstallGameCallback).toHaveBeenCalled()
-    expect(addToQueue).not.toHaveBeenCalled()
+    expect(enqueue).not.toHaveBeenCalled()
   })
 })
 

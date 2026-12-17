@@ -19,6 +19,7 @@ import type { Runner } from 'common/types'
 import type { LibraryManager } from 'common/types/game_manager'
 import type { StoreLaunchHooks } from 'backend/storeManagers'
 import type { DownloadQueue } from 'backend/downloadmanager/downloadqueue'
+import type { DownloadQueueClient } from 'backend/downloads/queueClient'
 import type { Launcher } from 'backend/launchrust/launcher'
 import type { HostServices } from 'backend/host'
 import type { Dialogs } from 'backend/host/dialogs'
@@ -140,7 +141,7 @@ export interface ManagerDeps {
    * A call-time accessor, never a queue value: the download queue is built by the
    * 'download-queue' boot step, after the managers exist.
    */
-  getDownloadQueue: () => DownloadQueue
+  getQueueClient: () => DownloadQueueClient
   /** The boot-built global config (D-66.3-03). */
   config: GlobalConfigSlice
   /** The boot-built per-game config registry (D-66.3-03). */

@@ -90,7 +90,7 @@ function rig(
   const gogRuntime = createGogRuntime()
   const settings = { wineVersion: { name: 'w' } } as unknown as GameSettings
   const aborts = { create: jest.fn(), delete: jest.fn() }
-  const addToQueue = jest.fn(() => Promise.resolve())
+  const enqueue = jest.fn(() => Promise.resolve())
   const sendFrontendMessage = jest.fn()
   const deps = {
     requestRustInvoke,
@@ -101,9 +101,10 @@ function rig(
     gameConfigs: { get: () => ({ config: settings, getSettings: jest.fn() }) },
     paths: { userHome: '/home/u', appFolder: '/home/u/gamelib' },
     config: { getSettings: () => ({ defaultInstallPath: '/games' }) },
-    getDownloadQueue: () => ({
-      getQueueInformation: () => ({ elements: queued }),
-      addToQueue
+    getQueueClient: () => ({
+      info: () =>
+        Promise.resolve({ elements: queued, finished: [], state: 'idle' }),
+      enqueue
     })
   } as unknown as ManagerDeps
   const of = (channel: string) => calls.filter((c) => c.channel === channel)
@@ -112,7 +113,7 @@ function rig(
     calls,
     of,
     aborts,
-    addToQueue,
+    enqueue,
     sendFrontendMessage,
     mirror: gogRuntime.mirror,
     game: (appName: string = APP) => new GogRouterGame(appName, deps),
@@ -574,7 +575,7 @@ describe('GogRouterGame members', () => {
         error: 'wrong folder'
       })
       expect(addShortcuts).not.toHaveBeenCalled()
-      expect(r.addToQueue).not.toHaveBeenCalled()
+      expect(r.enqueue).not.toHaveBeenCalled()
       expect(logError).toHaveBeenCalledTimes(1)
     })
 
@@ -593,8 +594,8 @@ describe('GogRouterGame members', () => {
       const answer = await r.game().importGame('/f', 'windows')
       expect(answer).toEqual({ stdout: '', stderr: '', fullCommand: 'c' })
       expect(r.calls).toEqual([{ channel: RUST_GOG_IMPORT, args: [APP, '/f'] }])
-      expect(r.addToQueue).toHaveBeenCalledTimes(1)
-      expect(r.addToQueue).toHaveBeenCalledWith(element)
+      expect(r.enqueue).toHaveBeenCalledTimes(1)
+      expect(r.enqueue).toHaveBeenCalledWith(element)
       expect(addShortcuts).toHaveBeenCalledTimes(1)
     })
 
@@ -603,7 +604,7 @@ describe('GogRouterGame members', () => {
         { params: { appName: 'gog-redist' } }
       ])
       await r.game().importGame('/f', 'windows')
-      expect(r.addToQueue).not.toHaveBeenCalled()
+      expect(r.enqueue).not.toHaveBeenCalled()
     })
 
     test('a shortcut failure is logged and the import still answers', async () => {

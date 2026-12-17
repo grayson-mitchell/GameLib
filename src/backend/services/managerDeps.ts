@@ -3,6 +3,7 @@
  * registrations call steam functions that take the whole manager-deps bundle; they hold a
  * narrow slice of `BootServices` and assemble the bundle here at call time.
  */
+import { createTsQueueClient } from 'backend/downloads/queueClient'
 import type { BootServices, ManagerDeps } from './types'
 
 export type ManagerDepsSource = Pick<
@@ -50,7 +51,7 @@ export function managerDepsFromServices(
     spawnAsync: source.spawnAsync,
     runner: source.runner,
     clock: source.clock,
-    getDownloadQueue: () => source.downloadQueue,
+    getQueueClient: () => createTsQueueClient(source.downloadQueue),
     config: source.config,
     gameConfigs: source.gameConfigs,
     paths: source.paths,
