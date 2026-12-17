@@ -162,39 +162,6 @@ export function parseInstallReply(reply: unknown): InstallReply {
   }
 }
 
-/**
- * Narrows `steaminstall_cancel` (whether anything was cancelled) and `steaminstall_queue_head_installed` (whether the
- * queue head is already a current full install). Anything but `true`, a rejection included, is `false`: nothing known
- * cancelled, and the head is installed again rather than skipped.
- */
-export function parseBooleanReply(reply: unknown): boolean {
-  return reply === true
-}
-
-/** What `steaminstall_delete_cancelled` answers once narrowed. */
-export type CancelDeleteReply =
-  | { status: 'deleted'; keptSharedDirectory?: true }
-  | { status: 'refused'; reason: string }
-
-/**
- * Narrows `steaminstall_delete_cancelled`. A malformed reply or a rejection is a refusal, which keeps every file and
- * the breadcrumb (the op's own fail-closed answer).
- */
-export function parseCancelDeleteReply(reply: unknown): CancelDeleteReply {
-  if (isRecord(reply)) {
-    if (reply.status === 'deleted') {
-      // Only a literal `true` counts: the folder was kept because another Steam game shares it.
-      return reply.keptSharedDirectory === true
-        ? { status: 'deleted', keptSharedDirectory: true }
-        : { status: 'deleted' }
-    }
-    if (reply.status === 'refused' && isString(reply.reason)) {
-      return { status: 'refused', reason: reply.reason }
-    }
-  }
-  return { status: 'refused', reason: 'unreadable reply' }
-}
-
 /** Narrows one `SteamUpdateEstimate`, or null. */
 function narrowEstimate(raw: unknown): SteamUpdateEstimate | null {
   if (

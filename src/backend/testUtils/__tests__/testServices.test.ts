@@ -55,7 +55,8 @@ describe('createTestStores', () => {
     // 12 -> 11 at Phase 87 plan 87-56c (2026-11-24): the `engine` family was deleted (Rust owns the engine state and its notices).
     // 11 -> 10 at Phase 88.1 plan 88.1-18 (2026-11-26): the `systemInfo` family was deleted (Rust owns system information and its pci.ids caches).
     // 10 -> 7 at Phase 92.3 plan 92.3-20 (2026-12-17): the `humble`, `gog` and `legendary` families were deleted (Rust owns the account config files).
-    expect(Object.keys(stores)).toHaveLength(7)
+    // 7 -> 6 at Phase 93 plan 93-21 (2026-12-17): the `downloadManager` family was deleted (Rust owns the queue and its store).
+    expect(Object.keys(stores)).toHaveLength(6)
     const desc = Object.getOwnPropertyDescriptor(stores, 'steam')
     expect(typeof desc?.get).toBe('function')
   })

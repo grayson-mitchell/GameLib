@@ -40,33 +40,6 @@ const CASES: ReadonlyArray<{
   },
 
   {
-    name: 'steaminstallDeleteCancelled',
-    call: (rust) =>
-      shims.steaminstallDeleteCancelled(rust, {
-        appId: '100',
-        knownInstalls: [{ key: 'gog:1', path: '/Games/One', title: 'One' }],
-        protectedRoots: ['/Games']
-      }),
-    channel: 'steaminstall_delete_cancelled',
-    args: [
-      {
-        appId: '100',
-        knownInstalls: [{ key: 'gog:1', path: '/Games/One', title: 'One' }],
-        protectedRoots: ['/Games']
-      }
-    ]
-  },
-  {
-    name: 'steaminstallQueueHeadInstalled',
-    call: (rust) =>
-      shims.steaminstallQueueHeadInstalled(rust, {
-        appId: '100',
-        params: { path: '/Steam' }
-      }),
-    channel: 'steaminstall_queue_head_installed',
-    args: [{ appId: '100', params: { path: '/Steam' } }]
-  },
-  {
     name: 'steaminstallDetectUpdates',
     call: (rust) =>
       shims.steaminstallDetectUpdates(rust, {
@@ -127,7 +100,8 @@ describe('steaminstall shims', () => {
     // 96.4-03: 11 -> 10, `steaminstallInstall` (no caller since 96.3-17) is deleted.
     // 97.3-14: 10 -> 9, `steaminstallSelectFiles` (its one caller, the original-file restore, is deleted) is deleted.
     // 93-19: 9 -> 7, the two update-prompt shims are deleted (the launch gate runs the ops in the shell).
-    expect(CASES).toHaveLength(7)
+    // 93-21: 7 -> 5, the cancel-delete and queue-head shims are deleted with the TS download queue (the Rust queue runs both ops).
+    expect(CASES).toHaveLength(5)
   })
 
   for (const c of CASES) {

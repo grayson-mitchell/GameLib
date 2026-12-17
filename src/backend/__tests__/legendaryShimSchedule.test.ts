@@ -54,10 +54,11 @@ import { dirname, join } from 'path'
 // 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
 // 92.3-20 (2026-12-17): 375 -> 367. The plan deleted 8 files this walk counts (launchAdapters, knownFixLaunchReply, launchrust/builders and
 // prepare, info/recentGames, the gog, humble and legendary config stores, among them); measured 367.
-const BACKEND_FILES_FLOOR = 367
+// 367 -> 358 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
+// finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 358.
+const BACKEND_FILES_FLOOR = 358
 const LEGENDARYRUST_DIR = 'src/backend/legendaryrust'
 const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
-const FLOWS_FILE = `${LEGENDARYRUST_DIR}/flows.ts`
 const PROGRESS_FILE = `${LEGENDARYRUST_DIR}/progressFrames.ts`
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
 const CACHE_FILE = `${LEGENDARYRUST_DIR}/cacheShims.ts`
@@ -113,27 +114,14 @@ interface ScheduleRow {
  * callers; a shim needs a channel.
  */
 export const SCHEDULE: readonly ScheduleRow[] = [
-  // 91-20, D-12: `LegendaryGame.install` reaches the Rust install through this shim; the download manager is unchanged.
-  // The progress listener is the install's wiring: it puts the shell's `legendaryProgress` frames on the backend bus so the
-  // install stall watchdog keeps re-arming. Phase 93 deletes the shims, the listener and the watchdog with the TS
-  // download manager.
+  // 91-20, D-12: the listener puts the shell's `legendaryProgress` frames on the backend bus, for the TS stall watchdog. The
+  // install and update shims it was the wiring of went with the TS download queue (93-21), so it has its own row; 93 deletes it
+  // with the frame.
   {
-    name: 'legendaryInstall',
-    file: FLOWS_FILE,
-    shape: 'shim',
-    channel: 'RUST_LEGENDARY_INSTALL',
-    wiring: [`${PROGRESS_FILE}#registerLegendaryProgressListener`],
-    // 91.2-11: the router; 91.2-14 deleted the games.ts that was the other caller.
-    callers: [ROUTER_GAME_FILE],
-    deletedBy: 93
-  },
-  // 91-20, D-12: `LegendaryGame.update`'s one call.
-  {
-    name: 'legendaryUpdate',
-    file: FLOWS_FILE,
-    shape: 'shim',
-    channel: 'RUST_LEGENDARY_UPDATE',
-    callers: [ROUTER_GAME_FILE],
+    name: 'registerLegendaryProgressListener',
+    file: PROGRESS_FILE,
+    shape: 'relocated',
+    callers: ['src/backend/sidecar/handlers.ts'],
     deletedBy: 93
   },
   // 92.3-19: the `legendaryProbe` row is gone with its shim; its only callers were the TypeScript probe pass and `runnerProbes.ts`,
@@ -387,15 +375,13 @@ describe('legendaryShimSchedule', () => {
     })
   })
 
-  it('the install and update shims and the progress listener are scheduled for 93, the signed-in shim for 99, the cache and library shims for 98', () => {
+  it('the progress listener is scheduled for 93, the signed-in shim for 99, the cache and library shims for 98', () => {
     expect(
       SCHEDULE.filter((r) => r.shape === 'shim').map((r) => [
         r.name,
         r.deletedBy
       ])
     ).toEqual([
-      ['legendaryInstall', 93],
-      ['legendaryUpdate', 93],
       ['legendaryIsLoggedIn', 99],
       ['legendaryClearCache', 98],
       ['legendaryCleanup', 98],
@@ -606,10 +592,11 @@ describe('legendaryShimSchedule detector (planted fixtures)', () => {
       ).toEqual({ unscheduled: [], orphaned: [] })
     })
 
-    it('removing the listener from the install row wiring leaves it unscheduled (the real schedule, a scratch copy)', () => {
-      const [install, ...rest] = SCHEDULE
-      expect(install?.wiring?.length).toBeGreaterThan(0)
-      const stripped = [{ ...install!, wiring: [] }, ...rest]
+    it('removing the progress listener row leaves the listener unscheduled (the real schedule, a scratch copy)', () => {
+      const stripped = SCHEDULE.filter(
+        (r) => r.name !== 'registerLegendaryProgressListener'
+      )
+      expect(stripped).toHaveLength(SCHEDULE.length - 1)
       expect(
         diff(discover(allWalk.files), scheduledKeys(stripped)).unscheduled
       ).toEqual([key(PROGRESS_FILE, 'registerLegendaryProgressListener')])

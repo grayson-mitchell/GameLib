@@ -90,7 +90,8 @@ const NATIVE_TYPES = join(ROOT, 'src', 'common', 'types', 'ipc', 'native.ts')
 // 1233 -> 1230 at 97.3-16: the three files above and their three tests are deleted; measured, the walk reads 1230.
 // 1230 -> 1221 at 92.3-19: the sign-in probe tree, `boundedOutputCapture.ts`, `gogrust/auth.ts`, `humbleSignIn.ts` and their tests are deleted; measured, the walk reads 1221.
 // 1221 -> 1213 at 92.3-20 (2026-12-17): the Launcher's dead modules, the config stores, `launcherOverlayCensus.test.ts` and the tests of this plan's deletions leave the walk; measured 1213.
-const SCANNED_FILES_FLOOR = 1213
+// 1213 -> 1212 at Phase 93 plan 93-21 (2026-12-17): the TS download queue, its oracle, the store `flows.ts` shims and their tests leave the walk (net of the moved and new files); measured 1212.
+const SCANNED_FILES_FLOOR = 1212
 
 function walk(dir: string, out: string[], ext: RegExp): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

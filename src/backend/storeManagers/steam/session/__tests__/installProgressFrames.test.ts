@@ -1,18 +1,13 @@
 /**
  * The `steamInstallProgress` frame (Phase 90.1, 90.1-20, Headline 4, Pitfall 1): a Rust Steam install's progress
- * payload reaches the sidecar's event bus as `progressUpdate-<appId>`, so the download manager's stall watchdog
- * (`withStallTimeout`) re-arms during a Rust install exactly as it did for the TS one. A valid frame re-emits once, a
- * malformed one does nothing, and a real watchdog over a test bus is kept alive by frames and trips when they stop.
+ * payload reaches the sidecar's event bus as `progressUpdate-<appId>`. A valid frame re-emits once and a malformed one
+ * does nothing. The TS stall watchdog that re-armed on the event is deleted (93-21); the Rust watchdog reads the
+ * install observer.
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { createBackendEvents } from 'backend/backend_events'
 import type { BackendEventBus } from 'backend/backend_events'
-import {
-  INSTALL_NO_PROGRESS_TIMEOUT_MS,
-  isStallError,
-  withStallTimeout
-} from 'backend/downloadmanager/installStallWatchdog'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import type { GameStatus } from 'common/types'
 import { sidecarInternalSendArgs } from 'common/types/ipc/sidecarInternal'
@@ -69,13 +64,7 @@ function install() {
   return { listeners, events, frame, seen }
 }
 
-/** Lets a rejected race settle through `withStallTimeout`'s `await` and `finally` (no timers involved). */
-async function flushMicrotasks(): Promise<void> {
-  for (let i = 0; i < 10; i++) await Promise.resolve()
-}
-
 afterEach(() => {
-  jest.useRealTimers()
   jest.restoreAllMocks()
 })
 
@@ -137,65 +126,6 @@ describe('steamInstallProgress listener', () => {
     frame(...args)
     expect(emit).not.toHaveBeenCalled()
     expect(seen).toEqual([])
-  })
-
-  test('frames re-arm a real stall watchdog, and it trips once they stop', async () => {
-    jest.useFakeTimers()
-    const { events, frame } = install()
-    const aborts = { has: jest.fn(() => true), call: jest.fn() }
-    const never = new Promise<never>(() => {})
-    const stallMs = INSTALL_NO_PROGRESS_TIMEOUT_MS
-    const watched = withStallTimeout(
-      { aborts, appRuntime: { events } },
-      never,
-      APP,
-      stallMs,
-      'steam install'
-    )
-    let settled: unknown = 'pending'
-    watched.catch((err: unknown) => {
-      settled = err
-    })
-
-    // Three windows' worth of time, an advancing frame inside each: the watchdog never trips.
-    for (let i = 1; i <= 3; i++) {
-      jest.advanceTimersByTime(stallMs - 1000)
-      frame(frameFor(i * 10, `${i} GiB`))
-    }
-    await flushMicrotasks()
-    expect(settled).toBe('pending')
-    expect(aborts.call).not.toHaveBeenCalled()
-
-    // A frame that does not advance (the depot heartbeat) does not re-arm it, and with no further frames it trips.
-    jest.advanceTimersByTime(stallMs - 1000)
-    frame(frameFor(30, '3 GiB'))
-    jest.advanceTimersByTime(1000)
-    await flushMicrotasks()
-    expect(isStallError(settled)).toBe(true)
-    expect(aborts.call).toHaveBeenCalledWith(APP)
-  })
-
-  test('a dropped frame does not re-arm the watchdog', async () => {
-    jest.useFakeTimers()
-    const { events, frame } = install()
-    const aborts = { has: jest.fn(() => false), call: jest.fn() }
-    const stallMs = 60_000
-    const watched = withStallTimeout(
-      { aborts, appRuntime: { events } },
-      new Promise<never>(() => {}),
-      APP,
-      stallMs,
-      'steam install'
-    )
-    let settled: unknown = 'pending'
-    watched.catch((err: unknown) => {
-      settled = err
-    })
-    jest.advanceTimersByTime(stallMs - 1000)
-    frame({ ...frameFor(50, '5 GiB'), event: 'progressUpdate-71' })
-    jest.advanceTimersByTime(1000)
-    await flushMicrotasks()
-    expect(isStallError(settled)).toBe(true)
   })
 
   test('the listener creates no timer, handle or promise (the sidecar exit contract)', () => {

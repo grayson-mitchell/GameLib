@@ -302,16 +302,12 @@ const FORBIDDEN: readonly Forbidden[] = [
     name: 'installSharedRedistsWithLogon',
     re: /\binstallSharedRedistsWithLogon\b/
   },
-  // 95.2-15: the install toast is Rust's (`steambridge_install_finish` sends it once, GAME-02). The download queue's own
-  // toast is a computed key (`notify.${type}.finished`) and `meta/genI18nGolden.ts` lists the key as data for the i18n
-  // golden, so the only other use a Steam file could add is a second toast.
+  // 95.2-15: the install toast is Rust's (`steambridge_install_finish` sends it once, GAME-02). `meta/genI18nGolden.ts` lists
+  // the key as data for the i18n golden, so the only other use a Steam file could add is a second toast.
   {
     name: 'notify.install.finished',
     re: /\bnotify\.install\.finished\b/,
-    except: [
-      'src/backend/downloadmanager/downloadqueue.ts',
-      'meta/genI18nGolden.ts'
-    ]
+    except: ['meta/genI18nGolden.ts']
   },
   // 95.2-16: the TS library flip. The install's flip is the owner's `bridge_installed`, called in process by the Rust
   // op's `OwnerInstallLibrary`; the `steamlib_bridge_installed` channel is retired (`RETIRED_OPS`), so a TS flip would

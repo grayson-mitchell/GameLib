@@ -70,7 +70,9 @@ import { dirname, join } from 'path'
 // 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
 // 92.3-20 (2026-12-17): 375 -> 367. The plan deleted 8 files this walk counts (launchAdapters, knownFixLaunchReply, launchrust/builders and
 // prepare, info/recentGames, the gog, humble and legendary config stores, among them); measured 367.
-const BACKEND_FILES_FLOOR = 367
+// 367 -> 358 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
+// finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 358.
+const BACKEND_FILES_FLOOR = 358
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds
@@ -143,24 +145,13 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
 /**
  * Every non-test importer of `launchrust/launchUtils.ts` (the check is per file, so every row of that file lists them all):
  * the two sidecar flow registrations that gate on the Epic status (`getEpicGamesStatus` is a native `legendary` channel since
- * 91.1-20, so `runnerAuthFlowRegistration.ts` no longer imports it), the download
- * manager's install and update gates (the legendary library left with the Epic TypeScript, 91.2-14). The `checkWineBeforeLaunch` adapter
+ * 91.1-20, so `runnerAuthFlowRegistration.ts` no longer imports it; the legendary library left with the Epic TypeScript,
+ * 91.2-14, and the download manager's gates with the TS queue, 93-21). The `checkWineBeforeLaunch` adapter
  * (88.1-16) went with `launchAdapters.ts` in 92.3-20.
  */
 const LAUNCH_UTILS_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/downloadmanager/utils.ts',
   'src/backend/sidecar/installFlowRegistration.ts',
   'src/backend/sidecar/runnerMiscFlowRegistration.ts'
-]
-/**
- * Every non-test importer of `launchrust/knownFixes.ts` (the check is per file, so every row of that file lists them
- * all): the three managers' `launch()` and the download manager's install-time fetch (88-12), and the shared
- * launcher's per-launch registry fixes and overlay env (88-13), and the Steam bridge's registry fixes and overlay env
- * (88-14), and the Steam bridge's call site of the opt-in detected-fix report (88-15; the Mach-O check's moved into the
- * Rust owner in 89-19, which sends the report itself).
- */
-const KNOWN_FIX_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/downloadmanager/utils.ts'
 ]
 /**
  * Every non-test importer of `launchrust/knownFixTwins.ts` (the check is per file, so every row of that file lists them
@@ -767,16 +758,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: ENGINE_TWIN_IMPORTERS,
     deletedBy: 98
   },
-  // 88-12 (D-01, D-03): the download manager's fire-and-forget remote fixes fetch at install time. It is called from
-  // `downloadmanager/utils.ts`, which the download manager's own phase (93) deletes.
-  {
-    name: 'fetchRemoteKnownFixes',
-    file: 'src/backend/launchrust/knownFixes.ts',
-    shape: 'shim',
-    channel: 'RUST_KNOWNFIX_FETCH_REMOTE',
-    callers: KNOWN_FIX_SHIM_IMPORTERS,
-    deletedBy: 93
-  },
   // 88.1-16 (D-01, D-19): whether Epic is down. Every caller asks Rust; the online answer is the engine's own flag, which the TS
   // monitor feeds through `setEngineOnline`. The sidecar flow registrations calling it leave at the shell cutover (98).
   {
@@ -805,8 +786,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 98
   },
   // 88.2-15: ending a runner run. `runnerKill` is the spawned handle's `kill()` and spawnAsync's abort (both go with the shell
-  // cutover in 98); `runnerAbort` is `abortController.abort()` for the download manager's cancel (93). Same file as
-  // `runnerCall`, so the same `callers`.
+  // cutover in 98); `runnerAbort` is `abortController.abort()`. Same file as `runnerCall`, so the same `callers`.
   {
     name: 'runnerKill',
     file: 'src/backend/launchrust/runner.ts',
@@ -821,7 +801,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_LAUNCH_RUNNER_ABORT',
     callers: RUNNER_SHIM_IMPORTERS,
-    deletedBy: 93
+    // 93-21 (D-16): 93 -> 98. The TS queue's cancel is gone, but `sidecar/bootstrap.ts` still calls it as the abort registry's
+    // forward to Rust (the `forward` of its abort-handler wiring), which leaves with the sidecar in 98.
+    deletedBy: 98
   },
   // 88.2-17 (D-02, D-19): the rest of the runner transport. `wineCommandRun` is `runWineCommand` (the wine command core with the
   // game and helper spawn classes) and goes with the Steam bridge's wine launch, which 97 moves into Rust; `winePathGet`, the

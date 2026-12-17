@@ -52,12 +52,15 @@ import { dirname, join } from 'path'
 // 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
 // 92.3-20 (2026-12-17): 375 -> 367. The plan deleted 8 files this walk counts (launchAdapters, knownFixLaunchReply, launchrust/builders and
 // prepare, info/recentGames, the gog, humble and legendary config stores, among them); measured 367.
-const BACKEND_FILES_FLOOR = 367
-const NILERUST_FILES_FLOOR = 3
-const SCHEDULE_ROWS_FLOOR = 24
+// 367 -> 358 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
+// finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 358.
+const BACKEND_FILES_FLOOR = 358
+// 3 -> 2 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 2.
+const NILERUST_FILES_FLOOR = 2
+// 24 -> 22 at Phase 93 plan 93-21 (2026-12-17): the install and update shim rows went with the TS download queue.
+const SCHEDULE_ROWS_FLOOR = 22
 const NILERUST_DIR = 'src/backend/nilerust'
 const CHANNEL_PREFIXES = ['RUST_NILE_'] as const
-const FLOWS_FILE = `${NILERUST_DIR}/flows.ts`
 const LIBRARY_SHIM_FILE = `${NILERUST_DIR}/libraryShims.ts`
 const PROGRESS_FRAMES_FILE = `${NILERUST_DIR}/progressFrames.ts`
 const BOOTSTRAP_FILE = 'src/backend/sidecar/bootstrap.ts'
@@ -127,22 +130,6 @@ const routerShim = (
 export const SCHEDULE: readonly ScheduleRow[] = [
   // D-12: the typed download-manager hand-off. 92.3-09's router game reaches them from `install` and `update`; 93 deletes them with the
   // TypeScript download manager.
-  {
-    name: 'nileInstall',
-    file: FLOWS_FILE,
-    shape: 'shim',
-    channel: 'RUST_NILE_INSTALL',
-    callers: [ROUTER_GAME_FILE],
-    deletedBy: 93
-  },
-  {
-    name: 'nileUpdate',
-    file: FLOWS_FILE,
-    shape: 'shim',
-    channel: 'RUST_NILE_UPDATE',
-    callers: [ROUTER_GAME_FILE],
-    deletedBy: 93
-  },
   // 92.3-07 (D-14): the mirror's boot pull, deleted with the mirror's last readers, the router pair (98, H2).
   routerShim('nileLibrarySnapshot', 'RUST_NILE_LIBRARY_SNAPSHOT', [
     BOOTSTRAP_FILE
@@ -440,7 +427,15 @@ describe('nileShimSchedule', () => {
     })
   })
 
-  it('every RUST_NILE_ channel has exactly one shim row, and every row names a real channel', () => {
+  // 93-21 (D-12, D-16): channels whose TS shim went with the TS download queue. The Rust queue calls each op in process, and the
+  // op's argument decode is generated from the channel's zod tuple, so the constant stays until the channel is retired on both
+  // sides. A channel listed here must have no shim row.
+  const SHIMLESS_CHANNELS: readonly string[] = [
+    'RUST_NILE_INSTALL',
+    'RUST_NILE_UPDATE'
+  ]
+
+  it('every RUST_NILE_ channel has exactly one shim row or is listed as shimless, and every row names a real channel', () => {
     const channels = Object.keys(transport).filter((k) =>
       k.startsWith('RUST_NILE_')
     )
@@ -449,21 +444,21 @@ describe('nileShimSchedule', () => {
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )
-    expect([...rowChannels].sort()).toEqual([...channels].sort())
+    expect([...rowChannels, ...SHIMLESS_CHANNELS].sort()).toEqual(
+      [...channels].sort()
+    )
   })
 
-  it('the shims are scheduled by their last caller: the download manager hand-offs and the two bus listeners for 93, the router pair, the mirror and the router-called shims for 98', () => {
+  it('the shims are scheduled by their last caller: the two bus listeners for 93, the router pair, the mirror and the router-called shims for 98', () => {
     const byPhase = (phase: number): string[] =>
       SCHEDULE.filter((r) => r.deletedBy === phase)
         .map((r) => r.name)
         .sort()
     expect(byPhase(93)).toEqual([
-      'nileInstall',
-      'nileUpdate',
       'registerNileInstallAwaitingUserListener',
       'registerNileProgressListener'
     ])
-    expect(byPhase(98)).toHaveLength(SCHEDULE.length - 4)
+    expect(byPhase(98)).toHaveLength(SCHEDULE.length - 2)
     expect(byPhase(98)).toEqual(
       expect.arrayContaining([
         'NileLibraryMirror',
@@ -475,7 +470,7 @@ describe('nileShimSchedule', () => {
         'registerNileLibraryChangedListener'
       ])
     )
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(17)
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(15)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)

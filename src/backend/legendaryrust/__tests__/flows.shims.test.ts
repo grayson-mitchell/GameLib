@@ -1,102 +1,14 @@
 /**
- * The Epic install and update transport shims and the progress listener (Phase 91, 91-20, D-12): `legendaryrust/flows.ts` and
- * `legendaryrust/progressFrames.ts`. The shape of each shim and the phase that deletes it are pinned by
- * `legendaryShimSchedule.test.ts`; this file pins the channel and the arguments that cross, that the arguments pass the same
- * zod tuple the sidecar checks before the frame is written, and that the `legendaryProgress` frame reaches the backend bus
- * as `progressUpdate-<app>` (the event the install stall watchdog re-arms on), validated.
+ * The Epic progress listener (Phase 91, 91-20, D-12): `legendaryrust/progressFrames.ts`. The install and update shims this file
+ * also covered went with the TS download queue (93-21). The phase that deletes the listener is pinned by
+ * `legendaryShimSchedule.test.ts`; this file pins that the `legendaryProgress` frame reaches the backend bus as
+ * `progressUpdate-<app>`, validated.
  */
-import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
-import {
-  RUST_LEGENDARY_INSTALL,
-  RUST_LEGENDARY_UPDATE
-} from 'common/types/sidecarTransport'
 import type { GameStatus } from 'common/types'
-import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import { createBackendEvents } from 'backend/backend_events'
 import { createIpcRegistry } from 'backend/sidecar/ipcRegistry'
 
-import { legendaryInstall, legendaryUpdate } from '../flows'
-import type { LegendaryInstallRequest } from '../flows'
 import { registerLegendaryProgressListener } from '../progressFrames'
-
-function fakeTransport(answer: unknown): RustInvokeDeps & {
-  calls: Array<[string, unknown[]]>
-} {
-  const calls: Array<[string, unknown[]]> = []
-  return {
-    calls,
-    requestRustInvoke: ((channel: string, args: unknown[]) => {
-      calls.push([channel, args])
-      return answer instanceof Error
-        ? Promise.reject(answer)
-        : Promise.resolve(answer)
-    }) as unknown as RustInvokeDeps['requestRustInvoke']
-  }
-}
-
-const install: LegendaryInstallRequest = {
-  appName: 'Fortnite',
-  path: '/games/epic',
-  sdlList: ['dlc1', 'hd'],
-  platformToInstall: 'Windows'
-}
-
-describe('legendaryInstall', () => {
-  it('sends one legendary_install call carrying the request object and answers what Rust did', async () => {
-    const reply = { status: 'done' }
-    const deps = fakeTransport(reply)
-    expect(await legendaryInstall(deps, install)).toBe(reply)
-    expect(deps.calls).toEqual([[RUST_LEGENDARY_INSTALL, [install]]])
-    expect(RUST_LEGENDARY_INSTALL).toBe('legendary_install')
-  })
-
-  it('sends a request that passes the channel schema, and the schema refuses a stray key and a missing field', async () => {
-    const deps = fakeTransport({ status: 'done' })
-    await legendaryInstall(deps, install)
-    await legendaryInstall(deps, {
-      appName: 'Fortnite',
-      path: '/games/epic',
-      platformToInstall: 'Mac'
-    })
-    const schema = rustInvokeArgs[RUST_LEGENDARY_INSTALL]
-    for (const [, args] of deps.calls)
-      expect(() => schema.parse(args)).not.toThrow()
-    expect(() => schema.parse([{ ...install, extra: 1 }])).toThrow()
-    expect(() => schema.parse([{ appName: 'x', path: '/p' }])).toThrow()
-    expect(() => schema.parse([])).toThrow()
-  })
-
-  it('rejects with what the transport rejected with, with no TypeScript fallback', async () => {
-    const deps = fakeTransport(new Error('legendary_install:not-ready'))
-    await expect(legendaryInstall(deps, install)).rejects.toThrow(
-      'legendary_install:not-ready'
-    )
-    expect(deps.calls).toHaveLength(1)
-  })
-})
-
-describe('legendaryUpdate', () => {
-  it('sends one legendary_update call carrying { appName } and answers what Rust did', async () => {
-    const reply = { status: 'error' }
-    const deps = fakeTransport(reply)
-    expect(await legendaryUpdate(deps, { appName: 'Fortnite' })).toBe(reply)
-    expect(deps.calls).toEqual([
-      [RUST_LEGENDARY_UPDATE, [{ appName: 'Fortnite' }]]
-    ])
-    expect(RUST_LEGENDARY_UPDATE).toBe('legendary_update')
-    const schema = rustInvokeArgs[RUST_LEGENDARY_UPDATE]
-    for (const [, args] of deps.calls)
-      expect(() => schema.parse(args)).not.toThrow()
-    expect(() => schema.parse([{ appName: 'x', extra: 1 }])).toThrow()
-  })
-
-  it('rejects with what the transport rejected with', async () => {
-    const deps = fakeTransport(new Error('legendary_update:failed'))
-    await expect(legendaryUpdate(deps, { appName: 'x' })).rejects.toThrow(
-      'legendary_update:failed'
-    )
-  })
-})
 
 /** A registry with the listener installed over a recording bus, and a way to send a frame as the shell does. */
 function rig() {

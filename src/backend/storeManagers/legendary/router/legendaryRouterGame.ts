@@ -1,9 +1,9 @@
 /**
  * The Epic `Game` (Phase 91.2, 91.2-11, D-42 wave G): what `libraryManagers.legendary.getGame` answers. A thin router with no
- * state and no orchestration, copying `steamRouter.ts`. Every member is one Rust shim call (`legendaryrust/libraryShims.ts`,
- * `legendaryrust/flows.ts`), one read of the Rust-fed library mirror (`deps.legendaryRuntime.mirror`), one cross-store util or a
- * fixed no-op; what stays here after a Rust call is what acts on TS-owned state (the desktop shortcuts, the Steam non-Steam entry,
- * the macOS arch check).
+ * state and no orchestration, copying `steamRouter.ts`. Every member is one Rust shim call (`legendaryrust/libraryShims.ts`),
+ * one read of the Rust-fed library mirror (`deps.legendaryRuntime.mirror`), one cross-store util or a fixed no-op; what stays
+ * here after a Rust call is what acts on TS-owned state (the desktop shortcuts, the Steam non-Steam entry). It has no `install`
+ * or `update`: the Rust download queue runs both, with their post-install steps (93-15, 93-21).
  *
  * `legendaryShimSchedule.test.ts` schedules it `deletedBy: 98`, with `LegendaryRouterLibrary`; `legendaryRouter.test.ts` holds it
  * to the thin shape. Exit contract: no timers, no handles, no work at import, no module-level state.
@@ -14,7 +14,6 @@ import type {
   ExecResult,
   ExtraInfo,
   GameSettings,
-  InstallArgs,
   InstallPlatform,
   LaunchOption
 } from 'common/types'
@@ -39,7 +38,6 @@ import { engineKeyFor } from 'backend/enginewine/twin'
 import { launchSettingsFor } from 'backend/launchEngineStep'
 import { trackedKill } from 'backend/launchrust/runner'
 import { bestEffortTrackedKill } from 'backend/storeManagers/bestEffortKill'
-import { legendaryInstall, legendaryUpdate } from 'backend/legendaryrust/flows'
 import {
   legendaryExtraInfo,
   legendaryForceUninstall,
@@ -50,7 +48,7 @@ import {
   legendaryUninstall
 } from 'backend/legendaryrust/libraryShims'
 
-/** What the Rust install, update and move answer (`{ status, error? }`, `gamelib-legendary`'s `Status`). */
+/** What the Rust move answers (`{ status, error? }`, `gamelib-legendary`'s `Status`). */
 const statusAnswer = z.object({
   status: z.enum(['done', 'error', 'abort']),
   error: z.string().optional()
@@ -158,72 +156,6 @@ export class LegendaryRouterGame implements Game {
       `LegendaryRouterGame.onInstallOrUpdateOutput is Rust's (appName: ${this.appName})`,
       LogPrefix.Legendary
     )
-  }
-
-  /**
-   * Holds the app name's controller in the abort registry for as long as a Rust install or update runs: the stall watchdog and the
-   * queue's terminal-error branch ask the registry `has(appName)` before they abort, and a Rust run registers nothing there.
-   */
-  private async withAbortRegistered<T>(run: () => Promise<T>): Promise<T> {
-    this.deps.aborts.create(this.appName)
-    try {
-      return await run()
-    } finally {
-      this.deps.aborts.delete(this.appName)
-    }
-  }
-
-  /**
-   * The install in Rust (`legendary_install`, D-12). After a `done`, what acts on TS-owned state: the desktop shortcuts. The
-   * installed list refresh and the arch check of a Mac install are Rust's, inside the op (91.2-24, D-48 batch B). A rejected
-   * call rejects the install (D-13).
-   */
-  async install({
-    path,
-    sdlList,
-    platformToInstall
-  }: InstallArgs): Promise<InstallResult> {
-    const gameInfo = this.getGameInfo()
-    const answer = statusAnswer.parse(
-      await this.withAbortRegistered(() =>
-        legendaryInstall(this.deps, {
-          appName: this.appName,
-          path,
-          sdlList,
-          platformToInstall
-        })
-      )
-    )
-    if (answer.status === 'abort') return { status: 'abort' }
-    if (answer.status === 'error') {
-      return answer.error === undefined
-        ? { status: 'error' }
-        : { status: 'error', error: answer.error }
-    }
-    // A third-party launcher title (EA App, Ubisoft Connect) is recorded by Rust and has no shortcut.
-    if (gameInfo.thirdPartyManagedApp) return { status: 'done' }
-    void this.addShortcuts().catch((error: unknown) =>
-      logWarning(
-        ['Could not add shortcuts for', this.appName, error],
-        LogPrefix.Legendary
-      )
-    )
-    return { status: 'done' }
-  }
-
-  /**
-   * The update in Rust (`legendary_update`, D-12); a rejected call rejects the update (D-13). Rust answers `abort` for a paused or
-   * cancelled update (91.2-22), and the router forwards it, so the download queue can tell a pause or a cancel from a finished
-   * update (CR-30).
-   */
-  async update(): Promise<InstallResult> {
-    const answer = statusAnswer.parse(
-      await this.withAbortRegistered(() =>
-        legendaryUpdate(this.deps, { appName: this.appName })
-      )
-    )
-    if (answer.status === 'abort') return { status: 'abort' }
-    return { status: answer.status === 'error' ? 'error' : 'done' }
   }
 
   isNative(): boolean {

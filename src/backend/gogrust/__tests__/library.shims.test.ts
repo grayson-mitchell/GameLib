@@ -18,7 +18,6 @@ import {
   RUST_GOG_LIST_UPDATEABLE,
   RUST_GOG_MOVE_INSTALL,
   RUST_GOG_PRODUCT_API,
-  RUST_GOG_REDIST_QUEUE_ELEMENT,
   RUST_GOG_REFRESH,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_REPAIR,
@@ -27,7 +26,6 @@ import {
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 import {
-  gogApplyMacArch,
   gogChangePinnedStatus,
   gogCheckOfflineInstaller,
   gogExecutable,
@@ -40,7 +38,6 @@ import {
   gogListUpdateable,
   gogMoveInstall,
   gogProductApi,
-  gogRedistQueueElement,
   gogRefresh,
   gogRefreshInstalled,
   gogRepair,
@@ -118,12 +115,6 @@ const REQUEST_CASES: Array<{
     args: []
   },
   {
-    name: 'gogApplyMacArch',
-    channel: RUST_GOG_APPLY_MAC_ARCH,
-    call: (d) => gogApplyMacArch(d, ['123', '64']),
-    args: ['123', '64']
-  },
-  {
     name: 'gogChangePinnedStatus',
     channel: RUST_GOG_CHANGE_PINNED_STATUS,
     call: (d) => gogChangePinnedStatus(d, ['123', true]),
@@ -170,15 +161,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_GOG_FORCE_UNINSTALL,
     call: (d) => gogForceUninstall(d, ['123']),
     args: ['123']
-  },
-  {
-    name: 'gogRedistQueueElement',
-    channel: RUST_GOG_REDIST_QUEUE_ELEMENT,
-    call: (d) =>
-      gogRedistQueueElement(d, [
-        { gameInfo: { app_name: 'gog-redist' }, queuedAppNames: ['1'] }
-      ]),
-    args: [{ gameInfo: { app_name: 'gog-redist' }, queuedAppNames: ['1'] }]
   }
 ]
 

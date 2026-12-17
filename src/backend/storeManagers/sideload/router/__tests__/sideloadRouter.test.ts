@@ -400,8 +400,8 @@ describe('SideloadRouterGame: the fixed members', () => {
   test('the members a sideloaded game never had answer as the TS did and warn once', async () => {
     const r = rig()
     const g = r.game()
-    expect(await g.install()).toEqual({ status: 'error' })
-    expect(await g.update()).toEqual({ status: 'error' })
+    expect('install' in g).toBe(false)
+    expect('update' in g).toBe(false)
     expect(await g.moveInstall()).toEqual({ status: 'error' })
     expect(await g.repair()).toEqual(run())
     expect(await g.syncSaves()).toBe('')
@@ -409,7 +409,7 @@ describe('SideloadRouterGame: the fixed members', () => {
     await g.forceUninstall()
     g.onInstallOrUpdateOutput()
     expect((await g.getExtraInfo()).storeUrl).toBe('')
-    expect(logWarning).toHaveBeenCalledTimes(7)
+    expect(logWarning).toHaveBeenCalledTimes(6)
     expect(r.calls).toEqual([])
   })
 
@@ -510,7 +510,9 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
 // 92.3-19 deleted 9 more files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`): it reads 375 now.
 // 92.3-20 (2026-12-17): 375 -> 367, the 8 non-test files this plan deleted (see DEFAULT_MIN_BACKEND_FILES in meta/backendDiCeilings.cjs); measured 367.
-const FILES_FLOOR = 367
+// 367 -> 358 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
+// finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 358.
+const FILES_FLOOR = 358
 
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

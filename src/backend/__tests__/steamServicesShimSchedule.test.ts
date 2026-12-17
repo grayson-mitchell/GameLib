@@ -87,7 +87,9 @@ import { join } from 'path'
 // 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
 // 92.3-20 (2026-12-17): 375 -> 367. The plan deleted 8 files this walk counts (launchAdapters, knownFixLaunchReply, launchrust/builders and
 // prepare, info/recentGames, the gog, humble and legendary config stores, among them); measured 367.
-const BACKEND_FILES_FLOOR = 367
+// 367 -> 358 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
+// finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 358.
+const BACKEND_FILES_FLOOR = 358
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
@@ -219,24 +221,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
 
   {
     shape: 'shim',
-    name: 'steaminstallDeleteCancelled',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_DELETE_CANCELLED',
-    why: "deletes a cancelled download's partial install (S1); the download queue (downloadmanager/downloadqueue.ts) is the one caller and ports in 93",
-    usedBy: ['src/backend/downloadmanager/downloadqueue.ts'],
-    deletedBy: 93
-  },
-  {
-    shape: 'shim',
-    name: 'steaminstallQueueHeadInstalled',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED',
-    why: 'whether the queue head is already a current full install (S2); the download queue (downloadmanager/downloadqueue.ts) is the one caller and ports in 93',
-    usedBy: ['src/backend/downloadmanager/downloadqueue.ts'],
-    deletedBy: 93
-  },
-  {
-    shape: 'shim',
     name: 'steaminstallDetectUpdates',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_DETECT_UPDATES',
@@ -288,25 +272,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // 90.1-21 Task 2: the reply narrowers. Each deletedBy is its shims' latest; `wiredIn` names the plan that wires the
   // first caller, which then drops `wiredIn` for `usedBy`.
 
-  {
-    shape: 'survivor',
-    name: 'parseBooleanReply',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: "narrows steaminstall_queue_head_installed (the download queue, 93) and steaminstall_cancel (SteamGame.stop() and the bridge install's cancel, 95) to a boolean; anything but true is false",
-    // 90.1-25: wired by the download queue's head check. The cancel is sent fire-and-forget (installFlight.ts) and
-    // narrows nothing yet.
-    usedBy: ['src/backend/downloadmanager/downloadqueue.ts'],
-    // 95-04 (D-06): 95 -> 93. The raw importer pass finds downloadqueue.ts (93) the one importer and no 95-family file calls it; D-06 says 93 or the 95 family, whichever lands later, and 93 does (the cancel is sent fire-and-forget and narrows nothing).
-    deletedBy: 93
-  },
-  {
-    shape: 'survivor',
-    name: 'parseCancelDeleteReply',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: 'narrows steaminstall_delete_cancelled, failing closed to a refusal that keeps every file; the download queue (93) reads it',
-    usedBy: ['src/backend/downloadmanager/downloadqueue.ts'],
-    deletedBy: 93
-  },
   {
     shape: 'survivor',
     name: 'parseUpdateStates',
@@ -1379,8 +1344,6 @@ describe('steamServicesShimSchedule', () => {
       // 90.1-23 (D-07): bridge/originalRestore.ts (97) sends the cancel for its select-files job, so 95 -> 97.
       // 97.3-16 (D-03): 97 -> 98, last callers the 98 install and maintenance drivers.
       steaminstallCancel: 98,
-      steaminstallDeleteCancelled: 93,
-      steaminstallQueueHeadInstalled: 93,
       steaminstallDetectUpdates: 98,
       // 93-19: the two update-prompt shims are deleted with the TS launch gate (the gate runs the ops in the shell).
       // 90.2-14 (ruling 7): the router's repair and moveInstall reach gameMaintenance.ts until Phase 101.

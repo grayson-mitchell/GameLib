@@ -15,7 +15,6 @@ import {
   RUST_LEGENDARY_FORCE_UNINSTALL,
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_IMPORT,
-  RUST_LEGENDARY_INSTALL,
   RUST_LEGENDARY_LAUNCH_OPTIONS,
   RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_MOVE_INSTALL,
@@ -23,8 +22,7 @@ import {
   RUST_LEGENDARY_REFRESH_INSTALLED,
   RUST_LEGENDARY_REPAIR,
   RUST_LEGENDARY_SYNC_SAVES,
-  RUST_LEGENDARY_UNINSTALL,
-  RUST_LEGENDARY_UPDATE
+  RUST_LEGENDARY_UNINSTALL
 } from 'common/types/sidecarTransport'
 import { legendaryGameInfoFixture } from 'backend/testUtils/gameInfoFixtures'
 import { walkStripped, type StrippedFile } from 'backend/testUtils/infoPortGate'
@@ -32,7 +30,6 @@ import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import * as environment from 'backend/constants/environment'
 import * as logger from 'backend/logger'
 import * as shortcuts from 'backend/humbleshortcuts/shortcuts'
-import * as recovery from 'backend/macArch/recovery'
 import * as launchRunner from 'backend/launchrust/runner'
 import * as launchEngineStep from 'backend/launchEngineStep'
 import * as backendUtils from 'backend/utils'
@@ -285,91 +282,14 @@ describe('LegendaryRouterGame members', () => {
     await expect(bad.game().getExtraInfo()).rejects.toThrow()
   })
 
-  test('install sends legendary_install under a registered abort controller and adds shortcuts after a done', async () => {
-    const r = rig({ [RUST_LEGENDARY_INSTALL]: { status: 'done' } })
-    seed(r.mirror, [legendaryGameInfoFixture({ app_name: APP })])
-    const result = await r.game().install({
-      path: '/g',
-      sdlList: ['hd'],
-      platformToInstall: 'Windows'
-    } as never)
-    expect(result).toEqual({ status: 'done' })
-    expect(r.calls).toEqual([
-      {
-        channel: RUST_LEGENDARY_INSTALL,
-        args: [
-          {
-            appName: APP,
-            path: '/g',
-            sdlList: ['hd'],
-            platformToInstall: 'Windows'
-          }
-        ]
-      }
-    ])
-    expect(r.aborts.create).toHaveBeenCalledWith(APP)
-    expect(r.aborts.delete).toHaveBeenCalledWith(APP)
-    expect(addShortcuts).toHaveBeenCalledTimes(1)
-  })
-
-  test('install maps abort and error, and adds nothing for a third-party launcher title', async () => {
-    const aborted = rig({ [RUST_LEGENDARY_INSTALL]: { status: 'abort' } })
-    expect(await aborted.game().install({} as never)).toEqual({
-      status: 'abort'
-    })
-    const failed = rig({
-      [RUST_LEGENDARY_INSTALL]: { status: 'error', error: 'no space' }
-    })
-    expect(await failed.game().install({} as never)).toEqual({
-      status: 'error',
-      error: 'no space'
-    })
-    const thirdParty = rig({ [RUST_LEGENDARY_INSTALL]: { status: 'done' } })
-    seed(thirdParty.mirror, [
-      legendaryGameInfoFixture({ app_name: APP, thirdPartyManagedApp: 'EA' })
-    ])
-    expect(await thirdParty.game().install({} as never)).toEqual({
-      status: 'done'
-    })
-    expect(addShortcuts).not.toHaveBeenCalled()
-  })
-
-  test('a Mac install of a native build makes no arch call and no installed refresh: Rust runs both inside the op, shortcuts stay', async () => {
-    jest.replaceProperty(environment, 'isMac', true)
-    const check = jest
-      .spyOn(recovery, 'checkInstalledMacArch')
-      .mockResolvedValue(undefined)
-    const r = rig({ [RUST_LEGENDARY_INSTALL]: { status: 'done' } })
-    seed(r.mirror, [
-      legendaryGameInfoFixture({
-        app_name: APP,
-        install: { install_path: '/g/f', executable: 'f.app', platform: 'Mac' }
+  test('has no install or update member: the Rust download queue runs both (93-21)', () => {
+    const g = rig().game()
+    for (const member of ['install', 'update']) {
+      expect({ member, present: member in g }).toEqual({
+        member,
+        present: false
       })
-    ])
-    expect(
-      await r.game().install({ platformToInstall: 'Mac' } as never)
-    ).toEqual({ status: 'done' })
-    await new Promise((resolve) => setImmediate(resolve))
-    expect(check).not.toHaveBeenCalled()
-    expect(r.calls.map((c) => c.channel)).toEqual([RUST_LEGENDARY_INSTALL])
-    expect(addShortcuts).toHaveBeenCalledTimes(1)
-  })
-
-  test('update sends legendary_update and maps its status', async () => {
-    const r = rig({ [RUST_LEGENDARY_UPDATE]: { status: 'error' } })
-    expect(await r.game().update()).toEqual({ status: 'error' })
-    expect(r.calls).toEqual([
-      { channel: RUST_LEGENDARY_UPDATE, args: [{ appName: APP }] }
-    ])
-    const ok = rig({ [RUST_LEGENDARY_UPDATE]: { status: 'done' } })
-    expect(await ok.game().update()).toEqual({ status: 'done' })
-  })
-
-  test('update forwards abort, so a paused or cancelled update is not read as done (CR-30)', async () => {
-    const r = rig({ [RUST_LEGENDARY_UPDATE]: { status: 'abort' } })
-    expect(await r.game().update()).toEqual({ status: 'abort' })
-    expect(r.aborts.create).toHaveBeenCalledWith(APP)
-    expect(r.aborts.delete).toHaveBeenCalledWith(APP)
+    }
   })
 
   test('launch logs one warning and answers false', async () => {
@@ -563,7 +483,9 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
 // 92.3-19 deleted 9 more files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`): it reads 375 now.
 // 92.3-20 (2026-12-17): 375 -> 367, the 8 non-test files this plan deleted (see DEFAULT_MIN_BACKEND_FILES in meta/backendDiCeilings.cjs); measured 367.
-const FILES_FLOOR = 367
+// 367 -> 358 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
+// finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 358.
+const FILES_FLOOR = 358
 
 describe('member-surface guard (T-91.2-24)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {
