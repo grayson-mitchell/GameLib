@@ -793,12 +793,12 @@ async fn replay(case: &Value) -> Result<(), String> {
         terminated,
         calls: Mutex::new(Vec::new()),
     });
-    let guard = ReplayGuard {
+    let guard = Arc::new(ReplayGuard {
         script: Mutex::new(script),
         expected_request,
         problems: Mutex::new(Vec::new()),
         terminator: terminator.clone(),
-    };
+    });
     let ctx = profile.ctx_with(Arc::new(RecordingLog::new()), Some(runner));
     let ctx = match bin_dir {
         Some(dir) => ctx.with_crossover_bin_dir(Arc::new(move || {
@@ -808,7 +808,7 @@ async fn replay(case: &Value) -> Result<(), String> {
         None => ctx,
     };
 
-    let outcome = remove_bridge_bottle_with(&ctx, &request, &guard).await;
+    let outcome = remove_bridge_bottle_with(&ctx, &request, guard.clone()).await;
 
     // The outcome.
     if outcome.to_value() != expected {

@@ -272,7 +272,7 @@ async fn the_guard_alone_removes_a_bottle_when_no_crossover_is_found() {
     let ctx = world.ctx_over(runner.clone(), false);
     let others = world.others();
 
-    let outcome = remove_bridge_bottle_with(&ctx, &request("4242"), &SafetyGuard).await;
+    let outcome = remove_bridge_bottle_with(&ctx, &request("4242"), Arc::new(SafetyGuard)).await;
 
     assert_eq!(outcome, RemoveBridgeOutcome::Removed);
     assert_eq!(removal_spawns(&runner.spawns()), Vec::<String>::new());
@@ -344,12 +344,12 @@ async fn a_guard_that_objects_after_cxbottle_answers_failed_and_deletes_nothing_
     let ctx = world.ctx_over(runner.clone(), true);
     let others = world.others();
     // Yes before anything is spawned, then no once cxbottle has run (WR-09).
-    let guard = ScriptedGuard::new(&[
+    let guard = Arc::new(ScriptedGuard::new(&[
         (Tri::Yes, Reason::Ok),
         (Tri::No, Reason::InsideKnownInstall),
-    ]);
+    ]));
 
-    let outcome = remove_bridge_bottle_with(&ctx, &request("4242"), &guard).await;
+    let outcome = remove_bridge_bottle_with(&ctx, &request("4242"), guard.clone()).await;
 
     assert_eq!(
         outcome,
@@ -393,7 +393,7 @@ async fn a_delete_that_says_removed_and_leaves_the_bottle_is_failed_still_presen
     let ctx = world.ctx_over(Arc::new(ScriptedSpecRunner::new(Vec::new())), false);
     let others = world.others();
 
-    let outcome = remove_bridge_bottle_with(&ctx, &request("4242"), &LyingGuard).await;
+    let outcome = remove_bridge_bottle_with(&ctx, &request("4242"), Arc::new(LyingGuard)).await;
 
     assert_eq!(
         outcome,
@@ -405,6 +405,55 @@ async fn a_delete_that_says_removed_and_leaves_the_bottle_is_failed_still_presen
     assert_eq!(world.others(), others);
 }
 
+/// A guard that records, at the moment of the delete, which registrants are held and which thread runs
+/// it. The drain cancels this context's token, which nothing after the delete reads.
+struct ProbeGuard {
+    shutdown: gamelib_core::shutdown::Shutdown,
+    at_delete: std::sync::Mutex<Option<(Vec<&'static str>, std::thread::ThreadId)>>,
+}
+
+impl RemovalGuard for ProbeGuard {
+    fn check(&self, req: &Request) -> CheckReply {
+        SafetyGuard.check(req)
+    }
+
+    fn remove(&self, req: &Request) -> RemoveAnswer {
+        let held = self.shutdown.drain(std::time::Duration::ZERO);
+        *self.at_delete.lock().unwrap() = Some((held, std::thread::current().id()));
+        SafetyGuard.remove(req)
+    }
+}
+
+/// 95.1 WR-02: exit waits only for work that holds a registrant, and a `remove_tree` over a whole bottle
+/// is the longest step of a removal and blocks its thread.
+#[tokio::test]
+async fn the_guarded_delete_holds_the_removal_registrant_and_runs_off_the_async_thread() {
+    let test_thread = std::thread::current().id();
+    let world = World::new();
+    let ctx = world.ctx_over(crossover_runner(TARGET), true);
+    let guard = Arc::new(ProbeGuard {
+        shutdown: ctx.shutdown.clone(),
+        at_delete: std::sync::Mutex::new(None),
+    });
+
+    let outcome = remove_bridge_bottle_with(&ctx, &request("4242"), guard.clone()).await;
+
+    assert_eq!(outcome, RemoveBridgeOutcome::Removed);
+    assert!(!world.bottle(TARGET).exists());
+    let (held, thread) = guard
+        .at_delete
+        .lock()
+        .unwrap()
+        .take()
+        .expect("the delete ran");
+    let registered = held.contains(&"engine-bottle-remove");
+    let off_thread = thread != test_thread;
+    assert!(
+        registered && off_thread,
+        "registrant held at the delete: {registered} ({held:?}); delete off the async thread: {off_thread}"
+    );
+}
+
 #[tokio::test]
 async fn a_refusing_scripted_guard_is_reached_only_through_the_seam_and_nothing_is_spawned() {
     let world = World::new();
@@ -412,9 +461,9 @@ async fn a_refusing_scripted_guard_is_reached_only_through_the_seam_and_nothing_
     let ctx = world.ctx_over(runner.clone(), true);
     let target = tree(&world.bottle(TARGET));
     let others = world.others();
-    let guard = ScriptedGuard::new(&[(Tri::No, Reason::InsideKnownInstall)]);
+    let guard = Arc::new(ScriptedGuard::new(&[(Tri::No, Reason::InsideKnownInstall)]));
 
-    let outcome = remove_bridge_bottle_with(&ctx, &request("4242"), &guard).await;
+    let outcome = remove_bridge_bottle_with(&ctx, &request("4242"), guard.clone()).await;
 
     assert_eq!(
         outcome,
@@ -615,9 +664,9 @@ async fn an_absent_bottle_answers_absent_without_a_spawn_or_a_guard_call() {
     let runner = crossover_runner(TARGET);
     let ctx = world.ctx_over(runner.clone(), true);
     let others = world.others();
-    let guard = ScriptedGuard::new(&[]);
+    let guard = Arc::new(ScriptedGuard::new(&[]));
 
-    let outcome = remove_bridge_bottle_with(&ctx, &request("4242"), &guard).await;
+    let outcome = remove_bridge_bottle_with(&ctx, &request("4242"), guard.clone()).await;
 
     assert_eq!(outcome.to_value(), json!({"outcome": "absent"}));
     assert_eq!(guard.checks_asked(), 0);

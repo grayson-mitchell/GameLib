@@ -21,6 +21,8 @@
 //! - **Words, not texts.** Every reason is a closed word. The TS answered with error texts that carried
 //!   paths; those are not part of this contract (T-28-04).
 
+use std::sync::Arc;
+
 use gamelib_safety::wire::{Known, Request, Target, TargetKind};
 use serde_json::{json, Value};
 
@@ -159,7 +161,7 @@ pub async fn remove_bridge_bottle(
     ctx: &EngineCtx,
     req: &RemoveBridgeRequest,
 ) -> RemoveBridgeOutcome {
-    remove_bridge_bottle_with(ctx, req, &SafetyGuard).await
+    remove_bridge_bottle_with(ctx, req, Arc::new(SafetyGuard)).await
 }
 
 /// [`remove_bridge_bottle`] with the removal guard handed in, so a test or a replay can script the
@@ -168,7 +170,7 @@ pub async fn remove_bridge_bottle(
 pub async fn remove_bridge_bottle_with(
     ctx: &EngineCtx,
     req: &RemoveBridgeRequest,
-    guard: &dyn RemovalGuard,
+    guard: Arc<dyn RemovalGuard>,
 ) -> RemoveBridgeOutcome {
     let (name, dir) = match target(ctx, req) {
         Ok(found) => found,

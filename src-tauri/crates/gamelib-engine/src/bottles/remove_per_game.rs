@@ -25,6 +25,8 @@
 //! - **The list is the guard's input** (`knownInstalls`): an absent list reads as "could not be read"
 //!   and refuses, it is never read as "no installs".
 
+use std::sync::Arc;
+
 use gamelib_safety::wire::{Known, Request, Target, TargetKind};
 use serde_json::{json, Map, Value};
 
@@ -140,7 +142,7 @@ pub async fn remove_per_game_bottle(
     ctx: &EngineCtx,
     req: &RemovePerGameRequest,
 ) -> RemovePerGameOutcome {
-    remove_per_game_bottle_with(ctx, req, &SafetyGuard).await
+    remove_per_game_bottle_with(ctx, req, Arc::new(SafetyGuard)).await
 }
 
 /// [`remove_per_game_bottle`] with the removal guard handed in, so a test can script the guard's
@@ -149,7 +151,7 @@ pub async fn remove_per_game_bottle(
 pub async fn remove_per_game_bottle_with(
     ctx: &EngineCtx,
     req: &RemovePerGameRequest,
-    guard: &dyn RemovalGuard,
+    guard: Arc<dyn RemovalGuard>,
 ) -> RemovePerGameOutcome {
     let Some(name) = target_name(ctx, req) else {
         return RemovePerGameOutcome::NotBottleBacked;

@@ -3,11 +3,12 @@
 //! 95.1-11) runs the same steps and the guard can be scripted in a test.
 //!
 //! - **Order:** the guard's check before any spawn (a refusal touches nothing); an absent bottle is
-//!   already removed; a bottle that is a link is only unlinked (D-15: a wineserver stop or a `cxbottle`
-//!   run would follow the link into its referent); otherwise, under a shutdown registrant, the bottle's
-//!   wineserver is stopped (bounded, [`KILL_TIMEOUT_MS`]), `cxbottle --bottle <name> --delete --force`
-//!   runs as a capped helper spawn ([`CXBOTTLE_DELETE_CAP`]) when the plan's [`CxbottlePolicy`] says so,
-//!   then the guarded `remove_tree` takes whatever is left and a final existence check answers.
+//!   already removed; from there a shutdown registrant is held through every step, the guarded delete and
+//!   the final existence check included. A bottle that is a link is only unlinked (D-15: a wineserver stop
+//!   or a `cxbottle` run would follow the link into its referent); otherwise the bottle's wineserver is
+//!   stopped (bounded, [`KILL_TIMEOUT_MS`]), `cxbottle --bottle <name> --delete --force` runs as a capped
+//!   helper spawn ([`CXBOTTLE_DELETE_CAP`]) when the plan's [`CxbottlePolicy`] says so, then the guarded
+//!   `remove_tree` takes whatever is left, on tokio's blocking pool, and a final existence check answers.
 //!   After the wineserver stop the survivors of the bottle are reaped (scope all: the stop already ended
 //!   the session, so what still holds the prefix is an orphan such as a `winedevice.exe`); after
 //!   `cxbottle` the guard is asked again (WR-09), because the verdict can change while it runs, and an
@@ -200,7 +201,7 @@ async fn cxbottle_delete(ctx: &EngineCtx, name: &str, bin_dir: &str) {
 pub(crate) async fn remove_bottle_dir(
     ctx: &EngineCtx,
     plan: &RemovalPlan,
-    guard: &dyn RemovalGuard,
+    guard: Arc<dyn RemovalGuard>,
 ) -> CoreOutcome {
     let name = plan.name.as_str();
     let dir = plan.dir.as_str();
@@ -224,10 +225,12 @@ pub(crate) async fn remove_bottle_dir(
         return CoreOutcome::Removed;
     }
 
+    // In-flight work holds a registrant for exactly as long as it runs (D-17): from the guard's allow
+    // through the guarded delete and the final existence check.
+    let held = ctx.shutdown.register("engine-bottle-remove");
+
     // A link is only unlinked (D-15): a wineserver stop or a cxbottle run follows it into its referent.
     if !item.is_some_and(|i| i.is_link) {
-        // In-flight work holds a registrant for exactly as long as it runs (D-17).
-        let _held = ctx.shutdown.register("engine-bottle-remove");
         let bin_dir = (ctx.crossover_bin_dir)().await.filter(|d| !d.is_empty());
         let stop = match plan.cxbottle {
             CxbottlePolicy::MarkerCrossover => wineserver_for(ctx, name, dir, bin_dir.as_deref()),
@@ -300,7 +303,20 @@ pub(crate) async fn remove_bottle_dir(
     if std::fs::symlink_metadata(Path::new(dir)).is_err() {
         return CoreOutcome::Removed;
     }
-    let reply = guard.remove(&plan.request);
+    // `remove_tree` walks a whole bottle and blocks, so it runs on the blocking pool. The registrant goes
+    // with it and comes back with the answer: a caller that stops polling does not release it mid-delete.
+    let deleter = Arc::clone(&guard);
+    let request = plan.request.clone();
+    let deleted = tokio::task::spawn_blocking(move || (deleter.remove(&request), held)).await;
+    let Ok((reply, _held)) = deleted else {
+        warn(
+            ctx,
+            &format!("removeBottle: the guarded delete of \"{name}\" did not finish"),
+        );
+        return CoreOutcome::Failed {
+            reason: "delete-failed",
+        };
+    };
     match reply.outcome {
         // The final existence check: a delete that said removed and left the bottle behind is not one.
         Outcome::Removed if std::fs::symlink_metadata(Path::new(dir)).is_ok() => {
