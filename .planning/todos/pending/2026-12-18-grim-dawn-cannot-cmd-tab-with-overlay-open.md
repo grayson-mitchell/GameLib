@@ -1,0 +1,14 @@
+---
+created: 2026-12-18T00:00:00.000Z
+title: "Cannot Cmd+Tab out of Grim Dawn while the Steam overlay is open"
+area: steam
+severity: medium
+platform: macos
+ready: live-gate
+---
+
+## Problem
+
+With the overlay open in Grim Dawn (219990, DRM route) Cmd+Tab does nothing; with it closed it works, and it works in Avernum 6 (TCP route) with the overlay open. The overlay input fix logs `applied=false reason=route` on the DRM route, a likely but untested cause.
+
+Seen in the phase 97.3 live gate: `.planning/phases/97.3-steam-bridge-cutover-ts-deletion-and-live-gate/97.3-UAT.md`, Notes and Close-out.
