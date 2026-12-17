@@ -92,6 +92,116 @@
     "pending": ["install:gog:b"],
     "why": "An enqueue inside the startup window started the persisted head `a`. When the startup timer then fired, the TS started `a` a second time beside the first run, and the settle of that second run started `b` a second time too, so both games were installed twice at once. The startup resume starts nothing unless the queue is idle: it does nothing here, `a` and `b` each run once, and the recorded settle of the second run of `a` is skipped because there is no such run."
   },
+  "quirk_pause_stale_current": {
+    "effects": {
+      "3": [],
+      "5": [
+        [5, 0, 5],
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "b",
+                  "runner": "gog",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "b",
+                    "title": "Title of b",
+                    "runner": "gog"
+                  },
+                  "size": "?? MB"
+                }
+              }
+            ],
+            "idle"
+          ]
+        },
+        [7, 0, 7]
+      ],
+      "7": []
+    },
+    "results": {
+      "4": {
+        "elements": [],
+        "finished": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 1797508800000,
+            "params": {
+              "appName": "a",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "a",
+                "title": "Title of a",
+                "runner": "gog"
+              },
+              "size": "?? MB"
+            },
+            "status": "done"
+          }
+        ],
+        "state": "idle"
+      },
+      "6": {
+        "elements": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 0,
+            "params": {
+              "appName": "b",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "b",
+                "title": "Title of b",
+                "runner": "gog"
+              },
+              "size": "?? MB"
+            }
+          }
+        ],
+        "finished": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 1797508800000,
+            "params": {
+              "appName": "a",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "a",
+                "title": "Title of a",
+                "runner": "gog"
+              },
+              "size": "?? MB"
+            },
+            "status": "done"
+          }
+        ],
+        "state": "running"
+      }
+    },
+    "why": "A pause with nothing in the queue. The TS aborted the download that had already finished, which it still remembered as the current one, and set the queue paused, so the next download to be added sat there until the user found the resume button. A pause of an empty queue changes nothing: `b` starts as it is added, and the recorded resume has nothing left to do."
+  },
   "quirk_resume_before_abort_settled": {
     "effects": {
       "2": [[2, 0, 2]],

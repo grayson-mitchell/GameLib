@@ -440,3 +440,18 @@ async fn pause_persisted_head_before_start() {
     assert_eq!(queue.installs("a"), 1);
     assert_eq!(queue.state(), "running");
 }
+
+#[tokio::test(start_paused = true)]
+async fn pause_when_idle_is_noop() {
+    let mut queue = Queue::with(&["a"]).await;
+    queue.settle("a", "done").await;
+    let before = queue.effects().len();
+
+    queue.run(Command::Pause).await;
+    assert_eq!(queue.effects().len(), before);
+    assert_eq!(queue.state(), "idle");
+
+    queue.scenario.enqueue("b", "gog").await;
+    assert_eq!(queue.installs("b"), 1);
+    assert_eq!(queue.state(), "running");
+}

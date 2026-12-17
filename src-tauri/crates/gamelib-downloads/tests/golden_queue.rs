@@ -19,6 +19,7 @@ const QUEUE_FLOOR: usize = 29;
 const DELTA_CASES: &[&str] = &[
     "pause_persisted_head_before_startup",
     "quirk_enqueue_in_startup_window",
+    "quirk_pause_stale_current",
     "quirk_resume_before_abort_settled",
     "startup_offline_today",
 ];

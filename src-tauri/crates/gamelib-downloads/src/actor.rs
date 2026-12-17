@@ -192,7 +192,9 @@ impl Actor {
             Command::Remove { app_name } => {
                 self.remove_from_queue(&app_name, false);
             }
-            Command::Pause => self.pause(),
+            Command::Pause => {
+                self.pause();
+            }
             Command::Resume => self.resume().await,
             Command::Cancel { remove_downloaded } => self.cancel(remove_downloaded),
             Command::Startup => {
@@ -747,7 +749,13 @@ impl Actor {
         }
     }
 
-    fn pause(&mut self) {
+    /// Pauses the queue, and answers whether it did. An empty queue is left as it is: paused, it
+    /// would hold back the next download that is added. A head that is not running yet (the
+    /// persisted one before the startup resume, a deferred Steam head) is paused like a running one.
+    fn pause(&mut self) -> bool {
+        if self.queue.is_empty() {
+            return false;
+        }
         if let Some(current) = self.current.clone() {
             self.stop(&current);
         }
@@ -755,6 +763,7 @@ impl Actor {
         self.auto_paused = false;
         self.emit();
         self.publish();
+        true
     }
 
     async fn resume(&mut self) {
@@ -765,8 +774,7 @@ impl Actor {
     async fn connectivity(&mut self, online: bool) {
         if !online && self.state == QueueState::Running {
             self.log(Level::Info, "System offline, auto-pausing downloads");
-            self.pause();
-            self.auto_paused = true;
+            self.auto_paused = self.pause();
         } else if online && self.auto_paused {
             self.log(Level::Info, "System online, auto-resuming downloads");
             self.resume().await;
