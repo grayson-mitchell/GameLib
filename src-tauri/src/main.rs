@@ -126,6 +126,7 @@ mod engine_log;
 mod downloads_dispatch;
 mod downloads_handoff;
 mod downloads_host;
+mod downloads_launch_gate;
 mod downloads_native;
 mod downloads_runners;
 mod downloads_steam;

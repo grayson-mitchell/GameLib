@@ -468,10 +468,15 @@ where
     .await?
 }
 
-/// `steamlaunch_play`: one Play of a Steam game (the whole `dispatchSteamLaunch`); the flight is Rust's own.
+/// `steamlaunch_play`: one Play of a Steam game (the whole `dispatchSteamLaunch`); the flight is Rust's own. A bridged
+/// game's update check runs first ([`downloads_launch_gate`]), and a Play it stops answers not launched.
 pub(crate) fn rpc_steamlaunch_play(args: &[Value]) -> Result<Value, String> {
     SteamlaunchPlayArgs::from_args(args)?;
-    run_installed("steamlaunch_play", args)
+    downloads_launch_gate::play_behind_gate(
+        args,
+        |app_id| downloads_launch_gate::gate_bridge_launch(registry(), app_id),
+        || run_installed("steamlaunch_play", args),
+    )
 }
 
 /// `steamlaunch_launch_without_steam_once`: the refused-restart notice's one-shot "Launch without Steam".
