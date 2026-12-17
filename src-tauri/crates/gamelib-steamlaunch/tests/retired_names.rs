@@ -102,6 +102,16 @@ const RETIRED: &[&str] = &[
     "EngineIsCrossoverMissing",
     "SteamcmAnonProductInfo",
     "SteaminstallSelectFiles",
+    // 97.3 security fix (T-97.3-38): `steambridge_bottle_stop`, route, variant and wire op. Its `end-with` mode took the runner
+    // directory from the caller. The stop functions stay for in-process callers.
+    "rpc_steambridge_bottle_stop",
+    "SteambridgeBottleStop",
+    "SteambridgeBottleStopArgs",
+    "SteambridgeBottleStopArgsMode",
+    "BOTTLE_STOP_OP",
+    "BottleStopArgs",
+    "stop_op_over",
+    "stop_op_with",
 ];
 
 /// The fewest `.rs` files a scan of the tree may read.

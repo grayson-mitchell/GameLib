@@ -163,21 +163,6 @@ fn a_quit_with_a_settle_pending_and_a_reap_running_drains_inside_the_budget() {
     );
 
     // An op sent after the quit began answers the shutdown word and does nothing.
-    let stop = json!({
-        "appId": PENDING_APP,
-        "mode": "kill",
-        "timeoutMs": 1000,
-        "facts": {
-            "protectedNames": [],
-            "drmRunnerBinDir": null,
-            "registeredWineserverBin": null,
-            "hintWineBins": []
-        }
-    });
-    assert_eq!(
-        ops::dispatch("steambridge_bottle_stop", Some(&bridge), &[stop]),
-        Err("steambridge:shutting-down".to_string())
-    );
     assert_eq!(
         ops::dispatch(
             "steambridge_bottle_settle",

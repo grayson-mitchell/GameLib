@@ -1254,7 +1254,9 @@ const RETIRED_TS_NAMES: readonly string[] = [
   'steambridgePlaceShim',
   'steambridgeOtherSession',
   'steambridgeResolveLaunchExe',
-  'steaminstallSelectFiles'
+  'steaminstallSelectFiles',
+  // 97.3 security fix (T-97.3-38): the last senderless stop-family channel; its `end-with` mode took a caller's runner directory.
+  'RUST_STEAMBRIDGE_BOTTLE_STOP'
 ]
 
 /** Floor on the non-test `src` files the retired-names census reads (measured on the day it landed, rounded well down). */

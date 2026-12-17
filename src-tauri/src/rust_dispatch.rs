@@ -197,7 +197,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::SteambridgeBottleProvisionCancel => {
             rpc_steambridge_bottle_provision_cancel(args)
         }
-        RustInvokeChannel::SteambridgeBottleStop => rpc_steambridge_bottle_stop(args),
         RustInvokeChannel::SteambridgeDrmPrefetch => rpc_steambridge_drm_prefetch(args),
         RustInvokeChannel::SteambridgeHelperHosting => rpc_steambridge_helper_hosting(args),
         RustInvokeChannel::SteambridgeInstall => rpc_steambridge_install(args),

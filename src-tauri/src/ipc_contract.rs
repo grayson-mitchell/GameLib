@@ -159,7 +159,6 @@ pub(crate) enum RustInvokeChannel {
     SteambridgeBottleDiscard,
     SteambridgeBottleProvision,
     SteambridgeBottleProvisionCancel,
-    SteambridgeBottleStop,
     SteambridgeDrmPrefetch,
     SteambridgeHelperHosting,
     SteambridgeInstall,
@@ -456,7 +455,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::SteambridgeBottleDiscard,
         RustInvokeChannel::SteambridgeBottleProvision,
         RustInvokeChannel::SteambridgeBottleProvisionCancel,
-        RustInvokeChannel::SteambridgeBottleStop,
         RustInvokeChannel::SteambridgeDrmPrefetch,
         RustInvokeChannel::SteambridgeHelperHosting,
         RustInvokeChannel::SteambridgeInstall,
@@ -753,7 +751,6 @@ impl RustInvokeChannel {
             "steambridge_bottle_discard" => Some(RustInvokeChannel::SteambridgeBottleDiscard),
             "steambridge_bottle_provision" => Some(RustInvokeChannel::SteambridgeBottleProvision),
             "steambridge_bottle_provision_cancel" => Some(RustInvokeChannel::SteambridgeBottleProvisionCancel),
-            "steambridge_bottle_stop" => Some(RustInvokeChannel::SteambridgeBottleStop),
             "steambridge_drm_prefetch" => Some(RustInvokeChannel::SteambridgeDrmPrefetch),
             "steambridge_helper_hosting" => Some(RustInvokeChannel::SteambridgeHelperHosting),
             "steambridge_install" => Some(RustInvokeChannel::SteambridgeInstall),
@@ -1052,7 +1049,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::SteambridgeBottleDiscard => "steambridge_bottle_discard",
             RustInvokeChannel::SteambridgeBottleProvision => "steambridge_bottle_provision",
             RustInvokeChannel::SteambridgeBottleProvisionCancel => "steambridge_bottle_provision_cancel",
-            RustInvokeChannel::SteambridgeBottleStop => "steambridge_bottle_stop",
             RustInvokeChannel::SteambridgeDrmPrefetch => "steambridge_drm_prefetch",
             RustInvokeChannel::SteambridgeHelperHosting => "steambridge_helper_hosting",
             RustInvokeChannel::SteambridgeInstall => "steambridge_install",
@@ -4251,57 +4247,6 @@ impl SteambridgeBottleProvisionCancelArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "steambridge_bottle_provision_cancel:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "steambridge_bottle_provision_cancel:bad-args".to_string())
-    }
-}
-
-#[derive(Clone, Deserialize)]
-pub(crate) struct SteambridgeBottleStopArgs {
-    #[serde(rename = "appId")]
-    pub(crate) app_id: String,
-    pub(crate) mode: SteambridgeBottleStopArgsMode,
-    #[serde(rename = "bottleName")]
-    #[serde(default)]
-    pub(crate) bottle_name: Option<String>,
-    #[serde(rename = "timeoutMs")]
-    #[serde(default)]
-    pub(crate) timeout_ms: Option<i64>,
-    #[serde(rename = "engineHint")]
-    #[serde(default)]
-    pub(crate) engine_hint: Option<String>,
-    #[serde(rename = "runnerBinDir")]
-    #[serde(default)]
-    pub(crate) runner_bin_dir: Option<String>,
-}
-
-impl std::fmt::Debug for SteambridgeBottleStopArgs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SteambridgeBottleStopArgs")
-            .field("app_id", &self.app_id)
-            .field("mode", &self.mode)
-            .field("bottle_name", &self.bottle_name)
-            .field("timeout_ms", &self.timeout_ms)
-            .field("engine_hint", &"<redacted>")
-            .field("runner_bin_dir", &"<redacted>")
-            .finish()
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum SteambridgeBottleStopArgsMode {
-    #[serde(rename = "stop")]
-    Stop,
-    #[serde(rename = "kill")]
-    Kill,
-    #[serde(rename = "end")]
-    End,
-    #[serde(rename = "end-with")]
-    EndWith,
-}
-
-impl SteambridgeBottleStopArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "steambridge_bottle_stop:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "steambridge_bottle_stop:bad-args".to_string())
     }
 }
 

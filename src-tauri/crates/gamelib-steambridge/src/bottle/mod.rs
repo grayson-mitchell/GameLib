@@ -30,7 +30,7 @@ use crate::ports::BridgeEngine;
 
 /// The per-game bottle guard chain (96.1-02): the Rust port of `guardPerGameBridgeBottleName`.
 pub mod guard;
-/// The wire ops over the stop family and the exit settle (96.1-06): `steambridge_bottle_stop`, `steambridge_bottle_settle`.
+/// The wire ops over the exit settle, the provision and the discard (96.1-06, 96.1-07): `steambridge_bottle_settle` and the rest.
 pub mod ops;
 /// Bottle creation and reuse (96.1-04): the Rust port of `provisionBridgeBottle`.
 pub mod provision;

@@ -73,7 +73,6 @@ import {
   RUST_STEAMBRIDGE_BOTTLE_DISCARD,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
-  RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_DRM_PREFETCH,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STEAMBRIDGE_INSTALL,
@@ -1312,24 +1311,6 @@ export const rustInvokeArgs = {
   ]),
   [RUST_STEAMBRIDGE_BOTTLE_DISCARD]: z.tuple([
     z.object({ bottleName: steamsvcText(256) }).strict()
-  ]),
-  // Phase 96.1 (96.1-06): the stop family of one app's own per-game bridge bottle (callers: 96.2 for `stop` and `kill`, 97 for
-  // `end` and `end-with`). The bottle is never an argument: the crate derives it from the numeric `appId` and only checks a
-  // `bottleName` against it. `timeoutMs` is required for every mode but `stop`, `bottleName` is for `end` and `end-with`,
-  // `engineHint` for `end`, `runnerBinDir` for `end-with`; the crate refuses a member the mode does not take (`bad-args`).
-  // There are no facts members (97.3-11): the crate computes the protected names, the registered runner's and engine's
-  // wineserver and the wine-bin hints from its own state. `.strict()`: an unknown member is refused.
-  [RUST_STEAMBRIDGE_BOTTLE_STOP]: z.tuple([
-    z
-      .object({
-        appId: steamsvcText(64),
-        mode: z.enum(['stop', 'kill', 'end', 'end-with']),
-        bottleName: steamsvcText(256).optional(),
-        timeoutMs: z.number().int().min(0).max(300000).optional(),
-        engineHint: steamsvcText(4096).optional().meta({ 'x-secret': true }),
-        runnerBinDir: steamsvcText(4096).optional().meta({ 'x-secret': true })
-      })
-      .strict()
   ]),
   // Phase 96 (96-13): the quit dialog's bridged-session question. No arguments; answers `{ hosting }`.
   [RUST_STEAMBRIDGE_HELPER_HOSTING]: z.tuple([]),

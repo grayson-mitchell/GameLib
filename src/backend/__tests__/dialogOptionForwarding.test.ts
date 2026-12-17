@@ -576,11 +576,9 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // discard runs one capped removal, so both stay on the default ceiling.
     expect(longMembers).toContain('RUST_STEAMBRIDGE_BOTTLE_PROVISION')
     expect(members).not.toContain('RUST_STEAMBRIDGE_BOTTLE_PROVISION')
-    // 96.1-06: a bottle stop's kill is capped at 15 s plus a 2 s reap grace and a settle cancel waits at most 10 s, so
-    // both bottle channels stay on the default 60 s ceiling: neither unbounded nor long.
+    // These stay on the default 60 s ceiling: neither unbounded nor long.
     for (const channel of [
       'RUST_STEAMBRIDGE_PLAY_HERE',
-      'RUST_STEAMBRIDGE_BOTTLE_STOP',
       'RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL',
       'RUST_STEAMBRIDGE_BOTTLE_DISCARD',
       // 96.2-11: a session Stop is a capped bottle stop and a helper stop, the phase a registry read.

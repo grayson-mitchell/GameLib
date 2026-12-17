@@ -2439,18 +2439,6 @@ pub(crate) fn rpc_steambridge_bottle_discard(args: &[Value]) -> Result<Value, St
     run_op("steambridge_bottle_discard", args)
 }
 
-/// `steambridge_bottle_stop`: the stop family on the wire (96.1-06, D-05): the user's Stop, the deadline kill and the two
-/// end-of-session kills of one app's own per-game bridge bottle. The generated decode runs first (the shape zod sent); the
-/// crate decodes strictly again (`deny_unknown_fields`, UTF-16 bounds, the members each mode takes), derives the bottle from
-/// the numeric app id (a `bottleName` is only checked against it) and runs the Rust stop over the facts the caller sent.
-/// Answers `{ status, error? }` for `stop` and `{ killed }` for the other modes. Before the boot it answers
-/// `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`. The facts carry paths, so only the channel and
-/// one outcome word are logged (`run_op`).
-pub(crate) fn rpc_steambridge_bottle_stop(args: &[Value]) -> Result<Value, String> {
-    SteambridgeBottleStopArgs::from_args(args)?;
-    run_op("steambridge_bottle_stop", args)
-}
-
 /// `steambridge_helper_hosting`: whether any native bridge helper is registered, the quit dialog's bridged-session
 /// question (96-13, SC3, D-07). Answers `{ hosting }`. The generated decode runs first (the tuple is empty), and the
 /// crate refuses any argument at all (`steambridge_helper_hosting:bad-args`). Before the boot it answers
@@ -4608,89 +4596,6 @@ mod tests {
                 _ => Ok(json!(null)),
             }
         }
-    }
-
-    /// What the handler does after its two decodes, over an explicit context and an empty facts source: production reads the
-    /// facts from the installed head (97.3-11), which a unit test does not install.
-    fn bottle_stop_over(ctx: &BottleCtx, payload: Value) -> Result<Value, String> {
-        SteambridgeBottleStopArgs::from_args(std::slice::from_ref(&payload))?;
-        let mut args: gamelib_steambridge::bottle::ops::BottleStopArgs =
-            serde_json::from_value(payload).expect("the crate's decode");
-        assert!(args.within_bounds());
-        gamelib_steambridge::bottle::ops::stop_op_over(ctx, &mut args, &|_| {
-            Ok(gamelib_steambridge::bottle::BottleFacts::default())
-        })
-    }
-
-    /// 96.1-06 (T-96.1-16, T-96.1-17): `steambridge_bottle_stop` over the wire from the shell's handler. It answers
-    /// `not-ready` before the bottle context is installed, runs the Rust stop family (a stop of a bottle with no directory
-    /// touches no engine; the deadline kill reaches the engine), and refuses a malformed payload in the generated decode or
-    /// the crate's strict decode before any engine call. The facts are not on the wire (97.3-11): a request that sends
-    /// them is refused.
-    #[test]
-    fn steambridge_bottle_stop_runs_the_stop_family_and_refuses_a_bad_payload() {
-        let _turn = turn();
-        gamelib_steambridge::bottle::reset_for_test();
-        let home = fictional_home();
-        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
-        let stop = json!({ "appId": "206060", "mode": "stop" });
-        assert_eq!(
-            rpc_steambridge_bottle_stop(std::slice::from_ref(&stop)),
-            Err("steambridge:not-ready".to_string()),
-            "before the bottle context is installed"
-        );
-        let engine = Arc::new(RecordingEngine(Mutex::new(Vec::new())));
-        let ctx = Arc::new(BottleCtx::new(
-            engine.clone(),
-            home.clone(),
-            gamelib_core::shutdown::Shutdown::new(),
-        ));
-        assert!(gamelib_steambridge::bottle::install(Arc::clone(&ctx)));
-        assert_eq!(
-            bottle_stop_over(&ctx, stop),
-            Ok(json!({ "status": "absent" }))
-        );
-        assert!(engine.0.lock().unwrap().is_empty(), "an absent bottle");
-        assert_eq!(
-            bottle_stop_over(&ctx, json!({ "appId": "abc", "mode": "stop" })),
-            Ok(json!({ "status": "refused", "error": "Invalid appId: \"abc\"" }))
-        );
-        assert_eq!(
-            bottle_stop_over(
-                &ctx,
-                json!({ "appId": "206060", "mode": "kill", "timeoutMs": 15000 })
-            ),
-            Ok(json!({ "killed": true }))
-        );
-        assert!(engine
-            .0
-            .lock()
-            .unwrap()
-            .contains(&"engine_bottle_kill_wineserver".to_string()));
-        let calls = engine.0.lock().unwrap().len();
-        let bad = Err("steambridge_bottle_stop:bad-args".to_string());
-        let with = |extra: Value| {
-            let mut v = json!({ "appId": "206060", "mode": "stop" });
-            for (k, val) in extra.as_object().unwrap() {
-                v[k] = val.clone();
-            }
-            rpc_steambridge_bottle_stop(&[v])
-        };
-        // The generated decode: a wrong type, a wrong mode word, a missing mode, no payload.
-        assert_eq!(with(json!({ "appId": 7 })), bad);
-        assert_eq!(with(json!({ "mode": "delete" })), bad);
-        assert_eq!(rpc_steambridge_bottle_stop(&[json!({ "appId": "1" })]), bad);
-        assert_eq!(rpc_steambridge_bottle_stop(&[]), bad);
-        // The crate's strict decode: the bound a mode needs, a member the mode does not take, facts on the wire.
-        assert_eq!(with(json!({ "mode": "kill" })), bad);
-        assert_eq!(with(json!({ "engineHint": "/x/wineserver" })), bad);
-        assert_eq!(with(json!({ "facts": { "protectedNames": [] } })), bad);
-        assert_eq!(
-            engine.0.lock().unwrap().len(),
-            calls,
-            "a refused payload touches nothing"
-        );
-        gamelib_steambridge::bottle::reset_for_test();
     }
 
     /// 96.1-07 (T-96.1-19, T-96.1-21): `steambridge_bottle_provision`, `_provision_cancel` and `steambridge_bottle_discard`

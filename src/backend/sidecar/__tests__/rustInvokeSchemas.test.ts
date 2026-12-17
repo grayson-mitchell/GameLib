@@ -31,7 +31,6 @@ import {
   RUST_STEAMBRIDGE_BOTTLE_DISCARD,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION_CANCEL,
-  RUST_STEAMBRIDGE_BOTTLE_STOP,
   RUST_STEAMBRIDGE_DRM_PREFETCH,
   RUST_STEAMBRIDGE_CHANNELS,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
@@ -233,7 +232,8 @@ describe('rustInvokeArgs', () => {
     // 92.3-17 (2026-12-17): 304 -> 301, launch_setup_wine_env_vars, launch_wine_path and launch_ask_force_uninstall retired (item 18a).
     // 92.3-19 (2026-12-17): 301 -> 294, legendary_probe, gog_probe_session, humble_sign_in_probe, humble_is_logged_in, nile_is_logged_in, nile_probe_session and nile_user_data retired (the TypeScript sign-in probe pass was their only caller; the shell's sign-in owner calls the ops in process).
     // 92.3-20 (2026-12-17): 294 -> 293, steamsvc_probe_credential retired (its one TS shim had no caller; the sign-in owner calls the handler in process).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(293)
+    // 97.3 security fix (2026-12-18): 293 -> 292, steambridge_bottle_stop retired end to end (no TS sender since 596e2601d8).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(292)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
@@ -1251,66 +1251,6 @@ describe('rustInvokeArgs', () => {
           [{ appId: '1000000' }, {}]
         ]
       ],
-      // 96.1-06: the bottle stop family takes one strict object whose members depend on the mode in the crate (the schema
-      // holds the shapes and bounds), and the exit settle takes one strict { action, appId, bottleName?, delayMs? }.
-      [
-        RUST_STEAMBRIDGE_BOTTLE_STOP,
-        [
-          [{ appId: '206060', mode: 'stop' }],
-          [{ appId: '206060', mode: 'kill', timeoutMs: 15000 }],
-          [
-            {
-              appId: '206060',
-              mode: 'end',
-              bottleName: 'GameLibSteamBridge-206060',
-              timeoutMs: 10000,
-              engineHint: '/cx/bin/wineserver'
-            }
-          ],
-          [
-            {
-              appId: '206060',
-              mode: 'end-with',
-              bottleName: 'GameLibSteamBridge-206060',
-              timeoutMs: 10000,
-              runnerBinDir: '/runner/bin'
-            }
-          ]
-        ],
-        [
-          [],
-          [{}],
-          // A wrong mode word, a wrong type, an over-long string, an unknown member and an extra argument.
-          [{ appId: '206060', mode: 'delete' }],
-          [{ appId: 206060, mode: 'stop' }],
-          [{ appId: '9'.repeat(65), mode: 'stop' }],
-          [{ appId: '206060', mode: 'stop', extra: 1 }],
-          [{ appId: '206060', mode: 'stop' }, {}],
-          // The bound's type and ceiling, and a bottle name or path over its length.
-          [{ appId: '206060', mode: 'kill', timeoutMs: 300001 }],
-          [{ appId: '206060', mode: 'kill', timeoutMs: '15000' }],
-          [
-            {
-              appId: '206060',
-              mode: 'end',
-              bottleName: 'n'.repeat(257),
-              timeoutMs: 1
-            }
-          ],
-          [
-            {
-              appId: '206060',
-              mode: 'end',
-              timeoutMs: 1,
-              engineHint: 'h'.repeat(4097)
-            }
-          ],
-          // 97.3-11: the facts are Rust's own now, so any `facts` member is an unknown member.
-          [{ appId: '206060', mode: 'stop', facts: BOTTLE_FACTS }]
-        ]
-      ],
-      // 96.1-07: the provision of one app's own per-game bottle, its cancel and the discard. `fallbackEngine` and
-      // `fallbackPinId` come together or not at all, both opaque objects are objects, and the cancel id follows the engine's rule.
       [
         RUST_STEAMBRIDGE_BOTTLE_PROVISION,
         [

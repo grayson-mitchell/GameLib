@@ -98,15 +98,8 @@ pub fn bridge_settings_with(
     settings::composed_bridge_settings(&*ctx.settings, &ctx.runners, app_id).map_err(str::to_string)
 }
 
-/// `bridgeBottleFacts` for `app_id` over the installed head: the protected names, the registered runner's wineserver
-/// directory, the registered engine's wineserver and the wine-bin hints, all read from Rust state (97.3-11). `Err` is
-/// [`NOT_READY`] before the head is installed, else the read's own word.
-pub fn bottle_facts(app_id: &str) -> Result<crate::bottle::BottleFacts, String> {
-    let ctx = current().ok_or_else(|| NOT_READY.to_string())?;
-    bottle_facts_with(&ctx, app_id)
-}
-
-/// [`bottle_facts`] over an explicit head context (a test's own).
+/// `bridgeBottleFacts` for `app_id` over `ctx`: the protected names, the registered runner's wineserver directory, the
+/// registered engine's wineserver and the wine-bin hints, all read from Rust state (97.3-11). `Err` is the read's own word.
 pub fn bottle_facts_with(
     ctx: &HeadCtx,
     app_id: &str,

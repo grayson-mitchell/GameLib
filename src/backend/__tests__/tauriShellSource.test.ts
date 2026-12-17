@@ -596,7 +596,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 92.3-17 (2026-12-17): 304 -> 301, launch_setup_wine_env_vars, launch_wine_path and launch_ask_force_uninstall (item 18a: no TS caller; the funnel and the crate keep the functions).
     // 92.3-20 (2026-12-17): 294 -> 293, `steamsvc_probe_credential` (its one TS shim had no caller; the sign-in owner calls the handler in process).
     // 92.3-19 (2026-12-17): 301 -> 294, the seven sign-in probe channels (legendary_probe, gog_probe_session, humble_sign_in_probe, humble_is_logged_in, nile_is_logged_in, nile_probe_session, nile_user_data): the sign-in owner calls the ops in process.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(293)
+    // 97.3 security fix (2026-12-18): 293 -> 292, steambridge_bottle_stop retired end to end (no TS sender since 596e2601d8).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(292)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1035,14 +1036,6 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // `steambridge_dispatch::tests` drives each arm's generated and strict decodes and the answers over the installed helper
       // context. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96-17).
       'steambridge_play_here',
-      // 96.1-06: the bridge bottle lifecycle's stop family and exit settle. PROVEN: `gamelib-steambridge`'s `bottle::ops` tests
-      // hold the strict decode (every mode's and action's members, the UTF-16 bounds, the protected-name and hint caps, the
-      // delay and bound ceilings), the answers over a scripted engine (stop, absent, refused, the three kills, schedule of only
-      // the app's own bottle, cancel) and the not-ready and shutting-down words; the `bottle_lifecycle` goldens replay the stop
-      // family and the settle through the same functions; `steambridge_dispatch::tests` drives each arm's generated and strict
-      // decodes and the answers over the installed bottle context; `shutdown_bottle` proves a quit with a settle pending and one
-      // running drains inside the exit budget. NOT ATTEMPTED here: a live rustInvoke round trip (no TS caller until 96.2 and 97).
-      'steambridge_bottle_stop',
       // 96.1-07: the bottle provision, its cancel and the discard. PROVEN: `gamelib-steambridge`'s `bottle::ops` tests hold the
       // strict decode of all three (the both-or-neither fallback, the object checks, the cancel id rule, every bound), the
       // answers over a scripted engine (a ready bottle reused with no call, a CrossOver and a built-in create with the pin
