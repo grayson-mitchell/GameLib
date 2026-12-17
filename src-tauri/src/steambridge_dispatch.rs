@@ -1866,31 +1866,52 @@ fn session_ctx(
 /// The DRM sub-steps over the shell's production ports (97.1-11): the engine context's tool runner, component fetch and Valve
 /// network, the wine context's `reg add`, the bottle processes and the depot select of the stage, and the settings source. The
 /// prefetch calls only the four download steps; the stage ports are the real ones so the 97.3 launch seam shares this one value
-/// (and with it the per-process flight tables). The bottle facts are empty here: only a wineserver end reads them, and 97.3 wires
-/// them with the head's registries.
+/// (and with it the per-process flight tables).
 fn build_drm_steps(
     engine: Arc<gamelib_engine::ctx::EngineCtx>,
     home: &Path,
+    user_data: &Path,
     shutdown: gamelib_core::shutdown::Shutdown,
 ) -> Arc<dyn gamelib_steambridge::drm::steps::DrmSteps> {
-    use gamelib_steambridge::bottle::BottleFacts;
+    Arc::new(gamelib_steambridge::drm::steps::ProdDrmSteps::new(
+        drm_parts_over(engine, bottle_ctx(home), home, user_data, shutdown),
+    ))
+}
+
+/// What [`build_drm_steps`] builds from, over an explicit bottle context. Both session-end facts providers (the steps' two ends
+/// and the stage's) read the head's protected names and wine hints at every call. A session end names its own runner, so the
+/// registered runner and engine are not read.
+fn drm_parts_over(
+    engine: Arc<gamelib_engine::ctx::EngineCtx>,
+    bottle: BottleCtx,
+    home: &Path,
+    user_data: &Path,
+    shutdown: gamelib_core::shutdown::Shutdown,
+) -> gamelib_steambridge::drm::steps::ProdDrmParts {
     use gamelib_steambridge::clone::ports::{ProdRunTool, RunToolPort};
     use gamelib_steambridge::drm::ports::{ProdBottleProc, ProdDepotSelect, ProdWineReg};
-    use gamelib_steambridge::drm::steps::{ProdDrmParts, ProdDrmSteps};
-    use gamelib_steambridge::head::prod::ProdSettingsSource;
+    use gamelib_steambridge::drm::steps::ProdDrmParts;
+    use gamelib_steambridge::head::prod::{bottle_facts_of, ProdSettingsSource};
+    use gamelib_steambridge::head::settings::RunnerRegistry;
 
+    let facts = || {
+        let user_data = user_data.to_path_buf();
+        move || {
+            bottle_facts_of(
+                None,
+                &RunnerRegistry::new(),
+                "",
+                bridge_protected_names(&user_data),
+            )
+        }
+    };
     let tools: Arc<dyn RunToolPort> = Arc::new(ProdRunTool::new(Arc::clone(&engine)));
-    let bottle = bottle_ctx(home);
     let wine = Arc::new(ProdWineReg::new(
         || wine_dispatch::wine_ctx().cloned(),
         || serde_json::from_value(wine_dispatch::wine_run_host()).unwrap_or_default(),
         shutdown.clone(),
     ));
-    let procs = Arc::new(ProdBottleProc::new(
-        tools,
-        bottle.clone(),
-        BottleFacts::default,
-    ));
+    let procs = Arc::new(ProdBottleProc::new(tools, bottle.clone(), facts()));
     let depot = Arc::new(ProdDepotSelect::new(
         steaminstall_dispatch::op_ctx,
         shutdown.clone(),
@@ -1899,17 +1920,17 @@ fn build_drm_steps(
         || engine_dispatch::engine_ctx().cloned(),
         bottled_settings_facts,
     ));
-    Arc::new(ProdDrmSteps::new(ProdDrmParts::over_engine(
+    ProdDrmParts::over_engine(
         engine,
         wine,
         procs,
         depot,
         bottle,
-        BottleFacts::default,
+        facts(),
         settings,
         home.to_path_buf(),
         shutdown,
-    )))
+    )
 }
 
 /// The DRM prefetch's host over `frontend`: the progress frames' way out, the app folder (the userData folder) and the shutdown,
@@ -1925,6 +1946,7 @@ fn prefetch_host_over(
     use gamelib_steambridge::drm::steps::DrmSteps;
     let cell: std::sync::OnceLock<Arc<dyn DrmSteps>> = std::sync::OnceLock::new();
     let home = home.to_path_buf();
+    let store_dir = user_data.to_path_buf();
     let built_with = shutdown.clone();
     gamelib_steambridge::drm::prefetch::PrefetchHost {
         steps: Box::new(move || {
@@ -1932,7 +1954,7 @@ fn prefetch_host_over(
                 return Some(Arc::clone(steps));
             }
             let engine = engine()?;
-            let steps = build_drm_steps(engine, &home, built_with.clone());
+            let steps = build_drm_steps(engine, &home, &store_dir, built_with.clone());
             Some(Arc::clone(cell.get_or_init(|| steps)))
         }),
         frontend,
@@ -2127,7 +2149,7 @@ fn bridge_head_parts_over(
         Arc::clone(&shell.frontend),
     ));
     let drm = Arc::new(ProdDrmSeam::new(ProdDrmSeamParts {
-        steps: build_drm_steps(Arc::clone(&engine), home, shutdown.clone()),
+        steps: build_drm_steps(Arc::clone(&engine), home, user_data, shutdown.clone()),
         engine: engine_ports.clone(),
         settings: settings.clone(),
         notices: notices.clone(),
@@ -6309,6 +6331,88 @@ mod head_install_tests {
             &home,
             root,
         )
+    }
+
+    /// T-97.3-06: the DRM setup's two session ends and the DRM stage's own read the head's protected names, at the call. The
+    /// protecting row is written after the parts are built, so a provider that read at build time fails too.
+    #[test]
+    fn every_drm_session_end_refuses_a_protected_bottle() {
+        use gamelib_steambridge::drm::ports::BottleTarget;
+        use gamelib_steambridge::drm::steps::{DrmSteps, ProdDrmSteps};
+        const APP: &str = "206060";
+        const OWN: &str = "GameLibSteamBridge-206060";
+
+        #[derive(Default)]
+        struct Ops(std::sync::Mutex<Vec<String>>);
+        impl gamelib_steambridge::ports::BridgeEngine for Ops {
+            fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+                self.0.lock().unwrap().push(op.to_string());
+                Ok(match op {
+                    "engine_cx_resolve_bin_dir" => serde_json::json!("/cx/bin"),
+                    "engine_bottle_kill_wineserver" => serde_json::json!(true),
+                    _ => Value::Null,
+                })
+            }
+        }
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        for protected in [false, true] {
+            let dir = gamelib_testutil::FakeHome::new("steambridge-drm-protected-");
+            let root = dir.root();
+            let home = root.join("home");
+            let bottle_dir = gamelib_steaminstall::bridge_facts::bottle_dir(&home, OWN);
+            std::fs::create_dir_all(&bottle_dir).expect("the bottle");
+            let ops = Arc::new(Ops::default());
+            let took = || std::mem::take(&mut *ops.0.lock().unwrap());
+            let shutdown = gamelib_core::shutdown::Shutdown::new();
+            let parts = drm_parts_over(
+                engine_on(root, Platform::Linux, |ctx| ctx),
+                BottleCtx::new(ops.clone(), home.clone(), shutdown.clone()),
+                &home,
+                root,
+                shutdown,
+            );
+            let procs = Arc::clone(&parts.procs);
+            let steps = ProdDrmSteps::new(parts);
+            if protected {
+                std::fs::create_dir_all(root.join("steam_store")).expect("the store dir");
+                std::fs::write(
+                    root.join("steam_store").join("config.json"),
+                    format!(r#"{{"bottleName":"{OWN}"}}"#),
+                )
+                .expect("the config");
+            }
+            let check = |what: &str, ran: Vec<String>| {
+                if protected {
+                    assert!(ran.is_empty(), "{what} reached the engine: {ran:?}");
+                } else {
+                    assert!(
+                        ran.iter().any(|op| op == "engine_bottle_kill_wineserver"),
+                        "{what} never killed, so its refusal would prove nothing: {ran:?}"
+                    );
+                }
+            };
+
+            let ended = runtime.block_on(steps.end_stock_bottle_session(APP, OWN, 5_000));
+            assert_eq!(ended, !protected);
+            check("end_stock_bottle_session", took());
+
+            let ended = runtime.block_on(steps.end_bottle_session(APP, OWN, "/prev/bin", 5_000));
+            assert_eq!(ended, !protected);
+            check("end_bottle_session", took());
+
+            runtime.block_on(procs.end_stage_session(BottleTarget {
+                app_id: APP.to_string(),
+                bottle_name: OWN.to_string(),
+                bottle_dir,
+                settings: Value::Null,
+                runner_bin_dir: Some(PathBuf::from("/prev/bin")),
+            }));
+            check("end_stage_session", took());
+        }
     }
 
     fn session_over(parts: &BridgeHeadParts, root: &Path) -> Arc<SessionCtx> {
