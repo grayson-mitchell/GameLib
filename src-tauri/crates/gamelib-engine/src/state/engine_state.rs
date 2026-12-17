@@ -16,10 +16,12 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{Map, Value};
 use tokio::sync::OnceCell;
+use tokio_util::sync::CancellationToken;
 
 use crate::bottles::registry::EngineSelection;
 use crate::config::{
@@ -29,7 +31,9 @@ use crate::config::{
 use crate::crossover::tested_versions::{should_show_untested_notice, NoticeStore};
 use crate::ctx::{EngineCtx, Platform};
 use crate::decision::launch::LaunchDecision;
-use crate::decision::preflight::{preflight_crossover, CrossoverPreflight, PreflightArgs};
+use crate::decision::preflight::{
+    preflight_crossover_cancellable, CrossoverPreflight, PreflightArgs,
+};
 use crate::game_engine::per_game_bottle_name;
 use crate::game_prefix::{resolve_game_prefix, GamePrefix};
 use crate::ids::AUTOMATIC;
@@ -145,11 +149,13 @@ pub trait StateProbes: Send + Sync {
     /// Whether the bottle is provisioned (its `cxbottle.conf` exists).
     fn is_bottle_ready(&self, ctx: &EngineCtx, bottle: &str) -> bool;
     /// The CrossOver pre-flight of the bottle, which never stops a wineserver (a page read). `Err` is
-    /// a probe that could not run; every waiting caller shares it.
+    /// a probe that could not run; every waiting caller shares it. `cancel` fires when a launch takes
+    /// the bottle ([`hold_page_probes`]): the probe must end and must not run again.
     fn preflight<'a>(
         &'a self,
         ctx: &'a EngineCtx,
         bottle: &'a str,
+        cancel: CancellationToken,
     ) -> ProbeFuture<'a, Result<CrossoverPreflight, String>>;
 }
 
@@ -171,15 +177,17 @@ impl StateProbes for LiveProbes {
         &'a self,
         ctx: &'a EngineCtx,
         bottle: &'a str,
+        cancel: CancellationToken,
     ) -> ProbeFuture<'a, Result<CrossoverPreflight, String>> {
         Box::pin(async move {
-            Ok(preflight_crossover(
+            Ok(preflight_crossover_cancellable(
                 ctx,
                 &PreflightArgs {
                     bottle_name: bottle.to_string(),
                     kill_on_timeout: Some(false),
                     ..PreflightArgs::default()
                 },
+                &cancel,
             )
             .await)
         })
@@ -202,6 +210,8 @@ struct Inner {
     last_published: HashMap<String, EngineState>,
     /// The pre-flights running, by bottle: the single flight.
     inflight: HashMap<String, Flight>,
+    /// The probes running and the launches holding them off, by bottle ([`hold_page_probes`]).
+    page_probes: HashMap<String, PageProbes>,
 }
 
 /// The engine-state owner of one context (D-05). In memory only; building it does no I/O and starts
@@ -490,7 +500,20 @@ async fn probe_once(
     let own = flight.clone();
     flight
         .get_or_init(|| async {
-            let result = probes.preflight(ctx, bottle).await;
+            let result = match PageProbe::begin(ctx, bottle) {
+                Some(probe) => {
+                    probes
+                        .preflight(ctx, bottle, probe.run.cancel.clone())
+                        .await
+                }
+                // No probe, and nothing to show or cache.
+                None => Ok(CrossoverPreflight::Broken {
+                    bin_dir: String::new(),
+                    build: None,
+                    inconclusive: true,
+                    detail: "not probed: a launch or a running game has the bottle".to_string(),
+                }),
+            };
             let mut inner = ctx.engine_state.lock();
             if let Ok(done) = &result {
                 if !is_inconclusive(done) {
@@ -510,6 +533,124 @@ async fn probe_once(
         })
         .await
         .clone()
+}
+
+/// How long [`hold_page_probes`] waits for the probe it cancelled to be gone. Killing the child takes milliseconds.
+const PAGE_PROBE_STOP_WAIT: Duration = Duration::from_secs(1);
+
+/// One bottle's page probes.
+#[derive(Default)]
+struct PageProbes {
+    /// The [`PageProbeHold`]s alive for the bottle.
+    holds: usize,
+    running: Option<PageProbeRun>,
+}
+
+#[derive(Clone, Default)]
+struct PageProbeRun {
+    /// Ends the probe: its child is killed and it is not retried.
+    cancel: CancellationToken,
+    /// Fires when the probe is over, however it ended.
+    done: CancellationToken,
+    id: Arc<()>,
+}
+
+/// Drops the bottle's entry once nothing holds it and nothing runs in it.
+fn forget_idle_page_probes(inner: &mut Inner, bottle: &str) {
+    if inner
+        .page_probes
+        .get(bottle)
+        .is_some_and(|p| p.holds == 0 && p.running.is_none())
+    {
+        inner.page_probes.remove(bottle);
+    }
+}
+
+/// A page probe's right to run in a bottle, for as long as it lives. Dropping it (the probe answered, or its caller
+/// went away) says the probe is over.
+struct PageProbe<'a> {
+    ctx: &'a EngineCtx,
+    bottle: &'a str,
+    run: PageProbeRun,
+}
+
+impl<'a> PageProbe<'a> {
+    /// `None` while a launch holds the bottle or a game is running in it.
+    fn begin(ctx: &'a EngineCtx, bottle: &'a str) -> Option<PageProbe<'a>> {
+        if !ctx.ledger.games_running_in(bottle).is_empty() {
+            return None;
+        }
+        let mut inner = ctx.engine_state.lock();
+        let probes = inner.page_probes.entry(bottle.to_string()).or_default();
+        if probes.holds > 0 {
+            return None;
+        }
+        let run = PageProbeRun::default();
+        probes.running = Some(run.clone());
+        Some(PageProbe { ctx, bottle, run })
+    }
+}
+
+impl Drop for PageProbe<'_> {
+    fn drop(&mut self) {
+        {
+            let mut inner = self.ctx.engine_state.lock();
+            if let Some(probes) = inner.page_probes.get_mut(self.bottle) {
+                if probes
+                    .running
+                    .as_ref()
+                    .is_some_and(|run| Arc::ptr_eq(&run.id, &self.run.id))
+                {
+                    probes.running = None;
+                }
+            }
+            forget_idle_page_probes(&mut inner, self.bottle);
+        }
+        self.run.done.cancel();
+    }
+}
+
+/// Keeps the game page's CrossOver probe out of one bottle for as long as it lives. See [`hold_page_probes`].
+#[must_use = "the page probe is held off only while this lives"]
+pub struct PageProbeHold {
+    ctx: Arc<EngineCtx>,
+    bottle: String,
+}
+
+impl Drop for PageProbeHold {
+    fn drop(&mut self) {
+        let mut inner = self.ctx.engine_state.lock();
+        if let Some(probes) = inner.page_probes.get_mut(&self.bottle) {
+            probes.holds = probes.holds.saturating_sub(1);
+        }
+        forget_idle_page_probes(&mut inner, &self.bottle);
+    }
+}
+
+/// Takes `bottle` for a launch (97.3 gate G1). The page's `wine --demo-status` boots the bottle's wineserver without the
+/// launch's sync environment, and a `WINEMSYNC=1` wine client that meets that server exits 1. The session end a launch
+/// runs is not enough against it: the kill fails a probe in flight, and the pre-flight's retry then boots a new server
+/// 2 s later. So the probe in flight is cancelled, and waited for briefly, and no new one starts until the hold is
+/// dropped. A launch holds this until it has spawned its game; from then on the running-games ledger keeps them out.
+///
+/// The launch's own pre-flight is not a page probe and is not affected.
+pub async fn hold_page_probes(ctx: &Arc<EngineCtx>, bottle: &str) -> PageProbeHold {
+    let running = {
+        let mut inner = ctx.engine_state.lock();
+        let probes = inner.page_probes.entry(bottle.to_string()).or_default();
+        probes.holds += 1;
+        probes.running.clone()
+    };
+    // Made before the wait, so a caller dropped while it waits (a quit) lets go.
+    let hold = PageProbeHold {
+        ctx: Arc::clone(ctx),
+        bottle: bottle.to_string(),
+    };
+    if let Some(run) = running {
+        run.cancel.cancel();
+        let _ = tokio::time::timeout(PAGE_PROBE_STOP_WAIT, run.done.cancelled()).await;
+    }
+    hold
 }
 
 /// The facts of a non-Steam game, derived from its stored settings (`getGameEngineState`): the effective
@@ -769,6 +910,7 @@ mod tests {
             &'a self,
             _ctx: &'a EngineCtx,
             _bottle: &'a str,
+            _cancel: CancellationToken,
         ) -> ProbeFuture<'a, Result<CrossoverPreflight, String>> {
             let first = self.calls.fetch_add(1, Ordering::SeqCst) == 0;
             Box::pin(async move {
@@ -935,6 +1077,7 @@ mod tests {
             &'a self,
             _ctx: &'a EngineCtx,
             _bottle: &'a str,
+            _cancel: CancellationToken,
         ) -> ProbeFuture<'a, Result<CrossoverPreflight, String>> {
             let days = self.days;
             Box::pin(async move {

@@ -280,6 +280,9 @@ mod planted_errors {
         fn reconcile_marker(&self, _: &str) -> BoxFuture<Result<Value, String>> {
             Box::pin(async { Err(PLANTED.to_string()) })
         }
+        fn hold_page_probes(&self, _: &str) -> BoxFuture<Box<dyn std::any::Any + Send>> {
+            Box::pin(async { Box::new(()) as Box<dyn std::any::Any + Send> })
+        }
         fn preflight_crossover(&self, _: Value) -> BoxFuture<Result<Value, String>> {
             Box::pin(async { Err(PLANTED.to_string()) })
         }

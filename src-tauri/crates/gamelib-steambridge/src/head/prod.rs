@@ -768,6 +768,20 @@ impl EnginePorts for ProdEnginePorts {
         Box::pin(engine_op(ctx, "engine_bottle_reconcile_marker", request))
     }
 
+    fn hold_page_probes(&self, bottle: &str) -> BoxFuture<Box<dyn std::any::Any + Send>> {
+        let ctx = (self.engine)();
+        let bottle = bottle.to_string();
+        Box::pin(async move {
+            match ctx {
+                Some(ctx) => Box::new(
+                    gamelib_engine::state::engine_state::hold_page_probes(&ctx, &bottle).await,
+                ) as Box<dyn std::any::Any + Send>,
+                // No engine context yet, so nothing can probe either.
+                None => Box::new(()),
+            }
+        })
+    }
+
     fn preflight_crossover(&self, request: Value) -> BoxFuture<Result<Value, String>> {
         Box::pin(engine_op(
             (self.engine)(),

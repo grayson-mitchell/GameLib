@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use gamelib_core::process::ProcSpec;
 use serde_json::{json, Value};
+use tokio_util::sync::CancellationToken;
 
 use crate::bottles::paths::is_clean_bottle_name;
 use crate::ctx::EngineCtx;
@@ -193,6 +194,19 @@ pub async fn probe_demo_status(
     timeout_ms: Option<u64>,
     base_env: Option<&[(String, String)]>,
 ) -> DemoStatusProbe {
+    probe_demo_status_cancellable(ctx, bin_dir, bottle_name, timeout_ms, base_env, None).await
+}
+
+/// [`probe_demo_status`] with a caller's `cancel`: cancelling it kills the probe's child tree, and the run reads as a
+/// failed probe.
+pub(crate) async fn probe_demo_status_cancellable(
+    ctx: &EngineCtx,
+    bin_dir: &str,
+    bottle_name: &str,
+    timeout_ms: Option<u64>,
+    base_env: Option<&[(String, String)]>,
+    cancel: Option<&CancellationToken>,
+) -> DemoStatusProbe {
     let started = ctx.clock.now_ms();
     let elapsed = || ctx.clock.now_ms().saturating_sub(started);
     let log = |outcome: &str, extra: &str, elapsed_ms: u64| {
@@ -243,6 +257,7 @@ pub async fn probe_demo_status(
     spec.stdin = Some(String::new());
     spec.timeout = Some(Duration::from_millis(timeout_ms));
     spec.max_buffer = OUTPUT_CAP;
+    spec.cancel = cancel.cloned();
     let run = ctx.proc.run(spec, None).await;
 
     if run.timed_out {

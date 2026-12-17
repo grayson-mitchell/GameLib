@@ -273,6 +273,7 @@ impl StateProbes for Scripted {
         &'a self,
         _ctx: &'a EngineCtx,
         bottle: &'a str,
+        _cancel: tokio_util::sync::CancellationToken,
     ) -> std::pin::Pin<
         Box<dyn std::future::Future<Output = Result<CrossoverPreflight, String>> + Send + 'a>,
     > {

@@ -473,6 +473,11 @@ async fn body(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions) -> HeadOutcome {
         bottle,
     };
 
+    // 97.3 gate G1: the game page's `wine --demo-status` probe boots this bottle's wineserver without the launch's sync
+    // environment, and it retries after the session end below kills it. Held off for both arms until this body has
+    // answered; a launch that spawned has marked the running-games ledger by then, which holds it off from there.
+    let _page_probes = ctx.engine.hold_page_probes(&resolved.bottle).await;
+
     if wants_drm {
         return drm_arm(ctx, app_id, opts, &resolved, &drm).await;
     }

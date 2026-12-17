@@ -475,6 +475,17 @@ pub struct ReplayEngine {
     scripted: Arc<Scripted>,
     ctx: Arc<EngineCtx>,
     local: ProdEnginePorts,
+    /// How many page-probe holds are alive (97.3 gate G1). Not a recorded call: the TypeScript had none.
+    pub page_probe_holds: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+/// One alive page-probe hold of a [`ReplayEngine`].
+struct ReplayPageProbeHold(Arc<std::sync::atomic::AtomicUsize>);
+
+impl Drop for ReplayPageProbeHold {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 impl ReplayEngine {
@@ -485,6 +496,7 @@ impl ReplayEngine {
             scripted,
             local: ProdEnginePorts::new(move || Some(Arc::clone(&for_prod)), store),
             ctx,
+            page_probe_holds: Arc::default(),
         }
     }
 }
@@ -597,6 +609,14 @@ impl EnginePorts for ReplayEngine {
             vec![json!({ "bottleName": bottle })],
         );
         Box::pin(async move { reply })
+    }
+
+    fn hold_page_probes(&self, _bottle: &str) -> BoxFuture<Box<dyn std::any::Any + Send>> {
+        let holds = Arc::clone(&self.page_probe_holds);
+        Box::pin(async move {
+            holds.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Box::new(ReplayPageProbeHold(holds)) as Box<dyn std::any::Any + Send>
+        })
     }
 
     fn preflight_crossover(&self, request: Value) -> BoxFuture<Result<Value, String>> {

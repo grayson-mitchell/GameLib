@@ -169,6 +169,10 @@ impl EnginePorts for Fake {
         Box::pin(async { Ok(Value::Null) })
     }
 
+    fn hold_page_probes(&self, _bottle: &str) -> BoxFuture<Box<dyn std::any::Any + Send>> {
+        Box::pin(async { Box::new(()) as Box<dyn std::any::Any + Send> })
+    }
+
     fn preflight_crossover(&self, _request: Value) -> BoxFuture<Result<Value, String>> {
         self.call("preflight");
         Box::pin(async { Ok(json!({ "kind": "healthy" })) })

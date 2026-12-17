@@ -317,6 +317,10 @@ pub trait EnginePorts: Send + Sync {
     /// Only the DRM arm's preflight calls it. The reply (`crossover`, `pinned` or null) is not read.
     fn reconcile_marker(&self, bottle: &str) -> BoxFuture<Result<Value, String>>;
 
+    /// Keeps the game page's CrossOver probe out of `bottle` for as long as the answer is held, ending one in flight
+    /// (97.3 gate G1, `state::engine_state::hold_page_probes`). The head holds it for the whole of a launch's body.
+    fn hold_page_probes(&self, bottle: &str) -> BoxFuture<Box<dyn std::any::Any + Send>>;
+
     /// `preflightCrossover` (`engine_preflight_crossover`, 97.1-10): CrossOver's health for `request`
     /// (`{ bottleName, hintWineBins }`). The reply is `{ kind: 'healthy' | 'expired' | 'broken' | 'missing', .. }`. Only the DRM
     /// arm's preflight calls it (the TCP arm's decision carries its own).

@@ -17,8 +17,10 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::bottles::lifecycle::kill_bottle_wineserver;
+use tokio_util::sync::CancellationToken;
+
 use crate::crossover::demo_status::{
-    probe_demo_status, utf16_prefix, DemoStatus, DemoStatusProbe, ProbeFailure,
+    probe_demo_status_cancellable, utf16_prefix, DemoStatus, DemoStatusProbe, ProbeFailure,
 };
 use crate::crossover::tested_versions::read_crossover_build;
 use crate::ctx::EngineCtx;
@@ -158,6 +160,15 @@ impl CrossoverPreflight {
     }
 }
 
+fn cancelled_preflight(bin_dir: String, build: Option<String>) -> CrossoverPreflight {
+    CrossoverPreflight::Broken {
+        bin_dir,
+        build,
+        inconclusive: true,
+        detail: "--demo-status cancelled: a launch took the bottle".to_string(),
+    }
+}
+
 /// `accessSync(path, X_OK)`: some execute bit is set. A real `access(2)` would also weigh the caller's
 /// identity; the engine layer only asks "is this file meant to be run".
 pub(crate) fn is_executable(path: &Path) -> bool {
@@ -211,6 +222,25 @@ async fn stop_wineserver(ctx: &EngineCtx, bottle_name: &str, bin_dir: &str) {
 
 /// `preflightCrossover`: locate CrossOver and decide whether it is healthy, expired, broken or missing.
 pub async fn preflight_crossover(ctx: &EngineCtx, args: &PreflightArgs) -> CrossoverPreflight {
+    preflight_with(ctx, args, None).await
+}
+
+/// [`preflight_crossover`] for a probe its caller may take back (the game page's, which a launch ends): cancelling
+/// `cancel` kills the probe in flight, starts no retry, and answers an inconclusive pre-flight.
+pub(crate) async fn preflight_crossover_cancellable(
+    ctx: &EngineCtx,
+    args: &PreflightArgs,
+    cancel: &CancellationToken,
+) -> CrossoverPreflight {
+    preflight_with(ctx, args, Some(cancel)).await
+}
+
+async fn preflight_with(
+    ctx: &EngineCtx,
+    args: &PreflightArgs,
+    cancel: Option<&CancellationToken>,
+) -> CrossoverPreflight {
+    let cancelled = || cancel.is_some_and(CancellationToken::is_cancelled);
     let Some(bin_dir) = ctx
         .crossover_locator
         .resolve_bin_dir(ctx, &args.hint_wine_bins)
@@ -236,12 +266,13 @@ pub async fn preflight_crossover(ctx: &EngineCtx, args: &PreflightArgs) -> Cross
     }
     let bottle = args.bottle_name.as_str();
     let run_probe = || {
-        probe_demo_status(
+        probe_demo_status_cancellable(
             ctx,
             &bin_dir,
             bottle,
             args.tuning.timeout_ms,
             args.tuning.base_env.as_deref(),
+            cancel,
         )
     };
     let (build, first_probe) = tokio::join!(read_crossover_build(ctx, &bin_dir), run_probe());
@@ -264,6 +295,10 @@ pub async fn preflight_crossover(ctx: &EngineCtx, args: &PreflightArgs) -> Cross
     // allowed), settle, and probe again (G29).
     let mut attempt = 1;
     while let DemoStatusProbe::Failed { reason, detail, .. } = &probe {
+        // A cancelled probe's failure is the cancel's doing, and a retry would boot the bottle's wineserver again.
+        if cancelled() {
+            return cancelled_preflight(bin_dir, build);
+        }
         if !matches!(reason, ProbeFailure::Timeout | ProbeFailure::NonzeroExit) {
             break;
         }
@@ -300,7 +335,17 @@ pub async fn preflight_crossover(ctx: &EngineCtx, args: &PreflightArgs) -> Cross
             ),
         );
         if settle_ms > 0 {
-            tokio::time::sleep(Duration::from_millis(settle_ms)).await;
+            let settle = tokio::time::sleep(Duration::from_millis(settle_ms));
+            match cancel {
+                Some(token) => tokio::select! {
+                    () = token.cancelled() => {}
+                    () = settle => {}
+                },
+                None => settle.await,
+            }
+        }
+        if cancelled() {
+            return cancelled_preflight(bin_dir, build);
         }
         probe = run_probe().await;
         attempt += 1;
