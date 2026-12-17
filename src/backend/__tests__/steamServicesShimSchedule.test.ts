@@ -673,7 +673,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/userTypes.ts`,
     member: true,
     why: 'the reason a lease is acquired for; the session shim and the depot plan model name it until the bridge install (97) ports',
-    // 97.3-16 (D-03): 97 -> 98, last caller `session/steamsvcShims.ts`, `sessionShim.ts` and `common/types/ipc/rustInvoke.ts`.
+    // 97.3-16 (D-03): 97 -> 98. No longer exported (its last importer, steamsvcShims.ts, dropped it): it types AuthSessionRefusal's reason.
     deletedBy: 98
   },
   {
