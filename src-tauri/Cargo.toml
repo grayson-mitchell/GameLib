@@ -48,6 +48,10 @@ gamelib-nile = { path = "crates/gamelib-nile" }
 # `sideload_*` shell arms and the real ports (`sideload_dispatch.rs`), so the shell depends on it now. It may depend on the same
 # in-repo crates `gamelib-gog` does; none of them ever depends on it. An in-repo path crate: no registry package enters.
 gamelib-sideload = { path = "crates/gamelib-sideload" }
+# Phase 93 (93-08, STO-04): the Tauri-free download manager (the queue actor, its persisted row and its handle).
+# `downloads_dispatch.rs` holds the process's one handle and the shell hooks that feed it. An in-repo path crate: no registry
+# package enters. It depends on no runner crate and not on `tauri`; the shell implements its ports.
+gamelib-downloads = { path = "crates/gamelib-downloads" }
 # Phase 92.3 (92.3-08, STO-03): the sign-in owner's logic (epochs, the verdict table, the outcome map, the single-flight probe pass).
 # `signin_dispatch.rs` is its composition root in the shell. An in-repo path crate already in the tree (`gamelib-nile` and `gamelib-gog`
 # depend on it): no registry package enters.

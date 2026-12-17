@@ -596,7 +596,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 92.3-17 (2026-12-17): 304 -> 301, launch_setup_wine_env_vars, launch_wine_path and launch_ask_force_uninstall (item 18a: no TS caller; the funnel and the crate keep the functions).
     // 92.3-20 (2026-12-17): 294 -> 293, `steamsvc_probe_credential` (its one TS shim had no caller; the sign-in owner calls the handler in process).
     // 92.3-19 (2026-12-17): 301 -> 294, the seven sign-in probe channels (legendary_probe, gog_probe_session, humble_sign_in_probe, humble_is_logged_in, nile_is_logged_in, nile_probe_session, nile_user_data): the sign-in owner calls the ops in process.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(293)
+    // 93-08 (2026-12-17): 293 -> 297, the four download manager ops (downloads_enqueue, downloads_info, downloads_is_running, downloads_mark_quitting).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(297)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1378,6 +1379,10 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 92.3 plan 06: the sideload ops the 92.3 router reaches over `rustInvoke` (`sideload_dispatch::rpc_sideload_op`). PROVEN: `sideload_dispatch::tests` drives the not-ready and fixed bad-args answers and the crate op over an installed context; `sideloadChannelParity.test.ts` holds the constants, tuples, arms and the crate's `ops` equal both ways.
       'sideload_stop',
       'sideload_uninstall',
+      'downloads_enqueue',
+      'downloads_info',
+      'downloads_is_running',
+      'downloads_mark_quitting',
       // Phase 94 plan 11: the shortcut exists check (`shortcutsResolvers.ts` resolver). PROVEN: `shortcuts_dispatch::tests`
       // drives the arm's decode, not-ready and a real exists answer on a FakeHome; `golden_paths.rs` replays the TS goldens.
       'shortcuts_exist',

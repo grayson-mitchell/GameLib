@@ -123,6 +123,8 @@ mod depot_dispatch;
 mod dialogs;
 mod engine_dispatch;
 mod engine_log;
+mod downloads_dispatch;
+mod downloads_native;
 mod gog_dispatch;
 mod gog_native;
 mod humble_action_transport;
@@ -988,6 +990,9 @@ fn handle_exit(
     // Phase 90 (90-14, D-19): the Steam services stop opening sessions, before any drain starts. A flag and no wait: the
     // `steamcm` drain below closes the session and pays any owed go-online within its own bound.
     steamsvc_mark_shutting_down();
+    // Phase 93 (93-08, D-02, D-15): the download queue learns it is quitting before any drain or `cancel_install_runs()`
+    // ends a run, so a killed download is not settled as a failure. A flag store and no wait.
+    downloads_dispatch::mark_quitting();
     let drains: Vec<Drain> = vec![
         (
             "depot",
@@ -2033,6 +2038,9 @@ fn run_setup(
         // nothing and spawns nothing; 91.1-15 then starts one bounded boot task (library init, Mac arch sweep, the
         // `installed.json` watcher) and returns at once. A legendary channel before this answers not ready.
         legendary_dispatch::install(app.handle());
+        // Phase 93 (93-08, D-05): the process's one install observer, before any runner can report progress. It drops every
+        // call until the download manager's handle is set; nothing is spawned or read here.
+        downloads_dispatch::register_install_observer();
         // Phase 92.1 (92.1-01, D-17): the GOG context, over the same launch context. Building it reads nothing and spawns
         // nothing; 92.1-08 then starts one bounded boot task (library init, then the Mac arch sweep after 20 s) and returns
         // at once. A GOG channel before this answers not ready.
@@ -2581,6 +2589,8 @@ mod tests {
         "art_scheme.rs",
         "clipboard.rs",
         "dialogs.rs",
+        "downloads_dispatch.rs",
+        "downloads_native.rs",
         "engine_dispatch.rs",
         "engine_log.rs",
         "gog_dispatch.rs",
@@ -2669,6 +2679,8 @@ mod tests {
         include_str!("art_scheme.rs"),
         include_str!("clipboard.rs"),
         include_str!("dialogs.rs"),
+        include_str!("downloads_dispatch.rs"),
+        include_str!("downloads_native.rs"),
         include_str!("engine_dispatch.rs"),
         include_str!("engine_log.rs"),
         include_str!("gog_dispatch.rs"),

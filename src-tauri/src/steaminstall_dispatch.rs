@@ -93,6 +93,20 @@ fn sidecar_progress_frame(event: &str, payload: Value) -> Option<Value> {
     advance.then(|| progress_frame_payload(event, payload))
 }
 
+/// Hands one event of the Steam install bus, native or bridge, to the download queue's install observer
+/// (93-08, D-17): every `progressUpdate-<app>` and `installAwaitingUser-<app>`, whether or not a sidecar frame
+/// follows. Any other event is not the observer's.
+fn tap_install_observer(event: &str, payload: &Value) {
+    use gamelib_engine::install_observer;
+    if let Some(app_name) = event.strip_prefix("progressUpdate-") {
+        install_observer::progress(app_name, payload);
+    } else if let Some(app_name) = event.strip_prefix("installAwaitingUser-") {
+        if let Some(awaiting) = payload.as_bool() {
+            install_observer::awaiting_user(app_name, awaiting);
+        }
+    }
+}
+
 /// What the renderer and the sidecar's bus see. A frame sent while no sidecar exists is dropped: it costs
 /// one stall-watchdog tick, never a state.
 pub(crate) struct ShellFrontend {
@@ -118,9 +132,10 @@ impl Frontend for ShellFrontend {
         );
     }
 
-    /// Frames only a progress advance to the sidecar; every other bus event is dropped, with no log line (it
-    /// fires on every status change).
+    /// Taps the install observer, then frames only a progress advance to the sidecar; every other bus event is
+    /// dropped, with no log line (it fires on every status change).
     fn bus(&self, event: &str, payload: Value) {
+        tap_install_observer(event, &payload);
         if let Some(frame) = sidecar_progress_frame(event, payload) {
             engine_dispatch::send_frame_to_sidecar(PROGRESS_FRAME, vec![frame]);
         }
@@ -944,6 +959,94 @@ pub(crate) mod tests {
         gamelib_steaminstall::ctx::reset_for_test();
         set_op_env(None);
         turn
+    }
+
+    /// What the process's install observer was told. The observer is set once per process, so every test of this binary
+    /// shares the record and asks for its own app name.
+    #[derive(Default)]
+    struct Observed(Mutex<Vec<(String, Value)>>);
+
+    impl gamelib_engine::install_observer::InstallObserver for Observed {
+        fn progress(&self, app_name: &str, payload: &Value) {
+            let mut seen = self.0.lock().unwrap();
+            seen.push((app_name.to_string(), json!({ "progress": payload })));
+        }
+
+        fn awaiting_user(&self, app_name: &str, awaiting: bool) {
+            let mut seen = self.0.lock().unwrap();
+            seen.push((app_name.to_string(), json!({ "awaiting": awaiting })));
+        }
+    }
+
+    fn observed(app_name: &str) -> Vec<Value> {
+        let seen = recorder().0.lock().unwrap();
+        let own = seen.iter().filter(|(app, _)| app == app_name);
+        own.map(|(_, event)| event.clone()).collect()
+    }
+
+    fn recorder() -> &'static Arc<Observed> {
+        static RECORDER: std::sync::OnceLock<Arc<Observed>> = std::sync::OnceLock::new();
+        RECORDER.get_or_init(|| {
+            let recorder = Arc::new(Observed::default());
+            assert!(
+                gamelib_engine::install_observer::set(recorder.clone()),
+                "no other test of the shell sets the process's observer"
+            );
+            recorder
+        })
+    }
+
+    #[test]
+    fn a_progress_bus_event_reaches_the_install_observer_with_its_payload() {
+        recorder();
+        // A settled payload, which is framed to no sidecar and still reaches the observer.
+        let payload = json!({
+            "appName": "93081",
+            "runner": "steam",
+            "status": "done",
+            "progress": { "percent": 41.5, "bytes": "1.00MB", "eta": "" },
+        });
+        assert_eq!(
+            sidecar_progress_frame("progressUpdate-93081", payload.clone()),
+            None
+        );
+        tap_install_observer("progressUpdate-93081", &payload);
+        assert_eq!(observed("93081"), vec![json!({ "progress": payload })]);
+    }
+
+    #[test]
+    fn an_awaiting_user_bus_event_reaches_the_install_observer() {
+        recorder();
+        tap_install_observer("installAwaitingUser-93082", &json!(true));
+        tap_install_observer("installAwaitingUser-93082", &json!("not a boolean"));
+        tap_install_observer("installAwaitingUser-93082", &json!(false));
+        assert_eq!(
+            observed("93082"),
+            vec![json!({ "awaiting": true }), json!({ "awaiting": false })]
+        );
+    }
+
+    #[test]
+    fn any_other_bus_event_reaches_no_observer() {
+        recorder();
+        tap_install_observer(
+            "gameStatusUpdate",
+            &json!({ "appName": "93083", "status": "done" }),
+        );
+        assert!(observed("93083").is_empty());
+        assert!(observed("gameStatusUpdate").is_empty());
+    }
+
+    #[test]
+    fn the_shell_frontend_bus_taps_the_install_observer() {
+        let source = include_str!("steaminstall_dispatch.rs");
+        let wiring = [
+            "    fn bus(&self, event: &str, payload: Value) {",
+            "        tap_install_observer(event, &payload);",
+            "        if let Some(frame) = sidecar_progress_frame(event, payload) {",
+        ]
+        .join("\n");
+        assert!(source.contains(&wiring));
     }
 
     fn advance(status: &str) -> Value {

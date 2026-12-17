@@ -2111,6 +2111,7 @@ dependencies = [
  "dispatch2",
  "gamelib-core",
  "gamelib-depot",
+ "gamelib-downloads",
  "gamelib-engine",
  "gamelib-gog",
  "gamelib-humble",
