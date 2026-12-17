@@ -6024,6 +6024,51 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     )
   })
 
+  test('handle_exit marks the download queue as quitting after the Steam services and before any drain, adding no wait (Phase 93, 93-17, D-02)', () => {
+    const body = readTopLevelFnBody(loadMainRsCode(), 'handle_exit', 5)
+    const steam = body.indexOf('steamsvc_mark_shutting_down()')
+    const mark = body.indexOf('downloads_dispatch::mark_quitting()')
+    const drains = body.indexOf('let drains')
+    expect(steam).toBeGreaterThan(-1)
+    expect(mark).toBeGreaterThan(steam)
+    expect(drains).toBeGreaterThan(mark)
+    expect(body.match(/downloads_dispatch::mark_quitting\(\)/g)).toHaveLength(1)
+    expect(body.slice(steam, drains)).not.toMatch(
+      /sleep|recv_timeout|join\(|wait/
+    )
+  })
+
+  test('run_setup boots the download queue once, after the launch context and the runners it is built over (Phase 93, 93-17, D-10)', () => {
+    const code = loadMainRsCode()
+    const setup = readTopLevelFnBody(code, 'run_setup', 5)
+    const install = setup.indexOf('downloads_dispatch::install(')
+    expect(install).toBeGreaterThan(-1)
+    expect(code.match(/downloads_dispatch::install\(/g)).toHaveLength(1)
+    for (const earlier of [
+      'launch_dispatch::install(',
+      'legendary_dispatch::install(',
+      'gog_dispatch::install(',
+      'nile_dispatch::install(',
+      'steaminstall_dispatch::install_steaminstall(',
+      'steamlaunch_dispatch::install_steamlaunch('
+    ]) {
+      const at = setup.indexOf(earlier)
+      expect(at).toBeGreaterThan(-1)
+      expect(at).toBeLessThan(install)
+    }
+  })
+
+  test('the sidecar EOF marks the download queue as quitting before any hook cancels a run (Phase 93, 93-17, D-02)', () => {
+    const src = readTauriShellProductionFile('sidecar.rs')
+    const mark = src.indexOf('downloads_dispatch::on_sidecar_eof();')
+    expect(mark).toBeGreaterThan(-1)
+    expect(mark).toBeLessThan(src.indexOf('on_sidecar_eof_cancel_jobs();'))
+    expect(mark).toBeLessThan(src.indexOf('on_sidecar_eof_cancel_installs();'))
+    expect(mark).toBeLessThan(
+      src.indexOf('steamlaunch_dispatch::on_sidecar_eof_steamlaunch();')
+    )
+  })
+
   test('the sidecar EOF hook cancels every Steam install run beside the depot jobs (Phase 90.1, 90.1-19, D-19)', () => {
     const src = readTauriShellProductionFile('sidecar.rs')
     const jobs = src.indexOf('on_sidecar_eof_cancel_jobs();')

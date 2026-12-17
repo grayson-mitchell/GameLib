@@ -75,6 +75,11 @@ describe('bootstrap.ts source shape (D-08)', () => {
     // 91.2-28 (research Pitfall 3): Rust's legendary_watch is the only installed.json watcher, so no TS step opens one.
     expect(names).not.toContain('installed-json-watcher')
     expect(strippedBootstrap).not.toContain('createInstalledJsonWatcher')
+    // 93-17 (D-10): the download queue is the Rust shell's actor, so no TS step builds one.
+    expect(names).not.toContain('download-queue')
+    expect(strippedBootstrap).not.toContain('createDownloadQueue')
+    expect(strippedBootstrap).not.toContain('downloadmanager/downloadqueue')
+    expect(strippedBootstrap).toContain('createRustQueueClient(')
   })
 })
 
