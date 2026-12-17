@@ -6383,9 +6383,28 @@ mod head_install_tests {
 
     #[test]
     fn install_bridge_head_is_pure_at_boot() {
-        let _serial = RUNTIME_USE.lock().unwrap_or_else(|e| e.into_inner());
+        // `is_built` is process-wide and other tests in this binary build the runtime, so the assertions run alone, in a
+        // copy of the test binary filtered to this one test.
+        const ALONE: &str = "GAMELIB_TEST_STEAMBRIDGE_HEAD_PURE_ALONE";
+        if std::env::var_os(ALONE).is_none() {
+            let thread = std::thread::current();
+            let name = thread.name().expect("libtest names the test's thread");
+            let out = std::process::Command::new(std::env::current_exe().expect("test binary"))
+                .args(["--exact", name, "--test-threads=1"])
+                .env(ALONE, "1")
+                .output()
+                .expect("re-run the test binary");
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            assert!(
+                out.status.success() && stdout.contains("1 passed"),
+                "{stdout}{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            return;
+        }
         let dir = gamelib_testutil::FakeHome::new("steambridge-head-");
         let built_before = runtime::is_built();
+        assert!(!built_before, "nothing else runs in this process");
         let parts = parts_over(dir.root());
         let session = session_over(&parts, dir.root());
         // The reactions are the lazy ones: the graph above built no runtime, read no file and started no task.
