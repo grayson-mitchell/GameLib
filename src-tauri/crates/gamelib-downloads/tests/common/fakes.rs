@@ -831,6 +831,59 @@ fn boot(fakes: &Fakes, dir: &tempfile::TempDir) -> DownloadsHandle {
     spawn_actor(fakes.ctx.clone(), store, QueueState::Idle)
 }
 
+/// The effects step `index` is expected to have: the recorded ones, or what the case's delta puts
+/// in their place. A delta's `effects` maps a step index to a list whose items are either
+/// `[step, from, to]` (that range of the recorded effects of that step, so a delta that only moves
+/// or drops effects invents none) or a literal effect. A step the delta skips has none unless it
+/// says otherwise.
+fn expected_effects(recorded: &[Value], index: usize, delta: Option<&Value>) -> Vec<Value> {
+    let as_recorded = recorded[index]["effects"].as_array().unwrap();
+    let Some(delta) = delta else {
+        return as_recorded.clone();
+    };
+    let Some(items) = delta["effects"][index.to_string()].as_array() else {
+        return if skips(Some(delta), index) {
+            Vec::new()
+        } else {
+            as_recorded.clone()
+        };
+    };
+    let mut effects = Vec::new();
+    for item in items {
+        match item.as_array() {
+            Some(range) => {
+                let at = |i: usize| range[i].as_u64().unwrap() as usize;
+                let from = recorded[at(0)]["effects"].as_array().unwrap();
+                effects.extend_from_slice(&from[at(1)..at(2)]);
+            }
+            None => effects.push(item.clone()),
+        }
+    }
+    effects
+}
+
+/// Whether the case's delta leaves input step `index` out: a `settle` of a runner call that the
+/// fix does not make.
+fn skips(delta: Option<&Value>, index: usize) -> bool {
+    let skipped = delta.and_then(|delta| delta["skip"].as_array());
+    skipped.is_some_and(|steps| steps.contains(&json!(index)))
+}
+
+/// What `key` of the case is expected to be: the delta's replacement, which must differ from the
+/// recording, or else the recording.
+fn expected<'a>(what: &str, recorded: &'a Value, replacement: Option<&'a Value>) -> &'a Value {
+    match replacement {
+        Some(replacement) => {
+            assert!(
+                replacement != recorded,
+                "{what}: the delta replaces it with what the TS recorded"
+            );
+            replacement
+        }
+        None => recorded,
+    }
+}
+
 /// Applies a case's `deltas.json` entry to one recorded effect. Answers whether it changed it.
 fn apply_delta(effect: &mut Value, delta: &Value) -> bool {
     let prefix = &delta["logPrefix"];
@@ -845,8 +898,8 @@ fn apply_delta(effect: &mut Value, delta: &Value) -> bool {
 /// recorded: every effect of every kind in order, each `info` answer, the store file afterwards and
 /// the runner calls left unanswered.
 ///
-/// Two rules, and no other difference: the case's `deltas.json` entry is applied to the recording,
-/// and a recorded `steaminstall_delete_cancelled` request is compared by its app id (the known
+/// Two rules, and no other difference: the case's `deltas.json` entry is applied to the recording
+/// (a `logPrefix`, `effects` per step, `skip`, `results` per step, `file`, `pending`), and a recorded `steaminstall_delete_cancelled` request is compared by its app id (the known
 /// installs and protected roots in it are built by the shell's adapter).
 pub async fn replay_scenario(family: &str, name: &str, golden: &Value) {
     let mut scenario = Scenario::new(&golden["input"]);
@@ -859,10 +912,21 @@ pub async fn replay_scenario(family: &str, name: &str, golden: &Value) {
     let recorded = golden["steps"].as_array().unwrap();
     assert_eq!(inputs.len(), recorded.len());
     for (index, (step, want)) in inputs.iter().zip(recorded).enumerate() {
-        scenario.step(step).await;
+        if skips(delta, index) {
+            deltas_applied += 1;
+        } else {
+            scenario.step(step).await;
+        }
         let kind = step["do"].as_str().unwrap();
         let what = format!("{family}/{name}, step {index} ({kind})");
-        let mut effects = want["effects"].as_array().unwrap().clone();
+        let mut effects = expected_effects(recorded, index, delta);
+        if delta.is_some_and(|delta| !delta["effects"][index.to_string()].is_null()) {
+            assert!(
+                json!(effects) != want["effects"],
+                "{what}: the delta replaces the effects with what the TS recorded"
+            );
+            deltas_applied += 1;
+        }
         for effect in &mut effects {
             if let Some(delta) = delta {
                 deltas_applied += usize::from(apply_delta(effect, delta));
@@ -874,17 +938,24 @@ pub async fn replay_scenario(family: &str, name: &str, golden: &Value) {
         let got = scenario.fakes.recorder.take();
         super::assert_json_eq(&what, &Value::Array(got), &Value::Array(effects));
         if let Some(result) = want.get("result") {
+            let replacement = delta.and_then(|d| d["results"].get(index.to_string()));
+            deltas_applied += usize::from(replacement.is_some());
+            let result = expected(&what, result, replacement);
             super::assert_json_eq(&format!("{what}: info"), &scenario.info(), result);
         }
     }
+    let case = format!("{family}/{name}");
+    let file = delta.and_then(|d| d.get("file"));
+    let pending = delta.and_then(|d| d.get("pending"));
+    deltas_applied += usize::from(file.is_some()) + usize::from(pending.is_some());
     super::assert_json_eq(
         &format!("{family}/{name}: the store file"),
         &scenario.file(),
-        &golden["file"],
+        expected(&case, &golden["file"], file),
     );
     assert_eq!(
-        json!(scenario.fakes.runner.pending()),
-        golden["pending"],
+        &json!(scenario.fakes.runner.pending()),
+        expected(&case, &golden["pending"], pending),
         "{family}/{name}: the runner calls left unanswered"
     );
     assert_eq!(

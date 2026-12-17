@@ -76,6 +76,21 @@ fn document(mut file: Value) -> Value {
     file
 }
 
+/// The cases whose finished history differs from the TS recording, each with its reason and that
+/// history in `deltas.json`.
+const DELTA_CASES: &[&str] = &["upsert_finished_replace_other_runner"];
+
+/// Puts `history` where `recorded` holds a finished history. Answers whether that changed it.
+fn put_history(recorded: Option<&mut Value>, history: Option<&Value>) -> bool {
+    match (recorded, history) {
+        (Some(recorded), Some(history)) if recorded != history => {
+            *recorded = history.clone();
+            true
+        }
+        _ => false,
+    }
+}
+
 fn recorded_here(effect: &Value) -> bool {
     matches!(effect["kind"].as_str(), Some("store" | "emit" | "log"))
 }
@@ -84,6 +99,9 @@ async fn replay(name: &str, golden: &Value) {
     let mut scenario = Scenario::new(&golden["input"]);
     park().await;
     scenario.fakes.recorder.take();
+    let deltas = common::deltas(FAMILY);
+    let history = deltas.get(name).map(|delta| &delta["finished"]);
+    let mut deltas_applied = 0;
     let inputs = golden["input"]["inputs"].as_array().unwrap();
     let recorded = golden["steps"].as_array().unwrap();
     assert_eq!(inputs.len(), recorded.len());
@@ -93,30 +111,48 @@ async fn replay(name: &str, golden: &Value) {
         let what = format!("{FAMILY}/{name}, input {index} ({kind})");
         let mut got = scenario.fakes.recorder.take();
         got.retain(recorded_here);
-        assert_json_eq(&what, &Value::Array(got), &want["effects"]);
-        if let Some(result) = want.get("result") {
-            assert_json_eq(&format!("{what}: read"), &scenario.info(), result);
+        let mut effects = want["effects"].clone();
+        for effect in effects.as_array_mut().unwrap() {
+            if effect["kind"] == json!("store") && effect["key"] == json!("finished") {
+                deltas_applied += usize::from(put_history(effect.get_mut("value"), history));
+            }
         }
-        let file: Value = match want["file"].as_str() {
+        assert_json_eq(&what, &Value::Array(got), &effects);
+        if let Some(result) = want.get("result") {
+            let mut result = result.clone();
+            deltas_applied += usize::from(put_history(result.get_mut("finished"), history));
+            assert_json_eq(&format!("{what}: read"), &scenario.info(), &result);
+        }
+        let mut file: Value = match want["file"].as_str() {
             Some(text) => serde_json::from_str(text).unwrap(),
             None => Value::Null,
         };
+        deltas_applied += usize::from(put_history(file.get_mut("finished"), history));
         assert_json_eq(
             &format!("{what}: the store file"),
             &document(scenario.file()),
             &document(file),
         );
     }
+    assert_eq!(
+        history.is_some(),
+        deltas_applied > 0,
+        "{FAMILY}/{name}: a recorded delta must change something"
+    );
 }
 
 #[test]
 fn every_golden_replays_equal() {
     let cases = common::cases(FAMILY, STORE_FLOOR);
-    // No difference from the TS is intended in this family.
-    assert_eq!(
-        read_json(&common::family_dir(FAMILY).join("deltas.json")),
-        json!({})
-    );
+    let deltas = read_json(&common::family_dir(FAMILY).join("deltas.json"));
+    let mut keys: Vec<&str> = deltas
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(keys, DELTA_CASES);
     for (name, golden) in cases {
         on_paused_runtime(move || async move { replay(&name, &golden).await });
     }
