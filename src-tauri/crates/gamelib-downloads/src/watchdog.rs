@@ -278,4 +278,62 @@ mod tests {
         watchdog.on_progress(&status(10.0, "1 MiB"), late);
         assert!(watchdog.deadline().unwrap() < late);
     }
+
+    #[test]
+    fn unmatched_awaiting_end_ignored() {
+        let start = Instant::now();
+        let mut watchdog = Watchdog::new(start);
+        let change = watchdog.on_awaiting(false, start + 5 * MINUTE);
+        assert_eq!(change, AwaitingChange::Unchanged);
+        assert_eq!(watchdog.deadline(), Some(start + WINDOW));
+        // It left no negative depth behind: the next begin still suspends the window.
+        let change = watchdog.on_awaiting(true, start + 6 * MINUTE);
+        assert_eq!(change, AwaitingChange::Paused);
+        assert_eq!(watchdog.deadline(), None);
+    }
+
+    #[test]
+    fn nested_awaiting_rearms_once() {
+        let start = Instant::now();
+        let mut watchdog = Watchdog::new(start);
+        let at = |minutes: u32| start + minutes * MINUTE;
+        assert_eq!(watchdog.on_awaiting(true, at(0)), AwaitingChange::Paused);
+        assert_eq!(
+            watchdog.on_awaiting(true, at(10)),
+            AwaitingChange::Unchanged
+        );
+        assert_eq!(
+            watchdog.on_awaiting(false, at(20)),
+            AwaitingChange::Unchanged
+        );
+        assert_eq!(watchdog.deadline(), None);
+        assert_eq!(
+            watchdog.on_awaiting(false, at(30)),
+            AwaitingChange::Rearmed {
+                waited: 30 * MINUTE
+            }
+        );
+        assert_eq!(watchdog.deadline(), Some(at(30) + WINDOW));
+    }
+
+    #[test]
+    fn a_percent_that_is_not_a_number_counts_as_absent() {
+        let start = Instant::now();
+        let mut watchdog = Watchdog::new(start);
+        for percent in [
+            json!("99"),
+            json!(null),
+            json!(true),
+            json!([99]),
+            json!({}),
+        ] {
+            let status = json!({ "progress": { "percent": percent } });
+            watchdog.on_progress(&status, start + MINUTE);
+            assert_eq!(watchdog.deadline(), Some(start + WINDOW), "{status}");
+        }
+        // The bytes rule still applies beside it.
+        let status = json!({ "progress": { "percent": "99", "bytes": "2 MiB" } });
+        watchdog.on_progress(&status, start + MINUTE);
+        assert_eq!(watchdog.deadline(), Some(start + MINUTE + WINDOW));
+    }
 }

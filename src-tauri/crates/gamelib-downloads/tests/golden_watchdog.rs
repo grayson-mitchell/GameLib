@@ -188,9 +188,139 @@ async fn replay(input: &Value) -> Value {
     Value::Array(effects)
 }
 
+/// The cases of `golden/watchdog`, equal to the MANIFEST's floor. A later edit may raise this, never
+/// lower it.
+const WATCHDOG_FLOOR: usize = 22;
+
 #[tokio::test(start_paused = true)]
 async fn trip_with_controller() {
     let golden = common::case(FAMILY, "trip_with_controller");
     let got = replay(&golden["input"]).await;
     assert_json_eq("trip_with_controller", &got, &golden["effects"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_golden_replays_equal() {
+    assert_eq!(
+        common::deltas(FAMILY),
+        json!({}),
+        "this family allows no difference from the TS"
+    );
+    for (name, golden) in common::cases(FAMILY, WATCHDOG_FLOOR) {
+        let got = replay(&golden["input"]).await;
+        assert_json_eq(&name, &got, &golden["effects"]);
+    }
+}
+
+/// A scenario for `app1`: these steps, then one full window short by 1 ms, then that last ms.
+fn then_full_window(mut steps: Vec<Value>) -> Value {
+    let window = INSTALL_NO_PROGRESS_TIMEOUT.as_millis() as u64;
+    steps.push(json!({ "do": "advance", "ms": window - 1 }));
+    steps.push(json!({ "do": "advance", "ms": 1 }));
+    json!({
+        "appName": "app1",
+        "stallMs": window,
+        "label": "test run",
+        "inputs": steps,
+    })
+}
+
+fn kinds(effects: &Value) -> Vec<&str> {
+    let effects = effects.as_array().unwrap();
+    effects
+        .iter()
+        .map(|effect| effect["kind"].as_str().unwrap())
+        .collect()
+}
+
+// D-06. The trip is at the same virtual time whichever store the element belongs to.
+#[tokio::test(start_paused = true)]
+async fn one_window_for_every_runner() {
+    for runner in ["gog", "legendary", "nile", "steam", "sideload"] {
+        let input = then_full_window(vec![
+            json!({ "do": "controller", "present": true }),
+            json!({ "do": "progress", "appName": "app1", "percent": 1, "bytes": "1 MiB",
+                    "runner": runner }),
+        ]);
+        let effects = replay(&input).await;
+        assert_eq!(
+            kinds(&effects),
+            ["log", "abort", "reject", "listeners"],
+            "{runner}"
+        );
+        assert_eq!(effects[2]["atMs"], 480_000, "{runner}");
+        assert_eq!(effects[2]["msSinceProgress"], 480_000, "{runner}");
+    }
+}
+
+// D-05. Nothing registered: the trip says so and signals nothing, and the run still fails.
+#[tokio::test(start_paused = true)]
+async fn trip_without_controller_aborts_nothing() {
+    let input = then_full_window(vec![
+        json!({ "do": "progress", "appName": "app1", "percent": 1, "bytes": "1 MiB" }),
+    ]);
+    let effects = replay(&input).await;
+    assert_eq!(kinds(&effects), ["log", "reject", "listeners"]);
+    assert_eq!(effects[0]["level"], "WARNING");
+    assert_eq!(
+        effects[0]["text"],
+        "Stall watchdog tripped for app1 but no abort controller is registered — nothing could be signalled"
+    );
+}
+
+// D-05. The abort is signalled before the caller learns that the run failed.
+#[tokio::test(start_paused = true)]
+async fn abort_precedes_failure() {
+    let input = then_full_window(vec![json!({ "do": "controller", "present": true })]);
+    let effects = replay(&input).await;
+    assert_eq!(kinds(&effects), ["log", "abort", "reject", "listeners"]);
+    assert_eq!(
+        effects[0]["text"],
+        "Stall watchdog aborting in-flight download for app1 after a trip (no progress for 480s)"
+    );
+    assert_eq!(effects[1]["appName"], "app1");
+    assert_eq!(
+        effects[2]["message"],
+        "test run: no progress observed for 480s (no-progress bound 480s)"
+    );
+}
+
+// The last percent belongs to one run. A resumed GOG run opens below where the paused one stopped
+// (23.48% then 18.96% on the recordings 93-04 took), and that first report is an advance.
+#[tokio::test(start_paused = true)]
+async fn each_run_starts_fresh() {
+    let runner = ScriptedRunner {
+        registered: AtomicBool::new(false),
+        recorder: Recorder {
+            start: Instant::now(),
+            effects: Arc::default(),
+        },
+    };
+    let element = element_of("app1", "gog");
+    let log = |_: Level, _: &str| {};
+    let report = |percent: f64| WatchdogEvent::Progress {
+        app_name: "app1".to_owned(),
+        status: json!({ "progress": { "percent": percent } }),
+    };
+
+    let (events, events_rx) = mpsc::channel(4);
+    events.send(report(23.48)).await.unwrap();
+    let paused_run = tokio::time::sleep(Duration::from_secs(1));
+    with_stall_timeout("app1", paused_run, events_rx, &runner, &element, &log)
+        .await
+        .unwrap();
+
+    let start = Instant::now();
+    let seven_minutes = Duration::from_secs(7 * 60);
+    let (events, events_rx) = mpsc::channel(4);
+    let resumed_run = async {
+        tokio::time::sleep(seven_minutes).await;
+        events.send(report(18.96)).await.unwrap();
+        std::future::pending::<()>().await;
+    };
+    let trip = with_stall_timeout("app1", resumed_run, events_rx, &runner, &element, &log)
+        .await
+        .unwrap_err();
+    assert_eq!(start.elapsed(), seven_minutes + INSTALL_NO_PROGRESS_TIMEOUT);
+    assert_eq!(trip.since_progress, INSTALL_NO_PROGRESS_TIMEOUT);
 }
