@@ -375,6 +375,102 @@ mod tests {
         assert_eq!(seen[0]["status"], "updating");
     }
 
+    fn percents_of(payloads: &[serde_json::Value]) -> Vec<f64> {
+        payloads
+            .iter()
+            .map(|payload| payload["progress"]["percent"].as_f64().unwrap())
+            .collect()
+    }
+
+    /// One `install` run of `app` as `game::install` drives it: a new sink on the shared context, each report as
+    /// gogdl prints it, then `finish`. Answers the percents this run handed the observer.
+    fn run(ctx: &GogCtx, app: &str, reports: &[(&str, u64, u64)]) -> Vec<f64> {
+        let recorder = recorder();
+        let before = recorder.progress_of(app).len();
+        let sink = ProgressSink::new(ctx, app, Action::Installing);
+        for (percent, done, total) in reports {
+            sink.chunk(Pipe::Stderr, &report(percent, *done, *total, "1.25"));
+        }
+        sink.finish();
+        percents_of(&recorder.progress_of(app)[before..])
+    }
+
+    /// The `gog-download-resume-from-zero` regression (D-08), through the real sink. A resumed gogdl counts from 0
+    /// against the bytes that are left; the baselines the context keeps across the two runs fold the finished bytes
+    /// back in. An aborted run clears nothing (`game::install` returns on `abort` before its `clear_baseline`).
+    #[test]
+    fn a_resumed_download_never_reports_below_the_first_runs_last_percent() {
+        let home = FakeHome::new("gog-observer-resume-");
+        let ctx = ctx(home.root(), None);
+        let app = "observer-gog-resume";
+
+        let first = run(
+            &ctx,
+            app,
+            &[
+                ("0.00", 0, 1000),
+                ("12.50", 125, 1000),
+                ("40.00", 400, 1000),
+            ],
+        );
+        assert_eq!(first, [0.0, 12.5, 40.0]);
+        assert_eq!(progress_for(&ctx).baseline(app), Some(1000.0));
+
+        let second = run(
+            &ctx.clone(),
+            app,
+            &[("0.00", 0, 600), ("25.00", 150, 600), ("100.00", 600, 600)],
+        );
+        assert_eq!(second, [40.0, 55.0, 100.0]);
+        let last_of_first = *first.last().unwrap();
+        assert!(second.iter().all(|percent| *percent >= last_of_first));
+    }
+
+    /// The control of the test above: it is the kept baseline that holds the percent up.
+    #[test]
+    fn without_the_kept_baseline_a_second_run_reports_from_zero() {
+        let home = FakeHome::new("gog-observer-no-baseline-");
+        let ctx = ctx(home.root(), None);
+        let app = "observer-gog-no-baseline";
+
+        assert_eq!(run(&ctx, app, &[("40.00", 400, 1000)]), [40.0]);
+        clear_baseline(&ctx, app);
+        assert_eq!(run(&ctx, app, &[("0.00", 0, 600)]), [0.0]);
+    }
+
+    /// The same two runs from gogdl 1.3.0's recorded output (`install-interrupted`, then `install-resumed`). gogdl keeps
+    /// only the files it had finished, 87.8 of the 108.8 MB the first run had counted, so the second run opens at
+    /// 18.96%: under the first run's last 23.48%, because those bytes really are downloaded again, and never at the 0%
+    /// gogdl prints. An observer must not expect a percent to carry over a resume unchanged.
+    #[test]
+    fn the_recorded_interrupted_and_resumed_download_resumes_at_its_finished_bytes() {
+        let recorder = recorder();
+        let home = FakeHome::new("gog-observer-recorded-");
+        let ctx = ctx(home.root(), None);
+        let app = "observer-gog-recorded";
+
+        let play = |case: &str| {
+            let before = recorder.progress_of(app).len();
+            let sink = ProgressSink::new(&ctx, app, Action::Installing);
+            for chunk in crate::testing::load_transcript_named(case).chunks {
+                let pipe = match chunk.pipe {
+                    crate::testing::Pipe::Stdout => Pipe::Stdout,
+                    crate::testing::Pipe::Stderr => Pipe::Stderr,
+                };
+                sink.chunk(pipe, &chunk.text);
+            }
+            sink.finish();
+            percents_of(&recorder.progress_of(app)[before..])
+        };
+
+        let first = play("install-interrupted");
+        assert_eq!(first.last(), Some(&23.48));
+        let second = play("install-resumed");
+        assert_eq!(second.first(), Some(&18.96));
+        assert!(second.iter().all(|percent| *percent >= 18.96), "{second:?}");
+        assert_eq!(second.last(), Some(&100.0));
+    }
+
     #[test]
     fn a_baseline_is_kept_until_it_is_cleared() {
         let progress = GogProgress::default();

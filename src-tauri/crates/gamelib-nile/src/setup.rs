@@ -384,6 +384,8 @@ impl AwaitingUser {
     }
 
     fn send(&self, awaiting: bool) {
+        // Outside the `ui` branch: the stall watchdog's tap does not depend on a frame being delivered.
+        gamelib_engine::install_observer::awaiting_user(&self.app_name, awaiting);
         if let Some(ui) = &self.ui {
             ui.send_to_sidecar(
                 AWAITING_FRAME,
@@ -676,4 +678,44 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a NileCtx) -> RouteFutur
             _ => Err(format!("{op}:unrouted")),
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::progress_sink::observed::{ctx, recorder, Frames};
+    use gamelib_testutil::FakeHome;
+
+    #[test]
+    fn a_wait_on_the_user_reaches_the_observer_with_no_ui() {
+        let recorder = recorder();
+        let home = FakeHome::new("nile-awaiting-headless-");
+        let ctx = ctx(home.root(), None);
+        let app = "observer-nile-awaiting-headless";
+
+        let guard = AwaitingUser::begin(&ctx, app);
+        assert_eq!(recorder.awaiting_of(app), [true]);
+        drop(guard);
+        assert_eq!(recorder.awaiting_of(app), [true, false]);
+    }
+
+    #[test]
+    fn a_wait_on_the_user_still_sends_its_two_frames() {
+        let recorder = recorder();
+        let home = FakeHome::new("nile-awaiting-frames-");
+        let frames = Arc::new(Frames::default());
+        let ctx = ctx(home.root(), Some(frames.clone()));
+        let app = "observer-nile-awaiting-frames";
+
+        drop(AwaitingUser::begin(&ctx, app));
+
+        assert_eq!(recorder.awaiting_of(app), [true, false]);
+        let frame = |awaiting: bool| {
+            (
+                AWAITING_FRAME.to_string(),
+                vec![json!({ "appName": app, "awaiting": awaiting })],
+            )
+        };
+        assert_eq!(frames.sent(), [frame(true), frame(false)]);
+    }
 }
