@@ -1,10 +1,14 @@
 #!/bin/sh
 # gate-probe.sh <label> -- read-only probe for the 97.3 live gate (labels such as prep and quit-97.3).
 #
-# Observes only: it sends no signal and starts nothing but ps, grep, sed, awk, tail,
-# date, mkdir, chmod and cp. It writes only under ~/Library/Logs/GameLib/gate-97.3/:
+# Observes only: it sends no signal and starts nothing but ps, grep, sed, awk, tail, sort,
+# date, mkdir, chmod, cp and, for overlay-* labels, vmmap. It writes only under
+# ~/Library/Logs/GameLib/gate-97.3/:
 #   probe.log                  appended: a labelled, HOME-redacted process snapshot
 #                              (Wine processes, the bridge helper, gameoverlayui, the shell)
+#   <label>.vmmap.txt          overlay-* labels only: the last attach line of gamelib.log and,
+#                              for that line's game pid and each running game .exe, which
+#                              overlay libraries vmmap shows loaded. Run it while the game is open.
 #   steam.log                  appended: a labelled block of Mac Steam's own tracked-process
 #                              lines (which pids Steam counts as running for each AppID)
 #   <label>.gamelib.log        copy of gamelib.log   (gamelib.log rotates on every app start)
@@ -55,6 +59,45 @@ chmod 700 "$OUT"
 
 [ -f "$LOGS/gamelib.log" ] && cp -p "$LOGS/gamelib.log" "$OUT/$LABEL.gamelib.log"
 [ -f "$LOGS/gamelib.log.old" ] && cp -p "$LOGS/gamelib.log.old" "$OUT/$LABEL.gamelib.log.old"
+
+# The overlay items need vmmap while the game is still running; afterwards it is too late.
+case "$LABEL" in
+  overlay-*)
+    VM="$OUT/$LABEL.vmmap.txt"
+    {
+      echo "== $LABEL $(date '+%Y-%m-%dT%H:%M:%S%z')"
+      ATTACH=''
+      [ -f "$LOGS/gamelib.log" ] && ATTACH=$(grep -E 'overlay attach: (attached|not attached)' "$LOGS/gamelib.log" | tail -n 1 || true)
+      echo "attach line: ${ATTACH:-none}"
+      APID=$(printf '%s\n' "$ATTACH" | sed -nE 's/.*game pid=([0-9]+).*/\1/p')
+      EXES=$(ps -axo pid=,command= \
+        | grep -iE '\.exe' \
+        | grep -viE 'winedevice|services\.exe|plugplay|explorer\.exe|rpcss|svchost|conhost|start\.exe|winewrapper|grep -' \
+        | awk '{print $1}' | head -n 15 || true)
+      for pid in $(printf '%s\n%s\n' "$APID" "$EXES" | grep -E '^[0-9]+$' | sort -un); do
+        CMD=$(ps -o command= -p "$pid" | sed "s|$HOME|~|g" || true)
+        if [ -z "$CMD" ]; then
+          echo "pid $pid: not running"
+          continue
+        fi
+        echo "pid $pid: $CMD"
+        MAP=$(vmmap "$pid" 2>/dev/null || true)
+        if [ -z "$MAP" ]; then
+          echo "  vmmap: no output"
+          continue
+        fi
+        LIBS=$(printf '%s\n' "$MAP" \
+          | grep -oiE '[^/ ]*(gameoverlayrenderer|steamloader|overlay_shim|overlay_input)[^/ ]*\.dylib' \
+          | sort -u || true)
+        if [ -n "$LIBS" ]; then
+          printf '%s\n' "$LIBS" | sed 's/^/  loaded: /'
+        else
+          echo "  loaded: no overlay library"
+        fi
+      done
+    } | sed "s|$HOME|~|g" >>"$VM"
+    ;;
+esac
 
 # Count this label's snapshot lines: everything after its header up to the next header.
 count_block() {
