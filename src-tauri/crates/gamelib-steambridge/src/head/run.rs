@@ -28,8 +28,8 @@
 //! **Deltas from the TypeScript** (named; none changes a word a player reads):
 //! - a rejected launch op reads as a launch that did not start and nothing else (the golden's `op-rejects`: no
 //!   `bridge-launch-failed`, no failed mark), as the TypeScript narrowed it;
-//! - the `drmLaunchSetup` call of a TCP launch is not made: its one effect on this arm, ending a stale DRM runner, is the
-//!   registry's clear here;
+//! - the `drmLaunchSetup` call of a TCP launch is not made: its one effect on this arm, ending a stale runner of either
+//!   kind, is the registry's clear here;
 //! - the arms' session reactions (`expectBridgeSessionReactions`, `bindBridgeSessionGeneration`) are the TypeScript residue's
 //!   until 97.3: the Rust op owns the session's own;
 //! - the started line of a direct launch names no exe path (T-28-04), where `formatDirectLaunchStartedLine` named it;
@@ -512,9 +512,16 @@ async fn body(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions) -> HeadOutcome {
         }
     }
 
-    // `drmLaunchSetup`'s `not-applicable` ended a stale clone runner, so the TCP launch must not keep the clone's wine (D-11).
-    if had_drm_runner {
+    // `drmLaunchSetup`'s `not-applicable` ended a registered runner of EITHER kind on every TCP launch, after the engine
+    // choice: the previous launch's overlay clone outlives its session and outranks the engine selection and the stock
+    // settings, so a launch that registers no runner of its own (overlay off, an engine override, without Steam, a failed
+    // overlay preparation) would keep running on it (D-04, D-11). `previous_runner` still names it, for the wineserver end
+    // the overlay preparation makes.
+    if previous_runner.is_some() {
         ctx.runners.clear(app_id);
+    }
+    // The engine choice answered the DRM clone's settings; the overlay's preparation recomposes for an overlay entry itself.
+    if had_drm_runner {
         match bridge_bottle_settings(&*ctx.settings, &ctx.runners, app_id) {
             Ok(view) => settings = view,
             Err(word) => {
