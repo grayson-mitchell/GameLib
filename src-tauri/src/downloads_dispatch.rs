@@ -31,7 +31,7 @@ use crate::ipc_contract::{
     DownloadsEnqueueArgs, DownloadsInfoArgs, DownloadsIsRunningArgs, DownloadsMarkQuittingArgs,
 };
 
-type Slot = OnceLock<DownloadsHandle>;
+pub(crate) type Slot = OnceLock<DownloadsHandle>;
 
 /// The process's one handle.
 static HANDLE: Slot = OnceLock::new();
@@ -309,7 +309,7 @@ fn acceptable_element(element: &Value) -> bool {
     downloads_native::valid_queue_element(&probe)
 }
 
-fn enqueue_in(slot: &Slot, args: &[Value]) -> Result<Value, String> {
+pub(crate) fn enqueue_in(slot: &Slot, args: &[Value]) -> Result<Value, String> {
     let decoded = DownloadsEnqueueArgs::from_args(args)?;
     let op = "downloads_enqueue";
     if args.len() != 1 || !acceptable_element(&decoded.element) {
