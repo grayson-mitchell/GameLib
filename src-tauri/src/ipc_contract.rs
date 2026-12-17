@@ -313,6 +313,7 @@ pub(crate) enum RustInvokeChannel {
     DownloadsInfo,
     DownloadsIsRunning,
     DownloadsMarkQuitting,
+    DownloadsRunSettled,
     ShortcutsExist,
     ShortcutsAdd,
     ShortcutsRemove,
@@ -614,6 +615,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::DownloadsInfo,
         RustInvokeChannel::DownloadsIsRunning,
         RustInvokeChannel::DownloadsMarkQuitting,
+        RustInvokeChannel::DownloadsRunSettled,
         RustInvokeChannel::ShortcutsExist,
         RustInvokeChannel::ShortcutsAdd,
         RustInvokeChannel::ShortcutsRemove,
@@ -915,6 +917,7 @@ impl RustInvokeChannel {
             "downloads_info" => Some(RustInvokeChannel::DownloadsInfo),
             "downloads_is_running" => Some(RustInvokeChannel::DownloadsIsRunning),
             "downloads_mark_quitting" => Some(RustInvokeChannel::DownloadsMarkQuitting),
+            "downloads_run_settled" => Some(RustInvokeChannel::DownloadsRunSettled),
             "shortcuts_exist" => Some(RustInvokeChannel::ShortcutsExist),
             "shortcuts_add" => Some(RustInvokeChannel::ShortcutsAdd),
             "shortcuts_remove" => Some(RustInvokeChannel::ShortcutsRemove),
@@ -1218,6 +1221,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::DownloadsInfo => "downloads_info",
             RustInvokeChannel::DownloadsIsRunning => "downloads_is_running",
             RustInvokeChannel::DownloadsMarkQuitting => "downloads_mark_quitting",
+            RustInvokeChannel::DownloadsRunSettled => "downloads_run_settled",
             RustInvokeChannel::ShortcutsExist => "shortcuts_exist",
             RustInvokeChannel::ShortcutsAdd => "shortcuts_add",
             RustInvokeChannel::ShortcutsRemove => "shortcuts_remove",
@@ -7074,6 +7078,18 @@ pub(crate) struct DownloadsMarkQuittingArgs;
 impl DownloadsMarkQuittingArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct DownloadsRunSettledArgs {
+    pub(crate) request: Value,
+}
+
+impl DownloadsRunSettledArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let request = serde_json::from_value(args.first().ok_or_else(|| "downloads_run_settled:bad-args".to_string())?.clone()).map_err(|_| "downloads_run_settled:bad-args".to_string())?;
+        Ok(Self { request })
     }
 }
 

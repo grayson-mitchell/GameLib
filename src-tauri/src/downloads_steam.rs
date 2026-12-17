@@ -9,7 +9,8 @@
 //! then repeatedly until the route has answered (`cancel_until_settled`). A cancelled run that did not finish is an abort,
 //! whatever it answered: a signal that lands during the depot plan build must not be recorded as a failure.
 //!
-//! **No caller yet.** The cutover (93-17) puts the runner in the `DownloadsCtx`; 93-14 replaces [`UnwiredHandOff`].
+//! **No caller yet.** The cutover (93-17) puts the runner in the `DownloadsCtx`. The hand-off is
+//! [`crate::downloads_handoff::FrameHandOff`].
 #![allow(dead_code)]
 
 use std::sync::Arc;
@@ -30,7 +31,8 @@ use crate::steamlaunch_dispatch::run_in_process;
 /// The shutdown registrant a Stop holds while it works.
 const STOP_REGISTRANT: &str = "downloads-steam-stop";
 
-/// What of a Steam install or update the TypeScript still runs (D-17). The implementation is 93-14's.
+/// What of a Steam install or update the TypeScript still runs (D-17). Production is
+/// [`crate::downloads_handoff::FrameHandOff`].
 ///
 /// Every run is handed the queue's cancel token for it and answers how it ended. [`BridgeHandOff::live_run`] and
 /// [`BridgeHandOff::cancel_run`] are for the abort registry's questions, which name an app and no run.
@@ -72,60 +74,13 @@ pub(crate) trait BridgeHandOff: Send + Sync + 'static {
 
     /// Cancels the handed-off run of `app`. `true` when there was one.
     fn cancel_run(&self, app: &str) -> bool;
-}
 
-/// The hand-off before 93-14 wires it: every run is an error that says so, and nothing is ever in flight.
-pub(crate) struct UnwiredHandOff;
+    /// A new Steam run of `app` begins, handed off or not: what an earlier run left behind for it is over.
+    fn run_begins(&self, app: &str);
 
-impl UnwiredHandOff {
-    fn refuse(&self, what: &str) -> BoxFuture<RunOutcome> {
-        ready(failed(format!(
-            "Steam {what} needs the bridge hand-off, which is not wired yet"
-        )))
-    }
-}
-
-impl BridgeHandOff for UnwiredHandOff {
-    fn run_router(&self, _element: Json, _cancel: CancellationToken) -> BoxFuture<RunOutcome> {
-        self.refuse("router install")
-    }
-
-    fn install(
-        &self,
-        _element: Json,
-        _answer: RouteAnswer,
-        _native_orphan: bool,
-        _cancel: CancellationToken,
-    ) -> BoxFuture<RunOutcome> {
-        self.refuse("bridge install")
-    }
-
-    fn update(
-        &self,
-        _element: Json,
-        _unattended: bool,
-        _opt_in_dlc: Option<Vec<u32>>,
-        _cancel: CancellationToken,
-    ) -> BoxFuture<RunOutcome> {
-        self.refuse("bridge update")
-    }
-
-    fn settle(
-        &self,
-        _element: Json,
-        _result: Value,
-        _cancel: CancellationToken,
-    ) -> BoxFuture<RunOutcome> {
-        self.refuse("install settle")
-    }
-
-    fn live_run(&self, _app: &str) -> bool {
-        false
-    }
-
-    fn cancel_run(&self, _app: &str) -> bool {
-        false
-    }
+    /// Whether the Stop of `app` belongs to the hand-off: a run of it is in flight, or its last one was answered by the
+    /// TypeScript, which runs the router's whole Stop before it answers.
+    fn owns_stop(&self, app: &str) -> bool;
 }
 
 /// What the adapter asks of the Steam crates. Production is [`InstalledSteam`]; a test scripts it.
@@ -291,9 +246,10 @@ pub(crate) struct SteamRunner {
 }
 
 impl SteamRunner {
-    /// The runner over the process's installed Steam contexts, with no hand-off wired.
+    /// The runner over the process's installed Steam contexts and its one hand-off.
     pub(crate) fn new(shutdown: Shutdown) -> SteamRunner {
-        SteamRunner::over(Arc::new(InstalledSteam), Arc::new(UnwiredHandOff), shutdown)
+        let handoff = Arc::new(crate::downloads_handoff::hand_off());
+        SteamRunner::over(Arc::new(InstalledSteam), handoff, shutdown)
     }
 
     pub(crate) fn over(
@@ -336,6 +292,7 @@ impl SteamRunner {
             if cancel.is_cancelled() {
                 return RunOutcome::of(DmStatus::Abort);
             }
+            this.handoff.run_begins(&app);
             match this.steam.orphan(app.clone()).await {
                 Err(text) => return outcome_of_refusal(text, cancel.is_cancelled()),
                 Ok(_) if cancel.is_cancelled() => return RunOutcome::of(DmStatus::Abort),
@@ -391,6 +348,7 @@ impl SteamRunner {
             if cancel.is_cancelled() {
                 return RunOutcome::of(DmStatus::Abort);
             }
+            this.handoff.run_begins(&app);
             let run = this.steam.update(app.clone(), update_overwrites(&element));
             let signal = || {
                 this.steam.cancel(&app);
@@ -420,24 +378,27 @@ impl SteamRunner {
             .is_some_and(|app| self.steam.running(&app) || self.handoff.live_run(&app))
     }
 
-    /// Signals the Steam element's run: the native install's cancel when one is registered, else the hand-off's.
+    /// Signals the Steam element's run: a handed-off run's cancel, and the native install's when one is registered. A
+    /// handed-off run can have an install run of its own registered here, and its driver must hear the cancel either way.
     pub(crate) fn steam_abort(&self, element: &Json) -> bool {
         let Some(app) = SteamRunner::app(element) else {
             return false;
         };
-        if self.steam.running(&app) {
-            self.steam.cancel(&app)
-        } else {
-            self.handoff.cancel_run(&app)
-        }
+        let handed_off = self.handoff.cancel_run(&app);
+        let native = self.steam.running(&app) && self.steam.cancel(&app);
+        handed_off || native
     }
 
     /// Stops the Steam element's game operation, off the caller: the Stop's last phase can wait out a grace for a
-    /// process to close. The bridge session's own stop is not run here; it belongs to a handed-off run.
+    /// process to close. Nothing runs for a handed-off run: the TypeScript stops it, with the bridge session's own stop
+    /// this side does not have, so the Stop happens once.
     pub(crate) fn steam_stop(&self, element: &Json) {
         let Some(app) = SteamRunner::app(element) else {
             return;
         };
+        if self.handoff.owns_stop(&app) {
+            return;
+        }
         let stop = self.steam.stop(app.clone());
         let registrant = self.shutdown.register(STOP_REGISTRANT);
         let exit = self.shutdown.token();
@@ -538,6 +499,7 @@ mod tests {
     #[derive(Default)]
     struct Port {
         calls: Mutex<Vec<String>>,
+        owns_stop: std::sync::atomic::AtomicBool,
         live: std::sync::atomic::AtomicBool,
     }
 
@@ -600,8 +562,20 @@ mod tests {
         }
 
         fn cancel_run(&self, app: &str) -> bool {
-            self.calls.lock().unwrap().push(format!("cancel_run {app}"));
-            true
+            let live = self.live_run(app);
+            if live {
+                self.calls.lock().unwrap().push(format!("cancel_run {app}"));
+            }
+            live
+        }
+
+        fn run_begins(&self, _app: &str) {
+            self.owns_stop
+                .store(false, std::sync::atomic::Ordering::SeqCst);
+        }
+
+        fn owns_stop(&self, _app: &str) -> bool {
+            self.owns_stop.load(std::sync::atomic::Ordering::SeqCst)
         }
     }
 
@@ -1025,6 +999,24 @@ mod tests {
         rig.runner
             .steam_stop(&element("install", json!({ "appName": "../620" })));
         assert_eq!(rig.steam.stops.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_stop_the_hand_off_owns_is_not_run_here_and_a_new_run_takes_it_back() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let rig = installing(Script::Answer(done(json!({ "status": "done" }), false)));
+        let element = element("install", json!({}));
+        rig.port.owns_stop.store(true, SeqCst);
+        rig.runner.steam_stop(&element);
+        assert!(rig.steam.stops.lock().unwrap().is_empty());
+
+        block_paused(
+            rig.runner
+                .steam_install(element.clone(), CancellationToken::new()),
+        );
+        rig.runner.steam_stop(&element);
+        assert_eq!(*rig.steam.stops.lock().unwrap(), ["620"]);
+        assert!(rig.runner.shutdown.drain(Duration::from_secs(2)).is_empty());
     }
 
     #[test]

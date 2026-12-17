@@ -124,6 +124,7 @@ mod dialogs;
 mod engine_dispatch;
 mod engine_log;
 mod downloads_dispatch;
+mod downloads_handoff;
 mod downloads_host;
 mod downloads_native;
 mod downloads_runners;
@@ -2593,6 +2594,7 @@ mod tests {
         "clipboard.rs",
         "dialogs.rs",
         "downloads_dispatch.rs",
+        "downloads_handoff.rs",
         "downloads_host.rs",
         "downloads_native.rs",
         "downloads_runners.rs",
@@ -2686,6 +2688,7 @@ mod tests {
         include_str!("clipboard.rs"),
         include_str!("dialogs.rs"),
         include_str!("downloads_dispatch.rs"),
+        include_str!("downloads_handoff.rs"),
         include_str!("downloads_host.rs"),
         include_str!("downloads_native.rs"),
         include_str!("downloads_runners.rs"),

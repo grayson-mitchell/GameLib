@@ -597,7 +597,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 92.3-20 (2026-12-17): 294 -> 293, `steamsvc_probe_credential` (its one TS shim had no caller; the sign-in owner calls the handler in process).
     // 92.3-19 (2026-12-17): 301 -> 294, the seven sign-in probe channels (legendary_probe, gog_probe_session, humble_sign_in_probe, humble_is_logged_in, nile_is_logged_in, nile_probe_session, nile_user_data): the sign-in owner calls the ops in process.
     // 93-08 (2026-12-17): 293 -> 297, the four download manager ops (downloads_enqueue, downloads_info, downloads_is_running, downloads_mark_quitting).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(297)
+    // 93-14 (2026-12-17): 297 -> 298, `downloads_run_settled` (the bridge hand-off's answer, deleted in Phase 98).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(298)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1383,6 +1384,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'downloads_info',
       'downloads_is_running',
       'downloads_mark_quitting',
+      // Phase 93 plan 14: the bridge hand-off's answer (`steam/downloadHandOff.ts`, deleted in Phase 98). PROVEN:
+      // `downloads_handoff::tests` drives the arm's strict decode, the unknown-token refusal and a waiting run's answer.
+      'downloads_run_settled',
       // Phase 94 plan 11: the shortcut exists check (`shortcutsResolvers.ts` resolver). PROVEN: `shortcuts_dispatch::tests`
       // drives the arm's decode, not-ready and a real exists answer on a FakeHome; `golden_paths.rs` replays the TS goldens.
       'shortcuts_exist',

@@ -234,7 +234,8 @@ describe('rustInvokeArgs', () => {
     // 92.3-19 (2026-12-17): 301 -> 294, legendary_probe, gog_probe_session, humble_sign_in_probe, humble_is_logged_in, nile_is_logged_in, nile_probe_session and nile_user_data retired (the TypeScript sign-in probe pass was their only caller; the shell's sign-in owner calls the ops in process).
     // 92.3-20 (2026-12-17): 294 -> 293, steamsvc_probe_credential retired (its one TS shim had no caller; the sign-in owner calls the handler in process).
     // 93-08 (2026-12-17): 293 -> 297, downloads_enqueue, downloads_info, downloads_is_running and downloads_mark_quitting.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(297)
+    // 93-14 (2026-12-17): 297 -> 298, downloads_run_settled (the bridge hand-off's answer, deleted in Phase 98).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(298)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
