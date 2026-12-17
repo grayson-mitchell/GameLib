@@ -284,9 +284,10 @@ pub fn install_op_with(ctx: &RedistCtx, args: &RedistInstallArgs) -> Result<Valu
 }
 
 /// [`install_op_with`] over an explicit runner (what the head's registry holds for the app, a test's own). A registered
-/// DRM or overlay runner wins, as the TypeScript `getBridgeBottleSettings` had it: the pass runs with the runner's
-/// bottle settings (every spawn of the title shares one wineserver) and the session end stops the runner's own
-/// wineserver first (T-97.1-47). The bottle is still the per-game one the caller's settings named.
+/// DRM or overlay runner wins, as the TypeScript `getBridgeBottleSettings` had it: the pass runs with the runner's wine
+/// (every spawn of the title shares one wineserver) and the session end stops the runner's own wineserver first
+/// (T-97.1-47). Only `wineVersion` is the runner's: the rest of the caller's settings stands, so a launch's pass keeps
+/// the game's per-game environment and the bottle the caller named is still held to the per-game rule.
 pub fn install_op_with_runner(
     ctx: &RedistCtx,
     args: &RedistInstallArgs,
@@ -296,7 +297,10 @@ pub fn install_op_with_runner(
     let args = match runner {
         Some(entry) => {
             let mut own = args.clone();
-            own.bottle_settings = crate::head::known_fixes::settings_value(&entry.settings);
+            if let Some(settings) = own.bottle_settings.as_object_mut() {
+                let mut runners = crate::head::known_fixes::settings_value(&entry.settings);
+                settings.insert("wineVersion".to_string(), runners["wineVersion"].take());
+            }
             own.runner_bin_dir = crate::head::settings::runner_bin_dir(entry);
             resolved = own;
             &resolved
@@ -587,6 +591,8 @@ mod tests {
         ignore_writes: bool,
         kill_answer: bool,
         bin_dir: Option<String>,
+        /// The `gameSettings` of every wine step, in order.
+        settings: Mutex<Vec<Value>>,
     }
 
     impl Rig {
@@ -597,6 +603,7 @@ mod tests {
                 graphics: Mutex::new(graphics.map(str::to_string)),
                 ignore_writes: false,
                 kill_answer: true,
+                settings: Mutex::new(Vec::new()),
                 bin_dir: Some(
                     "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin".to_string(),
                 ),
@@ -616,6 +623,10 @@ mod tests {
                 "a reg step is bounded at 15 s"
             );
             assert_eq!(command["wait"], json!(false));
+            self.settings
+                .lock()
+                .unwrap()
+                .push(command["gameSettings"].clone());
             let parts: Vec<&str> = command["commandParts"]
                 .as_array()
                 .unwrap()
@@ -866,6 +877,56 @@ mod tests {
             calls[..stop].iter().all(|c| c.starts_with("wine:")),
             "{calls:?}"
         );
+    }
+
+    #[test]
+    fn a_registered_runner_replaces_only_the_wine_and_keeps_the_callers_per_game_environment() {
+        let home = tempfile::tempdir().unwrap();
+        let rig = Arc::new(Rig::new(Some("null")));
+        let ctx = ctx_with_rig(home.path(), &rig);
+        seed_marker(
+            &bottle_of(home.path(), "9510792"),
+            Some("mac"),
+            Some(settled_at(&[])),
+        );
+        let env = json!([{ "key": "WINEMSYNC", "value": "0" }]);
+        let args = args_with(
+            "9510792",
+            json!({ "bottleSettings": {
+                "wineCrossoverBottle": "GameLibSteamBridge-9510792",
+                "wineVersion": { "type": "crossover", "bin": "/stock/bin/wine" },
+                "enviromentOptions": env,
+            } }),
+        );
+        let runner = runner_at("/opt/env/bin", "9510792");
+        install_op_with_runner(&ctx, &args, Some(&runner)).unwrap();
+        let steps = rig.settings.lock().unwrap().clone();
+        assert!(!steps.is_empty(), "the display restore ran wine steps");
+        for settings in &steps {
+            assert_eq!(settings["enviromentOptions"], env);
+            assert_eq!(settings["wineVersion"]["bin"], json!("/opt/env/bin/wine"));
+            assert_eq!(
+                settings["wineVersion"]["wineserver"],
+                json!("/opt/env/bin/wineserver")
+            );
+        }
+    }
+
+    #[test]
+    fn a_registered_runner_does_not_admit_a_caller_naming_another_bottle() {
+        let home = tempfile::tempdir().unwrap();
+        let rig = Arc::new(Rig::new(Some("null")));
+        let ctx = ctx_with_rig(home.path(), &rig);
+        let args = args_with(
+            "9510793",
+            json!({ "bottleSettings": { "wineCrossoverBottle": "GameLibSteam" } }),
+        );
+        let runner = runner_at("/opt/env/bin", "9510793");
+        assert_eq!(
+            install_op_with_runner(&ctx, &args, Some(&runner)),
+            Err(bad_args())
+        );
+        assert!(rig.calls().is_empty(), "the refusal touches nothing");
     }
 
     #[test]
