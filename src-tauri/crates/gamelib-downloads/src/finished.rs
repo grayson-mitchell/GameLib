@@ -14,20 +14,17 @@ pub fn is_known_runner(element: &Json) -> bool {
     element::runner(element).is_some_and(|r| KNOWN_RUNNERS.contains(&r))
 }
 
-/// Records `element` in the finished history: the entry for the same `params.appName` is replaced
-/// in place with `status` (`abort` when there is none), otherwise the element is appended with
-/// `status` as given (no `status` key for `None`).
+/// Records `element` in the finished history: the entry for the same `params.appName` and
+/// `params.runner` is replaced in place with `status` (`abort` when there is none), otherwise the
+/// element is appended with `status` as given (no `status` key for `None`).
 ///
-/// The match is on `appName` alone, as the TS `upsertFinished` matches it (parity, D-11): two
-/// stores that use one app name share one history entry. An element with no string `appName`
-/// matches nothing and is appended.
+/// The match is the queue's own ([`element::same_entry`]). The TS matched on `appName` alone, so a
+/// download from one store overwrote another store's entry for the same app name. An element that
+/// names no app or no runner matches nothing and is appended.
 pub fn upsert_finished(elements: &mut Vec<Json>, mut element: Json, status: Option<DmStatus>) {
-    let app = element::app_name(&element);
-    let existing = app.and_then(|app| {
-        elements
-            .iter()
-            .position(|e| element::app_name(e) == Some(app))
-    });
+    let existing = elements
+        .iter()
+        .position(|e| element::same_entry(e, &element));
     match existing {
         Some(index) => {
             element::set_status(&mut element, Some(status.unwrap_or(DmStatus::Abort)));
@@ -209,12 +206,13 @@ mod tests {
     }
 
     #[test]
-    fn the_match_is_on_the_app_name_alone_as_in_the_ts() {
+    fn the_same_app_name_in_another_store_is_another_entry() {
         let mut list = Vec::new();
         upsert_finished(&mut list, element("d", "gog"), Some(DmStatus::Done));
         upsert_finished(&mut list, element("d", "nile"), Some(DmStatus::Error));
-        assert_eq!(summary(&list), ["d:error"]);
-        assert_eq!(element::runner(&list[0]), Some("nile"));
+        assert_eq!(summary(&list), ["d:done", "d:error"]);
+        upsert_finished(&mut list, element("d", "gog"), Some(DmStatus::Abort));
+        assert_eq!(summary(&list), ["d:abort", "d:error"]);
     }
 
     #[test]

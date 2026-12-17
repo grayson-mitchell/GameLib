@@ -1,1 +1,45 @@
-{}
+{
+  "upsert_finished_replace_other_runner": {
+    "finished": [
+      {
+        "type": "update",
+        "addToQueueTime": 1000,
+        "startTime": 0,
+        "endTime": 0,
+        "params": {
+          "appName": "a",
+          "runner": "gog",
+          "path": "/games/a",
+          "platformToInstall": "Windows",
+          "size": "1 MiB",
+          "gameInfo": {
+            "app_name": "a",
+            "title": "Title of a",
+            "runner": "gog"
+          }
+        },
+        "status": "done"
+      },
+      {
+        "type": "update",
+        "addToQueueTime": 1000,
+        "startTime": 1797508800000,
+        "endTime": 1797508800000,
+        "params": {
+          "appName": "a",
+          "runner": "nile",
+          "path": "/games/a",
+          "platformToInstall": "Windows",
+          "size": "1 MiB",
+          "gameInfo": {
+            "app_name": "a",
+            "title": "Title of a",
+            "runner": "nile"
+          }
+        },
+        "status": "done"
+      }
+    ],
+    "why": "The TS matched a finished download against the history on its app name alone, so finishing the Amazon update of `a` overwrote the GOG entry for `a` and that entry was gone. The history is keyed like the queue, on app name and runner: both entries are kept."
+  }
+}
