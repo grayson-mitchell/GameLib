@@ -291,6 +291,11 @@ export function createTestManagerDeps(
       (() => {
         throw new Error('unscripted call: getDownloadQueue')
       }),
+    getQueueClient:
+      overrides.getQueueClient ??
+      (() => {
+        throw new Error('unscripted call: getQueueClient')
+      }),
     config,
     gameConfigs: overrides.gameConfigs ?? createTestGameConfigs(),
     paths: overrides.paths ?? createTestPaths(),

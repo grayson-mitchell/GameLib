@@ -219,13 +219,12 @@ export class GogRouterGame implements Game {
 
   /** Hands the redistributables update to the download queue, unless one is already queued (the TS `pushRedistUpdateToQueue`). */
   private async queueRedist(element: DMQueueElement): Promise<void> {
-    const queue = this.deps.getDownloadQueue()
-    const queued = queue
-      .getQueueInformation()
-      .elements.some((e) => e.params.appName === element.params.appName)
-    if (queued) return
     try {
-      await queue.addToQueue(element)
+      const queue = this.deps.getQueueClient()
+      const { elements } = await queue.info()
+      if (elements.some((e) => e.params.appName === element.params.appName))
+        return
+      await queue.enqueue(element)
     } catch (error) {
       logWarning(
         ['Could not queue the redistributables update:', error],

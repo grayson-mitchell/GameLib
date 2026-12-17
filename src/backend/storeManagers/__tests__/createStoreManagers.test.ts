@@ -43,6 +43,9 @@ function build(over: Partial<Parameters<typeof createStoreManagers>[0]> = {}) {
     runner: fakes.runner,
     clock: fakes.clock,
     getDownloadQueue: () => fakes.downloadQueue,
+    getQueueClient: () => {
+      throw new Error('unscripted call: getQueueClient')
+    },
     config: fakes.config,
     gameConfigs: fakes.gameConfigs,
     paths: fakes.paths,

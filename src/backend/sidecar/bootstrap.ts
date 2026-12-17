@@ -166,6 +166,7 @@ import { createSpawnAsync } from '../spawnAsync'
 import { createQuitHandler } from '../quitHandler'
 import { tOrFallback } from '../i18nFallback'
 import { createDownloadQueue } from '../downloadmanager/downloadqueue'
+import { createTsQueueClient } from '../downloads/queueClient'
 import { createSteamSessionShim } from '../storeManagers/steam/session/sessionShim'
 import { steambridgeHelperHosting } from '../storeManagers/steam/session/bridgeShims'
 import { parseHelperHostingReply } from '../storeManagers/steam/session/bridgeReplies'
@@ -1500,6 +1501,8 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           runner,
           clock: ctx.clock,
           getDownloadQueue: () => requireServices(state).downloadQueue,
+          getQueueClient: () =>
+            createTsQueueClient(requireServices(state).downloadQueue),
           storeRoot: requireStoreRoot(state),
           config,
           gameConfigs,

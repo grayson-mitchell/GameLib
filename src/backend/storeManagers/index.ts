@@ -71,6 +71,7 @@ export interface CreateStoreManagersDeps {
   clock: ManagerDeps['clock']
   /** Called only when an update is enqueued (the queue is built after the managers). */
   getDownloadQueue: () => DownloadQueue
+  getQueueClient: ManagerDeps['getQueueClient']
   /** Config, paths and host slices (D-66.3-01/03), passed through to every manager's deps. */
   config: ManagerDeps['config']
   gameConfigs: ManagerDeps['gameConfigs']
@@ -124,6 +125,7 @@ export function createStoreManagers(
     runner: deps.runner,
     clock: deps.clock,
     getDownloadQueue: deps.getDownloadQueue,
+    getQueueClient: deps.getQueueClient,
     config: deps.config,
     gameConfigs: deps.gameConfigs,
     paths: deps.paths,
