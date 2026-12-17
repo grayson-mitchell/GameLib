@@ -92,15 +92,20 @@ impl DownloadStore {
         self.set(QUEUE, elements)
     }
 
-    /// Writes the queue after a removal, in the order the TS `removeFromQueue` writes it: remove
-    /// `queue`, then set `queue`. Each is one store change, so a listener hears a delete and then
-    /// a set.
+    /// Writes the queue after a removal, as one atomic write: the file always holds either the old
+    /// queue or the new one. The observer hears the delete and the set the TS `removeFromQueue`
+    /// made, both after the write.
     pub fn clear_then_save_queue(&self, elements: &[Json]) -> io::Result<()> {
-        self.store.remove(QUEUE)?;
+        let value = Json::Arr(elements.to_vec());
+        self.store.set(QUEUE, value.clone())?;
         if let Some(observer) = &self.observer {
             observer(StoreWrite::Delete { key: QUEUE });
+            observer(StoreWrite::Set {
+                key: QUEUE,
+                value: &value,
+            });
         }
-        self.save_queue(elements)
+        Ok(())
     }
 
     /// Writes the finished history (the TS `downloadManager.set('finished', elements)`).
@@ -198,8 +203,10 @@ mod tests {
         assert_eq!(std::fs::read(&copy).unwrap(), before);
     }
 
+    // A removal runs on every completed or cancelled download. Written as a remove and then a set,
+    // a kill or a failure between the two left no queue on disk at all (93 review WR-03).
     #[test]
-    fn a_save_after_a_removal_removes_the_key_and_then_sets_it() {
+    fn a_save_after_a_removal_is_one_write_that_holds_the_new_queue() {
         let dir = tempfile::tempdir().unwrap();
         let path = file_in(&dir);
         let writes: Arc<Mutex<Vec<String>>> = Arc::default();
@@ -210,23 +217,52 @@ mod tests {
                 .push(String::from_utf8_lossy(bytes).into_owned());
             write_atomic(path, bytes, durability)
         });
-        let store = open(&StoreHost::with_writer(writer), &path);
+        let heard: Arc<Mutex<Vec<String>>> = Arc::default();
+        let events = heard.clone();
+        let store = open(&StoreHost::with_writer(writer), &path).observed(move |write| {
+            events.lock().unwrap().push(match write {
+                StoreWrite::Set { key, .. } => format!("set {key}"),
+                StoreWrite::Delete { key } => format!("delete {key}"),
+            });
+        });
 
         let other = parse(r#"{"params":{"appName":"g2","runner":"nile"}}"#);
         store.save_queue(&[element(), other.clone()]).unwrap();
         writes.lock().unwrap().clear();
+        heard.lock().unwrap().clear();
 
         store
             .clear_then_save_queue(std::slice::from_ref(&other))
             .unwrap();
 
         let writes = writes.lock().unwrap();
-        assert_eq!(writes.len(), 2, "one write for the remove, one for the set");
-        let first = parse(&writes[0]);
-        assert!(first.get("queue").is_none());
+        assert_eq!(writes.len(), 1);
         assert_eq!(
-            parse(&writes[1]).get("queue"),
+            parse(&writes[0]).get("queue"),
             Some(&Json::Arr(vec![other]))
         );
+        assert_eq!(*heard.lock().unwrap(), ["delete queue", "set queue"]);
+    }
+
+    #[test]
+    fn a_failed_save_after_a_removal_leaves_the_queue_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = file_in(&dir);
+        let other = parse(r#"{"params":{"appName":"g2","runner":"nile"}}"#);
+        let before = vec![element(), other.clone()];
+        open(&StoreHost::new(), &path).save_queue(&before).unwrap();
+
+        let writer: Writer = Arc::new(|_, _, _| Err(io::Error::other("disk full")));
+        let heard: Arc<Mutex<usize>> = Arc::default();
+        let events = heard.clone();
+        let store = open(&StoreHost::with_writer(writer), &path)
+            .observed(move |_| *events.lock().unwrap() += 1);
+
+        assert!(store
+            .clear_then_save_queue(std::slice::from_ref(&other))
+            .is_err());
+        assert_eq!(store.load().0, before);
+        assert_eq!(open(&StoreHost::new(), &path).load().0, before);
+        assert_eq!(*heard.lock().unwrap(), 0);
     }
 }
