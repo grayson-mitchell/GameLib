@@ -665,9 +665,15 @@ impl Scenario {
     pub fn new(input: &Value) -> Scenario {
         let fakes = Fakes::for_input(input);
         let dir = tempfile::tempdir().unwrap();
-        let seed = &input["seed"];
-        if !seed.is_null() {
-            std::fs::write(store_path(&dir), serde_json::to_string(seed).unwrap()).unwrap();
+        let mut seed = input["seed"].clone();
+        if let Some(document) = seed.as_object_mut() {
+            // Stamped as already migrated. The recordings are of the queue over its seed as
+            // written, and `gamelib-store` would otherwise migrate the file as it opens it.
+            document.insert(
+                "__internal__".to_owned(),
+                json!({ "gamelib": { "schemaVersion": 3 } }),
+            );
+            std::fs::write(store_path(&dir), seed.to_string()).unwrap();
         }
         let handle = boot(&fakes, &dir);
         Scenario { fakes, handle, dir }
