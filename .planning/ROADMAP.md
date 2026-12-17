@@ -2218,7 +2218,7 @@ Plans:
   3. Per-game bridge bottle removal runs in Rust behind the removal guard (D-02) and never touches a sibling bottle or follows a link
   4. The TS shared-redist modules and their schedule rows are deleted
 
-**Plans:** 21/21 plans executed in 13 waves
+**Plans:** 21/22 plans executed (21 in 13 waves + 1 gap closure)
 
 Plans:
 **Wave 1**
@@ -2267,6 +2267,9 @@ Plans:
 
 **Wave 13** *(blocked on Wave 12 completion)*
 - [x] 95.1-21-PLAN.md — Retire `store_version_gate` and `store_backup_file`; phase gate
+
+**Gap closure** *(G-95.1-1 from `95.1-UAT.md`, review WR-01)*
+- [ ] 95.1-22-PLAN.md — Register-then-check cancel forward in `ProcWineRunner` (in-window unit proof), a real-child user-cancel arm in its own binary (`tests/redist_user_cancel.rs` on a shared `redist_rig`), WR-01 recorded fixed
 
 ### Phase 95.2: Bridge install runs in Rust (INSERTED)
 
