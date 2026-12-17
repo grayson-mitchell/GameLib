@@ -1,4 +1,137 @@
 {
+  "cancel_at_first_tick": {
+    "effects": {
+      "0": [
+        [0, 0, 11],
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "WARNING",
+          "prefix": "DownloadManager",
+          "text": "Installation of a aborted!"
+        },
+        {
+          "kind": "notify",
+          "atMs": 0,
+          "title": "Title of a",
+          "body": "Installation Canceled"
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "finished",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 1797508800000,
+              "params": {
+                "appName": "a",
+                "runner": "legendary",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "a",
+                  "title": "Title of a",
+                  "runner": "legendary"
+                },
+                "size": "1 GiB"
+              },
+              "status": "abort"
+            }
+          ]
+        },
+        [2, 5, 6],
+        [0, 7, 11]
+      ]
+    },
+    "skip": [2],
+    "results": {
+      "1": {
+        "elements": [],
+        "finished": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 1797508800000,
+            "params": {
+              "appName": "a",
+              "runner": "legendary",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "a",
+                "title": "Title of a",
+                "runner": "legendary"
+              },
+              "size": "1 GiB"
+            },
+            "status": "abort"
+          }
+        ],
+        "state": "idle"
+      },
+      "3": {
+        "elements": [],
+        "finished": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 1797508800000,
+            "params": {
+              "appName": "a",
+              "runner": "legendary",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "a",
+                "title": "Title of a",
+                "runner": "legendary"
+              },
+              "size": "1 GiB"
+            },
+            "status": "abort"
+          }
+        ],
+        "state": "idle"
+      }
+    },
+    "file": {
+      "finished": [
+        {
+          "type": "install",
+          "addToQueueTime": 1000,
+          "startTime": 1797508800000,
+          "endTime": 1797508800000,
+          "params": {
+            "appName": "a",
+            "runner": "legendary",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "a",
+              "title": "Title of a",
+              "runner": "legendary"
+            },
+            "size": "1 GiB"
+          },
+          "status": "abort"
+        }
+      ],
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 3
+        }
+      },
+      "queue": []
+    },
+    "why": "A cancel that arrives while the run is still asking whether Epic is down, before any runner was called and so before any abort was registered. The TS ran on: it announced the installation, called the runner for a game that was no longer in the queue, and recorded it as finished `done`. The run looks at its token after that check, so the runner is not called and the download ends as the cancel it was. The recorded settle is skipped: there is no runner call to settle."
+  },
   "pause_persisted_head_before_startup": {
     "effects": {
       "2": []

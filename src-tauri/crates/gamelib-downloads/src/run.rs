@@ -92,6 +92,11 @@ impl Run<'_> {
         {
             return RunOutcome::of(DmStatus::Error);
         }
+        // A pause or a cancel that came during the checks: there is no abort registered yet that
+        // could reach the runner, so it must not be called.
+        if cancel.is_cancelled() {
+            return RunOutcome::of(DmStatus::Abort);
+        }
         if self.runner == "gog" {
             ctx.host.remove_gog_manifest(self.app);
         }
@@ -259,6 +264,9 @@ impl Run<'_> {
             .await
         {
             return RunOutcome::of(DmStatus::Error);
+        }
+        if cancel.is_cancelled() {
+            return RunOutcome::of(DmStatus::Abort);
         }
 
         ctx.emitter
