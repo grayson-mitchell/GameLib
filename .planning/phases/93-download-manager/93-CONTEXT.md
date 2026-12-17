@@ -133,6 +133,16 @@ Phase 98 gate (D-09).
   deletion plan (channel manifest, `relay_commands.rs`, `Cargo.lock`,
   `EXPECTED_LOCKFILE_CRATE_NAMES`).
 
+### Bridge-routed Steam installs and updates
+- **D-17:** **A Steam install or update that routes to the macOS bridge runs through a temporary
+  hand-off to the existing TS drivers until Phase 98.** The Rust queue sends a one-way frame
+  (`runToken` + element), the TS driver runs and reports back with a TS-to-Rust "run settled" op,
+  cancel is a second one-way frame, sidecar death maps to `error`, and the stall watchdog sees
+  bridge progress and awaiting-user states on this path. Every row it adds is `deletedBy: 98`. This
+  is a recorded, temporary exception to "Rust never calls TS" and to D-12, and an exception to
+  D-16 for these bridge-driver rows only. *(Operator decision 2026-12-17, plan-phase, research
+  Open Question 1.)*
+
 ### Claude's Discretion
 - Where the queue lives (a `gamelib-downloads` crate, or inside an existing crate), as long as
   dependencies point at the runner crates, `gamelib-store` and `gamelib-proc`, never the reverse.

@@ -546,7 +546,10 @@ Check the TS source for the exact first-observation behaviour of `bytes` when wr
 | A4 | The three TS re-entrancy quirks in Pattern 2 are reachable | Pattern 2 | They are from code reading only; a golden scenario may show a guard elsewhere and the fix commit is then unnecessary |
 | A5 | Crate name `gamelib-downloads` and all symbol names in examples | Structure, examples | Naming only |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+> Resolved 2026-12-17: Q1 = option (b), operator decision, recorded as D-17 in 93-CONTEXT.md.
+> Q2 and Q3 = the recommendations below, taken as planning defaults (no user decision needed).
 
 1. **How does the Rust queue run a Steam bridge-routed install or update? (decide before planning)**
    - What we know: `steamlaunch_install` / `steamlaunch_update` answer a bridge route and TS does the work (sign-in lease, bottle provisioning, engine decision, removal facts, the TS join map `nativeInstallsInFlight`). Those drivers' schedule rows (`installBottleOrBridge`, `installBridgeGame`, `runBridgeInstallFlight`, `driveBridgeUpdate` and siblings) are `deletedBy: 98`.
