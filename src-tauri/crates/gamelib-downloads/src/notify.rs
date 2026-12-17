@@ -21,7 +21,7 @@ pub fn process_notification(
     let (Some(app), Some(runner)) = (element::app_name(element), element::runner(element)) else {
         return;
     };
-    if runner == "gog" && app == "gog-redist" {
+    if outcome.unreported || (runner == "gog" && app == "gog-redist") {
         return;
     }
     let install = element::kind(element) == Some(Kind::Install);

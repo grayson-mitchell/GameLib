@@ -1,0 +1,756 @@
+//! The download queue (the TS `downloadqueue.ts`), as one actor task.
+//!
+//! [`spawn_actor`] starts the task and answers the [`DownloadsHandle`] the shell holds. The task owns
+//! the queue, the finished history, the queue state, the current element and the pause flags, and is
+//! the only writer of the `store/download-manager` row. Every change is persisted first, emitted
+//! second and published on the snapshot channel last; a change that could not be persisted is not
+//! emitted.
+//!
+//! The loop never waits for a run. A run, a size lookup and the check of a Steam head are spawned
+//! off it and report back on an internal completion channel, so a pause or a cancel is handled while
+//! any of them is in flight. The TS `initQueue` loop is therefore split at its awaits: `advance` is
+//! the top of the loop, `head_checked` continues after the Steam check and `settled` after the run.
+//! Whether a loop is the startup one travels with its continuation, as the TS `isStartup` local did.
+//!
+//! This is the parity port (D-11): it does what the TS did on every recorded scenario, including
+//! that two loops can run at once and start the same head twice.
+
+use std::future::Future;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+use std::task::Poll;
+
+use gamelib_log::Level;
+use gamelib_store::json::Json;
+use serde_json::{json, Map};
+use tokio::sync::{mpsc, oneshot, watch};
+use tokio_util::sync::CancellationToken;
+
+use crate::element::{self, DmStatus, Kind};
+use crate::finished;
+use crate::handle::{ActorEnds, Command, DownloadsHandle, QueueSnapshot, QueueState};
+use crate::notify::process_notification;
+use crate::ports::{CancelDelete, DownloadsCtx, RunError, RunOutcome};
+use crate::run::run_element;
+use crate::store::DownloadStore;
+use crate::watchdog::WatchdogEvent;
+
+/// How many commands may wait for the loop before a sender waits for room (T-93-21).
+const COMMAND_CAPACITY: usize = 256;
+
+/// How many watchdog events a run may have unread. A run reads them as they come; one that falls
+/// this far behind loses events, with a log line.
+const WATCHDOG_EVENT_CAPACITY: usize = 1024;
+
+/// Starts the download queue over `store` and answers its handle.
+///
+/// The persisted queue and history are read before this returns, so the handle's first snapshot
+/// already holds them, and the persisted head is the current element: a pause or a cancel reaches it
+/// before anything has run. `startup_state` is the state until the first command (production passes
+/// [`QueueState::Idle`]). Nothing is started until a command asks for it.
+///
+/// Call it on a tokio runtime. The task ends when every clone of the handle is gone.
+pub fn spawn_actor(
+    ctx: DownloadsCtx,
+    store: DownloadStore,
+    startup_state: QueueState,
+) -> DownloadsHandle {
+    let (queue, finished) = store.load();
+    let (handle, ends) = DownloadsHandle::channel(
+        COMMAND_CAPACITY,
+        QueueSnapshot {
+            elements: queue.clone(),
+            finished: finished.clone(),
+            state: startup_state,
+        },
+    );
+    let ActorEnds {
+        commands,
+        snapshots,
+        quitting,
+    } = ends;
+    let (reports, reports_rx) = mpsc::unbounded_channel();
+    let actor = Actor {
+        ctx,
+        store,
+        current: queue.first().cloned(),
+        queue,
+        finished,
+        state: startup_state,
+        auto_paused: false,
+        started_up: false,
+        _quitting: quitting,
+        snapshots,
+        reports,
+        runs: Vec::new(),
+        next_run: 0,
+    };
+    tokio::spawn(actor.serve(commands, reports_rx));
+    handle
+}
+
+/// What work spawned off the loop reports back.
+enum Report {
+    /// The size lookup for a new element ended. `redist` is what has to be queued ahead of it.
+    Sized {
+        element: Json,
+        size: Result<String, String>,
+        redist: Result<Option<Json>, String>,
+    },
+    /// The host said whether the Steam install at the head is already installed.
+    HeadChecked {
+        startup: bool,
+        element: Json,
+        installed: bool,
+    },
+    /// Run `run` ended.
+    RunSettled { run: u64, outcome: RunOutcome },
+}
+
+/// One run that has been started and has not reported back.
+struct InFlight {
+    id: u64,
+    /// Whether the loop that started it is the startup one.
+    startup: bool,
+    /// The element as it was when the run started, with its `startTime`.
+    element: Json,
+    cancel: CancellationToken,
+    events: mpsc::Sender<WatchdogEvent>,
+}
+
+struct Actor {
+    ctx: DownloadsCtx,
+    store: DownloadStore,
+    queue: Vec<Json>,
+    finished: Vec<Json>,
+    state: QueueState,
+    /// The element a pause or a cancel acts on: the persisted head at boot, then whatever a loop
+    /// last started or deferred. It is not cleared when its run ends.
+    current: Option<Json>,
+    /// The pause was the connectivity monitor's, so coming back online resumes it.
+    auto_paused: bool,
+    /// The first [`Command::Startup`] has been handled, so the prune has run.
+    started_up: bool,
+    /// The handle's quitting flag. The parity queue does not read it.
+    _quitting: Arc<AtomicBool>,
+    snapshots: watch::Sender<QueueSnapshot>,
+    reports: mpsc::UnboundedSender<Report>,
+    runs: Vec<InFlight>,
+    next_run: u64,
+}
+
+impl Actor {
+    async fn serve(
+        mut self,
+        mut commands: mpsc::Receiver<Command>,
+        mut reports: mpsc::UnboundedReceiver<Report>,
+    ) {
+        loop {
+            tokio::select! {
+                biased;
+                // Never `None`: the actor holds a sender itself.
+                Some(report) = reports.recv() => self.on_report(report).await,
+                command = commands.recv() => match command {
+                    Some(command) => self.on_command(command).await,
+                    None => return,
+                },
+            }
+        }
+    }
+
+    async fn on_command(&mut self, command: Command) {
+        match command {
+            Command::Enqueue { element } => self.enqueue(element).await,
+            Command::Remove { app_name } => {
+                self.remove_from_queue(&app_name, false);
+            }
+            Command::Pause => self.pause(),
+            Command::Resume => self.resume().await,
+            Command::Cancel { remove_downloaded } => self.cancel(remove_downloaded),
+            Command::Startup => {
+                // Ahead of anything that looks at the state or the head, so no gate on starting a
+                // run can skip it (D-13).
+                if !self.started_up {
+                    self.started_up = true;
+                    self.prune_unknown_runners();
+                }
+                self.advance(true).await;
+            }
+            Command::Online(online) => self.connectivity(online).await,
+            Command::Progress { app, payload } => {
+                self.forward(WatchdogEvent::Progress {
+                    app_name: app,
+                    status: payload.to_value(),
+                });
+            }
+            Command::AwaitingUser { app, value } => {
+                self.forward(WatchdogEvent::AwaitingUser {
+                    app_name: app,
+                    awaiting: value,
+                });
+            }
+            // The fact is the shared flag; the command is only a wake-up.
+            Command::MarkQuitting => {}
+            // No run is bridged until the shell's runner adapters exist.
+            Command::BridgeSettled { .. } => {}
+        }
+    }
+
+    async fn on_report(&mut self, report: Report) {
+        match report {
+            Report::Sized {
+                element,
+                size,
+                redist,
+            } => self.sized(element, size, redist).await,
+            Report::HeadChecked {
+                startup,
+                element,
+                installed,
+            } => self.head_checked(startup, element, installed).await,
+            Report::RunSettled { run, outcome } => self.settled(run, outcome).await,
+        }
+    }
+
+    fn log(&self, level: Level, message: &str) {
+        self.ctx.host.log(level, message);
+    }
+
+    fn publish(&self) {
+        self.snapshots.send_replace(QueueSnapshot {
+            elements: self.queue.clone(),
+            finished: self.finished.clone(),
+            state: self.state,
+        });
+    }
+
+    fn emit(&self) {
+        self.ctx
+            .emitter
+            .queue_changed(&self.queue, &self.finished, self.state);
+    }
+
+    /// Persists `queue` and takes it as the queue. `false`, with the queue unchanged, when the write
+    /// failed: the caller then emits nothing.
+    fn save_queue(&mut self, queue: Vec<Json>) -> bool {
+        if let Err(error) = self.store.save_queue(&queue) {
+            self.log(
+                Level::Error,
+                &format!("Could not save the download queue: {error}"),
+            );
+            return false;
+        }
+        self.queue = queue;
+        true
+    }
+
+    /// [`Actor::save_queue`], as the remove and set a removal is written as.
+    fn save_queue_after_removal(&mut self, queue: Vec<Json>) -> bool {
+        if let Err(error) = self.store.clear_then_save_queue(&queue) {
+            self.log(
+                Level::Error,
+                &format!("Could not save the download queue: {error}"),
+            );
+            return false;
+        }
+        self.queue = queue;
+        true
+    }
+
+    fn prune_unknown_runners(&mut self) {
+        let mut queue = self.queue.clone();
+        let mut history = self.finished.clone();
+        let pruned = finished::prune_unknown_runners(&mut queue, &mut history);
+        if !pruned.queue.is_empty() {
+            self.save_queue(queue);
+        }
+        if !pruned.finished.is_empty() {
+            match self.store.save_finished(&history) {
+                Ok(()) => self.finished = history,
+                Err(error) => self.log(
+                    Level::Error,
+                    &format!("Could not save the finished downloads: {error}"),
+                ),
+            }
+        }
+        if let Some(warning) = pruned.warning() {
+            self.log(Level::Warning, &warning);
+            self.publish();
+        }
+    }
+
+    async fn enqueue(&mut self, element: Json) {
+        let (Some(app), Some(runner)) = (element::app_name(&element), element::runner(&element))
+        else {
+            self.log(Level::Error, "Can not add undefined element to queue!");
+            return;
+        };
+        let mut status = json!({ "appName": app, "runner": runner, "status": "queued" });
+        if let Some(path) = element::install_path(&element) {
+            status["folder"] = json!(path);
+        }
+        let is_gog = runner == "gog";
+        self.ctx.emitter.game_status(Json::from(status));
+
+        if self.queue.iter().any(|e| element::same_entry(e, &element)) {
+            self.add(element, None).await;
+            return;
+        }
+        let host = self.ctx.host.clone();
+        let reports = self.reports.clone();
+        let exiting = self.ctx.shutdown.token();
+        tokio::spawn(async move {
+            let lookups = async {
+                let size = host.size_text(element.clone()).await;
+                let redist = if is_gog {
+                    host.gog_redist_element(element.clone()).await
+                } else {
+                    Ok(None)
+                };
+                (size, redist)
+            };
+            tokio::select! {
+                () = exiting.cancelled() => {}
+                (size, redist) = lookups => {
+                    let _ = reports.send(Report::Sized { element, size, redist });
+                }
+            }
+        });
+    }
+
+    async fn sized(
+        &mut self,
+        mut element: Json,
+        size: Result<String, String>,
+        redist: Result<Option<Json>, String>,
+    ) {
+        let size = size.unwrap_or_else(|error| {
+            self.log(
+                Level::Warning,
+                &format!("Could not read the download size: {error}"),
+            );
+            "?? MB".to_owned()
+        });
+        element::set_size(&mut element, &size);
+        let redist = redist.unwrap_or_else(|error| {
+            self.log(
+                Level::Warning,
+                &format!("Could not queue the GOG redistributables: {error}"),
+            );
+            None
+        });
+        self.add(element, redist).await;
+    }
+
+    /// Puts `element` in the queue, in place of the entry for the same app and runner or at the end
+    /// behind `redist`, and starts the queue when it is idle. The queue is read here, after any
+    /// lookup, so what changed during the lookup is kept.
+    async fn add(&mut self, element: Json, redist: Option<Json>) {
+        let title = element::game_info_title(&element)
+            .or_else(|| element::app_name(&element))
+            .unwrap_or_default()
+            .to_owned();
+        let mut queue = self.queue.clone();
+        match queue.iter().position(|e| element::same_entry(e, &element)) {
+            Some(index) => queue[index] = element,
+            None => {
+                queue.extend(redist);
+                queue.push(element);
+            }
+        }
+        if !self.save_queue(queue) {
+            return;
+        }
+        self.log(
+            Level::Info,
+            &format!("{title}  was added to the download queue."),
+        );
+        self.emit();
+        self.publish();
+        if self.state == QueueState::Idle || self.current.is_none() {
+            self.advance(false).await;
+        }
+    }
+
+    /// Takes the first element for `app` out of the queue (the TS `removeFromQueue`). A completed
+    /// Steam element gets its `done` from Steam's own poller, so only `force_status` sends one.
+    /// `false` when the queue could not be saved.
+    fn remove_from_queue(&mut self, app: &str, force_status: bool) -> bool {
+        if app.is_empty() || !self.store.has_queue() {
+            return true;
+        }
+        let index = self
+            .queue
+            .iter()
+            .position(|e| element::app_name(e) == Some(app));
+        let mut external = false;
+        if let Some(index) = index {
+            external = element::is_steam_managed_externally(&self.queue[index]);
+            let mut queue = self.queue.clone();
+            queue.remove(index);
+            if !self.save_queue_after_removal(queue) {
+                return false;
+            }
+        }
+        if !external || force_status {
+            self.ctx
+                .emitter
+                .game_status(Json::from(json!({ "appName": app, "status": "done" })));
+        }
+        self.log(
+            Level::Info,
+            &format!("{app} removed from download manager."),
+        );
+        self.emit();
+        self.publish();
+        true
+    }
+
+    fn add_to_finished(&mut self, element: Json, status: Option<DmStatus>) {
+        let app = element::app_name(&element).unwrap_or_default().to_owned();
+        let mut history = self.finished.clone();
+        finished::upsert_finished(&mut history, element, status);
+        if let Err(error) = self.store.save_finished(&history) {
+            self.log(
+                Level::Error,
+                &format!("Could not save the finished downloads: {error}"),
+            );
+            return;
+        }
+        self.finished = history;
+        self.log(
+            Level::Info,
+            &format!("{app} added to download manager finished."),
+        );
+        self.publish();
+    }
+
+    /// The end of a loop: the queue is idle unless it was paused. Nothing is emitted for it.
+    fn end_loop(&mut self) {
+        if self.state != QueueState::Paused {
+            self.state = QueueState::Idle;
+        }
+        self.publish();
+    }
+
+    /// The top of the TS `initQueue` loop: does with the head what it asks for, up to the next
+    /// thing that has to be waited for.
+    async fn advance(&mut self, startup: bool) {
+        loop {
+            // An exit starts nothing new. What is queued stays queued.
+            if self.ctx.shutdown.token().is_cancelled() {
+                return self.end_loop();
+            }
+            let Some(head) = self.queue.first().cloned() else {
+                return self.end_loop();
+            };
+            if element::app_name(&head).unwrap_or_default().is_empty()
+                || element::runner(&head).is_none()
+            {
+                // It could be neither run nor removed by name, and would stay the head for ever.
+                self.log(
+                    Level::Error,
+                    "Dropped a queued download element that names no app or no runner",
+                );
+                let mut queue = self.queue.clone();
+                queue.remove(0);
+                if !self.save_queue_after_removal(queue) {
+                    return self.end_loop();
+                }
+                self.emit();
+                self.publish();
+                continue;
+            }
+            if element::kind(&head) == Some(Kind::Install)
+                && element::is_steam_managed_externally(&head)
+            {
+                return self.check_head(startup, head);
+            }
+            return self.start_or_defer(startup, head).await;
+        }
+    }
+
+    /// Asks the host whether the Steam install at the head is already a current full install: Steam
+    /// may have done it while the element was queued. An update is not asked about.
+    fn check_head(&self, startup: bool, head: Json) {
+        let answer = self.ctx.host.steam_head_installed(head.clone());
+        let reports = self.reports.clone();
+        let exiting = self.ctx.shutdown.token();
+        tokio::spawn(async move {
+            tokio::select! {
+                () = exiting.cancelled() => {}
+                installed = answer => {
+                    let _ = reports.send(Report::HeadChecked {
+                        startup,
+                        element: head,
+                        installed,
+                    });
+                }
+            }
+        });
+    }
+
+    async fn head_checked(&mut self, startup: bool, checked: Json, installed: bool) {
+        // The answer is about the element that was the head when it was asked. If a cancel or a
+        // removal has moved the head since, look at the new one.
+        let head = match self.queue.first() {
+            Some(head) if element::same_entry(head, &checked) => head.clone(),
+            _ => return self.advance(startup).await,
+        };
+        if !installed {
+            return self.start_or_defer(startup, head).await;
+        }
+        let app = element::app_name(&head).unwrap_or_default().to_owned();
+        if self.current.as_ref().and_then(element::app_name) == Some(app.as_str()) {
+            self.current = None;
+        }
+        // Dropped, and not recorded as finished: it installed nothing.
+        if !self.remove_from_queue(&app, true) {
+            return self.end_loop();
+        }
+        self.advance(startup).await;
+    }
+
+    async fn start_or_defer(&mut self, startup: bool, mut head: Json) {
+        if startup && element::is_steam_managed_externally(&head) {
+            // A persisted Steam head is offered for resuming and not started unattended (D-03).
+            let app = element::app_name(&head).unwrap_or_default().to_owned();
+            self.current = Some(head);
+            self.log(
+                Level::Info,
+                &format!(
+                    "{app} is a persisted Steam queue head — surfacing as resumable, NOT auto-resuming on launch (debug/steam-install-slow-start Thread B)"
+                ),
+            );
+            self.emit();
+            return self.end_loop();
+        }
+        element::set_start_time(&mut head, self.ctx.clock.now_ms());
+        let mut queue = self.queue.clone();
+        queue[0] = head.clone();
+        if !self.save_queue(queue) {
+            return self.end_loop();
+        }
+        self.current = Some(head.clone());
+        self.state = QueueState::Running;
+        self.emit();
+        self.publish();
+        self.start_run(startup, head).await;
+    }
+
+    /// Spawns the run of `element` and returns once it has been polled for the first time, so what a
+    /// run does before its first wait is done before the loop takes its next command (as in the TS,
+    /// where that part was synchronous). The run itself is not waited for.
+    async fn start_run(&mut self, startup: bool, element: Json) {
+        let id = self.next_run;
+        self.next_run += 1;
+        let cancel = self.ctx.shutdown.token().child_token();
+        let (events, events_rx) = mpsc::channel(WATCHDOG_EVENT_CAPACITY);
+        let (polled, first_poll) = oneshot::channel();
+        // In flight from before the runner is called until the report is sent (D-15).
+        let registrant = self.ctx.shutdown.register("downloads-run");
+
+        let ctx = self.ctx.clone();
+        let run = tokio::spawn({
+            let element = element.clone();
+            let cancel = cancel.clone();
+            async move {
+                let kind = element::kind(&element).unwrap_or(Kind::Update);
+                let run = run_element(&ctx, &element, kind, cancel, events_rx);
+                signal_first_poll(run, polled).await
+            }
+        });
+        let reports = self.reports.clone();
+        tokio::spawn(async move {
+            // A run that panicked still has to report, or its loop would never end.
+            let outcome = run.await.unwrap_or_else(|error| RunOutcome {
+                error: Some(RunError {
+                    message: format!("the run task failed: {error}"),
+                    ..RunError::default()
+                }),
+                ..RunOutcome::of(DmStatus::Error)
+            });
+            let _ = reports.send(Report::RunSettled { run: id, outcome });
+            drop(registrant);
+        });
+
+        self.runs.push(InFlight {
+            id,
+            startup,
+            element,
+            cancel,
+            events,
+        });
+        let _ = first_poll.await;
+    }
+
+    /// What the TS loop did when its awaited run returned.
+    async fn settled(&mut self, id: u64, outcome: RunOutcome) {
+        let Some(index) = self.runs.iter().position(|run| run.id == id) else {
+            return;
+        };
+        let InFlight {
+            startup,
+            mut element,
+            ..
+        } = self.runs.remove(index);
+        let app = element::app_name(&element).unwrap_or_default().to_owned();
+        if self.ctx.shutdown.token().is_cancelled() && outcome.status != DmStatus::Done {
+            // The exit cancelled it. Settling it would take the download out of the queue.
+            self.log(
+                Level::Info,
+                &format!("The app is exiting; {app} stays in the download queue"),
+            );
+            return self.end_loop();
+        }
+        element::set_end_time(&mut element, self.ctx.clock.now_ms());
+        let paused = self.state == QueueState::Paused;
+        process_notification(&self.ctx, &element, &outcome, paused);
+        if paused {
+            return self.end_loop();
+        }
+        // A run deferred to a guided setup installed nothing, so it is not history.
+        if !outcome.deferred_to_setup {
+            let status = (!outcome.unreported).then_some(outcome.status);
+            self.add_to_finished(element, status);
+        }
+        if !self.remove_from_queue(&app, false) {
+            return self.end_loop();
+        }
+        self.advance(startup).await;
+    }
+
+    fn pause(&mut self) {
+        if let Some(current) = self.current.clone() {
+            self.stop(&current);
+        }
+        self.state = QueueState::Paused;
+        self.auto_paused = false;
+        self.emit();
+        self.publish();
+    }
+
+    async fn resume(&mut self) {
+        self.auto_paused = false;
+        self.advance(false).await;
+    }
+
+    async fn connectivity(&mut self, online: bool) {
+        if !online && self.state == QueueState::Running {
+            self.log(Level::Info, "System offline, auto-pausing downloads");
+            self.pause();
+            self.auto_paused = true;
+        } else if online && self.auto_paused {
+            self.log(Level::Info, "System online, auto-resuming downloads");
+            self.resume().await;
+        }
+    }
+
+    /// Stops `element`'s download: the abort registered for its app, the runner's own stop, and the
+    /// token of every run of it in flight.
+    fn stop(&self, element: &Json) {
+        self.ctx.runner.abort(element);
+        self.ctx.runner.stop(element);
+        let app = element::app_name(element);
+        for run in &self.runs {
+            if element::app_name(&run.element) == app {
+                run.cancel.cancel();
+            }
+        }
+    }
+
+    fn cancel(&mut self, remove_downloaded: bool) {
+        let Some(current) = self.current.clone() else {
+            return;
+        };
+        for dlc in element::install_dlcs(&current) {
+            self.remove_from_queue(dlc, true);
+        }
+        if self.state == QueueState::Running {
+            self.stop(&current);
+        }
+        // Forced: a cancelled Steam download never gets a `done` from Steam's poller.
+        self.remove_from_queue(element::app_name(&current).unwrap_or_default(), true);
+        if remove_downloaded {
+            self.delete_cancelled(current);
+        }
+        self.current = None;
+    }
+
+    /// Deletes what a cancelled download left behind, off the loop, and tells the user when a Steam
+    /// download's files were kept or could not be deleted. The notice carries the game's title and
+    /// fixed copy, never a path or a reason.
+    fn delete_cancelled(&self, element: Json) {
+        let app = element::app_name(&element).unwrap_or_default().to_owned();
+        let external = element::is_steam_managed_externally(&element);
+        let title = self
+            .ctx
+            .host
+            .game_title(element::runner(&element).unwrap_or_default(), &app)
+            .filter(|title| !title.is_empty())
+            .or_else(|| element::game_info_title(&element).map(str::to_owned))
+            .unwrap_or_else(|| app.clone());
+        let registrant = self.ctx.shutdown.register("downloads-cancel-delete");
+        let delete = self.ctx.host.cancel_delete(element);
+        let ctx = self.ctx.clone();
+        tokio::spawn(async move {
+            let body = match delete.await {
+                CancelDelete::Refused if !external => {
+                    ctx.host.log(
+                        Level::Error,
+                        &format!("Could not remove cancelled download folder for {app}"),
+                    );
+                    None
+                }
+                CancelDelete::Refused => Some((
+                    "gamelib:notify.steamCancelDelete.refused",
+                    "Couldn't delete the downloaded files. Some or all of them may still be on disk.",
+                )),
+                CancelDelete::KeptSharedDirectory if external => Some((
+                    "gamelib:notify.steamCancelDelete.keptShared",
+                    "Download removed. Its folder was kept because another Steam game uses it.",
+                )),
+                CancelDelete::KeptSharedDirectory | CancelDelete::Done => None,
+            };
+            if let Some((key, default)) = body {
+                let body = ctx.catalog.t_unescaped(key, default, &Map::new());
+                ctx.host.notify(&title, &body);
+            }
+            drop(registrant);
+        });
+    }
+
+    /// Hands `event` to every run in flight. Each run's watchdog ignores an event for another app.
+    fn forward(&self, event: WatchdogEvent) {
+        let app = match &event {
+            WatchdogEvent::Progress { app_name, .. }
+            | WatchdogEvent::AwaitingUser { app_name, .. } => app_name.clone(),
+        };
+        for run in &self.runs {
+            if element::app_name(&run.element) != Some(app.as_str()) {
+                continue;
+            }
+            // An update has no watchdog and drops its receiver, which is not worth a line.
+            if let Err(mpsc::error::TrySendError::Full(_)) = run.events.try_send(event.clone()) {
+                self.log(
+                    Level::Warning,
+                    &format!("Dropped a progress event for {app}: the run is not reading them"),
+                );
+            }
+        }
+    }
+}
+
+/// Drives `future` to its end, sending on `polled` once its first poll has returned.
+async fn signal_first_poll<F: Future>(future: F, polled: oneshot::Sender<()>) -> F::Output {
+    let mut future = std::pin::pin!(future);
+    let mut polled = Some(polled);
+    std::future::poll_fn(move |cx| {
+        let poll: Poll<F::Output> = future.as_mut().poll(cx);
+        if let Some(polled) = polled.take() {
+            let _ = polled.send(());
+        }
+        poll
+    })
+    .await
+}

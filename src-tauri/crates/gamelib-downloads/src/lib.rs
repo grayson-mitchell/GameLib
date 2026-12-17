@@ -6,9 +6,10 @@
 //! the persisted row, `element` reads and writes one element, `finished` is the list rules,
 //! `watchdog` is the no-progress bound on a run, `run` is what running one element does and
 //! `notify` is what the user is told when it has ended.
-//! `handle` is what the shell holds, and `ports` is everything the crate asks of the shell, so it
+//! `actor` is the queue itself, `handle` is what the shell holds of it, and `ports` is everything the crate asks of the shell, so it
 //! depends on no runner crate and not on `tauri`.
 
+pub mod actor;
 pub mod element;
 pub mod finished;
 pub mod handle;
