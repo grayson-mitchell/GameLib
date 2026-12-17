@@ -15,7 +15,7 @@
     "src/frontend/screens/Library/librarySort.ts": 1,
     "src/backend/macArch/recovery.ts": 1,
     "src/backend/protocol.ts": 1,
-    "src/backend/testUtils/gameInfoFixtures.ts": 10,
+    "src/backend/testUtils/gameInfoFixtures.ts": 8,
     "src/backend/utils.ts": 3,
     "src/frontend/components/UI/NavShell/components/FilterFocusRow/index.tsx": 1,
     "src/frontend/components/UI/NavShell/components/FilterStoreFacet/index.tsx": 1,
