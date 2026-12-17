@@ -267,9 +267,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // the native route never prompts (golden launch--native-update-pending-no-prompt), so it goes with that branch (96).
   {
     shape: 'residue',
-    name: 'prepareBridgeLaunch',
+    name: 'playBehindUpdateGate',
     file: `${BRIDGE_DIR}/bridgeLaunchUpdateGate.ts`,
-    why: "the router's one pre-step before steamlaunch_play (97.3-02, D-14): the route read, the per-game Launch without Steam skip, the per-boot in-flight join, then the bridge pre-launch update gate (the notice, the three-button dialog and the queue add, relocated from launchUpdateGate.ts by 90.2-16 and now private to this file)",
+    why: "the router's one wrapper around steamlaunch_play (97.3-02, D-14; 97.3 review WR-61, WR-62): the skip for a press whose app already has a Play in flight, the route read, the per-boot gate join, then the bridge pre-launch update gate (the notice, the three-button dialog and the queue add, relocated from launchUpdateGate.ts by 90.2-16 and now private to this file)",
     usedBy: [ROUTER],
     // 96.4-04 (D-03, D-964-01): 96.4 -> 97. 97-11 (D-14, 2026-12-13): 97 -> 93. The update gate stays a TS pre-step in the 98
     // router, run when the launch route answers a bridge route and before steamlaunch_play; it needs the TS download queue
@@ -896,10 +896,10 @@ const ROUTER_BRANCHES: readonly RouterBranch[] = [
     deletedBy: 98
   },
   {
-    // 97.3-02 (D-14): the update gate as one TS pre-step before steamlaunch_play: route read, per-game setting, the
-    // per-boot in-flight join, then the gate. launch() keeps one Rust shim call plus this one scheduled function.
+    // 97.3-02 (D-14): the update gate as one TS wrapper around steamlaunch_play: the in-flight Play skip, route read, the
+    // per-boot gate join, then the gate. launch() keeps one Rust shim call plus this one scheduled function.
     // 97.3-09: the two 97 rows of the TS bridge head (launchBridgeRouteInFlight, bridgeDirectLaunchVerdict) are gone.
-    name: 'prepareBridgeLaunch',
+    name: 'playBehindUpdateGate',
     file: `${BRIDGE_DIR}/bridgeLaunchUpdateGate.ts`,
     deletedBy: 93
   },

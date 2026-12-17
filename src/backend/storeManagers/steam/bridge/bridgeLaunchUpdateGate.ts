@@ -111,6 +111,29 @@ async function gateBridgeLaunchOnUpdate(
 }
 
 /**
+ * One press of Play behind the update gate. The Steam single flight is entered inside `play` (`steamlaunch_play`), so the
+ * gate runs only for a press that no Play of the app is already past (97.3 review WR-62): a later press goes straight to
+ * `play` and joins that flight, instead of asking about an update of the game that is launching. Presses that arrive
+ * while the dialog is still open join the dialog (below).
+ */
+export async function playBehindUpdateGate(
+  steamGame: SteamGameHandle,
+  play: () => Promise<boolean>
+): Promise<boolean> {
+  const { playsInFlight } = steamGame.deps.steamSession.gameSession
+  const { appId } = steamGame
+  if (playsInFlight.has(appId)) return play()
+  if ((await prepareBridgeLaunch(steamGame)) === 'stop') return false
+  if (playsInFlight.has(appId)) return play()
+  playsInFlight.add(appId)
+  try {
+    return await play()
+  } finally {
+    playsInFlight.delete(appId)
+  }
+}
+
+/**
  * 97.3-02 (D-14): the one TS pre-step the router's `launch()` runs before `steamlaunch_play`. The gate needs the TS
  * download queue and `addToQueue`, and Rust never calls TS (95 D-03), so it stays here, run once per press.
  *
@@ -122,14 +145,16 @@ async function gateBridgeLaunchOnUpdate(
  * per-boot `updateGatesInFlight` map. Any failure of the pre-step (the route read, the queue read) answers `'launch'`,
  * so Play never hangs on the gate.
  */
-export async function prepareBridgeLaunch(
+async function prepareBridgeLaunch(
   steamGame: SteamGameHandle
 ): Promise<'launch' | 'stop'> {
   try {
     const { deps, appId } = steamGame
     const route = await steamlaunchRoute(deps, appId, 'launch')
     if (route.kind !== 'bridge') return 'launch'
-    const { updateGatesInFlight } = deps.steamSession.gameSession
+    const { playsInFlight, updateGatesInFlight } = deps.steamSession.gameSession
+    // Another press got past its gate while this one read the route: this one only joins that Play (WR-62).
+    if (playsInFlight.has(appId)) return 'launch'
     let gate = updateGatesInFlight.get(appId)
     if (!gate) {
       const run: Promise<'launch' | 'abort'> = gateBridgeLaunchOnUpdate(

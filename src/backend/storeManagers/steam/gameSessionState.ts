@@ -47,6 +47,12 @@ export interface SteamGameSessionState {
    */
   updateGatesInFlight: Map<string, Promise<'launch' | 'abort'>>
   /**
+   * 97.3 review WR-62: the appIds whose `steamlaunch_play` the router is waiting on, past the update gate. Another press
+   * meanwhile joins that Play's Rust flight and must not be asked about an update of the game that is launching. A plain
+   * per-boot Set, emptied when the leading Play settles.
+   */
+  playsInFlight: Set<string>
+  /**
    * Quick task 260905-luf (D-01): appIds for which `getGameInfo()`'s double
    * cache miss (the library mirror missed; the persisted store fallback it once had is gone, 89-20) has already been
    * logged THIS PROCESS.
@@ -213,6 +219,7 @@ export function createSteamGameSessionState(
   return {
     nativeInstallsInFlight,
     updateGatesInFlight: new Map<string, Promise<'launch' | 'abort'>>(),
+    playsInFlight: new Set<string>(),
     loggedEmptyGameInfoMisses: new Set<string>(),
     isNativeInstallInFlight: (appId) => nativeInstallsInFlight.has(appId)
   }

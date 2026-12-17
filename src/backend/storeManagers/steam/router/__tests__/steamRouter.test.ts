@@ -102,7 +102,8 @@ function scripted(
       gameSession: {
         loggedEmptyGameInfoMisses: new Set<string>(),
         nativeInstallsInFlight: new Map(),
-        updateGatesInFlight: new Map()
+        updateGatesInFlight: new Map(),
+        playsInFlight: new Set()
       }
     },
     stores: {
@@ -127,7 +128,7 @@ const FACTS = {
   protectedRoots: []
 }
 
-let prepareBridgeLaunch: jest.SpyInstance
+let playBehindUpdateGate: jest.SpyInstance
 let readStoredTitleConfig: jest.SpyInstance
 let installBottleOrBridge: jest.SpyInstance
 let removeDemotedNativeOrphan: jest.SpyInstance
@@ -145,9 +146,9 @@ beforeEach(() => {
   jest.replaceProperty(environment, 'isAppleSiliconMac', true)
   jest.spyOn(logger, 'logInfo').mockImplementation(() => undefined)
   jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
-  prepareBridgeLaunch = jest
-    .spyOn(bridgeLaunchUpdateGate, 'prepareBridgeLaunch')
-    .mockResolvedValue('launch')
+  playBehindUpdateGate = jest
+    .spyOn(bridgeLaunchUpdateGate, 'playBehindUpdateGate')
+    .mockImplementation((_game, play) => play())
   readStoredTitleConfig = jest
     .spyOn(titleSettings, 'readStoredTitleConfig')
     .mockReturnValue(undefined)
@@ -210,7 +211,7 @@ describe('SteamRouterGame.launch (Play)', () => {
   })
 
   it('a stopped update gate answers false before steamlaunch_play: no Play', async () => {
-    prepareBridgeLaunch.mockResolvedValue('stop')
+    playBehindUpdateGate.mockResolvedValue(false)
     const r = scripted({})
     await expect(new SteamRouterGame(APP, r.deps).launch(LOG)).resolves.toBe(
       false
@@ -225,7 +226,7 @@ describe('SteamRouterGame.launch (Play)', () => {
       retryAfterFailure: false
     }
     const ASK = { kind: 'launch' }
-    beforeEach(() => prepareBridgeLaunch.mockRestore())
+    beforeEach(() => playBehindUpdateGate.mockRestore())
 
     it('a bridge route runs the gate before steamlaunch_play', async () => {
       const r = scripted({
@@ -279,6 +280,54 @@ describe('SteamRouterGame.launch (Play)', () => {
       )
       expect(r.of(RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN)).toEqual([])
       expect(r.of(RUST_STEAMLAUNCH_PLAY)).toHaveLength(1)
+    })
+
+    it('a press while the first Play is still launching joins it and is not asked about an update (97.3 review WR-62)', async () => {
+      let finish: (launched: boolean) => void = () => undefined
+      const launching = new Promise<boolean>((resolve) => {
+        finish = resolve
+      })
+      let entered: () => void = () => undefined
+      const inPlay = new Promise<void>((resolve) => {
+        entered = resolve
+      })
+      const r = scripted({
+        [RUST_STEAMLAUNCH_ROUTE]: BRIDGE,
+        [RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN]: ASK,
+        [RUST_STEAMLAUNCH_PLAY]: () => {
+          entered()
+          return launching
+        }
+      })
+      const game = new SteamRouterGame(APP, r.deps)
+      const first = game.launch(LOG)
+      await inPlay
+      const second = game.launch(LOG)
+      finish(true)
+      await expect(Promise.all([first, second])).resolves.toEqual([true, true])
+      expect(r.of(RUST_STEAMLAUNCH_ROUTE)).toHaveLength(1)
+      expect(r.of(RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN)).toHaveLength(1)
+      expect(r.of(RUST_STEAMLAUNCH_PLAY)).toHaveLength(2)
+
+      // The leading Play settled: the next press is gated again.
+      await game.launch(LOG)
+      expect(r.of(RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN)).toHaveLength(2)
+    })
+
+    it('a Play that rejects releases the app for the next press gate (97.3 review WR-62)', async () => {
+      let calls = 0
+      const r = scripted({
+        [RUST_STEAMLAUNCH_ROUTE]: BRIDGE,
+        [RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN]: ASK,
+        [RUST_STEAMLAUNCH_PLAY]: () =>
+          ++calls === 1
+            ? Promise.reject(new Error('steamlaunch:not-ready'))
+            : true
+      })
+      const game = new SteamRouterGame(APP, r.deps)
+      await expect(game.launch(LOG)).rejects.toThrow('steamlaunch:not-ready')
+      await expect(game.launch(LOG)).resolves.toBe(true)
+      expect(r.of(RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN)).toHaveLength(2)
     })
 
     it('a double press joins one gate: one plan read for two presses', async () => {

@@ -9,7 +9,7 @@
  */
 import * as dialog from 'backend/dialog/dialog'
 import * as titleSettings from '../../titleSettings'
-import { prepareBridgeLaunch } from '../bridgeLaunchUpdateGate'
+import { playBehindUpdateGate } from '../bridgeLaunchUpdateGate'
 import type { SteamGameHandle } from '../../router/steamGameHandle'
 
 const APP = '1603180'
@@ -20,7 +20,14 @@ const BRIDGE_ROUTE = {
   retryAfterFailure: false
 }
 
-/** The gate through the scheduled pre-step (97.3-02: the gate itself is private to its file); `stop` is its abort. */
+/** What one press does at the gate: `launch` when the Play behind it runs, `stop` when it does not. */
+async function prepareBridgeLaunch(game: SteamGameHandle) {
+  return (await playBehindUpdateGate(game, () => Promise.resolve(true)))
+    ? 'launch'
+    : 'stop'
+}
+
+/** The gate through the scheduled wrapper (97.3-02: the gate itself is private to its file); `stop` is its abort. */
 async function gateBridgeLaunchOnUpdate(game: SteamGameHandle) {
   return (await prepareBridgeLaunch(game)) === 'stop' ? 'abort' : 'launch'
 }
@@ -93,7 +100,8 @@ function setup(
         nativeInstallsInFlight: new Map(
           opts.inFlight ? [[APP, opts.inFlight]] : []
         ),
-        updateGatesInFlight: new Map()
+        updateGatesInFlight: new Map(),
+        playsInFlight: new Set()
       }
     },
     dialogs: { showMessageBox },
