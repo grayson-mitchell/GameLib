@@ -486,7 +486,8 @@ impl Actor {
         }
         let index = self.queue.iter().position(|e| {
             element::app_name(e) == Some(app)
-                && runner.is_none_or(|runner| element::runner(e) == Some(runner))
+                && (runner.is_none()
+                    || runner.is_some_and(|runner| element::runner(e) == Some(runner)))
         });
         if index.is_none() && self.queue.iter().any(|e| element::app_name(e) == Some(app)) {
             // What is queued under this name is another store's download. It stays, and a status

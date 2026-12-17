@@ -979,9 +979,7 @@ mod tests {
             let second = scope.spawn(|| gate_with(&joins, &Plays::default(), shared.0, APP));
             // The joiner holds the flight's third reference: the map's, the leader's and its own.
             loop {
-                let held = locked(&joins.by_app)
-                    .get(APP)
-                    .map_or(0, |flight| Arc::strong_count(flight));
+                let held = locked(&joins.by_app).get(APP).map_or(0, Arc::strong_count);
                 if held >= 3 {
                     break;
                 }

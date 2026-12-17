@@ -869,7 +869,7 @@ mod tests {
             let started = tokio::time::Instant::now();
             let ended =
                 with_stall_timeout("620", &mut run, events, &runner, &element, &|_, _| {}).await;
-            let trip = ended.err().expect("the window ran out");
+            let trip = ended.expect_err("the window ran out");
             assert_eq!(started.elapsed(), INSTALL_NO_PROGRESS_TIMEOUT);
             assert!(trip
                 .message("stall")

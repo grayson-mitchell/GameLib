@@ -886,7 +886,7 @@ mod tests {
     fn enqueue_hands_the_element_to_the_actor() {
         let (slot, mut ends) = filled(4);
         let element = element();
-        assert_eq!(enqueue_in(slot, &[element.clone()]).unwrap(), Value::Null);
+        assert_eq!(enqueue_in(slot, std::slice::from_ref(&element)).unwrap(), Value::Null);
         assert_eq!(
             drain(&mut ends),
             vec![Command::Enqueue {
