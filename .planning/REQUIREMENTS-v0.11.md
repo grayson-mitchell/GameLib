@@ -88,8 +88,8 @@ Every requirement below is a "still works after the port" guarantee unless it sa
 | STM-03 | Phase 95 | Complete |
 | STM-04 | Phase 96.4 | Complete |
 | STM-05 | Phase 97 | Pending |
-| RET-01 | Phase 98 | Pending |
-| RET-04 | Phase 98 | Pending |
+| RET-01 | Phases 98 to 98.5 | Pending |
+| RET-04 | Phase 98.5 | Pending |
 | RET-02 | Phase 99 | Pending |
 | RET-03 | Phase 99 | Pending |
 

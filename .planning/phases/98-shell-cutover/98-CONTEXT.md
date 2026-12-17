@@ -16,7 +16,7 @@ right screen" means) and D-12 (which live checks are owed where).
 Out of scope:
 - Phase 99: deleting `src/backend`, the SEA build, the backend jest project and the sidecar CI steps;
   packaged builds without Node; the update-from-previous-release test (which now also takes D-12).
-- Phase 101: the running poll.
+- Phase 101: Steam Verify & Move install (see D-13).
 - New link types (D-04).
 
 </domain>
@@ -73,6 +73,13 @@ Out of scope:
   survives an upgrade", which needs two signed builds) is not run at the 98 gate. It joins Phase 99's
   signed update-from-previous-release test. Checks 1, 2, 3, 5, 6 and the todo's "Also check" items stay at
   the 98 gate. A plan in this phase re-homes check 4 in the todo so it is not lost.
+
+### Split and scope (operator, 2026-12-17, at plan time)
+- **Split approved:** the phase runs as 98 / 98.1 / 98.2 / 98.3 / 98.4 / 98.5 in strict sequence, per the
+  table in `98-RESEARCH.md`; ROADMAP holds each sub-phase's goal and success criteria. The sidecar keeps
+  running until 98.5.
+- **D-13 (Steam Move and Verify are ported as they are):** 98.3 ports today's Move stub and bridge-DLL-only
+  Verify unchanged. Phase 101 replaces them with the real Verify and Move. They are not dropped or hidden.
 
 ### Carried forward (locked in earlier phases; not re-asked)
 - **Measure, then split** (96 D-01, 97 D-01): the first planner pass sizes the phase. Over about 15 plans,
