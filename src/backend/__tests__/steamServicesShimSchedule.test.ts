@@ -247,36 +247,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
 
   {
     shape: 'shim',
-    name: 'steaminstallUpdatePromptPlan',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN',
-    why: "the pre-launch update prompt's decision (S18, user ruling 2); the TS half that keeps the dialog and the queue add is bridge/bridgeLaunchUpdateGate.ts (moved from launchUpdateGate.ts by 90.2-16, ruling 8), the bridge launch branch's one-caller helper",
-    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
-    // 90.2-14 (ruling 8, D-07): 90.2 -> 96. gameLaunch.ts dies in 90.2, but its bridge launch branch keeps the TS dialog:
-    // gateBridgeLaunchOnUpdate fronts launchBridgeGame, and 90.2-16 lifts that branch into bridge/bridgeLaunchRoute.ts (97.3-02: prepareBridgeLaunch, in bridgeLaunchUpdateGate.ts, now calls it before steamlaunch_play)
-    // (96), the surviving caller. The native route never prompts (golden launch--native-update-pending-no-prompt).
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchUpdateGate.ts, the launch head's update gate (imported by bridgeLaunchRoute.ts).
-    // 97-11 (D-14, 2026-12-13): 97 -> 93. The update gate stays a TS pre-step in the 98 router, run when steamlaunch_launch_route
-    // answers a bridge route and before steamlaunch_play; it needs the TS download queue (93) and Rust never calls TS (95 D-03).
-    deletedBy: 93
-  },
-  {
-    shape: 'shim',
-    name: 'steaminstallUpdatePromptAnswer',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER',
-    why: "records the update prompt's answer (S18, user ruling 2); bridge/bridgeLaunchUpdateGate.ts (the bridge launch branch's helper, 90.2-16) is the one caller",
-    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
-    // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with steaminstallUpdatePromptPlan: the bridge launch branch
-    // (bridge/bridgeLaunchRoute.ts after 90.2-16, 96) keeps the dialog and records its answer.
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchUpdateGate.ts, the launch head's update gate (imported by bridgeLaunchRoute.ts).
-    // 97-11 (D-14, 2026-12-13): 97 -> 93. The update gate stays a TS pre-step in the 98 router, run when steamlaunch_launch_route
-    // answers a bridge route and before steamlaunch_play; it needs the TS download queue (93) and Rust never calls TS (95 D-03).
-    deletedBy: 93
-  },
-
-  {
-    shape: 'shim',
     name: 'steaminstallValidate',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_VALIDATE',
@@ -344,30 +314,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'narrows steaminstall_detect_updates to SteamUpdateState[], failing closed to none; the Steam library manager (library/index.ts, 98) reads it',
     usedBy: [`${STEAM_DIR}/library/index.ts`],
     deletedBy: 98
-  },
-  {
-    shape: 'survivor',
-    name: 'parseUpdatePromptPlan',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: "narrows steaminstall_update_prompt_plan's closed kinds, failing to launch (the gate's no-update answer); bridge/bridgeLaunchUpdateGate.ts (the bridge launch branch's helper, 90.2-16) reads it",
-    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
-    // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with its shim: the bridge launch branch (bridge/bridgeLaunchRoute.ts, 96).
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchUpdateGate.ts, the launch head's update gate.
-    // 97-11 (D-14, 2026-12-13): 97 -> 93. The update gate stays a TS pre-step in the 98 router, run when steamlaunch_launch_route
-    // answers a bridge route and before steamlaunch_play; it needs the TS download queue (93) and Rust never calls TS (95 D-03).
-    deletedBy: 93
-  },
-  {
-    shape: 'survivor',
-    name: 'parseUpdatePromptAnswer',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: "narrows steaminstall_update_prompt_answer to launch or queue-update; bridge/bridgeLaunchUpdateGate.ts (the bridge launch branch's helper, 90.2-16) reads it",
-    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
-    // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with its shim: the bridge launch branch (bridge/bridgeLaunchRoute.ts, 96).
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchUpdateGate.ts, the launch head's update gate.
-    // 97-11 (D-14, 2026-12-13): 97 -> 93. The update gate stays a TS pre-step in the 98 router, run when steamlaunch_launch_route
-    // answers a bridge route and before steamlaunch_play; it needs the TS download queue (93) and Rust never calls TS (95 D-03).
-    deletedBy: 93
   },
   {
     shape: 'survivor',
@@ -1436,11 +1382,7 @@ describe('steamServicesShimSchedule', () => {
       steaminstallDeleteCancelled: 93,
       steaminstallQueueHeadInstalled: 93,
       steaminstallDetectUpdates: 98,
-      // 90.2-14 (ruling 8): the bridge launch branch keeps the dialog, so 90.2 -> 96.
-      // 96.4-05 (D-964-01): 96 -> 97; the importer pass finds bridge/bridgeLaunchUpdateGate.ts, the launch head's update gate.
-      // 97-11 (D-14, 2026-12-13): 97 -> 93, with the gate's rows (the TS download queue, 93, is its dependency).
-      steaminstallUpdatePromptPlan: 93,
-      steaminstallUpdatePromptAnswer: 93,
+      // 93-19: the two update-prompt shims are deleted with the TS launch gate (the gate runs the ops in the shell).
       // 90.2-14 (ruling 7): the router's repair and moveInstall reach gameMaintenance.ts until Phase 101.
       steaminstallValidate: 101,
       steaminstallHelperRequest: 101,

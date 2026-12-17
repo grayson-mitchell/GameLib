@@ -357,4 +357,11 @@ impl Owner {
     pub fn native_in_flight(&self, app_id: &str) -> bool {
         self.inner.lock().session.native_in_flight(app_id)
     }
+
+    /// Whether a native install of `app_id` is in flight and has not been stopped. The bridge launch's update gate
+    /// reads it (93-19): a run that is tearing down after a pause or a cancel is not an update in progress.
+    pub fn native_in_flight_live(&self, app_id: &str) -> bool {
+        let (in_flight, aborted) = self.inner.lock().session.flags(app_id);
+        in_flight && !aborted
+    }
 }

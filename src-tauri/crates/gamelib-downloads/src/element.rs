@@ -168,6 +168,38 @@ pub fn same_entry(a: &Json, b: &Json) -> bool {
     }
 }
 
+/// The `update` element for an installed game (the TS `buildUpdateQueueElement`), queued at `now_ms`.
+///
+/// `runner`, `path` and `platformToInstall` come from `game_info` (`runner`, `install.install_path`,
+/// `install.platform`), and one it does not carry is left out, as a JS `undefined` is not serialised.
+/// `params.unattended` is written only when `unattended` is true.
+pub fn build_update_element(game_info: &Json, app_id: &str, unattended: bool, now_ms: u64) -> Json {
+    let install = game_info.get("install");
+    let mut params = Obj::new();
+    params.insert_js("appName", Json::Str(app_id.to_string()));
+    params.insert_js("gameInfo", game_info.clone());
+    let placed = [
+        ("runner", game_info.get("runner")),
+        ("path", install.and_then(|i| i.get("install_path"))),
+        ("platformToInstall", install.and_then(|i| i.get("platform"))),
+    ];
+    for (key, value) in placed {
+        if let Some(value) = value {
+            params.insert_js(key, value.clone());
+        }
+    }
+    if unattended {
+        params.insert_js("unattended", Json::Bool(true));
+    }
+    let mut element = Obj::new();
+    element.insert_js("params", Json::Obj(params));
+    element.insert_js("type", Json::Str("update".to_string()));
+    element.insert_js("addToQueueTime", Json::Num(Num::U(now_ms)));
+    element.insert_js("endTime", Json::Num(Num::U(0)));
+    element.insert_js("startTime", Json::Num(Num::U(0)));
+    Json::Obj(element)
+}
+
 fn set(element: &mut Json, key: &str, value: Json) -> bool {
     match element {
         Json::Obj(obj) => {
@@ -364,6 +396,39 @@ mod tests {
         assert!(strip_user_paused(&mut e));
         assert!(!strip_user_paused(&mut e));
         assert_eq!(text(&e), r#"{"type":"install","future":1}"#);
+    }
+
+    #[test]
+    fn an_update_element_takes_its_place_from_the_installed_game() {
+        let info = parse(
+            r#"{"app_name":"g1","runner":"steam","install":{"install_path":"/p","platform":"Windows"}}"#,
+        );
+        let e = build_update_element(&info, "g1", false, 1700000000123);
+        assert_eq!(
+            text(&e),
+            r#"{"params":{"appName":"g1","gameInfo":{"app_name":"g1","runner":"steam","install":{"install_path":"/p","platform":"Windows"}},"runner":"steam","path":"/p","platformToInstall":"Windows"},"type":"update","addToQueueTime":1700000000123,"endTime":0,"startTime":0}"#
+        );
+        assert_eq!(kind(&e), Some(Kind::Update));
+        assert!(!unattended(&e));
+    }
+
+    #[test]
+    fn an_update_element_is_unattended_only_when_asked() {
+        let info =
+            parse(r#"{"runner":"steam","install":{"install_path":"/p","platform":"Windows"}}"#);
+        let asked = build_update_element(&info, "g1", true, 1);
+        assert!(unattended(&asked));
+        let not_asked = build_update_element(&info, "g1", false, 1);
+        assert!(params(&not_asked).is_some_and(|p| !p.contains_key("unattended")));
+    }
+
+    #[test]
+    fn an_update_element_leaves_out_what_the_game_does_not_carry() {
+        let e = build_update_element(&parse(r#"{"runner":"steam"}"#), "g1", false, 1);
+        assert_eq!(runner(&e), Some("steam"));
+        assert_eq!(install_path(&e), None);
+        assert_eq!(platform(&e), None);
+        assert!(params(&e).is_some_and(|p| !p.contains_key("path")));
     }
 
     #[test]

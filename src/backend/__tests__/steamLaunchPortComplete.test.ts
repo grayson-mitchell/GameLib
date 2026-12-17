@@ -707,7 +707,9 @@ describe('steam launch port complete: the 90.2 row census (90.2-25, SC4, D-07)',
     // head; the floor follows by exactly the 10 rows deleted, not to turn a run green.
     // 97.3-13 (2026-12-15): 9 -> 8. The session-reactions rows (the notice, the direct-launch outcome pair and the residue rows) are
     // deleted with bridgeSessionReactions.ts; the census reads 8 after, and the floor follows the measured count.
-    assertAtOrAboveFloor('bridge rows', rows.bridge, 8)
+    // 93-19 (2026-12-17): 8 -> 6. The update gate's two rows (the schedule row and its ROUTER_BRANCHES row) are deleted with
+    // bridgeLaunchUpdateGate.ts; the floor follows by exactly those two.
+    assertAtOrAboveFloor('bridge rows', rows.bridge, 6)
   })
 
   it('self-test: a planted 90.2 row literal is found, an inline self-test row is not, and an empty census is refused', () => {

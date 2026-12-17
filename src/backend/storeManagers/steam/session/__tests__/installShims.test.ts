@@ -79,32 +79,6 @@ const CASES: ReadonlyArray<{
   },
 
   {
-    name: 'steaminstallUpdatePromptPlan',
-    call: (rust) =>
-      shims.steaminstallUpdatePromptPlan(rust, {
-        appId: '440',
-        inFlight: false,
-        queuedUpdate: true,
-        queueRunning: false
-      }),
-    channel: 'steaminstall_update_prompt_plan',
-    args: [
-      { appId: '440', inFlight: false, queuedUpdate: true, queueRunning: false }
-    ]
-  },
-  {
-    name: 'steaminstallUpdatePromptAnswer',
-    call: (rust) =>
-      shims.steaminstallUpdatePromptAnswer(rust, {
-        appId: '440',
-        targetBuild: '200',
-        answer: 'dont-ask-again'
-      }),
-    channel: 'steaminstall_update_prompt_answer',
-    args: [{ appId: '440', targetBuild: '200', answer: 'dont-ask-again' }]
-  },
-
-  {
     name: 'steaminstallValidate',
     call: (rust) => shims.steaminstallValidate(rust, '730'),
     channel: 'steaminstall_validate',
@@ -152,7 +126,8 @@ describe('steaminstall shims', () => {
     // the bridge depot download, verify, update estimate, update context and installed-depot read lost their callers (95.3-16, 95.3-17).
     // 96.4-03: 11 -> 10, `steaminstallInstall` (no caller since 96.3-17) is deleted.
     // 97.3-14: 10 -> 9, `steaminstallSelectFiles` (its one caller, the original-file restore, is deleted) is deleted.
-    expect(CASES).toHaveLength(9)
+    // 93-19: 9 -> 7, the two update-prompt shims are deleted (the launch gate runs the ops in the shell).
+    expect(CASES).toHaveLength(7)
   })
 
   for (const c of CASES) {

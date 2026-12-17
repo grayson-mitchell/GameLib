@@ -126,6 +126,7 @@ mod engine_log;
 mod downloads_dispatch;
 mod downloads_handoff;
 mod downloads_host;
+mod downloads_launch_gate;
 mod downloads_native;
 mod downloads_runners;
 mod downloads_steam;
@@ -2596,6 +2597,7 @@ mod tests {
         "downloads_dispatch.rs",
         "downloads_handoff.rs",
         "downloads_host.rs",
+        "downloads_launch_gate.rs",
         "downloads_native.rs",
         "downloads_runners.rs",
         "downloads_runners/post_run.rs",
@@ -2691,6 +2693,7 @@ mod tests {
         include_str!("downloads_dispatch.rs"),
         include_str!("downloads_handoff.rs"),
         include_str!("downloads_host.rs"),
+        include_str!("downloads_launch_gate.rs"),
         include_str!("downloads_native.rs"),
         include_str!("downloads_runners.rs"),
         include_str!("downloads_runners/post_run.rs"),

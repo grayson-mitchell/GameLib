@@ -18,8 +18,6 @@ import {
   parseInstallReply,
   parseLibraryTargets,
   parseMoveAppOutcome,
-  parseUpdatePromptAnswer,
-  parseUpdatePromptPlan,
   parseUpdateStates
 } from '../installReplies'
 
@@ -86,8 +84,6 @@ describe('the narrower tests', () => {
       'parseInstallReply',
       'parseLibraryTargets',
       'parseMoveAppOutcome',
-      'parseUpdatePromptAnswer',
-      'parseUpdatePromptPlan',
       'parseUpdateStates'
     ])
   })
@@ -253,66 +249,6 @@ describe('parseUpdateStates', () => {
       ]
     )
   })
-})
-
-describe('parseUpdatePromptPlan', () => {
-  /** The members Rust answers for each kind (the TS recording also carries the dialog it showed, which Rust does not). */
-  const RUST_MEMBERS: Record<string, readonly string[]> = {
-    launch: ['kind'],
-    ask: ['kind', 'messageKey', 'title', 'message', 'targetBuild'],
-    'abort-notice': ['kind', 'messageKey', 'title', 'body']
-  }
-
-  it('reads recorded ask, abort-notice and launch decisions', () => {
-    for (const kase of [
-      'prompt-aborted-in-flight-ignored',
-      'prompt-partial-ledger',
-      'prompt-acf-bit4-cleared',
-      'prompt-update-queued-queue-running',
-      'prompt-current-launches'
-    ]) {
-      const decision = goldenMember(
-        'update_detect',
-        kase,
-        'gateBridgeLaunchOnUpdate',
-        'decision'
-      ) as Record<string, unknown>
-      const wire = Object.fromEntries(
-        (RUST_MEMBERS[String(decision.kind)] ?? []).map((k) => [k, decision[k]])
-      )
-      expect({ kase, parsed: parseUpdatePromptPlan(decision) }).toEqual({
-        kase,
-        parsed: wire
-      })
-    }
-    expect(parseUpdatePromptPlan({ kind: 'invalid-args' })).toEqual({
-      kind: 'invalid-args'
-    })
-  })
-
-  it("fails closed to launch, the gate's no-update answer", () =>
-    expectFailsClosed(parseUpdatePromptPlan, { kind: 'launch' }, [
-      { kind: 'ask', messageKey: 'k', title: 't', message: 'm' },
-      { kind: 'abort-notice', messageKey: 'k', title: 't' },
-      { kind: 'queue-update' }
-    ]))
-})
-
-describe('parseUpdatePromptAnswer', () => {
-  it('reads the two answers Rust gives', () => {
-    expect(parseUpdatePromptAnswer({ kind: 'queue-update' })).toEqual({
-      kind: 'queue-update'
-    })
-    expect(parseUpdatePromptAnswer({ kind: 'launch' })).toEqual({
-      kind: 'launch'
-    })
-  })
-
-  it('fails closed to launch', () =>
-    expectFailsClosed(parseUpdatePromptAnswer, { kind: 'launch' }, [
-      { kind: 'ask' },
-      { kind: 'QUEUE-UPDATE' }
-    ]))
 })
 
 describe('parseExecReply', () => {

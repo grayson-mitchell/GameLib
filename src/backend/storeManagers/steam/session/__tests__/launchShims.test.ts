@@ -121,30 +121,6 @@ const CASES: ReadonlyArray<{
     reply: { route: 'bridge', unattended: false, optInDlc: ['401'] }
   },
   {
-    name: 'steamlaunchRoute',
-    call: (rust) => shims.steamlaunchRoute(rust, '400', 'is-native'),
-    channel: 'steamlaunch_route',
-    args: [{ appId: '400', op: 'is-native' }],
-    reply: true
-  },
-  {
-    name: 'steamlaunchRoute',
-    call: (rust) => shims.steamlaunchRoute(rust, '400', 'bridge-route', true),
-    channel: 'steamlaunch_route',
-    args: [{ appId: '400', op: 'bridge-route', windowsBuildChosen: true }],
-    reply: {
-      route: 'not-eligible',
-      reason: null,
-      knownBadReason: null,
-      missingSymbols: [],
-      noticeRequired: false,
-      stubbedInterfaces: [],
-      identityFallback: false,
-      userRoute: null,
-      installedIn: null
-    }
-  },
-  {
     name: 'steamlaunchDirectLaunchVerdict',
     call: (rust) => shims.steamlaunchDirectLaunchVerdict(rust, '400'),
     channel: 'steamlaunch_direct_launch_verdict',
@@ -168,13 +144,6 @@ describe('steamlaunch shims', () => {
     expect([...new Set(CASES.map((c) => c.name))].sort()).toEqual(
       Object.keys(shims).sort()
     )
-  })
-
-  it('a route read answers the type of its op', async () => {
-    const { rust } = rustAnswering(false)
-    // Compile-time: the is-native read is a boolean, not the union of every read.
-    const native: boolean = await shims.steamlaunchRoute(rust, '1', 'is-native')
-    expect(native).toBe(false)
   })
 
   it.each(CASES.map((c) => [c.name, c.channel, c]))(
