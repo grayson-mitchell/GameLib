@@ -490,6 +490,9 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::DownloadsMarkQuitting => {
             downloads_dispatch::rpc_downloads_mark_quitting(args)
         }
+        RustInvokeChannel::DownloadsRunSettled => {
+            downloads_handoff::rpc_downloads_run_settled(args)
+        }
         RustInvokeChannel::LaunchRunnerKill => launch_dispatch::rpc_launch_runner_kill(args),
         RustInvokeChannel::LaunchRunnerAbort => launch_dispatch::rpc_launch_runner_abort(args),
         RustInvokeChannel::LaunchWineCommand => launch_dispatch::rpc_launch_wine_command(args),
