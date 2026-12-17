@@ -16,6 +16,7 @@ use std::sync::Arc;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_downloads::ports::BoxFuture;
 use gamelib_engine::config::{self as engine_config, SettingsFacts};
+use gamelib_engine::jsutil::js_truthy;
 use gamelib_gog::boot::{mac_arch, MacArchVerdict};
 use gamelib_gog::ctx::Platform;
 use gamelib_log::{Level, Prefix};
@@ -66,7 +67,8 @@ impl Finished {
 
     /// Whether the store's router had anything to do after a `done` of this kind.
     fn has_steps(&self) -> bool {
-        matches!((self.store, self.kind), (Store::Gog, Kind::Install))
+        // GOG and Epic after an install, Amazon after an install or an update.
+        self.kind == Kind::Install || self.store == Store::Nile
     }
 }
 
@@ -171,6 +173,10 @@ async fn check_mac_arch(ports: &dyn PostRunPorts, done: &Finished) {
 
 async fn add_shortcuts(ports: &dyn PostRunPorts, shutdown: &Shutdown, done: &Finished) {
     let entry = ports.entry(done.store, &done.app);
+    // A third-party launcher title (EA App, Ubisoft Connect) is recorded by the install and has no shortcut.
+    if done.store == Store::Legendary && entry.get("thirdPartyManagedApp").is_some_and(js_truthy) {
+        return;
+    }
     let settings = ports.settings();
     let game = game_input(ports, done.store, &done.app, &entry, &settings).await;
     // `notify: false`: a store's own add shows nothing, and a partial failure is an error.
@@ -740,6 +746,161 @@ mod tests {
         wait_until("the check never ran", || {
             !ports.checks.lock().unwrap().is_empty()
         });
+    }
+
+    fn store_entry(runner: &str) -> Value {
+        let mut entry = gog_entry("/nowhere/oracle");
+        entry["runner"] = json!(runner);
+        entry
+    }
+
+    #[test]
+    fn a_legendary_and_a_nile_input_is_the_stored_entry_alone() {
+        for (store, runner) in [(Store::Legendary, "legendary"), (Store::Nile, "nile")] {
+            let ports = Recorder::of(Platform::Windows, store_entry(runner));
+            assert_eq!(
+                input_of(&ports, store),
+                json!({
+                    "appName": "77",
+                    "runner": runner,
+                    "title": "Oracle",
+                    "isDlc": false,
+                    "artSquare": "https://art/square.jpg",
+                    "artCover": "https://art/cover.jpg",
+                    "artLogo": "https://art/logo.png",
+                    "installPath": "/nowhere/oracle",
+                    "executable": "start.sh",
+                    "canAddSteamShortcut": true,
+                })
+            );
+            assert!(ports.icon_asks.lock().unwrap().is_empty());
+        }
+    }
+
+    #[test]
+    fn a_legendary_install_a_nile_install_and_a_nile_update_add_the_shortcuts() {
+        for (runner, kind, store) in [
+            ("legendary", "install", Store::Legendary),
+            ("nile", "install", Store::Nile),
+            ("nile", "update", Store::Nile),
+        ] {
+            let ports = Arc::new(Recorder::of(Platform::Linux, store_entry(runner)));
+            let (outcome, _shutdown) = run(&ports, runner, kind, json!({ "status": "done" }));
+            assert_eq!(outcome, RunOutcome::of(DmStatus::Done));
+            wait_until("the add was never called", || {
+                !ports.adds.lock().unwrap().is_empty()
+            });
+            let adds = ports.adds.lock().unwrap().clone();
+            assert_eq!(adds.len(), 1, "{runner} {kind}");
+            assert_eq!(adds[0][0]["game"]["runner"], runner);
+            assert_eq!(adds[0][0]["notify"], false);
+            assert_eq!(*ports.asked.lock().unwrap(), vec![(store, "77".to_owned())]);
+        }
+    }
+
+    #[test]
+    fn a_legendary_update_and_any_run_that_did_not_finish_add_nothing() {
+        for (runner, kind, answer) in [
+            ("legendary", "update", "done"),
+            ("legendary", "install", "error"),
+            ("legendary", "install", "abort"),
+            ("nile", "install", "error"),
+            ("nile", "update", "abort"),
+        ] {
+            let ports = Arc::new(Recorder::of(Platform::Linux, store_entry(runner)));
+            let (_, _shutdown) = run(&ports, runner, kind, json!({ "status": answer }));
+            std::thread::sleep(Duration::from_millis(100));
+            assert!(
+                ports.asked.lock().unwrap().is_empty(),
+                "{runner} {kind} {answer}"
+            );
+            assert!(
+                ports.adds.lock().unwrap().is_empty(),
+                "{runner} {kind} {answer}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_third_party_launcher_title_gets_no_shortcut() {
+        let mut entry = store_entry("legendary");
+        entry["thirdPartyManagedApp"] = json!("Origin");
+        let ports = Recorder::of(Platform::Linux, entry);
+        let done = Finished {
+            store: Store::Legendary,
+            kind: Kind::Install,
+            app: "77".to_owned(),
+            path: "/games".to_owned(),
+            platform: "windows".to_owned(),
+        };
+        tauri::async_runtime::block_on(add_shortcuts(&ports, &Shutdown::new(), &done));
+        assert!(ports.adds.lock().unwrap().is_empty());
+        assert!(ports.warned().is_empty());
+    }
+
+    #[test]
+    fn a_failed_legendary_and_nile_add_is_logged_under_its_store() {
+        for (store, prefix) in [
+            (Store::Legendary, Prefix::Legendary),
+            (Store::Nile, Prefix::Nile),
+        ] {
+            let mut ports = Recorder::of(Platform::Linux, json!({}));
+            ports.add = Err("shortcuts_add:failed".to_owned());
+            let done = Finished {
+                store,
+                kind: Kind::Install,
+                app: "77".to_owned(),
+                path: String::new(),
+                platform: String::new(),
+            };
+            tauri::async_runtime::block_on(add_shortcuts(&ports, &Shutdown::new(), &done));
+            assert_eq!(
+                ports.warned(),
+                vec![(prefix, "Could not add shortcuts for 77".to_owned())]
+            );
+        }
+    }
+
+    /// D-16: no queue registration outlives the port but the bridge-driver rows, so these steps have no frame of their own. The
+    /// one way they reach the sidecar is the GOG sweep's existing Windows-reinstall hand-off.
+    #[test]
+    fn post_run_sends_no_frame() {
+        let (production, _) = include_str!("post_run.rs")
+            .split_once(concat!("#[cfg(test)]\n", "mod tests"))
+            .expect("the test module opener");
+        for needle in [
+            ".send(",
+            ".emit(",
+            "emit_to(",
+            "hand_offs",
+            "HandOffs",
+            "_FRAME",
+            "send_frame",
+            "FrontendEmitter",
+            "AppHandle",
+            "sidecar::",
+            "dispatch_sync",
+            "rustInvoke",
+        ] {
+            assert!(!production.contains(needle), "post_run.rs holds `{needle}`");
+        }
+        let gog_calls: Vec<&str> = production
+            .split("gog_dispatch::")
+            .skip(1)
+            .map(|rest| {
+                rest.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                    .next()
+                    .unwrap_or_default()
+            })
+            .filter(|name| !name.is_empty())
+            .collect();
+        let mut reached = gog_calls.clone();
+        reached.sort_unstable();
+        reached.dedup();
+        assert_eq!(
+            reached,
+            ["gog_ctx", "offer_windows_reinstall", "production_probe"]
+        );
     }
 
     #[test]
