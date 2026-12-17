@@ -1,7 +1,7 @@
 //! The download manager's Steam runner (Phase 93, STO-04, D-12, D-17).
 //!
-//! A native Steam install is `gamelib_steamlaunch::install_route::install` called in process, over the same installed
-//! context and op registry the `steamlaunch_*` ops use. Nothing here talks to the sidecar: what only the TypeScript can
+//! A native Steam install is `gamelib_steamlaunch::install_route::install` called in process and an update is
+//! `update_route::update`, over the same installed context and op registry the `steamlaunch_*` ops use. Nothing here talks to the sidecar: what only the TypeScript can
 //! still run (a bridge or bottle route, and the removal of a demoted native copy) leaves through [`BridgeHandOff`], the
 //! one port out of the shell for a Steam run.
 //!
@@ -18,12 +18,17 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_downloads::element::{self, DmStatus};
 use gamelib_downloads::ports::{BoxFuture, CancellationToken, RunError, RunOutcome};
 use gamelib_steamlaunch::install_route::{self, InstallAnswer, RouteAnswer};
+use gamelib_steamlaunch::stop::{stop_native, PhaseResult, StopPhase};
+use gamelib_steamlaunch::update_route::{self, UpdateAnswer};
 use gamelib_steamlaunch::{ops, route};
 use gamelib_store::json::Json;
 use serde_json::Value;
 
 use crate::downloads_runners::{cancel_until_settled, params_of, picked};
 use crate::steamlaunch_dispatch::run_in_process;
+
+/// The shutdown registrant a Stop holds while it works.
+const STOP_REGISTRANT: &str = "downloads-steam-stop";
 
 /// What of a Steam install or update the TypeScript still runs (D-17). The implementation is 93-14's.
 ///
@@ -131,6 +136,12 @@ pub(crate) trait Steam: Send + Sync + 'static {
     /// Runs the install route of `app` to its answer.
     fn install(&self, app: String, args: Value) -> BoxFuture<Result<InstallAnswer, String>>;
 
+    /// Runs the update route of `app` to its answer.
+    fn update(&self, app: String, args: Value) -> BoxFuture<Result<UpdateAnswer, String>>;
+
+    /// Runs the Rust phases of a Stop of `app`: before the bridge's half and, when that stopped nothing, after it.
+    fn stop(&self, app: String) -> BoxFuture<Result<(), String>>;
+
     /// Whether a native install run is registered for `app`.
     fn running(&self, app: &str) -> bool;
 
@@ -158,6 +169,30 @@ impl Steam for InstalledSteam {
             app,
             move |ctx, installed, app| {
                 install_route::install(ctx, &installed.hosts.install, app, &args)
+            },
+        ))
+    }
+
+    fn update(&self, app: String, args: Value) -> BoxFuture<Result<UpdateAnswer, String>> {
+        Box::pin(run_in_process(
+            "downloads-steam-update",
+            app,
+            move |ctx, installed, app| {
+                update_route::update(ctx, &installed.hosts.route, app, &args)
+            },
+        ))
+    }
+
+    fn stop(&self, app: String) -> BoxFuture<Result<(), String>> {
+        Box::pin(run_in_process(
+            "downloads-steam-stop",
+            app,
+            |ctx, installed, app| {
+                let host = &installed.hosts.stop;
+                if let PhaseResult::Continue = stop_native(ctx, host, app, StopPhase::BeforeBridge)
+                {
+                    stop_native(ctx, host, app, StopPhase::AfterBridge);
+                }
             },
         ))
     }
@@ -192,6 +227,13 @@ pub(crate) fn steam_install_args(element: &Json) -> Value {
     if let Some(path) = element::install_path(element) {
         args["path"] = Value::from(path.replace('\'', ""));
     }
+    args
+}
+
+/// The overwrites of the update route, from a queue element.
+pub(crate) fn update_overwrites(element: &Json) -> Value {
+    let mut args = picked(&params_of(element), &[("steamOptInDlc", "steamOptInDlc")]);
+    args["unattended"] = Value::Bool(element::unattended(element));
     args
 }
 
@@ -332,6 +374,87 @@ impl SteamRunner {
             }
         })
     }
+
+    /// Updates a Steam element.
+    pub(crate) fn steam_update(
+        &self,
+        element: Json,
+        cancel: CancellationToken,
+    ) -> BoxFuture<RunOutcome> {
+        let Some(app) = SteamRunner::app(&element) else {
+            return ready(failed(
+                "the queue element names no valid Steam app id".to_owned(),
+            ));
+        };
+        let this = self.clone();
+        Box::pin(async move {
+            if cancel.is_cancelled() {
+                return RunOutcome::of(DmStatus::Abort);
+            }
+            let run = this.steam.update(app.clone(), update_overwrites(&element));
+            let signal = || {
+                this.steam.cancel(&app);
+            };
+            let answer = cancel_until_settled(run, cancel.clone(), &this.shutdown, signal).await;
+            match answer {
+                Err(text) => outcome_of_refusal(text, cancel.is_cancelled()),
+                Ok(UpdateAnswer::Done(result)) => outcome_of_result(&result, cancel.is_cancelled()),
+                Ok(UpdateAnswer::Bridge { .. }) if cancel.is_cancelled() => {
+                    RunOutcome::of(DmStatus::Abort)
+                }
+                Ok(UpdateAnswer::Bridge {
+                    unattended,
+                    opt_in_dlc,
+                }) => {
+                    this.handoff
+                        .update(element, unattended, opt_in_dlc, cancel)
+                        .await
+                }
+            }
+        })
+    }
+
+    /// The abort registry's question for a Steam element: a native install run of the app, or a handed-off one.
+    pub(crate) fn steam_abortable(&self, element: &Json) -> bool {
+        SteamRunner::app(element)
+            .is_some_and(|app| self.steam.running(&app) || self.handoff.live_run(&app))
+    }
+
+    /// Signals the Steam element's run: the native install's cancel when one is registered, else the hand-off's.
+    pub(crate) fn steam_abort(&self, element: &Json) -> bool {
+        let Some(app) = SteamRunner::app(element) else {
+            return false;
+        };
+        if self.steam.running(&app) {
+            self.steam.cancel(&app)
+        } else {
+            self.handoff.cancel_run(&app)
+        }
+    }
+
+    /// Stops the Steam element's game operation, off the caller: the Stop's last phase can wait out a grace for a
+    /// process to close. The bridge session's own stop is not run here; it belongs to a handed-off run.
+    pub(crate) fn steam_stop(&self, element: &Json) {
+        let Some(app) = SteamRunner::app(element) else {
+            return;
+        };
+        let stop = self.steam.stop(app.clone());
+        let registrant = self.shutdown.register(STOP_REGISTRANT);
+        let exit = self.shutdown.token();
+        tauri::async_runtime::spawn(async move {
+            let ended = tokio::select! {
+                biased;
+                ended = stop => ended,
+                _ = exit.cancelled() => Ok(()),
+            };
+            if let Err(error) = ended {
+                crate::shell_log(&format!(
+                    "SteamGame.stop: appId {app} was not stopped: {error}"
+                ));
+            }
+            drop(registrant);
+        });
+    }
 }
 
 #[cfg(test)]
@@ -355,6 +478,9 @@ mod tests {
         orphan: bool,
         install: Mutex<Option<Script<Result<InstallAnswer, String>>>>,
         installs: Mutex<Vec<(String, Value)>>,
+        update: Mutex<Option<Script<Result<UpdateAnswer, String>>>>,
+        updates: Mutex<Vec<(String, Value)>>,
+        stops: Mutex<Vec<String>>,
         running: std::sync::atomic::AtomicBool,
         cancels: Mutex<Vec<String>>,
         cancelled: CancellationToken,
@@ -384,6 +510,17 @@ mod tests {
             self.installs.lock().unwrap().push((app, args));
             let script = self.install.lock().unwrap().clone().expect("an install");
             self.play(script)
+        }
+
+        fn update(&self, app: String, args: Value) -> BoxFuture<Result<UpdateAnswer, String>> {
+            self.updates.lock().unwrap().push((app, args));
+            let script = self.update.lock().unwrap().clone().expect("an update");
+            self.play(script)
+        }
+
+        fn stop(&self, app: String) -> BoxFuture<Result<(), String>> {
+            self.stops.lock().unwrap().push(app);
+            Box::pin(std::future::ready(Ok(())))
         }
 
         fn running(&self, _app: &str) -> bool {
@@ -682,6 +819,211 @@ mod tests {
         );
         let rig = installing(Script::Answer(Err(ops::SHUTTING_DOWN.to_owned())));
         assert_eq!(install(&rig), RunOutcome::of(DmStatus::Abort));
+    }
+
+    fn updating(script: Script<Result<UpdateAnswer, String>>) -> Rig {
+        rig(Scripted {
+            update: Mutex::new(Some(script)),
+            ..Scripted::default()
+        })
+    }
+
+    fn update(rig: &Rig, extra: Value) -> RunOutcome {
+        block_paused(
+            rig.runner
+                .steam_update(element("update", extra), CancellationToken::new()),
+        )
+    }
+
+    #[test]
+    fn an_update_that_finished_in_rust_is_its_own_result() {
+        for (result, status) in [
+            (json!({ "status": "done" }), DmStatus::Done),
+            (json!({ "status": "abort" }), DmStatus::Abort),
+            (json!({ "status": "error", "error": "no" }), DmStatus::Error),
+        ] {
+            let rig = updating(Script::Answer(Ok(UpdateAnswer::Done(result))));
+            assert_eq!(update(&rig, json!({})).status, status);
+            assert!(rig.port.calls().is_empty());
+        }
+    }
+
+    #[test]
+    fn a_bridge_update_goes_through_the_port_with_its_unattended_and_dlc() {
+        for (unattended, dlc, call) in [
+            (true, None, "update unattended=true dlc=None"),
+            (false, None, "update unattended=false dlc=None"),
+            (
+                false,
+                Some(vec![900301]),
+                "update unattended=false dlc=Some([900301])",
+            ),
+        ] {
+            let rig = updating(Script::Answer(Ok(UpdateAnswer::Bridge {
+                unattended,
+                opt_in_dlc: dlc,
+            })));
+            update(&rig, json!({}));
+            assert_eq!(rig.port.calls(), [call]);
+        }
+    }
+
+    #[test]
+    fn an_update_asks_the_route_with_the_elements_overwrites() {
+        for (extra, args) in [
+            (json!({}), json!({ "unattended": false })),
+            (
+                json!({ "unattended": "yes" }),
+                json!({ "unattended": false }),
+            ),
+            (json!({ "unattended": true }), json!({ "unattended": true })),
+            (
+                json!({ "steamOptInDlc": ["900301"], "build": "42" }),
+                json!({ "unattended": false, "steamOptInDlc": ["900301"] }),
+            ),
+        ] {
+            let rig = updating(Script::Answer(Ok(UpdateAnswer::Done(
+                json!({ "status": "done" }),
+            ))));
+            update(&rig, extra);
+            assert_eq!(
+                *rig.steam.updates.lock().unwrap(),
+                [("620".to_owned(), args)]
+            );
+        }
+    }
+
+    #[test]
+    fn a_cancel_during_the_plan_build_settles_as_abort() {
+        // The plan build answers its failure copy once the signal lands on one of its reads.
+        let rig = installing(Script::OnCancel(done(
+            json!({ "status": "error", "error": "The Steam download failed.", "errorAction": "retry" }),
+            false,
+        )));
+        let runner = rig.runner.clone();
+        let outcome = cancelled_midway(move |cancel| {
+            runner.steam_install(element("install", json!({})), cancel)
+        });
+        assert_eq!(outcome, RunOutcome::of(DmStatus::Abort));
+        assert_eq!(
+            rig.steam
+                .cancels
+                .lock()
+                .unwrap()
+                .first()
+                .map(String::as_str),
+            Some("620")
+        );
+    }
+
+    #[test]
+    fn a_cancel_during_the_depot_download_settles_as_abort() {
+        let rig = installing(Script::OnCancel(done(json!({ "status": "abort" }), false)));
+        let runner = rig.runner.clone();
+        let outcome = cancelled_midway(move |cancel| {
+            runner.steam_install(element("install", json!({})), cancel)
+        });
+        assert_eq!(outcome, RunOutcome::of(DmStatus::Abort));
+        assert!(!rig.steam.cancels.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_route_that_fails_to_answer_after_a_cancel_is_an_abort() {
+        let rig = installing(Script::OnCancel(Err(
+            "downloads-steam-install: panic".to_owned()
+        )));
+        let runner = rig.runner.clone();
+        let outcome = cancelled_midway(move |cancel| {
+            runner.steam_install(element("install", json!({})), cancel)
+        });
+        assert_eq!(outcome, RunOutcome::of(DmStatus::Abort));
+    }
+
+    #[test]
+    fn a_bridge_answer_that_arrives_after_a_cancel_is_not_handed_off() {
+        let rig = installing(Script::OnCancel(Ok(InstallAnswer::Route {
+            answer: RouteAnswer {
+                force_windows_via_bottle: false,
+            },
+            native_orphan: false,
+        })));
+        let runner = rig.runner.clone();
+        let outcome = cancelled_midway(move |cancel| {
+            runner.steam_install(element("install", json!({})), cancel)
+        });
+        assert_eq!(outcome, RunOutcome::of(DmStatus::Abort));
+        assert!(rig.port.calls().is_empty());
+
+        let rig = updating(Script::OnCancel(Ok(UpdateAnswer::Bridge {
+            unattended: false,
+            opt_in_dlc: None,
+        })));
+        let runner = rig.runner.clone();
+        let outcome = cancelled_midway(move |cancel| {
+            runner.steam_update(element("update", json!({})), cancel)
+        });
+        assert_eq!(outcome, RunOutcome::of(DmStatus::Abort));
+        assert!(rig.port.calls().is_empty());
+    }
+
+    #[test]
+    fn steam_abort_arms() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let rig = rig(Scripted::default());
+        let element = element("install", json!({}));
+        assert!(!rig.runner.steam_abortable(&element));
+
+        rig.steam.running.store(true, SeqCst);
+        assert!(rig.runner.steam_abortable(&element));
+        assert!(rig.runner.steam_abort(&element));
+        assert_eq!(*rig.steam.cancels.lock().unwrap(), ["620"]);
+        assert!(rig.port.calls().is_empty());
+
+        rig.steam.running.store(false, SeqCst);
+        rig.port.live.store(true, SeqCst);
+        assert!(rig.runner.steam_abortable(&element));
+        assert!(rig.runner.steam_abort(&element));
+        assert_eq!(rig.port.calls(), ["cancel_run 620"]);
+        assert_eq!(*rig.steam.cancels.lock().unwrap(), ["620"]);
+    }
+
+    #[test]
+    fn the_shell_runner_sends_a_steam_element_to_this_adapter() {
+        use crate::downloads_runners::ShellRunner;
+        use gamelib_downloads::ports::Runner;
+        let rig = installing(Script::Answer(done(json!({ "status": "done" }), false)));
+        *rig.steam.update.lock().unwrap() = Some(Script::Answer(Ok(UpdateAnswer::Done(
+            json!({ "status": "done" }),
+        ))));
+        let shell = ShellRunner::new().with_steam(rig.runner.clone());
+        let install = element("install", json!({}));
+        assert!(!shell.abortable(&install));
+        rig.port
+            .live
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(shell.abortable(&install));
+        assert!(shell.abort(&install));
+        assert_eq!(rig.port.calls(), ["cancel_run 620"]);
+        let done = block_paused(shell.install(install, CancellationToken::new()));
+        assert_eq!(done, RunOutcome::of(DmStatus::Done));
+        let done =
+            block_paused(shell.update(element("update", json!({})), CancellationToken::new()));
+        assert_eq!(done, RunOutcome::of(DmStatus::Done));
+        assert_eq!(rig.steam.installs.lock().unwrap().len(), 1);
+        assert_eq!(rig.steam.updates.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_stop_runs_the_rust_phases_and_releases_its_registrant() {
+        let rig = rig(Scripted::default());
+        rig.runner.steam_stop(&element("install", json!({})));
+        assert_eq!(*rig.steam.stops.lock().unwrap(), ["620"]);
+        assert!(rig.runner.shutdown.drain(Duration::from_secs(2)).is_empty());
+        assert!(rig.port.calls().is_empty());
+
+        rig.runner
+            .steam_stop(&element("install", json!({ "appName": "../620" })));
+        assert_eq!(rig.steam.stops.lock().unwrap().len(), 1);
     }
 
     #[test]

@@ -429,6 +429,9 @@ impl Runner for ShellRunner {
         if element::runner(&element) == Some("sideload") {
             return sideload(&element, "update");
         }
+        if element::runner(&element) == Some("steam") {
+            return self.steam.steam_update(element, cancel);
+        }
         let Some((store, app)) = target(&element) else {
             return no_runner(&element);
         };
@@ -444,14 +447,23 @@ impl Runner for ShellRunner {
     }
 
     fn abortable(&self, element: &Json) -> bool {
+        if element::runner(element) == Some("steam") {
+            return self.steam.steam_abortable(element);
+        }
         target(element).is_some_and(|(store, app)| self.stores.has_abort(store, &app))
     }
 
     fn abort(&self, element: &Json) -> bool {
+        if element::runner(element) == Some("steam") {
+            return self.steam.steam_abort(element);
+        }
         target(element).is_some_and(|(store, app)| self.stores.abort(store, &app))
     }
 
     fn stop(&self, element: &Json) {
+        if element::runner(element) == Some("steam") {
+            return self.steam.steam_stop(element);
+        }
         self.abort(element);
     }
 }
