@@ -192,10 +192,18 @@ impl Reactions {
             && (!self.plan.without_steam || state.ended)
     }
 
-    /// Whether no reaction is armed in time: every reaction has fired, or the grace timer was never armed (a session that ended
-    /// without a stop, so the overlay has nothing to decide). The rule an ended session's entry is dropped by.
+    /// Whether no reaction is still owed: every reaction has fired, or no grace timer is armed (a session that ended without a
+    /// stop, so the overlay has nothing to decide) and no unmonitored DRM relog waits for the wrapper's settle (with no monitor
+    /// that settle is the only event left that relogs the trace, and it comes after the Stop's own kill). The rule an ended
+    /// session's entry is dropped by.
     fn nothing_pending(&self) -> bool {
-        self.settled() || locked(&self.state).grace.is_none()
+        if self.settled() {
+            return true;
+        }
+        let state = locked(&self.state);
+        let owes_unmonitored_relog =
+            self.plan.drm_trace.is_some() && !state.relogged && state.monitored == Some(false);
+        state.grace.is_none() && !owes_unmonitored_relog
     }
 
     /// The attach watch's timeout: a DRM launch's helper hop attaches about 13 s in (60-UAT G2).
@@ -437,9 +445,9 @@ impl ReactionsTable {
     }
 
     /// Drops the entry of `(app_id, generation)` for a session that ended without a stop reaction (the user's Stop, the launch
-    /// deadline: the monitor is cancelled, so `stopped` never comes), unless the entry still has a timer pending that only
-    /// its own decision ends (the stop was seen, the wrapper has not settled): that one is dropped when it settles. `true`
-    /// when the entry was dropped.
+    /// deadline: the monitor is cancelled, so `stopped` never comes), unless the entry still owes a reaction: a grace timer
+    /// pending that only its own decision ends (the stop was seen, the wrapper has not settled), or the relog of an unmonitored
+    /// DRM launch whose wrapper has not settled. That one is dropped when it settles. `true` when the entry was dropped.
     pub fn remove_when_settled(&self, app_id: &str, generation: Generation) -> bool {
         let mut entries = locked(&self.entries);
         let key = (app_id.to_string(), generation);

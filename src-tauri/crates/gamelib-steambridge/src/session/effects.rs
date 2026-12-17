@@ -411,8 +411,8 @@ fn forget_if_settled(
 }
 
 /// Drops `generation`'s reactions entry for a session that ended without a stop reaction (the user's Stop, the launch
-/// deadline: the monitor is cancelled, so `stopped` never comes). An entry whose grace timer is still pending is kept until it
-/// settles ([`super::reactions::ReactionsTable::remove_when_settled`]). 97.2 WR-01.
+/// deadline: the monitor is cancelled, so `stopped` never comes). An entry whose grace timer is still pending, or which owes
+/// an unmonitored DRM relog, is kept until it settles ([`super::reactions::ReactionsTable::remove_when_settled`]). 97.2 WR-01.
 pub(super) fn forget_ended_session(ctx: &SessionCtx, app_id: &str, generation: Generation) {
     ctx.reactions.remove_when_settled(app_id, generation);
 }
@@ -656,6 +656,11 @@ pub fn on_wine_exit<'a>(
             forget_if_settled(ctx, app_id, generation, reactions);
         }
         if !ctx.registry.is_current(app_id, generation) {
+            // A Stop kept this session's entry for the settle that has just arrived: nothing else will drop it (an overlay
+            // arm that never saw a stop never reads as settled).
+            if exit.error.is_none() {
+                forget_ended_session(ctx, app_id, generation);
+            }
             log::info!("Steam {app_id}: the wine launcher of a superseded session exited; ignored");
             return;
         }

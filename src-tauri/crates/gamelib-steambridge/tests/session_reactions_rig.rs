@@ -424,6 +424,50 @@ async fn a_stopped_session_leaves_no_reactions_entry() {
     stop_all_monitors(&w.ctx);
 }
 
+/// 97.3 review WR-02: with no monitor, the wrapper's settle is the only event that relogs a DRM trace, and after a Stop that
+/// settle is what the Stop's own kill produces. The entry outlives the Stop until then, and not beyond it: with the overlay
+/// arm too, which never decides without a stop reaction.
+#[tokio::test(start_paused = true)]
+async fn a_stopped_unmonitored_drm_session_relogs_at_the_wrappers_settle() {
+    for overlay in [false, true] {
+        let w = world();
+        w.started(w.input(
+            (false, true, overlay),
+            false,
+            Some(drm_plan("/t/trace", overlay)),
+        ))
+        .await;
+        assert!(stop_session(&w.ctx, APP).await.stopped);
+        settle().await;
+        assert_eq!(
+            w.ctx.reactions.len(),
+            1,
+            "overlay {overlay}: the Stop dropped an entry that still owes its relog"
+        );
+        let relogs = |w: &World| {
+            let names = w.effects.names();
+            names.iter().filter(|n| n.starts_with("relog")).count()
+        };
+        assert_eq!(
+            relogs(&w),
+            0,
+            "overlay {overlay}: nothing before the settle"
+        );
+
+        assert!(w.rig.settle_wrapper(APP, 0, None));
+        settle().await;
+        tick(1000).await;
+
+        assert_eq!(relogs(&w), 1, "overlay {overlay}: the settle relogs once");
+        assert_eq!(
+            w.ctx.reactions.len(),
+            0,
+            "overlay {overlay}: the settled session left its entry behind"
+        );
+        stop_all_monitors(&w.ctx);
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_deadline_session_leaves_no_reactions_entry() {
     let w = world();
