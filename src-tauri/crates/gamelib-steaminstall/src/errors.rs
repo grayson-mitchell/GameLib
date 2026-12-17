@@ -345,34 +345,18 @@ pub struct ClassifiedError {
     pub action: ErrorAction,
 }
 
-/// i18next's English plural suffix for `count` (`_one` for exactly 1, `_other` otherwise).
-fn plural_suffix(count: &Value) -> &'static str {
-    if count.as_f64() == Some(1.0) {
-        "_one"
-    } else {
-        "_other"
-    }
-}
-
-/// `t(key, default, params)`, with i18next's plural lookup when `params` carries `count`: the
-/// `<key>_one` / `<key>_other` entry, then the bare key, then `defaultValue_one` for a count of 1 or
-/// the default otherwise.
+/// `t(key, default, params)`; a numeric `count` in `params` makes it i18next's plural lookup in the
+/// catalog's language ([`Catalog::t_count`]), with `defaultValue_one` read from `params`.
 fn render(copy: &Copy, params: Option<&Map<String, Value>>, catalog: &Catalog) -> String {
     let empty = Map::new();
     let params = params.unwrap_or(&empty);
-    let Some(count) = params.get("count") else {
-        return catalog.t(copy.key, copy.default, params);
-    };
-    let suffix = plural_suffix(count);
-    let default = match (
-        suffix,
-        params.get("defaultValue_one").and_then(Value::as_str),
-    ) {
-        ("_one", Some(one)) => one,
-        _ => copy.default,
-    };
-    let bare = catalog.t(copy.key, default, params);
-    catalog.t(&format!("{}{suffix}", copy.key), &bare, params)
+    let count = params.get("count").and_then(Value::as_f64);
+    match count {
+        Some(count) if count >= 0.0 && count.fract() == 0.0 => {
+            catalog.t_count(copy.key, copy.default, count as u64, params)
+        }
+        _ => catalog.t(copy.key, copy.default, params),
+    }
 }
 
 fn classified(
@@ -738,6 +722,19 @@ mod tests {
         assert_eq!(
             eight.message,
             "No download progress for 8 minutes \u{2014} the install was stopped"
+        );
+    }
+
+    /// Polish 8 is `many`; an English `_one`/`_other` choice would render `_other` ("8 minuty").
+    #[test]
+    fn the_stall_plural_is_the_catalog_language_s() {
+        let locales =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../public/locales");
+        let pl = Catalog::load(&locales, "pl");
+        let eight = classify_depot_error(&stall_error("x", 480_000), &pl);
+        assert_eq!(
+            eight.message,
+            "Brak post\u{119}pu pobierania od 8 minut \u{2014} instalacja zosta\u{142}a zatrzymana"
         );
     }
 
