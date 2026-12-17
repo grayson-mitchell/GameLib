@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: 93
-current_phase_name: Download manager
+current_phase: 98
+current_phase_name: Shell cutover
 status: executing
 stopped_at: Phase 98 context gathered
-last_updated: "2026-12-17T18:32:12.023Z"
-last_activity: 2026-12-17
-last_activity_desc: Phase 93 execution started
-state_head: e6fca1750cf80bf3835b629ebde98b5db3b1a1ad
+last_updated: "2026-12-17T23:45:33.928Z"
+last_activity: 2026-12-18
+last_activity_desc: Phase 98 execution started
+state_head: cd96e12963698003f9229c12b7c9179799ae74be
 progress:
-  total_phases: 42
+  total_phases: 47
   completed_phases: 31
-  total_plans: 918
-  completed_plans: 906
-  percent: 74
+  total_plans: 931
+  completed_plans: 911
+  percent: 66
 ---
 
 # Project State
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 93 — Download manager
+**Current focus:** Phase 98 — Shell cutover
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,13 +76,13 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 93 (Download manager) — EXECUTING
-Plan: 1 of 22
-Status: Executing Phase 93
-Last activity: 2026-12-17 — Phase 93 execution started
+Phase: 98 (Shell cutover) — EXECUTING
+Plan: 1 of 13
+Status: Executing Phase 98
+Last activity: 2026-12-18 — Phase 98 execution started
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
-Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
+Progress: [███████████████████░] 334/344 plans ([███████░░░] 66%)
 
 ## Native-Install Arc Phase Map (21–25)
 

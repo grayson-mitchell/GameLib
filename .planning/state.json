@@ -646,7 +646,7 @@
     {
       "number": "93",
       "name": "Download manager",
-      "status": "in_progress"
+      "status": "pending"
     },
     {
       "number": "94",
@@ -661,7 +661,7 @@
     {
       "number": "95.1",
       "name": "Shared-redistributable runner and per-game bridge bottle removal in Rust",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "95.2",
@@ -716,11 +716,36 @@
     {
       "number": "97.3",
       "name": "Steam bridge cutover, TS deletion and live gate",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "98",
       "name": "Shell cutover",
+      "status": "in_progress"
+    },
+    {
+      "number": "98.1",
+      "name": "Shell cutover — settings, engine facts and shortcuts",
+      "status": "pending"
+    },
+    {
+      "number": "98.2",
+      "name": "Shell cutover — Play, refresh and game management",
+      "status": "pending"
+    },
+    {
+      "number": "98.3",
+      "name": "Shell cutover — bridge install and maintenance orchestrator",
+      "status": "pending"
+    },
+    {
+      "number": "98.4",
+      "name": "Shell cutover — sign-in capture, links, quit and boot",
+      "status": "pending"
+    },
+    {
+      "number": "98.5",
+      "name": "Shell cutover — sidecar off, TS deletion and live gate",
       "status": "pending"
     },
     {
@@ -742,7 +767,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 49 of 67 · 74% · executing"
+    "reason": "Phase 64 of 72 · 66% · executing"
   },
-  "updated_at": "2026-12-17T03:22:18.363Z"
+  "updated_at": "2026-12-17T23:45:33.961Z"
 }
