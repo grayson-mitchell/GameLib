@@ -1,23 +1,3 @@
-jest.mock('backend/logger', () => ({
-  logInfo: jest.fn(),
-  logWarning: jest.fn(),
-  logError: jest.fn(),
-  logDebug: jest.fn(),
-  LogPrefix: {}
-}))
-jest.mock('../router/steamRouter', () => ({ SteamRouterGame: class {} }))
-jest.mock('../bridgeMaintenanceDriver', () => ({
-  driveBridgeUpdate: jest.fn()
-}))
-jest.mock('../autoUpdateAttempts', () => ({
-  clearAutoUpdateAttempt: jest.fn()
-}))
-jest.mock('../bottleInstallRoute', () => ({
-  installBottleOrBridge: jest.fn(),
-  removeDemotedNativeOrphan: jest.fn(),
-  settleInstallAnswer: jest.fn()
-}))
-
 import type { InstallResult } from 'common/types/game_manager'
 import type { ManagerDeps } from 'backend/services/types'
 import type { SteamRouterGame } from '../router/steamRouter'
