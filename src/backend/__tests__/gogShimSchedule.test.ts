@@ -61,9 +61,9 @@ import { dirname, join } from 'path'
 // 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
 // 92.3-20 (2026-12-17): 375 -> 367. The plan deleted 8 files this walk counts (launchAdapters, knownFixLaunchReply, launchrust/builders and
 // prepare, info/recentGames, the gog, humble and legendary config stores, among them); measured 367.
-// 367 -> 362 at Phase 93 plan 93-21 (2026-12-17): the plan deleted the five production files of backend/downloadmanager/ (downloadqueue.ts,
-// finishedList.ts, installStallWatchdog.ts, stores.ts, utils.ts; updateElement.ts moved); measured 362.
-const BACKEND_FILES_FLOOR = 362
+// 367 -> 361 at Phase 93 plan 93-21 (2026-12-17): the plan deleted six production files (backend/downloadmanager/ downloadqueue.ts,
+// finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, and launchrust/knownFixes.ts); measured 361.
+const BACKEND_FILES_FLOOR = 361
 const GOGRUST_FILES_FLOOR = 6
 const SCHEDULE_ROWS_FLOOR = 28
 const GOGRUST_DIR = 'src/backend/gogrust'
@@ -76,7 +76,6 @@ const PRESENCE_FILE = `${GOGRUST_DIR}/presenceShims.ts`
 // The non-router callers.
 const BOOTSTRAP_FILE = 'src/backend/sidecar/bootstrap.ts'
 const UTILS_FILE = 'src/backend/utils.ts'
-const DM_UTILS_FILE = 'src/backend/downloadmanager/utils.ts'
 
 const ROUTER_DIR = 'src/backend/storeManagers/gog/router'
 const ROUTER_GAME_FILE = `${ROUTER_DIR}/gogRouterGame.ts`
@@ -284,15 +283,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_GOG_LIBRARY_SNAPSHOT',
     callers: [BOOTSTRAP_FILE],
     deletedBy: 98
-  },
-  // D-12: the download manager's redist element; the manager stays TypeScript until 93.
-  {
-    name: 'gogRedistQueueElement',
-    file: LIBRARY_SHIM_FILE,
-    shape: 'shim',
-    channel: 'RUST_GOG_REDIST_QUEUE_ELEMENT',
-    callers: [DM_UTILS_FILE],
-    deletedBy: 93
   },
   // 92-22: the router's cloud-save sync (98). The save-sync dialog's default locations went native in 92.3-11, with the
   // cross-runner `getDefaultSavePath` channel, and their row is gone with the shim.
@@ -618,7 +608,12 @@ describe('gogShimSchedule', () => {
     })
   })
 
-  it('every RUST_GOG_ channel has exactly one shim row, and every row names a real channel', () => {
+  // 93-21 (D-12, D-16): channels whose TS shim went with the TS download queue. The Rust queue calls each op in process, and the
+  // op's argument decode is generated from the channel's zod tuple, so the constant stays until the channel is retired on both
+  // sides. A channel listed here must have no shim row.
+  const SHIMLESS_CHANNELS: readonly string[] = ['RUST_GOG_REDIST_QUEUE_ELEMENT']
+
+  it('every RUST_GOG_ channel has exactly one shim row or is listed as shimless, and every row names a real channel', () => {
     const channels = Object.keys(transport).filter((k) =>
       k.startsWith('RUST_GOG_')
     )
@@ -627,7 +622,9 @@ describe('gogShimSchedule', () => {
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )
-    expect([...rowChannels].sort()).toEqual([...channels].sort())
+    expect([...rowChannels, ...SHIMLESS_CHANNELS].sort()).toEqual(
+      [...channels].sort()
+    )
   })
 
   it('the shims are scheduled by their last caller: the download manager hand-offs for 93, the sign-in probe pass rows for 92.3, the router pair, the mirror, the router-called shims, the settings, cache and refresh fan-out for 98', () => {
@@ -637,15 +634,14 @@ describe('gogShimSchedule', () => {
         .sort()
     expect(byPhase(93)).toEqual([
       'gogInstall',
-      'gogRedistQueueElement',
       'gogUpdate',
       'registerGogInstallAwaitingUserListener',
       'registerGogProgressListener'
     ])
     // 92.3-19: the last 92.3 row, `gogProbeSession`, is deleted with the TypeScript probe pass.
     expect(byPhase(92.3)).toEqual([])
-    // 93 holds 5 rows (the redistributables listener row left with its frame, 93-18) and 92.3 now holds none (the default-locations row left the schedule with its shim, 92.3-11, the sign-in listener row with its export, 92.3-14, and the probe row, 92.3-19): 5 rows are not 98.
-    expect(byPhase(98)).toHaveLength(SCHEDULE.length - 5)
+    // 93 holds 4 rows (the redistributables listener row left with its frame, 93-18, and the redist element shim's with the TS queue, 93-21) and 92.3 now holds none (the default-locations row left the schedule with its shim, 92.3-11, the sign-in listener row with its export, 92.3-14, and the probe row, 92.3-19): 4 rows are not 98.
+    expect(byPhase(98)).toHaveLength(SCHEDULE.length - 4)
     expect(byPhase(98)).toEqual(
       expect.arrayContaining([
         'gogAchievementsClear',
@@ -657,8 +653,8 @@ describe('gogShimSchedule', () => {
         'GogRouterGame'
       ])
     )
-    // The 26 channel shims, then the mirror, its pull and the frame listeners (92.1-06, the sign-in one deleted in 92.3-14), then the router pair (92.1-07), then the verdict hand-off listener (92.1-11).
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(26)
+    // The 25 channel shims, then the mirror, its pull and the frame listeners (92.1-06, the sign-in one deleted in 92.3-14), then the router pair (92.1-07), then the verdict hand-off listener (92.1-11).
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(25)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)

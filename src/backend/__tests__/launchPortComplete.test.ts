@@ -74,7 +74,8 @@ const scanned = [...flagWalk.files, ...crateWalk.files]
  * oracle tests are deleted. The goldens and the recordings the oracles wrote stay, because the Rust replays
  * (`gamelib-knownfix/tests/golden_*.rs`) and the twins' vectors test read them. `src/common/knownFixReport.ts` (the
  * relay worker's shared schema) and `src/common/knownFixOverlayCatalogue.{ts,json}` are shared data, not runtime TS, and
- * `launchrust/knownFixes.ts` and `launchrust/knownFixTwins.ts` are the scheduled survivors.
+ * `launchrust/knownFixTwins.ts` is the scheduled survivor (the last shim, and `launchrust/knownFixes.ts` with it, went with the
+ * TS download queue in 93-21).
  *
  * Two files outside the plan's list of 31 go with them because their only subject is gone: the fetch oracle's cases
  * file (`oracle/knownFixFetch.cases.ts` imports the deleted fetcher's two base URLs and nothing else imports it).
@@ -140,7 +141,6 @@ const KNOWN_FIX: SliceSpec = {
     'src/common/knownFixReport.ts',
     'src/common/knownFixOverlayCatalogue.json',
     'src/common/knownFixOverlayCatalogue.ts',
-    'src/backend/launchrust/knownFixes.ts',
     'src/backend/launchrust/knownFixTwins.ts'
   ],
   forbiddenIdentifiers: [
@@ -185,9 +185,8 @@ describe('knownFixPortComplete', () => {
   runSlice(KNOWN_FIX)
 })
 
-/** The two files that hold every known-fix survivor: the scheduled shims and the scheduled twins. */
+/** The file that holds every known-fix survivor: the scheduled twins (the last shim went with the TS download queue, 93-21). */
 const KNOWN_FIX_SURVIVOR_FILES = [
-  'src/backend/launchrust/knownFixes.ts',
   'src/backend/launchrust/knownFixTwins.ts'
 ] as const
 
@@ -243,21 +242,22 @@ describe('knownFixSurvivors', () => {
     (KNOWN_FIX_SURVIVOR_FILES as readonly string[]).includes(r.file)
   )
 
-  it('anti-vacuity: both survivor files are read and 2 rows (1 shim, 1 twin) are scheduled', () => {
+  it('anti-vacuity: the survivor file is read and its 1 twin row is scheduled', () => {
     // 88.1-15 deleted the two launcher-only shims (applyKnownFixProfileRegistry, knownFixProfileOverlayEnv): 16 -> 14.
     // 97.3-15: 14 -> 12 (`readOverlayTarGz` and `buildOverlayTarGz` move to meta/steamBridgeArchives.ts and leave the schedule), then 12 -> 5:
     // `applyRegistryFixes`, `resolveKnownFixOverlayEnv`, `reportDetectedFix`, `formatKnownFixEnvLine`, `logKnownFixEnv`, `readKnownFixProfile` and
     // `lastEnvOption` are deleted (no caller left).
     // 92.3-20: 5 -> 2 rows (`readKnownFixLaunchOverrides`, `readKnownFixLaunchOverridesSync` and `withKnownFixEnv` are deleted with their
     // last callers, the TS Amazon and common store managers); `fetchRemoteKnownFixes` and `readKnownFixes` are left.
-    assertAtOrAboveFloor('known-fix survivor rows', rows.length, 2)
+    // 93-21: 2 -> 1 row; `fetchRemoteKnownFixes` is deleted with the TS download queue, its last caller. `readKnownFixes` is left.
+    assertAtOrAboveFloor('known-fix survivor rows', rows.length, 1)
     for (const file of KNOWN_FIX_SURVIVOR_FILES) {
       expect(tsWalk.files.some((f) => f.path === file)).toBe(true)
       expect(rows.some((r) => r.file === file)).toBe(true)
     }
   })
 
-  it('every export under launchrust/knownFixes.ts and knownFixTwins.ts is a schedule row, and every row is exported', () => {
+  it('every export under launchrust/knownFixTwins.ts is a schedule row, and every row is exported', () => {
     expect(survivorDiff(tsWalk.files, SCHEDULE)).toEqual({
       unscheduled: [],
       orphaned: []
@@ -282,7 +282,7 @@ describe('knownFixSurvivors', () => {
       raw: code,
       code
     })
-    const [shims, twins] = KNOWN_FIX_SURVIVOR_FILES
+    const [twins] = KNOWN_FIX_SURVIVOR_FILES
     const row = (file: string, name: string, deletedBy = 97): SurvivorRow => ({
       file,
       name,
@@ -291,38 +291,37 @@ describe('knownFixSurvivors', () => {
 
     it('self-test: an exported value with no schedule row is reported unscheduled', () => {
       const files = [
-        planted(shims, 'export async function a() {}\nexport const b = 1'),
-        planted(twins, 'export function c() {}')
+        planted(twins, 'export async function a() {}\nexport const b = 1')
       ]
-      expect(survivorDiff(files, [row(shims, 'a'), row(twins, 'c')])).toEqual({
-        unscheduled: [`${shims}#b`],
+      expect(survivorDiff(files, [row(twins, 'a')])).toEqual({
+        unscheduled: [`${twins}#b`],
         orphaned: []
       })
     })
 
     it('self-test: a schedule row naming something the file does not export is reported orphaned, and a type export is not a value', () => {
       const files = [
-        planted(shims, 'export type T = 1\nexport function a() {}'),
-        planted(twins, 'export function c() {}')
+        planted(twins, 'export type T = 1\nexport function c() {}')
       ]
       expect(
-        survivorDiff(files, [
-          row(shims, 'a'),
-          row(twins, 'c'),
-          row(twins, 'gone')
-        ])
+        survivorDiff(files, [row(twins, 'c'), row(twins, 'gone')])
       ).toEqual({ unscheduled: [], orphaned: [`${twins}#gone`] })
     })
 
     it('self-test: a survivor file the walk did not read fails loudly instead of passing empty', () => {
       expect(() =>
-        survivorDiff([planted(shims, 'export function a() {}')], [])
+        survivorDiff(
+          [
+            planted('src/backend/launchrust/other.ts', 'export function a() {}')
+          ],
+          []
+        )
       ).toThrow(/was not read by the walk/)
     })
 
     it('self-test: a row due in 88 and a row with a phase outside the allowed four are both found', () => {
       const due = [
-        row(shims, 'a', 88),
+        row(twins, 'a', 88),
         row(twins, 'c', 93),
         row(twins, 'd', 90)
       ]
@@ -1259,18 +1258,19 @@ describe('launchSurvivors', () => {
   const shimRows = SCHEDULE.filter((r) => shimFiles.includes(r.file))
   const glueExports = flattenGlue(LAUNCH_GLUE)
 
-  it('anti-vacuity: 9 shim files are read, 20 rows are scheduled in them, and the glue table names the exports in its files', () => {
+  it('anti-vacuity: 8 shim files are read, 19 rows are scheduled in them, and the glue table names the exports in its files', () => {
     // 11 files under launchrust/ plus enginewine/launch.ts; 51 schedule rows in them and 18 glue exports, measured on 2026-11-28.
     // 90.2-25: 48 rows and 17 glue exports (launchFlightBegin, launchFlightWait and createRustLaunchFlights are deleted).
     // 97.3-09: 12 -> 11 files and 44 -> 43 rows (`launchrust/flights.ts` and its one row, `launchFlightEnd`, are deleted).
     // 92.3-20 (2026-12-17): 11 -> 9 (`launchrust/builders.ts` and `launchrust/prepare.ts` are deleted; measured 9).
-    assertAtOrAboveFloor('launch shim files', shimFiles.length, 9)
+    // 93-21 (2026-12-17): 9 -> 8 files and 20 -> 19 rows (`launchrust/knownFixes.ts` and its last row, `fetchRemoteKnownFixes`, are deleted with the TS download queue).
+    assertAtOrAboveFloor('launch shim files', shimFiles.length, 8)
     // 92.1-17 (merge of main, 2026-12-15): 44 rows, `setupWineEnvVars`, `winePathGet` and `askForceUninstall` are deleted with the GOG TypeScript (47 - 3; verify by measuring).
     // 96.4-03: 47 rows (`raiseWineWindow` and `windowsExeNameFromCommand` are deleted; `createRustWindowRaiser` is re-dated to 98).
     // 97.3-15: 43 -> 41 (the two overlay-archive twin rows move to meta/steamBridgeArchives.ts), then 41 -> 34 (the seven known-fix shim and
     // twin rows deleted above).
     // 92.3-20: 34 -> 20 (the 14 rows deleted with `builders.ts`, `prepare.ts` and the known-fix launch-override shims; measured 20).
-    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 20)
+    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 19)
     // 97.3-15: 17 -> 15 (`settleKnownFixRegistry` and `settleKnownFixOverlayEnv` are deleted).
     // 92.3-20: 15 -> 5 (`launchAdapters.ts`, `knownFixLaunchReply.ts` and the `launchBuilderReply.ts` settlers are deleted; measured 5).
     assertAtOrAboveFloor('launch glue exports', glueExports.length, 5)

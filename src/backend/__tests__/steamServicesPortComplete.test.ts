@@ -173,9 +173,9 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // 92.3-18: 1140 -> 1136, nile games.ts, library.ts, user.ts and setup.ts (and their tests and the other nile files) deleted; measured 1136.
 // 92.3-19: 1136 -> 1127, the six `signInProbe/` modules, `boundedOutputCapture.ts`, `gogrust/auth.ts`, `humbleSignIn.ts` and the tests of this plan's deletions leave the walk; measured 1127.
 // 92.3-20: 1127 -> 1119, the Launcher's dead modules (launchAdapters, builders, prepare, knownFixLaunchReply, recentGames and the config stores) and their tests leave the walk; measured 1119.
-// 1119 -> 1114 at Phase 93 plan 93-21 (2026-12-17): the plan deleted the five production files of backend/downloadmanager/ (downloadqueue.ts,
-// finishedList.ts, installStallWatchdog.ts, stores.ts, utils.ts; updateElement.ts moved); measured 1114.
-const SCANNED_FILES_FLOOR = 1114
+// 1119 -> 1113 at Phase 93 plan 93-21 (2026-12-17): the plan deleted six production files (backend/downloadmanager/ downloadqueue.ts,
+// finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, and launchrust/knownFixes.ts); measured 1113.
+const SCANNED_FILES_FLOOR = 1113
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

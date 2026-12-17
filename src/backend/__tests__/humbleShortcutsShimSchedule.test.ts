@@ -77,9 +77,9 @@ import * as ts from 'typescript'
 // 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
 // 92.3-20 (2026-12-17): 375 -> 367. The plan deleted 8 files this walk counts (launchAdapters, knownFixLaunchReply, launchrust/builders and
 // prepare, info/recentGames, the gog, humble and legendary config stores, among them); measured 367.
-// 367 -> 362 at Phase 93 plan 93-21 (2026-12-17): the plan deleted the five production files of backend/downloadmanager/ (downloadqueue.ts,
-// finishedList.ts, installStallWatchdog.ts, stores.ts, utils.ts; updateElement.ts moved); measured 362.
-const BACKEND_FILES_FLOOR = 362
+// 367 -> 361 at Phase 93 plan 93-21 (2026-12-17): the plan deleted six production files (backend/downloadmanager/ downloadqueue.ts,
+// finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, and launchrust/knownFixes.ts); measured 361.
+const BACKEND_FILES_FLOOR = 361
 const HUMBLESHORTCUTS_DIR = 'src/backend/humbleshortcuts'
 const RESOLVERS_FILE = 'src/backend/sidecar/shortcutsResolvers.ts'
 const CHANNEL_PREFIXES = ['RUST_HUMBLE_', 'RUST_SHORTCUTS_'] as const

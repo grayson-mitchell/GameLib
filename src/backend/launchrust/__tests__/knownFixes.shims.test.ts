@@ -1,36 +1,14 @@
 /**
- * The known-fix shims (Phase 88, 88-12, D-01, D-03): the store managers and the download manager reach the
- * Rust known-fix ops through `launchrust/knownFixes.ts`. The shape of each shim and the phase that deletes it
- * are pinned by `engineWineShimSchedule.test.ts`; this file pins the channel and the arguments that cross,
- * and that the arguments pass the same zod schema the sidecar checks before the frame is written.
+ * The known-fix channel and env twin that outlive the TypeScript known-fix shims (Phase 88, 88-12). The last shim,
+ * `fetchRemoteKnownFixes`, went with the TS download queue (93-21) and `launchrust/knownFixes.ts` with it; the Rust queue
+ * calls the op itself. This file pins the launch-overrides channel's argument schema and the overlay base env keys.
  */
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
-import {
-  RUST_KNOWNFIX_FETCH_REMOTE,
-  RUST_KNOWNFIX_LAUNCH_OVERRIDES
-} from 'common/types/sidecarTransport'
+import { RUST_KNOWNFIX_LAUNCH_OVERRIDES } from 'common/types/sidecarTransport'
 import {
   KNOWN_FIX_OVERLAY_BASE_ENV_KEYS,
   overlayBaseEnv
 } from 'common/knownFixOverlayCatalogue'
-import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
-
-import { fetchRemoteKnownFixes } from '../knownFixes'
-
-function fakeTransport(answer: unknown): RustInvokeDeps & {
-  calls: Array<[string, unknown[]]>
-} {
-  const calls: Array<[string, unknown[]]> = []
-  return {
-    calls,
-    requestRustInvoke: ((channel: string, args: unknown[]) => {
-      calls.push([channel, args])
-      return answer instanceof Error
-        ? Promise.reject(answer)
-        : Promise.resolve(answer)
-    }) as unknown as RustInvokeDeps['requestRustInvoke']
-  }
-}
 
 // The `readKnownFixLaunchOverrides` shim was deleted in 92.3-20 with its last caller (the TS Amazon launch); the channel stays: Rust's launch
 // funnel and the sidecar's schema check still carry it, so its argument schema stays pinned here.
@@ -45,37 +23,6 @@ describe('the knownfix_launch_overrides channel', () => {
     expect(schema.safeParse([ok]).success).toBe(true)
     expect(schema.safeParse([{ ...ok, runner: 'epic' }]).success).toBe(false)
     expect(schema.safeParse([{ ...ok, extra: 1 }]).success).toBe(false)
-    expect(schema.safeParse([ok, ok]).success).toBe(false)
-    expect(schema.safeParse([]).success).toBe(false)
-  })
-})
-
-describe('fetchRemoteKnownFixes', () => {
-  it('sends one knownfix_fetch_remote call carrying the app and the runner, and resolves what Rust answered', async () => {
-    const deps = fakeTransport(null)
-    expect(await fetchRemoteKnownFixes(deps, '1207658930', 'gog')).toBeNull()
-    expect(deps.calls).toEqual([
-      [RUST_KNOWNFIX_FETCH_REMOTE, [{ appName: '1207658930', runner: 'gog' }]]
-    ])
-    expect(RUST_KNOWNFIX_FETCH_REMOTE).toBe('knownfix_fetch_remote')
-    expect(() =>
-      rustInvokeArgs[RUST_KNOWNFIX_FETCH_REMOTE].parse(deps.calls[0]?.[1])
-    ).not.toThrow()
-  })
-
-  it('rejects with the transport failure and does not catch it (the download manager logs it)', async () => {
-    const deps = fakeTransport(new Error('knownfix_fetch_remote:not-ready'))
-    await expect(fetchRemoteKnownFixes(deps, '1', 'steam')).rejects.toThrow(
-      'not-ready'
-    )
-  })
-
-  it('has a channel schema that refuses a wrong runner, an unknown key and a wrong arity', () => {
-    const schema = rustInvokeArgs[RUST_KNOWNFIX_FETCH_REMOTE]
-    const ok = { appName: 'a', runner: 'steam' }
-    expect(schema.safeParse([ok]).success).toBe(true)
-    expect(schema.safeParse([{ ...ok, runner: 'epic' }]).success).toBe(false)
-    expect(schema.safeParse([{ ...ok, installPath: null }]).success).toBe(false)
     expect(schema.safeParse([ok, ok]).success).toBe(false)
     expect(schema.safeParse([]).success).toBe(false)
   })

@@ -12,8 +12,6 @@ import { t } from 'i18next'
 import { join } from 'path'
 import * as replies from '../installReplies'
 import {
-  parseBooleanReply,
-  parseCancelDeleteReply,
   parseExecReply,
   parseInstallReply,
   parseLibraryTargets,
@@ -78,8 +76,6 @@ function expectFailsClosed(
 describe('the narrower tests', () => {
   it('cover every exported narrower', () => {
     expect(Object.keys(replies).sort()).toEqual([
-      'parseBooleanReply',
-      'parseCancelDeleteReply',
       'parseExecReply',
       'parseInstallReply',
       'parseLibraryTargets',
@@ -136,72 +132,6 @@ describe('parseInstallReply', () => {
         handoff: { manifestPath: '/a.acf', skippedDepots: [1] }
       }
     ]))
-})
-
-describe('parseBooleanReply', () => {
-  it('reads recorded queue-head replies', () => {
-    expect(
-      parseBooleanReply(
-        golden(
-          'resume_cancel',
-          'queue-head-installed-clears-breadcrumb',
-          'steamQueueHeadAlreadyInstalled'
-        )
-      )
-    ).toBe(true)
-    expect(
-      parseBooleanReply(
-        golden(
-          'resume_cancel',
-          'queue-head-not-installed',
-          'steamQueueHeadAlreadyInstalled'
-        )
-      )
-    ).toBe(false)
-  })
-
-  it('anything but true, a rejection included, is false', () =>
-    expectFailsClosed(parseBooleanReply, false, ['true', 1]))
-})
-
-describe('parseCancelDeleteReply', () => {
-  it('reads recorded deleted and refused replies', () => {
-    for (const kase of [
-      'cancel-delete-partial',
-      'cancel-delete-shared-installdir-keeps-tree',
-      'cancel-refuses-breadcrumb-incomplete',
-      'cancel-safety-no-is-protected-root'
-    ]) {
-      const reply = golden('resume_cancel', kase, 'deleteCancelledSteamInstall')
-      expect({ kase, parsed: parseCancelDeleteReply(reply) }).toEqual({
-        kase,
-        parsed: reply
-      })
-    }
-  })
-
-  it('carries keptSharedDirectory only when it is exactly true', () => {
-    expect(
-      parseCancelDeleteReply({ status: 'deleted', keptSharedDirectory: true })
-    ).toEqual({ status: 'deleted', keptSharedDirectory: true })
-    expect(parseCancelDeleteReply({ status: 'deleted' })).toStrictEqual({
-      status: 'deleted'
-    })
-    expect(
-      parseCancelDeleteReply({ status: 'deleted', keptSharedDirectory: 'yes' })
-    ).toStrictEqual({ status: 'deleted' })
-  })
-
-  it('fails closed to a refusal that keeps every file', () =>
-    expectFailsClosed(
-      parseCancelDeleteReply,
-      { status: 'refused', reason: 'unreadable reply' },
-      [
-        { status: 'refused' },
-        { status: 'gone' },
-        { status: 'refused', reason: 1 }
-      ]
-    ))
 })
 
 describe('parseUpdateStates', () => {
