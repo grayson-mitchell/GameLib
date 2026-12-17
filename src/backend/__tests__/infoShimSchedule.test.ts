@@ -9,6 +9,8 @@
  * `deletedBy` is the phase that deletes the row: the largest owning phase among its callers by the
  * ROADMAP goals (88 launch and gamedetails, 89/90 Steam, 91 Epic, 92 GOG/Amazon/sideload, 94
  * shortcuts, 98 shell), an integer in 87..99, or (92-02, D-20) a roadmap-declared sub-phase of one: 92.1 (GOG), 92.2 (Amazon and sideload, Rust only) or 92.3 (their cut-over).
+ * 98-02 (2026-12-17): the shell phase split into 98, 98.1, 98.2, 98.3, 98.4 and 98.5, so a row dated for the shell names the
+ * sub-phase that deletes its last caller (97 D-03, "rows follow their last caller"), not the bare 98.
  *
  * The discovered set is every exported function in non-test src/backend/info/ plus the function
  * holding every `requestRustInvoke(RUST_INFO_<X>` call site outside src/backend/info/. It must equal
@@ -169,6 +171,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // makes the one call. `getCrossoverIndex` stays TS-registered for that reason (and in main.rs's
   // LONG_RUNNING_CHANNELS); it gathers every manager's games, Steam included, so the registration goes native in 98 (92.2-01: the Steam leg outlives the
   // Amazon and sideload cut-over in 92.3).
+  // 98-02 (2026-12-17): re-dated 98 -> 98.1. Its one caller, `enrichmentFlowRegistration.ts`, is the compatibility-marks family, which
+  // 98.1 (settings, engine facts and shortcuts) moves native.
   {
     name: 'getCrossoverIndex',
     file: 'src/backend/info/crossover.ts',
@@ -176,19 +180,21 @@ const SCHEDULE: readonly ScheduleRow[] = [
     inputs: ['games'],
     channel: 'RUST_INFO_CROSSOVER_RATING_MAP',
     callers: ['src/backend/sidecar/enrichmentFlowRegistration.ts'],
-    deletedBy: 98
+    deletedBy: 98.1
   },
   // 86-23, wiki game info. `clearWikiGameInfoCache` is a one-call shim behind `clearCache`, the function in `utils.ts` that the
   // shell-files, GOG, Nile and Legendary paths call; phase 98 (shell) deletes it. Phase 94 plan 24 deleted the `getWikiGameInfo`
   // resolver (the Rust shortcuts crate reaches the wiki lookup in-process through the shell's `WikiLookup`), and 92.3-20 deleted the
   // `getUmuId` shim (its one caller, `storeManagerCommon/umuGameId.ts`, went with 92.3-18).
+  // 98-02 (2026-12-17): re-dated 98 -> 98.2. Its one caller, `utils.ts` `clearCache`, is the clearCache and Reset family, which 98.2
+  // (Play, refresh and game management) moves native.
   {
     name: 'clearWikiGameInfoCache',
     file: 'src/backend/info/wiki.ts',
     shape: 'shim',
     channel: 'RUST_INFO_WIKI_CACHE_CLEAR',
     callers: WIKI_CALLERS,
-    deletedBy: 98
+    deletedBy: 98.2
   }
 ]
 
