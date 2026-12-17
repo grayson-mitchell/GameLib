@@ -10,6 +10,10 @@
 
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
+
+use gamelib_core::shutdown::Shutdown;
+use gamelib_i18n::Catalog;
 
 use gamelib_log::Level;
 use gamelib_store::json::Json;
@@ -28,6 +32,22 @@ pub struct RunError {
     pub message: String,
     /// The TS `InstallErrorAction`, when the failure has a specific affordance (`signIn`).
     pub action: Option<String>,
+    /// The runner gave up on a request that never answered (the TS `isTimeoutError`). The run
+    /// sequence shows its own reason for this instead of `message`.
+    pub timed_out: bool,
+}
+
+/// What one run is run with: the ports, the catalogue its copy comes from and the shutdown it
+/// registers in-flight work with (D-15). Production passes `gamelib_core::shutdown::global().clone()`,
+/// a test its own `Shutdown::new()`.
+#[derive(Clone)]
+pub struct DownloadsCtx {
+    pub runner: Arc<dyn Runner>,
+    pub host: Arc<dyn Host>,
+    pub emitter: Arc<dyn Emitter>,
+    pub clock: Arc<dyn Clock>,
+    pub catalog: Arc<Catalog>,
+    pub shutdown: Shutdown,
 }
 
 /// How one install or update run ended.

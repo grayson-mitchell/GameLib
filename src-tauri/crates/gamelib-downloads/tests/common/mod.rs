@@ -8,6 +8,8 @@
 // Each test binary compiles this module for itself and uses its own part of it.
 #![allow(dead_code)]
 
+pub mod fakes;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
