@@ -526,6 +526,7 @@ mod tests {
         let mut ledger = Ledger::empty();
         ledger.done.insert("key|dxsetup", "gid-228990".to_string());
         ledger.settled = settled;
+        std::fs::create_dir_all(bottle).expect("a bottle folder");
         write_ledger(bottle, &ledger).expect("seeds the ledger");
     }
 
@@ -711,6 +712,7 @@ mod tests {
             prior: prior.map(str::to_string),
             at: "2026-11-29T12:00:00.000Z".to_string(),
         });
+        std::fs::create_dir_all(bottle).unwrap();
         write_ledger(bottle, &ledger).unwrap();
     }
 
@@ -1695,6 +1697,7 @@ mod tests {
         let counts = Counting::new(None);
         let bottle = Bottle::new(0);
         let download = Replying::new(vcredist_reply(), None);
+        std::fs::create_dir_all(bottle_of(home.path(), "9510735")).unwrap();
         let ctx = Arc::new(ctx_downloading(home.path(), &download, &bottle, &counts));
         let first = {
             let ctx = ctx.clone();

@@ -311,8 +311,8 @@ fn a_ledger_that_cannot_be_read_at_all_skips_the_pass() {
 fn a_written_ledger_reads_back_and_leaves_no_temp() {
     let dir = tempfile::tempdir().expect("tempdir");
     let bottle = dir.path().join("bottle");
+    fs::create_dir(&bottle).expect("mkdir");
     let ledger = full_ledger();
-    // The bottle directory is created when missing, as the TypeScript's `mkdir` did.
     write_ledger(&bottle, &ledger).expect("write");
     assert_eq!(read_ledger(&bottle), Some(ledger.clone()));
     assert_eq!(
@@ -323,6 +323,19 @@ fn a_written_ledger_reads_back_and_leaves_no_temp() {
     // A second write replaces it.
     write_ledger(&bottle, &Ledger::empty()).expect("write");
     assert_eq!(read_ledger(&bottle), Some(Ledger::empty()));
+}
+
+/// 95.1 IN-05: a removal can take the bottle while a pass still runs over it, and the pass's next write must
+/// not bring the folder back.
+#[test]
+fn a_write_into_a_bottle_that_is_gone_is_refused_and_recreates_nothing() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let bottle = dir.path().join("bottle");
+    assert_eq!(
+        write_ledger(&bottle, &full_ledger()),
+        Err(LedgerWriteError::BottleGone)
+    );
+    assert!(!bottle.exists(), "the bottle folder was recreated");
 }
 
 #[cfg(unix)]

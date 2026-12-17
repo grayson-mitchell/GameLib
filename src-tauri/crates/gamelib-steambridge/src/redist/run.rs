@@ -52,7 +52,8 @@ use serde_json::{json, Value};
 use crate::bottle::session_end::{kill_and_reap, SessionEnd};
 
 use super::ledger::{
-    read_ledger_noted, write_ledger, DisplayDriver, FailureRecord, Ledger, ReadNote, Settled,
+    read_ledger_noted, write_ledger, DisplayDriver, FailureRecord, Ledger, LedgerWriteError,
+    ReadNote, Settled,
 };
 use super::pure::{
     build_has_run_key_add_parts, build_has_run_key_query_parts, build_mono_support_msi_parts,
@@ -620,7 +621,7 @@ struct Pass<'a> {
     window_prior: Option<Option<String>>,
     /// The Mono repair runs at most once per pass (`monoChecked`).
     mono_checked: bool,
-    /// No further entry runs: a cancel, an abort between entries or an installer timeout.
+    /// No further entry runs: a cancel, an abort between entries, an installer timeout or a removed bottle.
     stop: bool,
     /// A wine step answered that the run was cancelled: the pass answers `cancelled` whoever cancelled it.
     step_cancelled: bool,
@@ -652,8 +653,9 @@ impl Pass<'_> {
         )
     }
 
-    /// Writes the ledger; a failure is a logged reason word and `false` (the TypeScript's write threw).
-    fn write(&self) -> bool {
+    /// Writes the ledger; a failure is a logged reason word and `false` (the TypeScript's write threw). A bottle
+    /// that is gone also stops the pass: nothing more is run in it (95.1 IN-05).
+    fn write(&mut self) -> bool {
         match write_ledger(self.bottle_dir, &self.ledger) {
             Ok(()) => true,
             Err(e) => {
@@ -662,6 +664,9 @@ impl Pass<'_> {
                     self.app_id(),
                     e.reason()
                 );
+                if e == LedgerWriteError::BottleGone {
+                    self.stop = true;
+                }
                 false
             }
         }
@@ -705,11 +710,13 @@ impl Pass<'_> {
         );
     }
 
-    /// The `finally` of the entry loop: a bottle this pass switched is put back.
+    /// The `finally` of the entry loop: a bottle this pass switched is put back. A bottle removed under the pass
+    /// has nothing to put back, and a wine step would recreate a non-CrossOver prefix.
     fn restore_window(&mut self) {
-        if self.window_prior.take().is_some() {
-            self.restore();
+        if self.window_prior.take().is_none() || !self.bottle_dir.is_dir() {
+            return;
         }
+        self.restore();
     }
 
     /// Lazily switches this app id's per-game bottle to `Graphics=null` so an installer's windows stay off the
@@ -988,6 +995,10 @@ impl Pass<'_> {
         }
 
         self.open_null_display();
+        if self.stop {
+            // The marker write found the bottle gone: no mono repair and no installer in it.
+            return;
+        }
         if depot.kind == gamelib_steaminstall::redist::SharedRedistKind::Directx
             && !self.mono_checked
         {
@@ -1732,6 +1743,82 @@ mod tests {
         assert_eq!(empty_key_steps(&calls), Vec::<&Vec<String>>::new());
         assert!(ledger.mark_pending.is_empty());
         assert_eq!(out.status, PassStatus::Settled);
+    }
+
+    // ---- a bottle removed under a running pass (95.1 IN-05) ----
+
+    /// Records every wine step as [`Script`] does. The installer removes the bottle folder, as a removal that
+    /// ran beside the pass would, and succeeds.
+    struct RemovingInstaller {
+        calls: Mutex<Vec<String>>,
+        bottle: std::path::PathBuf,
+    }
+
+    impl WineRunner for RemovingInstaller {
+        fn run(&self, command: &Value, _: Duration, _: &CancelToken) -> WineOutcome {
+            let parts = command["commandParts"].as_array().expect("parts");
+            let word = |i: usize| parts[i].as_str().unwrap_or_default();
+            let code = if word(0) == "reg" {
+                self.calls.lock().unwrap().push(format!("reg {}", word(1)));
+                i32::from(word(1) == "query")
+            } else {
+                self.calls.lock().unwrap().push("installer".to_string());
+                fs::remove_dir_all(&self.bottle).expect("the bottle is removed");
+                0
+            };
+            WineOutcome {
+                code: Some(code),
+                ..WineOutcome::default()
+            }
+        }
+    }
+
+    #[test]
+    fn a_bottle_removed_during_an_installer_stops_the_pass_and_is_not_recreated() {
+        let home = tempfile::tempdir().expect("a profile");
+        let bottle = home.path().join("bottle");
+        fs::create_dir(&bottle).expect("a bottle folder");
+        let wine = Arc::new(RemovingInstaller {
+            calls: Mutex::new(Vec::new()),
+            bottle: bottle.clone(),
+        });
+        let engine = Arc::new(SessionEngine(Mutex::new(Vec::new())));
+        let ctx = RedistCtx {
+            wine: wine.clone(),
+            engine: engine.clone(),
+            download: Arc::new(TwoEntries),
+            opt_in: Arc::new(Nothing),
+            frontend: Arc::new(Nothing),
+            clock: Arc::new(SystemClock),
+            cache_steamapps_dir: home.path().join("cache"),
+            user_home: home.path().to_path_buf(),
+            platform: "darwin",
+            shutdown: Shutdown::new(),
+        };
+        let args: RedistInstallArgs = serde_json::from_value(json!({
+            "appId": "70",
+            "bottleSettings": { "wineCrossoverBottle": "GameLibSteamBridge-70" },
+        }))
+        .expect("args");
+
+        let out = run_pass(&ctx, &args, &bottle, &CancelToken::new());
+
+        // No second installer and no display restore.
+        assert_eq!(
+            *wine.calls.lock().unwrap(),
+            ["reg query", "reg add", "installer"]
+        );
+        // The one session end is the null display window's, before the installer.
+        let kills = engine
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|o| *o == "engine_bottle_kill_wineserver")
+            .count();
+        assert_eq!(kills, 1);
+        assert_ne!(out.status, PassStatus::Settled);
+        assert!(!bottle.exists(), "the bottle folder was recreated");
     }
 
     #[test]
