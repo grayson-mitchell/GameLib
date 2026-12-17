@@ -997,7 +997,13 @@ mod tests {
         wa.cancel(&st.flow_id);
         let n = mock.count(POLL);
         sleep_ms(300).await;
-        assert_eq!(mock.count(POLL), n);
+        // A poll already in flight when cancel lands may still reach the mock (n + 1, macOS CI 2026-12-17); a poller
+        // that kept going would have made several more in 300 ms.
+        let after = mock.count(POLL);
+        assert!(
+            after <= n + 1,
+            "polling went on after cancel: {n} then {after}"
+        );
         assert!(matches!(
             wa.status(&st.flow_id),
             FlowStatus::Error {
