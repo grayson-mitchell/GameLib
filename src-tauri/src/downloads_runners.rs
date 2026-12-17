@@ -26,7 +26,7 @@ use gamelib_store::json::Json;
 use serde_json::{Map, Value};
 
 use crate::native_router::on_plain_thread;
-use crate::{gog_dispatch, launch_dispatch};
+use crate::{gog_dispatch, launch_dispatch, legendary_dispatch, nile_dispatch};
 
 /// How often a cancelled run's abort is signalled again until the run has answered.
 const REISSUE_EVERY: Duration = Duration::from_millis(100);
@@ -71,12 +71,16 @@ pub(crate) async fn cancel_until_settled<T>(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Store {
     Gog,
+    Legendary,
+    Nile,
 }
 
 impl Store {
     fn of(runner: &str) -> Option<Store> {
         match runner {
             "gog" => Some(Store::Gog),
+            "legendary" => Some(Store::Legendary),
+            "nile" => Some(Store::Nile),
             _ => None,
         }
     }
@@ -94,6 +98,9 @@ pub(crate) struct Call {
 pub(crate) trait Stores: Send + Sync + 'static {
     /// Runs `call` to its end: the op's `{ status, error? }`, or the text of an op that could not answer one.
     fn run(&self, call: Call) -> BoxFuture<Result<Value, String>>;
+
+    /// The `maxWorkers` a nile run is given: the global setting the TS router read, when it is a usable count.
+    fn nile_max_workers(&self) -> Option<u32>;
 
     /// Whether an abort id is held for `app` (the TS `aborts.has`).
     fn has_abort(&self, store: Store, app: &str) -> bool;
@@ -125,16 +132,44 @@ impl Stores for InstalledStores {
                     })
                     .await?
                 }
+                Store::Legendary => {
+                    let ctx = legendary_dispatch::legendary_ctx()
+                        .cloned()
+                        .ok_or_else(not_ready)?;
+                    on_plain_thread(op, move || {
+                        args.push(launch_dispatch::runner_host());
+                        let answer = gamelib_legendary::dispatch_sync(op, &args, &ctx);
+                        legendary_dispatch::wait_for_mirror_frames(&ctx, op);
+                        answer
+                    })
+                    .await?
+                }
+                Store::Nile => {
+                    let ctx = nile_dispatch::nile_ctx().cloned().ok_or_else(not_ready)?;
+                    on_plain_thread(op, move || {
+                        args.push(launch_dispatch::runner_host());
+                        let answer = gamelib_nile::dispatch_sync(op, &args, &ctx);
+                        nile_dispatch::wait_for_mirror_frames(&ctx, op);
+                        answer
+                    })
+                    .await?
+                }
             }
         })
     }
 
+    fn nile_max_workers(&self) -> Option<u32> {
+        let ctx = nile_dispatch::nile_ctx()?;
+        gamelib_nile::game::run_settings(ctx, None).max_workers
+    }
+
     fn has_abort(&self, store: Store, app: &str) -> bool {
-        match store {
-            Store::Gog => {
-                gog_dispatch::gog_ctx().is_some_and(|ctx| call_runner::has_abort(&ctx.launch, app))
-            }
-        }
+        let launch = match store {
+            Store::Gog => gog_dispatch::gog_ctx().map(|ctx| &ctx.launch),
+            Store::Legendary => legendary_dispatch::legendary_ctx().map(|ctx| &ctx.launch),
+            Store::Nile => nile_dispatch::nile_ctx().map(|ctx| &ctx.launch),
+        };
+        launch.is_some_and(|launch| call_runner::has_abort(launch, app))
     }
 
     fn abort(&self, store: Store, app: &str) -> bool {
@@ -142,6 +177,11 @@ impl Stores for InstalledStores {
             Store::Gog => {
                 gog_dispatch::gog_ctx().is_some_and(|ctx| call_runner::run_abort(&ctx.launch, app))
             }
+            Store::Legendary => legendary_dispatch::legendary_ctx()
+                .is_some_and(|ctx| call_runner::run_abort(&ctx.launch, app)),
+            // What the `nile_stop` op calls.
+            Store::Nile => nile_dispatch::nile_ctx()
+                .is_some_and(|ctx| gamelib_nile::game::install::stop(ctx, app)),
         }
     }
 }
@@ -204,6 +244,57 @@ pub(crate) fn gog_update_args(element: &Json) -> Vec<Value> {
         ],
     );
     vec![app_value(&params), overwrites]
+}
+
+/// The argument of `legendary_install`, from a queue element.
+pub(crate) fn legendary_install_args(element: &Json) -> Value {
+    picked(
+        &params_of(element),
+        &[
+            ("appName", "appName"),
+            ("path", "path"),
+            ("sdlList", "sdlList"),
+            ("platformToInstall", "platformToInstall"),
+        ],
+    )
+}
+
+/// The argument of `legendary_update`, from a queue element.
+pub(crate) fn legendary_update_args(element: &Json) -> Value {
+    picked(&params_of(element), &[("appName", "appName")])
+}
+
+/// The first argument of `nile_install` (`gamelib_nile::game::InstallArgs`), from a queue element and the configured worker
+/// count.
+pub(crate) fn nile_install_args(element: &Json, max_workers: Option<u32>) -> Value {
+    let mut args = picked(
+        &params_of(element),
+        &[
+            ("appName", "appName"),
+            ("path", "path"),
+            ("platformToInstall", "platformToInstall"),
+        ],
+    );
+    if let Some(workers) = max_workers {
+        args["maxWorkers"] = Value::from(workers);
+    }
+    args
+}
+
+/// The arguments of `nile_update`: the app name and the configured worker count, `null` when there is none.
+pub(crate) fn nile_update_args(element: &Json, max_workers: Option<u32>) -> Vec<Value> {
+    vec![
+        app_value(&params_of(element)),
+        max_workers.map_or(Value::Null, Value::from),
+    ]
+}
+
+/// What a sideloaded element answers, with the sideload router's words: a sideloaded game is never downloaded.
+fn sideload(element: &Json, kind: &str) -> BoxFuture<RunOutcome> {
+    ready(failed(format!(
+        "{kind} not implemented on Sideload Game Manager. called for ID = {}",
+        element::app_name(element).unwrap_or_default()
+    )))
 }
 
 /// How a run that answered `answer` ended.
@@ -302,21 +393,37 @@ fn target(element: &Json) -> Option<(Store, String)> {
 
 impl Runner for ShellRunner {
     fn install(&self, element: Json, cancel: CancellationToken) -> BoxFuture<RunOutcome> {
+        if element::runner(&element) == Some("sideload") {
+            return sideload(&element, "install");
+        }
         let Some((store, app)) = target(&element) else {
             return no_runner(&element);
         };
         let (op, args) = match store {
             Store::Gog => ("gog_install", vec![gog_install_args(&element)]),
+            Store::Legendary => ("legendary_install", vec![legendary_install_args(&element)]),
+            Store::Nile => (
+                "nile_install",
+                vec![nile_install_args(&element, self.stores.nile_max_workers())],
+            ),
         };
         self.run(Call { store, op, args }, app, cancel)
     }
 
     fn update(&self, element: Json, cancel: CancellationToken) -> BoxFuture<RunOutcome> {
+        if element::runner(&element) == Some("sideload") {
+            return sideload(&element, "update");
+        }
         let Some((store, app)) = target(&element) else {
             return no_runner(&element);
         };
         let (op, args) = match store {
             Store::Gog => ("gog_update", gog_update_args(&element)),
+            Store::Legendary => ("legendary_update", vec![legendary_update_args(&element)]),
+            Store::Nile => (
+                "nile_update",
+                nile_update_args(&element, self.stores.nile_max_workers()),
+            ),
         };
         self.run(Call { store, op, args }, app, cancel)
     }
@@ -434,6 +541,174 @@ mod tests {
         assert_eq!(overwrites.language.as_deref(), Some("de-DE"));
         assert_eq!(overwrites.dlcs, Some(vec!["d1".to_owned()]));
         assert_eq!(overwrites.dependencies, Some(vec!["MSVC2017".to_owned()]));
+    }
+
+    const LEGENDARY_INSTALL: &str = include_str!(
+        "../crates/gamelib-downloads/tests/fixtures/golden/queue/cancel_at_first_tick.json"
+    );
+    const LEGENDARY_UPDATE: &str = include_str!(
+        "../crates/gamelib-downloads/tests/fixtures/golden/run/update_epic_outage.json"
+    );
+    const NILE_INSTALL: &str = include_str!(
+        "../crates/gamelib-downloads/tests/fixtures/golden/run/install_done_toast.json"
+    );
+    const NILE_UPDATE: &str = include_str!(
+        "../crates/gamelib-downloads/tests/fixtures/golden/store/unknown_keys_survive.json"
+    );
+
+    /// The legendary op's argument types are private to its crate, so the op itself decodes: over a context that can run
+    /// nothing, arguments it accepts fail for another reason and arguments it refuses are the fixed `<op>:bad-args`.
+    fn legendary_refuses(op: &str, args: Value) -> bool {
+        let home = gamelib_testutil::FakeHome::new("downloads-runner-legendary-");
+        let ctx = crate::legendary_dispatch::tests::bare_ctx(&home);
+        gamelib_legendary::dispatch_sync(op, &[args, json!({})], &ctx)
+            == Err(format!("{op}:bad-args"))
+    }
+
+    #[test]
+    fn a_golden_legendary_install_decodes_under_the_crates_strict_args() {
+        // The recording names every platform `osx`; a real Epic element says `Mac`.
+        let element = golden_element(
+            &LEGENDARY_INSTALL.replace("\"osx\"", "\"Mac\""),
+            "legendary",
+            "install",
+        );
+        let args = legendary_install_args(&element);
+        assert_eq!(args["appName"], "a");
+        assert_eq!(args["path"], "/home/u/games");
+        assert_eq!(args["platformToInstall"], "Mac");
+        assert!(!legendary_refuses("legendary_install", args.clone()));
+
+        let mut with_sdl = args.clone();
+        with_sdl["sdlList"] = json!(["voice_de"]);
+        assert!(!legendary_refuses("legendary_install", with_sdl));
+
+        let mut unknown = args;
+        unknown["gameInfo"] = json!({});
+        assert!(legendary_refuses("legendary_install", unknown));
+    }
+
+    #[test]
+    fn a_golden_legendary_update_decodes_under_the_crates_strict_args() {
+        let element = golden_element(LEGENDARY_UPDATE, "legendary", "update");
+        let args = legendary_update_args(&element);
+        assert_eq!(args, json!({ "appName": "a" }));
+        assert!(!legendary_refuses("legendary_update", args));
+        assert!(legendary_refuses(
+            "legendary_update",
+            element.get("params").unwrap().to_value()
+        ));
+    }
+
+    #[test]
+    fn a_golden_nile_install_decodes_with_the_configured_workers() {
+        let element = golden_element(NILE_INSTALL, "nile", "install");
+        let args = [nile_install_args(&element, Some(4)), json!({})];
+        let (decoded, _) = gamelib_nile::game::decode_install("nile_install", &args).unwrap();
+        assert_eq!(decoded.app_name, "a");
+        assert_eq!(decoded.path, "/home/u/games/it's here");
+        assert_eq!(decoded.platform_to_install.as_deref(), Some("osx"));
+        assert_eq!(decoded.max_workers, Some(4));
+
+        let args = [nile_install_args(&element, None), json!({})];
+        assert!(args[0].get("maxWorkers").is_none());
+        let (decoded, _) = gamelib_nile::game::decode_install("nile_install", &args).unwrap();
+        assert_eq!(decoded.max_workers, None);
+    }
+
+    #[test]
+    fn a_golden_nile_update_decodes_with_and_without_workers() {
+        let element = golden_element(NILE_UPDATE, "nile", "update");
+        for workers in [Some(4), None] {
+            let mut args = nile_update_args(&element, workers);
+            args.push(json!({}));
+            let (app, decoded, _) =
+                gamelib_nile::game::decode_update("nile_update", &args).unwrap();
+            assert_eq!(app, "b");
+            assert_eq!(decoded, workers);
+        }
+    }
+
+    #[test]
+    fn each_runner_is_run_by_its_own_op() {
+        for (runner, kind, store, op) in [
+            ("gog", "install", Store::Gog, "gog_install"),
+            ("gog", "update", Store::Gog, "gog_update"),
+            (
+                "legendary",
+                "install",
+                Store::Legendary,
+                "legendary_install",
+            ),
+            ("legendary", "update", Store::Legendary, "legendary_update"),
+            ("nile", "install", Store::Nile, "nile_install"),
+            ("nile", "update", Store::Nile, "nile_update"),
+        ] {
+            let scripted = Arc::new(Scripted {
+                answer: Mutex::new(Some(Ok(json!({ "status": "done" })))),
+                workers: Some(3),
+                ..Scripted::default()
+            });
+            let shell = runner_over(&scripted);
+            let element = element(runner, "app", kind);
+            let run = match kind {
+                "install" => shell.install(element, CancellationToken::new()),
+                _ => shell.update(element, CancellationToken::new()),
+            };
+            assert_eq!(block_paused(run), RunOutcome::of(DmStatus::Done));
+            let calls = scripted.calls.lock().unwrap();
+            assert_eq!(calls.len(), 1);
+            assert_eq!((calls[0].store, calls[0].op), (store, op));
+            match op {
+                "nile_install" => assert_eq!(calls[0].args[0]["maxWorkers"], 3),
+                "nile_update" => assert_eq!(calls[0].args[1], 3),
+                _ => {}
+            }
+        }
+    }
+
+    #[test]
+    fn a_legendary_and_a_nile_cancel_signal_their_own_store() {
+        for (runner, store) in [("legendary", Store::Legendary), ("nile", Store::Nile)] {
+            let scripted = Arc::new(Scripted::default());
+            let shell = runner_over(&scripted);
+            let outcome = block_paused(async {
+                let cancel = CancellationToken::new();
+                let run =
+                    tokio::spawn(shell.update(element(runner, "app", "update"), cancel.clone()));
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                cancel.cancel();
+                run.await.unwrap()
+            });
+            assert_eq!(outcome, RunOutcome::of(DmStatus::Abort));
+            assert_eq!(
+                *scripted.signals.lock().unwrap(),
+                vec![(store, "app".to_owned())]
+            );
+        }
+    }
+
+    #[test]
+    fn a_sideload_element_answers_the_routers_error_and_starts_nothing() {
+        let scripted = Arc::new(Scripted::default());
+        let shell = runner_over(&scripted);
+        for kind in ["install", "update"] {
+            let element = element("sideload", "my-game", kind);
+            assert!(!shell.abortable(&element));
+            assert!(!shell.abort(&element));
+            let run = match kind {
+                "install" => shell.install(element, CancellationToken::new()),
+                _ => shell.update(element, CancellationToken::new()),
+            };
+            let outcome = block_paused(run);
+            assert_eq!(outcome.status, DmStatus::Error);
+            assert_eq!(
+                outcome.error.unwrap().message,
+                format!("{kind} not implemented on Sideload Game Manager. called for ID = my-game")
+            );
+        }
+        assert!(scripted.calls.lock().unwrap().is_empty());
+        assert!(scripted.signals.lock().unwrap().is_empty());
     }
 
     #[test]
@@ -558,6 +833,7 @@ mod tests {
         pub(super) signals: Mutex<Vec<(Store, String)>>,
         pub(super) aborted: CancellationToken,
         pub(super) held: AtomicBool,
+        pub(super) workers: Option<u32>,
     }
 
     impl Stores for Arc<Scripted> {
@@ -574,6 +850,10 @@ mod tests {
                     }
                 }
             })
+        }
+
+        fn nile_max_workers(&self) -> Option<u32> {
+            self.workers
         }
 
         fn has_abort(&self, _store: Store, _app: &str) -> bool {
