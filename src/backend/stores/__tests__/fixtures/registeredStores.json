@@ -70,17 +70,6 @@
     }
   },
   {
-    "registeredAs": "downloadManager",
-    "options": {
-      "cwd": "store",
-      "name": "download-manager",
-      "schemaKeys": null
-    },
-    "declaration": {
-      "kind": "user-state"
-    }
-  },
-  {
     "registeredAs": "macArchStore",
     "options": {
       "cwd": "<userData>/store",

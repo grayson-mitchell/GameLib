@@ -70,7 +70,9 @@ import { dirname, join } from 'path'
 // 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
 // 92.3-20 (2026-12-17): 375 -> 367. The plan deleted 8 files this walk counts (launchAdapters, knownFixLaunchReply, launchrust/builders and
 // prepare, info/recentGames, the gog, humble and legendary config stores, among them); measured 367.
-const BACKEND_FILES_FLOOR = 367
+// 367 -> 362 at Phase 93 plan 93-21 (2026-12-17): the plan deleted the five production files of backend/downloadmanager/ (downloadqueue.ts,
+// finishedList.ts, installStallWatchdog.ts, stores.ts, utils.ts; updateElement.ts moved); measured 362.
+const BACKEND_FILES_FLOOR = 362
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds
@@ -143,12 +145,11 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
 /**
  * Every non-test importer of `launchrust/launchUtils.ts` (the check is per file, so every row of that file lists them all):
  * the two sidecar flow registrations that gate on the Epic status (`getEpicGamesStatus` is a native `legendary` channel since
- * 91.1-20, so `runnerAuthFlowRegistration.ts` no longer imports it), the download
- * manager's install and update gates (the legendary library left with the Epic TypeScript, 91.2-14). The `checkWineBeforeLaunch` adapter
+ * 91.1-20, so `runnerAuthFlowRegistration.ts` no longer imports it; the legendary library left with the Epic TypeScript,
+ * 91.2-14, and the download manager's gates with the TS queue, 93-21). The `checkWineBeforeLaunch` adapter
  * (88.1-16) went with `launchAdapters.ts` in 92.3-20.
  */
 const LAUNCH_UTILS_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/downloadmanager/utils.ts',
   'src/backend/sidecar/installFlowRegistration.ts',
   'src/backend/sidecar/runnerMiscFlowRegistration.ts'
 ]

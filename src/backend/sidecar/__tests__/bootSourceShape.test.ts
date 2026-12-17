@@ -86,7 +86,6 @@ describe('bootstrap.ts source shape (D-08)', () => {
 describe('stores modules construct nothing at import (66.1-25, MH-1)', () => {
   const STORE_MODULES = [
     'constants/key_value_stores.ts',
-    'downloadmanager/stores.ts',
     'macArch/stores.ts',
     'runsForMe/stores.ts',
     // 92.3-20: stores/humbleConfigStore.ts, stores/gogConfigStore.ts and storeManagers/legendary/stores.ts are deleted (Rust owns those files)

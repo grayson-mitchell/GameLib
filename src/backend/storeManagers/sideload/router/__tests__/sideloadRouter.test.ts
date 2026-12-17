@@ -510,7 +510,9 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
 // 92.3-19 deleted 9 more files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`): it reads 375 now.
 // 92.3-20 (2026-12-17): 375 -> 367, the 8 non-test files this plan deleted (see DEFAULT_MIN_BACKEND_FILES in meta/backendDiCeilings.cjs); measured 367.
-const FILES_FLOOR = 367
+// 367 -> 362 at Phase 93 plan 93-21 (2026-12-17): the plan deleted the five production files of backend/downloadmanager/ (downloadqueue.ts,
+// finishedList.ts, installStallWatchdog.ts, stores.ts, utils.ts; updateElement.ts moved); measured 362.
+const FILES_FLOOR = 362
 
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

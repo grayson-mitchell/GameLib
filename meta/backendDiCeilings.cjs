@@ -109,7 +109,9 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // walk: 310 -> 308 -> 299), and 92.3-20 deleted 8 more non-test backend files (stores/gogConfigStore.ts, humbleConfigStore.ts,
 // storeManagers/legendary/stores.ts, launchAdapters.ts, knownFixLaunchReply.ts, launchrust/builders.ts, launchrust/prepare.ts,
 // info/recentGames.ts); 299 - 8 = 291, measured, and equal to the moduleStateCensus floor.
-const DEFAULT_MIN_BACKEND_FILES = 291
+// 291 -> 286 at Phase 93 plan 93-21 (2026-12-17): the plan deleted the five production files of backend/downloadmanager/; measured,
+// and equal to the moduleStateCensus floor.
+const DEFAULT_MIN_BACKEND_FILES = 286
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

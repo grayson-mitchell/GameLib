@@ -9,7 +9,7 @@ import type { Launcher } from 'backend/launchrust/launcher'
 import type { ManagerDeps, StoreManagers } from 'backend/services/types'
 
 import { logInfo, logWarning, RunnerToLogPrefixMap } from 'backend/logger'
-import { buildUpdateQueueElement } from 'backend/downloadmanager/updateElement'
+import { buildUpdateQueueElement } from 'backend/downloads/updateElement'
 
 import type { DMQueueElement, Runner } from 'common/types'
 import type { LibraryManager } from 'common/types/game_manager'

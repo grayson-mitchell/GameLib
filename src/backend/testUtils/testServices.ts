@@ -13,7 +13,6 @@ import { TEST_APP_INFO } from './testContext'
 import type { AppPaths } from '../process/context'
 import { createStoreRegistry } from '../stores/storeRegistry'
 import { createKvsStores } from '../constants/key_value_stores'
-import { createDownloadManagerStores } from '../downloadmanager/stores'
 import { createMacArchStores } from '../macArch/stores'
 import { createRunsForMeStores } from '../runsForMe/stores'
 import { createNileStores } from '../storeManagers/nile/stores'
@@ -125,7 +124,6 @@ export function createTestManagers(
 
 const STORE_KEYS = [
   'kvs',
-  'downloadManager',
   'macArch',
   'runsForMe',
   'nile',
@@ -147,7 +145,6 @@ type FamilyBuilders = {
 function familyBuilders(): FamilyBuilders {
   return {
     kvs: (deps) => createKvsStores(deps),
-    downloadManager: (deps) => createDownloadManagerStores(deps),
     macArch: (deps) => createMacArchStores(deps),
     runsForMe: (deps) => createRunsForMeStores(deps),
     nile: (deps) => createNileStores(deps),

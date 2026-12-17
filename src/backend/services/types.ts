@@ -58,9 +58,6 @@ export interface Stores {
   kvs: ReturnType<
     typeof import('backend/constants/key_value_stores').createKvsStores
   >
-  downloadManager: ReturnType<
-    typeof import('backend/downloadmanager/stores').createDownloadManagerStores
-  >
   macArch: ReturnType<
     typeof import('backend/macArch/stores').createMacArchStores
   >

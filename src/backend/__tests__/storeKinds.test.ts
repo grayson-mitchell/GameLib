@@ -92,7 +92,9 @@ const EXEMPT_NAMES: readonly { name: string; reason: string }[] = [
 // humbleConfigStore in stores/humbleConfigStore.ts, legendaryConfigStore in legendary/stores.ts and nileConfigStore in nile/stores.ts) removed
 // exactly four, leaving 13. The three files whose only construction it was are deleted, so the file floor drops with them below. The floor tracks
 // the construction list that plan shrank; it is not lowered to turn a run green.
-const MIN_CONSTRUCTIONS = 13
+// 13 -> 12 at Phase 93 plan 93-21 (2026-12-17): deleting downloadmanager/stores.ts removed exactly one construction (downloadManager),
+// leaving 12. The floor tracks the construction list that plan shrank; it is not lowered to turn a run green.
+const MIN_CONSTRUCTIONS = 12
 // 15 -> 13 at Phase 86 plan 86-24 (2026-11-23): the same two deleted files, wiki_game_info/stores.ts and
 // crossover_index/stores.ts, were two of the files holding a construction.
 // 13 -> 12 at Phase 87 plan 87-37 (2026-11-24): wine/manager/stores.ts was one of the files holding a construction.
@@ -100,20 +102,22 @@ const MIN_CONSTRUCTIONS = 13
 // 11 -> 10 at Phase 88.1 plan 88.1-18 (2026-11-26): utils/systeminfo/gpu/pci_ids.ts was one of the files holding a construction.
 // 10 -> 7 at Phase 92.3 plan 92.3-20 (2026-12-17): stores/gogConfigStore.ts, stores/humbleConfigStore.ts and legendary/stores.ts were three of
 // the files holding a construction (nile/stores.ts keeps its two CacheStores).
-const MIN_FILES_WITH_CONSTRUCTION = 7
+// 7 -> 6 at Phase 93 plan 93-21 (2026-12-17): downloadmanager/stores.ts was one of the files holding a construction.
+const MIN_FILES_WITH_CONSTRUCTION = 6
 const MIN_MIRRORS = 10
 
 // This is a shrink-and-grow equality ratchet. Never widen it to admit a failing case
 // without making the kind decision: cache = discarded on a shape-changing version bump,
 // user-state = migrated, never discarded (D-01).
 const EXPECTED_KINDS: Record<string, Kind> = {
-  // TypeCheckedStoreBackend (8)
+  // TypeCheckedStoreBackend (7)
+  // 93-21: `downloadManager` (user-state) lost its TS registration with the TS download queue; its `storeTable.json` row stays for
+  // the Rust host (`EXTRA_ROWS`).
   configStore: 'user-state',
   timestampStore: 'user-state',
   steamConfigStore: 'user-state',
   steamBottleConfigStore: 'user-state',
   sideloadedStore: 'user-state',
-  downloadManager: 'user-state',
   macArchStore: 'user-state',
   runsForMeStore: 'user-state',
   // CacheStore (29)

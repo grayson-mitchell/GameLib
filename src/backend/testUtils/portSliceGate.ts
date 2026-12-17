@@ -46,7 +46,9 @@ export const RUST_FILES_FLOOR = 40
 // 314 -> 297 at 92.3-20 (2026-12-17): the plan deleted production files this walk reads (the Launcher's dead members and what only they
 // imported: launchAdapters.ts, knownFixLaunchReply.ts, launchrust/builders.ts and prepare.ts, info/recentGames.ts, the gog, humble and legendary
 // config stores) and the 92.3-19 sign-in probe files are counted in the same measurement; measured 297.
-export const BACKEND_FILES_FLOOR = 297
+// 297 -> 292 at Phase 93 plan 93-21 (2026-12-17): the plan deleted the five production files of backend/downloadmanager/ (downloadqueue.ts,
+// finishedList.ts, installStallWatchdog.ts, stores.ts, utils.ts; updateElement.ts moved); measured 292.
+export const BACKEND_FILES_FLOOR = 292
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */
