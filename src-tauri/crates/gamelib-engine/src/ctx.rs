@@ -15,6 +15,7 @@ use gamelib_store::host::StoreHost;
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
+use crate::bottles::cut_short::CutShortWine;
 use crate::bottles::ledger::Ledger;
 use crate::bottles::per_game::PerGameFlights;
 use crate::bottles::registry::Registry;
@@ -203,6 +204,9 @@ pub struct EngineCtx {
     /// [`MONITOR_FIRST_ROUND_MS`] after it "not online" means "not known yet", not "offline"
     /// ([`EngineCtx::known_offline`], 91.2-32).
     monitor_first_report_ms: Arc<AtomicU64>,
+    /// The per-game bridge bottles whose wine work a quit may cut short, for the quit's `wineserver -k` (97.3 gate G2).
+    /// In memory only: empty at construction.
+    pub cut_short: CutShortWine,
     /// The running games of every bottle (D-16). In memory only: empty at construction.
     pub ledger: Ledger,
     /// The engine each running title launched with (D-07). In memory only: empty at construction.
@@ -266,6 +270,7 @@ impl EngineCtx {
             online: Arc::new(AtomicBool::new(false)),
             connectivity: Arc::new(AtomicU8::new(OnlineStatus::Unknown as u8)),
             monitor_first_report_ms: Arc::new(AtomicU64::new(0)),
+            cut_short: CutShortWine::default(),
             ledger: Ledger::new(),
             registry: Registry::new(),
             flights: PerGameFlights::new(),

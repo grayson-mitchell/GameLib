@@ -258,7 +258,15 @@ pub(crate) async fn probe_demo_status_cancellable(
     spec.timeout = Some(Duration::from_millis(timeout_ms));
     spec.max_buffer = OUTPUT_CAP;
     spec.cancel = cancel.cloned();
+    // This wine boots the bottle's wineserver when none is up. A run that does not end by itself (a quit drops or cancels
+    // it) may leave that server running for good, and the exit drain has to know (97.3 gate G2).
+    let tracked = ctx
+        .cut_short
+        .probe(&ctx.paths.user_home, bin_dir, bottle_name);
     let run = ctx.proc.run(spec, None).await;
+    if let (Some(tracked), Some(code)) = (tracked, run.code) {
+        tracked.exited(code);
+    }
 
     if run.timed_out {
         return fail(

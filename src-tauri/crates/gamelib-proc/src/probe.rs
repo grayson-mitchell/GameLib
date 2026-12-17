@@ -43,6 +43,46 @@ pub fn pgid_of(pid: u32) -> Option<u32> {
     imp::pgid_of(pid)
 }
 
+/// The pid of the wineserver serving the Wine prefix directory `prefix`, `None` when none is (and off
+/// unix). Wine keeps a prefix's server in `/tmp/.wine-<uid>/server-<dev>-<ino>`, named from the prefix
+/// directory's device and inode, and the server holds a write lock on the `lock` file there for as long
+/// as it lives. This asks the kernel who holds that lock, as `wineserver -k` does: it starts nothing and
+/// signals nothing.
+#[cfg(unix)]
+pub fn wineserver_pid(prefix: &std::path::Path) -> Option<u32> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::metadata(prefix).ok()?;
+    // SAFETY: getuid takes no arguments and cannot fail.
+    let uid = unsafe { libc::getuid() };
+    let dir = format!("/tmp/.wine-{uid}/server-{:x}-{:x}", meta.dev(), meta.ino());
+    write_lock_holder(&std::path::Path::new(&dir).join("lock"))
+}
+
+#[cfg(not(unix))]
+pub fn wineserver_pid(_prefix: &std::path::Path) -> Option<u32> {
+    None
+}
+
+/// The pid of the process holding a write lock on the first byte of the file at `path`, `None` when
+/// there is no such file or no such lock. A lock this process holds itself is not reported.
+#[cfg(unix)]
+fn write_lock_holder(path: &std::path::Path) -> Option<u32> {
+    use std::os::unix::io::AsRawFd;
+    let file = std::fs::File::open(path).ok()?;
+    // SAFETY: `flock` is plain data and all-zero is a valid value.
+    let mut query: libc::flock = unsafe { std::mem::zeroed() };
+    query.l_type = libc::F_WRLCK as _;
+    query.l_whence = libc::SEEK_SET as _;
+    query.l_start = 0;
+    query.l_len = 1;
+    // SAFETY: `F_GETLK` reads and writes only the `flock` it is handed, and `file` stays open for the call.
+    let answered = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETLK, &mut query) };
+    if answered == -1 || query.l_type == libc::F_UNLCK as libc::c_short {
+        return None;
+    }
+    u32::try_from(query.l_pid).ok().filter(|pid| *pid > 1)
+}
+
 /// Windows: the creation time of the process `handle` names, read through that handle so a caller
 /// holding it can check a stamp and then act on the very same process.
 #[cfg(windows)]
@@ -404,6 +444,86 @@ mod tests {
         for bad in [0, 1, u32::MAX] {
             assert!(group_pids(bad).is_empty(), "pgid {bad}");
         }
+    }
+
+    /// The variable that turns [`hold_a_write_lock_for_the_parent`] into the other process of the test below.
+    #[cfg(unix)]
+    const LOCK_PATH_VAR: &str = "GAMELIB_PROC_TEST_LOCK_PATH";
+
+    /// Not a test of its own: the child of the test below. It write-locks the named file as a wineserver
+    /// locks its `lock`, says so, and holds the lock until its stdin closes.
+    #[cfg(unix)]
+    #[test]
+    #[ignore = "run by a_write_lock_names_the_process_that_holds_it, as its child"]
+    fn hold_a_write_lock_for_the_parent() {
+        use std::io::{Read, Write};
+        use std::os::unix::io::AsRawFd;
+        let Ok(path) = std::env::var(LOCK_PATH_VAR) else {
+            return;
+        };
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .expect("open the lock file");
+        // SAFETY: `flock` is plain data and all-zero is a valid value.
+        let mut lock: libc::flock = unsafe { std::mem::zeroed() };
+        lock.l_type = libc::F_WRLCK as _;
+        lock.l_whence = libc::SEEK_SET as _;
+        lock.l_len = 1;
+        // SAFETY: `F_SETLK` reads only the `flock` it is handed, and `file` stays open for the call.
+        let taken = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_SETLK, &lock) };
+        assert_ne!(taken, -1, "the lock was not taken");
+        let mut out = std::io::stderr();
+        out.write_all(b"locked\n").expect("say so");
+        out.flush().expect("flush");
+        let mut rest = Vec::new();
+        let _ = std::io::stdin().read_to_end(&mut rest);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_write_lock_names_the_process_that_holds_it() {
+        use std::io::{BufRead, BufReader};
+        let path = std::env::temp_dir().join(format!("gamelib-proc-lock-{}", std::process::id()));
+        std::fs::write(&path, b"").expect("a lock file");
+        assert_eq!(write_lock_holder(&path), None, "nobody holds it yet");
+
+        let mut child = std::process::Command::new(std::env::current_exe().expect("this binary"))
+            .args([
+                "probe::tests::hold_a_write_lock_for_the_parent",
+                "--exact",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env(LOCK_PATH_VAR, &path)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("spawn the holder");
+        let said = BufReader::new(child.stderr.take().expect("its stderr"))
+            .lines()
+            .map_while(Result::ok)
+            .any(|line| line.contains("locked"));
+        let held = write_lock_holder(&path);
+        drop(child.stdin.take());
+        let status = child.wait().expect("reap the holder");
+        let after = write_lock_holder(&path);
+        let _ = std::fs::remove_file(&path);
+
+        assert!(said, "the holder never took the lock");
+        assert_eq!(held, Some(child.id()));
+        assert!(status.success());
+        assert_eq!(after, None, "a lock goes with its process");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_prefix_that_does_not_exist_has_no_wineserver() {
+        assert_eq!(
+            wineserver_pid(std::path::Path::new("/nonexistent/gamelib-proc-no-prefix")),
+            None
+        );
     }
 
     #[cfg(unix)]

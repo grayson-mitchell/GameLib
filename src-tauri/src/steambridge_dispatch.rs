@@ -650,6 +650,50 @@ pub(crate) fn steambridge_exit_drain(bound: Duration) -> bool {
     }
 }
 
+/// The most the `bridge-wineserver` drain spends learning what the quit cut short. The wine clients are still being
+/// killed when a drain starts, and a wineserver one of them had just forked takes a moment to take its lock. The rest
+/// of the bound belongs to the kill: `wineserver -k` of a server that never had a client takes about 2.3 s (measured).
+const CUT_SHORT_SETTLE: Duration = Duration::from_millis(500);
+
+/// The `bridge-wineserver` exit drain (97.3 gate G2): a quit that cut short the wine of a bridged Play's preparation or
+/// of a game page's licence probe runs `wineserver -k` in that per-game bottle, because a wine client killed before it
+/// connected leaves a wineserver that never exits. No session names that bottle, so this is not the `steambridge`
+/// drain's, and it is a drain of its own so the kill has the whole bound. What to end is the engine context's answer
+/// ([`gamelib_engine::bottles::cut_short`]) and the kill is the same port the session sweep uses
+/// ([`ShellQuitWineserver`]). Answers `true` when it overran; `false` at once before the boot installed the context and
+/// when nothing was cut short.
+pub(crate) fn bridge_wineserver_exit_drain(bound: Duration) -> bool {
+    match engine_dispatch::engine_ctx() {
+        Some(ctx) => end_cut_short_wineservers(&ctx.cut_short, bound),
+        None => false,
+    }
+}
+
+fn end_cut_short_wineservers(
+    cut_short: &gamelib_engine::bottles::cut_short::CutShortWine,
+    bound: Duration,
+) -> bool {
+    use gamelib_steambridge::session::ports::{QuitKill, QuitWineserver};
+    let began = std::time::Instant::now();
+    let kills: Vec<QuitKill> = cut_short
+        .quit_kills(CUT_SHORT_SETTLE.min(bound / 4))
+        .into_iter()
+        .map(|kill| QuitKill {
+            wineserver: kill.wineserver,
+            env: kill.env,
+            prefix: kill.prefix,
+        })
+        .collect();
+    if !kills.is_empty() {
+        let asked = kills.len();
+        let ran = ShellQuitWineserver.kill_all(kills, bound.saturating_sub(began.elapsed()));
+        shell_log(&format!(
+            "Steam bridge: quit: wineserver -k ran to an exit in {ran} of {asked} per-game bridge bottle(s) whose wine work the quit cut short"
+        ));
+    }
+    began.elapsed() >= bound
+}
+
 /// Stops every helper when the sidecar's stdout ends (96-13, T-96-30), and nothing else: **it never ends a running
 /// bridged session** (96.2 plan-time decision Q5, 96.2-13).
 ///
@@ -4910,6 +4954,103 @@ mod session_tests {
         assert_eq!(lines[0], "-k", "the argv is exactly -k");
         assert_eq!(lines[1], format!("WINEPREFIX={}", prefix.display()));
         assert_eq!(lines[2], "CX_ROOT=/x");
+    }
+
+    /// 97.3 gate G2: the `bridge-wineserver` drain's work over a real engine context and a stand-in wineserver. A
+    /// pre-flight dropped while its wine runs, as a quit drops it, gets `-k` in its bottle's prefix; before that,
+    /// nothing is run.
+    #[cfg(unix)]
+    #[test]
+    fn steambridge_quit_wineserver_ends_the_server_of_a_preflight_cut_short() {
+        use gamelib_core::process::{BoxFuture, LineSink, ProcSpec, SpecOutput, SpecRunner};
+        use gamelib_engine::bottles::cut_short::CutShortWine;
+        use gamelib_engine::crossover::locate::CrossoverLocator;
+        use gamelib_engine::decision::preflight::{preflight_crossover, PreflightArgs};
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        /// A wine whose `--demo-status` boots a wineserver and never answers.
+        struct NeverAnswers(Arc<AtomicBool>);
+        impl SpecRunner for NeverAnswers {
+            fn run(&self, spec: ProcSpec, _: Option<LineSink>) -> BoxFuture<SpecOutput> {
+                let serving = Arc::clone(&self.0);
+                Box::pin(async move {
+                    if spec.argv == ["--demo-status"] {
+                        serving.store(true, Ordering::SeqCst);
+                        std::future::pending::<()>().await;
+                    }
+                    SpecOutput {
+                        code: Some(0),
+                        ..SpecOutput::default()
+                    }
+                })
+            }
+        }
+
+        let home = FakeHome::new("steambridge-quit-cut-short-");
+        let root = home.root().to_path_buf();
+        let out = root.join("seen.txt");
+        let apps = root.join("Applications");
+        let bin = apps.join("CrossOver.app/Contents/SharedSupport/CrossOver/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join("cxbottle"), "").unwrap();
+        script(&bin.join("wine"), "exit 0\n");
+        script(
+            &bin.join("wineserver"),
+            &format!("echo \"$* $WINEPREFIX\" > '{}'\n", out.display()),
+        );
+        let bottle = "GameLibSteamBridge-219990";
+        let prefix = root
+            .join("home/Library/Application Support/CrossOver/Bottles")
+            .join(bottle);
+        std::fs::create_dir_all(&prefix).unwrap();
+        std::fs::write(prefix.join("cxbottle.conf"), "").unwrap();
+        let serving = Arc::new(AtomicBool::new(false));
+        let asked = Arc::clone(&serving);
+        let engine = engine_on(&root, Platform::Mac, |mut ctx| {
+            ctx.crossover_locator =
+                CrossoverLocator::with_system_applications(apps.to_string_lossy());
+            ctx.cut_short = CutShortWine::with_lookup(Arc::new(move |_| {
+                asked.load(Ordering::SeqCst).then_some(71_299)
+            }));
+            ctx.with_proc(Arc::new(NeverAnswers(Arc::clone(&serving))))
+        });
+
+        assert!(!end_cut_short_wineservers(
+            &engine.cut_short,
+            Duration::from_secs(3)
+        ));
+        assert!(!out.exists(), "nothing was cut short, so nothing ran");
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let args = PreflightArgs {
+                bottle_name: bottle.to_string(),
+                kill_on_timeout: Some(false),
+                ..PreflightArgs::default()
+            };
+            let answered = tokio::time::timeout(
+                Duration::from_millis(500),
+                preflight_crossover(&engine, &args),
+            )
+            .await;
+            assert!(answered.is_err(), "the pre-flight was dropped");
+        });
+        assert!(
+            serving.load(Ordering::SeqCst),
+            "the pre-flight reached its wine"
+        );
+
+        assert!(!end_cut_short_wineservers(
+            &engine.cut_short,
+            Duration::from_secs(3)
+        ));
+        assert_eq!(
+            std::fs::read_to_string(&out).expect("the stand-in wineserver ran"),
+            format!("-k {}\n", prefix.display())
+        );
     }
 
     /// 96.4-16: two bottles' kills run at once, not one after the other.

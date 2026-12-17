@@ -1041,6 +1041,17 @@ fn handle_exit(
                 }
             }),
         ),
+        // Phase 97.3 (gate G2): the wine a quit kills before there is any session (a bridged Play's pre-flight, a game
+        // page's licence probe) can leave its per-game bottle a wineserver that never exits. Beside the drain above, not
+        // inside it, so that bottle's `wineserver -k` has the whole bound: it takes over 2 s.
+        (
+            "bridge-wineserver",
+            Box::new(|bound| {
+                if bridge_wineserver_exit_drain(bound) {
+                    hold_exit_drain_open();
+                }
+            }),
+        ),
         // Phase 89 (89-13, D-12, T-89-23): the Steam library owner's last write, inside the bound this drain
         // is handed; it overruns only when that write did not land, and then holds the drain open so the
         // deadline line names `steamlib`. It does not rely on the `store` drain below, which runs beside it.

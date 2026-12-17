@@ -6137,6 +6137,24 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     expect(dispatch).toContain('.with_quit_wineserver(')
   })
 
+  test('handle_exit ends the wineservers of bridge bottles whose wine work the quit cut short, in a drain of their own (Phase 97.3, gate G2)', () => {
+    const body = readTopLevelFnBody(loadMainRsCode(), 'handle_exit', 5)
+    const drain = body.indexOf('"bridge-wineserver"')
+    const call = body.indexOf('bridge_wineserver_exit_drain(bound)')
+    expect(drain).toBeGreaterThan(body.indexOf('steambridge_exit_drain(bound)'))
+    expect(call).toBeGreaterThan(drain)
+    expect(body.indexOf('let children = |grace')).toBeGreaterThan(call)
+    expect(body.match(/bridge_wineserver_exit_drain\(bound\)/g)).toHaveLength(1)
+    expect(body.slice(call, body.indexOf('}),', call))).toContain(
+      'hold_exit_drain_open()'
+    )
+    // The drain's kill is the session sweep's port, so it spawns only through the exit run.
+    const dispatch = readTauriShellProductionFile('steambridge_dispatch.rs')
+    const work = readTopLevelFnBody(dispatch, 'end_cut_short_wineservers', 3)
+    expect(work).toContain('ShellQuitWineserver.kill_all(')
+    expect(work).not.toMatch(/ProcSpec|Command::|\.spawn\(\)/)
+  })
+
   test('the sidecar EOF hook stops the bridge helpers only and never ends a running bridged session (Phase 96.2, 96.2-13, Q5)', () => {
     const src = readTauriShellProductionFile('sidecar.rs')
     expect(src.match(/on_sidecar_eof_stop_helpers\(\)/g)).toHaveLength(1)

@@ -11,6 +11,7 @@
 //! [`per_game`] creates a game's bottle once, with CrossOver or the built-in engine.
 
 pub mod conf;
+pub mod cut_short;
 pub mod fallback_bottle;
 pub mod ledger;
 pub mod lifecycle;

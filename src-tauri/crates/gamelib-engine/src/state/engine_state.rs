@@ -615,10 +615,18 @@ impl Drop for PageProbe<'_> {
 pub struct PageProbeHold {
     ctx: Arc<EngineCtx>,
     bottle: String,
+    /// Who served the bottle's wineserver when the launch took it (97.3 gate G2).
+    served_before: Option<u32>,
 }
 
 impl Drop for PageProbeHold {
     fn drop(&mut self) {
+        // A hold that ends in a quit is a launch whose preparation, and whatever wine it was running, the quit cut short.
+        self.ctx.cut_short.launch_ended(
+            &self.bottle,
+            self.served_before,
+            self.ctx.shutdown.token().is_cancelled(),
+        );
         let mut inner = self.ctx.engine_state.lock();
         if let Some(probes) = inner.page_probes.get_mut(&self.bottle) {
             probes.holds = probes.holds.saturating_sub(1);
@@ -645,6 +653,7 @@ pub async fn hold_page_probes(ctx: &Arc<EngineCtx>, bottle: &str) -> PageProbeHo
     let hold = PageProbeHold {
         ctx: Arc::clone(ctx),
         bottle: bottle.to_string(),
+        served_before: ctx.cut_short.launch_began(&ctx.paths.user_home, bottle),
     };
     if let Some(run) = running {
         run.cancel.cancel();
