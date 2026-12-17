@@ -481,7 +481,7 @@ fn run_dispatch(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, S
 /// not started false, nothing to launch without Steam runs the normal Steam launch, and a bridge
 /// install runs the bridge head in process (97.3-08) with the verdict's launch arguments. A bridge verdict
 /// that does not apply is `ViaSteam`: the normal Play inside this flight; so is a Steam DRM the head finds late. Both
-/// fallbacks can run the bridge head, which is why the router's update gate does not skip on the setting.
+/// fallbacks can run the bridge head, which is why the shell's update gate does not skip on the setting.
 fn without_steam(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String> {
     log::info!("SteamGame: launching appId {app_id} without Steam (per-game setting)");
     Ok(match host.terminals.launch_without_steam(ctx, app_id) {

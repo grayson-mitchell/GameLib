@@ -1103,8 +1103,12 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
 /**
  * The own-line `deletedBy` rows the census files held when the census landed (97.3-18). A moved or emptied schedule reads
  * fewer and fails; a plan that deletes rows lowers this by exactly the rows it deletes.
+ *
+ * 254 -> 244 at the merge of main into 97.3 (2026-12-18): main's Phase 93 plans (93-19, 93-21, 93-22) deleted ten own-line
+ * `deletedBy` rows from the census files (the update gate's row among them, with bridgeLaunchUpdateGate.ts); measured, the
+ * merged tree reads 244.
  */
-const PHASE_97_ROWS_FLOOR = 254
+const PHASE_97_ROWS_FLOOR = 244
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

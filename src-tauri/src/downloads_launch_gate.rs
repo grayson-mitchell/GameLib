@@ -1,7 +1,10 @@
 //! The update check in front of a bridged Steam launch (Phase 74 D-04..D-07; in Rust since 93-19, over the Rust queue).
 //!
 //! `steamlaunch_play` calls [`gate_bridge_launch`] before it runs the play op and answers "not launched" on
-//! [`GateVerdict::Stop`]. The gate asks only for a bridge route, and never for a title that launches without Steam. The
+//! [`GateVerdict::Stop`]. The gate asks only for a bridge route, read without the Steam bottle or the CrossOver
+//! pre-flight (97.3 review WR-63), and only for a Play that no earlier Play of the app is already past (WR-62). The
+//! per-game Launch without Steam setting is no exception (WR-61): `steamlaunch_play` falls back to the bridge head when
+//! the direct verdict does not apply, and a direct bridge launch runs the same bits an update replaces. The
 //! decision and the ack are the install crate's (`steaminstall_update_prompt_plan` and `_answer`, run in process) over
 //! three facts read here: whether an update of the app is in flight, whether one is queued and whether the queue is
 //! running. This module shows the notice or the three-button question the plan names and, on "Update now", queues the
@@ -20,7 +23,7 @@
 
 use super::*;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Condvar, Mutex, MutexGuard};
 
@@ -30,7 +33,7 @@ use gamelib_launch::prepare::dialogs::LaunchDialogs;
 use gamelib_steamlaunch::ctx::Installed;
 use gamelib_steamlaunch::ops::{OpRegistry, Request};
 use gamelib_steamlaunch::ports::LaunchCtx;
-use gamelib_steamlaunch::route::{self, LaunchRoute};
+use gamelib_steamlaunch::route;
 use gamelib_store::json::Json;
 use serde_json::{json, Map};
 
@@ -83,15 +86,9 @@ fn facts_from(info: &Value, app_id: &str, native_live: bool) -> Facts {
     }
 }
 
-/// Whether a Play of this route is gated: only a bridge launch is, and a title that launches without Steam has none.
-/// The setting is read only for a bridge route.
-fn gated(route: &LaunchRoute, launches_without_steam: impl FnOnce() -> bool) -> bool {
-    matches!(route, LaunchRoute::Bridge { .. }) && !launches_without_steam()
-}
-
 /// What the gate asks of the shell. [`ShellPorts`] is production; a test scripts it.
 trait GatePorts {
-    /// Whether this Play is gated at all ([`gated`]).
+    /// Whether this Play is gated at all: whether it takes the bridge route.
     fn applies(&self, app_id: &str) -> Result<bool, String>;
     fn facts(&self, app_id: &str) -> Result<Facts, String>;
     /// `steaminstall_update_prompt_plan`.
@@ -250,8 +247,49 @@ impl Joins {
     }
 }
 
-/// The gate over `ports`: skipped when it does not apply, joined per app, and `Launch` for any failure or panic.
-fn gate_with(joins: &Joins, ports: &dyn GatePorts, app_id: &str) -> GateVerdict {
+/// The apps whose leading Play is past its gate and has not answered yet (97.3 review WR-62). A later press joins that
+/// Play's Steam flight inside the play op, so it must not be asked about an update of the game that is launching.
+#[derive(Default)]
+pub(crate) struct Plays {
+    ids: Mutex<HashSet<String>>,
+}
+
+impl Plays {
+    fn contains(&self, app_id: &str) -> bool {
+        locked(&self.ids).contains(app_id)
+    }
+
+    /// Marks `app_id` until the answer is dropped, a rejected or panicking Play included. `None`: another press leads.
+    fn lead<'a>(&'a self, app_id: &'a str) -> Option<Leading<'a>> {
+        locked(&self.ids)
+            .insert(app_id.to_string())
+            .then_some(Leading {
+                plays: self,
+                app_id,
+            })
+    }
+}
+
+struct Leading<'a> {
+    plays: &'a Plays,
+    app_id: &'a str,
+}
+
+impl Drop for Leading<'_> {
+    fn drop(&mut self) {
+        locked(&self.plays.ids).remove(self.app_id);
+    }
+}
+
+/// The process's Plays in flight.
+fn plays() -> &'static Plays {
+    static PLAYS: OnceLock<Plays> = OnceLock::new();
+    PLAYS.get_or_init(Plays::default)
+}
+
+/// The gate over `ports`: skipped when it does not apply or a Play of the app is already past it, joined per app, and
+/// `Launch` for any failure or panic.
+fn gate_with(joins: &Joins, plays: &Plays, ports: &dyn GatePorts, app_id: &str) -> GateVerdict {
     let failed = |why: &str| {
         shell_log(&format!(
             "SteamGame: pre-launch update check failed for appId {app_id}, launching: {why}"
@@ -263,6 +301,10 @@ fn gate_with(joins: &Joins, ports: &dyn GatePorts, app_id: &str) -> GateVerdict 
         Ok(Ok(false)) => return GateVerdict::Launch,
         Ok(Err(why)) => return failed(&why),
         Err(_) => return failed("panic"),
+    }
+    // Another press got past its gate while this one read the route: this one only joins that Play.
+    if plays.contains(app_id) {
+        return GateVerdict::Launch;
     }
     joins.run(app_id, || {
         match catch_unwind(AssertUnwindSafe(|| decide(ports, app_id))) {
@@ -305,10 +347,11 @@ struct ShellPorts<'a> {
 
 impl GatePorts for ShellPorts<'_> {
     fn applies(&self, app_id: &str) -> Result<bool, String> {
-        let route = route::launch_route(&self.ctx, &self.installed.hosts.route, app_id)?;
-        Ok(gated(&route, || {
-            self.ctx.store.launch_without_steam(app_id)
-        }))
+        Ok(route::launches_on_bridge(
+            &self.ctx,
+            &self.installed.hosts.route,
+            app_id,
+        ))
     }
 
     fn facts(&self, app_id: &str) -> Result<Facts, String> {
@@ -388,7 +431,7 @@ pub(crate) fn gate_bridge_launch(registry: &OpRegistry, app_id: &str) -> GateVer
         ctx: installed.bind(tracked.session()),
         session: tracked.session().clone(),
     };
-    gate_with(joins(), &ports, app_id)
+    gate_with(joins(), plays(), &ports, app_id)
 }
 
 /// The `steamlaunch_play` arm: the gate, then `play`. A stopped gate answers not launched (`false`) and `play` never
@@ -398,12 +441,26 @@ pub(crate) fn play_behind_gate(
     gate: impl FnOnce(&str) -> GateVerdict,
     play: impl FnOnce() -> Result<Value, String>,
 ) -> Result<Value, String> {
-    if let Ok(Request::Play { app_id }) = gamelib_steamlaunch::ops::decode("steamlaunch_play", args)
-    {
-        if gate(&app_id) == GateVerdict::Stop {
-            return Ok(Value::Bool(false));
-        }
+    play_behind_gate_in(plays(), args, gate, play)
+}
+
+fn play_behind_gate_in(
+    plays: &Plays,
+    args: &[Value],
+    gate: impl FnOnce(&str) -> GateVerdict,
+    play: impl FnOnce() -> Result<Value, String>,
+) -> Result<Value, String> {
+    let Ok(Request::Play { app_id }) = gamelib_steamlaunch::ops::decode("steamlaunch_play", args)
+    else {
+        return play();
+    };
+    if plays.contains(&app_id) {
+        return play();
     }
+    if gate(&app_id) == GateVerdict::Stop {
+        return Ok(Value::Bool(false));
+    }
+    let _leading = plays.lead(&app_id);
     play()
 }
 
@@ -472,7 +529,7 @@ mod tests {
         }
 
         fn gate(&self) -> GateVerdict {
-            gate_with(&Joins::default(), self, APP)
+            gate_with(&Joins::default(), &Plays::default(), self, APP)
         }
 
         fn answer_words(&self) -> Vec<String> {
@@ -538,9 +595,10 @@ mod tests {
     #[test]
     fn update_now_queues_one_attended_update_and_the_play_arm_answers_not_launched() {
         let ports = Scripted::answering(Some(1));
-        let out = play_behind_gate(
+        let out = play_behind_gate_in(
+            &Plays::default(),
             &[json!({ "appId": APP })],
-            |app_id| gate_with(&Joins::default(), &ports, app_id),
+            |app_id| gate_with(&Joins::default(), &Plays::default(), &ports, app_id),
             || panic!("the play op ran behind a stopped gate"),
         );
         assert_eq!(out, Ok(json!(false)));
@@ -662,7 +720,8 @@ mod tests {
 
     #[test]
     fn a_launching_gate_runs_the_play_op() {
-        let out = play_behind_gate(
+        let out = play_behind_gate_in(
+            &Plays::default(),
             &[json!({ "appId": APP })],
             |_| GateVerdict::Launch,
             || Ok(json!(true)),
@@ -677,7 +736,8 @@ mod tests {
             json!({ "appId": "x" }),
             json!({ "appId": APP, "more": 1 }),
         ] {
-            let out = play_behind_gate(
+            let out = play_behind_gate_in(
+                &Plays::default(),
                 &[args],
                 |_| panic!("gated"),
                 || Err("steamlaunch_play:bad-args".to_string()),
@@ -762,27 +822,72 @@ mod tests {
         assert!(locked(&ports.asked).is_empty());
     }
 
+    /// 97.3 review WR-61 and WR-63: the shell's read is the bridge-only route read. It reads no per-game setting and
+    /// never the full launch route, which runs the CrossOver pre-flight.
     #[test]
-    fn only_a_bridge_route_without_the_setting_is_gated() {
-        let bridge = LaunchRoute::Bridge {
-            bottle: "b".to_string(),
-            retry_after_failure: false,
-        };
-        assert!(gated(&bridge, || false));
-        assert!(!gated(&bridge, || true));
-        for route in [
-            LaunchRoute::Native,
-            LaunchRoute::BottleMonitorLive {
-                phase: "running".to_string(),
+    fn the_route_read_is_bridge_only_and_reads_no_launch_without_steam_setting() {
+        let source = include_str!("downloads_launch_gate.rs");
+        let production = source.split("#[cfg(test)]").next().unwrap_or_default();
+        assert!(production.contains("route::launches_on_bridge("));
+        assert!(!production.contains("route::launch_route("));
+        assert!(!production.contains(".launch_without_steam("));
+    }
+
+    /// 97.3 review WR-62: only the leading Play of a single flight is asked.
+    #[test]
+    fn a_press_while_the_first_play_is_launching_is_not_gated() {
+        let plays = Plays::default();
+        let args = [json!({ "appId": APP })];
+        let out = play_behind_gate_in(
+            &plays,
+            &args,
+            |_| GateVerdict::Launch,
+            || {
+                let joined = play_behind_gate_in(
+                    &plays,
+                    &args,
+                    |_| panic!("a joining press was gated"),
+                    || Ok(json!(true)),
+                );
+                assert_eq!(joined, Ok(json!(true)));
+                assert!(plays.contains(APP), "a joining press released the leader");
+                Ok(json!(true))
             },
-            LaunchRoute::BottleSetupRequired,
-            LaunchRoute::BottledSteam,
-            LaunchRoute::CrossoverRequired {
-                preflight: json!({}),
-            },
-        ] {
-            assert!(!gated(&route, || panic!("the setting was read")));
-        }
+        );
+        assert_eq!(out, Ok(json!(true)));
+        assert!(!plays.contains(APP));
+    }
+
+    #[test]
+    fn a_press_that_read_its_route_while_another_got_past_the_gate_is_not_asked() {
+        let plays = Plays::default();
+        let _leading = plays.lead(APP);
+        let ports = Scripted::answering(Some(1));
+        assert_eq!(
+            gate_with(&Joins::default(), &plays, &ports, APP),
+            GateVerdict::Launch
+        );
+        assert!(locked(&ports.asked).is_empty());
+        assert!(locked(&ports.queued).is_empty());
+    }
+
+    #[test]
+    fn a_play_that_rejects_or_panics_releases_the_app() {
+        let plays = Plays::default();
+        let args = [json!({ "appId": APP })];
+        let out = play_behind_gate_in(
+            &plays,
+            &args,
+            |_| GateVerdict::Launch,
+            || Err("steamlaunch:not-ready".to_string()),
+        );
+        assert!(out.is_err());
+        assert!(!plays.contains(APP));
+        let panicked = catch_unwind(AssertUnwindSafe(|| {
+            play_behind_gate_in(&plays, &args, |_| GateVerdict::Launch, || panic!("play"))
+        }));
+        assert!(panicked.is_err());
+        assert!(!plays.contains(APP));
     }
 
     #[test]
@@ -865,13 +970,13 @@ mod tests {
         // The scripted ports hold only `Sync` state, so both threads ask the same ones.
         let shared = Shared(&ports);
         std::thread::scope(|scope| {
-            let first = scope.spawn(|| gate_with(&joins, shared.0, APP));
+            let first = scope.spawn(|| gate_with(&joins, &Plays::default(), shared.0, APP));
             let deadline = Instant::now() + Duration::from_secs(10);
             while locked(&ports.asked).is_empty() {
                 assert!(Instant::now() < deadline, "the first gate never asked");
                 std::thread::yield_now();
             }
-            let second = scope.spawn(|| gate_with(&joins, shared.0, APP));
+            let second = scope.spawn(|| gate_with(&joins, &Plays::default(), shared.0, APP));
             // The joiner holds the flight's third reference: the map's, the leader's and its own.
             loop {
                 let held = locked(&joins.by_app)
@@ -896,8 +1001,8 @@ mod tests {
     fn a_play_after_the_gate_settled_runs_it_again() {
         let joins = Joins::default();
         let ports = Scripted::answering(Some(0));
-        gate_with(&joins, &ports, APP);
-        gate_with(&joins, &ports, APP);
+        gate_with(&joins, &Plays::default(), &ports, APP);
+        gate_with(&joins, &Plays::default(), &ports, APP);
         assert_eq!(locked(&ports.asked).len(), 2);
     }
 

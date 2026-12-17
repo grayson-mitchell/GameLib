@@ -1363,7 +1363,7 @@ pub fn launch_route(
     bottled_route(ctx, host, app_id)
 }
 
-/// Whether a Play of `app_id` would take [`LaunchRoute::Bridge`] now: the read the router's update gate asks before
+/// Whether a Play of `app_id` would take [`LaunchRoute::Bridge`] now: the read the shell's update gate (`downloads_launch_gate.rs`) asks before
 /// `steamlaunch_play` (97.3 review WR-63). It reads nothing of the Steam bottle and runs no CrossOver pre-flight, which is
 /// slow and stops the bottle's wineserver when a probe times out; that stays inside the Play.
 pub fn launches_on_bridge(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> bool {

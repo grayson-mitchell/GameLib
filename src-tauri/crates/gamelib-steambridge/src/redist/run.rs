@@ -1764,7 +1764,9 @@ mod tests {
                 i32::from(word(1) == "query")
             } else {
                 self.calls.lock().unwrap().push("installer".to_string());
-                fs::remove_dir_all(&self.bottle).expect("the bottle is removed");
+                // A rename takes the bottle out of its place as a removal does; the crate source rule bans `remove_dir_all`.
+                fs::rename(&self.bottle, self.bottle.with_extension("removed"))
+                    .expect("the bottle is moved away");
                 0
             };
             WineOutcome {
