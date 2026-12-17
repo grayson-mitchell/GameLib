@@ -26,7 +26,6 @@ import {
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 import {
-  gogApplyMacArch,
   gogChangePinnedStatus,
   gogCheckOfflineInstaller,
   gogExecutable,
@@ -114,12 +113,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_GOG_REFRESH_INSTALLED,
     call: (d) => gogRefreshInstalled(d),
     args: []
-  },
-  {
-    name: 'gogApplyMacArch',
-    channel: RUST_GOG_APPLY_MAC_ARCH,
-    call: (d) => gogApplyMacArch(d, ['123', '64']),
-    args: ['123', '64']
   },
   {
     name: 'gogChangePinnedStatus',

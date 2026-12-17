@@ -139,9 +139,9 @@ describe('66.1 end state: removed collaborators', () => {
     // 309 -> 307 by 92.3-18 (nile/games.ts, library.ts, user.ts, setup.ts and the other nile files deleted); measured 307.
     // 307 -> 298 by 92.3-19 (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts` deleted); measured 298.
     // 298 -> 290 by 92.3-20 (2026-12-17): the 8 non-test backend files named in `DEFAULT_MIN_BACKEND_FILES` (meta/backendDiCeilings.cjs); measured 290.
-    // 290 -> 284 at Phase 93 plan 93-21 (2026-12-17): the plan deleted six production files (backend/downloadmanager/ downloadqueue.ts,
-    // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, and launchrust/knownFixes.ts); measured 284.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 284)
+    // 290 -> 281 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
+    // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 281.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 281)
   })
 
   const FORBIDDEN = [
@@ -417,9 +417,9 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 309 -> 307 by 92.3-18 (nile/games.ts, library.ts, user.ts, setup.ts and the other nile files deleted); measured 307.
     // 307 -> 298 by 92.3-19 (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts` deleted); measured 298.
     // 298 -> 290 by 92.3-20 (2026-12-17): the same 8 non-test backend files; measured 290.
-    // 290 -> 284 at Phase 93 plan 93-21 (2026-12-17): the plan deleted six production files (backend/downloadmanager/ downloadqueue.ts,
-    // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, and launchrust/knownFixes.ts); measured 284.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 284)
+    // 290 -> 281 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
+    // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 281.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 281)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

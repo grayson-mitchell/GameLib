@@ -1,5 +1,4 @@
 import {
-  RUST_GOG_APPLY_MAC_ARCH,
   RUST_GOG_CHANGE_PINNED_STATUS,
   RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_GOG_EXECUTABLE,
@@ -109,14 +108,6 @@ export async function gogRefreshInstalled(
   deps: RustInvokeDeps
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_GOG_REFRESH_INSTALLED, [])
-}
-
-/** A native Mac build's arch verdict: `[appName, '32' | '64']`, recorded in the in-memory entry. Answers `null`. */
-export async function gogApplyMacArch(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_GOG_APPLY_MAC_ARCH>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_GOG_APPLY_MAC_ARCH, args)
 }
 
 /** The thin router's `changeVersionPinnedStatus`: `[appName, status]`, the game's version-pinned flag. Answers `null`. */

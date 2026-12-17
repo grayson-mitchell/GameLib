@@ -4,7 +4,6 @@ import {
   InstallPlatform,
   GameSettings,
   ExecResult,
-  InstallArgs,
   InstallInfo,
   LaunchOption
 } from 'common/types'
@@ -50,6 +49,10 @@ export type RemoveArgs = {
   deleteFiles?: boolean
 }
 
+/**
+ * A game of any store as TypeScript still reaches it. There is no `install` or `update` here (93-21, D-12): the Rust download
+ * queue runs both, and only the Steam router keeps the two members, for the queue's bridge hand-off (D-17, until 98).
+ */
 export interface Game {
   getSettings: () => Promise<GameSettings>
   getGameInfo: () => GameInfo
@@ -60,7 +63,6 @@ export interface Game {
     data: string,
     totalDownloadSize: number
   ) => void
-  install: (args: InstallArgs) => Promise<InstallResult>
   isNative: () => boolean
   addShortcuts: (fromMenu?: boolean) => Promise<void>
   removeShortcuts: () => Promise<void>
@@ -78,17 +80,6 @@ export interface Game {
     gogSaves?: GOGCloudSavesLocation[]
   ) => Promise<string>
   uninstall: (args: RemoveArgs) => Promise<ExecResult>
-  update: (updateOverwrites?: {
-    build?: string
-    branch?: string
-    language?: string
-    dlcs?: string[]
-    dependencies?: string[]
-    /** Auto-update: no user present; other stores ignore it. */
-    unattended?: boolean
-    /** Quick 261122-rgi: the complete set of opt-in Steam DLC appIds to have enabled; other stores ignore it. */
-    steamOptInDlc?: string[]
-  }) => Promise<InstallResult>
   forceUninstall: () => Promise<void>
   stop: (stopWine?: boolean) => Promise<void>
   isGameAvailable: () => Promise<boolean>
