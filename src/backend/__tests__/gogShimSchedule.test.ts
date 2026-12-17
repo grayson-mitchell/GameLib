@@ -405,16 +405,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: [HANDLERS_FILE],
     deletedBy: 93
   },
-  // 92.1-11: the GOG boot's two hand-offs. The redistributables one feeds the TypeScript download queue, which Phase 93 ports
-  // (D-12); the 32-bit verdict one feeds the Windows-reinstall offer and its prompt chain, which stay TypeScript until 98 (H2).
-  {
-    name: 'registerGogRedistQueuedListener',
-    file: MIRROR_FRAMES_FILE,
-    shape: 'listener',
-    wiring: [HANDLERS_FILE],
-    callers: [HANDLERS_FILE],
-    deletedBy: 93
-  },
+  // 92.1-11: the GOG boot's hand-off to the sidecar. The 32-bit verdict feeds the Windows-reinstall offer and its prompt chain,
+  // which stay TypeScript until 98 (H2). The redistributables one is in-process since 93-18.
   {
     name: 'registerGogMacArchVerdictListener',
     file: MIRROR_FRAMES_FILE,
@@ -646,13 +638,12 @@ describe('gogShimSchedule', () => {
       'gogRedistQueueElement',
       'gogUpdate',
       'registerGogInstallAwaitingUserListener',
-      'registerGogProgressListener',
-      'registerGogRedistQueuedListener'
+      'registerGogProgressListener'
     ])
     // 92.3-19: the last 92.3 row, `gogProbeSession`, is deleted with the TypeScript probe pass.
     expect(byPhase(92.3)).toEqual([])
-    // 93 holds 6 rows and 92.3 now holds none (the default-locations row left the schedule with its shim, 92.3-11, the sign-in listener row with its export, 92.3-14, and the probe row, 92.3-19): 6 rows are not 98.
-    expect(byPhase(98)).toHaveLength(SCHEDULE.length - 6)
+    // 93 holds 5 rows (the redistributables listener row left with its frame, 93-18) and 92.3 now holds none (the default-locations row left the schedule with its shim, 92.3-11, the sign-in listener row with its export, 92.3-14, and the probe row, 92.3-19): 5 rows are not 98.
+    expect(byPhase(98)).toHaveLength(SCHEDULE.length - 5)
     expect(byPhase(98)).toEqual(
       expect.arrayContaining([
         'gogAchievementsClear',
@@ -664,7 +655,7 @@ describe('gogShimSchedule', () => {
         'GogRouterGame'
       ])
     )
-    // The 26 channel shims, then the mirror, its pull and the frame listeners (92.1-06, the sign-in one deleted in 92.3-14), then the router pair (92.1-07), then the two hand-off listeners (92.1-11).
+    // The 26 channel shims, then the mirror, its pull and the frame listeners (92.1-06, the sign-in one deleted in 92.3-14), then the router pair (92.1-07), then the verdict hand-off listener (92.1-11).
     expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(26)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
@@ -679,8 +670,7 @@ describe('gogShimSchedule', () => {
       'registerGogInstallAwaitingUserListener',
       'registerGogLibraryChangedListener',
       'registerGogMacArchVerdictListener',
-      'registerGogProgressListener',
-      'registerGogRedistQueuedListener'
+      'registerGogProgressListener'
     ])
   })
 

@@ -4,7 +4,6 @@ import type { AppRuntime } from 'backend/appRuntime'
 import type { ManagerDeps } from 'backend/services/types'
 import type { IpcRegistry } from 'backend/sidecar/ipcRegistry'
 import { offerWindowsReinstall } from 'backend/macArch/recovery'
-import type { DMQueueElement } from 'common/types'
 import type { z } from 'zod'
 import type { gogLibraryChanged } from 'common/types/ipc/sidecarInternal'
 
@@ -73,48 +72,6 @@ export function registerGogInstallAwaitingUserListener(
     }
     const { appName, awaiting } = parsed.data[0]
     events.emit(`installAwaitingUser-${appName}`, awaiting)
-  })
-}
-
-/** The one line a redistributables frame that fails its schema leaves, with nothing from the frame in it. */
-const GOG_REDIST_QUEUED_FRAME_DROPPED =
-  'gogRedistQueued: dropped a frame that failed its schema'
-
-/** The one line a redistributables element the download queue refused leaves, with nothing from the element or the error in it. */
-const GOG_REDIST_QUEUE_FAILED =
-  'gogRedistQueued: the download queue refused the redistributables update'
-
-/**
- * `gogRedistQueued` (D-17, Decision 4 of 92-20): the redistributables update Rust's GOG boot found due, as the download-queue
- * element `createRedistDMQueueElement` built. It is added to the download queue unless an element with the same app name
- * (`gog-redist`) is already queued, the TS `pushRedistUpdateToQueue` rule. The add is not awaited (the frame has no reply); a
- * queue that cannot be read or refuses it leaves one fixed line. `manager` is read per frame, because ManagerDeps is built from the services after
- * the handlers are registered. The listener creates no timer or handle and does nothing at import.
- */
-export function registerGogRedistQueuedListener(
-  ipc: Pick<IpcRegistry, 'on'>,
-  manager: () => Pick<ManagerDeps, 'getQueueClient'>
-): void {
-  ipc.on('gogRedistQueued', (_event: unknown, ...args: unknown[]) => {
-    const parsed = sidecarInternalSendArgs.gogRedistQueued.safeParse(args)
-    if (!parsed.success) {
-      logWarning(GOG_REDIST_QUEUED_FRAME_DROPPED, LogPrefix.Gog)
-      return
-    }
-    // The strict schema holds the element to the shape the download queue's own builder makes; its `gameInfo` is the library's
-    // own entry, which the schema only checks to be an object.
-    const element = parsed.data[0] as unknown as DMQueueElement
-    const queue = manager().getQueueClient()
-    void queue
-      .info()
-      .then(({ elements }) => {
-        if (elements.some((e) => e.params.appName === element.params.appName))
-          return
-        return queue.enqueue(element)
-      })
-      .catch(() => {
-        logWarning(GOG_REDIST_QUEUE_FAILED, LogPrefix.Gog)
-      })
   })
 }
 

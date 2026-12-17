@@ -143,8 +143,7 @@ describe('renderer channel allow-list', () => {
       'gogLibraryChanged',
       'gogProgress',
       'gogInstallAwaitingUser',
-      // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG redistributables update or a 32-bit verdict.
-      'gogRedistQueued',
+      // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG 32-bit verdict.
       'gogMacArchVerdict',
       // 92.3-01 (T-92.3-04): Rust to sidecar only; the renderer cannot forge an Amazon library change, progress or awaiting-user pause.
       'nileLibraryChanged',
@@ -191,8 +190,7 @@ describe('renderer channel allow-list', () => {
       'gogProgress',
       'gogInstallAwaitingUser',
       'steamCredentialsMissingChanged',
-      // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG redistributables update or a 32-bit verdict.
-      'gogRedistQueued',
+      // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG 32-bit verdict.
       'gogMacArchVerdict',
       // 92.3-01 (T-92.3-04): the renderer cannot forge an Amazon library change, progress or awaiting-user pause.
       'nileLibraryChanged',
