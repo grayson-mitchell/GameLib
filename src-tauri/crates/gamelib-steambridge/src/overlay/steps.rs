@@ -22,7 +22,7 @@
 //! [`ProdOverlayStatePort`] answers [`OverlayStatePort`] over the engine's two publishes. Built dark (D-13): nothing in
 //! `src-tauri/src` constructs either before the 97.3 cutover.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gamelib_core::process::BoxFuture;
@@ -34,7 +34,7 @@ use gamelib_wine::wine_cmd::env::GameSettingsView;
 use serde_json::Value;
 
 use super::notice::OverlayStep;
-use crate::bottle::stop::end_session_with;
+use crate::bottle::stop::end_session_with_off_runtime;
 use crate::bottle::{BottleCtx, BottleFacts};
 use crate::clone::detect::resolve_crossover_root;
 use crate::drm::setup::DRM_END_SESSION_TIMEOUT_MS;
@@ -189,18 +189,20 @@ impl OverlaySteps for ProdOverlaySteps {
                 );
                 return;
             };
-            // `wineserver -k` and the reap block: a blocking thread, never the runtime the head runs on. A quit abandons the
-            // wait (the thread ends by its own bound), so the registrant is released inside the exit budget.
-            let work = tokio::task::spawn_blocking(move || {
-                end_session_with(
-                    &ctx,
-                    &app_id,
-                    bottle.as_deref(),
-                    &facts,
-                    runner_bin_dir.as_deref().and_then(|dir| dir.to_str()),
-                    timeout_ms,
-                )
-            });
+            // `wineserver -k` and the reap block, and the engine refuses them on any thread with a runtime entered, so they run
+            // on a plain thread. A quit abandons the wait (the thread ends by its own bound), so the registrant is released
+            // inside the exit budget.
+            let work = end_session_with_off_runtime(
+                ctx,
+                app_id,
+                bottle,
+                facts,
+                runner_bin_dir
+                    .as_deref()
+                    .and_then(Path::to_str)
+                    .map(str::to_string),
+                timeout_ms,
+            );
             tokio::select! {
                 biased;
                 () = token.cancelled() => {}
@@ -514,5 +516,81 @@ mod tests {
             !ops.0.lock().unwrap_or_else(|e| e.into_inner()).is_empty(),
             "the end reached the bottle's engine ops"
         );
+    }
+
+    /// 97.3 gate G1: the head awaits this end on a tokio runtime, and the shell's engine refuses every thread with a runtime
+    /// entered. The end once ran in `spawn_blocking`, so no `wineserver -k` and no reap ever ran, and the game (WINEMSYNC=1)
+    /// met the demo-status probe's non-msync wineserver and exited 1.
+    #[test]
+    fn a_wineserver_end_awaited_on_the_heads_runtime_kills_and_reaps() {
+        use crate::bottle::stop::shell_rule::{names, ShellRuleEngine};
+
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let engine = engine_in(dir.path());
+        std::fs::create_dir_all(gamelib_steaminstall::bridge_facts::bottle_dir(
+            &engine.paths.user_home,
+            "GameLibSteamBridge-206060",
+        ))
+        .expect("make the bottle");
+        let ops = Arc::new(ShellRuleEngine::default());
+        let settings_engine = Arc::clone(&engine);
+        let steps = ProdOverlaySteps::new(OverlayStepsParts {
+            engine: Arc::clone(&engine),
+            known_fix: Arc::new(KnownFixCtx::new(
+                Arc::clone(&engine),
+                None,
+                "https://relay.test",
+                "0.0.0",
+            )),
+            settings: Arc::new(ProdSettingsSource::new(
+                move || Some(Arc::clone(&settings_engine)),
+                gamelib_engine::config::SettingsFacts::default,
+            )),
+            runners: Arc::new(RunnerRegistry::new()),
+            bottle: BottleCtx::new(ops.clone(), engine.paths.user_home.clone(), Shutdown::new()),
+        });
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        let end = |runner_bin_dir: Option<&str>| {
+            let work = steps.end_session_with(
+                "206060".to_string(),
+                Some("GameLibSteamBridge-206060".to_string()),
+                Some(BottleFacts::default()),
+                runner_bin_dir.map(PathBuf::from),
+                DRM_END_SESSION_TIMEOUT_MS,
+            );
+            // Spawned, as the head's run is: awaited from a worker of the runtime.
+            runtime
+                .block_on(async { tokio::spawn(work).await })
+                .expect("the end did not panic");
+            ops.take()
+        };
+
+        // The stock server the engine pre-flight's probe booted: CrossOver's own wineserver, resolved first.
+        let ran = end(None);
+        assert_eq!(
+            names(&ran),
+            [
+                "engine_cx_resolve_bin_dir",
+                "engine_bottle_kill_wineserver",
+                "engine_bottle_reap_survivors"
+            ]
+        );
+        assert_eq!(ran[1].1["wineserverBin"], json!("/cx/bin/wineserver"));
+        assert_eq!(ran[1].1["bottleName"], json!("GameLibSteamBridge-206060"));
+
+        // A runner change: the previous runner's wineserver, with no resolve.
+        let ran = end(Some("/prev/bin"));
+        assert_eq!(
+            names(&ran),
+            [
+                "engine_bottle_kill_wineserver",
+                "engine_bottle_reap_survivors"
+            ]
+        );
+        assert_eq!(ran[0].1["wineserverBin"], json!("/prev/bin/wineserver"));
     }
 }

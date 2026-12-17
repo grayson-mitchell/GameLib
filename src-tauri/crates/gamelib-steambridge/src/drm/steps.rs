@@ -40,7 +40,7 @@ use super::setup::MAC_STEAM_PROBE_TIMEOUT_MS;
 use super::stage::{stage_drm_bottle, StageAnswer, StageCtx, StageInput};
 use super::valve_client::{ensure_valve_client, ValveClientFlights, ValveClientReady, ValveNet};
 use super::valve_net::ProdValveNet;
-use crate::bottle::stop::end_session_with;
+use crate::bottle::stop::end_session_with_off_runtime;
 use crate::bottle::{BottleCtx, BottleFacts};
 use crate::clone::build::{ensure_runner, runner_input, system_clock_ms, CloneOutcome};
 use crate::clone::detect::{
@@ -235,7 +235,8 @@ impl ProdDrmSteps {
         }
     }
 
-    /// A wineserver end on a blocking thread (`wineserver -k` and the reap are blocking engine work).
+    /// A wineserver end on a plain thread (`wineserver -k` and the reap are blocking engine work, which the engine refuses
+    /// on a thread with a runtime entered: see [`end_session_with_off_runtime`]).
     fn end_session<'a>(
         &'a self,
         app_id: &'a str,
@@ -249,18 +250,15 @@ impl ProdDrmSteps {
         let bottle_name = bottle_name.to_string();
         let runner_bin_dir = runner_bin_dir.map(str::to_string);
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
-                end_session_with(
-                    &bottle,
-                    &app_id,
-                    Some(&bottle_name),
-                    &facts,
-                    runner_bin_dir.as_deref(),
-                    timeout_ms,
-                )
-            })
+            end_session_with_off_runtime(
+                bottle,
+                app_id,
+                Some(bottle_name),
+                facts,
+                runner_bin_dir,
+                timeout_ms,
+            )
             .await
-            .unwrap_or(false)
         })
     }
 }
@@ -466,5 +464,104 @@ impl ValveNet for StartedNet<'_> {
     > {
         self.first_call();
         self.inner.download(url, dest, max_bytes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gamelib_core::clock::SystemClock;
+    use gamelib_engine::ctx::{EnginePaths, Platform};
+    use gamelib_store::host::StoreHost;
+    use gamelib_wine::wine_cmd::WineHost;
+    use serde_json::json;
+
+    use super::*;
+    use crate::bottle::stop::shell_rule::{names, ShellRuleEngine};
+    use crate::drm::ports::{ProdBottleProc, ProdDepotSelect, ProdWineReg};
+    use crate::head::prod::ProdSettingsSource;
+
+    /// 97.3 gate G1, the DRM arm: the setup awaits both wineserver ends on a tokio runtime, and the shell's engine refuses
+    /// every thread with a runtime entered, a `spawn_blocking` pool thread included.
+    #[test]
+    fn the_setups_wineserver_ends_awaited_on_the_heads_runtime_kill_and_reap() {
+        const APP: &str = "206060";
+        const OWN: &str = "GameLibSteamBridge-206060";
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let root = dir.path();
+        let home = root.join("home");
+        std::fs::create_dir_all(bottle_dir(&home, OWN)).expect("make the bottle");
+        let shutdown = Shutdown::new();
+        let engine = Arc::new(EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            Platform::Mac,
+            EnginePaths {
+                tools_path: root.join("tools"),
+                user_data: root.join("app"),
+                app_folder: root.join("app"),
+                user_home: home.clone(),
+                temp: root.join("tmp"),
+            },
+            Shutdown::new(),
+        ));
+        let ops = Arc::new(ShellRuleEngine::default());
+        let bottle = BottleCtx::new(ops.clone(), home.clone(), Shutdown::new());
+        let tools: Arc<dyn RunToolPort> = Arc::new(ProdRunTool::new(Arc::clone(&engine)));
+        let settings_engine = Arc::clone(&engine);
+        let steps = ProdDrmSteps::new(ProdDrmParts::over_engine(
+            Arc::clone(&engine),
+            Arc::new(ProdWineReg::new(
+                || None,
+                WineHost::default,
+                shutdown.clone(),
+            )),
+            Arc::new(ProdBottleProc::new(
+                tools,
+                bottle.clone(),
+                BottleFacts::default,
+            )),
+            Arc::new(ProdDepotSelect::new(|| None, shutdown.clone())),
+            bottle,
+            BottleFacts::default,
+            Arc::new(ProdSettingsSource::new(
+                move || Some(Arc::clone(&settings_engine)),
+                gamelib_engine::config::SettingsFacts::default,
+            )),
+            home,
+            shutdown,
+        ));
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("a runtime");
+
+        let ended = runtime.block_on(steps.end_stock_bottle_session(APP, OWN, 5_000));
+        let ran = ops.take();
+        assert_eq!(
+            names(&ran),
+            [
+                "engine_cx_resolve_bin_dir",
+                "engine_bottle_kill_wineserver",
+                "engine_bottle_reap_survivors"
+            ]
+        );
+        assert_eq!(ran[1].1["wineserverBin"], json!("/cx/bin/wineserver"));
+        assert!(
+            ended,
+            "the stock wineserver's end answered that no kill ran"
+        );
+
+        let ended = runtime.block_on(steps.end_bottle_session(APP, OWN, "/prev/bin", 5_000));
+        let ran = ops.take();
+        assert_eq!(
+            names(&ran),
+            [
+                "engine_bottle_kill_wineserver",
+                "engine_bottle_reap_survivors"
+            ]
+        );
+        assert_eq!(ran[0].1["wineserverBin"], json!("/prev/bin/wineserver"));
+        assert!(ended, "the previous runner's end answered that no kill ran");
     }
 }

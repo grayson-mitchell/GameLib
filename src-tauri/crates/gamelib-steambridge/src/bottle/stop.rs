@@ -29,6 +29,7 @@
 
 use std::path::Path;
 
+use gamelib_core::process::BoxFuture;
 use gamelib_steaminstall::bridge_facts::{bottle_dir, bridge_bottle_name_for};
 use serde_json::{json, Value};
 
@@ -227,6 +228,94 @@ pub fn end_session_with(
             timeout_ms: Some(timeout_ms),
         },
     )
+}
+
+/// [`end_session_with`] for a caller on a tokio runtime: the launch head's overlay preparation, the DRM setup and the DRM
+/// stage. This is the only way they end a session.
+///
+/// It runs on a plain OS thread of its own and **never** in `spawn_blocking`: a tokio blocking pool thread has the runtime
+/// entered, and the shell's engine (`gamelib_engine::dispatch_sync`) answers `wrong-thread` there, so the resolve, the
+/// `wineserver -k` and the reap would all be refused (96.1 CR-01, and again at the 97.3 gate, G1: the game is started with
+/// `WINEMSYNC=1`, met the demo-status probe's non-msync wineserver that was never ended, and exited 1 on every Play).
+///
+/// Like `spawn_blocking`'s task, the thread is not cancelled when the future is dropped and ends by the engine's own
+/// bounds, and it holds no registrant: each caller holds its own for as long as it waits. `false` also when the thread
+/// could not start or was lost.
+pub(crate) fn end_session_with_off_runtime(
+    ctx: BottleCtx,
+    app_id: String,
+    bottle_name: Option<String>,
+    facts: BottleFacts,
+    runner_bin_dir: Option<String>,
+    timeout_ms: u64,
+) -> BoxFuture<bool> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let id = app_id.clone();
+    let spawned = std::thread::Builder::new()
+        .name("steambridge-end-session".to_string())
+        .spawn(move || {
+            let killed = end_session_with(
+                &ctx,
+                &app_id,
+                bottle_name.as_deref(),
+                &facts,
+                runner_bin_dir.as_deref(),
+                timeout_ms,
+            );
+            // Nobody waits any more (a quit): the end has still run.
+            let _ = tx.send(killed);
+        });
+    if spawned.is_err() {
+        log::warn!("Steam {id}: the session end could not start a thread, no wineserver is ended");
+    }
+    // A thread that never started dropped its sender, so this answers `false`.
+    Box::pin(async move { rx.await.unwrap_or(false) })
+}
+
+/// The engine the tests of the async session-end callers run over (the overlay's steps, the DRM setup's steps, the DRM
+/// stage's port). A fake that answers on any thread cannot see the defect these callers had.
+#[cfg(test)]
+pub(crate) mod shell_rule {
+    use std::sync::Mutex;
+
+    use serde_json::{json, Value};
+
+    use crate::ports::BridgeEngine;
+
+    /// Refuses as the shell's `ShellBridgeEngine` does (`gamelib_engine::dispatch_sync` answers `wrong-thread` wherever a
+    /// tokio runtime is entered, a `spawn_blocking` pool thread included), and otherwise answers a CrossOver bin
+    /// directory, a kill that ran and an empty reap. It keeps only the ops that got through.
+    #[derive(Default)]
+    pub(crate) struct ShellRuleEngine(Mutex<Vec<(String, Value)>>);
+
+    impl ShellRuleEngine {
+        /// The names of the ops that ran since the last call.
+        pub(crate) fn take(&self) -> Vec<(String, Value)> {
+            std::mem::take(&mut *self.0.lock().unwrap_or_else(|e| e.into_inner()))
+        }
+    }
+
+    /// The op names of `ran`, in order.
+    pub(crate) fn names(ran: &[(String, Value)]) -> Vec<&str> {
+        ran.iter().map(|(op, _)| op.as_str()).collect()
+    }
+
+    impl BridgeEngine for ShellRuleEngine {
+        fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+            if tokio::runtime::Handle::try_current().is_ok() {
+                return Err(format!("{op}:wrong-thread"));
+            }
+            self.0
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push((op.to_string(), args));
+            Ok(match op {
+                "engine_cx_resolve_bin_dir" => json!("/cx/bin"),
+                "engine_bottle_kill_wineserver" => json!(true),
+                _ => Value::Null,
+            })
+        }
+    }
 }
 
 #[cfg(test)]

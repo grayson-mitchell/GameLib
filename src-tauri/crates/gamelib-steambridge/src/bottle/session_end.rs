@@ -128,10 +128,32 @@ pub(crate) fn wineserver_choice(
             let (bin, env) = under_cx_root(&dir);
             Some(WineserverChoice::new(bin, env, req.timeout_ms))
         }
-        _ => {
+        Ok(_) => {
             log::warn!("Steam {app_id}: no CrossOver install found, skipping wineserver -k");
             None
         }
+        // A lookup that did not run says nothing about whether CrossOver is installed.
+        Err(error) => {
+            log::warn!(
+                "Steam {app_id}: the CrossOver lookup failed ({}), skipping wineserver -k",
+                error_word(&error)
+            );
+            None
+        }
+    }
+}
+
+/// An engine error as a log line may carry it: the engine's fixed word (`engine_cx_resolve_bin_dir:wrong-thread`), and a
+/// stand-in for anything that is not shaped like one, so no path reaches the log (T-28-04).
+fn error_word(error: &str) -> &str {
+    let plain = (1..=96).contains(&error.len())
+        && error
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b':'));
+    if plain {
+        error
+    } else {
+        "engine-error"
     }
 }
 
@@ -154,22 +176,28 @@ pub fn kill_and_reap(engine: &dyn BridgeEngine, req: &SessionEnd) -> bool {
             if let (Some(ms), Some(map)) = (choice.timeout_ms, args.as_object_mut()) {
                 map.insert("timeoutMs".to_string(), json!(ms));
             }
-            matches!(
-                engine.op("engine_bottle_kill_wineserver", args),
-                Ok(Value::Bool(true))
-            )
+            match engine.op("engine_bottle_kill_wineserver", args) {
+                Ok(answer) => answer == Value::Bool(true),
+                Err(error) => {
+                    log::warn!(
+                        "Steam {app_id}: wineserver -k failed ({})",
+                        error_word(&error)
+                    );
+                    false
+                }
+            }
         }
         None => false,
     };
     // `-k` reaches the bottle's server only: end what a dead server left behind.
-    if engine
-        .op(
-            "engine_bottle_reap_survivors",
-            json!({ "bottleName": req.bottle_name, "scope": "all" }),
-        )
-        .is_err()
-    {
-        log::warn!("Steam {app_id}: could not reap the bottle's leftover processes");
+    if let Err(error) = engine.op(
+        "engine_bottle_reap_survivors",
+        json!({ "bottleName": req.bottle_name, "scope": "all" }),
+    ) {
+        log::warn!(
+            "Steam {app_id}: could not reap the bottle's leftover processes ({})",
+            error_word(&error)
+        );
     }
     killed
 }
@@ -466,6 +494,26 @@ mod tests {
                     "engine_bottle_reap_survivors"
                 ]
             );
+        }
+    }
+
+    #[test]
+    fn a_log_line_carries_an_engine_word_and_never_a_path() {
+        for word in [
+            "engine_cx_resolve_bin_dir:wrong-thread",
+            "engine_bottle_reap_survivors:wrong-thread",
+            "reap-refused",
+        ] {
+            assert_eq!(error_word(word), word);
+        }
+        for text in [
+            "",
+            "/Users/someone/Library/Application Support/CrossOver",
+            "C:\\windows\\system32",
+            "spawn failed: no such file",
+            "engine_op:no-runtime (os error 35)",
+        ] {
+            assert_eq!(error_word(text), "engine-error", "{text:?}");
         }
     }
 

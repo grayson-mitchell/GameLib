@@ -27,7 +27,7 @@ use gamelib_wine::wine_cmd::WineHost;
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
-use crate::bottle::stop::end_session_with;
+use crate::bottle::stop::end_session_with_off_runtime;
 use crate::bottle::{BottleCtx, BottleFacts};
 use crate::clone::ports::RunToolPort;
 
@@ -335,25 +335,23 @@ impl BottleProcPort for ProdBottleProc {
         let facts = (self.facts)();
         let shutdown = bottle.shutdown.clone();
         Box::pin(async move {
-            // The session end is blocking engine work (`wineserver -k` and the reap), so it runs on a blocking thread, and
-            // holds a registrant for exactly that long.
+            // The session end is blocking engine work (`wineserver -k` and the reap), so it runs on a plain thread (the
+            // engine refuses a thread with a runtime entered), and holds a registrant for exactly that long.
             let _registrant = shutdown.register(PORT_REGISTRANT);
-            let run = tokio::task::spawn_blocking(move || {
-                let runner = target
-                    .runner_bin_dir
-                    .as_deref()
-                    .map(|dir| dir.to_string_lossy().into_owned());
-                end_session_with(
-                    &bottle,
-                    &target.app_id,
-                    Some(&target.bottle_name),
-                    &facts,
-                    runner.as_deref(),
-                    END_SESSION_MS,
-                )
-            });
+            let runner = target
+                .runner_bin_dir
+                .as_deref()
+                .map(|dir| dir.to_string_lossy().into_owned());
             // Best effort: whatever the kill answered, the stage's retry goes on.
-            let _ = run.await;
+            end_session_with_off_runtime(
+                bottle,
+                target.app_id,
+                Some(target.bottle_name),
+                facts,
+                runner,
+                END_SESSION_MS,
+            )
+            .await;
         })
     }
 }
@@ -493,8 +491,8 @@ mod prod_tests {
     use std::sync::Mutex;
 
     use super::*;
+    use crate::bottle::stop::shell_rule::{names, ShellRuleEngine};
     use crate::clone::ports::ToolRun;
-    use crate::ports::BridgeEngine;
 
     fn runtime() -> tokio::runtime::Runtime {
         tokio::runtime::Builder::new_current_thread()
@@ -572,25 +570,11 @@ mod prod_tests {
         }
     }
 
-    /// An engine that notes every op it is asked, answering a CrossOver bin directory and a kill that ran.
-    struct Engine(Mutex<Vec<(String, Value)>>);
-
-    impl BridgeEngine for Engine {
-        fn op(&self, op: &str, args: Value) -> Result<Value, String> {
-            self.0.lock().unwrap().push((op.to_string(), args));
-            Ok(match op {
-                "engine_cx_resolve_bin_dir" => json!("/cx/bin"),
-                "engine_bottle_kill_wineserver" => json!(true),
-                _ => Value::Null,
-            })
-        }
-    }
-
     fn proc_port(
         tools: Arc<dyn RunToolPort>,
         home: &std::path::Path,
-    ) -> (ProdBottleProc, Arc<Engine>) {
-        let engine = Arc::new(Engine(Mutex::new(Vec::new())));
+    ) -> (ProdBottleProc, Arc<ShellRuleEngine>) {
+        let engine = Arc::new(ShellRuleEngine::default());
         let bottle = BottleCtx::new(engine.clone(), home.to_path_buf(), Shutdown::new());
         (
             ProdBottleProc::new(tools, bottle, BottleFacts::default),
@@ -632,6 +616,8 @@ mod prod_tests {
             .is_empty());
     }
 
+    /// Also the stage's half of 97.3 gate G1: the engine refuses a thread with a runtime entered, as the shell's does, so
+    /// an end that runs in `spawn_blocking` kills and reaps nothing.
     #[test]
     fn the_stage_session_end_kills_only_the_apps_own_bottle_with_the_runners_wineserver() {
         let home = tempfile::tempdir().unwrap();
@@ -649,11 +635,10 @@ mod prod_tests {
                 "/g/steam-bridge/drm/runners/crossover-26.3.0/bin",
             )),
         )));
-        let ops = engine.0.lock().unwrap();
-        let kinds: Vec<&str> = ops.iter().map(|(op, _)| op.as_str()).collect();
+        let ops = engine.take();
         // The runner's own wineserver is the choice, so CrossOver's is never resolved; then the reap.
         assert_eq!(
-            kinds,
+            names(&ops),
             [
                 "engine_bottle_kill_wineserver",
                 "engine_bottle_reap_survivors"
@@ -683,6 +668,6 @@ mod prod_tests {
         let mut foreign = target(&other, None);
         foreign.bottle_name = "GameLibSteamBridge-2".to_string();
         runtime().block_on(port.end_stage_session(foreign));
-        assert!(engine.0.lock().unwrap().is_empty());
+        assert!(engine.take().is_empty());
     }
 }
