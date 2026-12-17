@@ -437,6 +437,7 @@ describe('parseRouteAnswer', () => {
         }
       ]
     },
+    { op: 'bridge-launch', accepted: [true, false], rejected: ['true'] },
     { op: 'bottle-eligible', accepted: [true, false], rejected: ['true'] },
     { op: 'is-native', accepted: [true, false], rejected: [{ answer: true }] }
   ]
@@ -445,6 +446,7 @@ describe('parseRouteAnswer', () => {
     expect(ROUTE_CASES.map((c) => c.op).sort()).toEqual(
       [
         'bottle-eligible',
+        'bridge-launch',
         'bridge-route',
         'install',
         'is-native',

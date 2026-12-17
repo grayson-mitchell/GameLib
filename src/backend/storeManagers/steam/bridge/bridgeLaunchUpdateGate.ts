@@ -137,8 +137,9 @@ export async function playBehindUpdateGate(
  * 97.3-02 (D-14): the one TS pre-step the router's `launch()` runs before `steamlaunch_play`. The gate needs the TS
  * download queue and `addToQueue`, and Rust never calls TS (95 D-03), so it stays here, run once per press.
  *
- * It gates only a `bridge` route: any other answer (a live session is `bottle-monitor-live`, the native route, bottle
- * setup) launches. The per-game Launch without Steam setting is not an exception (97.3 review WR-61): `steamlaunch_play`
+ * It gates only a Play that takes the bridge route (a live session, the native route and the bottled routes launch). The
+ * read is `bridge-launch`, never `launch`: the full launch route runs the CrossOver pre-flight, which belongs inside the
+ * Play's flight (97.3 review WR-63). The per-game Launch without Steam setting is not an exception (97.3 review WR-61): `steamlaunch_play`
  * falls back to the normal bridge launch when the direct verdict does not apply or the head finds Steam DRM late, which
  * this side cannot know before the Play, and the bits a direct bridge launch runs are the same ones an update replaces.
  * A second press while the first gate's dialog is open joins that gate (one dialog, one answer for both), through the
@@ -150,8 +151,7 @@ async function prepareBridgeLaunch(
 ): Promise<'launch' | 'stop'> {
   try {
     const { deps, appId } = steamGame
-    const route = await steamlaunchRoute(deps, appId, 'launch')
-    if (route.kind !== 'bridge') return 'launch'
+    if (!(await steamlaunchRoute(deps, appId, 'bridge-launch'))) return 'launch'
     const { playsInFlight, updateGatesInFlight } = deps.steamSession.gameSession
     // Another press got past its gate while this one read the route: this one only joins that Play (WR-62).
     if (playsInFlight.has(appId)) return 'launch'

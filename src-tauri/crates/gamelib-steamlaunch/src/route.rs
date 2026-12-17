@@ -1339,29 +1339,57 @@ pub fn launch_route(
     host: &RouteHost,
     app_id: &str,
 ) -> Result<LaunchRoute, String> {
+    if let Some(routed) = route_before_bottle(ctx, host, app_id) {
+        match &routed {
+            LaunchRoute::BottleMonitorLive { phase } => log::info!(
+                "SteamGame: appId {app_id} launch already {phase} — not dispatching another"
+            ),
+            LaunchRoute::Bridge {
+                bottle,
+                retry_after_failure: true,
+            } => log::info!(
+                "SteamGame: appId {app_id} bridge failed earlier this session but its bits live in {bottle}; retrying the bridge launch, never bottled Steam"
+            ),
+            _ => {}
+        }
+        return Ok(routed);
+    }
+    bottled_route(ctx, host, app_id)
+}
+
+/// Whether a Play of `app_id` would take [`LaunchRoute::Bridge`] now: the read the router's update gate asks before
+/// `steamlaunch_play` (97.3 review WR-63). It reads nothing of the Steam bottle and runs no CrossOver pre-flight, which is
+/// slow and stops the bottle's wineserver when a probe times out; that stays inside the Play.
+pub fn launches_on_bridge(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> bool {
+    matches!(
+        route_before_bottle(ctx, host, app_id),
+        Some(LaunchRoute::Bridge { .. })
+    )
+}
+
+/// The routes decided without the Steam bottle: native, a live monitor or the bridge. `None` is a route that needs it.
+fn route_before_bottle(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> Option<LaunchRoute> {
     if !bottle_eligible_now(ctx, app_id) {
-        return Ok(LaunchRoute::Native);
+        return Some(LaunchRoute::Native);
     }
     if let Some(phase) = host.monitors.phase(app_id) {
-        log::info!("SteamGame: appId {app_id} launch already {phase} — not dispatching another");
-        return Ok(LaunchRoute::BottleMonitorLive { phase });
+        return Some(LaunchRoute::BottleMonitorLive { phase });
     }
-    if let Some(bottle) = find_bridge_install_bottle(&ctx.paths.home, app_id) {
-        let failed = ctx.owner.bridge_failed(app_id);
-        let needs_windows_steam_client =
-            read_bridge_verdict(ctx, app_id).and_then(|v| v.drm) == Some(VerdictDrm::Ceg);
-        if !(failed && needs_windows_steam_client) {
-            if failed {
-                log::info!(
-                    "SteamGame: appId {app_id} bridge failed earlier this session but its bits live in {bottle}; retrying the bridge launch, never bottled Steam"
-                );
-            }
-            return Ok(LaunchRoute::Bridge {
-                bottle,
-                retry_after_failure: failed,
-            });
-        }
+    let bottle = find_bridge_install_bottle(&ctx.paths.home, app_id)?;
+    let failed = ctx.owner.bridge_failed(app_id);
+    let needs_windows_steam_client =
+        read_bridge_verdict(ctx, app_id).and_then(|v| v.drm) == Some(VerdictDrm::Ceg);
+    if failed && needs_windows_steam_client {
+        return None;
     }
+    Some(LaunchRoute::Bridge {
+        bottle,
+        retry_after_failure: failed,
+    })
+}
+
+/// The bottled-Steam tail of [`launch_route`]: setup, or the CrossOver pre-flight's answer.
+fn bottled_route(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> Result<LaunchRoute, String> {
     if !host.bottle.is_ready(ctx) {
         log::info!(
             "SteamGame: appId {app_id} is bottle-eligible but the bottle is not yet provisioned — requesting guided setup instead of launching"

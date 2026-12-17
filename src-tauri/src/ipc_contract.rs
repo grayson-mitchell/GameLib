@@ -4134,6 +4134,8 @@ pub(crate) enum SteamlaunchRouteArgsOp {
     Move,
     #[serde(rename = "bridge-route")]
     BridgeRoute,
+    #[serde(rename = "bridge-launch")]
+    BridgeLaunch,
     #[serde(rename = "bottle-eligible")]
     BottleEligible,
     #[serde(rename = "is-native")]

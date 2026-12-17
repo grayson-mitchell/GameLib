@@ -1158,6 +1158,50 @@ fn one(case_id: &str) {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
+/// An engine that must not be asked anything.
+struct NoEngine;
+
+impl gamelib_steamlaunch::ports::EngineOps for NoEngine {
+    fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+        panic!("the bridge-launch read asked the engine for {op}")
+    }
+}
+
+/// 97.3 review WR-63: the update gate's read agrees with the launch route on "is this Play a bridge launch" and asks the
+/// engine nothing. The CEG case is the one whose Play runs the CrossOver pre-flight.
+#[test]
+fn the_bridge_launch_read_runs_no_crossover_preflight() {
+    for (id, bridge) in [
+        ("route--launch-bridge-bottle", true),
+        (
+            "route--launch-bridge-failed-this-session-retries-bridge",
+            true,
+        ),
+        (
+            "route--launch-bridge-failed-ceg-falls-to-bottled-steam",
+            false,
+        ),
+        ("route--launch-bottle-not-ready-setup", false),
+    ] {
+        let case = expected_case(load(id));
+        let mut replay = Replay::new(&case);
+        replay.ctx.engine = Arc::new(NoEngine);
+        let step = &case.steps[0];
+        replay.world.scripted.begin(step);
+        let input = replay.home.expand(&step.input);
+        let app_id = input["appId"].as_str().unwrap_or_default();
+        route::clear_stale_bridge_verdict(&replay.ctx, app_id);
+        replay
+            .enricher
+            .ensure_platforms_captured(&replay.ctx, app_id);
+        assert_eq!(
+            route::launches_on_bridge(&replay.ctx, &replay.host, app_id),
+            bridge,
+            "{id}"
+        );
+    }
+}
+
 #[test]
 fn bridge_route_read_rejects_non_numeric() {
     one("route--bridge-route-read-rejects-non-numeric");

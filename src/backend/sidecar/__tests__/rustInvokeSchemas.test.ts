@@ -1075,6 +1075,7 @@ describe('rustInvokeArgs', () => {
         [
           ...[
             'launch',
+            'bridge-launch',
             'install',
             'uninstall',
             'update',

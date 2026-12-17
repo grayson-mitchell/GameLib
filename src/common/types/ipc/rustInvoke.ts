@@ -1234,6 +1234,7 @@ export const rustInvokeArgs = {
           'repair',
           'move',
           'bridge-route',
+          'bridge-launch',
           'bottle-eligible',
           'is-native'
         ]),

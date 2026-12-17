@@ -962,7 +962,7 @@ export const RUST_STEAMLAUNCH_UNINSTALL = 'steamlaunch_uninstall' as const
 /** Rust-side channel name: `steamlaunch_update`. The update route of `SteamGame.update()`. Args `{ appId, unattended, optInDlc? }`; answers the update answer. Unbounded (it runs the unbounded `steaminstall_*` op in process). */
 export const RUST_STEAMLAUNCH_UPDATE = 'steamlaunch_update' as const
 
-/** Rust-side channel name: `steamlaunch_route`. One route read (`launch`, `install`, `uninstall`, `update`, `repair`, `move`, `bridge-route`, `bottle-eligible`, `is-native`). Args `{ appId, op, windowsBuildChosen? }`; answers the route. Long ceiling. */
+/** Rust-side channel name: `steamlaunch_route`. One route read (`launch`, `bridge-launch` (a boolean: whether a Play takes the bridge route, with no CrossOver pre-flight), `install`, `uninstall`, `update`, `repair`, `move`, `bridge-route`, `bottle-eligible`, `is-native`). Args `{ appId, op, windowsBuildChosen? }`; answers the route. Long ceiling. */
 export const RUST_STEAMLAUNCH_ROUTE = 'steamlaunch_route' as const
 
 /** Rust-side channel name: `steamlaunch_direct_launch_verdict`. Whether a Mac-native copy can launch without Steam. Args `{ appId }`; answers `{ kind: 'answered', verdict }` or `{ kind: 'bridge', input }`. Long ceiling. */

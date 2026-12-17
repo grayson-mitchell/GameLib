@@ -272,11 +272,11 @@ describe('sidecar Steam flows — runner-aware launch dispatch (gap cycle 6, pla
     frames: Array<Record<string, unknown>>,
     answer: unknown
   ) => answerRust(input, frames, RUST_STEAMLAUNCH_PLAY, answer)
-  // 97.3-02: the router's prepareBridgeLaunch reads the route before Play; a native route skips the bridge update gate.
+  // 97.3-02: the router's update gate reads the route before Play; a Play that does not take the bridge skips the gate.
   const answerNativeRoute = (
     input: import('stream').PassThrough,
     frames: Array<Record<string, unknown>>
-  ) => answerRust(input, frames, RUST_STEAMLAUNCH_ROUTE, { kind: 'native' })
+  ) => answerRust(input, frames, RUST_STEAMLAUNCH_ROUTE, false)
 
   // Test C (Steam parity, 90.2-24 SC3): a Steam launch invoke is the Steam router's Play, one `steamlaunch_play` call
   // with the appId. The steam:// URL, the flight and the watch are Rust's now (golden launch family), so the sidecar
@@ -288,7 +288,7 @@ describe('sidecar Steam flows — runner-aware launch dispatch (gap cycle 6, pla
     ])
     await flush()
     expect(answerNativeRoute(input, frames).map((frame) => frame.args)).toEqual(
-      [[{ appId: '999002', op: 'launch' }]]
+      [[{ appId: '999002', op: 'bridge-launch' }]]
     )
     await flush()
     const plays = answerSteamPlay(input, frames, true)

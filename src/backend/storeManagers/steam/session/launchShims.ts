@@ -130,7 +130,7 @@ export async function steamlaunchUpdate(
 }
 
 /**
- * One route read for `op` (`launch`, `install`, `uninstall`, `update`, `repair`, `move`, `bridge-route`,
+ * One route read for `op` (`launch`, `bridge-launch`, `install`, `uninstall`, `update`, `repair`, `move`, `bridge-route`,
  * `bottle-eligible`, `is-native`), answered in that read's shape. `windowsBuildChosen` is the `bridge-route` read's
  * alone; the crate refuses it on any other.
  */

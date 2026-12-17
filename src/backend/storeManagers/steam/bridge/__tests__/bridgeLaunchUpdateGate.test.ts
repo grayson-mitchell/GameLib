@@ -14,11 +14,8 @@ import type { SteamGameHandle } from '../../router/steamGameHandle'
 
 const APP = '1603180'
 
-const BRIDGE_ROUTE = {
-  kind: 'bridge',
-  bottle: 'GameLibSteamBridge-70',
-  retryAfterFailure: false
-}
+/** `steamlaunch_route`'s answer to `bridge-launch` for a game whose Play takes the bridge. */
+const BRIDGE_ROUTE = true
 
 /** What one press does at the gate: `launch` when the Play behind it runs, `stop` when it does not. */
 async function prepareBridgeLaunch(game: SteamGameHandle) {
@@ -304,10 +301,16 @@ describe('gateBridgeLaunchOnUpdate (90.1-25, user ruling 2)', () => {
 })
 
 describe('prepareBridgeLaunch (97.3-02, D-14, Pitfall 5)', () => {
-  it('a route that is not bridge (a live session) never gates', async () => {
-    const t = setup({
-      route: () => ({ kind: 'bottle-monitor-live', phase: 'running' })
-    })
+  it('the route read is the side-effect-free one, never the launch route and its CrossOver pre-flight (97.3 review WR-63)', async () => {
+    const t = setup()
+    await prepareBridgeLaunch(t.game)
+    expect(t.sent('steamlaunch_route')).toEqual([
+      { appId: APP, op: 'bridge-launch' }
+    ])
+  })
+
+  it('a Play that does not take the bridge (a live session, the bottle) never gates', async () => {
+    const t = setup({ route: () => false })
     await expect(prepareBridgeLaunch(t.game)).resolves.toBe('launch')
     expect(t.sent('steaminstall_update_prompt_plan')).toEqual([])
     expect(t.showMessageBox).not.toHaveBeenCalled()

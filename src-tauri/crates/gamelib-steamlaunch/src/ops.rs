@@ -65,8 +65,9 @@ pub const BOOT_OP: &str = "steamlaunch_boot";
 pub const ADOPTION_EVENT_OP: &str = "steamlaunch_adoption_state";
 
 /// The route reads [`dispatch`] answers for `steamlaunch_route`.
-pub const ROUTE_OPS: [&str; 9] = [
+pub const ROUTE_OPS: [&str; 10] = [
     "launch",
+    "bridge-launch",
     "install",
     "uninstall",
     "update",
@@ -284,6 +285,8 @@ struct RouteArgs {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RouteOp {
     Launch,
+    /// Whether a Play takes the bridge route, answered without the Steam bottle or the CrossOver pre-flight.
+    BridgeLaunch,
     Install,
     Uninstall,
     /// `update`, `repair` and `move` all route by where the bits live: a bridge bottle or not.
@@ -328,6 +331,7 @@ fn app_id(op: &str, app_id: String) -> Result<String, String> {
 fn route_op(op: &str, word: &str, windows_build_chosen: Option<bool>) -> Result<RouteOp, String> {
     let read = match word {
         "launch" => RouteOp::Launch,
+        "bridge-launch" => RouteOp::BridgeLaunch,
         "install" => RouteOp::Install,
         "uninstall" => RouteOp::Uninstall,
         "update" | "repair" | "move" => RouteOp::BridgeInstall,
@@ -567,6 +571,7 @@ fn route_read(
         RouteOp::Launch => {
             play::launch_route_json(&route::launch_route(ctx, &hosts.route, app_id)?)
         }
+        RouteOp::BridgeLaunch => json!(route::launches_on_bridge(ctx, &hosts.route, app_id)),
         RouteOp::Install => {
             install_route_json(&route::install_route(ctx, &hosts.route, app_id, false))
         }

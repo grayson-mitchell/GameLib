@@ -314,6 +314,7 @@ const ROUTE_READS = {
   repair: bridgeInstallRead,
   move: bridgeInstallRead,
   'bridge-route': routeVerdict,
+  'bridge-launch': z.boolean(),
   'bottle-eligible': z.boolean(),
   'is-native': z.boolean()
 } as const

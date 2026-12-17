@@ -220,11 +220,7 @@ describe('SteamRouterGame.launch (Play)', () => {
   })
 
   describe('the pre-launch update gate (97.3-02, D-14, Pitfall 5), through the real pre-step', () => {
-    const BRIDGE = {
-      kind: 'bridge',
-      bottle: 'GameLibSteamBridge-70',
-      retryAfterFailure: false
-    }
+    const BRIDGE = true
     const ASK = { kind: 'launch' }
     beforeEach(() => playBehindUpdateGate.mockRestore())
 
@@ -242,12 +238,9 @@ describe('SteamRouterGame.launch (Play)', () => {
       ])
     })
 
-    it('a live session route (bottle-monitor-live) skips the gate', async () => {
+    it('a Play that does not take the bridge (a live session) skips the gate', async () => {
       const r = scripted({
-        [RUST_STEAMLAUNCH_ROUTE]: {
-          kind: 'bottle-monitor-live',
-          phase: 'running'
-        },
+        [RUST_STEAMLAUNCH_ROUTE]: false,
         [RUST_STEAMLAUNCH_PLAY]: true
       })
       await new SteamRouterGame(APP, r.deps).launch(LOG)

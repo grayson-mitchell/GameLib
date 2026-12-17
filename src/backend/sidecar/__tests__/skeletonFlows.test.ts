@@ -307,12 +307,12 @@ describe('sidecar Steam skeleton flows (read + action, end to end)', () => {
     return calls
   }
 
-  /** Answers each `steamlaunch_route` read with `reply` (97.3-02: the router's prepareBridgeLaunch reads the route before
-   *  Play); returns those frames. */
+  /** Answers each `steamlaunch_route` read with `reply` (97.3-02: the router's update gate asks whether the Play takes the
+   *  bridge before it runs); returns those frames. */
   function answerSteamRoute(
     input: import('stream').PassThrough,
     frames: Array<Record<string, unknown>>,
-    reply: Record<string, unknown>
+    reply: { ok: true; result: boolean } | { ok: false; error: string }
   ): Array<Record<string, unknown>> {
     const calls = frames.filter(
       (frame) =>
@@ -332,13 +332,13 @@ describe('sidecar Steam skeleton flows (read + action, end to end)', () => {
       { appName: '999002', runner: 'steam' }
     ])
     await flush()
-    // 97.3-02: the route is read first; a native route skips the bridge update gate.
+    // 97.3-02: the route is read first; a Play that does not take the bridge skips the update gate.
     expect(
       answerSteamRoute(input, frames, {
         ok: true,
-        result: { kind: 'native' }
+        result: false
       }).map((frame) => frame.args)
-    ).toEqual([[{ appId: '999002', op: 'launch' }]])
+    ).toEqual([[{ appId: '999002', op: 'bridge-launch' }]])
     await flush()
     const calls = answerSteamPlay(input, frames, { ok: true, result: true })
     await flush()
