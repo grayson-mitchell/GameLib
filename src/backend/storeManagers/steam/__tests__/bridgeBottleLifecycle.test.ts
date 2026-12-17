@@ -28,7 +28,6 @@ import {
 import { readFileSync as readRealFile } from 'node:fs'
 import { join as joinPath } from 'node:path'
 import { createContainedHomeAppPaths } from 'backend/testUtils/testAppPaths'
-import { downloadFile } from 'backend/utils'
 import {
   buildFallbackGameSettings,
   getBottleDir
@@ -68,10 +67,6 @@ jest.mock('../stores', () => ({
     get_nodefault: jest.fn(),
     set: jest.fn()
   }
-}))
-
-jest.mock('backend/utils', () => ({
-  downloadFile: jest.fn()
 }))
 
 // GAP C (17-16): force isMac true so the macOS raise poll loop is exercised
@@ -179,7 +174,6 @@ const withSafety = (
     config: { getSettings(): GameSettings }
   }
 const spawnDeps = withSafety()
-const mockedDownloadFile = downloadFile as jest.Mock
 const mockedRunWineCommand = jest.fn()
 
 const defaultWine: WineInstallation = {
@@ -200,7 +194,6 @@ describe('bottle.ts', () => {
     mockedGlobalConfigGet.mockReset()
     mockedSet.mockReset()
     mockedSpawnAsync.mockReset()
-    mockedDownloadFile.mockReset()
     mockedRunWineCommand.mockReset()
 
     // Sensible defaults so provisionBottle()/dispatch tests that don't care
@@ -209,7 +202,6 @@ describe('bottle.ts', () => {
       getSettings: () => ({ wineVersion: defaultWine }) as GameSettings
     })
     mockedSpawnAsync.mockResolvedValue({ code: 0, stdout: '', stderr: '' })
-    mockedDownloadFile.mockResolvedValue(undefined)
     mockedRunWineCommand.mockResolvedValue({ stdout: '', stderr: '', code: 0 })
     // Default cxbottle.conf contents to a win64 prefix so the new
     // GAP-17-CEF-RENDER pre-guard in provisionBottle() (bottleWineArch check)

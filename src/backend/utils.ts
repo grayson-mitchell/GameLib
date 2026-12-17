@@ -21,12 +21,8 @@ import {
   logWarning,
   logDebug
 } from 'backend/logger'
-import { basename, dirname, join, normalize, relative } from 'path'
+import { basename, dirname, join, normalize } from 'path'
 import { homedir } from 'os'
-import {
-  assertContainedPath,
-  assertPlausibleAbsolutePath
-} from './sidecar/rendererPathGuard'
 import * as fileSize from 'filesize'
 import { showDialogBoxModalAuto, type DialogBoxDeps } from './dialog/dialog'
 import type { SendFrontendMessage } from './host/frontendMessage'
@@ -38,9 +34,8 @@ import type { AppState } from './host/appState'
 import type { AppPaths } from './process/context'
 import { killBottleWineServerWith } from './enginewine/bottles'
 import type { CommandRunner, ManagerDeps, Stores } from './services/types'
-import { readdir, lstat, rm } from 'fs/promises'
+import { readdir, lstat } from 'fs/promises'
 import type { StatusUpdateDeps } from './appRuntime'
-import EasyDl from 'easydl'
 
 import type { AppSettings } from 'common/types'
 import { isUmuSupported, type UmuDeps } from './utils/compatibility_layers'
@@ -1113,65 +1108,6 @@ export async function moveOnUnix(
   return { status: 'done', installPath: destination }
 }
 
-/**
- * Resolves `${root}/${folderName}` for a recursive delete, or returns
- * undefined when `folderName` is empty, `.`, or escapes `root` (`..`, an
- * absolute path) — either would make the delete hit `root` itself or
- * something outside it. Both values can arrive from the renderer through
- * the internal `removeFolder` helper.
- */
-function resolveFolderToRemove(
-  root: string,
-  folderName: string
-): string | undefined {
-  if (!root || !folderName) return undefined
-  try {
-    const folderToDelete = assertContainedPath(root, folderName, 'removeFolder')
-    return relative(root, folderToDelete) ? folderToDelete : undefined
-  } catch {
-    return undefined
-  }
-}
-
-/**
- * Recursively deletes `${path}/${folderName}` (or the default install path
- * when `path` is `'default'`). Internal helper — no renderer channel reaches
- * it (Phase 72 D-09). `rm`'s own retries absorb an aborted runner still
- * releasing files, so there is deliberately no timer here (sidecar exit
- * contract: nothing may hold the event loop open at stdin EOF).
- */
-async function removeFolder(
-  deps: { config: Pick<GlobalConfigSlice, 'getSettings'> },
-  path: string,
-  folderName: string
-): Promise<void> {
-  let root: string
-  let name: string
-  if (path === 'default') {
-    const { defaultInstallPath } = deps.config.getSettings()
-    root = defaultInstallPath.replaceAll("'", '')
-    name = folderName
-  } else {
-    assertPlausibleAbsolutePath(path, 'removeFolder')
-    root = path.replaceAll("'", '')
-    name = folderName.replaceAll("'", '')
-  }
-  const folderToDelete = resolveFolderToRemove(root, name)
-  if (!folderToDelete) {
-    logWarning(
-      [`removeFolder: refusing folder name "${folderName}"`],
-      LogPrefix.Backend
-    )
-    return
-  }
-  await rm(folderToDelete, {
-    recursive: true,
-    force: true,
-    maxRetries: 5,
-    retryDelay: 200
-  })
-}
-
 async function getPathDiskSize(path: string): Promise<number> {
   const statData = await lstat(path)
   let size = 0
@@ -1238,163 +1174,6 @@ function sendProgressUpdate(
   payload: GameStatus
 ) {
   deps.sendFrontendMessage('progressUpdate', payload)
-}
-
-interface ProgressCallback {
-  (
-    downloadedBytes: number,
-    downloadSpeed: number,
-    progress: number,
-    diskWriteSpeed: number
-  ): void
-}
-
-interface DownloadArgs {
-  url: string
-  dest: string
-  abortSignal?: AbortSignal
-  progressCallback?: ProgressCallback
-  ignoreFailure?: boolean
-}
-
-/**
- * Downloads a file from a given URL to a specified destination path.
- * @param {string} url - The URL of the file to download.
- * @param {string} dest - The destination path to save the downloaded file.
- * @param {AbortSignal} abortSignal - The AbortSignal instance to cancel the download.
- * @param {ProgressCallback} [progressCallback] - An optional callback function to track the download progress.
- * @param {boolean} ignoreFailure - When "true", failure to download the file is ignore (no log and no thrown error).
- * @returns {Promise<void>} - A Promise that resolves when the download is complete.
- * @throws {Error} - If the download fails or is incomplete.
- */
-export async function downloadFile({
-  url,
-  dest,
-  abortSignal,
-  progressCallback,
-  ignoreFailure
-}: DownloadArgs): Promise<void> {
-  let lastProgressUpdateTime = Date.now()
-  let lastBytesWritten = 0
-  let fileSize = 0
-
-  const connections = 5
-  try {
-    const response = await axiosClient.head(url)
-    fileSize = parseInt(String(response.headers['content-length'] ?? '0'), 10)
-  } catch (err) {
-    if (!ignoreFailure) {
-      logError(
-        `Downloader: Failed to get headers for ${url}. \nError: ${err}`,
-        LogPrefix.DownloadManager
-      )
-      throw new Error('Failed to get headers')
-    } else {
-      return
-    }
-  }
-
-  try {
-    const dl = new EasyDl(url, dest, {
-      existBehavior: 'overwrite',
-      connections
-    }).start()
-
-    abortSignal?.addEventListener('abort', () => {
-      dl.destroy()
-    })
-
-    dl.on('error', (error) => {
-      logError(error, LogPrefix.Backend)
-    })
-
-    dl.on('retry', (retry) => {
-      logInfo(`Retrying download: ${retry}`, LogPrefix.Backend)
-    })
-
-    const throttledProgressCallback = throttle(
-      (
-        bytes: number,
-        speed: number,
-        percentage: number,
-        writingSpeed: number
-      ) => {
-        if (progressCallback) {
-          logInfo(
-            `Downloaded: ${bytesToSize(bytes)} / ${bytesToSize(
-              fileSize
-            )}  @${bytesToSize(speed)}/s (${percentage.toFixed(2)}%)`,
-            LogPrefix.Backend
-          )
-          progressCallback(bytes, speed, percentage, writingSpeed)
-        }
-      },
-      1000
-    ) // Throttle progress reporting to 1 second
-
-    dl.on('progress', ({ total }) => {
-      const { bytes = 0, speed = 0, percentage = 0 } = total
-      const currentTime = Date.now()
-      const timeElapsed = currentTime - lastProgressUpdateTime
-
-      if (timeElapsed >= 1000) {
-        const bytesWrittenSinceLastUpdate = bytes - lastBytesWritten
-        const writingSpeed = bytesWrittenSinceLastUpdate / (timeElapsed / 1000) // Bytes per second
-
-        throttledProgressCallback(bytes, speed, percentage, writingSpeed)
-
-        lastProgressUpdateTime = currentTime
-        lastBytesWritten = bytes
-      }
-    })
-
-    const downloaded = await dl.wait()
-
-    if (!downloaded) {
-      logWarning(
-        `Downloader: Download stopped or paused`,
-        LogPrefix.DownloadManager
-      )
-      throw new Error('Download stopped or paused')
-    }
-
-    logInfo(
-      `Downloader: Finished downloading ${url}`,
-      LogPrefix.DownloadManager
-    )
-  } catch (err) {
-    if (!ignoreFailure) {
-      logError(
-        `Downloader: Download Failed with: ${err}`,
-        LogPrefix.DownloadManager
-      )
-      throw new Error(`Download failed with ${err}`)
-    } else {
-      return
-    }
-  }
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function throttle<T extends (...args: any[]) => any>(
-  callback: T,
-  limit: number
-): (...args: Parameters<T>) => void {
-  let lastCall = 0
-  return (...args: Parameters<T>) => {
-    const now = Date.now()
-    if (now - lastCall >= limit) {
-      lastCall = now
-      callback(...args)
-    }
-  }
-}
-
-function bytesToSize(bytes: number) {
-  const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB']
-  if (bytes === 0) return `0 ${sizes[0]}`
-  const i = Math.floor(Math.log(bytes) / Math.log(1024))
-  return `${parseFloat((bytes / Math.pow(1024, i)).toFixed(2))} ${sizes[i]}`
 }
 
 function parseSize(size: string): number {
@@ -1590,7 +1369,6 @@ export {
   getLatestReleases,
   getWineFromProton,
   getFileSize,
-  removeFolder,
   getPathDiskSize,
   sendGameStatusUpdate,
   sendProgressUpdate,

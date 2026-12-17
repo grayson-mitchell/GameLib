@@ -67,9 +67,6 @@ importers:
       classnames:
         specifier: ^2.5.1
         version: 2.5.1
-      easydl:
-        specifier: ^1.2.0
-        version: 1.2.0
       fastest-levenshtein:
         specifier: ^1.0.16
         version: 1.0.16
@@ -2950,9 +2947,6 @@ packages:
 
   eastasianwidth@0.2.0:
     resolution: {integrity: sha512-I88TYZWc9XiYHRQ4/3c5rjjfgkjhLyW2luGIheGERbNQ6OY7yTybanSpDXZa8y7VUP9YmDcYa+eyq4ca7iLqWA==}
-
-  easydl@1.2.0:
-    resolution: {integrity: sha512-v0PnU1HGqWd6VAiJY6wwzjsznNVTeFV0YgJcv52qLexR9f5ndsPgwu9Dmf9bGC5j2ZKrO9wqORpulDM7WUBNKA==}
 
   ejs@3.1.10:
     resolution: {integrity: sha512-UeJmFfOrAQS8OJWPZ4qtgHyWExa088/MtK5UEyoJGFH67cDEXkZSviOiKRCZ4Xij0zxI3JECgYs3oKx+AizQBA==}
@@ -8435,8 +8429,6 @@ snapshots:
       gopd: 1.2.0
 
   eastasianwidth@0.2.0: {}
-
-  easydl@1.2.0: {}
 
   ejs@3.1.10:
     dependencies:

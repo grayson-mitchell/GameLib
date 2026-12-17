@@ -36,9 +36,8 @@
  * Rust owner gamelib-depot `is_contained`; this module followed in quick
  * 261204-9n7. Between the two it refused more than this claim said.
  * Its production call sites are `protocol.ts`'s deep-link launch, which
- * contains a link-supplied `altExe` to the game's own install path,
- * `utils.ts`'s internal `removeFolder` helper, which contains the folder
- * name it deletes to its parent, and `shellFilesFlowRegistration.ts`'s
+ * contains a link-supplied `altExe` to the game's own install path, and
+ * `shellFilesFlowRegistration.ts`'s
  * `showConfigFileInFolder`, which contains `<appName>.json` to
  * `gamesConfigPath` (`runWineCommandForGame` uses `assertCommandParts`, not
  * this primitive).

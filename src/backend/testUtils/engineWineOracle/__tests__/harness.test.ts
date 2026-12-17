@@ -32,8 +32,7 @@ import {
   overrideFixturesRoot,
   engineWineRecordedCaseDir,
   redactHeaders,
-  redactUrl,
-  stubDownloadFile
+  redactUrl
 } from '../recorder'
 import { createSpawnTracer } from '../spawnTrace'
 import { snapshotTree } from '../treeSnapshot'
@@ -460,49 +459,6 @@ describe('spawn tracer', () => {
     })
     await tracer.runner.run('ps', [])
     await expect(tracer.runner.run('ps', [])).rejects.toThrow(/unscripted/)
-  })
-})
-
-describe('stubDownloadFile', () => {
-  it('serves a body by URL with its progress, once, and names an unrecorded URL', async () => {
-    await withEngineOracleProfile(async (profile) => {
-      const stub = stubDownloadFile([
-        {
-          url: 'https://x.invalid/a.tar.xz',
-          body: 'bytes',
-          progress: [{ transferred: 5, total: 5 }]
-        }
-      ])
-      const seen: number[] = []
-      const dest = join(profile.tmp, 'a.tar.xz')
-      await stub.download('https://x.invalid/a.tar.xz', dest, (p) =>
-        seen.push(p.transferred)
-      )
-      expect(readFileSync(dest, 'utf8')).toBe('bytes')
-      expect(seen).toEqual([5])
-      stub.expectAllServed()
-      await expect(
-        stub.download('https://x.invalid/a.tar.xz', dest)
-      ).rejects.toThrow(/no download recorded/)
-      await expect(
-        stub.download('https://x.invalid/other', dest)
-      ).rejects.toThrow(/no download recorded for https:\/\/x.invalid\/other/)
-    })
-  })
-
-  it('fails a recording marked as failing and reports a recording nobody asked for', async () => {
-    const stub = stubDownloadFile([
-      {
-        url: 'https://x.invalid/f',
-        body: '',
-        fail: 'Download stopped or paused'
-      },
-      { url: 'https://x.invalid/unused', body: '' }
-    ])
-    await expect(
-      stub.download('https://x.invalid/f', '/unused')
-    ).rejects.toThrow('Download stopped or paused')
-    expect(() => stub.expectAllServed()).toThrow(/never requested/)
   })
 })
 
