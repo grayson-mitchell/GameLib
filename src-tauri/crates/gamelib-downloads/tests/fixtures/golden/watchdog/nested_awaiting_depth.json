@@ -1,0 +1,87 @@
+{
+  "family": "watchdog",
+  "case": "nested_awaiting_depth",
+  "input": {
+    "appName": "app1",
+    "stallMs": 480000,
+    "label": "installQueueElement install stall watchdog",
+    "inputs": [
+      {
+        "do": "awaiting",
+        "appName": "app1",
+        "value": true
+      },
+      {
+        "do": "advance",
+        "ms": 600000
+      },
+      {
+        "do": "awaiting",
+        "appName": "app1",
+        "value": true
+      },
+      {
+        "do": "advance",
+        "ms": 600000
+      },
+      {
+        "do": "awaiting",
+        "appName": "app1",
+        "value": false
+      },
+      {
+        "do": "advance",
+        "ms": 600000
+      },
+      {
+        "do": "awaiting",
+        "appName": "app1",
+        "value": false
+      },
+      {
+        "do": "advance",
+        "ms": 479999
+      },
+      {
+        "do": "advance",
+        "ms": 1
+      }
+    ]
+  },
+  "effects": [
+    {
+      "kind": "log",
+      "atMs": 0,
+      "level": "INFO",
+      "prefix": "DownloadManager",
+      "text": "Stall watchdog paused for app1: the install is waiting on the user"
+    },
+    {
+      "kind": "log",
+      "atMs": 1800000,
+      "level": "INFO",
+      "prefix": "DownloadManager",
+      "text": "Stall watchdog re-armed for app1 after 1800s waiting on the user"
+    },
+    {
+      "kind": "log",
+      "atMs": 2280000,
+      "level": "WARNING",
+      "prefix": "DownloadManager",
+      "text": "Stall watchdog tripped for app1 but no abort controller is registered — nothing could be signalled"
+    },
+    {
+      "kind": "reject",
+      "atMs": 2280000,
+      "message": "installQueueElement install stall watchdog: no progress observed for 480s (no-progress bound 480s)",
+      "isStall": true,
+      "msSinceProgress": 480000
+    },
+    {
+      "kind": "listeners",
+      "atMs": 2280000,
+      "progress": 0,
+      "awaiting": 0
+    }
+  ]
+}

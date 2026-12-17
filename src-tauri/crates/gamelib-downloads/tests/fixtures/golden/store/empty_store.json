@@ -1,0 +1,58 @@
+{
+  "family": "store",
+  "case": "empty_store",
+  "input": {
+    "seed": null,
+    "inputs": [
+      {
+        "do": "read"
+      },
+      {
+        "do": "initStartup"
+      },
+      {
+        "do": "runQueue",
+        "outcomes": {}
+      },
+      {
+        "do": "removeFromQueue",
+        "appName": "nobody"
+      },
+      {
+        "do": "read"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "effects": [],
+      "result": {
+        "elements": [],
+        "finished": [],
+        "state": "idle"
+      },
+      "file": null
+    },
+    {
+      "effects": [],
+      "file": null
+    },
+    {
+      "effects": [],
+      "file": null
+    },
+    {
+      "effects": [],
+      "file": null
+    },
+    {
+      "effects": [],
+      "result": {
+        "elements": [],
+        "finished": [],
+        "state": "idle"
+      },
+      "file": null
+    }
+  ]
+}

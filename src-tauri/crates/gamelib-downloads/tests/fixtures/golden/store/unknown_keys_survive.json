@@ -1,0 +1,425 @@
+{
+  "family": "store",
+  "case": "unknown_keys_survive",
+  "input": {
+    "seed": {
+      "futureTopLevel": {
+        "kept": [
+          1,
+          2
+        ]
+      },
+      "queue": [
+        {
+          "type": "update",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "a",
+            "runner": "gog",
+            "path": "/games/a",
+            "futureParam": "kept",
+            "gameInfo": {
+              "title": "A",
+              "futureInfoKey": 7
+            }
+          },
+          "futureElementKey": {
+            "nested": true
+          }
+        },
+        {
+          "type": "update",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "b",
+            "runner": "nile",
+            "path": "/games/b",
+            "platformToInstall": "Windows",
+            "size": "1 MiB",
+            "gameInfo": {
+              "app_name": "b",
+              "title": "Title of b",
+              "runner": "nile"
+            }
+          },
+          "futureElementKey": "still here"
+        }
+      ],
+      "finished": [
+        {
+          "type": "update",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "old",
+            "runner": "gog",
+            "path": "/games/old",
+            "platformToInstall": "Windows",
+            "size": "1 MiB",
+            "gameInfo": {
+              "app_name": "old",
+              "title": "Title of old",
+              "runner": "gog"
+            }
+          },
+          "status": "done",
+          "futureFinished": 1
+        }
+      ]
+    },
+    "inputs": [
+      {
+        "do": "removeFromQueue",
+        "appName": "b"
+      },
+      {
+        "do": "runQueue",
+        "outcomes": {
+          "a": {
+            "status": "done"
+          }
+        }
+      },
+      {
+        "do": "read"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "effects": [
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "delete",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": null
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "update",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "a",
+                "runner": "gog",
+                "path": "/games/a",
+                "futureParam": "kept",
+                "gameInfo": {
+                  "title": "A",
+                  "futureInfoKey": 7
+                }
+              },
+              "futureElementKey": {
+                "nested": true
+              }
+            }
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "b",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "b removed from download manager."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "update",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "a",
+                  "runner": "gog",
+                  "path": "/games/a",
+                  "futureParam": "kept",
+                  "gameInfo": {
+                    "title": "A",
+                    "futureInfoKey": 7
+                  }
+                },
+                "futureElementKey": {
+                  "nested": true
+                }
+              }
+            ],
+            "idle"
+          ]
+        }
+      ],
+      "file": "{\n\t\"futureTopLevel\": {\n\t\t\"kept\": [\n\t\t\t1,\n\t\t\t2\n\t\t]\n\t},\n\t\"finished\": [\n\t\t{\n\t\t\t\"type\": \"update\",\n\t\t\t\"addToQueueTime\": 1000,\n\t\t\t\"startTime\": 0,\n\t\t\t\"endTime\": 0,\n\t\t\t\"params\": {\n\t\t\t\t\"appName\": \"old\",\n\t\t\t\t\"runner\": \"gog\",\n\t\t\t\t\"path\": \"/games/old\",\n\t\t\t\t\"platformToInstall\": \"Windows\",\n\t\t\t\t\"size\": \"1 MiB\",\n\t\t\t\t\"gameInfo\": {\n\t\t\t\t\t\"app_name\": \"old\",\n\t\t\t\t\t\"title\": \"Title of old\",\n\t\t\t\t\t\"runner\": \"gog\"\n\t\t\t\t}\n\t\t\t},\n\t\t\t\"status\": \"done\",\n\t\t\t\"futureFinished\": 1\n\t\t}\n\t],\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 3\n\t\t}\n\t},\n\t\"queue\": [\n\t\t{\n\t\t\t\"type\": \"update\",\n\t\t\t\"addToQueueTime\": 1000,\n\t\t\t\"startTime\": 0,\n\t\t\t\"endTime\": 0,\n\t\t\t\"params\": {\n\t\t\t\t\"appName\": \"a\",\n\t\t\t\t\"runner\": \"gog\",\n\t\t\t\t\"path\": \"/games/a\",\n\t\t\t\t\"futureParam\": \"kept\",\n\t\t\t\t\"gameInfo\": {\n\t\t\t\t\t\"title\": \"A\",\n\t\t\t\t\t\"futureInfoKey\": 7\n\t\t\t\t}\n\t\t\t},\n\t\t\t\"futureElementKey\": {\n\t\t\t\t\"nested\": true\n\t\t\t}\n\t\t}\n\t]\n}"
+    },
+    {
+      "effects": [
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "update",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 0,
+              "params": {
+                "appName": "a",
+                "runner": "gog",
+                "path": "/games/a",
+                "futureParam": "kept",
+                "gameInfo": {
+                  "title": "A",
+                  "futureInfoKey": 7
+                }
+              },
+              "futureElementKey": {
+                "nested": true
+              }
+            }
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "update",
+                "addToQueueTime": 1000,
+                "startTime": 1797508800000,
+                "endTime": 0,
+                "params": {
+                  "appName": "a",
+                  "runner": "gog",
+                  "path": "/games/a",
+                  "futureParam": "kept",
+                  "gameInfo": {
+                    "title": "A",
+                    "futureInfoKey": 7
+                  }
+                },
+                "futureElementKey": {
+                  "nested": true
+                }
+              }
+            ],
+            "running"
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "a",
+              "runner": "gog",
+              "status": "updating"
+            }
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "a",
+              "runner": "gog",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "Finished Update of a"
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "finished",
+          "value": [
+            {
+              "type": "update",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "old",
+                "runner": "gog",
+                "path": "/games/old",
+                "platformToInstall": "Windows",
+                "size": "1 MiB",
+                "gameInfo": {
+                  "app_name": "old",
+                  "title": "Title of old",
+                  "runner": "gog"
+                }
+              },
+              "status": "done",
+              "futureFinished": 1
+            },
+            {
+              "type": "update",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 1797508800000,
+              "params": {
+                "appName": "a",
+                "runner": "gog",
+                "path": "/games/a",
+                "futureParam": "kept",
+                "gameInfo": {
+                  "title": "A",
+                  "futureInfoKey": 7
+                }
+              },
+              "futureElementKey": {
+                "nested": true
+              },
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "a added to download manager finished."
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "delete",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": null
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": []
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "a",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "a removed from download manager."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [],
+            "running"
+          ]
+        }
+      ],
+      "file": "{\n\t\"futureTopLevel\": {\n\t\t\"kept\": [\n\t\t\t1,\n\t\t\t2\n\t\t]\n\t},\n\t\"finished\": [\n\t\t{\n\t\t\t\"type\": \"update\",\n\t\t\t\"addToQueueTime\": 1000,\n\t\t\t\"startTime\": 0,\n\t\t\t\"endTime\": 0,\n\t\t\t\"params\": {\n\t\t\t\t\"appName\": \"old\",\n\t\t\t\t\"runner\": \"gog\",\n\t\t\t\t\"path\": \"/games/old\",\n\t\t\t\t\"platformToInstall\": \"Windows\",\n\t\t\t\t\"size\": \"1 MiB\",\n\t\t\t\t\"gameInfo\": {\n\t\t\t\t\t\"app_name\": \"old\",\n\t\t\t\t\t\"title\": \"Title of old\",\n\t\t\t\t\t\"runner\": \"gog\"\n\t\t\t\t}\n\t\t\t},\n\t\t\t\"status\": \"done\",\n\t\t\t\"futureFinished\": 1\n\t\t},\n\t\t{\n\t\t\t\"type\": \"update\",\n\t\t\t\"addToQueueTime\": 1000,\n\t\t\t\"startTime\": 1797508800000,\n\t\t\t\"endTime\": 1797508800000,\n\t\t\t\"params\": {\n\t\t\t\t\"appName\": \"a\",\n\t\t\t\t\"runner\": \"gog\",\n\t\t\t\t\"path\": \"/games/a\",\n\t\t\t\t\"futureParam\": \"kept\",\n\t\t\t\t\"gameInfo\": {\n\t\t\t\t\t\"title\": \"A\",\n\t\t\t\t\t\"futureInfoKey\": 7\n\t\t\t\t}\n\t\t\t},\n\t\t\t\"futureElementKey\": {\n\t\t\t\t\"nested\": true\n\t\t\t},\n\t\t\t\"status\": \"done\"\n\t\t}\n\t],\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 3\n\t\t}\n\t},\n\t\"queue\": []\n}"
+    },
+    {
+      "effects": [],
+      "result": {
+        "elements": [],
+        "finished": [
+          {
+            "type": "update",
+            "addToQueueTime": 1000,
+            "startTime": 0,
+            "endTime": 0,
+            "params": {
+              "appName": "old",
+              "runner": "gog",
+              "path": "/games/old",
+              "platformToInstall": "Windows",
+              "size": "1 MiB",
+              "gameInfo": {
+                "app_name": "old",
+                "title": "Title of old",
+                "runner": "gog"
+              }
+            },
+            "status": "done",
+            "futureFinished": 1
+          },
+          {
+            "type": "update",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 1797508800000,
+            "params": {
+              "appName": "a",
+              "runner": "gog",
+              "path": "/games/a",
+              "futureParam": "kept",
+              "gameInfo": {
+                "title": "A",
+                "futureInfoKey": 7
+              }
+            },
+            "futureElementKey": {
+              "nested": true
+            },
+            "status": "done"
+          }
+        ],
+        "state": "idle"
+      },
+      "file": "{\n\t\"futureTopLevel\": {\n\t\t\"kept\": [\n\t\t\t1,\n\t\t\t2\n\t\t]\n\t},\n\t\"finished\": [\n\t\t{\n\t\t\t\"type\": \"update\",\n\t\t\t\"addToQueueTime\": 1000,\n\t\t\t\"startTime\": 0,\n\t\t\t\"endTime\": 0,\n\t\t\t\"params\": {\n\t\t\t\t\"appName\": \"old\",\n\t\t\t\t\"runner\": \"gog\",\n\t\t\t\t\"path\": \"/games/old\",\n\t\t\t\t\"platformToInstall\": \"Windows\",\n\t\t\t\t\"size\": \"1 MiB\",\n\t\t\t\t\"gameInfo\": {\n\t\t\t\t\t\"app_name\": \"old\",\n\t\t\t\t\t\"title\": \"Title of old\",\n\t\t\t\t\t\"runner\": \"gog\"\n\t\t\t\t}\n\t\t\t},\n\t\t\t\"status\": \"done\",\n\t\t\t\"futureFinished\": 1\n\t\t},\n\t\t{\n\t\t\t\"type\": \"update\",\n\t\t\t\"addToQueueTime\": 1000,\n\t\t\t\"startTime\": 1797508800000,\n\t\t\t\"endTime\": 1797508800000,\n\t\t\t\"params\": {\n\t\t\t\t\"appName\": \"a\",\n\t\t\t\t\"runner\": \"gog\",\n\t\t\t\t\"path\": \"/games/a\",\n\t\t\t\t\"futureParam\": \"kept\",\n\t\t\t\t\"gameInfo\": {\n\t\t\t\t\t\"title\": \"A\",\n\t\t\t\t\t\"futureInfoKey\": 7\n\t\t\t\t}\n\t\t\t},\n\t\t\t\"futureElementKey\": {\n\t\t\t\t\"nested\": true\n\t\t\t},\n\t\t\t\"status\": \"done\"\n\t\t}\n\t],\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 3\n\t\t}\n\t},\n\t\"queue\": []\n}"
+    }
+  ]
+}

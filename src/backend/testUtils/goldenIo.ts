@@ -85,12 +85,17 @@ function readManifest(family: string, options: GoldenOptions): Manifest | null {
   return JSON.parse(readFileSync(file, 'utf8')) as Manifest
 }
 
-/** The golden case ids on disk for `family`, sorted (the MANIFEST excluded). */
+/** The golden case ids on disk for `family`, sorted (the MANIFEST and a `deltas.json` excluded). */
 function committedCaseIds(family: string, options: GoldenOptions): string[] {
   const dir = goldenDir(family, options)
   if (!existsSync(dir)) return []
   return readdirSync(dir)
-    .filter((name) => name.endsWith('.json') && name !== 'MANIFEST.json')
+    .filter(
+      (name) =>
+        name.endsWith('.json') &&
+        name !== 'MANIFEST.json' &&
+        name !== 'deltas.json'
+    )
     .map((name) => name.slice(0, -'.json'.length))
     .sort()
 }

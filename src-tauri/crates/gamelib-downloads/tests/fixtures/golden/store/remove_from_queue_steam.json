@@ -1,0 +1,194 @@
+{
+  "family": "store",
+  "case": "remove_from_queue_steam",
+  "input": {
+    "seed": {
+      "queue": [
+        {
+          "type": "update",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "10",
+            "runner": "steam",
+            "path": "/games/10",
+            "platformToInstall": "Windows",
+            "size": "1 MiB",
+            "gameInfo": {
+              "app_name": "10",
+              "title": "Title of 10",
+              "runner": "steam"
+            }
+          }
+        },
+        {
+          "type": "update",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "20",
+            "runner": "steam",
+            "path": "/games/20",
+            "platformToInstall": "Windows",
+            "size": "1 MiB",
+            "gameInfo": {
+              "app_name": "20",
+              "title": "Title of 20",
+              "runner": "steam"
+            }
+          }
+        }
+      ]
+    },
+    "inputs": [
+      {
+        "do": "removeFromQueue",
+        "appName": "10"
+      },
+      {
+        "do": "removeFromQueue",
+        "appName": "20",
+        "forceStatusUpdate": true
+      },
+      {
+        "do": "read"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "effects": [
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "delete",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": null
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "update",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "20",
+                "runner": "steam",
+                "path": "/games/20",
+                "platformToInstall": "Windows",
+                "size": "1 MiB",
+                "gameInfo": {
+                  "app_name": "20",
+                  "title": "Title of 20",
+                  "runner": "steam"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "10 removed from download manager."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "update",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "20",
+                  "runner": "steam",
+                  "path": "/games/20",
+                  "platformToInstall": "Windows",
+                  "size": "1 MiB",
+                  "gameInfo": {
+                    "app_name": "20",
+                    "title": "Title of 20",
+                    "runner": "steam"
+                  }
+                }
+              }
+            ],
+            "idle"
+          ]
+        }
+      ],
+      "file": "{\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 3\n\t\t}\n\t},\n\t\"queue\": [\n\t\t{\n\t\t\t\"type\": \"update\",\n\t\t\t\"addToQueueTime\": 1000,\n\t\t\t\"startTime\": 0,\n\t\t\t\"endTime\": 0,\n\t\t\t\"params\": {\n\t\t\t\t\"appName\": \"20\",\n\t\t\t\t\"runner\": \"steam\",\n\t\t\t\t\"path\": \"/games/20\",\n\t\t\t\t\"platformToInstall\": \"Windows\",\n\t\t\t\t\"size\": \"1 MiB\",\n\t\t\t\t\"gameInfo\": {\n\t\t\t\t\t\"app_name\": \"20\",\n\t\t\t\t\t\"title\": \"Title of 20\",\n\t\t\t\t\t\"runner\": \"steam\"\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t]\n}"
+    },
+    {
+      "effects": [
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "delete",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": null
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": []
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "20",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "20 removed from download manager."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [],
+            "idle"
+          ]
+        }
+      ],
+      "file": "{\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 3\n\t\t}\n\t},\n\t\"queue\": []\n}"
+    },
+    {
+      "effects": [],
+      "result": {
+        "elements": [],
+        "finished": [],
+        "state": "idle"
+      },
+      "file": "{\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 3\n\t\t}\n\t},\n\t\"queue\": []\n}"
+    }
+  ]
+}

@@ -1,0 +1,214 @@
+{
+  "family": "store",
+  "case": "prune_unknown_runner",
+  "input": {
+    "seed": {
+      "queue": [
+        {
+          "type": "update",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "z1",
+            "runner": "zoom",
+            "path": "/games/z1",
+            "platformToInstall": "Windows",
+            "size": "1 MiB",
+            "gameInfo": {
+              "app_name": "z1",
+              "title": "Title of z1",
+              "runner": "zoom"
+            }
+          }
+        },
+        {},
+        null
+      ],
+      "finished": [
+        {
+          "type": "update",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "g1",
+            "runner": "gog",
+            "path": "/games/g1",
+            "platformToInstall": "Windows",
+            "size": "1 MiB",
+            "gameInfo": {
+              "app_name": "g1",
+              "title": "Title of g1",
+              "runner": "gog"
+            }
+          },
+          "status": "done"
+        },
+        {
+          "type": "update",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "z2",
+            "runner": "zoom",
+            "path": "/games/z2",
+            "platformToInstall": "Windows",
+            "size": "1 MiB",
+            "gameInfo": {
+              "app_name": "z2",
+              "title": "Title of z2",
+              "runner": "zoom"
+            }
+          },
+          "status": "done"
+        },
+        {
+          "type": "update",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "n1",
+            "runner": "nile",
+            "path": "/games/n1",
+            "platformToInstall": "Windows",
+            "size": "1 MiB",
+            "gameInfo": {
+              "app_name": "n1",
+              "title": "Title of n1",
+              "runner": "nile"
+            }
+          },
+          "status": "error"
+        }
+      ]
+    },
+    "inputs": [
+      {
+        "do": "initStartup"
+      },
+      {
+        "do": "read"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "effects": [
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": []
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "finished",
+          "value": [
+            {
+              "type": "update",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "g1",
+                "runner": "gog",
+                "path": "/games/g1",
+                "platformToInstall": "Windows",
+                "size": "1 MiB",
+                "gameInfo": {
+                  "app_name": "g1",
+                  "title": "Title of g1",
+                  "runner": "gog"
+                }
+              },
+              "status": "done"
+            },
+            {
+              "type": "update",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "n1",
+                "runner": "nile",
+                "path": "/games/n1",
+                "platformToInstall": "Windows",
+                "size": "1 MiB",
+                "gameInfo": {
+                  "app_name": "n1",
+                  "title": "Title of n1",
+                  "runner": "nile"
+                }
+              },
+              "status": "error"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "WARNING",
+          "prefix": "DownloadManager",
+          "text": "Dropped 4 persisted download element(s) with an unknown runner: z1, undefined, undefined, z2"
+        }
+      ],
+      "file": "{\n\t\"queue\": [],\n\t\"finished\": [\n\t\t{\n\t\t\t\"type\": \"update\",\n\t\t\t\"addToQueueTime\": 1000,\n\t\t\t\"startTime\": 0,\n\t\t\t\"endTime\": 0,\n\t\t\t\"params\": {\n\t\t\t\t\"appName\": \"g1\",\n\t\t\t\t\"runner\": \"gog\",\n\t\t\t\t\"path\": \"/games/g1\",\n\t\t\t\t\"platformToInstall\": \"Windows\",\n\t\t\t\t\"size\": \"1 MiB\",\n\t\t\t\t\"gameInfo\": {\n\t\t\t\t\t\"app_name\": \"g1\",\n\t\t\t\t\t\"title\": \"Title of g1\",\n\t\t\t\t\t\"runner\": \"gog\"\n\t\t\t\t}\n\t\t\t},\n\t\t\t\"status\": \"done\"\n\t\t},\n\t\t{\n\t\t\t\"type\": \"update\",\n\t\t\t\"addToQueueTime\": 1000,\n\t\t\t\"startTime\": 0,\n\t\t\t\"endTime\": 0,\n\t\t\t\"params\": {\n\t\t\t\t\"appName\": \"n1\",\n\t\t\t\t\"runner\": \"nile\",\n\t\t\t\t\"path\": \"/games/n1\",\n\t\t\t\t\"platformToInstall\": \"Windows\",\n\t\t\t\t\"size\": \"1 MiB\",\n\t\t\t\t\"gameInfo\": {\n\t\t\t\t\t\"app_name\": \"n1\",\n\t\t\t\t\t\"title\": \"Title of n1\",\n\t\t\t\t\t\"runner\": \"nile\"\n\t\t\t\t}\n\t\t\t},\n\t\t\t\"status\": \"error\"\n\t\t}\n\t],\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 3\n\t\t}\n\t}\n}"
+    },
+    {
+      "effects": [],
+      "result": {
+        "elements": [],
+        "finished": [
+          {
+            "type": "update",
+            "addToQueueTime": 1000,
+            "startTime": 0,
+            "endTime": 0,
+            "params": {
+              "appName": "g1",
+              "runner": "gog",
+              "path": "/games/g1",
+              "platformToInstall": "Windows",
+              "size": "1 MiB",
+              "gameInfo": {
+                "app_name": "g1",
+                "title": "Title of g1",
+                "runner": "gog"
+              }
+            },
+            "status": "done"
+          },
+          {
+            "type": "update",
+            "addToQueueTime": 1000,
+            "startTime": 0,
+            "endTime": 0,
+            "params": {
+              "appName": "n1",
+              "runner": "nile",
+              "path": "/games/n1",
+              "platformToInstall": "Windows",
+              "size": "1 MiB",
+              "gameInfo": {
+                "app_name": "n1",
+                "title": "Title of n1",
+                "runner": "nile"
+              }
+            },
+            "status": "error"
+          }
+        ],
+        "state": "idle"
+      },
+      "file": "{\n\t\"queue\": [],\n\t\"finished\": [\n\t\t{\n\t\t\t\"type\": \"update\",\n\t\t\t\"addToQueueTime\": 1000,\n\t\t\t\"startTime\": 0,\n\t\t\t\"endTime\": 0,\n\t\t\t\"params\": {\n\t\t\t\t\"appName\": \"g1\",\n\t\t\t\t\"runner\": \"gog\",\n\t\t\t\t\"path\": \"/games/g1\",\n\t\t\t\t\"platformToInstall\": \"Windows\",\n\t\t\t\t\"size\": \"1 MiB\",\n\t\t\t\t\"gameInfo\": {\n\t\t\t\t\t\"app_name\": \"g1\",\n\t\t\t\t\t\"title\": \"Title of g1\",\n\t\t\t\t\t\"runner\": \"gog\"\n\t\t\t\t}\n\t\t\t},\n\t\t\t\"status\": \"done\"\n\t\t},\n\t\t{\n\t\t\t\"type\": \"update\",\n\t\t\t\"addToQueueTime\": 1000,\n\t\t\t\"startTime\": 0,\n\t\t\t\"endTime\": 0,\n\t\t\t\"params\": {\n\t\t\t\t\"appName\": \"n1\",\n\t\t\t\t\"runner\": \"nile\",\n\t\t\t\t\"path\": \"/games/n1\",\n\t\t\t\t\"platformToInstall\": \"Windows\",\n\t\t\t\t\"size\": \"1 MiB\",\n\t\t\t\t\"gameInfo\": {\n\t\t\t\t\t\"app_name\": \"n1\",\n\t\t\t\t\t\"title\": \"Title of n1\",\n\t\t\t\t\t\"runner\": \"nile\"\n\t\t\t\t}\n\t\t\t},\n\t\t\t\"status\": \"error\"\n\t\t}\n\t],\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 3\n\t\t}\n\t}\n}"
+    }
+  ]
+}
