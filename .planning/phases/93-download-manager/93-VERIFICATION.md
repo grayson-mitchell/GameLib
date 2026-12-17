@@ -83,7 +83,16 @@ covered_files:
   - "src/backend/storeManagers/steam/downloadHandOff.ts"
 covered_digest: "v4:sha256:75767b04265f806d375b54af2048eaf31e24144142d5c7f82ff7b821d8da4589"
 behavior_unverified: 1
-overrides_applied: 0
+overrides_applied: 2
+overrides:
+  - must_have: "A GOG download paused after it reached a percent and resumed in a second run never reports a percent below the first run's last one to the observer"
+    reason: "gogdl downloads partly written files again; the resumed run folds finished bytes back in and does not restart at 0. A clamp would misreport."
+    accepted_by: "Grayson Mitchell"
+    accepted_at: "2026-12-17T18:10:32Z"
+  - must_have: "In a hand-off run the TS listener stops the game through the router's full stop(false) after the driver settles and before it reports"
+    reason: "stop(false) ends a running game and a delegated wait; it is sent only where owed (cancelled, install mode, failed router or settle run)."
+    accepted_by: "Grayson Mitchell"
+    accepted_at: "2026-12-17T18:11:14Z"
 behavior_unverified_items:
   - truth: "SC1: a download interrupted by quitting resumes after relaunch without restarting from zero"
     test: "Start a GOG (and an Epic) download, wait for real progress, note the percent and the bytes on disk, quit without pausing, reopen (live check 2 of the phase 93 live-checks todo)."
