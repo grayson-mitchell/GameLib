@@ -955,11 +955,100 @@
     "why": "D-02. The TS kept a download over a quit by pausing the queue first, so the quit was a pause: it published `paused` and told the user their installation was paused, and a run that settled before that pause landed was recorded as finished and removed. A quit is now the handle's quitting flag: the queue aborts its run without pausing, and the settle records, removes and announces nothing. The head is left as it is, with no `userPaused`, and the next startup resumes it exactly as recorded."
   },
   "startup_offline_today": {
-    "logPrefix": {
-      "from": "Backend",
-      "to": "DownloadManager"
+    "effects": {
+      "0": [
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "System offline, holding the queued downloads until it is online"
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 500,
+                "endTime": 0,
+                "params": {
+                  "appName": "a",
+                  "runner": "gog",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "a",
+                    "title": "Title of a",
+                    "runner": "gog"
+                  },
+                  "size": "1 GiB"
+                }
+              }
+            ],
+            "paused"
+          ]
+        }
+      ]
     },
-    "why": "The TS logged this line under its Backend prefix; Host::log writes under the download manager prefix. Level and text are unchanged."
+    "results": {
+      "1": {
+        "elements": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 500,
+            "endTime": 0,
+            "params": {
+              "appName": "a",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "a",
+                "title": "Title of a",
+                "runner": "gog"
+              },
+              "size": "1 GiB"
+            }
+          }
+        ],
+        "finished": [],
+        "state": "paused"
+      }
+    },
+    "file": {
+      "finished": [],
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 3
+        }
+      },
+      "queue": [
+        {
+          "type": "install",
+          "addToQueueTime": 1000,
+          "startTime": 500,
+          "endTime": 0,
+          "params": {
+            "appName": "a",
+            "runner": "gog",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "a",
+              "title": "Title of a",
+              "runner": "gog"
+            },
+            "size": "1 GiB"
+          }
+        }
+      ]
+    },
+    "why": "D-02. The TS startup resume started the persisted head while the app was offline, so its run skipped it as an error: a download interrupted by a quit was recorded as failed and dropped from the queue by a relaunch with no connection. The startup resume now holds the head as an auto-pause: nothing is started, written or recorded, the queue publishes `paused`, and coming online resumes it."
   },
   "user_pause_then_restart_today": {
     "effects": {

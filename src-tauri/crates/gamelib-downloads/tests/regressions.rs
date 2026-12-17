@@ -904,3 +904,85 @@ async fn cancel_persisted_head_before_start() {
     assert!(queue.pending().is_empty());
     assert_eq!(queue.state(), "idle");
 }
+
+#[tokio::test(start_paused = true)]
+async fn relaunch_offline_then_online() {
+    let offline = |head: Value| {
+        Queue::new(json!({ "online": false, "seed": { "queue": [head], "finished": [] } }))
+    };
+
+    let mut queue = offline(element_value("a", "gog"));
+    queue.run(Command::Startup).await;
+    assert_eq!(queue.installs("a"), 0);
+    assert!(queue.pending().is_empty());
+    assert_eq!(queue.state(), "paused");
+    assert_eq!(queue.queued(), ["a"]);
+    assert_eq!(head_user_paused(&queue), None);
+    assert!(queue.history_writes().is_empty());
+
+    queue.online(true).await;
+    assert_eq!(queue.installs("a"), 1);
+    assert_eq!(queue.pending(), ["install:gog:a"]);
+    assert_eq!(queue.state(), "running");
+
+    // A head the user had paused is not the connection's to resume.
+    let mut queue = offline(flagged("a"));
+    queue.run(Command::Startup).await;
+    queue.online(true).await;
+    assert_eq!(queue.installs("a"), 0);
+    assert!(queue.pending().is_empty());
+    assert_eq!(queue.state(), "paused");
+    assert_eq!(head_user_paused(&queue), Some(json!(true)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn relaunch_offline_steam_head_deferred() {
+    let mut queue = Queue::new(json!({
+        "online": false,
+        "seed": { "queue": [element_value("570", "steam")], "finished": [] },
+    }));
+    queue.run(Command::Startup).await;
+    assert_eq!(queue.installs("570"), 0);
+    assert_eq!(queue.state(), "idle");
+    assert_eq!(queue.queued(), ["570"]);
+
+    queue.online(true).await;
+    assert_eq!(queue.installs("570"), 0);
+    assert!(queue.pending().is_empty());
+    assert_eq!(queue.state(), "idle");
+    assert!(!queue
+        .effects()
+        .iter()
+        .any(|e| e["kind"] == "log" && e["text"] == "System online, auto-resuming downloads"));
+
+    queue.run(Command::Resume).await;
+    assert_eq!(queue.pending(), ["install:steam:570"]);
+    assert_eq!(queue.state(), "running");
+
+    // An install Steam has already done is dropped ahead of the deferral, offline or not.
+    let queue = Queue::new(json!({
+        "online": false,
+        "seed": { "queue": [element_value("570", "steam")], "finished": [] },
+        "rust": { "steaminstall_queue_head_installed": [{ "resolve": true }] },
+    }));
+    queue.run(Command::Startup).await;
+    assert!(queue.queued().is_empty());
+    assert!(queue.pending().is_empty());
+
+    // A held head that is cancelled leaves a Steam head behind it deferred, as at any startup.
+    let mut queue = Queue::new(json!({
+        "online": false,
+        "seed": {
+            "queue": [element_value("a", "gog"), element_value("570", "steam")],
+            "finished": [],
+        },
+    }));
+    queue.run(Command::Startup).await;
+    assert_eq!(queue.state(), "paused");
+    cancel(&queue).await;
+    queue.online(true).await;
+    assert_eq!(queue.installs("570"), 0);
+    assert!(queue.pending().is_empty());
+    assert_eq!(queue.queued(), ["570"]);
+    assert_eq!(queue.state(), "idle");
+}

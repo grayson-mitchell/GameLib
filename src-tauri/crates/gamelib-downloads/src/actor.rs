@@ -19,6 +19,9 @@
 //! such a head is paused until the user resumes it. A pause made for any other reason, a lost
 //! connection or a quit, is not persisted (D-02).
 //!
+//! A startup resume that finds the app offline holds the head as an auto-pause instead of starting
+//! it, so coming online resumes it. A Steam head is deferred before that point and is not held (D-03).
+//!
 //! A quit is the handle's quitting flag, not a command: a run the exit ends may settle before
 //! [`Command::MarkQuitting`] is received, and a full channel drops that command altogether. Once the
 //! flag is set no run is started and no settle finishes, records or removes anything, so the head
@@ -100,6 +103,7 @@ pub fn spawn_actor(
         finished,
         state: startup_state,
         auto_paused: false,
+        held_at_startup: false,
         started_up: false,
         quitting,
         snapshots,
@@ -166,6 +170,9 @@ struct Actor {
     current: Option<Json>,
     /// The pause was the connectivity monitor's, so coming back online resumes it.
     auto_paused: bool,
+    /// The auto-pause is the startup resume's, made because the app was offline, so what coming
+    /// online resumes is still the startup loop.
+    held_at_startup: bool,
     /// The first [`Command::Startup`] has been handled, so the prune has run.
     started_up: bool,
     /// The handle's quitting flag, set synchronously by whoever marks the quit (D-02).
@@ -210,7 +217,7 @@ impl Actor {
             Command::Pause => {
                 self.pause(true);
             }
-            Command::Resume => self.resume().await,
+            Command::Resume => self.resume(false).await,
             Command::Cancel { remove_downloaded } => self.cancel(remove_downloaded),
             Command::Startup => {
                 // Ahead of anything that looks at the state or the head, so no gate on starting a
@@ -621,6 +628,9 @@ impl Actor {
             self.emit();
             return self.end_loop();
         }
+        if startup && !self.ctx.host.online() && !element::user_paused(&head) {
+            return self.hold_offline(head);
+        }
         element::set_start_time(&mut head, self.ctx.clock.now_ms());
         let mut queue = self.queue.clone();
         queue[0] = head.clone();
@@ -647,6 +657,22 @@ impl Actor {
             return;
         }
         self.start_run(startup, generation, head).await;
+    }
+
+    /// Holds the head of a startup resume that found the app offline. Started, it would fail its
+    /// run's offline check and leave the queue as an error. It is an auto-pause, so nothing is
+    /// persisted and the online edge resumes it (D-02).
+    fn hold_offline(&mut self, head: Json) {
+        self.log(
+            Level::Info,
+            "System offline, holding the queued downloads until it is online",
+        );
+        self.current = Some(head);
+        self.state = QueueState::Paused;
+        self.auto_paused = true;
+        self.held_at_startup = true;
+        self.emit();
+        self.publish();
     }
 
     /// Spawns the run of `element` and returns once it has been polled for the first time, so what a
@@ -822,16 +848,19 @@ impl Actor {
         }
         self.state = QueueState::Paused;
         self.auto_paused = false;
+        self.held_at_startup = false;
         self.emit();
         self.publish();
         true
     }
 
-    async fn resume(&mut self) {
+    /// `startup` when what is resumed is a startup loop that was held before it started anything.
+    async fn resume(&mut self, startup: bool) {
         if self.is_quitting() {
             return;
         }
         self.auto_paused = false;
+        self.held_at_startup = false;
         let mut queue = self.queue.clone();
         let mut lifted = false;
         for queued in &mut queue {
@@ -842,7 +871,7 @@ impl Actor {
         if lifted && !self.save_queue(queue) {
             return;
         }
-        self.advance(false).await;
+        self.advance(startup).await;
     }
 
     async fn connectivity(&mut self, online: bool) {
@@ -851,7 +880,13 @@ impl Actor {
             self.auto_paused = self.pause(false);
         } else if online && self.auto_paused {
             self.log(Level::Info, "System online, auto-resuming downloads");
-            self.resume().await;
+            let startup = self.held_at_startup;
+            if startup {
+                // As the startup resume found it: if the held head has gone and a Steam head is
+                // behind it, that one is deferred, and a deferral leaves the queue idle.
+                self.state = QueueState::Idle;
+            }
+            self.resume(startup).await;
         }
     }
 
