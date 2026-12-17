@@ -34,7 +34,7 @@ Every requirement below is a "still works after the port" guarantee unless it sa
 - [ ] **STM-02**: Steam install, uninstall, update, launch, sign-in, redeem and Mac Steam adoption work with no TypeScript Steam services left
 - [x] **STM-03**: Bridge install (import scan, shim placement, shared redistributables) runs in Rust
 - [x] **STM-04**: Bridge launch and bottle lifecycle run in Rust; every bridge-verified title stays bridge-verified
-- [ ] **STM-05**: DRM mode, the Shift+Tab overlay and bridge known fixes run in Rust; Grim Dawn, Raft and Ranch Simulator stay bridge-verified
+- [x] **STM-05**: DRM mode, the Shift+Tab overlay and bridge known fixes run in Rust; Grim Dawn, Raft and Ranch Simulator stay bridge-verified
 
 ### Other stores
 
@@ -87,7 +87,7 @@ Every requirement below is a "still works after the port" guarantee unless it sa
 | SVC-05 | Phase 94 | Complete |
 | STM-03 | Phase 95 | Complete |
 | STM-04 | Phase 96.4 | Complete |
-| STM-05 | Phase 97 | Pending |
+| STM-05 | Phase 97.3 (2026-12-18, `97.3-UAT.md` items 1-4) | Complete |
 | RET-01 | Phase 98 | Pending |
 | RET-04 | Phase 98 | Pending |
 | RET-02 | Phase 99 | Pending |
