@@ -117,7 +117,6 @@ const HANDLE_USERS = [
   // 90.2-23: getSettings' bottle arm (96). (The update's bridge arm, bridgeUpdateRoute.ts, was deleted in 95.3-17: the
   // router calls driveBridgeUpdate, which takes the handle through bridgeMaintenanceDriver.ts below.)
   `${BRIDGE_DIR}/bottleGameSettings.ts`,
-  `${BRIDGE_DIR}/bridgeLaunchUpdateGate.ts`,
   `${BRIDGE_DIR}/bridgeStopProbe.ts`,
   `${STEAM_DIR}/bridgeInstallDriver.ts`,
   // 95.3-14: the maintenance drivers take the handle (type only).
@@ -153,8 +152,9 @@ const BRIDGE_AND_BOTTLE_MODULES = [
  * 97.3-14 lowered it 36 -> 10: the plan deleted exactly 28 non-test files from `bridge/` (the TS DRM mode, overlay and bridge
  * runtime and what only they imported); the walk reads 10 after (38 before).
  * 97.3-15 lowered it 10 -> 9: `bridge/drm/drmPaths.ts` moved to meta/steamBridgeArchives.ts; the walk reads 9 after.
+ * 93-19 lowered it 9 -> 8: `bridge/bridgeLaunchUpdateGate.ts` is deleted (the gate is Rust's); the walk reads 8 after.
  */
-const BRIDGE_FILES_FLOOR = 9
+const BRIDGE_FILES_FLOOR = 8
 
 /**
  * The steamlaunch shims (90.2-23, D-23): one per op, each a row with its channel and why. A shim no file calls yet
@@ -201,17 +201,6 @@ const SHIM_ROWS: readonly ScheduleRow[] = (
       usedBy: [ROUTER]
     },
     {
-      name: 'steamlaunchRoute',
-      channel: 'RUST_STEAMLAUNCH_ROUTE',
-      why: 'the route reads the router branches on (launch, install, uninstall, the bridge-install reads, bridge-route, bottle-eligible, is-native)',
-      // The router branches on the answers instead. 90.2-25 was to wire installFormIpc's reads as its first caller, but
-      // 90.2-22 had already made those reads native (`isSteamBottleEligible`, `getSteamBridgeRoute`) and 90.2-25 deleted
-      // installFormIpc.ts, so no TS read is left to route through it. Rescheduled: the bridge install port (95), whose
-      // bridge-install reads come from Rust in place of the TS prescreen (90.2-25 SUMMARY).
-      // 97.3-02 (D-14): prepareBridgeLaunch reads the launch route before steamlaunch_play.
-      usedBy: [`${BRIDGE_DIR}/bridgeLaunchUpdateGate.ts`]
-    },
-    {
       name: 'steamlaunchDirectLaunchVerdict',
       channel: 'RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT',
       why: 'whether a Mac-native copy can launch without Steam, or the bridge input for the TS bridge arm',
@@ -244,7 +233,6 @@ const REPLY_ROWS: readonly ScheduleRow[] = (
     ['parseInstallAnswer', "steamlaunch_install's answer, strictly"],
     ['parseUninstallAnswer', "steamlaunch_uninstall's answer, strictly"],
     ['parseUpdateAnswer', "steamlaunch_update's answer, strictly"],
-    ['parseRouteAnswer', "each steamlaunch_route read's answer, strictly"],
     [
       'parseDirectLaunchVerdictAnswer',
       "steamlaunch_direct_launch_verdict's answer, strictly"
@@ -282,19 +270,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [],
     testSeam: true,
     deletedBy: 98
-  },
-  // Ruling 8 (90.2-14): the TS dialog over steaminstallUpdatePromptPlan/Answer. Only the bridge launch branch calls it;
-  // the native route never prompts (golden launch--native-update-pending-no-prompt), so it goes with that branch (96).
-  {
-    shape: 'residue',
-    name: 'prepareBridgeLaunch',
-    file: `${BRIDGE_DIR}/bridgeLaunchUpdateGate.ts`,
-    why: "the router's one pre-step before steamlaunch_play (97.3-02, D-14): the route read, the per-game Launch without Steam skip, the per-boot in-flight join, then the bridge pre-launch update gate (the notice, the three-button dialog and the queue add, relocated from launchUpdateGate.ts by 90.2-16 and now private to this file)",
-    usedBy: [ROUTER],
-    // 96.4-04 (D-03, D-964-01): 96.4 -> 97. 97-11 (D-14, 2026-12-13): 97 -> 93. The update gate stays a TS pre-step in the 98
-    // router, run when the launch route answers a bridge route and before steamlaunch_play; it needs the TS download queue
-    // (93) and Rust never calls TS (95 D-03). 97.3-02 moved it ahead of Play as this one scheduled function.
-    deletedBy: 93
   },
   // 97.3-09: the steamclient-layer DRM mode launch (readLaunchExeCegMarkers, launchDrmModeGame) and the TS overlay launch
   // (resolveLaunchOverlay, notifyOverlaySetupFailed, overlayInputArg, overlayProbeArg, prepareTcpOverlay) are deleted with the
@@ -922,14 +897,6 @@ const ROUTER_BRANCHES: readonly RouterBranch[] = [
     deletedBy: 98
   },
   {
-    // 97.3-02 (D-14): the update gate as one TS pre-step before steamlaunch_play: route read, per-game setting, the
-    // per-boot in-flight join, then the gate. launch() keeps one Rust shim call plus this one scheduled function.
-    // 97.3-09: the two 97 rows of the TS bridge head (launchBridgeRouteInFlight, bridgeDirectLaunchVerdict) are gone.
-    name: 'prepareBridgeLaunch',
-    file: `${BRIDGE_DIR}/bridgeLaunchUpdateGate.ts`,
-    deletedBy: 93
-  },
-  {
     // 96.2-18: re-dated 96.4 -> 98 with its schedule row (its last caller is the router, which 98 cuts over).
     name: 'stopBridgeSession',
     file: `${BRIDGE_DIR}/bridgeStopProbe.ts`,
@@ -1224,13 +1191,16 @@ describe('steamLaunchShimSchedule', () => {
     }
   })
 
-  it('the rust-shim rows are exactly one per steamlaunch op (the nine RUST_STEAMLAUNCH_CHANNELS)', () => {
+  // 93-19: `steamlaunch_route` has no shim. Its last TS reader was the bridge update gate, which reads the route in Rust now.
+  it('the rust-shim rows are exactly one per steamlaunch op TS calls (RUST_STEAMLAUNCH_CHANNELS less the route read)', () => {
     const channels = SCHEDULE.filter((r) => r.shape === 'rust-shim').map((r) =>
       String(r.channel)
     )
-    expect(channels).toHaveLength(9)
+    expect(channels).toHaveLength(8)
     expect([...channels].sort()).toEqual(
-      RUST_STEAMLAUNCH_CHANNELS.map((c) => `RUST_${c.toUpperCase()}`).sort()
+      RUST_STEAMLAUNCH_CHANNELS.filter((c) => c !== 'steamlaunch_route')
+        .map((c) => `RUST_${c.toUpperCase()}`)
+        .sort()
     )
   })
 

@@ -5,7 +5,6 @@ import {
   RUST_STEAMLAUNCH_INSTALL,
   RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
   RUST_STEAMLAUNCH_PLAY,
-  RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_STOP,
   RUST_STEAMLAUNCH_UNINSTALL,
   RUST_STEAMLAUNCH_UPDATE
@@ -17,11 +16,9 @@ import {
   parseEnrichAnswer,
   parseInstallAnswer,
   parsePlayAnswer,
-  parseRouteAnswer,
   parseStopAnswer,
   parseUninstallAnswer,
-  parseUpdateAnswer,
-  type SteamLaunchRouteOp
+  parseUpdateAnswer
 } from './launchReplies'
 
 /**
@@ -126,27 +123,6 @@ export async function steamlaunchUpdate(
         ? { appId, unattended }
         : { appId, unattended, optInDlc }
     ])
-  )
-}
-
-/**
- * One route read for `op` (`launch`, `install`, `uninstall`, `update`, `repair`, `move`, `bridge-route`,
- * `bottle-eligible`, `is-native`), answered in that read's shape. `windowsBuildChosen` is the `bridge-route` read's
- * alone; the crate refuses it on any other.
- */
-export async function steamlaunchRoute<Op extends SteamLaunchRouteOp>(
-  rust: RustInvokeDeps,
-  appId: string,
-  op: Op,
-  windowsBuildChosen?: boolean
-) {
-  return parseRouteAnswer(
-    await rust.requestRustInvoke(RUST_STEAMLAUNCH_ROUTE, [
-      windowsBuildChosen === undefined
-        ? { appId, op }
-        : { appId, op, windowsBuildChosen }
-    ]),
-    op
   )
 }
 
