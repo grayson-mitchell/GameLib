@@ -2019,7 +2019,7 @@ Plans:
   3. The finished list and persisted queue state survive restart
   4. The TypeScript download manager, `easydl` and their sidecar registrations are deleted in this phase
 
-**Plans:** 13/22 plans executed
+**Plans:** 16/22 plans executed
 
 Plans:
 **Wave 1**
@@ -2046,9 +2046,9 @@ Plans:
 - [x] 93-13-PLAN.md — quirk fixes as recorded deltas (generation token, a stall moves the queue on, startup and empty-queue pause)
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 93-14-PLAN.md — D-17 bridge hand-off frames (router, install, update, settle), run-settled op, cancel and stall trip, EOF settling
-- [ ] 93-15-PLAN.md — post-install steps in Rust: shortcuts for gog/legendary/nile, GOG mac-arch check
-- [ ] 93-16-PLAN.md — D-01 user pause persists; D-02 quit through the synchronous flag and relaunch-offline deltas
+- [x] 93-14-PLAN.md — D-17 bridge hand-off frames (router, install, update, settle), run-settled op, cancel and stall trip, EOF settling
+- [x] 93-15-PLAN.md — post-install steps in Rust: shortcuts for gog/legendary/nile, GOG mac-arch check
+- [x] 93-16-PLAN.md — D-01 user pause persists; D-02 quit through the synchronous flag and relaunch-offline deltas
 
 **Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 93-17-PLAN.md — cutover: Rust owns the queue and its seven channels
