@@ -1,0 +1,1230 @@
+//! The shell's [`Host`] and [`Emitter`] for the Rust download manager (Phase 93, STO-04).
+//!
+//! The host is what the queue asks of the app around a run: connectivity, the Epic status page, the known-fixes fetch, size
+//! texts, the GOG redistributables element, the delete behind "cancel and remove files", titles, notifications, dialogs and
+//! the log. The emitter is the two pushes to the renderer. Both are over the contexts the shell already owns; nothing here
+//! goes through the sidecar, and nothing here starts a process of its own.
+//!
+//! **The cancel-delete** removes a folder named by a persisted queue element and a library entry, so neither is trusted:
+//! [`resolve_cancel_folder`] holds the folder strictly inside its root, and the removal itself is `gamelib-safety`'s guarded
+//! one, under the known-installs census and the home folders.
+//!
+//! **Steam** is not answered here: its size, its head check and its cancel-delete say so until 93-12 fills them.
+//!
+//! **No caller yet.** The cutover (93-17) puts [`ShellHost`] and [`ShellEmitter`] in the `DownloadsCtx`, after the store
+//! contexts are installed.
+#![allow(dead_code)]
+
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use gamelib_core::emitter::FrontendEmitter;
+use gamelib_core::shutdown::Shutdown;
+use gamelib_downloads::element;
+use gamelib_downloads::handle::QueueState;
+use gamelib_downloads::ports::{BoxFuture, CancelDelete, Dialog, Emitter, Host};
+use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::prepare::epic::{epic_service_offline, EpicService};
+use gamelib_log::{Level, Prefix};
+use gamelib_safety::census::known_install_key;
+use gamelib_safety::remove::remove_tree;
+use gamelib_safety::safe_path::CaseMode;
+use gamelib_safety::wire::{Known, Outcome, Request, Target, TargetKind};
+use gamelib_store::json::Json;
+use serde_json::{json, Value};
+
+use crate::native_router::on_plain_thread;
+use crate::{
+    gog_dispatch, knownfix_dispatch, launch_dispatch, legendary_dispatch, nile_dispatch,
+    safety_dispatch, sideload_dispatch,
+};
+
+/// The size text of a download whose size is not known.
+const UNKNOWN_SIZE: &str = "?? MB";
+
+/// The registrant a known-fixes fetch holds.
+const KNOWN_FIXES_REGISTRANT: &str = "downloads-known-fixes";
+
+/// The registrant a cancel-delete holds.
+const CANCEL_DELETE_REGISTRANT: &str = "downloads-cancel-delete";
+
+/// How many times a delete that failed is tried again, and how long it waits before each: a runner that was just aborted
+/// can still be letting go of its files (the TS `rm` options `maxRetries: 5, retryDelay: 200`).
+const DELETE_RETRIES: u32 = 5;
+const DELETE_RETRY_DELAY: Duration = Duration::from_millis(200);
+
+/// What an element's install info is asked for with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct InfoQuery {
+    pub(crate) runner: String,
+    pub(crate) app: String,
+    pub(crate) platform: Option<String>,
+    pub(crate) branch: Option<String>,
+    pub(crate) build: Option<String>,
+}
+
+impl InfoQuery {
+    fn of(element: &Json) -> Option<InfoQuery> {
+        Some(InfoQuery {
+            runner: element::runner(element)?.to_owned(),
+            app: element::app_name(element)?.to_owned(),
+            platform: element::platform(element).map(str::to_owned),
+            branch: element::branch(element).map(str::to_owned),
+            build: element::build(element).map(str::to_owned),
+        })
+    }
+}
+
+/// The update element of the GOG redistributables, and whether they are on disk at all.
+pub(crate) struct GogRedist {
+    pub(crate) element: Value,
+    pub(crate) present: bool,
+}
+
+/// What the host asks of the store crates. Production is [`InstalledStores`]; a test scripts it.
+pub(crate) trait HostStores: Send + Sync + 'static {
+    /// The game's library entry, or `None` when the runner's library has none.
+    fn game_info(&self, runner: &str, app: &str) -> Option<Value>;
+
+    /// The runner's install info for `query` (`null` when the runner has none).
+    fn install_info(&self, query: InfoQuery) -> BoxFuture<Result<Value, String>>;
+
+    /// `None` while there is no GOG context to build the element over.
+    fn gog_redist(&self) -> Option<GogRedist>;
+
+    /// Downloads the game's known fixes. A failure is logged and not returned.
+    fn fetch_known_fixes(&self, app: String, runner: String) -> BoxFuture<Result<(), String>>;
+
+    /// Every other game's install, for the removal guard. `None` when they could not all be listed.
+    fn known_installs(&self, runner: &str, app: &str) -> Option<Vec<Known>>;
+}
+
+/// [`HostStores`] over the process's installed contexts.
+struct InstalledStores;
+
+impl HostStores for InstalledStores {
+    fn game_info(&self, runner: &str, app: &str) -> Option<Value> {
+        match runner {
+            "gog" => {
+                let ctx = gog_dispatch::gog_ctx()?;
+                Some(gamelib_gog::library::overlay::game_info(ctx, app)?.to_value())
+            }
+            "legendary" => {
+                let ctx = legendary_dispatch::legendary_ctx()?;
+                let info = gamelib_legendary::library::game_info(ctx, app, false).ok()??;
+                Some(info.to_value())
+            }
+            "nile" => {
+                let ctx = nile_dispatch::nile_ctx()?;
+                Some(gamelib_nile::library::load::get_game_info(ctx, app, false)?.to_value())
+            }
+            "sideload" => {
+                let ctx = sideload_dispatch::sideload_ctx()?;
+                Some(gamelib_sideload::library::game_info(ctx, app))
+            }
+            _ => None,
+        }
+    }
+
+    fn install_info(&self, query: InfoQuery) -> BoxFuture<Result<Value, String>> {
+        Box::pin(async move {
+            let host = launch_dispatch::runner_host();
+            match query.runner.as_str() {
+                "gog" => {
+                    let op = "gog_install_info";
+                    let ctx = gog_dispatch::gog_ctx()
+                        .cloned()
+                        .ok_or_else(|| [op, ":not-ready"].concat())?;
+                    let mut options = serde_json::Map::new();
+                    for (key, value) in [("branch", query.branch), ("build", query.build)] {
+                        if let Some(value) = value {
+                            options.insert(key.to_owned(), Value::String(value));
+                        }
+                    }
+                    let args = [
+                        json!(query.app),
+                        json!(query.platform),
+                        options.into(),
+                        host,
+                    ];
+                    on_plain_thread(op, move || gamelib_gog::dispatch_sync(op, &args, &ctx)).await?
+                }
+                "legendary" => {
+                    let op = "legendary_get_install_info";
+                    let ctx = legendary_dispatch::legendary_ctx()
+                        .cloned()
+                        .ok_or_else(|| [op, ":not-ready"].concat())?;
+                    let args = [
+                        json!({ "appName": query.app, "installPlatform": query.platform }),
+                        host,
+                    ];
+                    on_plain_thread(op, move || {
+                        gamelib_legendary::dispatch_sync(op, &args, &ctx)
+                    })
+                    .await?
+                }
+                "nile" => {
+                    let op = "nile_install_info";
+                    let ctx = nile_dispatch::nile_ctx()
+                        .cloned()
+                        .ok_or_else(|| [op, ":not-ready"].concat())?;
+                    let args = [json!(query.app), host];
+                    on_plain_thread(op, move || gamelib_nile::dispatch_sync(op, &args, &ctx))
+                        .await?
+                }
+                _ => Ok(Value::Null),
+            }
+        })
+    }
+
+    fn gog_redist(&self) -> Option<GogRedist> {
+        let ctx = gog_dispatch::gog_ctx()?;
+        let game_info = gamelib_gog::library::overlay::game_info(ctx, "gog-redist")
+            .map_or_else(|| json!({}), |info| info.to_value());
+        Some(GogRedist {
+            element: gamelib_gog::redist::queue_element(ctx, &game_info),
+            present: ctx.paths.gog_redist_path.exists(),
+        })
+    }
+
+    fn fetch_known_fixes(&self, app: String, runner: String) -> BoxFuture<Result<(), String>> {
+        Box::pin(async move {
+            let ctx = knownfix_dispatch::knownfix_ctx()
+                .cloned()
+                .ok_or_else(|| "not-ready".to_owned())?;
+            let runner = gamelib_knownfix::types::Runner::parse(&runner)
+                .ok_or_else(|| "unknown runner".to_owned())?;
+            // Never fails: it writes its own `Known fixes fetch failed for <app>: <error>` warning.
+            gamelib_knownfix::remote::fetch_remote_known_fixes(&ctx, &app, runner).await;
+            Ok(())
+        })
+    }
+
+    fn known_installs(&self, runner: &str, app: &str) -> Option<Vec<Known>> {
+        safety_dispatch::census_for(runner, app)
+    }
+}
+
+/// The folder a cancelled download's files are removed from: `folder` lies strictly inside `root`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CancelFolder {
+    pub(crate) root: String,
+    pub(crate) folder: PathBuf,
+}
+
+/// Where the files of a cancelled download are (the TS `removeFolder` up to its delete): `folder_name` under `path`, or under
+/// `default_install_path` when `path` is `default`. `Err` is the warning to log, and nothing may then be deleted: a root that
+/// is not a plain absolute path, or a folder name that is empty, is the root itself, is absolute or has a `..` in it.
+pub(crate) fn resolve_cancel_folder(
+    path: &str,
+    folder_name: &str,
+    default_install_path: &str,
+) -> Result<CancelFolder, String> {
+    let refused_name = || format!("removeFolder: refusing folder name \"{folder_name}\"");
+    let rejected_root = |why: &str| format!("removeFolder: rejected path ({why})");
+    let (root, name) = if path == "default" {
+        (
+            default_install_path.replace('\'', ""),
+            folder_name.to_owned(),
+        )
+    } else {
+        if path.contains('\0') {
+            return Err(rejected_root("contains a NUL byte"));
+        }
+        if path.trim().is_empty() {
+            return Err(rejected_root("empty"));
+        }
+        (path.replace('\'', ""), folder_name.replace('\'', ""))
+    };
+    if root.is_empty() {
+        return Err(refused_name());
+    }
+    if root.contains('\0') {
+        return Err(rejected_root("contains a NUL byte"));
+    }
+    if !Path::new(&root).is_absolute() {
+        return Err(rejected_root("not absolute"));
+    }
+    if root.split(['/', '\\']).any(|segment| segment == "..") {
+        return Err(rejected_root("contains a \"..\" segment"));
+    }
+    if name.contains('\0') {
+        return Err(refused_name());
+    }
+    let mut folder = PathBuf::from(&root);
+    let mut depth = 0;
+    for component in Path::new(&name).components() {
+        match component {
+            Component::Normal(part) => {
+                folder.push(part);
+                depth += 1;
+            }
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(refused_name());
+            }
+        }
+    }
+    if depth == 0 {
+        return Err(refused_name());
+    }
+    Ok(CancelFolder { root, folder })
+}
+
+/// The size text of an install info: its manifest's download size as `filesize(bytes, { base: 2 })`, or `?? MB` when there is
+/// none or it is zero.
+fn size_of(info: &Value) -> String {
+    match info["manifest"]["download_size"].as_f64() {
+        Some(bytes) if bytes != 0.0 && bytes.is_finite() => {
+            gamelib_info::sysinfo::format::filesize(bytes, true)
+        }
+        _ => UNKNOWN_SIZE.to_owned(),
+    }
+}
+
+/// The folders no removal may take out, whatever the census says: the user's home and the folders people keep their own
+/// files in.
+fn protected_roots(home: &Path) -> Vec<String> {
+    std::iter::once(home.to_path_buf())
+        .chain(
+            ["Desktop", "Documents", "Downloads", "Applications"]
+                .iter()
+                .map(|name| home.join(name)),
+        )
+        .map(|root| root.to_string_lossy().into_owned())
+        .filter(|root| !root.is_empty())
+        .collect()
+}
+
+type LogFn = Arc<dyn Fn(Level, &str) + Send + Sync>;
+
+/// The app services behind the download manager's [`Host`] port.
+#[derive(Clone)]
+pub(crate) struct ShellHost {
+    launch: Arc<LaunchCtx>,
+    stores: Arc<dyn HostStores>,
+    shutdown: Shutdown,
+    log: LogFn,
+    /// Steam Deck game mode, where no notification is shown.
+    game_mode: bool,
+}
+
+impl ShellHost {
+    /// The host over the process's installed contexts, or `None` before the launch context exists.
+    pub(crate) fn installed() -> Option<ShellHost> {
+        let launch = Arc::clone(launch_dispatch::launch_ctx()?);
+        let sink = Arc::clone(&launch);
+        Some(ShellHost {
+            log: Arc::new(move |level, message| {
+                sink.log_sink
+                    .general(Prefix::DownloadManager, level, message);
+            }),
+            game_mode: std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|v| v == "gamescope"),
+            stores: Arc::new(InstalledStores),
+            shutdown: gamelib_core::shutdown::global().clone(),
+            launch,
+        })
+    }
+
+    fn line(&self, level: Level, message: &str) {
+        (self.log)(level, message);
+    }
+
+    /// The setting a `default` queue path stands for; empty when it is not set.
+    fn default_install_path(&self) -> String {
+        gamelib_engine::config::global_settings(&self.launch.engine)
+            .get("defaultInstallPath")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    /// The body of [`Host::cancel_delete`]. Blocks on the filesystem.
+    fn delete_cancelled(&self, element: &Json) -> CancelDelete {
+        let (Some(runner), Some(app)) = (element::runner(element), element::app_name(element))
+        else {
+            self.line(
+                Level::Error,
+                "Could not remove cancelled download folder: the element names no app or no runner",
+            );
+            return CancelDelete::Refused;
+        };
+        if runner == "steam" {
+            self.line(
+                Level::Error,
+                "Could not remove cancelled download folder: Steam is not supported by this host yet",
+            );
+            return CancelDelete::Refused;
+        }
+        let info = self.stores.game_info(runner, app).unwrap_or(Value::Null);
+        let Some(folder_name) = info["folder_name"].as_str().filter(|name| !name.is_empty()) else {
+            return CancelDelete::Done;
+        };
+        let path = element::install_path(element).unwrap_or_default();
+        let target = match resolve_cancel_folder(path, folder_name, &self.default_install_path()) {
+            Ok(target) => target,
+            Err(warning) => {
+                self.line(Level::Warning, &warning);
+                return CancelDelete::Refused;
+            }
+        };
+        let Some(folder) = target.folder.to_str() else {
+            self.line(
+                Level::Error,
+                "Could not remove cancelled download folder: its path is not text",
+            );
+            return CancelDelete::Refused;
+        };
+        let request = Request {
+            targets: vec![Target {
+                id: "cancelled-download".to_owned(),
+                path: folder.to_owned(),
+                kind: TargetKind::GameInstall,
+                trust_root: Some(target.root.clone()),
+                executable: None,
+            }],
+            known_installs: self.stores.known_installs(runner, app),
+            self_key: Some(known_install_key(runner, app)),
+            protected_roots: protected_roots(&self.launch.engine.paths.user_home),
+        };
+        let token = self.shutdown.token();
+        let mut retries = 0;
+        loop {
+            let reply = remove_tree(&request, CaseMode::Auto);
+            let reasons = || {
+                let reasons: Vec<String> = reply
+                    .items
+                    .iter()
+                    .map(|item| format!("{:?}", item.reason))
+                    .collect();
+                reasons.join(", ")
+            };
+            match reply.outcome {
+                Outcome::Removed => return CancelDelete::Done,
+                Outcome::Refused => {
+                    self.line(
+                        Level::Warning,
+                        &format!("removeFolder: refused to delete the folder ({})", reasons()),
+                    );
+                    return CancelDelete::Refused;
+                }
+                Outcome::Failed if retries < DELETE_RETRIES && !token.is_cancelled() => {
+                    retries += 1;
+                    std::thread::sleep(DELETE_RETRY_DELAY);
+                }
+                Outcome::Failed => {
+                    self.line(
+                        Level::Error,
+                        &format!("Could not remove cancelled download folder: {}", reasons()),
+                    );
+                    return CancelDelete::Refused;
+                }
+            }
+        }
+    }
+}
+
+impl Host for ShellHost {
+    fn online(&self) -> bool {
+        self.launch.engine.is_online()
+    }
+
+    fn epic_outage(&self) -> BoxFuture<bool> {
+        let launch = Arc::clone(&self.launch);
+        Box::pin(async move { epic_service_offline(&launch, EpicService::EpicGamesStore).await })
+    }
+
+    fn fetch_known_fixes(&self, app_name: &str, runner: &str) {
+        let fetch = self
+            .stores
+            .fetch_known_fixes(app_name.to_owned(), runner.to_owned());
+        let registrant = self.shutdown.register(KNOWN_FIXES_REGISTRANT);
+        let token = self.shutdown.token();
+        let log = Arc::clone(&self.log);
+        let app = app_name.to_owned();
+        tauri::async_runtime::spawn(async move {
+            let ended = tokio::select! {
+                biased;
+                _ = token.cancelled() => Ok(()),
+                ended = fetch => ended,
+            };
+            if let Err(error) = ended {
+                log(
+                    Level::Warning,
+                    &format!("Known fixes fetch failed for {app}: {error}"),
+                );
+            }
+            drop(registrant);
+        });
+    }
+
+    fn remove_gog_manifest(&self, app_name: &str) {
+        // The app name becomes a file name below.
+        if !gamelib_gog::library::reads::is_plain_app_name(app_name) {
+            self.line(
+                Level::Warning,
+                "Not removing a gogdl manifest: the app name is not a plain file name",
+            );
+            return;
+        }
+        let manifest = self
+            .launch
+            .engine
+            .paths
+            .app_folder
+            .join("gogdlConfig")
+            .join("heroic_gogdl")
+            .join("manifests")
+            .join(app_name);
+        match std::fs::remove_file(manifest) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => self.line(
+                Level::Warning,
+                &format!(
+                    "Could not remove the gogdl manifest for {app_name}: {}",
+                    error.kind()
+                ),
+            ),
+        }
+    }
+
+    fn size_text(&self, element: Json) -> BoxFuture<Result<String, String>> {
+        let stores = Arc::clone(&self.stores);
+        Box::pin(async move {
+            let query = InfoQuery::of(&element)
+                .ok_or_else(|| "the queue element names no app or no runner".to_owned())?;
+            match query.runner.as_str() {
+                "steam" => return Err("size_text: steam is not supported by this host yet".into()),
+                "sideload" => return Ok(UNKNOWN_SIZE.to_owned()),
+                // A title another launcher downloads has no size of its own.
+                "legendary" => {
+                    let info = stores
+                        .game_info(&query.runner, &query.app)
+                        .unwrap_or(Value::Null);
+                    if info["isEAManaged"] == json!(true) || info["isUbisoftManaged"] == json!(true)
+                    {
+                        return Ok(UNKNOWN_SIZE.to_owned());
+                    }
+                }
+                _ => {}
+            }
+            Ok(size_of(&stores.install_info(query).await?))
+        })
+    }
+
+    fn gog_redist_element(&self, element: Json) -> BoxFuture<Result<Option<Json>, String>> {
+        let stores = Arc::clone(&self.stores);
+        Box::pin(async move {
+            let Some(query) = InfoQuery::of(&element) else {
+                return Ok(None);
+            };
+            let windows = query
+                .platform
+                .as_deref()
+                .is_some_and(|platform| platform.eq_ignore_ascii_case("windows"));
+            if query.runner != "gog" || !windows {
+                return Ok(None);
+            }
+            let info = stores.install_info(query).await?;
+            let Some(listed) = info["manifest"].get("dependencies") else {
+                return Ok(None);
+            };
+            let dependencies = match listed {
+                Value::Array(_) => listed.clone(),
+                _ => json!([]),
+            };
+            let none_listed = dependencies.as_array().is_some_and(Vec::is_empty);
+            let redist = stores
+                .gog_redist()
+                .ok_or_else(|| "gog_redist_queue_element:not-ready".to_owned())?;
+            if none_listed && redist.present {
+                return Ok(None);
+            }
+            let mut queued = redist.element;
+            queued["params"]["dependencies"] = dependencies;
+            Ok(Some(Json::from(queued)))
+        })
+    }
+
+    fn steam_head_installed(&self, _element: Json) -> BoxFuture<bool> {
+        // Anything but a definite yes is `false`; 93-12 asks the Steam install crate.
+        Box::pin(std::future::ready(false))
+    }
+
+    fn cancel_delete(&self, element: Json) -> BoxFuture<CancelDelete> {
+        let host = self.clone();
+        Box::pin(async move {
+            let registrant = host.shutdown.register(CANCEL_DELETE_REGISTRANT);
+            let log = Arc::clone(&host.log);
+            let done = on_plain_thread(CANCEL_DELETE_REGISTRANT, move || {
+                let outcome = host.delete_cancelled(&element);
+                drop(registrant);
+                outcome
+            })
+            .await;
+            done.unwrap_or_else(|error| {
+                log(
+                    Level::Error,
+                    &format!("Could not remove cancelled download folder: {error}"),
+                );
+                CancelDelete::Refused
+            })
+        })
+    }
+
+    fn game_title(&self, runner: &str, app_name: &str) -> Option<String> {
+        let info = self.stores.game_info(runner, app_name)?;
+        let title = info["title"].as_str()?;
+        (!title.is_empty()).then(|| title.to_owned())
+    }
+
+    fn notify(&self, title: &str, body: &str) {
+        if self.game_mode {
+            self.line(
+                Level::Info,
+                &format!("notify(): skipped \"{title}\" (Steam Deck game mode)"),
+            );
+            return;
+        }
+        match &self.launch.engine.ui {
+            Some(ui) => ui.notify(title, body),
+            None => self.line(
+                Level::Warning,
+                &format!("notify(): \"{title}\" was not delivered (no notification service)"),
+            ),
+        }
+    }
+
+    fn dialog(&self, dialog: Dialog) {
+        // The dialog is drawn in the main window, which may be hidden or behind a game.
+        if let Some(ui) = &self.launch.engine.ui {
+            ui.raise_main_window();
+        }
+        let buttons = if dialog.buttons.is_empty() {
+            Value::Null
+        } else {
+            Value::Array(
+                dialog
+                    .buttons
+                    .into_iter()
+                    .map(|button| match button.action {
+                        Some(action) => json!({ "text": button.text, "action": action }),
+                        None => json!({ "text": button.text }),
+                    })
+                    .collect(),
+            )
+        };
+        self.launch.engine.emitter.emit(
+            "showDialog",
+            vec![
+                json!(dialog.title),
+                json!(dialog.message),
+                json!("ERROR"),
+                buttons,
+            ],
+        );
+    }
+
+    fn log(&self, level: Level, message: &str) {
+        self.line(level, message);
+    }
+}
+
+/// The renderer pushes behind the download manager's [`Emitter`] port.
+pub(crate) struct ShellEmitter {
+    emitter: Arc<dyn FrontendEmitter>,
+}
+
+impl ShellEmitter {
+    pub(crate) fn over(emitter: Arc<dyn FrontendEmitter>) -> ShellEmitter {
+        ShellEmitter { emitter }
+    }
+
+    /// The emitter over the process's installed launch context, or `None` before there is one.
+    pub(crate) fn installed() -> Option<ShellEmitter> {
+        let launch = launch_dispatch::launch_ctx()?;
+        Some(ShellEmitter::over(Arc::clone(&launch.engine.emitter)))
+    }
+}
+
+impl Emitter for ShellEmitter {
+    fn queue_changed(&self, elements: &[Json], _finished: &[Json], state: QueueState) {
+        // The renderer takes the queue and the state; it reads the history when it wants it.
+        let elements = Value::Array(elements.iter().map(Json::to_value).collect());
+        self.emitter.emit(
+            "changedDMQueueInformation",
+            vec![elements, json!(state.as_str())],
+        );
+    }
+
+    fn game_status(&self, payload: Json) {
+        self.emitter
+            .emit("gameStatusUpdate", vec![payload.to_value()]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::legendary_dispatch::tests::launch_over_with_emitter;
+    use gamelib_downloads::ports::DialogButton;
+    use gamelib_engine::sinks::EngineUi;
+    use gamelib_testutil::FakeHome;
+    use std::sync::Mutex;
+
+    /// What the UI, the emitter and the log saw, in order.
+    #[derive(Default)]
+    struct Seen(Mutex<Vec<String>>);
+
+    impl Seen {
+        fn push(&self, line: String) {
+            self.0.lock().unwrap().push(line);
+        }
+
+        fn lines(&self) -> Vec<String> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    struct Ui(Arc<Seen>);
+
+    impl EngineUi for Ui {
+        fn notify(&self, title: &str, body: &str) {
+            self.0.push(format!("notify {title}|{body}"));
+        }
+        fn show_dialog(&self, _title: &str, _body: &str, _kind: &str, _ack_id: &str) -> bool {
+            false
+        }
+        fn raise_main_window(&self) {
+            self.0.push("raise".to_owned());
+        }
+        fn send_to_sidecar(&self, channel: &str, _args: Vec<Value>) {
+            self.0.push(format!("sidecar {channel}"));
+        }
+    }
+
+    struct Pushes(Arc<Seen>);
+
+    impl FrontendEmitter for Pushes {
+        fn emit(&self, channel: &str, args: Vec<Value>) {
+            self.0.push(format!("{channel} {}", Value::Array(args)));
+        }
+    }
+
+    #[derive(Default)]
+    struct FakeStores {
+        game_info: Option<Value>,
+        install_info: Value,
+        redist_present: bool,
+        known: Option<Vec<Known>>,
+        fetch_error: Option<String>,
+        asked: Mutex<Vec<InfoQuery>>,
+    }
+
+    impl HostStores for FakeStores {
+        fn game_info(&self, _runner: &str, _app: &str) -> Option<Value> {
+            self.game_info.clone()
+        }
+        fn install_info(&self, query: InfoQuery) -> BoxFuture<Result<Value, String>> {
+            self.asked.lock().unwrap().push(query);
+            Box::pin(std::future::ready(Ok(self.install_info.clone())))
+        }
+        fn gog_redist(&self) -> Option<GogRedist> {
+            Some(GogRedist {
+                element: json!({ "type": "update", "params": { "appName": "gog-redist", "runner": "gog" } }),
+                present: self.redist_present,
+            })
+        }
+        fn fetch_known_fixes(
+            &self,
+            _app: String,
+            _runner: String,
+        ) -> BoxFuture<Result<(), String>> {
+            let ended = self.fetch_error.clone().map_or(Ok(()), Err);
+            Box::pin(std::future::ready(ended))
+        }
+        fn known_installs(&self, _runner: &str, _app: &str) -> Option<Vec<Known>> {
+            self.known.clone()
+        }
+    }
+
+    struct Rig {
+        home: FakeHome,
+        seen: Arc<Seen>,
+        host: ShellHost,
+        stores: Arc<FakeStores>,
+    }
+
+    fn rig(stores: FakeStores) -> Rig {
+        let home = FakeHome::new("downloads-host-");
+        let seen: Arc<Seen> = Arc::default();
+        let launch = launch_over_with_emitter(
+            home.root(),
+            Some(Arc::new(Ui(Arc::clone(&seen)))),
+            Some(Arc::new(Pushes(Arc::clone(&seen)))),
+        );
+        let stores = Arc::new(stores);
+        let logged = Arc::clone(&seen);
+        let host = ShellHost {
+            launch,
+            stores: Arc::clone(&stores) as Arc<dyn HostStores>,
+            shutdown: Shutdown::new(),
+            log: Arc::new(move |level, message| logged.push(format!("{level:?} {message}"))),
+            game_mode: false,
+        };
+        Rig {
+            home,
+            seen,
+            host,
+            stores,
+        }
+    }
+
+    fn block<T>(future: impl std::future::Future<Output = T>) -> T {
+        tauri::async_runtime::block_on(future)
+    }
+
+    fn element(runner: &str, path: &str, platform: &str) -> Json {
+        Json::from(json!({
+            "type": "install",
+            "params": { "appName": "app", "runner": runner, "path": path, "platformToInstall": platform }
+        }))
+    }
+
+    fn abs() -> &'static str {
+        if cfg!(windows) {
+            r"C:\abs"
+        } else {
+            "/abs"
+        }
+    }
+
+    #[test]
+    fn a_default_path_resolves_under_the_default_install_path() {
+        let resolved = resolve_cancel_folder("default", "Game", abs()).unwrap();
+        assert_eq!(resolved.root, abs());
+        assert_eq!(resolved.folder, Path::new(abs()).join("Game"));
+    }
+
+    #[test]
+    fn apostrophes_leave_the_root_and_a_given_paths_folder_name() {
+        let quoted = format!("'{}'", abs());
+        let resolved = resolve_cancel_folder("default", "It's", &quoted).unwrap();
+        assert_eq!(resolved.folder, Path::new(abs()).join("It's"));
+        let resolved = resolve_cancel_folder(abs(), "It's", "").unwrap();
+        assert_eq!(resolved.folder, Path::new(abs()).join("Its"));
+    }
+
+    #[test]
+    fn a_folder_name_that_is_the_root_or_leaves_it_is_refused_with_the_ts_warning() {
+        for name in [
+            "",
+            ".",
+            "./",
+            "../x",
+            "..",
+            "a/../../x",
+            "/etc",
+            "'",
+            "a\0b",
+        ] {
+            assert_eq!(
+                resolve_cancel_folder(abs(), name, abs()),
+                Err(format!("removeFolder: refusing folder name \"{name}\"")),
+                "{name:?}"
+            );
+        }
+        for name in ["", ".", "../x", "/etc"] {
+            assert!(
+                resolve_cancel_folder("default", name, abs()).is_err(),
+                "default {name:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_root_that_is_not_a_plain_absolute_path_is_refused_with_the_ts_warning() {
+        let dotted = Path::new(abs()).join("..").to_string_lossy().into_owned();
+        for (path, why) in [
+            ("relative", "not absolute"),
+            ("", "empty"),
+            ("   ", "empty"),
+            ("a\0b", "contains a NUL byte"),
+            (dotted.as_str(), "contains a \"..\" segment"),
+        ] {
+            assert_eq!(
+                resolve_cancel_folder(path, "x", abs()),
+                Err(format!("removeFolder: rejected path ({why})")),
+                "{path:?}"
+            );
+        }
+        assert_eq!(
+            resolve_cancel_folder("default", "x", ""),
+            Err("removeFolder: refusing folder name \"x\"".to_owned())
+        );
+    }
+
+    /// A host whose library says the game's folder is `folder_name`, with `known` as the other installs, and a games folder
+    /// holding `Game/data.bin` and `Other/keep.bin`.
+    fn delete_rig(folder_name: &str, known: Option<Vec<Known>>) -> (Rig, PathBuf) {
+        let rig = rig(FakeStores {
+            game_info: Some(json!({ "folder_name": folder_name })),
+            known,
+            ..FakeStores::default()
+        });
+        let games = rig.home.root().join("games");
+        for (folder, file) in [("Game", "data.bin"), ("Other", "keep.bin")] {
+            std::fs::create_dir_all(games.join(folder)).unwrap();
+            std::fs::write(games.join(folder).join(file), b"x").unwrap();
+        }
+        (rig, games)
+    }
+
+    #[test]
+    fn a_cancel_delete_removes_the_games_folder_and_nothing_beside_it() {
+        let (rig, games) = delete_rig("Game", Some(Vec::new()));
+        let element = element("gog", &games.to_string_lossy(), "Windows");
+        assert_eq!(block(rig.host.cancel_delete(element)), CancelDelete::Done);
+        assert!(!games.join("Game").exists());
+        assert!(games.join("Other").join("keep.bin").exists());
+        assert!(rig.host.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    #[test]
+    fn a_cancel_delete_under_the_default_path_reads_the_setting() {
+        let (rig, games) = delete_rig("Game", Some(Vec::new()));
+        std::fs::write(
+            rig.home.root().join("config.json"),
+            json!({ "version": "v0", "defaultSettings": { "defaultInstallPath": games.to_string_lossy() } })
+                .to_string(),
+        )
+        .unwrap();
+        let element = element("legendary", "default", "Windows");
+        assert_eq!(block(rig.host.cancel_delete(element)), CancelDelete::Done);
+        assert!(!games.join("Game").exists());
+    }
+
+    #[test]
+    fn a_cancel_delete_of_an_escaping_folder_name_deletes_nothing() {
+        let (rig, games) = delete_rig("../games/Other", Some(Vec::new()));
+        let element = element("nile", &games.to_string_lossy(), "Windows");
+        assert_eq!(
+            block(rig.host.cancel_delete(element)),
+            CancelDelete::Refused
+        );
+        assert!(games.join("Other").join("keep.bin").exists());
+        assert_eq!(
+            rig.seen.lines(),
+            vec!["Warning removeFolder: refusing folder name \"../games/Other\"".to_owned()]
+        );
+    }
+
+    #[test]
+    fn a_cancel_delete_of_a_folder_that_holds_another_games_install_is_refused() {
+        let (rig, games) = delete_rig("Game", None);
+        let other = Known {
+            key: "gog:other".to_owned(),
+            path: games
+                .join("Game")
+                .join("nested")
+                .to_string_lossy()
+                .into_owned(),
+        };
+        std::fs::create_dir_all(&other.path).unwrap();
+        let guarded = ShellHost {
+            stores: Arc::new(FakeStores {
+                game_info: Some(json!({ "folder_name": "Game" })),
+                known: Some(vec![other]),
+                ..FakeStores::default()
+            }),
+            ..rig.host.clone()
+        };
+        let element = element("gog", &games.to_string_lossy(), "Windows");
+        assert_eq!(block(guarded.cancel_delete(element)), CancelDelete::Refused);
+        assert!(games.join("Game").join("data.bin").exists());
+    }
+
+    #[test]
+    fn a_cancel_delete_with_no_census_is_refused() {
+        let (rig, games) = delete_rig("Game", None);
+        let element = element("gog", &games.to_string_lossy(), "Windows");
+        assert_eq!(
+            block(rig.host.cancel_delete(element)),
+            CancelDelete::Refused
+        );
+        assert!(games.join("Game").join("data.bin").exists());
+    }
+
+    #[test]
+    fn a_cancel_delete_with_no_folder_name_has_nothing_to_delete() {
+        let (rig, games) = delete_rig("", Some(Vec::new()));
+        let element = element("sideload", &games.to_string_lossy(), "Windows");
+        assert_eq!(block(rig.host.cancel_delete(element)), CancelDelete::Done);
+        assert!(games.join("Game").join("data.bin").exists());
+    }
+
+    #[test]
+    fn size_text_equals_the_goldens_for_known_and_unknown_sizes() {
+        let mut checked = 0;
+        for golden in [
+            include_str!(
+                "../crates/gamelib-downloads/tests/fixtures/golden/queue/size_install_info.json"
+            ),
+            include_str!(
+                "../crates/gamelib-downloads/tests/fixtures/golden/queue/size_unknown.json"
+            ),
+        ] {
+            let case: Value = serde_json::from_str(golden).unwrap();
+            for (key, game) in case["input"]["games"].as_object().unwrap() {
+                let Some(info) = game.get("installInfo") else {
+                    continue;
+                };
+                let expected = match key.as_str() {
+                    "nile:kib" => "1.5 KiB",
+                    "nile:gib" => "5.5 GiB",
+                    _ => UNKNOWN_SIZE,
+                };
+                assert_eq!(size_of(info), expected, "{key}");
+                assert!(
+                    golden.contains(&format!("\"size\": \"{expected}\"")),
+                    "the golden never shows {expected} for {key}"
+                );
+                checked += 1;
+            }
+        }
+        assert!(checked >= 3, "checked {checked} recorded sizes");
+        assert_eq!(size_of(&Value::Null), UNKNOWN_SIZE);
+    }
+
+    #[test]
+    fn size_text_asks_the_runner_with_the_elements_platform_branch_and_build() {
+        let rig = rig(FakeStores {
+            install_info: json!({ "manifest": { "download_size": 1073741824u64 } }),
+            ..FakeStores::default()
+        });
+        let element = Json::from(json!({ "params": {
+            "appName": "app", "runner": "gog", "platformToInstall": "osx", "branch": "beta", "build": "42"
+        }}));
+        assert_eq!(block(rig.host.size_text(element)), Ok("1 GiB".to_owned()));
+        assert_eq!(
+            *rig.stores.asked.lock().unwrap(),
+            vec![InfoQuery {
+                runner: "gog".to_owned(),
+                app: "app".to_owned(),
+                platform: Some("osx".to_owned()),
+                branch: Some("beta".to_owned()),
+                build: Some("42".to_owned()),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_title_another_launcher_downloads_and_a_sideload_have_no_size() {
+        for flag in ["isEAManaged", "isUbisoftManaged"] {
+            let rig = rig(FakeStores {
+                game_info: Some(json!({ flag: true })),
+                ..FakeStores::default()
+            });
+            let size = block(rig.host.size_text(element("legendary", "/g", "Windows")));
+            assert_eq!(size, Ok(UNKNOWN_SIZE.to_owned()));
+            assert!(rig.stores.asked.lock().unwrap().is_empty());
+        }
+        let rig = rig(FakeStores::default());
+        let size = block(rig.host.size_text(element("sideload", "/g", "Windows")));
+        assert_eq!(size, Ok(UNKNOWN_SIZE.to_owned()));
+        assert!(rig.stores.asked.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_steam_members_are_unsupported_here() {
+        let rig = rig(FakeStores::default());
+        let steam = element("steam", "/g", "Windows");
+        assert!(block(rig.host.size_text(steam.clone())).is_err());
+        assert!(!block(rig.host.steam_head_installed(steam.clone())));
+        assert_eq!(block(rig.host.cancel_delete(steam)), CancelDelete::Refused);
+    }
+
+    #[test]
+    fn a_windows_gog_install_with_dependencies_gets_the_redist_element() {
+        let rig = rig(FakeStores {
+            install_info: json!({ "manifest": { "dependencies": ["MSVC2017"] } }),
+            redist_present: true,
+            ..FakeStores::default()
+        });
+        let queued = block(rig.host.gog_redist_element(element("gog", "/g", "Windows")))
+            .unwrap()
+            .expect("an element")
+            .to_value();
+        assert_eq!(queued["params"]["appName"], "gog-redist");
+        assert_eq!(queued["params"]["dependencies"], json!(["MSVC2017"]));
+    }
+
+    #[test]
+    fn the_redist_element_is_for_missing_redistributables_on_windows_gog_only() {
+        let none_listed = json!({ "manifest": { "dependencies": [] } });
+        let cases = [
+            ("gog", "Windows", none_listed.clone(), false, true),
+            ("gog", "windows", none_listed.clone(), true, false),
+            ("gog", "osx", none_listed.clone(), false, false),
+            ("nile", "Windows", none_listed, false, false),
+            ("gog", "Windows", json!({ "manifest": {} }), false, false),
+            ("gog", "Windows", Value::Null, false, false),
+        ];
+        for (runner, platform, info, present, queued) in cases {
+            let rig = rig(FakeStores {
+                install_info: info.clone(),
+                redist_present: present,
+                ..FakeStores::default()
+            });
+            let answer = block(rig.host.gog_redist_element(element(runner, "/g", platform)));
+            assert_eq!(
+                answer.unwrap().is_some(),
+                queued,
+                "{runner} {platform} {info} present={present}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_title_is_the_librarys_and_an_empty_one_is_none() {
+        let named = rig(FakeStores {
+            game_info: Some(json!({ "title": "Beneath a Steel Sky" })),
+            ..FakeStores::default()
+        });
+        assert_eq!(
+            named.host.game_title("gog", "1"),
+            Some("Beneath a Steel Sky".to_owned())
+        );
+        let empty = rig(FakeStores {
+            game_info: Some(json!({ "title": "" })),
+            ..FakeStores::default()
+        });
+        assert_eq!(empty.host.game_title("gog", "1"), None);
+        assert_eq!(rig(FakeStores::default()).host.game_title("gog", "1"), None);
+    }
+
+    #[test]
+    fn a_stale_gog_manifest_is_removed_and_a_missing_one_is_silent() {
+        let rig = rig(FakeStores::default());
+        let manifests = rig.home.root().join("gogdlConfig/heroic_gogdl/manifests");
+        std::fs::create_dir_all(&manifests).unwrap();
+        std::fs::write(manifests.join("1207658930"), b"{}").unwrap();
+        std::fs::write(manifests.join("2"), b"{}").unwrap();
+        rig.host.remove_gog_manifest("1207658930");
+        assert!(!manifests.join("1207658930").exists());
+        assert!(manifests.join("2").exists());
+        rig.host.remove_gog_manifest("1207658930");
+        assert!(rig.seen.lines().is_empty());
+        std::fs::write(manifests.parent().unwrap().join("outside"), b"{}").unwrap();
+        rig.host.remove_gog_manifest("../outside");
+        assert!(manifests.parent().unwrap().join("outside").exists());
+    }
+
+    #[test]
+    fn a_known_fixes_fetch_that_cannot_run_logs_why_and_releases_its_registrant() {
+        let rig = rig(FakeStores {
+            fetch_error: Some("not-ready".to_owned()),
+            ..FakeStores::default()
+        });
+        rig.host.fetch_known_fixes("1207658930", "gog");
+        for _ in 0..200 {
+            if !rig.seen.lines().is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(
+            rig.seen.lines(),
+            vec!["Warning Known fixes fetch failed for 1207658930: not-ready".to_owned()]
+        );
+        assert!(rig.host.shutdown.drain(Duration::from_secs(2)).is_empty());
+    }
+
+    #[test]
+    fn online_is_the_engines_flag() {
+        assert!(rig(FakeStores::default()).host.online());
+    }
+
+    #[test]
+    fn a_dialog_raises_the_main_window_first_and_then_pushes_the_error_frame() {
+        let rig = rig(FakeStores::default());
+        rig.host.dialog(Dialog {
+            title: "Error".to_owned(),
+            message: "it failed".to_owned(),
+            buttons: Vec::new(),
+        });
+        rig.host.dialog(Dialog {
+            title: "Error".to_owned(),
+            message: "sign in".to_owned(),
+            buttons: vec![DialogButton {
+                text: "Sign in to Steam".to_owned(),
+                action: Some("steamSignIn".to_owned()),
+            }],
+        });
+        assert_eq!(
+            rig.seen.lines(),
+            vec![
+                "raise".to_owned(),
+                r#"showDialog ["Error","it failed","ERROR",null]"#.to_owned(),
+                "raise".to_owned(),
+                r#"showDialog ["Error","sign in","ERROR",[{"action":"steamSignIn","text":"Sign in to Steam"}]]"#
+                    .to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_notification_goes_to_the_shells_ui_except_in_game_mode() {
+        let rig = rig(FakeStores::default());
+        rig.host.notify("Game", "Installation Finished");
+        let quiet = ShellHost {
+            game_mode: true,
+            ..rig.host.clone()
+        };
+        quiet.notify("Game", "Installation Finished");
+        assert_eq!(
+            rig.seen.lines(),
+            vec![
+                "notify Game|Installation Finished".to_owned(),
+                "Info notify(): skipped \"Game\" (Steam Deck game mode)".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn queue_changed_sends_the_elements_and_the_state() {
+        let seen: Arc<Seen> = Arc::default();
+        let emitter = ShellEmitter::over(Arc::new(Pushes(Arc::clone(&seen))));
+        emitter.queue_changed(
+            &[element("gog", "/g", "Windows")],
+            &[element("nile", "/h", "Windows")],
+            QueueState::Running,
+        );
+        let pushed = seen.lines();
+        assert_eq!(pushed.len(), 1);
+        let args: Value = serde_json::from_str(
+            pushed[0]
+                .strip_prefix("changedDMQueueInformation ")
+                .expect("the channel"),
+        )
+        .unwrap();
+        assert_eq!(
+            args,
+            json!([[element("gog", "/g", "Windows").to_value()], "running"])
+        );
+    }
+
+    #[test]
+    fn game_status_sends_the_payload() {
+        let seen: Arc<Seen> = Arc::default();
+        let emitter = ShellEmitter::over(Arc::new(Pushes(Arc::clone(&seen))));
+        let payload = json!({ "appName": "a", "runner": "gog", "status": "done" });
+        emitter.game_status(Json::from(payload.clone()));
+        assert_eq!(
+            seen.lines(),
+            vec![format!("gameStatusUpdate {}", json!([payload]))]
+        );
+    }
+}

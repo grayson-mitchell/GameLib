@@ -1288,6 +1288,19 @@ pub async fn call_runner(
     }
 }
 
+/// Whether `abort_id` is held: an op has claimed it ([`claim_abort_id`]) or a run is registered under it. This is the TS
+/// `aborts.has(appName)`, which was true for the whole of an install or update and not only while a child was running.
+/// Reads the tables [`run_abort`] and the claims use and changes neither.
+pub fn has_abort(ctx: &LaunchCtx, abort_id: &str) -> bool {
+    held_in(&ctx.runner, abort_id)
+}
+
+fn held_in(tables: &RunnerTables, abort_id: &str) -> bool {
+    // `aborts` before `claims`, the order `claim_in` takes them in.
+    let aborts = lock(&tables.aborts);
+    aborts.contains_key(abort_id) || lock(&tables.claims).contains_key(abort_id)
+}
+
 /// Ends the run registered under `abort_id` (the TS `abortController.abort()`): the run answers
 /// `{ abort: true }`. `false` when nothing is registered under that id.
 pub fn run_abort(ctx: &LaunchCtx, abort_id: &str) -> bool {
@@ -1445,6 +1458,27 @@ mod tests {
     }
 
     const RUNNER: &str = "/home/u/.config/GameLib/tools/legendary/legendary";
+
+    #[test]
+    fn has_abort_is_true_only_while_the_id_is_claimed_or_registered() {
+        let tables = Arc::new(RunnerTables::new());
+        assert!(!held_in(&tables, "a"), "a free id read as held");
+        let claim = claim_in(&tables, "a").expect("a free id is claimed");
+        assert!(held_in(&tables, "a"), "a claimed id read as free");
+        assert!(!held_in(&tables, "b"), "another id read as held");
+        drop(claim);
+        assert!(!held_in(&tables, "a"), "a released claim read as held");
+        lock(&tables.aborts).insert(
+            "a".to_string(),
+            Registered {
+                serial: 0,
+                token: CancellationToken::new(),
+            },
+        );
+        assert!(held_in(&tables, "a"), "a registered run read as free");
+        lock(&tables.aborts).remove("a");
+        assert!(!held_in(&tables, "a"), "an ended run read as held");
+    }
 
     #[test]
     fn a_claimed_abort_id_is_refused_until_the_claim_drops() {
