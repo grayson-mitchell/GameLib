@@ -978,9 +978,10 @@ mod tests {
         rig.bin_dir = None;
         let rig = Arc::new(rig);
         let ctx = ctx_with_rig(home.path(), &rig);
-        let bottle = bottle_of(home.path(), "9510721");
+        // Its own app id: the op single-flights by app id process-wide, so a test sharing one can join this pass.
+        let bottle = bottle_of(home.path(), "9510791");
         seed_marker(&bottle, Some("mac"), Some(settled_at(&[])));
-        install_op_with(&ctx, &args_for("9510721")).unwrap();
+        install_op_with(&ctx, &args_for("9510791")).unwrap();
         let calls = rig.calls();
         assert!(!calls.contains(&"engine:engine_bottle_kill_wineserver".to_string()));
         assert!(calls.contains(&"engine:engine_bottle_reap_survivors".to_string()));
