@@ -799,8 +799,10 @@ impl Actor {
         }
         element::set_end_time(&mut element, self.ctx.clock.now_ms());
         let paused = self.state == QueueState::Paused;
-        process_notification(&self.ctx, &element, &outcome, paused);
-        if paused {
+        // A run that finished is finished, whether or not a pause raced its last moments.
+        let done = outcome.status == DmStatus::Done && !outcome.unreported;
+        process_notification(&self.ctx, &element, &outcome, paused && !done);
+        if paused && !done {
             return self.end_loop();
         }
         // It is over. A cancel still on its way from an open dialog must not find it, or it would
@@ -812,6 +814,10 @@ impl Actor {
         {
             self.current = None;
         }
+        let user_paused = self
+            .queue
+            .first()
+            .is_some_and(|head| element::same_entry(head, &element) && element::user_paused(head));
         // A run deferred to a guided setup installed nothing, so it is not history.
         if !outcome.deferred_to_setup {
             let status = (!outcome.unreported).then_some(outcome.status);
@@ -820,7 +826,29 @@ impl Actor {
         if !self.remove_from_queue(&app, false) {
             return self.end_loop();
         }
+        if paused {
+            return self.pause_outlived_its_download(user_paused);
+        }
         self.advance(startup).await;
+    }
+
+    /// The end of a run that finished while the queue was paused. Nothing is started: a pause the
+    /// user pressed moves to the new head, where it is persisted as it was (D-01). With nothing
+    /// left queued there is nothing to hold, and a pause would hold back the next download.
+    fn pause_outlived_its_download(&mut self, user_paused: bool) {
+        if self.queue.is_empty() {
+            self.state = QueueState::Idle;
+            self.pause_holds = false;
+            self.auto_paused = false;
+            self.held_at_startup = false;
+            self.emit();
+        } else if user_paused {
+            let mut queue = self.queue.clone();
+            if element::set_user_paused(&mut queue[0]) && self.save_queue(queue) {
+                self.emit();
+            }
+        }
+        self.end_loop();
     }
 
     fn in_flight(&self, app: &str) -> bool {

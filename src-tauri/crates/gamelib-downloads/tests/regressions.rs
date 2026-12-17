@@ -1279,3 +1279,64 @@ async fn an_enqueue_after_the_paused_download_was_cancelled_starts() {
     assert_eq!(queue.installs("b"), 1);
     assert_eq!(queue.state(), "running");
 }
+
+// A pause can race the last moments of a download, and the runner still answers `done` (93 review
+// WR-04).
+#[tokio::test(start_paused = true)]
+async fn a_download_that_finished_under_a_user_pause_is_recorded_and_removed() {
+    let mut queue = Queue::with(&["a", "b"]).await;
+    queue.run(Command::Pause).await;
+    queue.settle("a", "done").await;
+
+    assert_eq!(queue.history_writes(), [["a:done"]]);
+    assert_eq!(queue.queued(), ["b"]);
+    assert_eq!(
+        queue.notifications(),
+        [
+            "Title of a: Installation Started",
+            "Title of a: Installation Finished",
+        ]
+    );
+    // The queue is still paused, over a restart as well, and nothing behind it has started.
+    assert_eq!(queue.state(), "paused");
+    assert_eq!(head_user_paused(&queue), Some(json!(true)));
+    assert_eq!(queue.installs("b"), 0);
+    assert!(queue.pending().is_empty());
+
+    queue.run(Command::Resume).await;
+    assert_eq!(queue.installs("a"), 1);
+    assert_eq!(queue.installs("b"), 1);
+    assert_eq!(queue.state(), "running");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_download_that_finished_under_an_offline_pause_is_not_run_again() {
+    let mut queue = Queue::with(&["a", "b"]).await;
+    queue.online(false).await;
+    queue.settle("a", "done").await;
+
+    assert_eq!(queue.history_writes(), [["a:done"]]);
+    assert_eq!(queue.queued(), ["b"]);
+    assert_eq!(queue.state(), "paused");
+    assert_eq!(head_user_paused(&queue), None);
+    assert_eq!(queue.installs("b"), 0);
+
+    queue.online(true).await;
+    assert_eq!(queue.installs("a"), 1);
+    assert_eq!(queue.installs("b"), 1);
+}
+
+// Nothing is left for the pause to hold, so it does not hold back the next download.
+#[tokio::test(start_paused = true)]
+async fn the_last_download_finishing_under_a_pause_leaves_the_queue_idle() {
+    let mut queue = Queue::with(&["a"]).await;
+    queue.run(Command::Pause).await;
+    queue.settle("a", "done").await;
+
+    assert!(queue.queued().is_empty());
+    assert_eq!(queue.state(), "idle");
+
+    queue.scenario.enqueue("c", "gog").await;
+    assert_eq!(queue.installs("c"), 1);
+    assert_eq!(queue.state(), "running");
+}
