@@ -509,6 +509,15 @@ impl ShellHost {
             );
             return CancelDelete::Refused;
         };
+        // Only an install downloads into a folder of its own. An update's `path` is the installed game, so anything resolved
+        // under it is that game's files; an element that does not say which it is is not deleted for either.
+        if element::kind(element) != Some(element::Kind::Install) {
+            self.line(
+                Level::Info,
+                "Cancelled download is not an install: the installed game's files are kept",
+            );
+            return CancelDelete::Done;
+        }
         if runner == "steam" {
             return self.delete_cancelled_steam(app);
         }
@@ -1159,6 +1168,51 @@ mod tests {
         let element = element("sideload", &games.to_string_lossy(), "Windows");
         assert_eq!(block(rig.host.cancel_delete(element)), CancelDelete::Done);
         assert!(games.join("Game").join("data.bin").exists());
+    }
+
+    /// An update's `path` is the game folder itself, so `path` + `folder_name` is a folder inside the installed game (93 review
+    /// CR-03). Anything that does not say it is an install is treated the same way.
+    #[test]
+    fn a_cancel_delete_of_anything_but_an_install_deletes_nothing() {
+        for kind in [json!("update"), json!("repair"), Value::Null] {
+            for runner in ["gog", "legendary", "nile"] {
+                let rig = rig(FakeStores {
+                    game_info: Some(json!({ "folder_name": "Foo" })),
+                    known: Some(Vec::new()),
+                    ..FakeStores::default()
+                });
+                let game = rig.home.root().join("Foo");
+                std::fs::create_dir_all(game.join("Foo")).unwrap();
+                std::fs::write(game.join("Foo").join("keep"), b"save").unwrap();
+                let mut update = element(runner, &game.to_string_lossy(), "Windows").to_value();
+                if kind.is_null() {
+                    update.as_object_mut().unwrap().remove("type");
+                } else {
+                    update["type"] = kind.clone();
+                }
+                assert_eq!(
+                    block(rig.host.cancel_delete(Json::from(update))),
+                    CancelDelete::Done
+                );
+                assert!(game.join("Foo").join("keep").exists(), "{runner} {kind}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_cancel_delete_of_a_steam_update_is_never_sent() {
+        let rig = rig(FakeStores {
+            known: Some(Vec::new()),
+            steam_answer: Some(json!({ "status": "deleted" })),
+            ..FakeStores::default()
+        });
+        let mut update = steam_element(json!({})).to_value();
+        update["type"] = json!("update");
+        assert_eq!(
+            block(rig.host.cancel_delete(Json::from(update))),
+            CancelDelete::Done
+        );
+        assert!(rig.stores.steam_ops.lock().unwrap().is_empty());
     }
 
     #[test]

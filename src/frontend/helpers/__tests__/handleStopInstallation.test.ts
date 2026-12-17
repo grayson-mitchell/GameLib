@@ -32,7 +32,7 @@ function button(o: DialogModalOptions, i: number) {
   return defined(o.buttons?.[i], `button ${i}`)
 }
 
-function open(runner: Runner) {
+function open(runner: Runner, isUpdate = false) {
   const show = jest.fn<void, [DialogModalOptions]>()
   handleStopInstallation(
     'app1',
@@ -41,7 +41,8 @@ function open(runner: Runner) {
     progress,
     runner,
     show,
-    'Cool Game'
+    'Cool Game',
+    isUpdate
   )
   expect(show).toHaveBeenCalledTimes(1)
   return defined(show.mock.calls[0], 'first show call')[0]
@@ -80,6 +81,20 @@ describe('handleStopInstallation', () => {
     )
     expect(cancelDownload).toHaveBeenCalledWith(false, 'app1', 'gog')
     expect(removeItem).not.toHaveBeenCalled()
+  })
+
+  test('an update offers no Delete Files', () => {
+    const o = open('gog', true)
+    expect(o.title).toBe('Cancel update?')
+    expect(o.message as string).not.toContain('delete')
+    expect(o.buttons?.map((b) => b.text)).toEqual([
+      'Keep Downloading',
+      'Stop Download'
+    ])
+    expect(button(o, 0).onClick).toBeUndefined()
+    button(o, 1).onClick?.()
+    expect(cancelDownload).toHaveBeenCalledTimes(1)
+    expect(cancelDownload).toHaveBeenCalledWith(false, 'app1', 'gog')
   })
 
   test('steam: same three verb buttons as other runners', () => {
