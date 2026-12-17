@@ -2019,10 +2019,50 @@ Plans:
   3. The finished list and persisted queue state survive restart
   4. The TypeScript download manager, `easydl` and their sidecar registrations are deleted in this phase
 
-**Plans:** 0 plans
+**Plans:** 22 plans
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 93 to break down)
+**Wave 1**
+- [ ] 93-01-PLAN.md — TS oracle harness over the real queue and watchdog; watchdog and store goldens
+- [ ] 93-02-PLAN.md — gamelib-downloads crate skeleton: store row, element, finished list, ports, handle with a synchronous quitting flag
+- [ ] 93-03-PLAN.md — i18n CLDR plurals and `t_count`, proven against i18next; steaminstall switched over
+- [ ] 93-04-PLAN.md — install observer and runner taps for progress and awaiting-user
+- [ ] 93-05-PLAN.md — TS `DownloadQueueClient` seam; callers re-pointed; quit marks quitting before teardown
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 93-06-PLAN.md — queue and run goldens from the TS oracle, including the two relaunch cases
+- [ ] 93-07-PLAN.md — Rust stall watchdog with `Runner::abortable`, replayed against the watchdog golden
+- [ ] 93-08-PLAN.md — shell dispatch and the `gamelib-downloads` dependency: frontendReady latch, online edges, mark-quitting, four ops, zod-equal validators
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 93-09-PLAN.md — run step and notifications, replayed against the run golden; `DownloadsCtx` with the shutdown
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 93-10-PLAN.md — shell runners and host: typed runner calls, cancel until settled, cancel-folder removal
+- [ ] 93-11-PLAN.md — queue actor with a shutdown registrant per run; queue, store and run goldens in full order
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 93-12-PLAN.md — Steam install/update routes, host members and abort arms behind the bridge hand-off port
+- [ ] 93-13-PLAN.md — quirk fixes as recorded deltas (generation token, a stall moves the queue on, startup and empty-queue pause)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 93-14-PLAN.md — D-17 bridge hand-off frames (router, install, update, settle), run-settled op, cancel and stall trip, EOF settling
+- [ ] 93-15-PLAN.md — post-install steps in Rust: shortcuts for gog/legendary/nile, GOG mac-arch check
+- [ ] 93-16-PLAN.md — D-01 user pause persists; D-02 quit through the synchronous flag and relaunch-offline deltas
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 93-17-PLAN.md — cutover: Rust owns the queue and its seven channels
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 93-18-PLAN.md — GOG redist enqueues in-process; the redist frame and listener deleted
+- [ ] 93-19-PLAN.md — bridge launch update gate moved to Rust; TS gate, shims and parsers deleted
+- [ ] 93-20-PLAN.md — D-09 live-check todo for Phase 98, ownership rows, crates README, validation map
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 93-21-PLAN.md — delete the TS download manager behind a port-complete gate, with its queue-only shims and the non-Steam router install/update members
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 93-22-PLAN.md — delete the watchdog-only frames and the last deletedBy-93 rows, `downloadFile` and `easydl`; dead-code baselines
 
 ### Phase 94: Humble Bundle and shortcuts
 
