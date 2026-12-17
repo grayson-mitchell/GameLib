@@ -854,6 +854,10 @@ impl SettingsSource for ProdSettingsSource {
             .and_then(|selection| selection.engine().cloned())
     }
 
+    fn has_selection(&self, app_id: &str) -> bool {
+        (self.engine)().is_some_and(|ctx| ctx.registry.get_engine_selection(app_id).is_some())
+    }
+
     fn fallback_settings(&self, bottle: &str, engine: &NonCrossoverEngine, base: &Value) -> Value {
         match (self.engine)() {
             Some(ctx) => gamelib_engine::tool_settings::build_fallback_game_settings(
@@ -1813,6 +1817,25 @@ mod tests {
             .unwrap()
             .ends_with("Bottles/GameLibSteamBridge-206060"));
         assert_eq!(ports.clear_selection("206060").await, Ok(()));
+        assert!(source.engine_selection("206060").is_none());
+    }
+
+    /// 97.3 review WR-64: a registered CrossOver selection names no engine binaries and still makes the title live.
+    #[test]
+    fn a_registered_crossover_selection_is_a_selection_with_no_engine() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = engine_in(dir.path());
+        let source = {
+            let ctx = Arc::clone(&ctx);
+            ProdSettingsSource::new(move || Some(Arc::clone(&ctx)), SettingsFacts::default)
+        };
+        let selection: EngineSelection = serde_json::from_value(json!({
+            "kind": "crossover", "reason": "default", "crossoverBuild": null, "binDir": "/cx/bin",
+        }))
+        .unwrap();
+        assert!(!source.has_selection("206060"));
+        assert!(ctx.registry.set_engine_selection(None, "206060", selection));
+        assert!(source.has_selection("206060"));
         assert!(source.engine_selection("206060").is_none());
     }
 

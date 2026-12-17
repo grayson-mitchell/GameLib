@@ -163,7 +163,8 @@ fn composed_value(source: &dyn SettingsSource, app_id: &str) -> Result<Value, &'
 }
 
 /// The composed bridge bottle settings of `app_id` and whether a runner or engine is live for it (97.3-12): the
-/// TypeScript's `hasLiveRunner` (a registered DRM or overlay runner, or a registered non-CrossOver engine) beside
+/// TypeScript's `hasLiveRunner` (a registered DRM or overlay runner, or a registered selection of any kind, CrossOver
+/// included: 97.3 review WR-64) beside
 /// `getBridgeBottleSettings`'s value, in the same order (runner, engine, stock). A runner's settings answer as the head
 /// reads them (the view's fields); the engine and stock arms answer the whole settings object. `Err` is a fixed word, as
 /// [`bridge_bottle_settings`]'s.
@@ -176,8 +177,7 @@ pub fn composed_bridge_settings(
         let settings = serde_json::to_value(&entry.settings).map_err(|_| SETTINGS_UNREADABLE)?;
         return Ok((true, settings));
     }
-    let live =
-        bridge_bottle_name_for(app_id).is_some() && source.engine_selection(app_id).is_some();
+    let live = bridge_bottle_name_for(app_id).is_some() && source.has_selection(app_id);
     let value = composed_value(source, app_id)?;
     serde_json::from_value::<GameSettingsView>(value.clone()).map_err(|_| SETTINGS_UNREADABLE)?;
     Ok((live, value))
@@ -324,6 +324,54 @@ mod tests {
         let view = bridge_bottle_settings(&source, &RunnerRegistry::new(), "7").unwrap();
         assert_eq!(view.wine_version.name, "Engine");
         assert_eq!(view.wine_crossover_bottle, "GameLibSteamBridge-7");
+    }
+
+    /// [`Fixed`] with a registered CrossOver selection: a selection, and no non-CrossOver engine.
+    struct OnCrossover(Fixed);
+
+    impl SettingsSource for OnCrossover {
+        fn global_settings(&self) -> Value {
+            self.0.global_settings()
+        }
+        fn crossover_wine(&self, label: &str) -> Option<Value> {
+            self.0.crossover_wine(label)
+        }
+        fn engine_selection(&self, _app_id: &str) -> Option<NonCrossoverEngine> {
+            None
+        }
+        fn has_selection(&self, _app_id: &str) -> bool {
+            true
+        }
+        fn fallback_settings(
+            &self,
+            bottle: &str,
+            engine: &NonCrossoverEngine,
+            base: &Value,
+        ) -> Value {
+            self.0.fallback_settings(bottle, engine, base)
+        }
+    }
+
+    /// WR-64 (97.3 review): Wine tools run on what the title is running on, so a title running on CrossOver is live and
+    /// answers the stock CrossOver settings; with no selection at all it is not live.
+    #[test]
+    fn a_registered_crossover_selection_is_live_on_the_stock_settings() {
+        let fixed = || Fixed {
+            global: global(),
+            crossover: Some(crossover()),
+            engine: None,
+        };
+        let runners = RunnerRegistry::new();
+        let (live, settings) =
+            composed_bridge_settings(&OnCrossover(fixed()), &runners, "7").unwrap();
+        assert!(live);
+        assert_eq!(settings["wineVersion"]["type"], json!("crossover"));
+        assert_eq!(
+            settings["wineCrossoverBottle"],
+            json!("GameLibSteamBridge-7")
+        );
+        let (live, _) = composed_bridge_settings(&fixed(), &runners, "7").unwrap();
+        assert!(!live);
     }
 
     #[test]

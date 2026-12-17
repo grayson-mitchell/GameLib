@@ -342,6 +342,13 @@ pub trait SettingsSource: Send + Sync {
     /// The non-CrossOver engine the registry holds for `app_id` (`engineSelectionView.get` and `isNonCrossover`).
     fn engine_selection(&self, app_id: &str) -> Option<NonCrossoverEngine>;
 
+    /// Whether the registry holds a selection of any kind for `app_id`, CrossOver included: a title running on CrossOver is
+    /// live for Wine tools and has no [`Self::engine_selection`] (97.3 review WR-64). The default is for a source that
+    /// holds only non-CrossOver selections.
+    fn has_selection(&self, app_id: &str) -> bool {
+        self.engine_selection(app_id).is_some()
+    }
+
     /// `buildFallbackGameSettings`: `base` run on `engine` in the bottle `bottle` (its prefix is the bottle's directory,
     /// DXVK is the switch's, and the engine's own environment is appended).
     fn fallback_settings(&self, bottle: &str, engine: &NonCrossoverEngine, base: &Value) -> Value;
