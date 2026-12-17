@@ -5,9 +5,13 @@
 import { existsSync } from 'node:fs'
 import {
   GOLDEN_PATH,
+  PLURAL_GOLDEN_PATH,
   generate,
+  generatePlural,
   readCommitted,
-  serialize
+  readCommittedPlural,
+  serialize,
+  serializePlural
 } from '../../../meta/genI18nGolden'
 
 // The backend jest project shadows i18next with a key-echoing mock; this test needs the real one.
@@ -20,6 +24,16 @@ describe('i18n golden', () => {
     if (fresh !== readCommitted()) {
       throw new Error(
         'gamelib-i18n golden is stale: run node meta/runTs.cjs --bundle --platform=node --target=node22 meta/genI18nGolden.ts'
+      )
+    }
+  })
+
+  it('plural.json is fresh', async () => {
+    expect(existsSync(PLURAL_GOLDEN_PATH)).toBe(true)
+    const fresh = serializePlural(await generatePlural())
+    if (fresh !== readCommittedPlural()) {
+      throw new Error(
+        'gamelib-i18n plural golden is stale: run node meta/runTs.cjs --bundle --platform=node --target=node22 meta/genI18nGolden.ts, then npx prettier --write on plural.json'
       )
     }
   })

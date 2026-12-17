@@ -1,0 +1,750 @@
+[
+  {
+    "language": "en",
+    "count": 0,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 1,
+    "category": "one"
+  },
+  {
+    "language": "en",
+    "count": 2,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 3,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 4,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 5,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 6,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 7,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 8,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 9,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 10,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 11,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 12,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 13,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 14,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 15,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 16,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 17,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 18,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 19,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 20,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 21,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 22,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 23,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 24,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 25,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 26,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 27,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 28,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 29,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 30,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 100,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 101,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 102,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 103,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 104,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 105,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 106,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 107,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 108,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 109,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 110,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 111,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 1000,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 1001,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 1000000,
+    "category": "other"
+  },
+  {
+    "language": "en",
+    "count": 0,
+    "category": "other",
+    "key": "gamelib:box.error.install.stalled",
+    "default": "No download progress for {{count}} minutes — the install was stopped",
+    "params": {
+      "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+    },
+    "rendered": "No download progress for 0 minutes — the install was stopped"
+  },
+  {
+    "language": "en",
+    "count": 1,
+    "category": "one",
+    "key": "gamelib:box.error.install.stalled",
+    "default": "No download progress for {{count}} minutes — the install was stopped",
+    "params": {
+      "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+    },
+    "rendered": "No download progress for 1 minute — the install was stopped"
+  },
+  {
+    "language": "en",
+    "count": 2,
+    "category": "other",
+    "key": "gamelib:box.error.install.stalled",
+    "default": "No download progress for {{count}} minutes — the install was stopped",
+    "params": {
+      "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+    },
+    "rendered": "No download progress for 2 minutes — the install was stopped"
+  },
+  {
+    "language": "en",
+    "count": 5,
+    "category": "other",
+    "key": "gamelib:box.error.install.stalled",
+    "default": "No download progress for {{count}} minutes — the install was stopped",
+    "params": {
+      "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+    },
+    "rendered": "No download progress for 5 minutes — the install was stopped"
+  },
+  {
+    "language": "en",
+    "count": 8,
+    "category": "other",
+    "key": "gamelib:box.error.install.stalled",
+    "default": "No download progress for {{count}} minutes — the install was stopped",
+    "params": {
+      "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+    },
+    "rendered": "No download progress for 8 minutes — the install was stopped"
+  },
+  {
+    "language": "en",
+    "count": 21,
+    "category": "other",
+    "key": "gamelib:box.error.install.stalled",
+    "default": "No download progress for {{count}} minutes — the install was stopped",
+    "params": {
+      "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+    },
+    "rendered": "No download progress for 21 minutes — the install was stopped"
+  },
+  {
+    "language": "en",
+    "count": 0,
+    "category": "other",
+    "key": "gamelib:plural.noSuchKey.anywhere",
+    "default": "default for {{count}}",
+    "params": {
+      "defaultValue_one": "one for {{count}}",
+      "defaultValue_few": "few for {{count}}",
+      "defaultValue_many": "many for {{count}}"
+    },
+    "rendered": "default for 0"
+  },
+  {
+    "language": "en",
+    "count": 1,
+    "category": "one",
+    "key": "gamelib:plural.noSuchKey.anywhere",
+    "default": "default for {{count}}",
+    "params": {
+      "defaultValue_one": "one for {{count}}",
+      "defaultValue_few": "few for {{count}}",
+      "defaultValue_many": "many for {{count}}"
+    },
+    "rendered": "one for 1"
+  },
+  {
+    "language": "en",
+    "count": 2,
+    "category": "other",
+    "key": "gamelib:plural.noSuchKey.anywhere",
+    "default": "default for {{count}}",
+    "params": {
+      "defaultValue_one": "one for {{count}}",
+      "defaultValue_few": "few for {{count}}",
+      "defaultValue_many": "many for {{count}}"
+    },
+    "rendered": "default for 2"
+  },
+  {
+    "language": "en",
+    "count": 5,
+    "category": "other",
+    "key": "gamelib:plural.noSuchKey.anywhere",
+    "default": "default for {{count}}",
+    "params": {
+      "defaultValue_one": "one for {{count}}",
+      "defaultValue_few": "few for {{count}}",
+      "defaultValue_many": "many for {{count}}"
+    },
+    "rendered": "default for 5"
+  },
+  {
+    "language": "en",
+    "count": 8,
+    "category": "other",
+    "key": "gamelib:plural.noSuchKey.anywhere",
+    "default": "default for {{count}}",
+    "params": {
+      "defaultValue_one": "one for {{count}}",
+      "defaultValue_few": "few for {{count}}",
+      "defaultValue_many": "many for {{count}}"
+    },
+    "rendered": "default for 8"
+  },
+  {
+    "language": "en",
+    "count": 21,
+    "category": "other",
+    "key": "gamelib:plural.noSuchKey.anywhere",
+    "default": "default for {{count}}",
+    "params": {
+      "defaultValue_one": "one for {{count}}",
+      "defaultValue_few": "few for {{count}}",
+      "defaultValue_many": "many for {{count}}"
+    },
+    "rendered": "default for 21"
+  },
+  {
+    "language": "pl",
+    "count": 0,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 1,
+    "category": "one"
+  },
+  {
+    "language": "pl",
+    "count": 2,
+    "category": "few"
+  },
+  {
+    "language": "pl",
+    "count": 3,
+    "category": "few"
+  },
+  {
+    "language": "pl",
+    "count": 4,
+    "category": "few"
+  },
+  {
+    "language": "pl",
+    "count": 5,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 6,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 7,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 8,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 9,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 10,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 11,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 12,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 13,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 14,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 15,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 16,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 17,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 18,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 19,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 20,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 21,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 22,
+    "category": "few"
+  },
+  {
+    "language": "pl",
+    "count": 23,
+    "category": "few"
+  },
+  {
+    "language": "pl",
+    "count": 24,
+    "category": "few"
+  },
+  {
+    "language": "pl",
+    "count": 25,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 26,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 27,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 28,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 29,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 30,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 100,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 101,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 102,
+    "category": "few"
+  },
+  {
+    "language": "pl",
+    "count": 103,
+    "category": "few"
+  },
+  {
+    "language": "pl",
+    "count": 104,
+    "category": "few"
+  },
+  {
+    "language": "pl",
+    "count": 105,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 106,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 107,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 108,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 109,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 110,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 111,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 1000,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 1001,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 1000000,
+    "category": "many"
+  },
+  {
+    "language": "pl",
+    "count": 0,
+    "category": "many",
+    "key": "gamelib:box.error.install.stalled",
+    "default": "No download progress for {{count}} minutes — the install was stopped",
+    "params": {
+      "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+    },
+    "rendered": "Brak postępu pobierania od 0 minut — instalacja została zatrzymana"
+  },
+  {
+    "language": "pl",
+    "count": 1,
+    "category": "one",
+    "key": "gamelib:box.error.install.stalled",
+    "default": "No download progress for {{count}} minutes — the install was stopped",
+    "params": {
+      "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+    },
+    "rendered": "Brak postępu pobierania od 1 minuty — instalacja została zatrzymana"
+  },
+  {
+    "language": "pl",
+    "count": 2,
+    "category": "few",
+    "key": "gamelib:box.error.install.stalled",
+    "default": "No download progress for {{count}} minutes — the install was stopped",
+    "params": {
+      "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+    },
+    "rendered": "Brak postępu pobierania od 2 minut — instalacja została zatrzymana"
+  },
+  {
+    "language": "pl",
+    "count": 5,
+    "category": "many",
+    "key": "gamelib:box.error.install.stalled",
+    "default": "No download progress for {{count}} minutes — the install was stopped",
+    "params": {
+      "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+    },
+    "rendered": "Brak postępu pobierania od 5 minut — instalacja została zatrzymana"
+  },
+  {
+    "language": "pl",
+    "count": 8,
+    "category": "many",
+    "key": "gamelib:box.error.install.stalled",
+    "default": "No download progress for {{count}} minutes — the install was stopped",
+    "params": {
+      "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+    },
+    "rendered": "Brak postępu pobierania od 8 minut — instalacja została zatrzymana"
+  },
+  {
+    "language": "pl",
+    "count": 21,
+    "category": "many",
+    "key": "gamelib:box.error.install.stalled",
+    "default": "No download progress for {{count}} minutes — the install was stopped",
+    "params": {
+      "defaultValue_one": "No download progress for {{count}} minute — the install was stopped"
+    },
+    "rendered": "Brak postępu pobierania od 21 minut — instalacja została zatrzymana"
+  },
+  {
+    "language": "pl",
+    "count": 0,
+    "category": "many",
+    "key": "gamelib:plural.noSuchKey.anywhere",
+    "default": "default for {{count}}",
+    "params": {
+      "defaultValue_one": "one for {{count}}",
+      "defaultValue_few": "few for {{count}}",
+      "defaultValue_many": "many for {{count}}"
+    },
+    "rendered": "many for 0"
+  },
+  {
+    "language": "pl",
+    "count": 1,
+    "category": "one",
+    "key": "gamelib:plural.noSuchKey.anywhere",
+    "default": "default for {{count}}",
+    "params": {
+      "defaultValue_one": "one for {{count}}",
+      "defaultValue_few": "few for {{count}}",
+      "defaultValue_many": "many for {{count}}"
+    },
+    "rendered": "one for 1"
+  },
+  {
+    "language": "pl",
+    "count": 2,
+    "category": "few",
+    "key": "gamelib:plural.noSuchKey.anywhere",
+    "default": "default for {{count}}",
+    "params": {
+      "defaultValue_one": "one for {{count}}",
+      "defaultValue_few": "few for {{count}}",
+      "defaultValue_many": "many for {{count}}"
+    },
+    "rendered": "few for 2"
+  },
+  {
+    "language": "pl",
+    "count": 5,
+    "category": "many",
+    "key": "gamelib:plural.noSuchKey.anywhere",
+    "default": "default for {{count}}",
+    "params": {
+      "defaultValue_one": "one for {{count}}",
+      "defaultValue_few": "few for {{count}}",
+      "defaultValue_many": "many for {{count}}"
+    },
+    "rendered": "many for 5"
+  },
+  {
+    "language": "pl",
+    "count": 8,
+    "category": "many",
+    "key": "gamelib:plural.noSuchKey.anywhere",
+    "default": "default for {{count}}",
+    "params": {
+      "defaultValue_one": "one for {{count}}",
+      "defaultValue_few": "few for {{count}}",
+      "defaultValue_many": "many for {{count}}"
+    },
+    "rendered": "many for 8"
+  },
+  {
+    "language": "pl",
+    "count": 21,
+    "category": "many",
+    "key": "gamelib:plural.noSuchKey.anywhere",
+    "default": "default for {{count}}",
+    "params": {
+      "defaultValue_one": "one for {{count}}",
+      "defaultValue_few": "few for {{count}}",
+      "defaultValue_many": "many for {{count}}"
+    },
+    "rendered": "many for 21"
+  }
+]

@@ -20,7 +20,8 @@ import Backend from 'i18next-fs-backend/cjs'
 import {
   i18nextLanguageOptions,
   localeFileSegments,
-  supportedLanguages
+  supportedLanguages,
+  toI18nextCode
 } from '../src/common/languages'
 
 export interface GoldenRow {
@@ -386,6 +387,110 @@ const MAINTENANCE_CASES: Case[] = [
   }
 ]
 
+/**
+ * Phase 93 plan 03: integer CLDR plurals. `plural.json` holds two row shapes: category rows
+ * (`Intl.PluralRules` over `PLURAL_COUNTS`, what `plural_category` must answer) and rendered rows
+ * (real i18next with `count`, what `Catalog::t_count` must render).
+ */
+export const PLURAL_GOLDEN_PATH = join(
+  REPO_ROOT,
+  'src-tauri',
+  'crates',
+  'gamelib-i18n',
+  'tests',
+  'fixtures',
+  'plural.json'
+)
+
+export type PluralRow =
+  | { language: string; count: number; category: string }
+  | {
+      language: string
+      count: number
+      category: string
+      key: string
+      default: string
+      params: Record<string, string>
+      rendered: string
+    }
+
+const PLURAL_LANGUAGES: readonly string[] = ['en', 'pl']
+
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => from + i)
+const PLURAL_COUNTS = [...range(0, 30), ...range(100, 111), 1000, 1001, 1000000]
+
+/** Defaults and options as `src/backend/downloadmanager/utils.ts` passes them for the stall. */
+const PLURAL_CASES: {
+  key: string
+  default: string
+  params: Record<string, string>
+  counts: number[]
+}[] = [
+  {
+    key: 'gamelib:box.error.install.stalled',
+    default:
+      'No download progress for {{count}} minutes \u2014 the install was stopped',
+    params: {
+      defaultValue_one:
+        'No download progress for {{count}} minute \u2014 the install was stopped'
+    },
+    // 0 is i18next's `_zero`-first lookup, whatever the language's category for 0.
+    counts: [0, 1, 2, 5, 8, 21]
+  },
+  // In no catalog: the `defaultValue_<category>` option, then the default.
+  {
+    key: 'gamelib:plural.noSuchKey.anywhere',
+    default: 'default for {{count}}',
+    params: {
+      defaultValue_one: 'one for {{count}}',
+      defaultValue_few: 'few for {{count}}',
+      defaultValue_many: 'many for {{count}}'
+    },
+    counts: [0, 1, 2, 5, 8, 21]
+  }
+]
+
+export async function generatePlural(): Promise<PluralRow[]> {
+  const rows: PluralRow[] = []
+  for (const language of PLURAL_LANGUAGES) {
+    // The tag i18next itself hands to Intl.PluralRules (`nb-NO`, never `nb_NO`).
+    const rules = new Intl.PluralRules(toI18nextCode(language))
+    for (const count of PLURAL_COUNTS) {
+      rows.push({ language, count, category: rules.select(count) })
+    }
+    // A locale directory the app does not offer resolves to `en` on both sides; it has no render rows.
+    if (!(supportedLanguages as readonly string[]).includes(language)) continue
+    const i18n = await instanceFor(language)
+    for (const c of PLURAL_CASES) {
+      for (const count of c.counts) {
+        rows.push({
+          language,
+          count,
+          category: rules.select(count),
+          key: c.key,
+          default: c.default,
+          params: c.params,
+          rendered: i18n.t(c.key, {
+            count,
+            defaultValue: c.default,
+            ...c.params
+          })
+        })
+      }
+    }
+  }
+  return rows
+}
+
+export function serializePlural(rows: PluralRow[]): string {
+  return JSON.stringify(rows, null, 2) + '\n'
+}
+
+export function readCommittedPlural(): string {
+  return readFileSync(PLURAL_GOLDEN_PATH, 'utf8')
+}
+
 /** Language settings beyond the shipped set: not shipped, hyphen variant, empty. */
 const EXTRA_LANGUAGES = ['xx', 'nb-NO', 'pt-BR', 'zh-Hans', '']
 
@@ -457,10 +562,12 @@ export function readCommitted(): string {
 }
 
 if (require.main === module) {
-  generate()
-    .then((rows) => {
+  Promise.all([generate(), generatePlural()])
+    .then(([rows, pluralRows]) => {
       writeFileSync(GOLDEN_PATH, serialize(rows))
       console.log(`wrote ${rows.length} rows to ${GOLDEN_PATH}`)
+      writeFileSync(PLURAL_GOLDEN_PATH, serializePlural(pluralRows))
+      console.log(`wrote ${pluralRows.length} rows to ${PLURAL_GOLDEN_PATH}`)
     })
     .catch((error) => {
       console.error(error)
