@@ -41,7 +41,7 @@ async function gateBridgeLaunchOnUpdate(
 
     const inFlight =
       deps.steamSession.gameSession.nativeInstallsInFlight.get(appId)
-    const queueInfo = deps.getDownloadQueue().getQueueInformation()
+    const queueInfo = await deps.getQueueClient().info()
     const plan = await steaminstallUpdatePromptPlan(deps, {
       appId,
       inFlight: inFlight !== undefined && !inFlight.aborted,
@@ -99,8 +99,8 @@ async function gateBridgeLaunchOnUpdate(
       return 'launch'
     }
     await deps
-      .getDownloadQueue()
-      .addToQueue(buildUpdateQueueElement(queuedInfo, appId))
+      .getQueueClient()
+      .enqueue(buildUpdateQueueElement(queuedInfo, appId))
     return 'abort'
   } catch (error) {
     logWarning(
@@ -113,7 +113,7 @@ async function gateBridgeLaunchOnUpdate(
 
 /**
  * 97.3-02 (D-14): the one TS pre-step the router's `launch()` runs before `steamlaunch_play`. The gate needs the TS
- * download queue and `addToQueue`, and Rust never calls TS (95 D-03), so it stays here, run once per press.
+ * download queue client, and Rust never calls TS (95 D-03), so it stays here, run once per press.
  *
  * It gates only a `bridge` route: any other answer (a live session is `bottle-monitor-live`, the native route, bottle
  * setup) launches, and so does a game whose per-game Launch without Steam setting is on, because `steamlaunch_play` takes

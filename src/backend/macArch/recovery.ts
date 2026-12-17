@@ -37,7 +37,7 @@ import type { ManagerDeps } from 'backend/services/types'
 /** The library managers and download queue the Windows-reinstall flow drives (66.1, R3). */
 export interface MacArchRecoveryDeps extends MiscRuntimeSlice<'macArchPrompts'> {
   libraryManagers: ManagerDeps['libraryManagers']
-  getDownloadQueue: ManagerDeps['getDownloadQueue']
+  getQueueClient: ManagerDeps['getQueueClient']
   stores: MacArchStoresDeps['stores']
   runner: Pick<ManagerDeps['runner'], 'run'>
   config: Pick<ManagerDeps['config'], 'getSettings'>
@@ -228,7 +228,7 @@ export async function offerWindowsReinstall(
       return
     }
 
-    await deps.getDownloadQueue().addToQueue({
+    await deps.getQueueClient().enqueue({
       type: 'install',
       addToQueueTime: Date.now(),
       startTime: 0,

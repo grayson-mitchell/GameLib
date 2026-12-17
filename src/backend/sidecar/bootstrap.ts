@@ -1500,7 +1500,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           spawnAsync,
           runner,
           clock: ctx.clock,
-          getDownloadQueue: () => requireServices(state).downloadQueue,
           getQueueClient: () =>
             createTsQueueClient(requireServices(state).downloadQueue),
           storeRoot: requireStoreRoot(state),

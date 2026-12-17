@@ -51,7 +51,6 @@ export function managerDepsFromServices(
     spawnAsync: source.spawnAsync,
     runner: source.runner,
     clock: source.clock,
-    getDownloadQueue: () => source.downloadQueue,
     getQueueClient: () => createTsQueueClient(source.downloadQueue),
     config: source.config,
     gameConfigs: source.gameConfigs,

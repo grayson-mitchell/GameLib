@@ -85,7 +85,7 @@ function setup(
   const showMessageBox = jest
     .fn()
     .mockResolvedValue({ response: opts.response ?? 0 })
-  const addToQueue = jest.fn().mockResolvedValue(undefined)
+  const enqueue = jest.fn().mockResolvedValue(undefined)
   const deps = {
     requestRustInvoke,
     steamSession: {
@@ -97,14 +97,16 @@ function setup(
       }
     },
     dialogs: { showMessageBox },
-    getDownloadQueue: () => ({
-      addToQueue,
-      getQueueInformation: () => ({
-        elements: opts.queued
-          ? [{ type: 'update', params: { appName: APP } }]
-          : [],
-        state: opts.queueState ?? 'idle'
-      })
+    getQueueClient: () => ({
+      enqueue,
+      info: () =>
+        Promise.resolve({
+          elements: opts.queued
+            ? [{ type: 'update', params: { appName: APP } }]
+            : [],
+          finished: [],
+          state: opts.queueState ?? 'idle'
+        })
     })
   }
   const game = {
@@ -115,7 +117,7 @@ function setup(
   } as unknown as SteamGameHandle
   const sent = (channel: string) =>
     calls.filter((c) => c.channel === channel).map((c) => c.arg)
-  return { game, showMessageBox, addToQueue, sent }
+  return { game, showMessageBox, enqueue, sent }
 }
 
 let notify: jest.SpyInstance
@@ -167,7 +169,7 @@ describe('gateBridgeLaunchOnUpdate (90.1-25, user ruling 2)', () => {
       body: 'Game is updating.'
     })
     expect(t.showMessageBox).not.toHaveBeenCalled()
-    expect(t.addToQueue).not.toHaveBeenCalled()
+    expect(t.enqueue).not.toHaveBeenCalled()
   })
 
   it('an aborted in-flight entry is not in flight', async () => {
@@ -205,8 +207,8 @@ describe('gateBridgeLaunchOnUpdate (90.1-25, user ruling 2)', () => {
     expect(t.sent('steaminstall_update_prompt_answer')).toEqual([
       { appId: APP, targetBuild: '42', answer: 'update-now' }
     ])
-    expect(t.addToQueue).toHaveBeenCalledTimes(1)
-    expect(t.addToQueue).toHaveBeenCalledWith(
+    expect(t.enqueue).toHaveBeenCalledTimes(1)
+    expect(t.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'update',
         params: expect.objectContaining({
@@ -227,7 +229,7 @@ describe('gateBridgeLaunchOnUpdate (90.1-25, user ruling 2)', () => {
     expect(t.sent('steaminstall_update_prompt_answer')).toEqual([
       { appId: APP, targetBuild: '42', answer: 'dont-ask-again' }
     ])
-    expect(t.addToQueue).not.toHaveBeenCalled()
+    expect(t.enqueue).not.toHaveBeenCalled()
   })
 
   it.each([[0], [7]])(
@@ -240,7 +242,7 @@ describe('gateBridgeLaunchOnUpdate (90.1-25, user ruling 2)', () => {
       expect(t.sent('steaminstall_update_prompt_answer')).toEqual([
         { appId: APP, targetBuild: '42', answer: 'play-anyway' }
       ])
-      expect(t.addToQueue).not.toHaveBeenCalled()
+      expect(t.enqueue).not.toHaveBeenCalled()
     }
   )
 
@@ -249,7 +251,7 @@ describe('gateBridgeLaunchOnUpdate (90.1-25, user ruling 2)', () => {
 
     await expect(gateBridgeLaunchOnUpdate(t.game)).resolves.toBe('launch')
 
-    expect(t.addToQueue).not.toHaveBeenCalled()
+    expect(t.enqueue).not.toHaveBeenCalled()
   })
 
   it('a rejected or malformed plan launches with no dialog', async () => {
@@ -278,16 +280,18 @@ describe('gateBridgeLaunchOnUpdate (90.1-25, user ruling 2)', () => {
 
     await expect(gateBridgeLaunchOnUpdate(t.game)).resolves.toBe('launch')
 
-    expect(t.addToQueue).not.toHaveBeenCalled()
+    expect(t.enqueue).not.toHaveBeenCalled()
   })
 
   it('a queue that cannot be read launches (every failure launches)', async () => {
     const t = setup()
     ;(
-      t.game.deps as unknown as { getDownloadQueue: () => never }
-    ).getDownloadQueue = () => {
-      throw new Error('unscripted call: getDownloadQueue')
-    }
+      t.game.deps as unknown as {
+        getQueueClient: () => { info: () => Promise<never> }
+      }
+    ).getQueueClient = () => ({
+      info: () => Promise.reject(new Error('queue unreadable'))
+    })
 
     await expect(gateBridgeLaunchOnUpdate(t.game)).resolves.toBe('launch')
 
@@ -315,7 +319,7 @@ describe('prepareBridgeLaunch (97.3-02, D-14, Pitfall 5)', () => {
   it('a cancelled gate (the update queued) answers stop', async () => {
     const t = setup({ response: 1 })
     await expect(prepareBridgeLaunch(t.game)).resolves.toBe('stop')
-    expect(t.addToQueue).toHaveBeenCalledTimes(1)
+    expect(t.enqueue).toHaveBeenCalledTimes(1)
   })
 
   it('a second press while the first gate is open joins it: one queue read, one dialog, one answer for both', async () => {
@@ -328,7 +332,7 @@ describe('prepareBridgeLaunch (97.3-02, D-14, Pitfall 5)', () => {
     ])
     expect(t.sent('steaminstall_update_prompt_plan')).toHaveLength(1)
     expect(t.showMessageBox).toHaveBeenCalledTimes(1)
-    expect(t.addToQueue).toHaveBeenCalledTimes(1)
+    expect(t.enqueue).toHaveBeenCalledTimes(1)
   })
 
   it('after the first gate settles a later press starts a new gate', async () => {

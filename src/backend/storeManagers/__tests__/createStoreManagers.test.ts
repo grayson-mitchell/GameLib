@@ -8,7 +8,7 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 
 import { initHeadless } from 'backend/logger'
-import type { DownloadQueue } from 'backend/downloadmanager/downloadqueue'
+import type { DownloadQueueClient } from 'backend/downloads/queueClient'
 import type { ManagerDeps } from 'backend/services/types'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import {
@@ -42,7 +42,6 @@ function build(over: Partial<Parameters<typeof createStoreManagers>[0]> = {}) {
     spawnAsync: fakes.spawnAsync,
     runner: fakes.runner,
     clock: fakes.clock,
-    getDownloadQueue: () => fakes.downloadQueue,
     getQueueClient: () => {
       throw new Error('unscripted call: getQueueClient')
     },
@@ -279,27 +278,31 @@ describe('createStoreManagers: autoUpdate reaches a queue created later (blocker
     initHeadless()
   })
 
-  it('never calls getDownloadQueue during construction, then enqueues into the later queue', async () => {
-    const holder: {
-      q?: Pick<DownloadQueue, 'addToQueue' | 'getQueueInformation'>
-    } = {}
-    const getDownloadQueue = jest.fn(() => holder.q as DownloadQueue)
-    const built = build({ getDownloadQueue })
-    expect(getDownloadQueue).toHaveBeenCalledTimes(0)
+  const scriptedClient = (
+    elements: unknown[],
+    enqueue: DownloadQueueClient['enqueue']
+  ) =>
+    ({
+      enqueue,
+      info: () => Promise.resolve({ elements, finished: [], state: 'idle' })
+    }) as unknown as DownloadQueueClient
 
-    const addToQueue = jest.fn().mockResolvedValue(undefined)
-    holder.q = {
-      addToQueue,
-      getQueueInformation: () => ({ elements: [] }) as never
-    }
+  it('never calls getQueueClient during construction, then enqueues into the later client', async () => {
+    const holder: { client?: DownloadQueueClient } = {}
+    const getQueueClient = jest.fn(() => holder.client as DownloadQueueClient)
+    const built = build({ getQueueClient })
+    expect(getQueueClient).toHaveBeenCalledTimes(0)
+
+    const enqueue = jest.fn().mockResolvedValue(undefined)
+    holder.client = scriptedClient([], enqueue)
     withGame(built, fakeGame(false))
 
     built.autoUpdate('gog', ['g1'])
     await flush()
 
-    expect(getDownloadQueue).toHaveBeenCalledTimes(1)
-    expect(addToQueue).toHaveBeenCalledTimes(1)
-    const element = addToQueue.mock.calls[0]?.[0] as {
+    expect(getQueueClient).toHaveBeenCalledTimes(1)
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    const element = enqueue.mock.calls[0]?.[0] as {
       params: { appName: string; unattended?: boolean }
       type: string
     }
@@ -309,30 +312,40 @@ describe('createStoreManagers: autoUpdate reaches a queue created later (blocker
   })
 
   it('skips a game already in the queue, so a user-queued update stays attended (74-REVIEW WR-03)', async () => {
-    const addToQueue = jest.fn().mockResolvedValue(undefined)
+    const enqueue = jest.fn().mockResolvedValue(undefined)
     const built = build({
-      getDownloadQueue: () =>
-        ({
-          addToQueue,
-          getQueueInformation: () => ({
-            elements: [{ params: { appName: 'g1', runner: 'gog' } }]
-          })
-        }) as unknown as DownloadQueue
+      getQueueClient: () =>
+        scriptedClient([{ params: { appName: 'g1', runner: 'gog' } }], enqueue)
     })
     withGame(built, fakeGame(false))
     built.autoUpdate('gog', ['g1'])
     await flush()
-    expect(addToQueue).not.toHaveBeenCalled()
+    expect(enqueue).not.toHaveBeenCalled()
+  })
+
+  it('enqueues nothing when the queue cannot be read', async () => {
+    const enqueue = jest.fn()
+    const built = build({
+      getQueueClient: () =>
+        ({
+          enqueue,
+          info: () => Promise.reject(new Error('unreadable'))
+        }) as unknown as DownloadQueueClient
+    })
+    withGame(built, fakeGame(false))
+    built.autoUpdate('gog', ['g1'])
+    await flush()
+    expect(enqueue).not.toHaveBeenCalled()
   })
 
   it('never reads the queue for a game that ignores updates', async () => {
-    const getDownloadQueue = jest.fn()
+    const getQueueClient = jest.fn()
     const built = build({
-      getDownloadQueue: getDownloadQueue as unknown as () => DownloadQueue
+      getQueueClient: getQueueClient as unknown as () => DownloadQueueClient
     })
     withGame(built, fakeGame(true))
     built.autoUpdate('gog', ['g1'])
     await flush()
-    expect(getDownloadQueue).not.toHaveBeenCalled()
+    expect(getQueueClient).not.toHaveBeenCalled()
   })
 })

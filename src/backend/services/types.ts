@@ -141,7 +141,6 @@ export interface ManagerDeps {
    * A call-time accessor, never a queue value: the download queue is built by the
    * 'download-queue' boot step, after the managers exist.
    */
-  getDownloadQueue: () => DownloadQueue
   getQueueClient: () => DownloadQueueClient
   /** The boot-built global config (D-66.3-03). */
   config: GlobalConfigSlice

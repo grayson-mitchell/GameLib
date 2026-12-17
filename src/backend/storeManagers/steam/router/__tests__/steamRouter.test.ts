@@ -81,8 +81,8 @@ function scripted(
   const deps = {
     requestRustInvoke,
     sendFrontendMessage: jest.fn(),
-    getDownloadQueue: () => ({
-      getQueueInformation: () => ({ elements: [], state: 'idle' })
+    getQueueClient: () => ({
+      info: () => Promise.resolve({ elements: [], finished: [], state: 'idle' })
     }),
     steamSession: {
       libraryState: {

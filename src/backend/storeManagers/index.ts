@@ -9,7 +9,6 @@ import type { Launcher } from 'backend/launchrust/launcher'
 import type { ManagerDeps, StoreManagers } from 'backend/services/types'
 
 import { logInfo, logWarning, RunnerToLogPrefixMap } from 'backend/logger'
-import type { DownloadQueue } from 'backend/downloadmanager/downloadqueue'
 import { buildUpdateQueueElement } from 'backend/downloadmanager/updateElement'
 
 import type { DMQueueElement, Runner } from 'common/types'
@@ -70,7 +69,6 @@ export interface CreateStoreManagersDeps {
   runner: ManagerDeps['runner']
   clock: ManagerDeps['clock']
   /** Called only when an update is enqueued (the queue is built after the managers). */
-  getDownloadQueue: () => DownloadQueue
   getQueueClient: ManagerDeps['getQueueClient']
   /** Config, paths and host slices (D-66.3-01/03), passed through to every manager's deps. */
   config: ManagerDeps['config']
@@ -124,7 +122,6 @@ export function createStoreManagers(
     spawnAsync: deps.spawnAsync,
     runner: deps.runner,
     clock: deps.clock,
-    getDownloadQueue: deps.getDownloadQueue,
     getQueueClient: deps.getQueueClient,
     config: deps.config,
     gameConfigs: deps.gameConfigs,
@@ -174,24 +171,31 @@ export function createStoreManagers(
   function autoUpdate(runner: Runner, gamesToUpdate: string[]) {
     const logPrefix = RunnerToLogPrefixMap[runner]
     // Read lazily so construction never touches the queue.
-    let queue: ReturnType<typeof deps.getDownloadQueue> | undefined
-    const getQueue = () => (queue ??= deps.getDownloadQueue())
+    let queue: ReturnType<typeof deps.getQueueClient> | undefined
+    const getQueue = () => (queue ??= deps.getQueueClient())
     gamesToUpdate.forEach(async (appName) => {
       const game = library[runner].getGame(appName)
       const { ignoreGameUpdates } = await game.getSettings()
       const gameInfo = game.getGameInfo()
       const gameIsAvailable = await game.isGameAvailable()
-      // addToQueue replaces an element in place, so re-queueing here would turn a user's attended
-      // update into an unattended one (74-REVIEW WR-03).
-      if (
-        !ignoreGameUpdates &&
-        gameIsAvailable &&
-        getQueue()
-          .getQueueInformation()
-          .elements.some(
+      let alreadyQueued = false
+      if (!ignoreGameUpdates && gameIsAvailable) {
+        try {
+          const { elements } = await getQueue().info()
+          alreadyQueued = elements.some(
             (el) => el.params.appName === appName && el.params.runner === runner
           )
-      ) {
+        } catch (error) {
+          logWarning(
+            `Auto-update could not queue ${gameInfo.title}: ${String(error)}`,
+            logPrefix
+          )
+          return
+        }
+      }
+      // An enqueue replaces an element in place, so re-queueing here would turn a user's attended
+      // update into an unattended one (74-REVIEW WR-03).
+      if (alreadyQueued) {
         logInfo(
           `Skipping auto-update for ${gameInfo.title}: already in the download queue`,
           logPrefix
@@ -204,7 +208,7 @@ export function createStoreManagers(
           { unattended: true }
         )
         getQueue()
-          .addToQueue(dmQueueElement)
+          .enqueue(dmQueueElement)
           .catch((error: unknown) => {
             logWarning(
               `Auto-update could not queue ${gameInfo.title}: ${String(error)}`,
