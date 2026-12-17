@@ -883,14 +883,16 @@ impl Pass<'_> {
         }
         let key =
             shared_redist_ledger_key(entry.has_run_key.as_deref(), &entry.name, &depot.depot_id);
+        // An empty HasRunKey is no key, as the TypeScript's truthiness read it (95.1 WR-03). The ledger key
+        // above keeps the raw value.
+        let has_run_key = entry.has_run_key.as_deref().filter(|k| !k.is_empty());
         if self.ledger.done.contains_key(&key) {
             // The installer already ran; only an owed HasRunKey mark is retried (IN-01). The pass stays
-            // unsettled while the mark is owed ([`may_settle`]).
-            if let (true, Some(has_run_key)) = (
-                self.ledger.mark_pending.contains_key(&key),
-                entry.has_run_key.as_deref(),
-            ) {
-                if self.write_mark(has_run_key, &entry.name) {
+            // unsettled while the mark is owed ([`SettleFacts`]). A mark owed for no key can never be
+            // written, so it is dropped.
+            if self.ledger.mark_pending.contains_key(&key) {
+                let paid = has_run_key.is_none_or(|k| self.write_mark(k, &entry.name));
+                if paid {
                     self.ledger.mark_pending.remove(&key);
                     if !self.write() {
                         self.any_failed = true;
@@ -925,7 +927,7 @@ impl Pass<'_> {
             return;
         }
 
-        if let Some(has_run_key) = entry.has_run_key.as_deref() {
+        if let Some(has_run_key) = has_run_key {
             let Ok(parts) = build_has_run_key_query_parts(has_run_key, &entry.name) else {
                 // The TypeScript's builder threw: the entry failed.
                 self.fail_entry(&key, &depot.gid, false);
@@ -1025,7 +1027,7 @@ impl Pass<'_> {
 
         // The installer succeeded, so the entry is done whatever happens to the mark; a failed mark is
         // retried next launch and blocks settling (IN-01).
-        let marked = match entry.has_run_key.as_deref() {
+        let marked = match has_run_key {
             Some(has_run_key) => self.write_mark(has_run_key, &entry.name),
             None => true,
         };
@@ -1605,6 +1607,131 @@ mod tests {
                 ("bus gameStatusUpdate".to_string(), status),
             ]
         );
+    }
+
+    // ---- an empty HasRunKey (95.1 WR-03) ----
+
+    /// One `other` depot whose single entry carries `"HasRunKey" ""`.
+    struct EmptyKey;
+
+    impl RedistDownload for EmptyKey {
+        fn download(&self, _: &Value, _: &CancelToken, _: &dyn Fn(&str)) -> Result<Value, String> {
+            Ok(json!({
+                "status": "ok",
+                "depots": [{
+                    "depotId": "1001",
+                    "gid": "gid-1001",
+                    "kind": "other",
+                    "label": "other 1",
+                    "installDirHost": "/cache/steamapps/common/Steamworks Shared",
+                    "entries": [{
+                        "name": "setup",
+                        "hasRunKey": "",
+                        "minimumHasRunValue": 1,
+                        "processes": [{
+                            "process": "%INSTALLDIR%\\_CommonRedist\\Other\\1.0\\setup.exe",
+                            "command": "/quiet"
+                        }],
+                        "requirementOs": null
+                    }]
+                }],
+                "failed": [],
+                "skipped": []
+            }))
+        }
+    }
+
+    /// Records every wine step's argv and answers as wine would: `reg` cannot address an empty key, no value
+    /// is present, every other step succeeds.
+    struct Argv(Mutex<Vec<Vec<String>>>);
+
+    impl WineRunner for Argv {
+        fn run(&self, command: &Value, _: Duration, _: &CancelToken) -> WineOutcome {
+            let parts: Vec<String> = command["commandParts"]
+                .as_array()
+                .expect("parts")
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect();
+            let is_reg = parts[0] == "reg";
+            let empty_key = is_reg && parts.get(2).is_some_and(String::is_empty);
+            let code = if empty_key || (is_reg && parts[1] == "query") {
+                1
+            } else {
+                0
+            };
+            self.0.lock().unwrap().push(parts);
+            WineOutcome {
+                code: Some(code),
+                ..WineOutcome::default()
+            }
+        }
+    }
+
+    /// A pass over a bottle seeded with `seed`, whose one entry has an empty HasRunKey.
+    fn empty_key_pass(seed: Option<Ledger>) -> (PassOutcome, Vec<Vec<String>>, Ledger) {
+        let home = tempfile::tempdir().expect("a profile");
+        let bottle = home.path().join("bottle");
+        fs::create_dir(&bottle).expect("a bottle folder");
+        if let Some(seed) = &seed {
+            write_ledger(&bottle, seed).expect("a seeded ledger");
+        }
+        let wine = Arc::new(Argv(Mutex::new(Vec::new())));
+        let ctx = RedistCtx {
+            wine: wine.clone(),
+            engine: Arc::new(SessionEngine(Mutex::new(Vec::new()))),
+            download: Arc::new(EmptyKey),
+            opt_in: Arc::new(Nothing),
+            frontend: Arc::new(Nothing),
+            clock: Arc::new(SystemClock),
+            cache_steamapps_dir: home.path().join("cache"),
+            user_home: home.path().to_path_buf(),
+            platform: "darwin",
+            shutdown: Shutdown::new(),
+        };
+        let args: RedistInstallArgs = serde_json::from_value(json!({
+            "appId": "70",
+            "bottleSettings": { "wineCrossoverBottle": "GameLibSteamBridge-70" },
+        }))
+        .expect("args");
+        let out = run_pass(&ctx, &args, &bottle, &CancelToken::new());
+        let ledger = read_ledger_noted(&bottle).0.expect("a readable ledger");
+        let calls = wine.0.lock().unwrap().clone();
+        (out, calls, ledger)
+    }
+
+    fn empty_key_steps(calls: &[Vec<String>]) -> Vec<&Vec<String>> {
+        calls
+            .iter()
+            .filter(|p| p[0] == "reg" && p.get(2).is_some_and(String::is_empty))
+            .collect()
+    }
+
+    /// An empty HasRunKey is no key: no query and no mark against it, and the pass settles. The ledger key
+    /// keeps the raw value.
+    #[test]
+    fn an_empty_has_run_key_is_never_queried_or_marked_and_the_pass_settles() {
+        let (out, calls, ledger) = empty_key_pass(None);
+        let key = shared_redist_ledger_key(Some(""), "setup", "1001");
+        assert_eq!(key, "|setup");
+        assert_eq!(empty_key_steps(&calls), Vec::<&Vec<String>>::new());
+        assert!(ledger.done.contains_key(&key));
+        assert!(ledger.mark_pending.is_empty());
+        assert_eq!(out.status, PassStatus::Settled);
+    }
+
+    /// A ledger an earlier build left owing that mark settles too: nothing can be written for no key.
+    #[test]
+    fn an_owed_mark_for_an_empty_has_run_key_is_dropped_and_the_pass_settles() {
+        let key = shared_redist_ledger_key(Some(""), "setup", "1001");
+        let mut seed = Ledger::empty();
+        seed.done.insert(key.clone(), "gid-1001".to_string());
+        seed.mark_pending.insert(key, "gid-1001".to_string());
+        let (out, calls, ledger) = empty_key_pass(Some(seed));
+        assert_eq!(empty_key_steps(&calls), Vec::<&Vec<String>>::new());
+        assert!(ledger.mark_pending.is_empty());
+        assert_eq!(out.status, PassStatus::Settled);
     }
 
     #[test]
