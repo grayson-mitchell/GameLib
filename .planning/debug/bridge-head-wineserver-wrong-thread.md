@@ -7,22 +7,25 @@ updated: 2026-12-17
 
 ## Current Focus
 
-hypothesis: confirmed (see root_cause); fix applied and tested
-next_action: re-run 97.3 gate item 1 live (Play Avernum 6 on the fixed build), with overlay off and on
+hypothesis: both halves confirmed (see Resolution); both fixed and tested
+next_action: none for the first fix (operator confirmed live on 19d91497a2 that Avernum 6 starts). The second fix (page probe)
+  has not had a live Play yet; to see it, open the game page and press Play while its CrossOver probe is still running
 bug_class: Bohrbug
 reasoning_checkpoint:
-  hypothesis: the session end runs in `spawn_blocking`, so the engine refuses its ops and the non-msync wineserver survives
-    into the msync game spawn
+  hypothesis: a non-msync wineserver booted by `wine --demo-status` is alive when the game's msync wine client starts, because
+    (1) the launch's session end never ran and (2) once it did run, the game page's probe retries 2 s after being killed by it
   confirming_evidence:
-    - unfixed production code over the real engine answered `wrong-thread` for resolve and reap, then the msync run exited 1
-    - the same two wine runs with a `wineserver -k` between them exit 0 and 0
-  falsification_test: the fixed production code runs all three ops and the msync run still exits 1
-  fix_rationale: moves the call to the kind of thread the engine accepts, which is the kind the TS head used
-  blind_spots: no live Play on the fixed build; the game-page probe race under Open
+    - (1) unfixed production code over the real engine answered `wrong-thread` for resolve and reap, then the msync run exited 1
+    - (2) real bottle, fix (1) in place, kill during a page probe, a new wineserver was up 1971 ms later and the msync run exited 1
+  falsification_test: with the fix for each in place, the same run still exits 1
+  fix_rationale: (1) moves the call to the kind of thread the engine accepts; (2) takes away the page probe's right to run in
+    a bottle that a launch or a running game has
+  blind_spots: the bottled-Steam route has its own pre-flight and stop and was not changed
   candidate_causes:
     - 'code: thread the session end runs on'
-    - 'environment: a second prober or a CrossOver that cannot be resolved (the second eliminated)'
-  and_gate: yes, it needs a live non-msync wineserver and a session end that does not run; the fix removes the second
+    - 'code: page pre-flight retry rule, unserialized with a launch'
+    - 'environment: CrossOver that cannot be resolved (eliminated)'
+  and_gate: yes, it needs a live non-msync wineserver and nothing that ends or prevents it; each fix closes one way to that
 
 ## Symptoms
 
@@ -39,6 +42,11 @@ started: 97.3 cutover
   bottle: `engine_cx_resolve_bin_dir:wrong-thread`, `engine_bottle_reap_survivors:wrong-thread`, then msync run -> 1.
 - Pre-cutover TS (`launchOverlay.ts:404,428`, `drmLaunchSetup.ts:380`) reached the same code through
   `steambridge_bottle_stop` over rustInvoke, a plain worker thread.
+- Throwaway test on 19d91497a2, production `get_engine_state` over `LiveProbes` and the real bottle, `wineserver -k` 500 ms
+  into the page's probe: probe exited 1 at +648 ms, pre-flight logged `inconclusive, retrying once`, a new wineserver was up
+  1971 ms after the kill with nothing else asking for one, msync `cmd /c ver` -> 1.
+- Same test with `hold_page_probes` taken first: probe killed, hold taken in 2 ms, no wineserver in the 8 s after the kill,
+  msync `cmd /c ver` -> 0.
 
 ## Eliminated
 
@@ -49,31 +57,33 @@ started: 97.3 cutover
 
 ## Resolution
 
-root_cause: three production ports wrap `bottle::stop::end_session_with` in `tokio::task::spawn_blocking`. A tokio blocking
-pool thread has the runtime entered, and `gamelib_engine::dispatch_sync` answers `wrong-thread` there, so no
-`wineserver -k` and no reap ever ran and the game met the demo-status probe's non-msync wineserver.
-(`overlay/steps.rs:194`, `drm/steps.rs:252`, `drm/ports.rs:341`)
-fix: `bottle::stop::end_session_with_off_runtime` runs the end on a plain OS thread and is what the three ports call. The
-  session-end log lines now carry the engine's error word, and "no CrossOver install found" is printed only when the lookup
-  ran and found none.
+root_cause: |
+  1. Three production ports wrapped `bottle::stop::end_session_with` in `tokio::task::spawn_blocking`. A tokio blocking pool
+     thread has the runtime entered, and `gamelib_engine::dispatch_sync` answers `wrong-thread` there, so no `wineserver -k`
+     and no reap ever ran. (`overlay/steps.rs:194`, `drm/steps.rs:252`, `drm/ports.rs:341`, at c41f258796)
+  2. The game page's demo-status probe was not serialized with a launch. The session end kills a probe in flight, which
+     reads as a nonzero exit, and the pre-flight's retry rule runs it again 2 s later, booting a new non-msync wineserver.
+fix: |
+  1. `bottle::stop::end_session_with_off_runtime` runs the end on a plain OS thread and is what the three ports call. The
+     session-end log lines carry the engine's error word.
+  2. `gamelib_engine::state::engine_state::hold_page_probes` cancels a bottle's page probe (child and retry) and refuses new
+     ones. The launch head holds it for both arms until its body answers; after that the running-games ledger refuses them.
 verification:
-  - the three tests (`a_wineserver_end_awaited_on_the_heads_runtime_kills_and_reaps`,
-    `the_setups_wineserver_ends_awaited_on_the_heads_runtime_kill_and_reap`,
-    `the_stage_session_end_kills_only_the_apps_own_bottle_with_the_runners_wineserver`) failed before the fix with no op run,
-    and pass after it
-  - throwaway test over the fixed production code and the real bottle: resolve, kill and reap all ran, msync run -> 0
-  - not proven here: Play of Avernum 6 in the live app
+  - regression tests, each failing before its fix: one per session-end call site in gamelib-steambridge;
+    `gamelib-engine/tests/page_probe_hold.rs`; `gamelib-steambridge/tests/head_page_probe_hold.rs` (TCP and DRM arms)
+  - both reproduced on the real bottle before, and gone after
+  - first fix confirmed live by the operator on 19d91497a2 (Avernum 6 starts, 2026-12-17)
 files_changed:
-  - src-tauri/crates/gamelib-steambridge/src/bottle/stop.rs
-  - src-tauri/crates/gamelib-steambridge/src/bottle/session_end.rs
+  - src-tauri/crates/gamelib-steambridge/src/bottle/{stop,session_end}.rs
   - src-tauri/crates/gamelib-steambridge/src/overlay/steps.rs
-  - src-tauri/crates/gamelib-steambridge/src/drm/steps.rs
-  - src-tauri/crates/gamelib-steambridge/src/drm/ports.rs
+  - src-tauri/crates/gamelib-steambridge/src/drm/{steps,ports}.rs
+  - src-tauri/crates/gamelib-steambridge/src/head/{run,ports,prod}.rs
+  - src-tauri/crates/gamelib-engine/src/state/engine_state.rs
+  - src-tauri/crates/gamelib-engine/src/decision/preflight.rs
+  - src-tauri/crates/gamelib-engine/src/crossover/demo_status.rs
 
-## Open
+## Why not caught
 
-- A demo-status probe from the game page is not serialized with a launch. One still running at the session end is killed
-  with its server (measured: probe exit 1), and one that boots its server between the end and the game spawn would bring
-  the failure back (reasoned, not observed). The TS head had the same window.
-- Why no test caught it: every test of these ports used an engine fake that answers on any thread. They now share
+- Session end: every test of these ports used an engine fake that answers on any thread. They now share
   `bottle::stop::shell_rule::ShellRuleEngine`, which refuses where the shell's engine refuses.
+- Page probe: the page's reads and the launch were each tested alone, never overlapped.
