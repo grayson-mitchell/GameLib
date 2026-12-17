@@ -13,7 +13,7 @@
  * The init sets NO `interpolation` option, so i18next's default `escapeValue: true` applies:
  * interpolated values are HTML-escaped (`&` becomes `&amp;`). Rust must reproduce that.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInstance } from 'i18next'
 import Backend from 'i18next-fs-backend/cjs'
@@ -414,7 +414,13 @@ export type PluralRow =
       rendered: string
     }
 
-const PLURAL_LANGUAGES: readonly string[] = ['en', 'pl']
+/** Every locale directory: the shipped languages, and the few directories the app does not offer. */
+const PLURAL_LANGUAGES: readonly string[] = readdirSync(LOCALES_DIR, {
+  withFileTypes: true
+})
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+  .sort()
 
 const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => from + i)

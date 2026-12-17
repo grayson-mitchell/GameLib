@@ -86,20 +86,28 @@ fn every_rendered_row_matches_i18next() {
 }
 
 #[test]
-fn the_stall_reason_at_eight_minutes_is_covered_for_every_language_with_rows() {
+fn the_stall_reason_at_eight_minutes_is_covered_for_every_shipped_language() {
     let rows = rows();
     let rendered: BTreeSet<&str> = rows
         .iter()
         .filter(|row| row.count == 8 && row.render.as_ref().is_some_and(|r| r.key == STALLED))
         .map(|row| row.language.as_str())
         .collect();
-    let with_categories: BTreeSet<&str> = rows.iter().map(|row| row.language.as_str()).collect();
-    for language in gamelib_i18n::SHIPPED_LANGUAGES {
-        if with_categories.contains(language) {
-            assert!(rendered.contains(language), "no stall row for {language}");
-        }
-    }
-    assert!(rendered.contains("en") && rendered.contains("pl"));
+    let shipped: BTreeSet<&str> = gamelib_i18n::SHIPPED_LANGUAGES.iter().copied().collect();
+    assert_eq!(rendered, shipped);
+}
+
+#[test]
+fn every_locale_directory_has_category_rows() {
+    let rows = rows();
+    let with_rows: BTreeSet<String> = rows.iter().map(|row| row.language.clone()).collect();
+    let directories: BTreeSet<String> = std::fs::read_dir(locales_dir())
+        .expect("public/locales is readable")
+        .map(|entry| entry.expect("a directory entry"))
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(with_rows, directories);
 }
 
 #[test]
