@@ -641,12 +641,12 @@
     {
       "number": "92.3",
       "name": "Amazon and sideload cut-over, ManagerHooks deletion and the gate",
-      "status": "in_progress"
+      "status": "pending"
     },
     {
       "number": "93",
       "name": "Download manager",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "94",
@@ -742,7 +742,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 48 of 67 · 74% · executing"
+    "reason": "Phase 49 of 67 · 74% · executing"
   },
-  "updated_at": "2026-12-16T11:42:53.825Z"
+  "updated_at": "2026-12-17T03:22:18.363Z"
 }
