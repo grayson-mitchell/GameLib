@@ -1,12 +1,18 @@
 //! The Amazon side of the cross-store census (92.2-21, HANDOFF [92-21] and [92-23]): the library entries of 92.2-17's
 //! [`LibraryState`](super::LibraryState), each carrying `install` and `is_installed` from `installed.json` (nile's
-//! `nileInstallFields`), read as [`CensusGame`]s. An install in progress has no record yet and is outside the census,
+//! `nileInstallFields`), read as [`CensusGame`]s, plus the records of `installed.json` itself, read at check time: the
+//! entries are loaded by an async boot task and not at all while `library.json` is unreadable. An `installed.json` that
+//! cannot be read makes the list unreadable. An install in progress has no record yet and is outside the census,
 //! as in the TypeScript.
 
-use gamelib_safety::census::{CensusGame, CensusSource};
+use std::path::Path;
+
+use gamelib_safety::census::{with_installed_records, CensusGame, CensusSource};
 use gamelib_store::json::Json;
+use serde_json::json;
 
 use super::entries;
+use super::load::{read_installed_file, InstalledFile};
 use crate::ctx::NileCtx;
 
 /// The runner key every Amazon census key starts with.
@@ -18,6 +24,30 @@ pub fn census_games(entries: &[Json]) -> Result<Vec<CensusGame>, String> {
     CensusGame::from_entries(RUNNER, &values)
 }
 
+/// The census view of the records of `installed.json` at `path`: none when there is no file, `Err` when it cannot be read or
+/// holds a record that cannot be placed.
+fn installed_games(path: &Path) -> Result<Vec<CensusGame>, String> {
+    let records = match read_installed_file(path) {
+        InstalledFile::Missing => return Ok(Vec::new()),
+        InstalledFile::Corrupt => return Err(format!("{RUNNER}: installed.json cannot be read")),
+        InstalledFile::Records(records) => records,
+    };
+    records
+        .iter()
+        .map(|record| {
+            let record = record.to_value();
+            CensusGame::from_entry(
+                RUNNER,
+                &json!({
+                    "app_name": record.get("id"),
+                    "is_installed": true,
+                    "install": { "install_path": record.get("path") },
+                }),
+            )
+        })
+        .collect()
+}
+
 /// The Amazon library as a census source. Borrows the context; copies the entries under the library lock and keeps nothing.
 pub struct NileCensus<'a>(pub &'a NileCtx);
 
@@ -27,7 +57,10 @@ impl CensusSource for NileCensus<'_> {
     }
 
     fn games(&self) -> Result<Vec<CensusGame>, String> {
-        census_games(&entries(self.0))
+        Ok(with_installed_records(
+            census_games(&entries(self.0))?,
+            installed_games(&self.0.paths.installed_json)?,
+        ))
     }
 }
 
@@ -35,7 +68,6 @@ impl CensusSource for NileCensus<'_> {
 mod tests {
     use super::*;
     use gamelib_safety::census::source_known_installs;
-    use serde_json::json;
 
     struct Listed(Vec<CensusGame>);
     impl CensusSource for Listed {

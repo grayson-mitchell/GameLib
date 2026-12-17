@@ -113,6 +113,27 @@ impl CensusGame {
     }
 }
 
+/// `games` (a store's in-memory library view) plus every one of `records` (that store's installed-records file, read at
+/// check time) the view does not already name as installed in the same folder. The in-memory view is filled by an async boot
+/// load, so on its own an unfinished, cut or failed load would read as "no installs" and the guard would pass. The view's
+/// entries stay first, so a game both know keeps its title.
+pub fn with_installed_records(
+    mut games: Vec<CensusGame>,
+    records: Vec<CensusGame>,
+) -> Vec<CensusGame> {
+    for record in records {
+        let known = games.iter().any(|game| {
+            game.is_installed
+                && game.app_name == record.app_name
+                && game.install_path == record.install_path
+        });
+        if !known {
+            games.push(record);
+        }
+    }
+    games
+}
+
 /// One store's list of library entries. `Err` is "this list could not be read".
 pub trait CensusSource {
     /// The runner key (`legendary`, `gog`, `nile`, `sideload`, `steam`); it prefixes every key this source produces.

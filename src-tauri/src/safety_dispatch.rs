@@ -671,6 +671,62 @@ mod tests {
         assert!(census_over(&stores.borrowed(), "gog", "g1").is_none());
     }
 
+    /// The three stores whose library map is filled by an async boot task, before that task ran (97.3 review WR-31): the
+    /// installs their `installed.json` names are in the census anyway, and a file that cannot be read is `None`, never "no
+    /// installs".
+    #[test]
+    fn safety_census_before_the_boot_load_reads_the_installed_records_and_fails_closed() {
+        let home = FakeHome::new("gamelib-census-boot-");
+        let stores = five_stores(&home, "/games/gog/g1", "/games/side/s1/run");
+        // As at boot: nothing loaded in any of the three.
+        stores.legendary.library().library.clear();
+        {
+            let mut library = stores.gog.library().lock();
+            library.library.clear();
+            library.installed_games.clear();
+        }
+        stores.nile.library().lock().library.clear();
+        let files = [
+            (
+                &stores.legendary.paths.installed_json,
+                json!({ "l2": { "install_path": "/games/epic/l2", "title": "Epic Two" } }),
+            ),
+            (
+                &stores.gog.paths.installed_json,
+                json!({ "installed": [{ "appName": "g2", "install_path": "/games/gog/g2" }] }),
+            ),
+            (
+                &stores.nile.paths.installed_json,
+                json!([{ "id": "n2", "path": "/games/amazon/n2" }]),
+            ),
+        ];
+        for (path, records) in &files {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, records.to_string()).unwrap();
+        }
+        // nile's `library.json` is unreadable, so no boot load would ever fill its map.
+        fs::write(&stores.nile.paths.library_json, "{ truncated").unwrap();
+        let known = census_over(&stores.borrowed(), "sideload", "s1").expect("readable");
+        assert_eq!(
+            pairs(&known),
+            vec![
+                ("legendary:l2", "/games/epic/l2"),
+                ("gog:g2", "/games/gog/g2"),
+                ("nile:n2", "/games/amazon/n2"),
+                ("steam:440", "/games/steam/440"),
+            ]
+        );
+        for (path, records) in &files {
+            fs::write(path, "{ truncated").unwrap();
+            assert!(
+                census_over(&stores.borrowed(), "sideload", "s1").is_none(),
+                "a corrupt {} was read as no installs",
+                path.display()
+            );
+            fs::write(path, records.to_string()).unwrap();
+        }
+    }
+
     /// Every census op, as the sidecar would send it with a census of its own.
     fn sidecar_calls() -> Vec<(&'static str, Vec<Value>)> {
         let theirs = json!([{ "key": "sidecar:made-up", "path": "/anywhere" }]);

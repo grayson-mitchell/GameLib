@@ -1,10 +1,14 @@
 //! The GOG side of the cross-store census (92.2-21, HANDOFF [92-21] and [92-23]): the library the mirror carries, each game
 //! with the installed overlay applied (the persisted list never stores install state; `GOGLibraryManager.getListOfGames`
 //! applies `installed.json` to it), read as [`CensusGame`]s. A game with no installed record reads not installed, so its
-//! stale `install_path` never counts.
+//! stale `install_path` never counts. The records of `installed.json` itself are read at check time too: the in-memory
+//! library and overlay are loaded by an async boot task. An `installed.json` that cannot be read makes the list unreadable.
 
-use gamelib_safety::census::{CensusGame, CensusSource};
-use gamelib_store::json::Json;
+use std::path::Path;
+
+use gamelib_safety::census::{with_installed_records, CensusGame, CensusSource};
+use gamelib_store::json::{parse, Json};
+use serde_json::json;
 
 use crate::ctx::GogCtx;
 
@@ -17,6 +21,39 @@ pub fn census_games(entries: &[Json]) -> Result<Vec<CensusGame>, String> {
     CensusGame::from_entries(RUNNER, &values)
 }
 
+/// The census view of the records of `installed.json` at `path` (`{ "installed": [ { appName, install_path, .. } ] }`): none
+/// when there is no file or no list in it yet, `Err` when it cannot be read or holds a record that cannot be placed.
+fn installed_games(path: &Path) -> Result<Vec<CensusGame>, String> {
+    let unreadable = || format!("{RUNNER}: installed.json cannot be read");
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(_) => return Err(unreadable()),
+    };
+    let Ok(Json::Obj(file)) = parse(&bytes) else {
+        return Err(unreadable());
+    };
+    let records = match file.get("installed") {
+        None => return Ok(Vec::new()),
+        Some(Json::Arr(records)) => records,
+        Some(_) => return Err(unreadable()),
+    };
+    records
+        .iter()
+        .map(|record| {
+            let record = record.to_value();
+            CensusGame::from_entry(
+                RUNNER,
+                &json!({
+                    "app_name": record.get("appName"),
+                    "is_installed": true,
+                    "install": { "install_path": record.get("install_path") },
+                }),
+            )
+        })
+        .collect()
+}
+
 /// The GOG library as a census source. Borrows the context; copies the overlaid list under the library lock and keeps nothing.
 pub struct GogCensus<'a>(pub &'a GogCtx);
 
@@ -27,7 +64,10 @@ impl CensusSource for GogCensus<'_> {
 
     fn games(&self) -> Result<Vec<CensusGame>, String> {
         let games = self.0.library().lock().games_overlaid();
-        census_games(&games)
+        Ok(with_installed_records(
+            census_games(&games)?,
+            installed_games(&self.0.paths.installed_json)?,
+        ))
     }
 }
 
@@ -35,7 +75,6 @@ impl CensusSource for GogCensus<'_> {
 mod tests {
     use super::*;
     use gamelib_safety::census::source_known_installs;
-    use serde_json::json;
 
     struct Listed(Vec<CensusGame>);
     impl CensusSource for Listed {
