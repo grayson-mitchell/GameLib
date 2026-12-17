@@ -943,7 +943,7 @@ export const RUST_STEAMINSTALL_PRESCREEN = 'steaminstall_prescreen' as const
  * `gamelib-steamlaunch` crate (`gamelib_steamlaunch::ops::dispatch`). Each takes one strict object whose appId is a
  * u32 in digits; the crate re-decodes it strictly and answers its own fixed refusal codes.
  */
-/** Rust-side channel name: `steamlaunch_play`. One Play of a Steam game (`dispatchSteamLaunch`), or the late-Steam-DRM fallback inside an adopted flight. Args `{ appId, flightId? }`; answers the Play answer (`{ kind: 'done', launched }` or a hand-off). Unbounded. */
+/** Rust-side channel name: `steamlaunch_play`. One Play of a Steam game, whole: the single flight, the route and its launch, the bridge head and the late-Steam-DRM fallback included. Args `{ appId }`; answers the launch's boolean. Unbounded. */
 export const RUST_STEAMLAUNCH_PLAY = 'steamlaunch_play' as const
 
 /** Rust-side channel name: `steamlaunch_launch_without_steam_once`. The refused-restart notice's one-shot "Launch without Steam" (`dispatchSteamLaunchWithoutSteamOnce`). Args `{ appId }`; answers the Play answer. Unbounded. */
