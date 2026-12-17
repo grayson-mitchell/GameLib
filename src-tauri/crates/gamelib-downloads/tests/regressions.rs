@@ -455,3 +455,128 @@ async fn pause_when_idle_is_noop() {
     assert_eq!(queue.installs("b"), 1);
     assert_eq!(queue.state(), "running");
 }
+
+async fn cancel(queue: &Queue) {
+    queue
+        .run(Command::Cancel {
+            remove_downloaded: false,
+        })
+        .await;
+}
+
+// Mechanism 1 of the wedge: the element a cancel acts on. Before anything has run it is the
+// persisted head, and after a cancel it is nothing until the next head starts, so a second click
+// cannot take the next download out of the queue.
+#[tokio::test(start_paused = true)]
+async fn wedge_current_cleared_before_restart() {
+    let mut queue = persisted(vec![
+        element_value("a", "gog"),
+        element_value("b", "gog"),
+        element_value("c", "gog"),
+    ]);
+    park().await;
+    cancel(&queue).await;
+    assert_eq!(queue.queued(), ["b", "c"]);
+    assert!(!queue.scenario.handle.is_running());
+
+    queue.run(Command::Startup).await;
+    assert_eq!(queue.pending(), ["install:gog:b"]);
+    assert!(queue.scenario.handle.is_running());
+
+    cancel(&queue).await;
+    cancel(&queue).await;
+    assert_eq!(queue.queued(), ["c"]);
+    assert_eq!(queue.installs("c"), 0);
+
+    queue.settle("b", "abort").await;
+    assert_eq!(queue.pending(), ["install:gog:c"]);
+    assert!(queue.scenario.handle.is_running());
+    assert_eq!(queue.installs("a"), 0);
+
+    queue.settle("c", "done").await;
+    assert!(!queue.scenario.handle.is_running());
+    assert_eq!(queue.state(), "idle");
+}
+
+// Mechanism 3: a run that never looks at its abort. The watchdog ends it, and the queue moves on.
+#[tokio::test(start_paused = true)]
+async fn wedge_abort_blind_run() {
+    let mut queue = Queue::with(&["a", "b"]).await;
+    cancel(&queue).await;
+    queue.advance(8 * 60 * 1000 - 1000).await;
+    assert_eq!(queue.installs("b"), 0);
+
+    queue.advance(2000).await;
+    assert_eq!(queue.installs("b"), 1);
+    assert_eq!(queue.queued(), ["b"]);
+    assert!(queue.scenario.handle.is_running());
+}
+
+// Mechanism 2: the cancel lands before the runner has registered anything to abort. The run's own
+// token is what reaches it, 300 ms later.
+#[tokio::test(start_paused = true)]
+async fn cancel_at_tick_0() {
+    let mut queue = Queue::with(&["a", "b"]).await;
+    let token = queue.scenario.fakes.runner.cancel_token("a");
+    assert!(!token.is_cancelled());
+
+    cancel(&queue).await;
+    assert!(token.is_cancelled());
+    assert_eq!(queue.queued(), ["b"]);
+
+    queue.advance(300).await;
+    assert_eq!(queue.installs("b"), 0);
+    queue.settle("a", "abort").await;
+    assert_eq!(queue.finished(), ["a:abort"]);
+    assert_eq!(queue.installs("b"), 1);
+    assert_eq!(queue.pending(), ["install:gog:b"]);
+    assert!(queue.scenario.handle.is_running());
+}
+
+impl Queue {
+    async fn online(&self, online: bool) {
+        self.scenario.fakes.host.set_online(online);
+        self.run(Command::Online(online)).await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn offline_edges() {
+    let mut queue = Queue::with(&["a"]).await;
+
+    // Online to offline pauses a running queue, as an auto-pause.
+    queue.online(false).await;
+    assert_eq!(queue.state(), "paused");
+    assert!(queue
+        .effects()
+        .iter()
+        .any(|e| e["kind"] == "log" && e["text"] == "System offline, auto-pausing downloads"));
+    queue.settle("a", "abort").await;
+    assert_eq!(queue.queued(), ["a"]);
+    assert!(queue.pending().is_empty());
+
+    // Offline to online resumes it.
+    queue.online(true).await;
+    assert_eq!(queue.state(), "running");
+    assert_eq!(queue.installs("a"), 2);
+    assert_eq!(queue.pending(), ["install:gog:a"]);
+
+    // A user pause is not resumed by either edge.
+    queue.run(Command::Pause).await;
+    queue.settle("a", "abort").await;
+    queue.online(false).await;
+    queue.online(true).await;
+    assert_eq!(queue.state(), "paused");
+    assert_eq!(queue.installs("a"), 2);
+
+    // Nor is a pause the user made while the queue was auto-paused.
+    queue.run(Command::Resume).await;
+    assert_eq!(queue.installs("a"), 3);
+    queue.online(false).await;
+    queue.settle("a", "abort").await;
+    queue.run(Command::Pause).await;
+    queue.online(true).await;
+    assert_eq!(queue.state(), "paused");
+    assert_eq!(queue.installs("a"), 3);
+    assert_eq!(queue.queued(), ["a"]);
+}
