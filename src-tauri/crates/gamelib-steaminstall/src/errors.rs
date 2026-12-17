@@ -343,6 +343,9 @@ pub struct ClassifiedError {
     pub rendered: String,
     pub message: String,
     pub action: ErrorAction,
+    /// The failure was a bounded read that never answered (the TS `isTimeoutError`). The copy does not say so,
+    /// so the flag is set by the caller that still holds the thrown value and read by the download manager.
+    pub timed_out: bool,
 }
 
 /// `t(key, default, params)`; a numeric `count` in `params` makes it i18next's plural lookup in the
@@ -373,6 +376,7 @@ fn classified(
         message: rendered.clone(),
         rendered,
         action: copy.action,
+        timed_out: false,
     }
 }
 

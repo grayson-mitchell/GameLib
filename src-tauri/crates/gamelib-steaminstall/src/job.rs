@@ -748,7 +748,8 @@ pub fn download_steam_depots(
         if cancel.is_cancelled() {
             return cancelled(skipped);
         }
-        let classified = classify_depot_error(&err, &ctx.catalog);
+        let mut classified = classify_depot_error(&err, &ctx.catalog);
+        classified.timed_out = err.prop("isTimeout") == Some(&serde_json::json!(true));
         log::warn!(
             "downloadSteamDepots: rust install failed before a job finished for appId {app_id}"
         );

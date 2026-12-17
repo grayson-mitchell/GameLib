@@ -9,7 +9,9 @@
 //! [`resolve_cancel_folder`] holds the folder strictly inside its root, and the removal itself is `gamelib-safety`'s guarded
 //! one, under the known-installs census and the home folders.
 //!
-//! **Steam** is not answered here: its size, its head check and its cancel-delete say so until 93-12 fills them.
+//! **Steam** is answered by its own crates, in process: the size by the store appdetails read, the head check by
+//! `steaminstall_queue_head_installed` and the cancel-delete by `steaminstall_delete_cancelled`. A Steam install folder can
+//! be shared by several games, so nothing here resolves or removes one itself.
 //!
 //! **No caller yet.** The cutover (93-17) puts [`ShellHost`] and [`ShellEmitter`] in the `DownloadsCtx`, after the store
 //! contexts are installed.
@@ -37,7 +39,7 @@ use serde_json::{json, Value};
 use crate::native_router::on_plain_thread;
 use crate::{
     gog_dispatch, knownfix_dispatch, launch_dispatch, legendary_dispatch, nile_dispatch,
-    safety_dispatch, sideload_dispatch,
+    safety_dispatch, sideload_dispatch, steaminstall_dispatch,
 };
 
 /// The size text of a download whose size is not known.
@@ -48,6 +50,9 @@ const KNOWN_FIXES_REGISTRANT: &str = "downloads-known-fixes";
 
 /// The registrant a cancel-delete holds.
 const CANCEL_DELETE_REGISTRANT: &str = "downloads-cancel-delete";
+
+/// The registrant the Steam head check holds: a yes clears the install's resume breadcrumb.
+const STEAM_HEAD_REGISTRANT: &str = "downloads-steam-head";
 
 /// How many times a delete that failed is tried again, and how long it waits before each: a runner that was just aborted
 /// can still be letting go of its files (the TS `rm` options `maxRetries: 5, retryDelay: 200`).
@@ -98,6 +103,15 @@ pub(crate) trait HostStores: Send + Sync + 'static {
 
     /// Every other game's install, for the removal guard. `None` when they could not all be listed.
     fn known_installs(&self, runner: &str, app: &str) -> Option<Vec<Known>>;
+
+    /// The title of the game each key of `known` names, as a key-to-title object, for a refusal notice.
+    fn known_titles(&self, known: &[Known]) -> Value;
+
+    /// The `steamcm_store_appdetails` reply for `app`.
+    fn steam_appdetails(&self, app: String) -> BoxFuture<Result<Value, String>>;
+
+    /// Runs one `steaminstall_*` op to its answer. Blocks, so it is called from a plain thread.
+    fn steam_install_op(&self, op: &'static str, args: Value) -> Result<Value, String>;
 }
 
 /// [`HostStores`] over the process's installed contexts.
@@ -204,6 +218,26 @@ impl HostStores for InstalledStores {
     fn known_installs(&self, runner: &str, app: &str) -> Option<Vec<Known>> {
         safety_dispatch::census_for(runner, app)
     }
+
+    fn known_titles(&self, known: &[Known]) -> Value {
+        safety_dispatch::titles_for(known)
+    }
+
+    fn steam_appdetails(&self, app: String) -> BoxFuture<Result<Value, String>> {
+        Box::pin(async move {
+            let op = "steamcm_store_appdetails";
+            on_plain_thread(op, move || {
+                gamelib_steamcm::dispatch(op, &[json!({ "appId": app })])
+            })
+            .await?
+        })
+    }
+
+    fn steam_install_op(&self, op: &'static str, args: Value) -> Result<Value, String> {
+        let ctx = steaminstall_dispatch::op_ctx();
+        let settings = steaminstall_dispatch::op_settings().unwrap_or_default();
+        gamelib_steaminstall::ops::dispatch(op, ctx.as_ref(), &settings, &[args])
+    }
 }
 
 /// The folder a cancelled download's files are removed from: `folder` lies strictly inside `root`.
@@ -283,6 +317,93 @@ fn size_of(info: &Value) -> String {
     }
 }
 
+/// A Steam download's size text: an installed copy's recorded size, else the store page's storage figure, else `?? MB`.
+/// Never an error: a size that could not be read is not a reason to hold up the queue.
+async fn steam_size_text(
+    stores: &dyn HostStores,
+    log: &LogFn,
+    element: &Json,
+    app: String,
+) -> String {
+    let params = element
+        .get("params")
+        .map(Json::to_value)
+        .unwrap_or(Value::Null);
+    let info = &params["gameInfo"];
+    if info["is_installed"] == json!(true) {
+        if let Some(size) = info["install"]["install_size"]
+            .as_str()
+            .filter(|size| !size.is_empty())
+        {
+            return size.to_owned();
+        }
+    }
+    // The id becomes part of a URL.
+    if app.is_empty() || !app.bytes().all(|b| b.is_ascii_digit()) {
+        log(
+            Level::Warning,
+            "getSteamInstallSize: rejected an appId that is not a numeric string",
+        );
+        return UNKNOWN_SIZE.to_owned();
+    }
+    let failure = match stores.steam_appdetails(app.clone()).await {
+        Ok(reply) if reply["ok"] == json!(true) => {
+            return match reply["result"]["storageBytes"].as_f64() {
+                Some(bytes) if bytes > 0.0 && bytes.is_finite() => {
+                    gamelib_info::sysinfo::format::filesize(bytes, true)
+                }
+                _ => UNKNOWN_SIZE.to_owned(),
+            };
+        }
+        Ok(reply) => reply["kind"].as_str().unwrap_or("bad-reply").to_owned(),
+        Err(error) => error,
+    };
+    log(
+        Level::Warning,
+        &format!("getSteamInstallSize: store appdetails failed for appId {app}: {failure}"),
+    );
+    UNKNOWN_SIZE.to_owned()
+}
+
+/// The protected roots a Steam removal is given: the home folders, GameLib's own folders and Wine prefixes, and the two
+/// folders the settings name. Built from settings and app paths only, never from the download being removed.
+fn steam_protected_roots(home: &Path, app_folder: &Path, settings: &Value) -> Vec<String> {
+    let games = home.join("Games").join("GameLib");
+    let prefixes = games.join("Prefixes");
+    let text = |path: &Path| path.to_string_lossy().into_owned();
+    let setting = |key: &str| settings[key].as_str().unwrap_or_default().to_owned();
+    let candidates = [
+        text(home),
+        text(app_folder),
+        text(&games),
+        text(&prefixes),
+        text(&prefixes.join("default")),
+        text(&prefixes.join("shared")),
+        setting("defaultInstallPath"),
+        setting("sharedWinePrefix"),
+    ]
+    .into_iter()
+    .chain(protected_roots(home));
+    let mut roots: Vec<String> = Vec::new();
+    for root in candidates {
+        if !root.is_empty() && !roots.contains(&root) {
+            roots.push(root);
+        }
+    }
+    roots
+}
+
+/// What a `steaminstall_delete_cancelled` answer came to. Anything that is not a delete is a refusal.
+fn steam_cancel_delete_of(reply: &Value) -> CancelDelete {
+    match reply["status"].as_str() {
+        Some("deleted") if reply["keptSharedDirectory"] == json!(true) => {
+            CancelDelete::KeptSharedDirectory
+        }
+        Some("deleted") => CancelDelete::Done,
+        _ => CancelDelete::Refused,
+    }
+}
+
 /// The folders no removal may take out, whatever the census says: the user's home and the folders people keep their own
 /// files in.
 fn protected_roots(home: &Path) -> Vec<String> {
@@ -340,6 +461,45 @@ impl ShellHost {
             .to_owned()
     }
 
+    /// The cancel-delete of a Steam download: the install crate's own, with the census and the protected roots only
+    /// the shell holds. It waits for the cancelled run to settle first, so this blocks.
+    fn delete_cancelled_steam(&self, app: &str) -> CancelDelete {
+        // An unreadable census is sent as `null`, which the guard refuses.
+        let known = self.stores.known_installs("steam", app).map(|known| {
+            let titles = self.stores.known_titles(&known);
+            known
+                .into_iter()
+                .map(|install| {
+                    json!({
+                        "title": titles.get(&install.key).cloned().unwrap_or(Value::Null),
+                        "key": install.key,
+                        "path": install.path,
+                    })
+                })
+                .collect::<Vec<_>>()
+        });
+        let paths = &self.launch.engine.paths;
+        let settings = Value::Object(gamelib_engine::config::global_settings(&self.launch.engine));
+        let request = json!({
+            "appId": app,
+            "knownInstalls": known,
+            "protectedRoots": steam_protected_roots(&paths.user_home, &paths.app_folder, &settings),
+        });
+        match self
+            .stores
+            .steam_install_op("steaminstall_delete_cancelled", request)
+        {
+            Ok(reply) => steam_cancel_delete_of(&reply),
+            Err(error) => {
+                self.line(
+                    Level::Warning,
+                    &format!("SteamCancelDelete: no reply for appId {app}: {error}"),
+                );
+                CancelDelete::Refused
+            }
+        }
+    }
+
     /// The body of [`Host::cancel_delete`]. Blocks on the filesystem.
     fn delete_cancelled(&self, element: &Json) -> CancelDelete {
         let (Some(runner), Some(app)) = (element::runner(element), element::app_name(element))
@@ -351,11 +511,7 @@ impl ShellHost {
             return CancelDelete::Refused;
         };
         if runner == "steam" {
-            self.line(
-                Level::Error,
-                "Could not remove cancelled download folder: Steam is not supported by this host yet",
-            );
-            return CancelDelete::Refused;
+            return self.delete_cancelled_steam(app);
         }
         let info = self.stores.game_info(runner, app).unwrap_or(Value::Null);
         let Some(folder_name) = info["folder_name"].as_str().filter(|name| !name.is_empty()) else {
@@ -492,11 +648,12 @@ impl Host for ShellHost {
 
     fn size_text(&self, element: Json) -> BoxFuture<Result<String, String>> {
         let stores = Arc::clone(&self.stores);
+        let log = Arc::clone(&self.log);
         Box::pin(async move {
             let query = InfoQuery::of(&element)
                 .ok_or_else(|| "the queue element names no app or no runner".to_owned())?;
             match query.runner.as_str() {
-                "steam" => return Err("size_text: steam is not supported by this host yet".into()),
+                "steam" => return Ok(steam_size_text(&*stores, &log, &element, query.app).await),
                 "sideload" => return Ok(UNKNOWN_SIZE.to_owned()),
                 // A title another launcher downloads has no size of its own.
                 "legendary" => {
@@ -548,9 +705,28 @@ impl Host for ShellHost {
         })
     }
 
-    fn steam_head_installed(&self, _element: Json) -> BoxFuture<bool> {
-        // Anything but a definite yes is `false`; 93-12 asks the Steam install crate.
-        Box::pin(std::future::ready(false))
+    fn steam_head_installed(&self, element: Json) -> BoxFuture<bool> {
+        let stores = Arc::clone(&self.stores);
+        let shutdown = self.shutdown.clone();
+        Box::pin(async move {
+            let Some(app) = element::app_name(&element).map(str::to_owned) else {
+                return false;
+            };
+            let params = element
+                .get("params")
+                .map(Json::to_value)
+                .unwrap_or(Value::Null);
+            let args = json!({ "appId": app, "params": params });
+            let registrant = shutdown.register(STEAM_HEAD_REGISTRANT);
+            let answer = on_plain_thread(STEAM_HEAD_REGISTRANT, move || {
+                let answer = stores.steam_install_op("steaminstall_queue_head_installed", args);
+                drop(registrant);
+                answer
+            })
+            .await;
+            // Anything but a definite yes is `false`, an error included.
+            matches!(answer, Ok(Ok(Value::Bool(true))))
+        })
     }
 
     fn cancel_delete(&self, element: Json) -> BoxFuture<CancelDelete> {
@@ -721,6 +897,11 @@ mod tests {
         known: Option<Vec<Known>>,
         fetch_error: Option<String>,
         asked: Mutex<Vec<InfoQuery>>,
+        /// What the appdetails read answers; unset is an error.
+        appdetails: Option<Value>,
+        /// What a `steaminstall_*` op answers; unset is an error.
+        steam_answer: Option<Value>,
+        steam_ops: Mutex<Vec<(&'static str, Value)>>,
     }
 
     impl HostStores for FakeStores {
@@ -747,6 +928,22 @@ mod tests {
         }
         fn known_installs(&self, _runner: &str, _app: &str) -> Option<Vec<Known>> {
             self.known.clone()
+        }
+        fn known_titles(&self, _known: &[Known]) -> Value {
+            json!({ "gog:other": "Other Game" })
+        }
+        fn steam_appdetails(&self, _app: String) -> BoxFuture<Result<Value, String>> {
+            let answer = self
+                .appdetails
+                .clone()
+                .ok_or_else(|| "steamcm_store_appdetails:panic".to_owned());
+            Box::pin(std::future::ready(answer))
+        }
+        fn steam_install_op(&self, op: &'static str, args: Value) -> Result<Value, String> {
+            self.steam_ops.lock().unwrap().push((op, args));
+            self.steam_answer
+                .clone()
+                .ok_or_else(|| "steaminstall:not-ready".to_owned())
         }
     }
 
@@ -1037,13 +1234,184 @@ mod tests {
         assert!(rig.stores.asked.lock().unwrap().is_empty());
     }
 
+    fn steam_element(game_info: Value) -> Json {
+        Json::from(json!({
+            "type": "install",
+            "params": { "appName": "620", "runner": "steam", "path": "/g", "gameInfo": game_info }
+        }))
+    }
+
     #[test]
-    fn the_steam_members_are_unsupported_here() {
+    fn a_steam_size_is_the_store_pages_storage_figure() {
+        let rig = rig(FakeStores {
+            appdetails: Some(json!({ "ok": true, "result": { "storageBytes": 1073741824u64 } })),
+            ..FakeStores::default()
+        });
+        let size = block(rig.host.size_text(steam_element(json!({}))));
+        assert_eq!(size, Ok("1 GiB".to_owned()));
+    }
+
+    #[test]
+    fn an_installed_steam_copy_keeps_its_recorded_size() {
         let rig = rig(FakeStores::default());
-        let steam = element("steam", "/g", "Windows");
-        assert!(block(rig.host.size_text(steam.clone())).is_err());
-        assert!(!block(rig.host.steam_head_installed(steam.clone())));
-        assert_eq!(block(rig.host.cancel_delete(steam)), CancelDelete::Refused);
+        let installed = json!({ "is_installed": true, "install": { "install_size": "3.2 GiB" } });
+        assert_eq!(
+            block(rig.host.size_text(steam_element(installed))),
+            Ok("3.2 GiB".to_owned())
+        );
+        assert!(rig.seen.lines().is_empty(), "the store was not asked");
+    }
+
+    #[test]
+    fn an_unknown_steam_size_is_the_unknown_text_and_never_an_error() {
+        let replies = [
+            None,
+            Some(json!({ "ok": false, "kind": "timeout" })),
+            Some(json!({ "ok": true, "result": { "storageBytes": null } })),
+            Some(json!({ "ok": true, "result": { "storageBytes": 0 } })),
+        ];
+        for reply in replies {
+            let rig = rig(FakeStores {
+                appdetails: reply.clone(),
+                ..FakeStores::default()
+            });
+            let size = block(rig.host.size_text(steam_element(json!({}))));
+            assert_eq!(size, Ok("?? MB".to_owned()), "{reply:?}");
+        }
+    }
+
+    #[test]
+    fn a_steam_size_is_not_asked_for_an_id_that_is_not_a_number() {
+        let rig = rig(FakeStores {
+            appdetails: Some(json!({ "ok": true, "result": { "storageBytes": 1024 } })),
+            ..FakeStores::default()
+        });
+        let element = Json::from(json!({ "params": { "appName": "620/../1", "runner": "steam" } }));
+        assert_eq!(block(rig.host.size_text(element)), Ok("?? MB".to_owned()));
+    }
+
+    #[test]
+    fn the_head_is_installed_only_on_the_functions_true() {
+        for (answer, installed) in [
+            (Some(json!(true)), true),
+            (Some(json!(false)), false),
+            (Some(json!("true")), false),
+            (None, false),
+        ] {
+            let rig = rig(FakeStores {
+                steam_answer: answer.clone(),
+                ..FakeStores::default()
+            });
+            let element = steam_element(json!({}));
+            assert_eq!(
+                block(rig.host.steam_head_installed(element.clone())),
+                installed,
+                "{answer:?}"
+            );
+            assert_eq!(
+                *rig.stores.steam_ops.lock().unwrap(),
+                vec![(
+                    "steaminstall_queue_head_installed",
+                    json!({ "appId": "620", "params": element.get("params").unwrap().to_value() })
+                )]
+            );
+            assert!(rig.host.shutdown.drain(Duration::ZERO).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_steam_cancel_delete_answers_what_the_delete_function_answered() {
+        for (answer, outcome) in [
+            (Some(json!({ "status": "deleted" })), CancelDelete::Done),
+            (
+                Some(json!({ "status": "deleted", "keptSharedDirectory": true })),
+                CancelDelete::KeptSharedDirectory,
+            ),
+            (
+                Some(json!({ "status": "refused", "reason": "install restarted" })),
+                CancelDelete::Refused,
+            ),
+            (Some(json!({})), CancelDelete::Refused),
+            (None, CancelDelete::Refused),
+        ] {
+            let rig = rig(FakeStores {
+                known: Some(Vec::new()),
+                steam_answer: answer.clone(),
+                ..FakeStores::default()
+            });
+            assert_eq!(
+                block(rig.host.cancel_delete(steam_element(json!({})))),
+                outcome,
+                "{answer:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_steam_cancel_delete_is_sent_the_census_with_titles_and_the_protected_roots() {
+        let known = |key: &str, path: &str| Known {
+            key: key.to_owned(),
+            path: path.to_owned(),
+        };
+        let rig = rig(FakeStores {
+            known: Some(vec![known("gog:other", "/o"), known("nile:untitled", "/u")]),
+            steam_answer: Some(json!({ "status": "deleted" })),
+            ..FakeStores::default()
+        });
+        let games = rig.home.root().join("elsewhere");
+        std::fs::write(
+            rig.home.root().join("config.json"),
+            json!({ "version": "v0", "defaultSettings": { "defaultInstallPath": games.to_string_lossy() } })
+                .to_string(),
+        )
+        .unwrap();
+        block(rig.host.cancel_delete(steam_element(json!({}))));
+        let ops = rig.stores.steam_ops.lock().unwrap();
+        assert_eq!(ops.len(), 1);
+        let (op, request) = &ops[0];
+        assert_eq!(*op, "steaminstall_delete_cancelled");
+        assert_eq!(request["appId"], "620");
+        assert_eq!(
+            request["knownInstalls"],
+            json!([
+                { "key": "gog:other", "path": "/o", "title": "Other Game" },
+                { "key": "nile:untitled", "path": "/u", "title": null },
+            ])
+        );
+        let roots: Vec<&str> = request["protectedRoots"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|root| root.as_str().unwrap())
+            .collect();
+        let home = &rig.host.launch.engine.paths.user_home;
+        for root in [
+            home.clone(),
+            rig.host.launch.engine.paths.app_folder.clone(),
+            home.join("Games").join("GameLib"),
+            home.join("Games")
+                .join("GameLib")
+                .join("Prefixes")
+                .join("shared"),
+            home.join("Downloads"),
+            games,
+        ] {
+            assert!(
+                roots.contains(&root.to_string_lossy().as_ref()),
+                "{root:?} is not in {roots:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_steam_cancel_delete_with_no_census_sends_null() {
+        let rig = rig(FakeStores {
+            steam_answer: Some(json!({ "status": "refused" })),
+            ..FakeStores::default()
+        });
+        block(rig.host.cancel_delete(steam_element(json!({}))));
+        let ops = rig.stores.steam_ops.lock().unwrap();
+        assert_eq!(ops[0].1["knownInstalls"], Value::Null);
     }
 
     #[test]

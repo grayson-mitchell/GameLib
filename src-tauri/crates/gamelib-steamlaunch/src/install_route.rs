@@ -92,13 +92,20 @@ impl InstallAnswer {
     }
 
     /// The wire answer: `{ result, nativeOrphan }`, or `{ route: 'bridge', forceWindowsViaBottle,
-    /// nativeOrphan }`.
+    /// nativeOrphan }`. `timedOut` is for an in-process reader of [`InstallAnswer::Done`] and is left out:
+    /// the TypeScript reads the result with a strict schema.
     pub fn to_json(&self) -> Value {
         match self {
             InstallAnswer::Done {
                 result,
                 native_orphan,
-            } => json!({ "result": result, "nativeOrphan": native_orphan }),
+            } => {
+                let mut result = result.clone();
+                if let Some(members) = result.as_object_mut() {
+                    members.remove("timedOut");
+                }
+                json!({ "result": result, "nativeOrphan": native_orphan })
+            }
             InstallAnswer::Route {
                 answer,
                 native_orphan,
@@ -136,7 +143,7 @@ pub fn narrow_install_result(raw: &Value) -> Option<Value> {
     }
     let mut out = Map::new();
     out.insert("status".to_string(), json!(status));
-    let checks: [(&str, MemberCheck); 5] = [
+    let checks: [(&str, MemberCheck); 6] = [
         ("error", Value::is_string),
         ("deferredToSetup", Value::is_boolean),
         ("installdirFallbackUsed", Value::is_boolean),
@@ -144,6 +151,7 @@ pub fn narrow_install_result(raw: &Value) -> Option<Value> {
             matches!(v.as_str(), Some("retry" | "signIn" | "none"))
         }),
         ("handedOffToSteam", Value::is_boolean),
+        ("timedOut", Value::is_boolean),
     ];
     for (key, check) in checks {
         if let Some(value) = raw.get(key) {
