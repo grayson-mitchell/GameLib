@@ -6,10 +6,10 @@ current_phase: 93
 current_phase_name: Download manager
 status: executing
 stopped_at: Phase 98 context gathered
-last_updated: "2026-12-17T10:13:59.986Z"
+last_updated: "2026-12-17T18:32:12.023Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 93 execution started
-state_head: 1e017e7b6d6cbc5a049bca65af79fef39fc18bab
+state_head: e6fca1750cf80bf3835b629ebde98b5db3b1a1ad
 progress:
   total_phases: 42
   completed_phases: 31
@@ -2725,6 +2725,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261211-9uv | Bridge Stop clears the engine selection; record Phase 87 owed checks 56b-1, 56b-2, 56b-3, 56c-3 | 2026-12-11 | 535ec1466b | — | [261211-9uv-bridge-stop-clears-the-engine-selection-](./quick/261211-9uv-bridge-stop-clears-the-engine-selection-/) |
 | 261217-uns | Fix open 95.1 review findings (IN-06 skipped) | 2026-12-17 | d62e5b73ff | — | [261217-uns-fix-open-95-1-review-findings](./quick/261217-uns-fix-open-95-1-review-findings/) |
 | 261217-vml | Retire expired D-13 DRM gate test; drop unreachable bottle-guard comparison | 2026-12-17 | f84e33a06d | — | [261217-vml-retire-stale-drm-gate-and-drop-unreachab](./quick/261217-vml-retire-stale-drm-gate-and-drop-unreachab/) |
+| 261218-a7h | T-93-12: reject install and update requests whose two runner fields differ | 2026-12-18 | e6fca1750c | — | [261218-a7h-t-93-12-reject-install-and-update-reques](./quick/261218-a7h-t-93-12-reject-install-and-update-reques/) |
 
 ## Deferred Items
 

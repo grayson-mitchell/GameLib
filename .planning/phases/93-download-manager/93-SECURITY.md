@@ -1,8 +1,8 @@
 ---
 phase: "93"
 slug: "download-manager"
-status: draft
-threats_open: 1
+status: verified
+threats_open: 0
 asvs_level: 1
 created: "2026-12-18"
 ---
@@ -28,7 +28,7 @@ created: "2026-12-18"
 | T-93-09 | Tampering | a cancel-delete case removing a real folder | high | mitigate | install paths in every case sit under the case's `createFakeHomeProfile()` root; the harness refuses a scenario path outside it before running | closed |
 | T-93-10 | Denial of service | a stuck download never failing | medium | mitigate | only an observed advance re-arms (D-07), so a heartbeat cannot keep a dead run alive past 8 minutes | closed |
 | T-93-11 | Denial of service | a non-numeric or huge `percent` in a payload | low | mitigate | `percent` is read as `f64` only when it is a finite number; anything else counts as absent and the bytes rule alone applies | closed |
-| T-93-12 | Tampering | renderer-supplied install arguments persisted into the queue | high | mitigate | strict validators equal to zod (unknown keys refused, length caps, runner match), proven on a shared case file; a rejection is logged by channel name only | **open** |
+| T-93-12 | Tampering | renderer-supplied install arguments persisted into the queue | high | mitigate | strict validators equal to zod (unknown keys refused, length caps, runner match), proven on a shared case file; a rejection is logged by channel name only | closed |
 | T-93-13 | Denial of service | a second startup timer or an unbounded boot wait | medium | mitigate | the `AtomicBool` latch and a 5 s sleep raced against the shutdown token; the registrant is held only while waiting | closed |
 | T-93-14 | Denial of service | exit waiting on the queue | medium | mitigate | `mark_quitting` is a synchronous atomic store plus a non-waiting wake-up send, placed before the drains; the source gates pin handle_exit's shape | closed |
 | T-93-15 | Information disclosure | runner error text in logs and dialogs | low | accept | the same text the TS logs and shows today; nothing new is logged | closed |
@@ -65,7 +65,7 @@ created: "2026-12-18"
 
 ### Notes
 
-- **T-93-12 (open, blocking):** the declared "runner match" is absent. `params.runner` is never compared with `params.gameInfo.runner` (`src-tauri/src/downloads_native.rs:10-11,191-192`), and `installArgsCases.json:3979,4265` pin a mismatch as valid. Left out in 93-08 to stay equal to the old zod schema (`93-08-SUMMARY.md:132`). To close: compare the two (the `gog-redist` probe must keep passing), or accept the risk here.
+- **T-93-12 (closed 2026-12-18):** the runner match was absent at first audit. Added by quick task 261218-a7h (`6e2fdcfc82`, tests `88abaaedb4`, `e6fca1750c`): `install`, `updateGame` and `downloads_enqueue` refuse a request whose `params.runner` differs from `params.gameInfo.runner`. `cargo test --bin gamelib-shell downloads_`: 167 passed.
 - **T-93-21, T-93-35:** register text says `try_send`; the implementation is an equivalent 2 s bounded `send` (`src-tauri/src/downloads_dispatch.rs:483-490`).
 - Mitigations naming the TS oracle harness were judged by their replacements; 93-21 deleted the harness.
 
@@ -82,12 +82,13 @@ created: "2026-12-18"
 | Audit Date | Threats Total | Closed | Open | Run By |
 |---|---|---|---|---|
 | 2026-12-18 | 45 | 44 | 1 | gsd-security-auditor |
+| 2026-12-18 | 45 | 45 | 0 | orchestrator, after fix 6e2fdcfc82 (T-93-12 re-checked by its tests) |
 
 ## Sign-Off
 
 - [x] All threats have a disposition (mitigate / accept / transfer)
 - [x] Accepted risks documented in Accepted Risks Log
-- [ ] `threats_open: 0` confirmed
-- [ ] `status: verified` set in frontmatter
+- [x] `threats_open: 0` confirmed
+- [x] `status: verified` set in frontmatter
 
-**Approval:** pending
+**Approval:** verified 2026-12-18
