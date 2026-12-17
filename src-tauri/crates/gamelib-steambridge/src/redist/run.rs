@@ -109,7 +109,8 @@ impl PassStatus {
     }
 }
 
-/// What a pass answers (Q7): a status, the component labels it installed and the depot ids that failed.
+/// What a pass answers (Q7): a status, the component labels it installed and the ledger keys of the entries that
+/// failed (`<hasRunKey>|<name>`, or `|<depot>|<name>` for an entry with no key).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PassOutcome {
     pub status: PassStatus,
