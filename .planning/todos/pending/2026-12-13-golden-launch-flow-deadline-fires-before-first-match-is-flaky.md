@@ -32,3 +32,8 @@ The flake did not live in the wire mode. After 97.3-13 removed `Mode::Wire`, `go
 other runs also failed `the_replayed_cases_run_through_the_op_exactly_as_recorded`). The same file at the 97.3-12 base
 failed in 5 of 8 runs, so the flake predates this plan and is the deadline effects' tasks racing `settle()` (64 yields, no
 clock move) on this 4-core box. The fix above still stands.
+
+## Same family, noted at the 97.3 close-out (2026-12-18)
+
+The 97.3 cloud run (Linux) also saw `two_sessions` and `session_reactions_rig` in `gamelib-steambridge` fail under load, beside
+`golden_launch_flow`. Neither was investigated separately; check both when taking this todo.
