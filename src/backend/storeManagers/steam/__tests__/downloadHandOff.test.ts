@@ -22,8 +22,8 @@ import type { InstallResult } from 'common/types/game_manager'
 import type { ManagerDeps } from 'backend/services/types'
 import type { SteamRouterGame } from '../router/steamRouter'
 import {
-  REABORT_INTERVAL_MS,
   registerSteamDownloadHandOff,
+  reportDownloadRunSettled,
   type HandOffCollaborators
 } from '../downloadHandOff'
 
@@ -395,7 +395,7 @@ describe('downloadsBridgeCancel', () => {
     r.send('downloadsBridgeCancel', { runToken: 'dl-1' })
     const late = new AbortController()
     r.controllers.set('620', late)
-    jest.advanceTimersByTime(REABORT_INTERVAL_MS)
+    jest.advanceTimersByTime(250)
     expect(late.signal.aborted).toBe(true)
 
     r.end({ status: 'abort' })
@@ -433,5 +433,22 @@ describe('downloadsBridgeCancel', () => {
     expect(r.aborts.call).not.toHaveBeenCalled()
     r.end({ status: 'done' })
     await flush()
+  })
+})
+
+describe('reportDownloadRunSettled', () => {
+  it('sends the token and the result in one call, and survives a refusal', async () => {
+    const requestRustInvoke = jest.fn(() =>
+      Promise.reject(new Error('downloads_run_settled:unknown-token'))
+    )
+    await reportDownloadRunSettled({ requestRustInvoke } as never, 'dl-7', {
+      status: 'abort'
+    })
+    expect(requestRustInvoke.mock.calls).toEqual([
+      [
+        'downloads_run_settled',
+        [{ runToken: 'dl-7', result: { status: 'abort' } }]
+      ]
+    ])
   })
 })

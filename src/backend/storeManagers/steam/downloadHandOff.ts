@@ -34,7 +34,7 @@ import { SteamRouterGame } from './router/steamRouter'
  * How often a cancelled run's abort is repeated until the run ends. The drivers register their abort controller some
  * way into a run, and some replace it with a new one, so a single abort can reach nothing.
  */
-export const REABORT_INTERVAL_MS = 250
+const REABORT_INTERVAL_MS = 250
 
 /** What a handed-off run is made of. Production is {@link defaultCollaborators}; a test scripts them. */
 export interface HandOffCollaborators {
@@ -150,6 +150,22 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/**
+ * The one `downloads_run_settled` call: a run's answer to the shell. A shell that does not take it (the run ended there
+ * first) costs a log line. Exported for its test.
+ */
+export async function reportDownloadRunSettled(
+  rust: RustInvokeDeps,
+  runToken: string,
+  result: InstallResult
+): Promise<void> {
+  await rust
+    .requestRustInvoke(RUST_DOWNLOADS_RUN_SETTLED, [{ runToken, result }])
+    .catch(() => {
+      logWarning(SETTLE_NOT_TAKEN, LogPrefix.Steam)
+    })
+}
+
 /** One run this listener is working on. */
 interface LiveRun {
   appId: string
@@ -187,13 +203,7 @@ export function registerSteamDownloadHandOff(
       })
     }
     runs.delete(frame.runToken)
-    await deps
-      .requestRustInvoke(RUST_DOWNLOADS_RUN_SETTLED, [
-        { runToken: frame.runToken, result }
-      ])
-      .catch(() => {
-        logWarning(SETTLE_NOT_TAKEN, LogPrefix.Steam)
-      })
+    await reportDownloadRunSettled(deps, frame.runToken, result)
   }
 
   ipc.on('downloadsBridgeRun', (_event: unknown, ...args: unknown[]) => {
