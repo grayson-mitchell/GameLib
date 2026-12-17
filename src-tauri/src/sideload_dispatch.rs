@@ -143,14 +143,15 @@ fn text_field(value: &Value, key: &str) -> Option<String> {
     value.get(key).and_then(Value::as_str).map(str::to_string)
 }
 
-/// `ShortcutGame` for the game, from its library entry: the TypeScript's `shortcutInputs`. The entry is `{}` for a game the library
+/// `ShortcutGame` for `runner`'s game, from its library entry: the TypeScript's `shortcutInputs` (the sideload ports, and the download
+/// manager's post-run step for gog, legendary and nile). The entry is `{}` for a game the library
 /// does not hold: an empty title (which the ops refuse) and no Steam capability. The app name is the port's own, so the strict
 /// decode of the channel still passes.
-pub(crate) fn shortcut_game(app_name: &str, entry: &Value) -> Value {
+pub(crate) fn shortcut_game(runner: &str, app_name: &str, entry: &Value) -> Value {
     let install = entry.get("install").unwrap_or(&Value::Null);
     let mut game = serde_json::Map::new();
     game.insert("appName".to_string(), json!(app_name));
-    game.insert("runner".to_string(), json!("sideload"));
+    game.insert("runner".to_string(), json!(runner));
     game.insert(
         "title".to_string(),
         json!(text_field(entry, "title").unwrap_or_default()),
@@ -170,10 +171,11 @@ pub(crate) fn shortcut_game(app_name: &str, entry: &Value) -> Value {
             game.insert(key.to_string(), json!(text));
         }
     }
-    // `storeCapabilities[info.runner].canAddSteamShortcut`: true for a sideloaded game, false for the library's `{}` sentinel.
+    // `storeCapabilities[info.runner].canAddSteamShortcut`: true for a sideloaded, GOG, Epic or Amazon game, false for the
+    // library's `{}` sentinel.
     game.insert(
         "canAddSteamShortcut".to_string(),
-        json!(text_field(entry, "runner").as_deref() == Some("sideload")),
+        json!(text_field(entry, "runner").as_deref() == Some(runner)),
     );
     Value::Object(game)
 }
@@ -205,7 +207,7 @@ pub(crate) fn shortcut_settings(settings: &serde_json::Map<String, Value>) -> Va
 /// runtime and refuse a tokio thread (`wrong-thread`), and a tokio blocking thread is still inside a runtime, so a port cannot call
 /// them where it runs. The thread holds a `Shutdown` registrant for its whole life, so an exit that begins waits for the call (the
 /// dispatchers carry their own bounds). `Err(())` is any failure to run or answer.
-async fn call_on_thread(
+pub(crate) async fn call_on_thread(
     shutdown: &gamelib_core::shutdown::Shutdown,
     call: &PortCall,
     args: Vec<Value>,
@@ -240,6 +242,7 @@ impl ShellSideloadPorts {
     /// The game's `ShortcutGame`, from the stored library entry.
     fn game(&self, app_name: &str) -> Value {
         shortcut_game(
+            "sideload",
             app_name,
             &gamelib_sideload::library::game_info(&self.reader, app_name),
         )

@@ -183,6 +183,7 @@ impl OutputSink for ProgressSink {
 /// test uses an app name of its own) and a context rooted in a temporary folder.
 #[cfg(test)]
 pub(crate) mod observed {
+    use gamelib_launch::runner::stream::LaunchLogSink;
     use std::path::Path;
     use std::sync::{Arc, Mutex, OnceLock};
 
@@ -274,6 +275,19 @@ pub(crate) mod observed {
 
     /// A context rooted in `root`, with `ui` as its sidecar seam (`None`: headless). Nothing reads the real profile.
     pub(crate) fn ctx(root: &Path, ui: Option<Arc<Frames>>) -> GogCtx {
+        ctx_with(root, ui, None)
+    }
+
+    /// [`ctx`], headless, whose launch context logs to `sink`.
+    pub(crate) fn ctx_logging(root: &Path, sink: Arc<dyn LaunchLogSink>) -> GogCtx {
+        ctx_with(root, None, Some(sink))
+    }
+
+    fn ctx_with(
+        root: &Path,
+        ui: Option<Arc<Frames>>,
+        sink: Option<Arc<dyn LaunchLogSink>>,
+    ) -> GogCtx {
         let mut engine = EngineCtx::new(
             Arc::new(StoreHost::new()),
             Arc::new(SystemClock),
@@ -313,8 +327,12 @@ pub(crate) mod observed {
             Shutdown::new(),
             Arc::new(ReqwestHttp::new()),
         ));
+        let mut launch = LaunchCtx::new(engine, knownfix, wine, info);
+        if let Some(sink) = sink {
+            launch = launch.with_log_sink(sink);
+        }
         GogCtx::new(
-            Arc::new(LaunchCtx::new(engine, knownfix, wine, info)),
+            Arc::new(launch),
             GogPaths::derive(root, root, &root.join("tools")),
             Platform::Linux,
         )
