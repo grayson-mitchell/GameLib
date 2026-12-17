@@ -24,6 +24,7 @@ const DELTA_CASES: &[&str] = &[
     "quirk_enqueue_in_startup_window",
     "quirk_pause_stale_current",
     "quirk_resume_before_abort_settled",
+    "quit_mid_download_today",
     "startup_offline_today",
     "user_pause_then_restart_today",
 ];

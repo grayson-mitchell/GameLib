@@ -897,6 +897,63 @@
     },
     "why": "A resume before the aborted run had settled. The TS started a second run of `a` at once, beside the first, and then took the first run's `abort` for the outcome of the download: it showed a `canceled` notification, recorded `a` as finished `abort` and removed it from the queue while its new run was in flight. The resume now publishes `running` and queues the start behind the aborted run. That run's settle is superseded: it says, records and removes nothing, and the new run starts then. The new run's `done` is the one outcome of the download, and it is the one that takes `a` out of the queue. A pause the user pressed is persisted as `userPaused` on the head (D-01), so the pause writes the queue with the flag and publishes the head carrying it. The resume writes the queue without the flag first."
   },
+  "quit_mid_download_today": {
+    "effects": {
+      "1": [
+        [
+          1,
+          0,
+          2
+        ],
+        [
+          1,
+          3,
+          4
+        ]
+      ],
+      "2": [
+        [
+          2,
+          0,
+          2
+        ],
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "The app is quitting; a stays in the download queue"
+        }
+      ]
+    },
+    "results": {
+      "3": {
+        "elements": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 0,
+            "params": {
+              "appName": "a",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "a",
+                "title": "Title of a",
+                "runner": "gog"
+              },
+              "size": "?? MB"
+            }
+          }
+        ],
+        "finished": [],
+        "state": "running"
+      }
+    },
+    "why": "D-02. The TS kept a download over a quit by pausing the queue first, so the quit was a pause: it published `paused` and told the user their installation was paused, and a run that settled before that pause landed was recorded as finished and removed. A quit is now the handle's quitting flag: the queue aborts its run without pausing, and the settle records, removes and announces nothing. The head is left as it is, with no `userPaused`, and the next startup resumes it exactly as recorded."
+  },
   "startup_offline_today": {
     "logPrefix": {
       "from": "Backend",

@@ -19,6 +19,11 @@
 //! such a head is paused until the user resumes it. A pause made for any other reason, a lost
 //! connection or a quit, is not persisted (D-02).
 //!
+//! A quit is the handle's quitting flag, not a command: a run the exit ends may settle before
+//! [`Command::MarkQuitting`] is received, and a full channel drops that command altogether. Once the
+//! flag is set no run is started and no settle finishes, records or removes anything, so the head
+//! is still queued for the next process to resume.
+//!
 //! An app has one run at a time. A resume that arrives before the run a pause aborted has settled
 //! queues its start behind that run, and every start, queued or not, takes the next generation
 //! number. A settle whose generation is older than its app's latest is superseded: it starts the
@@ -240,7 +245,7 @@ impl Actor {
                 });
             }
             // The fact is the shared flag; the command is only a wake-up.
-            Command::MarkQuitting => {}
+            Command::MarkQuitting => self.abort_for_quit(),
             // No run is bridged until the shell's runner adapters exist.
             Command::BridgeSettled { .. } => {}
         }
@@ -518,8 +523,8 @@ impl Actor {
     /// already live: its own settle moves the queue on.
     async fn advance(&mut self, startup: bool) {
         loop {
-            // An exit starts nothing new. What is queued stays queued.
-            if self.ctx.shutdown.token().is_cancelled() {
+            // A quit or an exit starts nothing new. What is queued stays queued.
+            if self.is_quitting() || self.ctx.shutdown.token().is_cancelled() {
                 return self.end_loop();
             }
             let Some(head) = self.queue.first().cloned() else {
@@ -599,6 +604,10 @@ impl Actor {
     }
 
     async fn start_or_defer(&mut self, startup: bool, mut head: Json) {
+        // Also reached after a wait, which a quit may have arrived in.
+        if self.is_quitting() {
+            return self.end_loop();
+        }
         if startup && element::is_steam_managed_externally(&head) {
             // A persisted Steam head is offered for resuming and not started unattended (D-03).
             let app = element::app_name(&head).unwrap_or_default().to_owned();
@@ -700,6 +709,15 @@ impl Actor {
             ..
         } = self.runs.remove(index);
         let app = element::app_name(&element).unwrap_or_default().to_owned();
+        // Ahead of everything else and whatever the outcome: a run the quit ended did not fail and
+        // did not finish (D-02).
+        if self.is_quitting() {
+            self.log(
+                Level::Info,
+                &format!("The app is quitting; {app} stays in the download queue"),
+            );
+            return;
+        }
         match self.latest.get(&app) {
             Some(latest) if generation < *latest => return self.superseded(startup, &app).await,
             _ => {}
@@ -810,6 +828,9 @@ impl Actor {
     }
 
     async fn resume(&mut self) {
+        if self.is_quitting() {
+            return;
+        }
         self.auto_paused = false;
         let mut queue = self.queue.clone();
         let mut lifted = false;
@@ -831,6 +852,23 @@ impl Actor {
         } else if online && self.auto_paused {
             self.log(Level::Info, "System online, auto-resuming downloads");
             self.resume().await;
+        }
+    }
+
+    /// Signals the abort of whatever is running, for a quit. Nothing is persisted or published:
+    /// the elements stay as they are for the next process.
+    fn abort_for_quit(&mut self) {
+        if !self.is_quitting() {
+            return;
+        }
+        let running: Vec<Json> = self
+            .runs
+            .iter()
+            .filter(|run| !run.aborted)
+            .map(|run| run.element.clone())
+            .collect();
+        for element in running {
+            self.stop(&element);
         }
     }
 
