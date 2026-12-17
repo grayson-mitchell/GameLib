@@ -30,11 +30,10 @@ use gamelib_steambridge::redist::ledger::LEDGER_FILE;
 use redist_rig::{find_child, pid_alive, reg_steps, Rig};
 use serde_json::json;
 
-/// A sleep length no other process on the machine uses, so a `pgrep -f` on it finds this child only.
-const MARKER: &str = "61.7391";
-
 #[test]
 fn shutdown_during_a_redist_installer_leaves_no_orphan_and_no_exit_path_restore() {
+    // The installer's sleep length, this process's own, so `find_child` finds this run's child only.
+    let marker = redist_rig::marker("61.7391");
     let dir = tempfile::tempdir().expect("temp dir");
     let root = dir.path().to_path_buf();
     let Rig {
@@ -44,14 +43,14 @@ fn shutdown_during_a_redist_installer_leaves_no_orphan_and_no_exit_path_restore(
         bottle,
         engine,
         after_cancel,
-    } = redist_rig::rig(&root, MARKER);
+    } = redist_rig::rig(&root, &marker);
 
     // The op's thread: `ops::dispatch` holds the `steambridge` registrant for the whole op.
     let op = std::thread::spawn(move || {
         ops::dispatch("steambridge_redist_install", Some(&bridge), &[args])
     });
 
-    let pid = find_child(MARKER, Duration::from_secs(10)).expect("the installer never started");
+    let pid = find_child(&marker, Duration::from_secs(10)).expect("the installer never started");
     assert!(
         pid_alive(pid),
         "the installer is not running before the exit"

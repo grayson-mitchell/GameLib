@@ -4,8 +4,9 @@
 //!
 //! The two are separate test binaries, and so separate processes: the quit cancels
 //! `gamelib_core::shutdown::global()`, which cannot be reset, and the redist slot (`redist::install_for_test`) and the
-//! tracked-op registry are process-wide. Each binary passes its own sleep marker, a sleep length no other process on
-//! the machine uses, so a `pgrep -f` on it finds that binary's child only.
+//! tracked-op registry are process-wide. Each binary passes its own sleep marker ([`marker`]): the marker carries the
+//! test process's pid and `find_child` matches it to the end of the command line, so a concurrent run from a sibling
+//! worktree, or a `sleep` left by an earlier failed run, is never matched.
 //!
 //! The download is scripted to answer one vcredist depot with one entry; the "wine" is a small script that answers
 //! `reg` steps at once (so the null display window opens and its marker is written to the ledger) and runs `sleep`
@@ -91,14 +92,19 @@ pub fn reg_steps(log: &Path) -> usize {
         .count()
 }
 
-/// The pid of the one process running `sleep <marker>`, polled for at most `limit`.
+/// The sleep length of this test process's installer stand-in: `base` with the process id appended as further
+/// decimals, so it is still a length `sleep` takes.
+pub fn marker(base: &str) -> String {
+    format!("{base}{}", std::process::id())
+}
+
+/// The pid of the one process running `sleep <marker>`, polled for at most `limit`. The pattern is end-anchored, so
+/// the marker of a process whose pid merely extends this one's digits does not match.
 pub fn find_child(marker: &str, limit: Duration) -> Option<u32> {
+    let pattern = format!("sleep {}$", marker.replace('.', "\\."));
     let started = Instant::now();
     while started.elapsed() < limit {
-        let out = Command::new("pgrep")
-            .args(["-f", &format!("sleep {marker}")])
-            .output()
-            .ok()?;
+        let out = Command::new("pgrep").args(["-f", &pattern]).output().ok()?;
         let text = String::from_utf8_lossy(&out.stdout);
         if let Some(pid) = text.lines().find_map(|l| l.trim().parse::<u32>().ok()) {
             return Some(pid);

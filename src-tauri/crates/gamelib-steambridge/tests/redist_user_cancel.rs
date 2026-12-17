@@ -29,12 +29,11 @@ use gamelib_steaminstall::ops::cancel_tracked_app;
 use redist_rig::{find_child, pid_alive, reg_steps, steps, Rig};
 use serde_json::json;
 
-/// A sleep length no other process on the machine uses, so a `pgrep -f` on it finds this child only.
-const MARKER: &str = "61.7394";
-
 #[test]
 fn a_user_cancel_during_a_redist_installer_ends_the_real_child_and_keeps_the_user_cancel_contract()
 {
+    // The installer's sleep length, this process's own, so `find_child` finds this run's child only.
+    let marker = redist_rig::marker("61.7394");
     let dir = tempfile::tempdir().expect("temp dir");
     let root = dir.path().to_path_buf();
     let Rig {
@@ -44,7 +43,7 @@ fn a_user_cancel_during_a_redist_installer_ends_the_real_child_and_keeps_the_use
         bottle,
         engine,
         after_cancel,
-    } = redist_rig::rig(&root, MARKER);
+    } = redist_rig::rig(&root, &marker);
 
     let (answered, answers) = std::sync::mpsc::channel();
     let op = std::thread::spawn(move || {
@@ -52,7 +51,7 @@ fn a_user_cancel_during_a_redist_installer_ends_the_real_child_and_keeps_the_use
         let _ = answered.send(answer);
     });
 
-    let pid = find_child(MARKER, Duration::from_secs(10)).expect("the installer never started");
+    let pid = find_child(&marker, Duration::from_secs(10)).expect("the installer never started");
     assert!(
         pid_alive(pid),
         "the installer is not running before the user cancel"
@@ -105,7 +104,7 @@ fn a_user_cancel_during_a_redist_installer_ends_the_real_child_and_keeps_the_use
         "the steps after the cancel are not exactly the display restore (all steps: {logged:?})"
     );
     assert_eq!(
-        find_child(MARKER, Duration::from_millis(300)),
+        find_child(&marker, Duration::from_millis(300)),
         None,
         "an installer child is running after the user cancel"
     );
