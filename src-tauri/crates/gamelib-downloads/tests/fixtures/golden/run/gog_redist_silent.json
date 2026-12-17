@@ -1,0 +1,452 @@
+{
+  "family": "run",
+  "case": "gog_redist_silent",
+  "input": {
+    "seed": null,
+    "games": {
+      "gog:gog-redist": {
+        "info": {
+          "title": "Galaxy Common Redistributables"
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "enqueue",
+        "element": {
+          "type": "update",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "gog-redist",
+            "runner": "gog",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "gog-redist",
+              "title": "Title of gog-redist",
+              "runner": "gog"
+            },
+            "dependencies": [
+              "MSVC2017"
+            ]
+          }
+        }
+      },
+      {
+        "do": "settle",
+        "appName": "gog-redist",
+        "result": {
+          "resolve": {
+            "status": "done"
+          }
+        }
+      },
+      {
+        "do": "info"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "effects": [
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "gog-redist",
+              "runner": "gog",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "gog-redist",
+              "runner": "gog",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "runner",
+          "atMs": 0,
+          "op": "getInstallInfo",
+          "runner": "gog",
+          "appName": "gog-redist",
+          "args": [
+            "osx",
+            {}
+          ]
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "update",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "gog-redist",
+                "runner": "gog",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "gog-redist",
+                  "title": "Title of gog-redist",
+                  "runner": "gog"
+                },
+                "dependencies": [
+                  "MSVC2017"
+                ],
+                "size": "?? MB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "Title of gog-redist  was added to the download queue."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "update",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "gog-redist",
+                  "runner": "gog",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "gog-redist",
+                    "title": "Title of gog-redist",
+                    "runner": "gog"
+                  },
+                  "dependencies": [
+                    "MSVC2017"
+                  ],
+                  "size": "?? MB"
+                }
+              }
+            ],
+            "idle"
+          ]
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "update",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 0,
+              "params": {
+                "appName": "gog-redist",
+                "runner": "gog",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "gog-redist",
+                  "title": "Title of gog-redist",
+                  "runner": "gog"
+                },
+                "dependencies": [
+                  "MSVC2017"
+                ],
+                "size": "?? MB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "update",
+                "addToQueueTime": 1000,
+                "startTime": 1797508800000,
+                "endTime": 0,
+                "params": {
+                  "appName": "gog-redist",
+                  "runner": "gog",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "gog-redist",
+                    "title": "Title of gog-redist",
+                    "runner": "gog"
+                  },
+                  "dependencies": [
+                    "MSVC2017"
+                  ],
+                  "size": "?? MB"
+                }
+              }
+            ],
+            "running"
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "gog-redist",
+              "runner": "gog",
+              "status": "updating"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "gog-redist",
+              "runner": "gog",
+              "status": "updating"
+            }
+          ]
+        },
+        {
+          "kind": "notify",
+          "atMs": 0,
+          "title": "Galaxy Common Redistributables",
+          "body": "Update Started"
+        },
+        {
+          "kind": "runner",
+          "atMs": 0,
+          "op": "update",
+          "runner": "gog",
+          "appName": "gog-redist",
+          "args": [
+            {
+              "dependencies": [
+                "MSVC2017"
+              ],
+              "unattended": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effects": [
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "gog-redist",
+              "runner": "gog",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "gog-redist",
+              "runner": "gog",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "finished",
+          "value": [
+            {
+              "type": "update",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 1797508800000,
+              "params": {
+                "appName": "gog-redist",
+                "runner": "gog",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "gog-redist",
+                  "title": "Title of gog-redist",
+                  "runner": "gog"
+                },
+                "dependencies": [
+                  "MSVC2017"
+                ],
+                "size": "?? MB"
+              },
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "gog-redist added to download manager finished."
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "delete",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": null
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": []
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "gog-redist",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "gog-redist",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "gog-redist removed from download manager."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [],
+            "running"
+          ]
+        }
+      ]
+    },
+    {
+      "effects": [],
+      "result": {
+        "elements": [],
+        "finished": [
+          {
+            "type": "update",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 1797508800000,
+            "params": {
+              "appName": "gog-redist",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "gog-redist",
+                "title": "Title of gog-redist",
+                "runner": "gog"
+              },
+              "dependencies": [
+                "MSVC2017"
+              ],
+              "size": "?? MB"
+            },
+            "status": "done"
+          }
+        ],
+        "state": "idle"
+      }
+    }
+  ],
+  "file": {
+    "__internal__": {
+      "gamelib": {
+        "schemaVersion": 3
+      }
+    },
+    "finished": [
+      {
+        "type": "update",
+        "addToQueueTime": 1000,
+        "startTime": 1797508800000,
+        "endTime": 1797508800000,
+        "params": {
+          "appName": "gog-redist",
+          "runner": "gog",
+          "path": "{home}/games",
+          "platformToInstall": "osx",
+          "gameInfo": {
+            "app_name": "gog-redist",
+            "title": "Title of gog-redist",
+            "runner": "gog"
+          },
+          "dependencies": [
+            "MSVC2017"
+          ],
+          "size": "?? MB"
+        },
+        "status": "done"
+      }
+    ],
+    "queue": []
+  },
+  "pending": []
+}

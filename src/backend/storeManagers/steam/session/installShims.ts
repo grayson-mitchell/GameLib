@@ -1,13 +1,9 @@
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import {
   RUST_STEAMINSTALL_CANCEL,
-  RUST_STEAMINSTALL_DELETE_CANCELLED,
   RUST_STEAMINSTALL_DETECT_UPDATES,
   RUST_STEAMINSTALL_HELPER_REQUEST,
   RUST_STEAMINSTALL_LIBRARY_TARGETS,
-  RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
-  RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
-  RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
   RUST_STEAMINSTALL_VALIDATE,
   type RustInvokeChannel
 } from 'common/types/sidecarTransport'
@@ -15,8 +11,8 @@ import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 /**
  * The typed async shims over Rust's Steam install ops (`gamelib-steaminstall`, Phase 90.1, D-23). The install, update,
- * uninstall and depot path is Rust's; the TypeScript that survives 90.1 (the interim route shells, the bridge, the
- * download queue, the library manager) reaches it only through these until its own slice ports.
+ * uninstall and depot path is Rust's; the TypeScript that survives 90.1 (the bridge, the library manager) reaches it
+ * only through these until its own slice ports.
  *
  * Each shim is exactly one returned typed `requestRustInvoke(RUST_STEAMINSTALL_*)` call (the 86 shape rule, enforced by
  * `steamServicesShimSchedule.test.ts`): no second call, no statement before it, arguments built only from the shim's
@@ -52,25 +48,6 @@ export async function steaminstallCancel(
 }
 
 /**
- * Deletes the partial native install a cancelled download left, against every store's known installs and the
- * protected roots. Answers `{ status: 'deleted' }` or `{ status: 'refused', reason }`.
- */
-export async function steaminstallDeleteCancelled(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMINSTALL_DELETE_CANCELLED>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_DELETE_CANCELLED, [args])
-}
-
-/** Whether the download queue's head is already a current full install. Answers a boolean. */
-export async function steaminstallQueueHeadInstalled(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED, [args])
-}
-
-/**
  * One update-detection pass over the installed Steam apps (or `appIds` of them). Answers the `SteamUpdateState`s the
  * owner recorded, in library order. The default `{}` is a whole-library pass.
  */
@@ -79,25 +56,6 @@ export async function steaminstallDetectUpdates(
   args: OpArgs<typeof RUST_STEAMINSTALL_DETECT_UPDATES> = {}
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMINSTALL_DETECT_UPDATES, [args])
-}
-
-/**
- * The pre-launch update prompt's decision for a bridge launch, from the queue facts only TS holds. Answers
- * `{ kind: 'launch' | 'ask' | 'abort-notice' | 'invalid-args', ... }`; never touches the queue (D-04).
- */
-export async function steaminstallUpdatePromptPlan(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN, [args])
-}
-
-/** Records the prompt's answer (`dont-ask-again` writes the ack). Answers `{ kind: 'launch' | 'queue-update' }`. */
-export async function steaminstallUpdatePromptAnswer(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER, [args])
 }
 
 /**

@@ -209,7 +209,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 93: Download manager** — not planned
 - [x] **Phase 94: Humble Bundle and shortcuts** — 37/37 plans (32 in 18 waves + 5 gap closure 94-33..37 for CR-01, WR-04/05); completed 2026-12-08, re-verified passed 6/6, UAT item 6 passed live on signed v0.15.3 (SVC-04, SVC-05; D-01, D-02)
 - [x] **Phase 95: Steam bridge install** — complete 2026-12-09: 22 plans (15 in 8 waves, plus 7 UAT gap-closure plans); no live gate (D-05)
-- [ ] **Phase 95.1: Shared-redistributable runner and per-game bridge bottle removal in Rust**
+- [x] **Phase 95.1: Shared-redistributable runner and per-game bridge bottle removal in Rust** — complete 2026-12-17: 22 plans (21 in 13 waves, plus gap-closure plan 95.1-22 for G-95.1-1 / WR-01); re-verified passed 8/8, security threats_open 0
 - [x] **Phase 95.2: Bridge install runs in Rust** — complete 2026-12-09: 18 plans (16 in 8 waves, plus 2 UAT gap-closure plans); UAT 6/6, security threats_open 0
 - [x] **Phase 95.3: Bridge update, verify and uninstall in Rust, final deletion and live gate** — complete 2026-12-10: 24 plans (21 in 15 waves, plus 3 live-gate gap-closure plans); live gate passed (Avernum 6 + The Planet Crafter), STM-03 complete, security threats_open 0
 - [x] **Phase 96: Steam bridge launch and bottle lifecycle** — completed 2026-12-10 (split 2026-12-10 into 96 / 96.1 / 96.2 / 96.3 / 96.4, `96-CONTEXT.md` D-01; the sub-phases share the CONTEXT, and 96.4 runs the live gate)
@@ -221,7 +221,12 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 97.1: Steam bridge clone core and DRM mode in Rust**
 - [x] **Phase 97.2: Steam bridge overlay and session reactions in Rust**
 - [x] **Phase 97.3: Steam bridge cutover, TS deletion and live gate** (completed 2026-12-18)
-- [ ] **Phase 98: Shell cutover** — not planned
+- [ ] **Phase 98: Shell cutover** — split 2026-12-17 into 98 / 98.1 / 98.2 / 98.3 / 98.4 / 98.5 (operator-approved; the sub-phases share `98-CONTEXT.md`, the sidecar keeps running until 98.5, and 98.5 runs the live gate)
+- [ ] **Phase 98.1: Shell cutover — settings, engine facts and shortcuts** — not planned
+- [ ] **Phase 98.2: Shell cutover — Play, refresh and game management** — not planned
+- [ ] **Phase 98.3: Shell cutover — bridge install and maintenance orchestrator** — not planned
+- [ ] **Phase 98.4: Shell cutover — sign-in capture, links, quit and boot** — not planned
+- [ ] **Phase 98.5: Shell cutover — sidecar off, TS deletion and live gate** — not planned
 - [ ] **Phase 99: Sidecar deletion** — not planned
 - [ ] **Phase 100: Game page without the ⋮ menu**
 - [ ] **Phase 101: Steam Verify & Move install**
@@ -2019,10 +2024,50 @@ Plans:
   3. The finished list and persisted queue state survive restart
   4. The TypeScript download manager, `easydl` and their sidecar registrations are deleted in this phase
 
-**Plans:** 0 plans
+**Plans:** 22/22 plans executed
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 93 to break down)
+**Wave 1**
+- [x] 93-01-PLAN.md — TS oracle harness over the real queue and watchdog; watchdog and store goldens
+- [x] 93-02-PLAN.md — gamelib-downloads crate skeleton: store row, element, finished list, ports, handle with a synchronous quitting flag
+- [x] 93-03-PLAN.md — i18n CLDR plurals and `t_count`, proven against i18next; steaminstall switched over
+- [x] 93-04-PLAN.md — install observer and runner taps for progress and awaiting-user
+- [x] 93-05-PLAN.md — TS `DownloadQueueClient` seam; callers re-pointed; quit marks quitting before teardown
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 93-06-PLAN.md — queue and run goldens from the TS oracle, including the two relaunch cases
+- [x] 93-07-PLAN.md — Rust stall watchdog with `Runner::abortable`, replayed against the watchdog golden
+- [x] 93-08-PLAN.md — shell dispatch and the `gamelib-downloads` dependency: frontendReady latch, online edges, mark-quitting, four ops, zod-equal validators
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 93-09-PLAN.md — run step and notifications, replayed against the run golden; `DownloadsCtx` with the shutdown
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 93-10-PLAN.md — shell runners and host: typed runner calls, cancel until settled, cancel-folder removal
+- [x] 93-11-PLAN.md — queue actor with a shutdown registrant per run; queue, store and run goldens in full order
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 93-12-PLAN.md — Steam install/update routes, host members and abort arms behind the bridge hand-off port
+- [x] 93-13-PLAN.md — quirk fixes as recorded deltas (generation token, a stall moves the queue on, startup and empty-queue pause)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 93-14-PLAN.md — D-17 bridge hand-off frames (router, install, update, settle), run-settled op, cancel and stall trip, EOF settling
+- [x] 93-15-PLAN.md — post-install steps in Rust: shortcuts for gog/legendary/nile, GOG mac-arch check
+- [x] 93-16-PLAN.md — D-01 user pause persists; D-02 quit through the synchronous flag and relaunch-offline deltas
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 93-17-PLAN.md — cutover: Rust owns the queue and its seven channels
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 93-18-PLAN.md — GOG redist enqueues in-process; the redist frame and listener deleted
+- [x] 93-19-PLAN.md — bridge launch update gate moved to Rust; TS gate, shims and parsers deleted
+- [x] 93-20-PLAN.md — D-09 live-check todo for Phase 98, ownership rows, crates README, validation map
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [x] 93-21-PLAN.md — delete the TS download manager behind a port-complete gate, with its queue-only shims and the non-Steam router install/update members
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [x] 93-22-PLAN.md — delete the watchdog-only frames and the last deletedBy-93 rows, `downloadFile` and `easydl`; dead-code baselines
 
 ### Phase 94: Humble Bundle and shortcuts
 
@@ -2178,7 +2223,7 @@ Plans:
   3. Per-game bridge bottle removal runs in Rust behind the removal guard (D-02) and never touches a sibling bottle or follows a link
   4. The TS shared-redist modules and their schedule rows are deleted
 
-**Plans:** 21/21 plans executed in 13 waves
+**Plans:** 22/22 plans complete (21 in 13 waves + 1 gap closure)
 
 Plans:
 **Wave 1**
@@ -2227,6 +2272,9 @@ Plans:
 
 **Wave 13** *(blocked on Wave 12 completion)*
 - [x] 95.1-21-PLAN.md — Retire `store_version_gate` and `store_backup_file`; phase gate
+
+**Gap closure** *(G-95.1-1 from `95.1-UAT.md`, review WR-01)*
+- [x] 95.1-22-PLAN.md — Register-then-check cancel forward in `ProcWineRunner` (in-window unit proof), a real-child user-cancel arm in its own binary (`tests/redist_user_cancel.rs` on a shared `redist_rig`), WR-01 recorded fixed
 
 ### Phase 95.2: Bridge install runs in Rust (INSERTED)
 
@@ -2840,26 +2888,145 @@ Plans:
 
 ### Phase 98: Shell cutover
 
-**Goal**: Links, single-instance, quit and boot run with no sidecar, and dev builds stop prompting for the Keychain.
-**Requirements**: RET-01, RET-04
+**Goal**: The pass-through channels, store embed, files, connectivity, dialogs service, and game info and game-ops channels are served by Rust, with the sidecar still running for the rest.
+**Requirements**: RET-01
 **Depends on**: Phases 93, 94, 97
-**Research flag**: Standard
+**Research flag**: Standard (family research: `phases/98-shell-cutover/98-RESEARCH.md`)
+**Split (2026-12-17, operator-approved):** research sized the work at about 72 plans, so it runs as six sub-phases in strict sequence (98, 98.1, 98.2, 98.3, 98.4, 98.5) sharing `98-CONTEXT.md`. The sidecar keeps running until 98.5. The family's original success criteria are owned as follows: links and single-instance (SC1) and quit (SC2) are built in 98.4 and proved with no sidecar in 98.5; the dev vault (SC3) and the final deletions (SC4) are 98.5.
 **Success Criteria** (what must be TRUE):
-  1. A `gamelib://` link opens the right screen in a running app and in a cold start, and a second launch focuses the existing window
-  2. Quitting the app (menu, window close, tray) exits cleanly with no sidecar involved
-  3. A dev build launched with the dev-vault flag does not prompt for the Keychain on every launch, and release builds contain no dev vault code
-  4. `protocol.ts`, `quitHandler`, the TS boot sequence, `processGuards` and all remaining `sidecar/` registrations are replaced or deleted in this phase, with unreachable leftovers (`legacyZoomDataCleanup`, `devEpicCookieSweep`, `nativeImageShim`) deleted
+  1. Every renderer channel in these families is answered by Rust in the running app, with parity against goldens recorded from the real TS where behaviour is ported
+  2. The dead channels and handlers in these families are deleted on both sides, and `pnpm check:ipc-contract` is green
+  3. Schedule rows dated `deletedBy: 98` carry the sub-phase that actually deletes them, and the schedule tests are green
+  4. The app still builds and runs with the sidecar spawned for the families not yet cut over
+
+**Plans:** 13 plans
+
+Plans:
+**Wave 1**
+- [ ] 98-02-PLAN.md — schedule rows dated 98 re-dated by last caller (info, engineWine, humbleShortcuts, launchPortComplete, storeMirror); D-12 check 4 re-homed to Phase 99
+- [ ] 98-03-PLAN.md — schedule rows dated 98 re-dated by last caller (sideload, GOG, Legendary, Nile, Steam schedules)
+- [ ] 98-04-PLAN.md — new gamelib-app crate: the connectivity state machine, golden-pinned against the TS monitor, in CI
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 98-01-PLAN.md — tracer: the NativeHost::app_call seam; clipboard, getMaxCpus and App Management channels native
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 98-05-PLAN.md — open-page, notify, lock/unlock and relaunchApp native; the five dead channels deleted on both sides (D-10)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 98-06-PLAN.md — dialogs service: openDialog and dialogDisplayed native, one Rust in-app dialog emitter
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 98-07-PLAN.md — the ten store-embed channels native; TS registration and seam deleted
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 98-08-PLAN.md — files family native (openFolder, config/item reveal, checkDiskSpace, pathExists)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 98-09-PLAN.md — connectivity cutover: Rust owner and three channels; sidecar monitor reduced to a mirror
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 98-10-PLAN.md — getGameInfo and setGameMetadataOverride native; every game channel recorded from the TS
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 98-11-PLAN.md — getExtraInfo, getInstallInfo and getLaunchOptions native
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 98-12-PLAN.md — isNative, isGameAvailable, changeInstallPath and changeGameVersionPinnedStatus native; orphaned TS deleted
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 98-13-PLAN.md — close: sidecar-served ledger, rustInvoke orphan retirement and census, no row dated 98, decision record
+
+### Phase 98.1: Shell cutover — settings, engine facts and shortcuts (INSERTED)
+
+**Goal**: Settings read and write, engine/Wine fact assembly and shortcuts run in Rust with no TS assembly step.
+**Requirements**: RET-01
+**Depends on**: Phase 98
+**Research flag**: Standard (family research: `phases/98-shell-cutover/98-RESEARCH.md`)
+**Success Criteria** (what must be TRUE):
+  1. Global and per-game settings are read and written by Rust, with write shapes matching goldens recorded from the real TS
+  2. Engine/Wine facts that TS assembles before calling Rust today are assembled in Rust
+  3. Shortcut channels are served by Rust and their TS handlers are deleted
 
 **Plans:** 0 plans
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 98 to break down)
+- [ ] TBD (run /gsd-plan-phase 98.1 to break down)
+
+### Phase 98.2: Shell cutover — Play, refresh and game management (INSERTED)
+
+**Goal**: Play, library refresh, uninstall, move, import, update-check and Reset GameLib run in Rust.
+**Requirements**: RET-01
+**Depends on**: Phase 98.1
+**Research flag**: Standard (family research: `phases/98-shell-cutover/98-RESEARCH.md`)
+**Success Criteria** (what must be TRUE):
+  1. Play from the library and from the tray is started by Rust with no sidecar round-trip, including the retirement of the dead presence hooks
+  2. Refresh, uninstall, move, import and update-check are served by Rust
+  3. Reset GameLib works as it does today (D-08)
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 98.2 to break down)
+
+### Phase 98.3: Shell cutover — bridge install and maintenance orchestrator (INSERTED)
+
+**Goal**: Bridge install and maintenance are orchestrated in Rust and the download hand-off is gone.
+**Requirements**: RET-01
+**Depends on**: Phase 98.2
+**Research flag**: Standard (family research: `phases/98-shell-cutover/98-RESEARCH.md`)
+**Success Criteria** (what must be TRUE):
+  1. The bridge install and maintenance drivers are replaced by a Rust orchestrator and their TS is deleted (96.4 D-964-01, 97 D-03)
+  2. `downloads_handoff.rs`, `downloadHandOff.ts`, both hand-off frames, the `downloads_run_settled` op and the `BridgeHandOff` port are deleted
+  3. Steam Move, Verify and Stop behave as they do today (the Move stub and the bridge-DLL-only Verify are ported unchanged, D-13; Phase 101 replaces them)
+  4. The 32-bit reinstall offers, including `gogMacArchVerdict`, are served from Rust
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 98.3 to break down)
+
+### Phase 98.4: Shell cutover — sign-in capture, links, quit and boot (INSERTED)
+
+**Goal**: OAuth login capture, the remaining app-shell features, `gamelib://` links, the quit path and the boot sequence are implemented in Rust.
+**Requirements**: RET-01
+**Depends on**: Phase 98.3
+**Research flag**: Standard (family research: `phases/98-shell-cutover/98-RESEARCH.md`)
+**Success Criteria** (what must be TRUE):
+  1. A `gamelib://` link launches or offers to install the right game, warm and cold, handled in Rust (D-04 to D-07)
+  2. Menu, window close and tray Quit go through one Rust quit path (D-01 to D-03)
+  3. Everything boot and the sidecar READY line trigger today runs from the Rust boot sequence
+  4. OAuth capture and the remaining app-shell features, including the D-08 release check and changelog, login background and Snap warning, are served by Rust
+  5. No renderer channel is served by the sidecar
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 98.4 to break down)
+
+### Phase 98.5: Shell cutover — sidecar off, TS deletion and live gate (INSERTED)
+
+**Goal**: GameLib runs with no Node sidecar, the cutover's TS and wire are deleted, the dev vault is compiled out of release builds, and the family's live gate passes.
+**Requirements**: RET-01, RET-04
+**Depends on**: Phase 98.4
+**Research flag**: Standard (family research: `phases/98-shell-cutover/98-RESEARCH.md`)
+**Success Criteria** (what must be TRUE):
+  1. A `gamelib://` link opens the right screen in a running app and in a cold start, and a second launch focuses the existing window
+  2. Quitting the app (menu, window close, tray) exits cleanly with no sidecar involved
+  3. A dev build launched with the dev-vault flag does not prompt for the Keychain on every launch, and release builds contain no dev vault code
+  4. `protocol.ts`, `quitHandler`, the TS boot sequence, `processGuards` and all remaining `sidecar/` registrations are replaced or deleted, with unreachable leftovers (`legacyZoomDataCleanup`, `devEpicCookieSweep`, `nativeImageShim`) deleted
+  5. The single operator live gate (D-11, D-12) passes on the final tree
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (run /gsd-plan-phase 98.5 to break down)
 
 ### Phase 99: Sidecar deletion
 
 **Goal**: GameLib ships and updates with no Node runtime, and a gate keeps it that way.
 **Requirements**: RET-02, RET-03
-**Depends on**: Phase 98
+**Depends on**: Phase 98.5
 **Research flag**: Needs deeper research (packaged macOS build with sidecar absent, updater-from-previous-release test)
 **Success Criteria** (what must be TRUE):
   1. The macOS, Windows and Linux packages contain no Node runtime or sidecar binary, and the signed and notarized macOS build passes `codesign --verify --deep`

@@ -818,10 +818,11 @@ async fn a_scripted_guard_that_refuses_is_reached_only_through_the_seam_and_noth
     let ctx = world.ctx_over(runner.clone(), true);
     let game = tree(&world.bottle(GAME_BOTTLE));
     let siblings = world.siblings();
-    let guard = ScriptedGuard::new(&[(Tri::No, Reason::InsideKnownInstall)]);
+    let guard = Arc::new(ScriptedGuard::new(&[(Tri::No, Reason::InsideKnownInstall)]));
 
     let outcome =
-        remove_per_game_bottle_with(&ctx, &request_of(args(Some(GAME_BOTTLE))), &guard).await;
+        remove_per_game_bottle_with(&ctx, &request_of(args(Some(GAME_BOTTLE))), guard.clone())
+            .await;
 
     assert_eq!(
         outcome,
@@ -849,13 +850,14 @@ async fn a_guard_that_objects_after_cxbottle_answers_failed_and_deletes_nothing_
     let ctx = world.ctx_over(runner.clone(), true);
     let siblings = world.siblings();
     // Yes before anything is spawned, then no once cxbottle has run (WR-09).
-    let guard = ScriptedGuard::new(&[
+    let guard = Arc::new(ScriptedGuard::new(&[
         (Tri::Yes, Reason::Ok),
         (Tri::No, Reason::InsideKnownInstall),
-    ]);
+    ]));
 
     let outcome =
-        remove_per_game_bottle_with(&ctx, &request_of(args(Some(GAME_BOTTLE))), &guard).await;
+        remove_per_game_bottle_with(&ctx, &request_of(args(Some(GAME_BOTTLE))), guard.clone())
+            .await;
 
     assert_eq!(
         outcome,

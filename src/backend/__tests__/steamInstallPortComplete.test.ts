@@ -174,14 +174,13 @@ const KEPT = [
   // The shim layer over the steaminstall channels.
   `${STEAM}/session/installShims.ts`,
   `${STEAM}/session/installReplies.ts`,
-  `${STEAM}/session/installProgressFrames.ts`,
+  // 93-22: session/installProgressFrames.ts is deleted (downloadPortComplete.test.ts owns that gate).
   // The route shells' survivors (90.1-22, -24, -25). 90.2-25 deleted the shells themselves (installRouteShell.ts,
   // uninstallRouteShell.ts): the router's members call Rust's route (steamLaunchPortComplete.test.ts owns that gate).
   `${STEAM}/installFlight.ts`,
   // 95.3-15: uninstallBridge.ts is deleted (steamBridgeInstallPortComplete.test.ts owns that gate).
   // 96.3-17: uninstallBottle.ts is deleted (the bottled uninstall is Rust's `uninstall_bottle_directly`).
-  // 90.2-16 (ruling 8): moved from launchUpdateGate.ts.
-  `${STEAM}/bridge/bridgeLaunchUpdateGate.ts`,
+  // 93-19: bridge/bridgeLaunchUpdateGate.ts is deleted (the gate is the shell's downloads_launch_gate.rs).
   // The scheduled stragglers 90.1-26 kept for later phases.
   `${STEAM}/safeSteamRemove.ts`,
   // 90.2-25: installFormIpc.ts is deleted; its two bridge writes moved to bridge/bridgeInstallForm.ts.

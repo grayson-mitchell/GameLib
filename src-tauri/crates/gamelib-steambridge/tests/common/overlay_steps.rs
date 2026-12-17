@@ -21,6 +21,9 @@
 
 use std::collections::VecDeque;
 use std::fs;
+// Unix only: the tree helpers below seed modes and links, and every test that uses them is `#![cfg(unix)]`. Recorder,
+// FixedSource and the recording states stay portable, because golden_session_reactions and real_crossover use them on Windows.
+#[cfg(unix)]
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -456,6 +459,7 @@ impl RunToolPort for ScriptedTools {
                 }
             }
             Some(reply) => {
+                #[cfg(unix)]
                 if tool == "/bin/cp" {
                     if let Some(effect) = reply["effect"].as_str() {
                         apply_cp_effect(effect, &argv);
@@ -476,6 +480,7 @@ impl RunToolPort for ScriptedTools {
 
 /// What a scripted `cp` does to the disk, named on its recorded reply (`cpReply` of the oracle's rig): copies the tree the
 /// way `cp -c -R` or `cp -R -p` does (`copy`, modification times kept; `copy-fresh-mtime`, not), or leaves a half copy.
+#[cfg(unix)]
 pub fn apply_cp_effect(effect: &str, argv: &[String]) {
     let [.., src, dest] = argv else {
         panic!("a cp without a source and a destination: {argv:?}");
@@ -494,6 +499,7 @@ pub fn apply_cp_effect(effect: &str, argv: &[String]) {
     copy_tree(src, &target, effect == "copy").expect("copy the clone tree");
 }
 
+#[cfg(unix)]
 fn copy_tree(src: &Path, dest: &Path, keep_mtime: bool) -> std::io::Result<()> {
     let meta = fs::symlink_metadata(src)?;
     if meta.file_type().is_symlink() {
@@ -561,6 +567,7 @@ impl SettingsSource for FixedSource {
 
 /// Builds a case's tree from its golden seed: the files (`FakeHome::for_case` wrote them), then the seed config's
 /// directories, modes, links and modification times (`seedCloneTree` of the oracle's rig).
+#[cfg(unix)]
 pub fn seed_clone_tree(case: &Case, home: &FakeHome) {
     let Some(config) = case.seed_config() else {
         return;

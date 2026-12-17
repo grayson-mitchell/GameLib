@@ -420,99 +420,17 @@ describe('NileRouterGame members', () => {
     })
   })
 
-  describe('install and update run under the abort registry', () => {
-    test('install sends the typed hand-off, holds the app name in the registry for the run only, then adds shortcuts', async () => {
-      const held: boolean[] = []
-      const r: Rig = rig(
-        {
-          nile_install: () => {
-            held.push(
-              r.aborts.create.mock.calls.length === 1 &&
-                r.aborts.delete.mock.calls.length === 0
-            )
-            return { status: 'done' }
-          }
-        },
-        {},
-        { maxWorkers: 4 }
-      )
-      expect(
-        await r.game().install({
-          path: '/games',
-          platformToInstall: 'Windows'
-        } as Parameters<NileRouterGame['install']>[0])
-      ).toEqual({ status: 'done' })
-      expect(r.calls).toEqual([
-        {
-          channel: 'nile_install',
-          args: [
-            {
-              appName: APP,
-              path: '/games',
-              platformToInstall: 'Windows',
-              maxWorkers: 4
-            }
-          ]
-        }
-      ])
-      expect(held).toEqual([true])
-      expect(r.aborts.create).toHaveBeenCalledWith(APP)
-      expect(r.aborts.delete).toHaveBeenCalledWith(APP)
-      expect(addShortcuts).toHaveBeenCalledTimes(1)
-    })
+  test('has no install or update member: the Rust download queue runs both (93-21)', () => {
+    const g = rig().game()
+    for (const member of ['install', 'update']) {
+      expect({ member, present: member in g }).toEqual({
+        member,
+        present: false
+      })
+    }
+  })
 
-    test('an unset worker count and platform are left out of the install request, not sent as undefined', async () => {
-      const r = rig({ nile_install: { status: 'done' } })
-      await r
-        .game()
-        .install({ path: '/games' } as Parameters<NileRouterGame['install']>[0])
-      expect(r.calls[0]?.args).toEqual([{ appName: APP, path: '/games' }])
-    })
-
-    test('the registry entry goes when the call rejects, and the install rejects with it (no TS fallback)', async () => {
-      const r = rig({ nile_install: new Error('nile_install:failed') })
-      await expect(
-        r
-          .game()
-          .install({ path: '/games' } as Parameters<
-            NileRouterGame['install']
-          >[0])
-      ).rejects.toThrow('nile_install:failed')
-      expect(r.aborts.delete).toHaveBeenCalledWith(APP)
-      expect(addShortcuts).not.toHaveBeenCalled()
-    })
-
-    test.each([
-      [{ status: 'abort' }, { status: 'abort' }],
-      [
-        { status: 'error', error: 'setup failed' },
-        { status: 'error', error: 'setup failed' }
-      ],
-      [{ status: 'error' }, { status: 'error' }]
-    ])('install %j answers %j and adds no shortcuts', async (rust, want) => {
-      const r = rig({ nile_install: rust })
-      expect(
-        await r
-          .game()
-          .install({ path: '/games' } as Parameters<
-            NileRouterGame['install']
-          >[0])
-      ).toEqual(want)
-      expect(addShortcuts).not.toHaveBeenCalled()
-    })
-
-    test('update sends [appName, maxWorkers | null] under the registry and adds shortcuts after a done', async () => {
-      const r = rig({ nile_update: { status: 'done' } }, {}, { maxWorkers: 2 })
-      expect(await r.game().update()).toEqual({ status: 'done' })
-      expect(r.calls).toEqual([{ channel: 'nile_update', args: [APP, 2] }])
-      expect(r.aborts.create).toHaveBeenCalledWith(APP)
-      expect(r.aborts.delete).toHaveBeenCalledWith(APP)
-      expect(addShortcuts).toHaveBeenCalledTimes(1)
-      const unset = rig({ nile_update: { status: 'abort' } })
-      expect(await unset.game().update()).toEqual({ status: 'abort' })
-      expect(unset.calls[0]?.args).toEqual([APP, null])
-    })
-
+  describe('repair runs under the abort registry', () => {
     test('repair runs under the registry and answers the run unchanged', async () => {
       const r = rig({ nile_repair: run({ error: 'verify failed' }) })
       expect(await r.game().repair()).toEqual(run({ error: 'verify failed' }))
@@ -729,8 +647,11 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // before and reads 384 now, so the floor drops 389 - 384 = 5, under the 11 deleted. Never lower it further.
 // 92.3-19 deleted 9 more files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`): it reads 375 now.
 // 92.3-20 (2026-12-17): 375 -> 367, the 8 non-test files this plan deleted (see DEFAULT_MIN_BACKEND_FILES in meta/backendDiCeilings.cjs); measured 367.
-// 97.3-18 (2026-12-17): 367 -> 364, the 3 non-test files of testUtils/steamBridgeOracle deleted; measured 364.
-const FILES_FLOOR = 364
+// 367 -> 358 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
+// finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 358.
+// 358 -> 354 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 354.
+// 354 -> 351 at the merge of main into 97.3 (2026-12-18): 97.3-18 deleted the 3 non-test files of testUtils/steamBridgeOracle; measured 351.
+const FILES_FLOOR = 351
 
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

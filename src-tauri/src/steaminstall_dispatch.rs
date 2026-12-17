@@ -37,11 +37,6 @@ use gamelib_store::table::row_for_key;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
-/// The shell-only, ack-less frame a progress advance reaches the sidecar's bus on (the TS stall watchdog,
-/// `appRuntime.events`): `{ event, payload }`, labels and counts only. The sidecar listener is 90.1-20's.
-/// Only a progress advance is framed (`sidecar_progress_frame`, G-95.2-5).
-pub(crate) const PROGRESS_FRAME: &str = "steamInstallProgress";
-
 /// The Steam account document, which holds the Steam bottle's name.
 const STEAM_CONFIG_ROW: &str = "steam_store/config";
 /// The "don't ask again for this build" acknowledgements (`updatePromptAck.ts`).
@@ -73,28 +68,21 @@ fn frontend_args(payload: Value) -> Vec<Value> {
     }
 }
 
-/// The `steamInstallProgress` frame's one argument.
-fn progress_frame_payload(event: &str, payload: Value) -> Value {
-    serde_json::json!({ "event": event, "payload": payload })
+/// Hands one event of the Steam install bus, native or bridge, to the download queue's install observer
+/// (93-08, D-17): every `progressUpdate-<app>` and `installAwaitingUser-<app>`. Any other event is not the
+/// observer's.
+fn tap_install_observer(event: &str, payload: &Value) {
+    use gamelib_engine::install_observer;
+    if let Some(app_name) = event.strip_prefix("progressUpdate-") {
+        install_observer::progress(app_name, payload);
+    } else if let Some(app_name) = event.strip_prefix("installAwaitingUser-") {
+        if let Some(awaiting) = payload.as_bool() {
+            install_observer::awaiting_user(app_name, awaiting);
+        }
+    }
 }
 
-/// The `steamInstallProgress` frame for one bus event, or `None` when the sidecar can use none (G-95.2-5). The
-/// sidecar's one listener of this frame feeds the stall watchdog, which reads only a progress advance: an event
-/// starting `progressUpdate-` whose payload status is `installing` or `repairing`. `gameStatusUpdate` has no bus
-/// listener in the sidecar (90.1-RESEARCH A4; `LaunchFrontend::bus` drops it for the same reason), and the
-/// cancel-delete's settling `done` frame reaches the renderer through `emit`. The full shape stays the sidecar
-/// schema's to check; this filter only stops frames that can never pass it.
-fn sidecar_progress_frame(event: &str, payload: Value) -> Option<Value> {
-    let advance = event.starts_with("progressUpdate-")
-        && matches!(
-            payload.get("status").and_then(Value::as_str),
-            Some("installing" | "repairing")
-        );
-    advance.then(|| progress_frame_payload(event, payload))
-}
-
-/// What the renderer and the sidecar's bus see. A frame sent while no sidecar exists is dropped: it costs
-/// one stall-watchdog tick, never a state.
+/// What the renderer and the download queue's install observer see. Nothing of the bus goes to the sidecar.
 pub(crate) struct ShellFrontend {
     emitter: TauriFrontendEmitter,
 }
@@ -118,12 +106,10 @@ impl Frontend for ShellFrontend {
         );
     }
 
-    /// Frames only a progress advance to the sidecar; every other bus event is dropped, with no log line (it
-    /// fires on every status change).
+    /// Taps the install observer; every other bus event is dropped, with no log line (it fires on every status
+    /// change).
     fn bus(&self, event: &str, payload: Value) {
-        if let Some(frame) = sidecar_progress_frame(event, payload) {
-            engine_dispatch::send_frame_to_sidecar(PROGRESS_FRAME, vec![frame]);
-        }
+        tap_install_observer(event, &payload);
     }
 }
 
@@ -946,180 +932,88 @@ pub(crate) mod tests {
         turn
     }
 
-    fn advance(status: &str) -> Value {
-        json!({
-            "appName": "70",
-            "runner": "steam",
-            "status": status,
-            "progress": {
-                "percent": 42,
-                "bytes": "1.50GB",
-                "eta": "00:01:00",
-                "downSpeed": 12.5,
-                "diskSpeed": 30
-            }
+    /// What the process's install observer was told. The observer is set once per process, so every test of this binary
+    /// shares the record and asks for its own app name.
+    #[derive(Default)]
+    struct Observed(Mutex<Vec<(String, Value)>>);
+
+    impl gamelib_engine::install_observer::InstallObserver for Observed {
+        fn progress(&self, app_name: &str, payload: &Value) {
+            let mut seen = self.0.lock().unwrap();
+            seen.push((app_name.to_string(), json!({ "progress": payload })));
+        }
+
+        fn awaiting_user(&self, app_name: &str, awaiting: bool) {
+            let mut seen = self.0.lock().unwrap();
+            seen.push((app_name.to_string(), json!({ "awaiting": awaiting })));
+        }
+    }
+
+    fn observed(app_name: &str) -> Vec<Value> {
+        let seen = recorder().0.lock().unwrap();
+        let own = seen.iter().filter(|(app, _)| app == app_name);
+        own.map(|(_, event)| event.clone()).collect()
+    }
+
+    fn recorder() -> &'static Arc<Observed> {
+        static RECORDER: std::sync::OnceLock<Arc<Observed>> = std::sync::OnceLock::new();
+        RECORDER.get_or_init(|| {
+            let recorder = Arc::new(Observed::default());
+            assert!(
+                gamelib_engine::install_observer::set(recorder.clone()),
+                "no other test of the shell sets the process's observer"
+            );
+            recorder
         })
     }
 
     #[test]
-    fn steaminstall_dispatch_sidecar_frame_forwards_a_progress_advance() {
-        for status in ["installing", "repairing"] {
-            let payload = advance(status);
-            assert_eq!(
-                sidecar_progress_frame("progressUpdate-70", payload.clone()),
-                Some(progress_frame_payload("progressUpdate-70", payload)),
-                "{status}"
-            );
-        }
+    fn a_progress_bus_event_reaches_the_install_observer_with_its_payload() {
+        recorder();
+        // A settled payload still reaches the observer.
+        let payload = json!({
+            "appName": "93081",
+            "runner": "steam",
+            "status": "done",
+            "progress": { "percent": 41.5, "bytes": "1.00MB", "eta": "" },
+        });
+        tap_install_observer("progressUpdate-93081", &payload);
+        assert_eq!(observed("93081"), vec![json!({ "progress": payload })]);
     }
 
     #[test]
-    fn steaminstall_dispatch_sidecar_frame_drops_what_the_sidecar_cannot_use() {
-        let finishing = json!({
-            "appName": "70", "runner": "steam", "status": "installing",
-            "context": "steam-bridge-finishing"
-        });
-        let done = json!({ "appName": "70", "runner": "steam", "status": "done" });
-        let redist = json!({ "appName": "70", "runner": "steam", "status": "redist" });
-        let settled = json!({
-            "appName": "70", "runner": "steam", "status": "done",
-            "progress": { "percent": 0, "bytes": "0.00MB", "eta": "" }
-        });
-        assert_eq!(sidecar_progress_frame("gameStatusUpdate", finishing), None);
-        assert_eq!(sidecar_progress_frame("gameStatusUpdate", done), None);
-        assert_eq!(sidecar_progress_frame("gameStatusUpdate", redist), None);
-        assert_eq!(sidecar_progress_frame("progressUpdate-70", settled), None);
-    }
-
-    /// The golden families whose recorded `bus` frames reach `ShellFrontend`, in the fixture's fixed order.
-    const FRAME_FAMILIES: [(&str, &str); 4] = [
-        (
-            "steaminstall/progress",
-            "crates/gamelib-steaminstall/tests/fixtures/golden/progress",
-        ),
-        (
-            "steaminstall/resume_cancel",
-            "crates/gamelib-steaminstall/tests/fixtures/golden/resume_cancel",
-        ),
-        (
-            "steambridge/install_flow",
-            "crates/gamelib-steambridge/tests/fixtures/golden/install_flow",
-        ),
-        (
-            "steambridge/redist_run",
-            "crates/gamelib-steambridge/tests/fixtures/golden/redist_run",
-        ),
-    ];
-
-    /// Every `steps[].bus[]` entry of a golden family, in file-name order, as `(event, payload)`.
-    fn recorded_bus(dir: &str) -> Vec<(String, Value)> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(dir);
-        let mut files: Vec<PathBuf> = std::fs::read_dir(&root)
-            .unwrap_or_else(|e| panic!("golden directory {dir} moved: {e}"))
-            .map(|entry| entry.unwrap().path())
-            .filter(|path| {
-                path.extension().is_some_and(|ext| ext == "json")
-                    && !matches!(
-                        path.file_name().and_then(|name| name.to_str()),
-                        Some("MANIFEST.json" | "deltas.json")
-                    )
-            })
-            .collect();
-        files.sort();
-        let mut out = Vec::new();
-        for file in files {
-            let case: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap())
-                .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-            for step in case["steps"].as_array().into_iter().flatten() {
-                for entry in step["bus"].as_array().into_iter().flatten() {
-                    let event = entry["event"].as_str().expect("bus event").to_string();
-                    out.push((event, entry["payload"].clone()));
-                }
-            }
-        }
-        out
-    }
-
-    /// What the shell forwards and what it drops over the recorded bus frames of the bridge install, the redist
-    /// runner, the depot progress mapper and the cancel-delete, written for the TS schema test (G-95.2-5).
-    #[test]
-    fn steaminstall_dispatch_sidecar_frames_over_the_recorded_corpus() {
-        let mut framed: Vec<Value> = Vec::new();
-        let mut dropped: Vec<Value> = Vec::new();
-        for (family, dir) in FRAME_FAMILIES {
-            let recorded = recorded_bus(dir);
-            assert!(!recorded.is_empty(), "{family}: no recorded bus frame");
-            for (event, payload) in recorded {
-                let (list, frame) = match sidecar_progress_frame(&event, payload.clone()) {
-                    Some(frame) => (&mut framed, frame),
-                    None => (&mut dropped, progress_frame_payload(&event, payload)),
-                };
-                let entry = json!({ "family": family, "frame": frame });
-                if !list.contains(&entry) {
-                    list.push(entry);
-                }
-            }
-        }
-        let in_family = |list: &[Value], family: &str, keep: &dyn Fn(&Value) -> bool| {
-            list.iter()
-                .any(|e| e["family"] == family && keep(&e["frame"]["payload"]))
-        };
-        assert!(!framed.is_empty(), "nothing is framed");
-        assert!(
-            framed
-                .iter()
-                .all(|e| e["family"] == "steaminstall/progress"),
-            "only the depot progress mapper is framed"
-        );
-        for (family, _) in &FRAME_FAMILIES[1..] {
-            assert!(
-                in_family(&dropped, family, &|_| true),
-                "{family}: nothing dropped"
-            );
-        }
-        let status = |want: &'static str| move |p: &Value| p["status"] == want;
-        assert!(
-            in_family(&dropped, "steambridge/install_flow", &|p| {
-                p["status"] == "installing" && p["context"] == "steam-bridge-finishing"
-            }),
-            "the finishing frame is not dropped"
-        );
-        assert!(in_family(
-            &dropped,
-            "steambridge/install_flow",
-            &status("done")
-        ));
-        assert!(in_family(
-            &dropped,
-            "steambridge/redist_run",
-            &status("redist")
-        ));
-        assert!(in_family(
-            &dropped,
-            "steaminstall/resume_cancel",
-            &status("done")
-        ));
-
-        let doc = json!({ "framed": framed, "dropped": dropped });
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(
-            "../src/backend/storeManagers/steam/session/__tests__/fixtures/steamInstallProgressFrames.json",
-        );
-        if std::env::var("GAMELIB_WRITE_STEAM_PROGRESS_FRAMES").as_deref() == Ok("1") {
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            let mut text = serde_json::to_string_pretty(&doc).unwrap();
-            text.push('\n');
-            std::fs::write(&path, text).unwrap();
-            return;
-        }
-        // Compared as JSON values so a formatter pass over the file never makes it stale.
-        let committed: Value = serde_json::from_str(&std::fs::read_to_string(&path).expect(
-            "steamInstallProgressFrames.json is missing (GAMELIB_WRITE_STEAM_PROGRESS_FRAMES=1)",
-        ))
-        .unwrap();
+    fn an_awaiting_user_bus_event_reaches_the_install_observer() {
+        recorder();
+        tap_install_observer("installAwaitingUser-93082", &json!(true));
+        tap_install_observer("installAwaitingUser-93082", &json!("not a boolean"));
+        tap_install_observer("installAwaitingUser-93082", &json!(false));
         assert_eq!(
-            doc, committed,
-            "steamInstallProgressFrames.json is stale (GAMELIB_WRITE_STEAM_PROGRESS_FRAMES=1)"
+            observed("93082"),
+            vec![json!({ "awaiting": true }), json!({ "awaiting": false })]
         );
+    }
+
+    #[test]
+    fn any_other_bus_event_reaches_no_observer() {
+        recorder();
+        tap_install_observer(
+            "gameStatusUpdate",
+            &json!({ "appName": "93083", "status": "done" }),
+        );
+        assert!(observed("93083").is_empty());
+        assert!(observed("gameStatusUpdate").is_empty());
+    }
+
+    #[test]
+    fn the_shell_frontend_bus_taps_the_install_observer() {
+        let source = include_str!("steaminstall_dispatch.rs");
+        let wiring = [
+            "    fn bus(&self, event: &str, payload: Value) {",
+            "        tap_install_observer(event, &payload);",
+            "    }",
+        ]
+        .join("\n");
+        assert!(source.contains(&wiring));
     }
 
     /// A CM whose client-ready answer is scripted, and which can hold that answer until released.
@@ -1483,123 +1377,9 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn steaminstall_dispatch_progress_frame_and_frontend_args() {
-        assert_eq!(
-            progress_frame_payload("progressUpdate-70", json!({ "percent": 1 })),
-            json!({ "event": "progressUpdate-70", "payload": { "percent": 1 } })
-        );
+    fn steaminstall_dispatch_frontend_args() {
         assert_eq!(frontend_args(json!([1, 2])), vec![json!(1), json!(2)]);
         assert_eq!(frontend_args(json!({ "a": 1 })), vec![json!({ "a": 1 })]);
-    }
-
-    /// The one bus event a real `ProgressMapper` sends for app "70" (1 MiB of 4 MiB, 1 of 4 files): its
-    /// name and payload, before `ShellFrontend::bus` frames them.
-    fn app_70_progress_bus_event() -> (String, Value) {
-        use gamelib_core::clock::Clock;
-        use gamelib_depot::job::JobEventBody;
-        use gamelib_depot::JobEvent;
-        use gamelib_steaminstall::progress::{ProgressMapper, ProgressOpts};
-
-        struct FixedClock;
-        impl Clock for FixedClock {
-            fn now_ms(&self) -> u64 {
-                1_000
-            }
-        }
-        let recording = Arc::new(Recording::default());
-        let mut mapper = ProgressMapper::new(
-            "70",
-            "steam",
-            ProgressOpts::default(),
-            recording.clone(),
-            Arc::new(FixedClock),
-        );
-        mapper.on_event(&JobEvent {
-            job_id: "j".to_string(),
-            seq: 1,
-            body: JobEventBody::Progress {
-                done_bytes: 1_048_576,
-                net_bytes: 1_048_576,
-                total_bytes: 4_194_304,
-                files_done: 1,
-                files_total: 4,
-                host: None,
-                elapsed_ms: 0,
-            },
-        });
-        let emits = recording.emits.lock().unwrap().clone();
-        emits
-            .iter()
-            .find(|(name, _)| name.starts_with("progressUpdate-"))
-            .cloned()
-            .expect("one bus event")
-    }
-
-    /// 90.1-20: the bus event a real `ProgressMapper` sends, framed as `ShellFrontend::bus` frames it, has
-    /// exactly the keys the sidecar's strict `steamInstallProgress` schema admits (`sidecarInternal.ts`):
-    /// `progressUpdate-<digits>` naming the payload's app, `steam`, a status word, and the five bounded
-    /// progress members. A key added here without the schema would drop every frame and starve the watchdog.
-    #[test]
-    fn steaminstall_dispatch_progress_frame_carries_the_schema_shape() {
-        let (event, payload) = app_70_progress_bus_event();
-        let frame = progress_frame_payload(&event, payload);
-        let keys = |v: &Value| -> Vec<String> {
-            let mut k: Vec<String> = v.as_object().expect("object").keys().cloned().collect();
-            k.sort();
-            k
-        };
-        assert_eq!(keys(&frame), ["event", "payload"]);
-        assert_eq!(frame["event"], json!("progressUpdate-70"));
-        assert_eq!(
-            keys(&frame["payload"]),
-            ["appName", "progress", "runner", "status"]
-        );
-        assert_eq!(frame["payload"]["appName"], json!("70"));
-        assert_eq!(frame["payload"]["runner"], json!("steam"));
-        assert_eq!(frame["payload"]["status"], json!("installing"));
-        assert_eq!(
-            keys(&frame["payload"]["progress"]),
-            ["bytes", "diskSpeed", "downSpeed", "eta", "percent"]
-        );
-        assert_eq!(frame["payload"]["progress"]["percent"], json!(25));
-    }
-
-    /// G-90.1-2: this is the exact line `ShellFrontend::bus`'s frame becomes on the sidecar's stdin; it is
-    /// pinned against the golden that `src/backend/sidecar/__tests__/steamInstallProgressWire.test.ts` feeds
-    /// through the real sidecar transport, so neither side keeps its own copy of the contract.
-    #[test]
-    fn steaminstall_dispatch_progress_frame_matches_the_sidecar_golden_line() {
-        let (event, payload) = app_70_progress_bus_event();
-        // The request `engine_dispatch::send_frame_to_sidecar` builds; `id` is the `next_id` counter's
-        // string form.
-        let request = crate::SidecarRpcRequest {
-            id: "1".to_string(),
-            kind: "send",
-            channel: PROGRESS_FRAME.to_string(),
-            args: vec![progress_frame_payload(&event, payload)],
-        };
-        // `write_raw` writes this string, and `write_line` then adds the newline.
-        let line = serde_json::to_string(&request).expect("serialises");
-        assert!(!line.contains('\n'), "one line: {line}");
-        let golden_path = Path::new(env!("CARGO_MANIFEST_DIR")).join(
-            "crates/gamelib-steaminstall/tests/fixtures/sidecar_frame/steamInstallProgress.json",
-        );
-        let golden = std::fs::read_to_string(&golden_path)
-            .unwrap_or_else(|e| panic!("golden unreadable ({e}); Rust's own line is: {line}"));
-        assert!(
-            !golden.contains('\r') && golden.matches('\n').count() == 1 && golden.ends_with('\n'),
-            "the golden is one LF-terminated line; Rust's own line is: {line}"
-        );
-        // Value equality, not byte equality, on purpose: the sidecar JSON.parses the line, so key order is
-        // not part of the contract, and a serde_json feature change that reorders keys must not turn this
-        // test red.
-        let golden_value: Value = serde_json::from_str(golden.trim_end_matches('\n'))
-            .unwrap_or_else(|e| panic!("golden is not JSON ({e}); Rust's own line is: {line}"));
-        assert_eq!(
-            golden_value,
-            serde_json::to_value(&request).expect("to_value"),
-            "the golden drifted from Rust's own line: {line}"
-        );
     }
 
     #[test]

@@ -21,9 +21,9 @@
 //! through Wine in the game's own bottle and releases the engine afterwards, and a skipped or legacy step checks Wine first
 //! (`Purpose::Setup`). `install` runs the setup on Windows only; the other hosts reach it from the launch hook (92.2-19).
 //!
-//! **Bus events.** `installAwaitingUser-<app>` (the install stall watchdog's pause) is a sidecar frame
-//! `nileInstallAwaitingUser {appName, awaiting}` here, true before and false after the wait on every path, from a drop guard
-//! (delta `nile-progress-and-setup-bus-events-are-sidecar-frames`). `gameStatusUpdate` goes to the renderer only.
+//! **Bus events.** `installAwaitingUser-<app>` (the install stall watchdog's pause) is an install observer call here
+//! (`gamelib_engine::install_observer::awaiting_user`), true before and false after the wait on every path, from a drop guard
+//! (delta `nile-progress-and-setup-bus-events-are-observer-calls`). `gameStatusUpdate` goes to the renderer only.
 //!
 //! **A TypeScript gap, not a quirk.** A `fuel.json` whose `PostInstall` is missing or not a list threw out of the TS
 //! (`undefined.length`); here it is "no PostInstall instructions" (delta `nile-setup-fuel-without-post-install-is-no-actions`).
@@ -37,7 +37,6 @@ use gamelib_engine::launch::step::{
     end_engine_launch, select_engine_for_launch, CtxStepDeps, Purpose, SelectArgs, SelectKind,
     SelectReply,
 };
-use gamelib_engine::sinks::EngineUi;
 use gamelib_launch::builders::env::verify_wine_prefix;
 use gamelib_launch::prepare::check_wine::{check_wine_before_launch, CheckWineArgs};
 use gamelib_launch::prepare::deps::CtxPrepareDeps;
@@ -363,20 +362,15 @@ pub async fn ask_nile_setup_retry(ctx: &NileCtx, title: &str) -> RetryAnswer {
     }
 }
 
-/// The frame the sidecar's install stall watchdog turns back into the bus event `installAwaitingUser-<app>`.
-pub const AWAITING_FRAME: &str = "nileInstallAwaitingUser";
-
-/// The install stall watchdog's pause: `nileInstallAwaitingUser {appName, awaiting: true}` when it begins and `awaiting: false`
-/// when it is dropped, whatever ended the wait (`whileAwaitingUser`'s `finally`).
+/// The install stall watchdog's pause: the install observer is told `true` when it begins and `false` when it is dropped,
+/// whatever ended the wait (`whileAwaitingUser`'s `finally`).
 struct AwaitingUser {
-    ui: Option<Arc<dyn EngineUi>>,
     app_name: String,
 }
 
 impl AwaitingUser {
-    fn begin(ctx: &NileCtx, app_name: &str) -> AwaitingUser {
+    fn begin(app_name: &str) -> AwaitingUser {
         let guard = AwaitingUser {
-            ui: ctx.ui(),
             app_name: app_name.to_string(),
         };
         guard.send(true);
@@ -384,12 +378,7 @@ impl AwaitingUser {
     }
 
     fn send(&self, awaiting: bool) {
-        if let Some(ui) = &self.ui {
-            ui.send_to_sidecar(
-                AWAITING_FRAME,
-                vec![json!({ "appName": self.app_name, "awaiting": awaiting })],
-            );
-        }
+        gamelib_engine::install_observer::awaiting_user(&self.app_name, awaiting);
     }
 }
 
@@ -427,7 +416,7 @@ pub async fn run_nile_windows_post_install(
     base_path: &str,
     actions: &[PostInstallAction],
 ) -> Result<SetupOutcome, SetupError> {
-    let _awaiting = AwaitingUser::begin(ctx, app_name);
+    let _awaiting = AwaitingUser::begin(app_name);
     let is_file = ports.is_file.clone();
     let run = run_post_install_actions_with_retry(
         ctx,
@@ -676,4 +665,21 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a NileCtx) -> RouteFutur
             _ => Err(format!("{op}:unrouted")),
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::progress_sink::observed::recorder;
+
+    #[test]
+    fn a_wait_on_the_user_reaches_the_observer() {
+        let recorder = recorder();
+        let app = "observer-nile-awaiting";
+
+        let guard = AwaitingUser::begin(app);
+        assert_eq!(recorder.awaiting_of(app), [true]);
+        drop(guard);
+        assert_eq!(recorder.awaiting_of(app), [true, false]);
+    }
 }

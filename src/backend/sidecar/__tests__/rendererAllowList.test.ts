@@ -132,24 +132,16 @@ describe('renderer channel allow-list', () => {
       // 88.2-15 (T-88.2-23): Rust to sidecar only; the renderer cannot pose as a runner's output.
       'runnerOutput',
       'runnerSpawned',
-      // 91-19 (T-91-44): Rust to sidecar only; the renderer cannot forge an Epic install's progress.
-      'legendaryProgress',
       // 91.1-14 (T-91.1-31): Rust to sidecar only; the renderer cannot forge an Epic library change.
       'legendaryLibraryChanged',
       // 92.3-14 (T-92.3-43): Rust to sidecar only; the renderer cannot forge Steam's `credentialsMissing` flag.
       'steamCredentialsMissingChanged',
-      // 92.1-06 (T-92.1-14, T-92.1-15): Rust to sidecar only; the renderer cannot forge a GOG library change, progress or
-      // awaiting-user pause.
+      // 92.1-06 (T-92.1-14): Rust to sidecar only; the renderer cannot forge a GOG library change.
       'gogLibraryChanged',
-      'gogProgress',
-      'gogInstallAwaitingUser',
-      // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG redistributables update or a 32-bit verdict.
-      'gogRedistQueued',
+      // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG 32-bit verdict.
       'gogMacArchVerdict',
-      // 92.3-01 (T-92.3-04): Rust to sidecar only; the renderer cannot forge an Amazon library change, progress or awaiting-user pause.
-      'nileLibraryChanged',
-      'nileProgress',
-      'nileInstallAwaitingUser'
+      // 92.3-01 (T-92.3-04): Rust to sidecar only; the renderer cannot forge an Amazon library change.
+      'nileLibraryChanged'
     ]) {
       expect(l.has(n)).toBe(false)
     }
@@ -185,19 +177,14 @@ describe('renderer channel allow-list', () => {
     expect(preloadChannels().has('legendaryLibraryChanged')).toBe(false)
   })
 
-  test('the GOG and Amazon frames are shell-originated send channels the renderer cannot reach (T-92.1-14, T-92.1-15, T-92.3-04)', () => {
+  test('the GOG and Amazon frames are shell-originated send channels the renderer cannot reach (T-92.1-14, T-92.3-04)', () => {
     for (const name of [
       'gogLibraryChanged',
-      'gogProgress',
-      'gogInstallAwaitingUser',
       'steamCredentialsMissingChanged',
-      // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG redistributables update or a 32-bit verdict.
-      'gogRedistQueued',
+      // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG 32-bit verdict.
       'gogMacArchVerdict',
-      // 92.3-01 (T-92.3-04): the renderer cannot forge an Amazon library change, progress or awaiting-user pause.
-      'nileLibraryChanged',
-      'nileProgress',
-      'nileInstallAwaitingUser'
+      // 92.3-01 (T-92.3-04): the renderer cannot forge an Amazon library change.
+      'nileLibraryChanged'
     ]) {
       const entry = channelSchemas[name]
       expect(entry?.kind).toBe('send')
@@ -207,12 +194,19 @@ describe('renderer channel allow-list', () => {
     }
   })
 
-  test('legendaryProgress is a shell-originated send channel the renderer cannot reach (T-91-44)', () => {
-    const entry = channelSchemas['legendaryProgress']
-    expect(entry?.kind).toBe('send')
-    expect(entry?.caller).toBe('shell')
-    expect(allowed.has('legendaryProgress')).toBe(false)
-    expect(preloadChannels().has('legendaryProgress')).toBe(false)
+  test('the progress and awaiting-user frames are retired (93-22): no schema, and the renderer cannot reach them', () => {
+    for (const name of [
+      'steamInstallProgress',
+      'legendaryProgress',
+      'gogProgress',
+      'gogInstallAwaitingUser',
+      'nileProgress',
+      'nileInstallAwaitingUser'
+    ]) {
+      expect(channelSchemas[name]).toBeUndefined()
+      expect(allowed.has(name)).toBe(false)
+      expect(preloadChannels().has(name)).toBe(false)
+    }
   })
 
   test('a push-only name never opens the renderer direction', () => {

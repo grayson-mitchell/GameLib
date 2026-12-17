@@ -1,11 +1,7 @@
 import { z } from 'zod'
 import type { ExecResult } from 'common/types'
 import type { InstallResult } from 'common/types/game_manager'
-import type { SteamBridgeRouteVerdict } from 'common/types/steam'
-import type {
-  BottleOrBridgeRoute,
-  BridgeRouteNotice
-} from '../bottleInstallRoute'
+import type { BottleOrBridgeRoute } from '../bottleInstallRoute'
 import type { DirectLaunchVerdict } from '../bridge/directLaunchVerdictCore'
 
 /**
@@ -30,49 +26,6 @@ function strict<T>(op: string, schema: z.ZodType<T>, reply: unknown): T {
   }
   return parsed.data
 }
-
-/** The engine's CrossOver pre-flight (`CrossoverPreflight`, `gamelib-engine` `preflight.rs` `to_value`). */
-const crossoverPreflight = z.discriminatedUnion('kind', [
-  z.strictObject({
-    kind: z.literal('healthy'),
-    binDir: z.string(),
-    build: z.string().nullable(),
-    trialDaysRemaining: z.number().nullable()
-  }),
-  z.strictObject({
-    kind: z.literal('expired'),
-    binDir: z.string(),
-    build: z.string().nullable(),
-    daysAgo: z.number()
-  }),
-  z.strictObject({
-    kind: z.literal('broken'),
-    binDir: z.string().nullable(),
-    build: z.string().nullable(),
-    detail: z.string(),
-    inconclusive: z.literal(true).optional()
-  }),
-  z.strictObject({ kind: z.literal('missing'), detail: z.string() })
-])
-
-/** The bridge route, the one route Play hands the TS bridge branch (`play.rs` `Handoff::Bridge`, 96.3-04). */
-const handedBridgeRoute = z.strictObject({
-  kind: z.literal('bridge'),
-  bottle: z.string(),
-  retryAfterFailure: z.boolean()
-})
-
-/**
- * The routes the launch-route read answers that Play does not hand on (`play.rs` `launch_route_json` over every
- * `LaunchRoute`): bottled Steam and CrossOver required, which Play itself runs in Rust since 96.3.
- */
-const readOnlyRoutes = [
-  z.strictObject({ kind: z.literal('bottled-steam') }),
-  z.strictObject({
-    kind: z.literal('crossover-required'),
-    preflight: crossoverPreflight
-  })
-] as const
 
 /**
  * What a Play answers (`play.rs` `PlayAnswer::to_json`): the launch's own boolean (started or already live, or the
@@ -149,32 +102,6 @@ const execResult = z.strictObject({
   failed: z.boolean().optional()
 }) satisfies z.ZodType<ExecResult>
 
-const bridgeRouteReason = z.enum([
-  'seed',
-  'scan-clean',
-  'pending-scan',
-  'no-steam-api',
-  'user-forced-bridge',
-  'scan-miss',
-  'known-bad',
-  'win64-no-shim',
-  'user-forced-bottle',
-  'failed-this-session'
-])
-const knownBadReason = z.enum(['drm-wrapped'])
-const userRoute = z.enum(['bottle', 'bridge']).nullable()
-
-/** The `steamBridgeRouteNotice` payload owed before any install (`route.rs`, the notice an install route builds). */
-const routeNotice = z.strictObject({
-  appName: z.string(),
-  reason: bridgeRouteReason,
-  knownBadReason: knownBadReason.nullable(),
-  missingSymbols: z.array(z.string()),
-  route: z.enum(['bridge', 'bottle']),
-  userRoute,
-  forceWindowsViaBottle: z.literal(true).optional()
-}) satisfies z.ZodType<BridgeRouteNotice>
-
 /**
  * What an install answers (`install_route.rs` `InstallAnswer::to_json`): the install ran (or was refused) here, which
  * since 96.3-13 includes the bottled depot install, the route notice and the bottle setup request, or the bridge install
@@ -233,107 +160,6 @@ export function parseUpdateAnswer(
   reply: unknown
 ): z.infer<typeof updateAnswer> {
   return strict('steamlaunch_update', updateAnswer, reply)
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
-// The route reads
-// ---------------------------------------------------------------------------------------------------------------------
-
-/** The bridge route verdict (`route.rs` `RouteVerdict`, serialized as `SteamBridgeRouteVerdict`). */
-const routeVerdict = z.strictObject({
-  route: z.enum(['bridge', 'bottle', 'not-eligible']),
-  reason: bridgeRouteReason.nullable(),
-  knownBadReason: knownBadReason.nullable(),
-  missingSymbols: z.array(z.string()),
-  noticeRequired: z.boolean(),
-  stubbedInterfaces: z.array(z.string()),
-  identityFallback: z.boolean(),
-  userRoute,
-  installedIn: z.enum(['bridge', 'bottle']).nullable()
-}) satisfies z.ZodType<SteamBridgeRouteVerdict>
-
-/** The launch route (`play.rs` `route_json` over `route::launch_route`). */
-const launchRoute = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('native') }),
-  z.strictObject({
-    kind: z.literal('bottle-monitor-live'),
-    phase: z.enum(['starting', 'running'])
-  }),
-  z.strictObject({ kind: z.literal('bottle-setup-required') }),
-  handedBridgeRoute,
-  ...readOnlyRoutes
-])
-
-/** The install route (`ops.rs` `install_route_json`). */
-const installRouteRead = z.strictObject({
-  route: z.discriminatedUnion('kind', [
-    z.strictObject({ kind: z.literal('session-refused'), reason: z.string() }),
-    z.strictObject({ kind: z.literal('crossover-required') }),
-    z.strictObject({ kind: z.literal('notice'), notice: routeNotice }),
-    z.strictObject({ kind: z.literal('bridge') }),
-    z.strictObject({ kind: z.literal('setup-required') }),
-    z.strictObject({
-      kind: z.literal('bottle'),
-      targetSteamappsDir: z.string()
-    }),
-    z.strictObject({
-      kind: z.literal('native'),
-      os: z.enum(['macos', 'linux', 'windows'])
-    }),
-    z.strictObject({
-      kind: z.literal('handoff'),
-      experimentalInstallApp: z.boolean()
-    })
-  ]),
-  forceWindowsViaBottle: z.boolean(),
-  verdict: routeVerdict.nullable(),
-  nativeOrphan: z.boolean()
-})
-
-/** The uninstall route (`ops.rs` `uninstall_route_json`). */
-const uninstallRouteRead = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('bridge'), bottle: z.string() }),
-  z.strictObject({ kind: z.literal('bottle-setup-required') }),
-  z.strictObject({ kind: z.literal('bottle') }),
-  z.strictObject({ kind: z.literal('native'), gamelibDelete: z.boolean() }),
-  z.strictObject({ kind: z.literal('refused'), stderr: z.string() })
-])
-
-/** Where an update, repair or move routes: the bridge bottle that holds the bits, or not (`ops.rs` `route_read`). */
-const bridgeInstallRead = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('bridge'), bottle: z.string() }),
-  z.strictObject({ kind: z.literal('native') })
-])
-
-/** Each `steamlaunch_route` read's answer, by its `op` word. */
-const ROUTE_READS = {
-  launch: launchRoute,
-  install: installRouteRead,
-  uninstall: uninstallRouteRead,
-  update: bridgeInstallRead,
-  repair: bridgeInstallRead,
-  move: bridgeInstallRead,
-  'bridge-route': routeVerdict,
-  'bridge-launch': z.boolean(),
-  'bottle-eligible': z.boolean(),
-  'is-native': z.boolean()
-} as const
-
-/** The route reads `steamlaunch_route` answers. */
-export type SteamLaunchRouteOp = keyof typeof ROUTE_READS
-
-/** Each route read's parsed answer, by its `op` word. */
-type RouteAnswers = {
-  [Op in SteamLaunchRouteOp]: z.infer<(typeof ROUTE_READS)[Op]>
-}
-
-/** Parses `steamlaunch_route` for the read `op` it was asked. */
-export function parseRouteAnswer<Op extends SteamLaunchRouteOp>(
-  reply: unknown,
-  op: Op
-): RouteAnswers[Op] {
-  const schema: z.ZodType = ROUTE_READS[op]
-  return strict(`steamlaunch_route ${op}`, schema, reply) as RouteAnswers[Op]
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

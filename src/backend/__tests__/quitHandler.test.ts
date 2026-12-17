@@ -36,7 +36,8 @@ function setup(
     gameTitle: () => undefined,
     killTrackedRust: async () => (calls.push('rust.kill'), 0),
     isLocked: () => false,
-    isRunning: () => false,
+    isRunning: () => Promise.resolve(false),
+    markQuitting: async () => void calls.push('markQuitting'),
     isBridgeHosting: () => Promise.resolve(false),
     showMessageBox: async (opts) => {
       dialogs.push(opts as unknown as Record<string, unknown>)
@@ -67,11 +68,15 @@ describe('createQuitHandler', () => {
   })
 
   test('pending and Yes: dialog with cancelId 0, then the full ordered teardown', async () => {
-    const { calls, dialogs, deps } = setup({ isRunning: () => true }, 1)
+    const { calls, dialogs, deps } = setup(
+      { isRunning: () => Promise.resolve(true) },
+      1
+    )
     await createQuitHandler(deps).handleExit()
     expect(dialogs[0]!.cancelId).toBe(0)
     expect(calls).toEqual([
       'dialog',
+      'markQuitting',
       // A-WR-5: long-lived teardowns run BEFORE the raw tracked kill. The registry empties on
       // teardownAll, so the final call is a no-op in the real runner.
       'runner.teardown',
@@ -82,6 +87,96 @@ describe('createQuitHandler', () => {
       'runner.teardown',
       'exit'
     ])
+  })
+
+  test('Yes waits for markQuitting to settle before it tears down or kills anything (D-02)', async () => {
+    let release: () => void = () => {}
+    let reached: () => void = () => {}
+    const entered = new Promise<void>((resolve) => (reached = resolve))
+    const { calls, deps } = setup(
+      {
+        isRunning: () => Promise.resolve(true),
+        markQuitting: () => {
+          calls.push('markQuitting')
+          reached()
+          return new Promise<void>((resolve) => (release = resolve))
+        }
+      },
+      1
+    )
+    const quitting = createQuitHandler(deps).handleExit()
+    await entered
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(calls).toEqual(['dialog', 'markQuitting'])
+
+    release()
+    await quitting
+    expect(calls).toEqual([
+      'dialog',
+      'markQuitting',
+      'runner.teardown',
+      'runner.kill',
+      'rust.kill',
+      'abort',
+      'releaseSteam',
+      'runner.teardown',
+      'exit'
+    ])
+  })
+
+  test.each<[string, (failure: Error) => Promise<void>]>([
+    ['rejects', (failure) => Promise.reject(failure)],
+    [
+      'throws before it returns a promise',
+      (failure) => {
+        throw failure
+      }
+    ]
+  ])(
+    'a markQuitting that %s is logged and the teardown still runs in the same order',
+    async (_name, fail) => {
+      const failure = new Error('queue gone')
+      const { calls, logged, deps } = setup(
+        {
+          isRunning: () => Promise.resolve(true),
+          markQuitting: () => {
+            calls.push('markQuitting')
+            return fail(failure)
+          }
+        },
+        1
+      )
+      await createQuitHandler(deps).handleExit()
+      expect(calls).toEqual([
+        'dialog',
+        'markQuitting',
+        'runner.teardown',
+        'runner.kill',
+        'rust.kill',
+        'abort',
+        'releaseSteam',
+        'runner.teardown',
+        'exit'
+      ])
+      expect(logged).toEqual([
+        [
+          'Marking the download queue as quitting failed; quitting anyway:',
+          failure
+        ]
+      ])
+    }
+  )
+
+  test('a queue read that rejects asks, with the download message', async () => {
+    const { calls, dialogs, deps } = setup(
+      { isRunning: () => Promise.reject(new Error('transport')) },
+      0
+    )
+    await createQuitHandler(deps).handleExit()
+    expect(dialogs[0]!.message).toBe(
+      'A download is in progress. Quitting GameLib stops it. Quit anyway?'
+    )
+    expect(calls).toEqual(['dialog'])
   })
 
   test('bridge hosting only: bridge-hosting message', async () => {
@@ -149,7 +244,10 @@ describe('createQuitHandler', () => {
   })
 
   test('queue running only: the download message', async () => {
-    const { dialogs, deps } = setup({ isRunning: () => true }, 0)
+    const { dialogs, deps } = setup(
+      { isRunning: () => Promise.resolve(true) },
+      0
+    )
     await createQuitHandler(deps).handleExit()
     expect(dialogs[0]!.message).toBe(`${DOWNLOAD} Quit anyway?`)
   })
@@ -194,6 +292,7 @@ describe('createQuitHandler', () => {
     expect(calls.filter((c) => c === 'rust.kill')).toHaveLength(1)
     expect(calls).toEqual([
       'dialog',
+      'markQuitting',
       'runner.teardown',
       'runner.kill',
       'rust.kill',
@@ -351,6 +450,7 @@ describe('createQuitHandler', () => {
       expect(titleCalls).toEqual([['gog', 'g1']])
       expect(calls).toEqual([
         'dialog',
+        'markQuitting',
         'runner.teardown',
         'runner.kill',
         'rust.kill',
@@ -449,7 +549,7 @@ describe('createQuitHandler', () => {
           { runner: 'steam', key: 'b' }
         ],
         () => 'SOMA',
-        { isRunning: () => true }
+        { isRunning: () => Promise.resolve(true) }
       )
       await createQuitHandler(deps).handleExit()
       expectSafeButtons(dialogs[0])

@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "97.3"
-current_phase_name: Steam bridge cutover, TS deletion and live gate
-status: phase_complete
-stopped_at: Phase 97.3 complete (branch phase/97.3-bridge-cutover-gate, not merged)
-last_updated: "2026-12-17T20:05:00.000Z"
-last_activity: 2026-12-18
-last_activity_desc: Phase 97.3 complete, verification passed
-state_head: d4d3a8ae5ba1838dc30c5591490d7a12233e6c47
+current_phase: 93
+current_phase_name: Download manager
+status: executing
+stopped_at: Phase 98 context gathered
+last_updated: "2026-12-17T18:32:12.023Z"
+last_activity: 2026-12-17
+last_activity_desc: Phase 93 execution started
+state_head: e6fca1750cf80bf3835b629ebde98b5db3b1a1ad
 progress:
   total_phases: 42
   completed_phases: 31
-  total_plans: 895
-  completed_plans: 887
+  total_plans: 918
+  completed_plans: 906
   percent: 74
 ---
 
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 97.3 — Steam bridge cutover, TS deletion and live gate
+**Current focus:** Phase 93 — Download manager
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,12 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 97.3 (Steam bridge cutover, TS deletion and live gate) — COMPLETE
-Plan: 22 of 22
-Status: Phase 97.3 complete
-Last activity: 2026-12-18 — Phase 97.3 complete, verification passed
+Phase: 93 (Download manager) — EXECUTING
+Plan: 1 of 22
+Status: Executing Phase 93
+Last activity: 2026-12-17 — Phase 93 execution started
+
+Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -2729,6 +2731,9 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261208-ntb | gamelib-legendary-cli loads the legendary library before each op; RUNNER_HOST_OPS shared from the crate with a drift test | 2026-12-08 | 4f790b7e1 | — | [261208-ntb-load-the-legendary-library-and-complete-](./quick/261208-ntb-load-the-legendary-library-and-complete-/) |
 | 261209-usd | Record D-54 in 91.2-CONTEXT and action the 5 unclaimed legendary todos | 2026-12-09 | ef7e04d9d | — | [261209-usd-record-d-54-in-91-2-context-and-action-t](./quick/261209-usd-record-d-54-in-91-2-context-and-action-t/) |
 | 261211-9uv | Bridge Stop clears the engine selection; record Phase 87 owed checks 56b-1, 56b-2, 56b-3, 56c-3 | 2026-12-11 | 535ec1466b | — | [261211-9uv-bridge-stop-clears-the-engine-selection-](./quick/261211-9uv-bridge-stop-clears-the-engine-selection-/) |
+| 261217-uns | Fix open 95.1 review findings (IN-06 skipped) | 2026-12-17 | d62e5b73ff | — | [261217-uns-fix-open-95-1-review-findings](./quick/261217-uns-fix-open-95-1-review-findings/) |
+| 261217-vml | Retire expired D-13 DRM gate test; drop unreachable bottle-guard comparison | 2026-12-17 | f84e33a06d | — | [261217-vml-retire-stale-drm-gate-and-drop-unreachab](./quick/261217-vml-retire-stale-drm-gate-and-drop-unreachab/) |
+| 261218-a7h | T-93-12: reject install and update requests whose two runner fields differ | 2026-12-18 | e6fca1750c | — | [261218-a7h-t-93-12-reject-install-and-update-reques](./quick/261218-a7h-t-93-12-reject-install-and-update-reques/) |
 
 ## Deferred Items
 
@@ -2927,9 +2932,9 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-16T20:12:05.985Z
-Stopped at: Phase 97.3 complete (branch phase/97.3-bridge-cutover-gate, not merged)
-Resume file: None
+Last session: 2026-12-17T10:13:36.724Z
+Stopped at: Phase 98 context gathered
+Resume file: .planning/phases/98-shell-cutover/98-CONTEXT.md
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
 

@@ -7,8 +7,7 @@
  * Relocated out of `backend/downloadmanager/utils.ts` (where `resolveGameTitle`
  * originated, quick task 260905-luf) so `backend/utils.ts` can reach the same
  * fallback logic without importing `backend/downloadmanager/utils.ts` --
- * that module itself imports FROM `backend/utils.ts` (`downloadFile`,
- * `isEpicServiceOffline`, `sendGameStatusUpdate`), so a runtime import in the
+ * that module itself imported FROM `backend/utils.ts` (`isEpicServiceOffline`, `sendGameStatusUpdate`), so a runtime import in the
  * other direction would close a cycle (HAZARD B, plan evidence).
  *
  * This module is deliberately ZERO-RUNTIME-IMPORT: every import below is

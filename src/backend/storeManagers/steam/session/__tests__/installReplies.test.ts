@@ -12,14 +12,10 @@ import { t } from 'i18next'
 import { join } from 'path'
 import * as replies from '../installReplies'
 import {
-  parseBooleanReply,
-  parseCancelDeleteReply,
   parseExecReply,
   parseInstallReply,
   parseLibraryTargets,
   parseMoveAppOutcome,
-  parseUpdatePromptAnswer,
-  parseUpdatePromptPlan,
   parseUpdateStates
 } from '../installReplies'
 
@@ -80,14 +76,10 @@ function expectFailsClosed(
 describe('the narrower tests', () => {
   it('cover every exported narrower', () => {
     expect(Object.keys(replies).sort()).toEqual([
-      'parseBooleanReply',
-      'parseCancelDeleteReply',
       'parseExecReply',
       'parseInstallReply',
       'parseLibraryTargets',
       'parseMoveAppOutcome',
-      'parseUpdatePromptAnswer',
-      'parseUpdatePromptPlan',
       'parseUpdateStates'
     ])
   })
@@ -142,72 +134,6 @@ describe('parseInstallReply', () => {
     ]))
 })
 
-describe('parseBooleanReply', () => {
-  it('reads recorded queue-head replies', () => {
-    expect(
-      parseBooleanReply(
-        golden(
-          'resume_cancel',
-          'queue-head-installed-clears-breadcrumb',
-          'steamQueueHeadAlreadyInstalled'
-        )
-      )
-    ).toBe(true)
-    expect(
-      parseBooleanReply(
-        golden(
-          'resume_cancel',
-          'queue-head-not-installed',
-          'steamQueueHeadAlreadyInstalled'
-        )
-      )
-    ).toBe(false)
-  })
-
-  it('anything but true, a rejection included, is false', () =>
-    expectFailsClosed(parseBooleanReply, false, ['true', 1]))
-})
-
-describe('parseCancelDeleteReply', () => {
-  it('reads recorded deleted and refused replies', () => {
-    for (const kase of [
-      'cancel-delete-partial',
-      'cancel-delete-shared-installdir-keeps-tree',
-      'cancel-refuses-breadcrumb-incomplete',
-      'cancel-safety-no-is-protected-root'
-    ]) {
-      const reply = golden('resume_cancel', kase, 'deleteCancelledSteamInstall')
-      expect({ kase, parsed: parseCancelDeleteReply(reply) }).toEqual({
-        kase,
-        parsed: reply
-      })
-    }
-  })
-
-  it('carries keptSharedDirectory only when it is exactly true', () => {
-    expect(
-      parseCancelDeleteReply({ status: 'deleted', keptSharedDirectory: true })
-    ).toEqual({ status: 'deleted', keptSharedDirectory: true })
-    expect(parseCancelDeleteReply({ status: 'deleted' })).toStrictEqual({
-      status: 'deleted'
-    })
-    expect(
-      parseCancelDeleteReply({ status: 'deleted', keptSharedDirectory: 'yes' })
-    ).toStrictEqual({ status: 'deleted' })
-  })
-
-  it('fails closed to a refusal that keeps every file', () =>
-    expectFailsClosed(
-      parseCancelDeleteReply,
-      { status: 'refused', reason: 'unreadable reply' },
-      [
-        { status: 'refused' },
-        { status: 'gone' },
-        { status: 'refused', reason: 1 }
-      ]
-    ))
-})
-
 describe('parseUpdateStates', () => {
   it('reads recorded detection passes, reasons, pending and estimates included', () => {
     for (const kase of [
@@ -253,66 +179,6 @@ describe('parseUpdateStates', () => {
       ]
     )
   })
-})
-
-describe('parseUpdatePromptPlan', () => {
-  /** The members Rust answers for each kind (the TS recording also carries the dialog it showed, which Rust does not). */
-  const RUST_MEMBERS: Record<string, readonly string[]> = {
-    launch: ['kind'],
-    ask: ['kind', 'messageKey', 'title', 'message', 'targetBuild'],
-    'abort-notice': ['kind', 'messageKey', 'title', 'body']
-  }
-
-  it('reads recorded ask, abort-notice and launch decisions', () => {
-    for (const kase of [
-      'prompt-aborted-in-flight-ignored',
-      'prompt-partial-ledger',
-      'prompt-acf-bit4-cleared',
-      'prompt-update-queued-queue-running',
-      'prompt-current-launches'
-    ]) {
-      const decision = goldenMember(
-        'update_detect',
-        kase,
-        'gateBridgeLaunchOnUpdate',
-        'decision'
-      ) as Record<string, unknown>
-      const wire = Object.fromEntries(
-        (RUST_MEMBERS[String(decision.kind)] ?? []).map((k) => [k, decision[k]])
-      )
-      expect({ kase, parsed: parseUpdatePromptPlan(decision) }).toEqual({
-        kase,
-        parsed: wire
-      })
-    }
-    expect(parseUpdatePromptPlan({ kind: 'invalid-args' })).toEqual({
-      kind: 'invalid-args'
-    })
-  })
-
-  it("fails closed to launch, the gate's no-update answer", () =>
-    expectFailsClosed(parseUpdatePromptPlan, { kind: 'launch' }, [
-      { kind: 'ask', messageKey: 'k', title: 't', message: 'm' },
-      { kind: 'abort-notice', messageKey: 'k', title: 't' },
-      { kind: 'queue-update' }
-    ]))
-})
-
-describe('parseUpdatePromptAnswer', () => {
-  it('reads the two answers Rust gives', () => {
-    expect(parseUpdatePromptAnswer({ kind: 'queue-update' })).toEqual({
-      kind: 'queue-update'
-    })
-    expect(parseUpdatePromptAnswer({ kind: 'launch' })).toEqual({
-      kind: 'launch'
-    })
-  })
-
-  it('fails closed to launch', () =>
-    expectFailsClosed(parseUpdatePromptAnswer, { kind: 'launch' }, [
-      { kind: 'ask' },
-      { kind: 'QUEUE-UPDATE' }
-    ]))
 })
 
 describe('parseExecReply', () => {

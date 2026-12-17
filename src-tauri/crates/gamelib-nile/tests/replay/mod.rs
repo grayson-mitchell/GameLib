@@ -17,6 +17,7 @@ use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::process::{BoxFuture, Pipe};
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
+use gamelib_engine::install_observer::InstallObserver;
 use gamelib_engine::sinks::EngineUi;
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
@@ -183,6 +184,10 @@ pub struct Recorder {
     /// The ordered facts the recording's `timeline` holds: a frontend message with its status, the install stall watchdog's
     /// pause, a spawn, a dialog. Progress updates collapse into one `progress` entry.
     pub timeline: Mutex<Vec<String>>,
+    /// The install observer's progress payloads, in order.
+    pub observed_progress: Mutex<Vec<Value>>,
+    /// The install observer's waits on the user, as `{ appName, awaiting }`, in order.
+    pub observed_awaiting: Mutex<Vec<Value>>,
 }
 
 impl Recorder {
@@ -261,16 +266,26 @@ impl EngineUi for Recorder {
     fn raise_main_window(&self) {}
 
     fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
-        if channel == "nileInstallAwaitingUser" {
-            self.event(format!(
-                "event installAwaitingUser-{}",
-                args[0]["appName"].as_str().unwrap_or_default()
-            ));
-        }
         self.sidecar
             .lock()
             .unwrap()
             .push((channel.to_string(), args));
+    }
+}
+
+/// The install stall watchdog's two taps: progress payloads, and the waits on the user (which keep the TS bus event's
+/// name on the timeline).
+impl InstallObserver for Recorder {
+    fn progress(&self, _app_name: &str, payload: &Value) {
+        self.observed_progress.lock().unwrap().push(payload.clone());
+    }
+
+    fn awaiting_user(&self, app_name: &str, awaiting: bool) {
+        self.event(format!("event installAwaitingUser-{app_name}"));
+        self.observed_awaiting
+            .lock()
+            .unwrap()
+            .push(json!({ "appName": app_name, "awaiting": awaiting }));
     }
 }
 
@@ -482,9 +497,11 @@ impl NileRunner for ReplayRunner {
                 for (rel, text) in &writes {
                     let target = ctx.paths.nile_config.join(rel);
                     std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-                    // `<HOME>` is the case's own home (nile writes real paths).
-                    let home = ctx.paths.user_data.to_string_lossy();
-                    std::fs::write(target, text.replace("<HOME>", &home)).unwrap();
+                    // `<HOME>` is the case's own home (nile writes real paths). The text is JSON, so the home goes in
+                    // JSON-escaped: a Windows home's `\` pasted raw is an invalid escape and nile reads the file as corrupted.
+                    let home = Value::from(ctx.paths.user_data.to_string_lossy()).to_string();
+                    let home = &home[1..home.len() - 1];
+                    std::fs::write(target, text.replace("<HOME>", home)).unwrap();
                 }
             }
             let (mut stdout, mut stderr) = (String::new(), String::new());
@@ -705,6 +722,7 @@ pub fn world_with(
     };
 
     let recorder = Arc::new(Recorder::default());
+    gamelib_engine::testing::observe_installs_on_this_thread(recorder.clone());
     let dialogs = Arc::new(Dialogs {
         recorder: recorder.clone(),
         answers: Mutex::new(script.answers.into()),
@@ -1250,9 +1268,9 @@ pub struct Expect {
     pub log: Vec<Value>,
     pub rust: Vec<Value>,
     pub timeline: Vec<Value>,
-    /// The `nileInstallAwaitingUser` frames.
+    /// The install observer's waits on the user, as `{ appName, awaiting }`.
     pub awaiting: Vec<Value>,
-    /// The `nileProgress` frames.
+    /// The install observer's progress payloads.
     pub progress: Vec<Value>,
 }
 
@@ -1271,7 +1289,7 @@ impl Expect {
     }
 }
 
-/// The recorded bus events as the frames Rust sends the sidecar: the install stall watchdog's pause, and one `nileProgress` per
+/// The recorded bus events as the install observer calls Rust makes: the install stall watchdog's pause, and one per
 /// progress update.
 pub fn expected_frames(case: &Value) -> (Vec<Value>, Vec<Value>) {
     let awaiting = case["events"]
@@ -1350,13 +1368,13 @@ pub fn compare_messages(
     same_case(
         name,
         "events.installAwaitingUser",
-        Value::Array(world.recorder.sidecar_on("nileInstallAwaitingUser")),
+        Value::Array(world.recorder.observed_awaiting.lock().unwrap().clone()),
         Value::Array(expect.awaiting.clone()),
     )?;
     same_case(
         name,
         "events.progressUpdate",
-        Value::Array(world.recorder.sidecar_on("nileProgress")),
+        Value::Array(world.recorder.observed_progress.lock().unwrap().clone()),
         Value::Array(expect.progress.clone()),
     )
 }

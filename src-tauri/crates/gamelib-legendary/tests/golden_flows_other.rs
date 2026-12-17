@@ -2237,7 +2237,7 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
             "flows-progress-percent-is-held-by-golden-progress",
             "import-post-steps-run-in-ts",
             "install-post-steps-run-in-ts",
-            "legendary-bus-events-are-sidecar-frames",
+            "legendary-bus-events-are-observer-calls",
             "legendary-default-save-path-logs-no-path",
             "legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure",
             "legendary-error-fixed-text",

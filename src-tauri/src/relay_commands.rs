@@ -156,6 +156,11 @@ pub(crate) fn sidecar_send(
     if let Some(outcome) = router.route_send(&channel, &args) {
         return outcome;
     }
+    // Phase 93 (93-08, D-04): the download queue's startup resume is timed from the renderer's first
+    // `frontendReady`. Observed only: the send goes on to the sidecar, whose own boot work needs it.
+    if channel == "frontendReady" {
+        downloads_dispatch::on_frontend_ready();
+    }
     // Phase 87 (87-20, D-14): the renderer cancels a wine-manager install with `abort(version)`. An
     // install now runs in Rust, so Rust is offered the id first; when it owns one the sidecar has
     // nothing registered under it and is not asked (it would log a failed abort).

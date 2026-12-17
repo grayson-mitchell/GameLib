@@ -1798,7 +1798,7 @@ export const RUST_LEGENDARY_GAMES_LIST = 'legendary_games_list' as const
  * Phase 91 (STO-01, 91-19, D-12): the Rust Epic install. `legendary_install` takes `[{ appName, path, sdlList?, platformToInstall }]`
  * (the TS `InstallArgs` and the app name; `sdlList` is the SDL tags to install, `platformToInstall` one of `Win32`, `Windows` or
  * `Mac`) and answers `{ status: 'done' | 'error' | 'abort', error? }`; the shell appends the runner host (the environment and `PATH`) itself.
- * Progress reaches the renderer as `progressUpdate` and the sidecar as a `legendaryProgress` frame. An install runs as long as its
+ * Progress reaches the renderer as `progressUpdate` and the download queue's watchdog in-process. An install runs as long as its
  * download does, so the channel is unbounded (`UNBOUNDED_RUST_CHANNELS`); the app name's abort id (the TS abort registry forwards to
  * `launch_runner_abort`) and the app shutdown end it. The TS download manager reaches it through the D-12 shim (91-20); the renderer
  * never does (rustInvoke is sidecar-only), and no native channel exists for it in 91 (91.1, D-22).
@@ -2007,6 +2007,26 @@ export const RUST_SIDELOAD_STOP = 'sideload_stop' as const
  * Phase 92.3 (STO-03, 92.3-06, D-20, D-21): the Rust sideload `sideload_uninstall` op. It takes `[{ appName, deleteFiles?, knownInstalls?, protectedRoots?, knownTitles? }]` and answers `{ stdout, stderr }` with `refused` or `failed` set when the removal did not go through: with `deleteFiles` the game's folder is checked and removed through the `gamelib-safety` guard, the library entry leaves the store, and the recent-games and shortcut steps follow. `knownInstalls` is the caller's cross-store census as `[{ key, path }]`, or `null` (also left out) when a store could not be listed, which refuses the removal (92.3-13 moves the census to the shell); `knownTitles` names the games in it for the refusal notice. Unbounded (`UNBOUNDED_RUST_CHANNELS`): a removal of a big install can take long. Its caller is the 92.3 router.
  */
 export const RUST_SIDELOAD_UNINSTALL = 'sideload_uninstall' as const
+/**
+ * Phase 93 (STO-04, 93-08, D-10): the Rust download manager's `downloads_enqueue` op. It takes `[element]`, one queue element, and answers `null` once the actor's command channel has taken it. `downloads_enqueue:not-ready` before the actor is booted, `:busy` when the channel had no room within 2 s, `:closed` when the actor is gone. Bounded.
+ */
+export const RUST_DOWNLOADS_ENQUEUE = 'downloads_enqueue' as const
+/**
+ * Phase 93 (STO-04, 93-08, D-10): the Rust download manager's `downloads_info` op. It takes `[]` and answers the last published `{ elements, finished, state }` without waiting on the actor. `downloads_info:not-ready` before the actor is booted. Bounded.
+ */
+export const RUST_DOWNLOADS_INFO = 'downloads_info' as const
+/**
+ * Phase 93 (STO-04, 93-08, D-10): the Rust download manager's `downloads_is_running` op. It takes `[]` and answers whether the last published queue state is `running`. `downloads_is_running:not-ready` before the actor is booted. Bounded.
+ */
+export const RUST_DOWNLOADS_IS_RUNNING = 'downloads_is_running' as const
+/**
+ * Phase 93 (STO-04, 93-08, D-02): the Rust download manager's `downloads_mark_quitting` op. It takes `[]` and answers `null`; the quitting flag is stored before it answers. `downloads_mark_quitting:not-ready` before the actor is booted. Bounded.
+ */
+export const RUST_DOWNLOADS_MARK_QUITTING = 'downloads_mark_quitting' as const
+/**
+ * Phase 93 (STO-04, 93-14, D-17): the answer to one `downloadsBridgeRun` frame, deleted in Phase 98 with the TypeScript bridge drivers. It takes `[{ runToken, result }]`, `result` the run's `InstallResult`, and answers `null` once the waiting run has it. `downloads_run_settled:bad-args` for any other shape, `:unknown-token` for a run that is not waiting (never started, already answered, or ended). Bounded.
+ */
+export const RUST_DOWNLOADS_RUN_SETTLED = 'downloads_run_settled' as const
 
 /**
  * Rust-side channel name: open a fail-closed child `WebviewWindow` on any https URL
@@ -2514,6 +2534,11 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_NILE_UPDATE,
   RUST_SIDELOAD_STOP,
   RUST_SIDELOAD_UNINSTALL,
+  RUST_DOWNLOADS_ENQUEUE,
+  RUST_DOWNLOADS_INFO,
+  RUST_DOWNLOADS_IS_RUNNING,
+  RUST_DOWNLOADS_MARK_QUITTING,
+  RUST_DOWNLOADS_RUN_SETTLED,
   RUST_SHORTCUTS_EXIST,
   RUST_SHORTCUTS_ADD,
   RUST_SHORTCUTS_REMOVE,

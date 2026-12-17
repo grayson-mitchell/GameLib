@@ -25,7 +25,9 @@
 //! Encoding ([`encode_ledger`]) is `JSON.stringify({ ...ledger, version }, null, 2)`, member order included,
 //! through the store crate's own `JSON.stringify` writer.
 //!
-//! Writing ([`write_ledger`]). The real parent of the ledger path must resolve inside the bottle
+//! Writing ([`write_ledger`]). The bottle folder must exist: a write never creates it, so a pass that outlives a
+//! removal of its bottle cannot bring the folder back (95.1 IN-05; the TypeScript's `mkdir` is deliberately not
+//! carried over). The real parent of the ledger path must resolve inside the bottle
 //! (`parent_is_within_bottle`, or be the bottle directory itself, which is where the ledger lives), and the
 //! bytes go through [`write_bytes_atomically`]: a same-directory exclusive temp, then a rename, so a crash
 //! never tears the file and a directory link inside the bottle cannot redirect it (T-95.1-10). The caller holds
@@ -420,6 +422,8 @@ pub fn read_ledger_noted(bottle_dir: &Path) -> (Option<Ledger>, ReadNote) {
 pub enum LedgerWriteError {
     /// The ledger on disk is from a newer GameLib and is never overwritten.
     Newer,
+    /// The bottle folder is not there (removed, or a dangling link). It is never created for a write.
+    BottleGone,
     /// The real parent of the ledger path is not inside the bottle (a directory link, or a missing parent).
     OutsideBottle,
     /// The temp write or the rename failed.
@@ -431,6 +435,7 @@ impl LedgerWriteError {
     pub fn reason(&self) -> &'static str {
         match self {
             LedgerWriteError::Newer => "newer_version",
+            LedgerWriteError::BottleGone => "bottle_gone",
             LedgerWriteError::OutsideBottle => "outside_bottle",
             LedgerWriteError::Io(_) => "io",
         }
@@ -481,8 +486,12 @@ pub fn write_ledger_at(
     write_bytes_atomically(path, &encode_ledger(ledger)).map_err(|e| LedgerWriteError::Io(e.kind()))
 }
 
-/// `writeLedger`: creates the bottle directory when it is missing, then writes the ledger into it atomically.
+/// `writeLedger`: writes the ledger into an existing bottle directory atomically. A missing bottle is refused
+/// [`LedgerWriteError::BottleGone`] and is not created.
 pub fn write_ledger(bottle_dir: &Path, ledger: &Ledger) -> Result<(), LedgerWriteError> {
-    fs::create_dir_all(bottle_dir).map_err(|e| LedgerWriteError::Io(e.kind()))?;
+    if !bottle_dir.is_dir() {
+        log::warn!("steam shared redist ledger: write refused, bottle_gone");
+        return Err(LedgerWriteError::BottleGone);
+    }
     write_ledger_at(bottle_dir, &bottle_dir.join(LEDGER_FILE), ledger)
 }

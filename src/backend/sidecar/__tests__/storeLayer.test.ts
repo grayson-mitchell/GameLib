@@ -138,7 +138,7 @@ describe('round-trip', () => {
     'steamConfigStore',
     'steamBottleConfigStore',
     'sideloadedStore',
-    'downloadManager',
+    // 'downloadManager' is not listed: Phase 93 (93-21) deleted its TS registration with the TS download queue; Rust owns the file.
     // 'wikigameinfo' is NOT excluded — see the cache-backed round-trip
     // block below. It IS a `ValidStoreName`, but it is a `CacheStore`, not a
     // `TypeCheckedStoreBackend` (86-24: no TS file constructs it now; Rust's

@@ -191,7 +191,7 @@ const MIRROR_WAIT_WARNING: &str = "nile library mirror: reply sent before the wr
 
 /// Before a library-changing op replies, waits (bounded by [`MIRROR_REPLY_BOUND`]) until every frame queued so far is out, so the
 /// frame reaches the sidecar ahead of the reply on the one ordered pipe. Reads and every other op do not wait.
-fn wait_for_mirror_frames(ctx: &NileCtx, op: &str) {
+pub(crate) fn wait_for_mirror_frames(ctx: &NileCtx, op: &str) {
     if !LIBRARY_CHANGING_OPS.contains(&op) {
         return;
     }

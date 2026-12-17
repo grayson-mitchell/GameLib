@@ -75,13 +75,17 @@ describe('bootstrap.ts source shape (D-08)', () => {
     // 91.2-28 (research Pitfall 3): Rust's legendary_watch is the only installed.json watcher, so no TS step opens one.
     expect(names).not.toContain('installed-json-watcher')
     expect(strippedBootstrap).not.toContain('createInstalledJsonWatcher')
+    // 93-17 (D-10): the download queue is the Rust shell's actor, so no TS step builds one.
+    expect(names).not.toContain('download-queue')
+    expect(strippedBootstrap).not.toContain('createDownloadQueue')
+    expect(strippedBootstrap).not.toContain('downloadmanager/downloadqueue')
+    expect(strippedBootstrap).toContain('createRustQueueClient(')
   })
 })
 
 describe('stores modules construct nothing at import (66.1-25, MH-1)', () => {
   const STORE_MODULES = [
     'constants/key_value_stores.ts',
-    'downloadmanager/stores.ts',
     'macArch/stores.ts',
     'runsForMe/stores.ts',
     // 92.3-20: stores/humbleConfigStore.ts, stores/gogConfigStore.ts and storeManagers/legendary/stores.ts are deleted (Rust owns those files)
@@ -214,7 +218,8 @@ describe('66.1 MH-3: registrations take slices', () => {
     // 19 -> 18 (2026-12-09, Phase 91.1 Plan 22): `eosOverlayFlowRegistration.ts` is deleted (all eight EOS overlay channels are native).
     // 18 -> 17 (2026-12-10, Phase 91.2 Plan 15): `installedJsonWatcher.ts` is deleted (91.2-14), the one non-`Registration.ts` file in the scan.
     // 17 -> 16 (2026-12-17, Phase 92.3 Plan 15): `runnerAuthFlowRegistration.ts` is deleted (its last five channels are native).
-    expect(allFiles.length).toBeGreaterThanOrEqual(16)
+    // 16 -> 15 (2026-12-17, Phase 93 Plan 17): `downloadQueueFlowRegistration.ts` is deleted (its five channels are native).
+    expect(allFiles.length).toBeGreaterThanOrEqual(15)
     const offenders: string[] = []
     for (const { name, source } of sources) {
       for (const { clause, path } of valueImports(source)) {

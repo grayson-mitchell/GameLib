@@ -1,0 +1,69 @@
+{
+  "family": "store",
+  "case": "prune_finished_only",
+  "input": {
+    "seed": {
+      "queue": [],
+      "finished": [
+        {
+          "type": "update",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "z2",
+            "runner": "zoom",
+            "path": "/games/z2",
+            "platformToInstall": "Windows",
+            "size": "1 MiB",
+            "gameInfo": {
+              "app_name": "z2",
+              "title": "Title of z2",
+              "runner": "zoom"
+            }
+          },
+          "status": "done"
+        }
+      ]
+    },
+    "inputs": [
+      {
+        "do": "initStartup"
+      },
+      {
+        "do": "read"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "effects": [
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "finished",
+          "value": []
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "WARNING",
+          "prefix": "DownloadManager",
+          "text": "Dropped 1 persisted download element(s) with an unknown runner: z2"
+        }
+      ],
+      "file": "{\n\t\"queue\": [],\n\t\"finished\": [],\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 3\n\t\t}\n\t}\n}"
+    },
+    {
+      "effects": [],
+      "result": {
+        "elements": [],
+        "finished": [],
+        "state": "idle"
+      },
+      "file": "{\n\t\"queue\": [],\n\t\"finished\": [],\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 3\n\t\t}\n\t}\n}"
+    }
+  ]
+}

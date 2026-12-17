@@ -109,7 +109,8 @@ function handleStopInstallation(
   progress: InstallProgress,
   runner: Runner,
   showDialogModal: (options: DialogModalOptions) => void,
-  gameTitle: string
+  gameTitle: string,
+  isUpdate = false
 ) {
   const keepDownloading: ButtonOptions = {
     text: t(
@@ -125,16 +126,38 @@ function handleStopInstallation(
     variant: 'primary',
     onClick: () => {
       storage.setItem(appName, JSON.stringify({ ...progress, folder: path }))
-      window.api.cancelDownload(false)
+      window.api.cancelDownload(false, appName, runner)
     }
   }
   const deleteFiles: ButtonOptions = {
     text: t('gamelib:downloadManager.cancelDialog.deleteFiles', 'Delete Files'),
     variant: 'danger',
     onClick: () => {
-      window.api.cancelDownload(true)
+      window.api.cancelDownload(true, appName, runner)
       storage.removeItem(appName)
     }
+  }
+
+  // An update downloads into the installed game, so there is nothing of its
+  // own to delete and no Delete Files to offer.
+  if (isUpdate) {
+    return showDialogModal({
+      title: t('translation:console.cancelUpdate.title', 'Cancel update?'),
+      message: t(
+        'translation:console.cancelUpdate.message',
+        'This game is currently downloading. Cancel the ongoing update?'
+      ),
+      buttons: [
+        keepDownloading,
+        {
+          ...stopKeepFiles,
+          text: t(
+            'gamelib:downloadManager.cancelDialog.stopDownload',
+            'Stop Download'
+          )
+        }
+      ]
+    })
   }
 
   showDialogModal({

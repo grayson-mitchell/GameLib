@@ -109,11 +109,11 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // walk: 310 -> 308 -> 299), and 92.3-20 deleted 8 more non-test backend files (stores/gogConfigStore.ts, humbleConfigStore.ts,
 // storeManagers/legendary/stores.ts, launchAdapters.ts, knownFixLaunchReply.ts, launchrust/builders.ts, launchrust/prepare.ts,
 // info/recentGames.ts); 299 - 8 = 291, measured, and equal to the moduleStateCensus floor.
-// 1637 -> 1628 at Phase 97.3 plan 97.3-18 (2026-12-17): the plan deleted exactly 9 .ts files under src/ (the last three bridge oracle tests
-// and the six files of testUtils/steamBridgeOracle); measured, the src walk reads 1996. None was a non-test file the backend walk
-// reads (it still reads 291), so that floor stands.
-const DEFAULT_MIN_BACKEND_FILES = 291
-const DEFAULT_MIN_SRC_FILES = 1628
+// 291 -> 282 at Phase 93 plan 93-21 (2026-12-17): the plan deleted six production backend files (five of backend/downloadmanager/ and
+// launchrust/knownFixes.ts); measured, and equal to the moduleStateCensus floor.
+// 282 -> 278 at Phase 93 plan 93-22 (2026-12-17): the plan deleted the four progress listener modules; measured 278.
+const DEFAULT_MIN_BACKEND_FILES = 278
+const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']
 const SHARD_KEYS = new Set([...SECTIONS, 'sanctioned'])

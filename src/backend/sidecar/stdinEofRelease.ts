@@ -1,6 +1,5 @@
 import type { Readable } from 'node:stream'
 import type { AbortRegistry } from '../utils/aborthandler/aborthandler'
-import type { DownloadQueue } from '../downloadmanager/downloadqueue'
 import { LogPrefix, flushLogForwarder, logInfo, logWarning } from '../logger'
 import type { OutboundHttpTracker } from './outboundHttpRegistry'
 
@@ -17,12 +16,11 @@ export const RESIDUAL_HOLDER_DIAG_MS = 15_000
  * debug/sidecar-survives-force-quit: Force Quit SIGKILLs the shell, which skips
  * `RunEvent::Exit` -> `shutdown_child()`. stdin EOF is then the only signal the sidecar gets,
  * and neither handle below can be fixed by unref():
- *   1. in-flight depot downloads -- referenced by definition (contract half 2). The queue is
- *      PAUSED first (`pauseCurrentDownload()`), then any remaining controller is aborted
- *      (`deps.aborts.abortAll()`). The pause is load-bearing: initQueue keeps a stopped
- *      element in the persisted queue only when the queue is paused. A bare abort recorded
- *      the download as finished and dropped it from the queue (live gate 2026-10-26:
- *      Downloads showed it "Completed" and nothing was resumable on the next launch).
+ *   1. in-flight work the sidecar still drives for a download -- referenced by definition
+ *      (contract half 2). Every controller is aborted (`deps.aborts.abortAll()`). Nothing is
+ *      sent to the download queue: it is the shell's (93-17), which marks the quit itself before
+ *      it cancels anything, so the running download stays queued for the next launch. A pause
+ *      from here would be recorded as the user's own.
  *   2. in-flight outbound HTTP (contract half 2, not unref-able: an in-flight or unread
  *      response holds the loop). Destroyed agent-agnostically by `outboundHttpRegistry.ts`,
  *      which also refuses any follow-up request. A post-EOF diagnostic then names whatever
@@ -41,8 +39,7 @@ export function releaseOnStdinEof(
   deps: {
     /** The boot-owned outbound HTTP tracker: marked shutting down, then every live request destroyed. */
     outboundHttp: Pick<OutboundHttpTracker, 'markShuttingDown' | 'destroyAll'>
-    downloadQueue: Pick<DownloadQueue, 'isRunning' | 'pauseCurrentDownload'>
-    /** The boot-owned abort registry (66.4-13): aborted after the queue pause, so every in-flight job ends. */
+    /** The boot-owned abort registry (66.4-13): aborted here, so every in-flight job ends. */
     aborts: Pick<AbortRegistry, 'abortAll'>
   }
 ): void {
@@ -54,13 +51,6 @@ export function releaseOnStdinEof(
       '[sidecar] stdin closed: aborting in-flight downloads',
       LogPrefix.Backend
     )
-    try {
-      if (deps.downloadQueue.isRunning()) {
-        deps.downloadQueue.pauseCurrentDownload()
-      }
-    } catch {
-      // best-effort: still abort and release below
-    }
     try {
       deps.aborts.abortAll()
     } catch {

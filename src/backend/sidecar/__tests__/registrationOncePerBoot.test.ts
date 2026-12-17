@@ -23,11 +23,9 @@ const REGISTRATIONS = [
   // registration that moved (`appShellFlowRegistration.ts`), and handlers.ts calls it exactly once.
   'registerProcessShortcut',
   'registerStoreWriteHandlers',
-  // 92.3 WR-14: the five Rust-frame listeners Phase 92.3 added. A second call double-registers the listener, so progress and
-  // awaiting-user bus events would be emitted twice and the Steam lease drop run twice.
+  // 92.3 WR-14: the Rust-frame listeners Phase 92.3 added (less the progress and awaiting-user ones, deleted in 93-22). A second call
+  // double-registers the listener, so a library frame would be applied twice and the Steam lease drop run twice.
   'registerNileLibraryChangedListener',
-  'registerNileProgressListener',
-  'registerNileInstallAwaitingUserListener',
   'registerSteamLeaseDropListener',
   'registerSteamCredentialsMissingListener'
 ] as const

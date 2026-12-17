@@ -139,7 +139,10 @@ describe('66.1 end state: removed collaborators', () => {
     // 309 -> 307 by 92.3-18 (nile/games.ts, library.ts, user.ts, setup.ts and the other nile files deleted); measured 307.
     // 307 -> 298 by 92.3-19 (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts` deleted); measured 298.
     // 298 -> 290 by 92.3-20 (2026-12-17): the 8 non-test backend files named in `DEFAULT_MIN_BACKEND_FILES` (meta/backendDiCeilings.cjs); measured 290.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 290)
+    // 290 -> 281 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
+    // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 281.
+    // 281 -> 277 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 277.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 277)
   })
 
   const FORBIDDEN = [
@@ -194,8 +197,9 @@ describe('66.1 end state: stores modules', () => {
   // `gogConfigStore` factory now lives in stores/gogConfigStore.ts, which the `stores/` prefix filter excludes.
   // 8 -> 7 at Phase 92.3 plan 92.3-20 (2026-12-17): legendary/stores.ts was deleted (its one store, `legendaryConfigStore`, is Rust's);
   // stores/gogConfigStore.ts and stores/humbleConfigStore.ts went too, which the `stores/` prefix filter never counted.
-  it('finds the 7 stores modules', () => {
-    expect(STORES_MODULES).toHaveLength(7)
+  // 7 -> 6 at Phase 93 plan 93-21 (2026-12-17): downloadmanager/stores.ts was deleted (the queue and its store are Rust's).
+  it('finds the 6 stores modules', () => {
+    expect(STORES_MODULES).toHaveLength(6)
     for (const m of STORES_MODULES) {
       expect(existsSync(join(BACKEND, m))).toBe(true)
     }
@@ -278,7 +282,8 @@ describe('66.1 end state: stores modules', () => {
     // 10 -> 9 at Phase 92.1 plan 92.1-16 (2026-12-14): index.ts plus 8 stores modules now, after gog/stores.ts was deleted with the GOG
     // TypeScript (the relocated stores/gogConfigStore.ts is excluded by the `stores/` prefix).
     // 9 -> 8 at Phase 92.3 plan 92.3-20 (2026-12-17): index.ts plus 7 stores modules now, after legendary/stores.ts was deleted.
-    assertAtOrAboveFloor('66.1 stores modules', files.length, 8)
+    // 8 -> 7 at Phase 93 plan 93-21 (2026-12-17): index.ts plus 6 stores modules now, after downloadmanager/stores.ts was deleted.
+    assertAtOrAboveFloor('66.1 stores modules', files.length, 7)
     const offenders: string[] = []
     for (const f of files) {
       const text = source(join(BACKEND, f))
@@ -303,7 +308,8 @@ describe('66.1 end state: no direct child_process', () => {
     // deleted (every Humble renderer channel is native); the measured count is 18.
     // 18 -> 17 (2026-12-09, Phase 91.1 Plan 22): `eosOverlayFlowRegistration.ts` is deleted (all eight EOS overlay channels are native).
     // 17 -> 16 (Phase 92.3 Plan 15): `runnerAuthFlowRegistration.ts` is deleted (its last five channels are native).
-    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 16)
+    // 16 -> 15 (Phase 93 Plan 17): `downloadQueueFlowRegistration.ts` is deleted (its five channels are native).
+    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 15)
   })
 
   it('launcher, runner front doors and every registration import no child_process', () => {
@@ -412,7 +418,10 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 309 -> 307 by 92.3-18 (nile/games.ts, library.ts, user.ts, setup.ts and the other nile files deleted); measured 307.
     // 307 -> 298 by 92.3-19 (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts` deleted); measured 298.
     // 298 -> 290 by 92.3-20 (2026-12-17): the same 8 non-test backend files; measured 290.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 290)
+    // 290 -> 281 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
+    // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 281.
+    // 281 -> 277 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 277.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 277)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

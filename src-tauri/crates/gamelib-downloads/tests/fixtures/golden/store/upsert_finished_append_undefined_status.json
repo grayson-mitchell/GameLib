@@ -1,0 +1,230 @@
+{
+  "family": "store",
+  "case": "upsert_finished_append_undefined_status",
+  "input": {
+    "seed": {
+      "queue": [
+        {
+          "type": "update",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "c",
+            "runner": "gog",
+            "path": "/games/c",
+            "platformToInstall": "Windows",
+            "size": "1 MiB",
+            "gameInfo": {
+              "app_name": "c",
+              "title": "Title of c",
+              "runner": "gog"
+            }
+          }
+        }
+      ]
+    },
+    "inputs": [
+      {
+        "do": "runQueue",
+        "outcomes": {
+          "c": {}
+        }
+      },
+      {
+        "do": "read"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "effects": [
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "update",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 0,
+              "params": {
+                "appName": "c",
+                "runner": "gog",
+                "path": "/games/c",
+                "platformToInstall": "Windows",
+                "size": "1 MiB",
+                "gameInfo": {
+                  "app_name": "c",
+                  "title": "Title of c",
+                  "runner": "gog"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "update",
+                "addToQueueTime": 1000,
+                "startTime": 1797508800000,
+                "endTime": 0,
+                "params": {
+                  "appName": "c",
+                  "runner": "gog",
+                  "path": "/games/c",
+                  "platformToInstall": "Windows",
+                  "size": "1 MiB",
+                  "gameInfo": {
+                    "app_name": "c",
+                    "title": "Title of c",
+                    "runner": "gog"
+                  }
+                }
+              }
+            ],
+            "running"
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "c",
+              "runner": "gog",
+              "status": "updating"
+            }
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "c",
+              "runner": "gog",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "finished",
+          "value": [
+            {
+              "type": "update",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 1797508800000,
+              "params": {
+                "appName": "c",
+                "runner": "gog",
+                "path": "/games/c",
+                "platformToInstall": "Windows",
+                "size": "1 MiB",
+                "gameInfo": {
+                  "app_name": "c",
+                  "title": "Title of c",
+                  "runner": "gog"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "c added to download manager finished."
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "delete",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": null
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": []
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "c",
+              "status": "done"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "c removed from download manager."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [],
+            "running"
+          ]
+        }
+      ],
+      "file": "{\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 3\n\t\t}\n\t},\n\t\"finished\": [\n\t\t{\n\t\t\t\"type\": \"update\",\n\t\t\t\"addToQueueTime\": 1000,\n\t\t\t\"startTime\": 1797508800000,\n\t\t\t\"endTime\": 1797508800000,\n\t\t\t\"params\": {\n\t\t\t\t\"appName\": \"c\",\n\t\t\t\t\"runner\": \"gog\",\n\t\t\t\t\"path\": \"/games/c\",\n\t\t\t\t\"platformToInstall\": \"Windows\",\n\t\t\t\t\"size\": \"1 MiB\",\n\t\t\t\t\"gameInfo\": {\n\t\t\t\t\t\"app_name\": \"c\",\n\t\t\t\t\t\"title\": \"Title of c\",\n\t\t\t\t\t\"runner\": \"gog\"\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t],\n\t\"queue\": []\n}"
+    },
+    {
+      "effects": [],
+      "result": {
+        "elements": [],
+        "finished": [
+          {
+            "type": "update",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 1797508800000,
+            "params": {
+              "appName": "c",
+              "runner": "gog",
+              "path": "/games/c",
+              "platformToInstall": "Windows",
+              "size": "1 MiB",
+              "gameInfo": {
+                "app_name": "c",
+                "title": "Title of c",
+                "runner": "gog"
+              }
+            }
+          }
+        ],
+        "state": "idle"
+      },
+      "file": "{\n\t\"__internal__\": {\n\t\t\"gamelib\": {\n\t\t\t\"schemaVersion\": 3\n\t\t}\n\t},\n\t\"finished\": [\n\t\t{\n\t\t\t\"type\": \"update\",\n\t\t\t\"addToQueueTime\": 1000,\n\t\t\t\"startTime\": 1797508800000,\n\t\t\t\"endTime\": 1797508800000,\n\t\t\t\"params\": {\n\t\t\t\t\"appName\": \"c\",\n\t\t\t\t\"runner\": \"gog\",\n\t\t\t\t\"path\": \"/games/c\",\n\t\t\t\t\"platformToInstall\": \"Windows\",\n\t\t\t\t\"size\": \"1 MiB\",\n\t\t\t\t\"gameInfo\": {\n\t\t\t\t\t\"app_name\": \"c\",\n\t\t\t\t\t\"title\": \"Title of c\",\n\t\t\t\t\t\"runner\": \"gog\"\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t],\n\t\"queue\": []\n}"
+    }
+  ]
+}

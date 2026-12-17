@@ -405,31 +405,15 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
     }
   )
 
-  // REMOVED (Phase 32 Plan 02, D-01): this suite used to cover Test 2/3,
-  // CR-01 (install/updateGame non-steam rejection), CR-02/Gap-1 (error/abort/
-  // deferredToSetup badge-clearing + showDialog), and G-30-02 (timeout-origin
-  // error) here, all against the Phase 30 D-05a direct-SteamGame-bypass this
-  // file used to run. Plan 32-02 retired that bypass and re-routed `install`/
-  // `updateGame` onto the real `addToQueue()` (Electron parity) — none of
-  // those behaviors are implemented in THIS file anymore, so asserting them
-  // here would test code that no longer exists.
-  //   - The addToQueue()-reached / Promise<void>-resolve / no-runner-guard
-  //     behavior this plan introduces is covered by
-  //     `downloadQueueFlows.test.ts`'s new install/updateGame enqueue tests
-  //     (Plan 32-02 Task 1).
-  //   - The queued/installing/done status-transition sequencing, and the
-  //     deferredToSetup/wasAborted/error-surfacing edge cases (CR-02/Gap-1/
-  //     G-30-02), live UNMODIFIED in `installQueueElement`
-  //     (`downloadmanager/utils.ts`) — already covered by
-  //     `downloadmanager/__tests__/utils.test.ts`'s own suite (e.g. "a
-  //     CANCELLED native Steam install... force-clears the 'installing'
-  //     badge", "a bottle guided-setup deferral... still force-clears the
-  //     badge"), which now applies to BOTH builds since there is no longer a
-  //     separate sidecar-only implementation to diverge.
-  //   - The non-steam-runner CR-01 guard is intentionally gone: D-01 restores
-  //     full Electron parity (`ipc_handler.ts` is runner-generic), and
-  //     `downloadqueue.ts` itself stays runner-generic (D-02) — narrowing to
-  //     Steam here would diverge from Electron for no benefit.
+  // `install` and `updateGame` are native invokes of the Rust `downloads` slice (93-17): their
+  // validation and enqueue are tested in `downloads_dispatch.rs`.
+  it('93-17: install and updateGame are no longer registered on the sidecar', () => {
+    boot()
+    for (const channel of ['install', 'updateGame']) {
+      expect(handlerRegistry.has(channel)).toBe(false)
+      expect(listenerRegistry.has(channel)).toBe(false)
+    }
+  })
 
   // Test 4: uninstall resolves and delegates to the runner-generic
   // uninstallGameCallback (registered UNCHANGED, D-05b).
@@ -583,9 +567,8 @@ describe('sidecar install-slice flows (Phase 30 Plan 02)', () => {
   // serving afterward (health still resolves).
   //
   // UPDATED (Phase 32 Plan 01): `getDMQueueInformation` — this test's
-  // original example channel — is no longer unported. It is now registered
-  // for real by `downloadQueueFlowRegistration.ts` (REQ-32-04,
-  // `downloadQueueFlows.test.ts` covers its ported behavior). `checkDiskSpace`
+  // original example channel — is no longer a sidecar channel at all (it is
+  // native since 93-17). `checkDiskSpace`
   // substitutes here as a channel this plan does not touch and that stays
   // genuinely unported (mirrors `settingsFlows.test.ts`'s own canonical
   // Invariant B example), so this test keeps proving the invariant rather

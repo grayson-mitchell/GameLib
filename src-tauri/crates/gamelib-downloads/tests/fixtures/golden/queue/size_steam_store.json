@@ -1,0 +1,1737 @@
+{
+  "family": "queue",
+  "case": "size_steam_store",
+  "input": {
+    "seed": null,
+    "rust": {
+      "steamcm_store_appdetails": [
+        {
+          "resolve": {
+            "ok": true,
+            "result": {
+              "storageBytes": 16106127360
+            }
+          }
+        },
+        {
+          "resolve": {
+            "ok": true,
+            "result": {
+              "storageBytes": 0
+            }
+          }
+        },
+        {
+          "resolve": {
+            "ok": false,
+            "kind": "network"
+          }
+        },
+        {
+          "reject": "shell-not-ready"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "do": "enqueue",
+        "element": {
+          "type": "install",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "570",
+            "runner": "steam",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "570",
+              "title": "Title of 570",
+              "runner": "steam"
+            }
+          }
+        }
+      },
+      {
+        "do": "enqueue",
+        "element": {
+          "type": "install",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "571",
+            "runner": "steam",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "571",
+              "title": "Title of 571",
+              "runner": "steam"
+            }
+          }
+        }
+      },
+      {
+        "do": "enqueue",
+        "element": {
+          "type": "install",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "572",
+            "runner": "steam",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "572",
+              "title": "Title of 572",
+              "runner": "steam"
+            }
+          }
+        }
+      },
+      {
+        "do": "enqueue",
+        "element": {
+          "type": "install",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "573",
+            "runner": "steam",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "573",
+              "title": "Title of 573",
+              "runner": "steam"
+            }
+          }
+        }
+      },
+      {
+        "do": "enqueue",
+        "element": {
+          "type": "install",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "574",
+            "runner": "steam",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "574",
+              "title": "Title of 574",
+              "runner": "steam",
+              "is_installed": true,
+              "install": {
+                "install_size": "7.5 GiB"
+              }
+            }
+          }
+        }
+      },
+      {
+        "do": "enqueue",
+        "element": {
+          "type": "install",
+          "addToQueueTime": 1000,
+          "startTime": 0,
+          "endTime": 0,
+          "params": {
+            "appName": "not-a-number",
+            "runner": "steam",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "not-a-number",
+              "title": "Title of not-a-number",
+              "runner": "steam"
+            }
+          }
+        }
+      },
+      {
+        "do": "info"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "effects": [
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "570",
+              "runner": "steam",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "570",
+              "runner": "steam",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "DEBUG",
+          "prefix": "Steam",
+          "text": "[steamcm] rust steamcm_store_appdetails"
+        },
+        {
+          "kind": "rust",
+          "atMs": 0,
+          "channel": "steamcm_store_appdetails",
+          "args": [
+            {
+              "appId": "570"
+            }
+          ]
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "570",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "570",
+                  "title": "Title of 570",
+                  "runner": "steam"
+                },
+                "size": "15 GiB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "Title of 570  was added to the download queue."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "570",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "570",
+                    "title": "Title of 570",
+                    "runner": "steam"
+                  },
+                  "size": "15 GiB"
+                }
+              }
+            ],
+            "idle"
+          ]
+        },
+        {
+          "kind": "rust",
+          "atMs": 0,
+          "channel": "steaminstall_queue_head_installed",
+          "args": [
+            {
+              "appId": "570",
+              "params": {
+                "appName": "570",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "570",
+                  "title": "Title of 570",
+                  "runner": "steam"
+                },
+                "size": "15 GiB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 0,
+              "params": {
+                "appName": "570",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "570",
+                  "title": "Title of 570",
+                  "runner": "steam"
+                },
+                "size": "15 GiB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 1797508800000,
+                "endTime": 0,
+                "params": {
+                  "appName": "570",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "570",
+                    "title": "Title of 570",
+                    "runner": "steam"
+                  },
+                  "size": "15 GiB"
+                }
+              }
+            ],
+            "running"
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "570",
+              "runner": "steam",
+              "status": "installing",
+              "folder": "{home}/games"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "570",
+              "runner": "steam",
+              "status": "installing",
+              "folder": "{home}/games"
+            }
+          ]
+        },
+        {
+          "kind": "rust",
+          "atMs": 0,
+          "channel": "knownfix_fetch_remote",
+          "args": [
+            {
+              "appName": "570",
+              "runner": "steam"
+            }
+          ]
+        },
+        {
+          "kind": "runner",
+          "atMs": 0,
+          "op": "install",
+          "runner": "steam",
+          "appName": "570",
+          "args": [
+            {
+              "path": "{home}/games",
+              "sdlList": [],
+              "platformToInstall": "osx"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "effects": [
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "571",
+              "runner": "steam",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "571",
+              "runner": "steam",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "DEBUG",
+          "prefix": "Steam",
+          "text": "[steamcm] rust steamcm_store_appdetails"
+        },
+        {
+          "kind": "rust",
+          "atMs": 0,
+          "channel": "steamcm_store_appdetails",
+          "args": [
+            {
+              "appId": "571"
+            }
+          ]
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 0,
+              "params": {
+                "appName": "570",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "570",
+                  "title": "Title of 570",
+                  "runner": "steam"
+                },
+                "size": "15 GiB"
+              }
+            },
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "571",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "571",
+                  "title": "Title of 571",
+                  "runner": "steam"
+                },
+                "size": "?? MB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "Title of 571  was added to the download queue."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 1797508800000,
+                "endTime": 0,
+                "params": {
+                  "appName": "570",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "570",
+                    "title": "Title of 570",
+                    "runner": "steam"
+                  },
+                  "size": "15 GiB"
+                }
+              },
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "571",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "571",
+                    "title": "Title of 571",
+                    "runner": "steam"
+                  },
+                  "size": "?? MB"
+                }
+              }
+            ],
+            "running"
+          ]
+        }
+      ]
+    },
+    {
+      "effects": [
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "572",
+              "runner": "steam",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "572",
+              "runner": "steam",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "DEBUG",
+          "prefix": "Steam",
+          "text": "[steamcm] rust steamcm_store_appdetails"
+        },
+        {
+          "kind": "rust",
+          "atMs": 0,
+          "channel": "steamcm_store_appdetails",
+          "args": [
+            {
+              "appId": "572"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "WARNING",
+          "prefix": "Steam",
+          "text": "getSteamInstallSize: store appdetails failed for appId 572: network"
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 0,
+              "params": {
+                "appName": "570",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "570",
+                  "title": "Title of 570",
+                  "runner": "steam"
+                },
+                "size": "15 GiB"
+              }
+            },
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "571",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "571",
+                  "title": "Title of 571",
+                  "runner": "steam"
+                },
+                "size": "?? MB"
+              }
+            },
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "572",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "572",
+                  "title": "Title of 572",
+                  "runner": "steam"
+                },
+                "size": "?? MB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "Title of 572  was added to the download queue."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 1797508800000,
+                "endTime": 0,
+                "params": {
+                  "appName": "570",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "570",
+                    "title": "Title of 570",
+                    "runner": "steam"
+                  },
+                  "size": "15 GiB"
+                }
+              },
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "571",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "571",
+                    "title": "Title of 571",
+                    "runner": "steam"
+                  },
+                  "size": "?? MB"
+                }
+              },
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "572",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "572",
+                    "title": "Title of 572",
+                    "runner": "steam"
+                  },
+                  "size": "?? MB"
+                }
+              }
+            ],
+            "running"
+          ]
+        }
+      ]
+    },
+    {
+      "effects": [
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "573",
+              "runner": "steam",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "573",
+              "runner": "steam",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "DEBUG",
+          "prefix": "Steam",
+          "text": "[steamcm] rust steamcm_store_appdetails"
+        },
+        {
+          "kind": "rust",
+          "atMs": 0,
+          "channel": "steamcm_store_appdetails",
+          "args": [
+            {
+              "appId": "573"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "WARNING",
+          "prefix": "Steam",
+          "text": "getSteamInstallSize: store appdetails failed for appId 573: Error: shell-not-ready"
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 0,
+              "params": {
+                "appName": "570",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "570",
+                  "title": "Title of 570",
+                  "runner": "steam"
+                },
+                "size": "15 GiB"
+              }
+            },
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "571",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "571",
+                  "title": "Title of 571",
+                  "runner": "steam"
+                },
+                "size": "?? MB"
+              }
+            },
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "572",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "572",
+                  "title": "Title of 572",
+                  "runner": "steam"
+                },
+                "size": "?? MB"
+              }
+            },
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "573",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "573",
+                  "title": "Title of 573",
+                  "runner": "steam"
+                },
+                "size": "?? MB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "Title of 573  was added to the download queue."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 1797508800000,
+                "endTime": 0,
+                "params": {
+                  "appName": "570",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "570",
+                    "title": "Title of 570",
+                    "runner": "steam"
+                  },
+                  "size": "15 GiB"
+                }
+              },
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "571",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "571",
+                    "title": "Title of 571",
+                    "runner": "steam"
+                  },
+                  "size": "?? MB"
+                }
+              },
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "572",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "572",
+                    "title": "Title of 572",
+                    "runner": "steam"
+                  },
+                  "size": "?? MB"
+                }
+              },
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "573",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "573",
+                    "title": "Title of 573",
+                    "runner": "steam"
+                  },
+                  "size": "?? MB"
+                }
+              }
+            ],
+            "running"
+          ]
+        }
+      ]
+    },
+    {
+      "effects": [
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "574",
+              "runner": "steam",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "574",
+              "runner": "steam",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 0,
+              "params": {
+                "appName": "570",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "570",
+                  "title": "Title of 570",
+                  "runner": "steam"
+                },
+                "size": "15 GiB"
+              }
+            },
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "571",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "571",
+                  "title": "Title of 571",
+                  "runner": "steam"
+                },
+                "size": "?? MB"
+              }
+            },
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "572",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "572",
+                  "title": "Title of 572",
+                  "runner": "steam"
+                },
+                "size": "?? MB"
+              }
+            },
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "573",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "573",
+                  "title": "Title of 573",
+                  "runner": "steam"
+                },
+                "size": "?? MB"
+              }
+            },
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "574",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "574",
+                  "title": "Title of 574",
+                  "runner": "steam",
+                  "is_installed": true,
+                  "install": {
+                    "install_size": "7.5 GiB"
+                  }
+                },
+                "size": "7.5 GiB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "Title of 574  was added to the download queue."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 1797508800000,
+                "endTime": 0,
+                "params": {
+                  "appName": "570",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "570",
+                    "title": "Title of 570",
+                    "runner": "steam"
+                  },
+                  "size": "15 GiB"
+                }
+              },
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "571",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "571",
+                    "title": "Title of 571",
+                    "runner": "steam"
+                  },
+                  "size": "?? MB"
+                }
+              },
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "572",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "572",
+                    "title": "Title of 572",
+                    "runner": "steam"
+                  },
+                  "size": "?? MB"
+                }
+              },
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "573",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "573",
+                    "title": "Title of 573",
+                    "runner": "steam"
+                  },
+                  "size": "?? MB"
+                }
+              },
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "574",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "574",
+                    "title": "Title of 574",
+                    "runner": "steam",
+                    "is_installed": true,
+                    "install": {
+                      "install_size": "7.5 GiB"
+                    }
+                  },
+                  "size": "7.5 GiB"
+                }
+              }
+            ],
+            "running"
+          ]
+        }
+      ]
+    },
+    {
+      "effects": [
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "not-a-number",
+              "runner": "steam",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "event",
+          "atMs": 0,
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "not-a-number",
+              "runner": "steam",
+              "folder": "{home}/games",
+              "status": "queued"
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "WARNING",
+          "prefix": "Steam",
+          "text": "getSteamInstallSize: rejected an appId that is not a numeric string (T-06-01)"
+        },
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 0,
+              "params": {
+                "appName": "570",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "570",
+                  "title": "Title of 570",
+                  "runner": "steam"
+                },
+                "size": "15 GiB"
+              }
+            },
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "571",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "571",
+                  "title": "Title of 571",
+                  "runner": "steam"
+                },
+                "size": "?? MB"
+              }
+            },
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "572",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "572",
+                  "title": "Title of 572",
+                  "runner": "steam"
+                },
+                "size": "?? MB"
+              }
+            },
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "573",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "573",
+                  "title": "Title of 573",
+                  "runner": "steam"
+                },
+                "size": "?? MB"
+              }
+            },
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "574",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "574",
+                  "title": "Title of 574",
+                  "runner": "steam",
+                  "is_installed": true,
+                  "install": {
+                    "install_size": "7.5 GiB"
+                  }
+                },
+                "size": "7.5 GiB"
+              }
+            },
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 0,
+              "endTime": 0,
+              "params": {
+                "appName": "not-a-number",
+                "runner": "steam",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "not-a-number",
+                  "title": "Title of not-a-number",
+                  "runner": "steam"
+                },
+                "size": "?? MB"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "log",
+          "atMs": 0,
+          "level": "INFO",
+          "prefix": "DownloadManager",
+          "text": "Title of not-a-number  was added to the download queue."
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 1797508800000,
+                "endTime": 0,
+                "params": {
+                  "appName": "570",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "570",
+                    "title": "Title of 570",
+                    "runner": "steam"
+                  },
+                  "size": "15 GiB"
+                }
+              },
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "571",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "571",
+                    "title": "Title of 571",
+                    "runner": "steam"
+                  },
+                  "size": "?? MB"
+                }
+              },
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "572",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "572",
+                    "title": "Title of 572",
+                    "runner": "steam"
+                  },
+                  "size": "?? MB"
+                }
+              },
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "573",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "573",
+                    "title": "Title of 573",
+                    "runner": "steam"
+                  },
+                  "size": "?? MB"
+                }
+              },
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "574",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "574",
+                    "title": "Title of 574",
+                    "runner": "steam",
+                    "is_installed": true,
+                    "install": {
+                      "install_size": "7.5 GiB"
+                    }
+                  },
+                  "size": "7.5 GiB"
+                }
+              },
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 0,
+                "endTime": 0,
+                "params": {
+                  "appName": "not-a-number",
+                  "runner": "steam",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "not-a-number",
+                    "title": "Title of not-a-number",
+                    "runner": "steam"
+                  },
+                  "size": "?? MB"
+                }
+              }
+            ],
+            "running"
+          ]
+        }
+      ]
+    },
+    {
+      "effects": [],
+      "result": {
+        "elements": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 0,
+            "params": {
+              "appName": "570",
+              "runner": "steam",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "570",
+                "title": "Title of 570",
+                "runner": "steam"
+              },
+              "size": "15 GiB"
+            }
+          },
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 0,
+            "endTime": 0,
+            "params": {
+              "appName": "571",
+              "runner": "steam",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "571",
+                "title": "Title of 571",
+                "runner": "steam"
+              },
+              "size": "?? MB"
+            }
+          },
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 0,
+            "endTime": 0,
+            "params": {
+              "appName": "572",
+              "runner": "steam",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "572",
+                "title": "Title of 572",
+                "runner": "steam"
+              },
+              "size": "?? MB"
+            }
+          },
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 0,
+            "endTime": 0,
+            "params": {
+              "appName": "573",
+              "runner": "steam",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "573",
+                "title": "Title of 573",
+                "runner": "steam"
+              },
+              "size": "?? MB"
+            }
+          },
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 0,
+            "endTime": 0,
+            "params": {
+              "appName": "574",
+              "runner": "steam",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "574",
+                "title": "Title of 574",
+                "runner": "steam",
+                "is_installed": true,
+                "install": {
+                  "install_size": "7.5 GiB"
+                }
+              },
+              "size": "7.5 GiB"
+            }
+          },
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 0,
+            "endTime": 0,
+            "params": {
+              "appName": "not-a-number",
+              "runner": "steam",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "not-a-number",
+                "title": "Title of not-a-number",
+                "runner": "steam"
+              },
+              "size": "?? MB"
+            }
+          }
+        ],
+        "finished": [],
+        "state": "running"
+      }
+    }
+  ],
+  "file": {
+    "queue": [
+      {
+        "type": "install",
+        "addToQueueTime": 1000,
+        "startTime": 1797508800000,
+        "endTime": 0,
+        "params": {
+          "appName": "570",
+          "runner": "steam",
+          "path": "{home}/games",
+          "platformToInstall": "osx",
+          "gameInfo": {
+            "app_name": "570",
+            "title": "Title of 570",
+            "runner": "steam"
+          },
+          "size": "15 GiB"
+        }
+      },
+      {
+        "type": "install",
+        "addToQueueTime": 1000,
+        "startTime": 0,
+        "endTime": 0,
+        "params": {
+          "appName": "571",
+          "runner": "steam",
+          "path": "{home}/games",
+          "platformToInstall": "osx",
+          "gameInfo": {
+            "app_name": "571",
+            "title": "Title of 571",
+            "runner": "steam"
+          },
+          "size": "?? MB"
+        }
+      },
+      {
+        "type": "install",
+        "addToQueueTime": 1000,
+        "startTime": 0,
+        "endTime": 0,
+        "params": {
+          "appName": "572",
+          "runner": "steam",
+          "path": "{home}/games",
+          "platformToInstall": "osx",
+          "gameInfo": {
+            "app_name": "572",
+            "title": "Title of 572",
+            "runner": "steam"
+          },
+          "size": "?? MB"
+        }
+      },
+      {
+        "type": "install",
+        "addToQueueTime": 1000,
+        "startTime": 0,
+        "endTime": 0,
+        "params": {
+          "appName": "573",
+          "runner": "steam",
+          "path": "{home}/games",
+          "platformToInstall": "osx",
+          "gameInfo": {
+            "app_name": "573",
+            "title": "Title of 573",
+            "runner": "steam"
+          },
+          "size": "?? MB"
+        }
+      },
+      {
+        "type": "install",
+        "addToQueueTime": 1000,
+        "startTime": 0,
+        "endTime": 0,
+        "params": {
+          "appName": "574",
+          "runner": "steam",
+          "path": "{home}/games",
+          "platformToInstall": "osx",
+          "gameInfo": {
+            "app_name": "574",
+            "title": "Title of 574",
+            "runner": "steam",
+            "is_installed": true,
+            "install": {
+              "install_size": "7.5 GiB"
+            }
+          },
+          "size": "7.5 GiB"
+        }
+      },
+      {
+        "type": "install",
+        "addToQueueTime": 1000,
+        "startTime": 0,
+        "endTime": 0,
+        "params": {
+          "appName": "not-a-number",
+          "runner": "steam",
+          "path": "{home}/games",
+          "platformToInstall": "osx",
+          "gameInfo": {
+            "app_name": "not-a-number",
+            "title": "Title of not-a-number",
+            "runner": "steam"
+          },
+          "size": "?? MB"
+        }
+      }
+    ],
+    "__internal__": {
+      "gamelib": {
+        "schemaVersion": 3
+      }
+    }
+  },
+  "pending": [
+    "install:steam:570"
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "family": "watchdog",
+  "case": "other_app_progress_ignored",
+  "input": {
+    "appName": "app1",
+    "stallMs": 480000,
+    "label": "installQueueElement install stall watchdog",
+    "inputs": [
+      {
+        "do": "advance",
+        "ms": 420000
+      },
+      {
+        "do": "progress",
+        "appName": "app2",
+        "percent": 99,
+        "bytes": "9 GiB"
+      },
+      {
+        "do": "awaiting",
+        "appName": "app2",
+        "value": true
+      },
+      {
+        "do": "advance",
+        "ms": 59999
+      },
+      {
+        "do": "advance",
+        "ms": 1
+      }
+    ]
+  },
+  "effects": [
+    {
+      "kind": "log",
+      "atMs": 480000,
+      "level": "WARNING",
+      "prefix": "DownloadManager",
+      "text": "Stall watchdog tripped for app1 but no abort controller is registered — nothing could be signalled"
+    },
+    {
+      "kind": "reject",
+      "atMs": 480000,
+      "message": "installQueueElement install stall watchdog: no progress observed for 480s (no-progress bound 480s)",
+      "isStall": true,
+      "msSinceProgress": 480000
+    },
+    {
+      "kind": "listeners",
+      "atMs": 480000,
+      "progress": 0,
+      "awaiting": 0
+    }
+  ]
+}

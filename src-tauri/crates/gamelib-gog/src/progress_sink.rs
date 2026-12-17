@@ -3,10 +3,8 @@
 //!
 //! 1. the info log line (`Progress for <title>: ...`, `Gog` prefix),
 //! 2. the renderer's `progressUpdate` message (`ctx.emitter()`), with the TS `GameStatus` payload unchanged, and
-//! 3. the same payload as a `gogProgress` frame to the sidecar (`ctx.ui()` `send_to_sidecar`; dropped when the engine
-//!    has no UI, as headless), so the TS install-stall watchdog, which re-arms only on the backend bus event
-//!    `progressUpdate-<app>`, keeps seeing progress until phase 93 replaces it (92.1 turns the frame back into the bus
-//!    event; delta `gog-progress-bus-events-are-sidecar-frames`).
+//! 3. the same payload handed to the install observer (`gamelib_engine::install_observer`), which feeds the download
+//!    queue's stall watchdog. Nothing goes to the sidecar (93-22; delta `gog-progress-bus-events-are-observer-calls`).
 //!
 //! **State.** `ctx.rs` holds no progress slot, so the state lives in a registry of this module keyed by the address of
 //! the context's shared launch `Arc` (every clone of a [`GogCtx`] shares it, as it shares the library and auth state) and
@@ -31,8 +29,6 @@ use crate::parse::progress::{Action, ChunkOutcome, ProgressState, ResumeBaseline
 
 /// The renderer message of an update.
 pub const PROGRESS_UPDATE: &str = "progressUpdate";
-/// The frame the sidecar's watchdog listener turns back into the backend bus event `progressUpdate-<app>`.
-pub const PROGRESS_FRAME: &str = "gogProgress";
 
 #[derive(Default)]
 struct Inner {
@@ -164,9 +160,7 @@ impl ProgressSink {
         self.ctx
             .emitter()
             .emit(PROGRESS_UPDATE, vec![payload.clone()]);
-        if let Some(ui) = self.ctx.ui() {
-            ui.send_to_sidecar(PROGRESS_FRAME, vec![payload]);
-        }
+        gamelib_engine::install_observer::progress(&self.app_name, &payload);
     }
 }
 
@@ -177,9 +171,312 @@ impl OutputSink for ProgressSink {
     }
 }
 
+/// What the unit tests of this crate's taps share: the test binary's one install observer (it is process-wide, so each
+/// test uses an app name of its own) and a context rooted in a temporary folder.
+#[cfg(test)]
+pub(crate) mod observed {
+    use gamelib_launch::runner::stream::LaunchLogSink;
+    use std::path::Path;
+    use std::sync::{Arc, Mutex, OnceLock};
+
+    use gamelib_core::clock::SystemClock;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
+    use gamelib_engine::install_observer::{self, InstallObserver};
+    use gamelib_engine::sinks::EngineUi;
+    use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
+    use gamelib_info::http::ReqwestHttp;
+    use gamelib_knownfix::ctx::KnownFixCtx;
+    use gamelib_launch::ctx::LaunchCtx;
+    use gamelib_proc::SpecProcRunner;
+    use gamelib_store::host::StoreHost;
+    use gamelib_wine::ctx::WineCtx;
+    use serde_json::Value;
+
+    use crate::ctx::{GogCtx, GogPaths, Platform};
+
+    #[derive(Default)]
+    pub(crate) struct Recorder {
+        progress: Mutex<Vec<(String, Value)>>,
+        awaiting: Mutex<Vec<(String, bool)>>,
+    }
+
+    impl Recorder {
+        /// The progress payloads received for `app`, in order.
+        pub(crate) fn progress_of(&self, app: &str) -> Vec<Value> {
+            let seen = self.progress.lock().unwrap();
+            let of_app = seen.iter().filter(|(name, _)| name == app);
+            of_app.map(|(_, payload)| payload.clone()).collect()
+        }
+
+        /// The awaiting-user calls received for `app`, in order.
+        pub(crate) fn awaiting_of(&self, app: &str) -> Vec<bool> {
+            let seen = self.awaiting.lock().unwrap();
+            let of_app = seen.iter().filter(|(name, _)| name == app);
+            of_app.map(|(_, awaiting)| *awaiting).collect()
+        }
+    }
+
+    impl InstallObserver for Recorder {
+        fn progress(&self, app_name: &str, payload: &Value) {
+            let mut seen = self.progress.lock().unwrap();
+            seen.push((app_name.to_string(), payload.clone()));
+        }
+
+        fn awaiting_user(&self, app_name: &str, awaiting: bool) {
+            let mut seen = self.awaiting.lock().unwrap();
+            seen.push((app_name.to_string(), awaiting));
+        }
+    }
+
+    pub(crate) fn recorder() -> Arc<Recorder> {
+        static RECORDER: OnceLock<Arc<Recorder>> = OnceLock::new();
+        Arc::clone(RECORDER.get_or_init(|| {
+            let recorder = Arc::new(Recorder::default());
+            assert!(
+                install_observer::set(recorder.clone()),
+                "another test of this binary set the install observer"
+            );
+            recorder
+        }))
+    }
+
+    /// The frames a context sent at the sidecar.
+    #[derive(Default)]
+    pub(crate) struct Frames(Mutex<Vec<(String, Vec<Value>)>>);
+
+    impl Frames {
+        pub(crate) fn sent(&self) -> Vec<(String, Vec<Value>)> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    impl EngineUi for Frames {
+        fn notify(&self, _title: &str, _body: &str) {}
+
+        fn show_dialog(&self, _title: &str, _body: &str, _kind: &str, _ack_id: &str) -> bool {
+            false
+        }
+
+        fn raise_main_window(&self) {}
+
+        fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+            self.0.lock().unwrap().push((channel.to_string(), args));
+        }
+    }
+
+    /// A context rooted in `root`, with `ui` as its sidecar seam (`None`: headless). Nothing reads the real profile.
+    pub(crate) fn ctx(root: &Path, ui: Option<Arc<Frames>>) -> GogCtx {
+        ctx_with(root, ui, None)
+    }
+
+    /// [`ctx`], headless, whose launch context logs to `sink`.
+    pub(crate) fn ctx_logging(root: &Path, sink: Arc<dyn LaunchLogSink>) -> GogCtx {
+        ctx_with(root, None, Some(sink))
+    }
+
+    fn ctx_with(
+        root: &Path,
+        ui: Option<Arc<Frames>>,
+        sink: Option<Arc<dyn LaunchLogSink>>,
+    ) -> GogCtx {
+        let mut engine = EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            EnginePlatform::Linux,
+            EnginePaths {
+                app_folder: root.to_path_buf(),
+                user_data: root.to_path_buf(),
+                tools_path: root.join("tools"),
+                user_home: root.join("home"),
+                temp: root.join("temp"),
+            },
+            Shutdown::new(),
+        )
+        .with_proc(Arc::new(SpecProcRunner));
+        if let Some(ui) = ui {
+            engine = engine.with_ui(ui);
+        }
+        let engine = Arc::new(engine);
+        let knownfix = Arc::new(KnownFixCtx::new(
+            engine.clone(),
+            None,
+            "https://relay.test",
+            "1.2.3",
+        ));
+        let wine = Arc::new(WineCtx::new(engine.clone(), root.join("runtimes")));
+        let info = Arc::new(InfoCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            InfoPlatform::Linux,
+            InfoPaths {
+                app_folder: root.to_path_buf(),
+                user_data: root.to_path_buf(),
+                temp: root.join("temp"),
+                public_dir: None,
+            },
+            "0.0.0".to_string(),
+            Shutdown::new(),
+            Arc::new(ReqwestHttp::new()),
+        ));
+        let mut launch = LaunchCtx::new(engine, knownfix, wine, info);
+        if let Some(sink) = sink {
+            launch = launch.with_log_sink(sink);
+        }
+        GogCtx::new(
+            Arc::new(launch),
+            GogPaths::derive(root, root, &root.join("tools")),
+            Platform::Linux,
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::observed::{ctx, recorder, Frames};
     use super::*;
+    use gamelib_testutil::FakeHome;
+
+    /// One gogdl progress report, as gogdl 1.3.0 prints it on stderr.
+    fn report(percent: &str, done: u64, total: u64, downloaded: &str) -> String {
+        format!(
+            "[PROGRESS] INFO: = Progress: {percent} {done}/{total}, Running for: 00:00:05, ETA: 00:01:00\n\
+             [PROGRESS] INFO: = Downloaded: {downloaded} MiB, Written: 0.00 MiB\n\
+             [PROGRESS] INFO:  + Download\t- 1.00 MiB/s (raw) / 2.00 MiB/s (decompressed)\n\
+             [PROGRESS] INFO:  + Disk\t- 3.00 MiB/s (write) / 0.00 MiB/s (read)\n"
+        )
+    }
+
+    #[test]
+    fn an_update_reaches_the_observer_and_sends_the_sidecar_no_frame() {
+        let recorder = recorder();
+        let home = FakeHome::new("gog-observer-frame-");
+        let frames = Arc::new(Frames::default());
+        let ctx = ctx(home.root(), Some(frames.clone()));
+        let app = "observer-gog-frame";
+
+        let sink = ProgressSink::new(&ctx, app, Action::Installing);
+        sink.chunk(Pipe::Stderr, &report("12.50", 125, 1000, "1.25"));
+        sink.finish();
+
+        let seen = recorder.progress_of(app);
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0]["progress"]["percent"].as_f64(), Some(12.5));
+        assert_eq!(frames.sent(), []);
+    }
+
+    #[test]
+    fn an_update_reaches_the_observer_with_no_ui() {
+        let recorder = recorder();
+        let home = FakeHome::new("gog-observer-headless-");
+        let ctx = ctx(home.root(), None);
+        let app = "observer-gog-headless";
+
+        let sink = ProgressSink::new(&ctx, app, Action::Updating);
+        sink.chunk(Pipe::Stderr, &report("40.00", 400, 1000, "4.00"));
+        sink.finish();
+
+        let seen = recorder.progress_of(app);
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0]["appName"], app);
+        assert_eq!(seen[0]["status"], "updating");
+    }
+
+    fn percents_of(payloads: &[serde_json::Value]) -> Vec<f64> {
+        payloads
+            .iter()
+            .map(|payload| payload["progress"]["percent"].as_f64().unwrap())
+            .collect()
+    }
+
+    /// One `install` run of `app` as `game::install` drives it: a new sink on the shared context, each report as
+    /// gogdl prints it, then `finish`. Answers the percents this run handed the observer.
+    fn run(ctx: &GogCtx, app: &str, reports: &[(&str, u64, u64)]) -> Vec<f64> {
+        let recorder = recorder();
+        let before = recorder.progress_of(app).len();
+        let sink = ProgressSink::new(ctx, app, Action::Installing);
+        for (percent, done, total) in reports {
+            sink.chunk(Pipe::Stderr, &report(percent, *done, *total, "1.25"));
+        }
+        sink.finish();
+        percents_of(&recorder.progress_of(app)[before..])
+    }
+
+    /// The `gog-download-resume-from-zero` regression (D-08), through the real sink. A resumed gogdl counts from 0
+    /// against the bytes that are left; the baselines the context keeps across the two runs fold the finished bytes
+    /// back in. An aborted run clears nothing (`game::install` returns on `abort` before its `clear_baseline`).
+    #[test]
+    fn a_resumed_download_never_reports_below_the_first_runs_last_percent() {
+        let home = FakeHome::new("gog-observer-resume-");
+        let ctx = ctx(home.root(), None);
+        let app = "observer-gog-resume";
+
+        let first = run(
+            &ctx,
+            app,
+            &[
+                ("0.00", 0, 1000),
+                ("12.50", 125, 1000),
+                ("40.00", 400, 1000),
+            ],
+        );
+        assert_eq!(first, [0.0, 12.5, 40.0]);
+        assert_eq!(progress_for(&ctx).baseline(app), Some(1000.0));
+
+        let second = run(
+            &ctx.clone(),
+            app,
+            &[("0.00", 0, 600), ("25.00", 150, 600), ("100.00", 600, 600)],
+        );
+        assert_eq!(second, [40.0, 55.0, 100.0]);
+        let last_of_first = *first.last().unwrap();
+        assert!(second.iter().all(|percent| *percent >= last_of_first));
+    }
+
+    /// The control of the test above: it is the kept baseline that holds the percent up.
+    #[test]
+    fn without_the_kept_baseline_a_second_run_reports_from_zero() {
+        let home = FakeHome::new("gog-observer-no-baseline-");
+        let ctx = ctx(home.root(), None);
+        let app = "observer-gog-no-baseline";
+
+        assert_eq!(run(&ctx, app, &[("40.00", 400, 1000)]), [40.0]);
+        clear_baseline(&ctx, app);
+        assert_eq!(run(&ctx, app, &[("0.00", 0, 600)]), [0.0]);
+    }
+
+    /// The same two runs from gogdl 1.3.0's recorded output (`install-interrupted`, then `install-resumed`). gogdl keeps
+    /// only the files it had finished, 87.8 of the 108.8 MB the first run had counted, so the second run opens at
+    /// 18.96%: under the first run's last 23.48%, because those bytes really are downloaded again, and never at the 0%
+    /// gogdl prints. An observer must not expect a percent to carry over a resume unchanged.
+    #[test]
+    fn the_recorded_interrupted_and_resumed_download_resumes_at_its_finished_bytes() {
+        let recorder = recorder();
+        let home = FakeHome::new("gog-observer-recorded-");
+        let ctx = ctx(home.root(), None);
+        let app = "observer-gog-recorded";
+
+        let play = |case: &str| {
+            let before = recorder.progress_of(app).len();
+            let sink = ProgressSink::new(&ctx, app, Action::Installing);
+            for chunk in crate::testing::load_transcript_named(case).chunks {
+                let pipe = match chunk.pipe {
+                    crate::testing::Pipe::Stdout => Pipe::Stdout,
+                    crate::testing::Pipe::Stderr => Pipe::Stderr,
+                };
+                sink.chunk(pipe, &chunk.text);
+            }
+            sink.finish();
+            percents_of(&recorder.progress_of(app)[before..])
+        };
+
+        let first = play("install-interrupted");
+        assert_eq!(first.last(), Some(&23.48));
+        let second = play("install-resumed");
+        assert_eq!(second.first(), Some(&18.96));
+        assert!(second.iter().all(|percent| *percent >= 18.96), "{second:?}");
+        assert_eq!(second.last(), Some(&100.0));
+    }
 
     #[test]
     fn a_baseline_is_kept_until_it_is_cleared() {

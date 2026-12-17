@@ -1,9 +1,10 @@
 /**
  * The GOG `Game` (Phase 92.1, 92.1-07, D-21, D-12): what `libraryManagers.gog.getGame` answers once 92.1-10 constructs it. A thin
  * router with no state and no orchestration, copying `legendaryRouterGame.ts`. Every member is one Rust shim call
- * (`gogrust/libraryShims.ts`, `gogrust/flows.ts`, `gogrust/saveShims.ts`, `gogrust/presenceShims.ts`), one read of the Rust-fed
+ * (`gogrust/libraryShims.ts`, `gogrust/saveShims.ts`, `gogrust/presenceShims.ts`), one read of the Rust-fed
  * library mirror (`deps.gogRuntime.mirror`), one cross-store util or a fixed no-op; what stays here after a Rust call is what acts
- * on TS-owned state (the desktop shortcuts, the Steam non-Steam entry, the download queue, the macOS arch check).
+ * on TS-owned state (the desktop shortcuts, the Steam non-Steam entry, the download queue). It has no `install` or `update`: the
+ * Rust download queue runs both, with their post-install steps (93-15, 93-21).
  *
  * The removal census is the shell's since 92.3-13: it builds `knownInstalls` and `knownTitles` from all five stores and puts them
  * into the `gog_uninstall` and `gog_move_install` arguments, so this router sends only `protectedRootsFor` (built from settings and
@@ -14,7 +15,6 @@
  * channels that reach it keep a Steam TypeScript leg until 98, H2); `gogRouter.test.ts` holds it to the thin shape. Exit contract: no timers, no handles, no work at import, no
  * module-level state.
  */
-import { join } from 'path'
 import { existsSync } from 'graceful-fs'
 import { z } from 'zod'
 import type {
@@ -22,7 +22,6 @@ import type {
   ExecResult,
   ExtraInfo,
   GameSettings,
-  InstallArgs,
   InstallPlatform,
   LaunchOption
 } from 'common/types'
@@ -35,8 +34,7 @@ import type { Game, InstallResult, RemoveArgs } from 'common/types/game_manager'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import type {
   RUST_GOG_SYNC_SAVES,
-  RUST_GOG_UNINSTALL,
-  RUST_GOG_UPDATE
+  RUST_GOG_UNINSTALL
 } from 'common/types/sidecarTransport'
 import type { ManagerDeps } from 'backend/services/types'
 import type LogWriter from 'backend/logger/targetWriter'
@@ -49,14 +47,11 @@ import {
 import { isLinux, isMac, isWindows } from 'backend/constants/environment'
 import { shutdownWine } from 'backend/utils'
 import { protectedRootsFor } from 'backend/safety/protectedRoots'
-import { checkInstalledMacArch } from 'backend/macArch/recovery'
 import { engineKeyFor } from 'backend/enginewine/twin'
 import { launchSettingsFor } from 'backend/launchEngineStep'
 import { trackedKill } from 'backend/launchrust/runner'
 import { bestEffortTrackedKill } from 'backend/storeManagers/bestEffortKill'
-import { gogInstall, gogUpdate } from 'backend/gogrust/flows'
 import {
-  gogApplyMacArch,
   gogExtraInfo,
   gogForceUninstall,
   gogImport,
@@ -67,7 +62,7 @@ import {
 import { gogAchievements, gogPlaytimeGet } from 'backend/gogrust/presenceShims'
 import { gogSyncSaves } from 'backend/gogrust/saveShims'
 
-/** What the Rust install, update and move answer (`{ status, error? }`). */
+/** What the Rust move answers (`{ status, error? }`). */
 const statusAnswer = z.object({
   status: z.enum(['done', 'error', 'abort']),
   error: z.string().optional()
@@ -108,24 +103,7 @@ const uninstallAnswer = z.looseObject({
 const extraInfoAnswer = z.looseObject({ reqs: z.array(z.unknown()) })
 
 type UninstallRemoval = RustInvokeArgsOf<typeof RUST_GOG_UNINSTALL>[2]
-type UpdateOverwrites = NonNullable<RustInvokeArgsOf<typeof RUST_GOG_UPDATE>[1]>
 type SyncSavesRequest = RustInvokeArgsOf<typeof RUST_GOG_SYNC_SAVES>[0]
-
-/** The `update()` overwrites Rust's strict decode takes: `unattended` and `steamOptInDlc` are other stores' and are left out. */
-function updateOverwritesOf(
-  overwrites: Parameters<Game['update']>[0]
-): UpdateOverwrites | null {
-  if (!overwrites) return null
-  const out: UpdateOverwrites = {}
-  if (overwrites.build !== undefined) out.build = overwrites.build
-  if (overwrites.branch !== undefined) out.branch = overwrites.branch
-  if (overwrites.language !== undefined) out.language = overwrites.language
-  if (overwrites.dlcs !== undefined) out.dlcs = overwrites.dlcs
-  if (overwrites.dependencies !== undefined) {
-    out.dependencies = overwrites.dependencies
-  }
-  return out
-}
 
 export class GogRouterGame implements Game {
   readonly appName: string
@@ -219,13 +197,12 @@ export class GogRouterGame implements Game {
 
   /** Hands the redistributables update to the download queue, unless one is already queued (the TS `pushRedistUpdateToQueue`). */
   private async queueRedist(element: DMQueueElement): Promise<void> {
-    const queue = this.deps.getDownloadQueue()
-    const queued = queue
-      .getQueueInformation()
-      .elements.some((e) => e.params.appName === element.params.appName)
-    if (queued) return
     try {
-      await queue.addToQueue(element)
+      const queue = this.deps.getQueueClient()
+      const { elements } = await queue.info()
+      if (elements.some((e) => e.params.appName === element.params.appName))
+        return
+      await queue.enqueue(element)
     } catch (error) {
       logWarning(
         ['Could not queue the redistributables update:', error],
@@ -243,116 +220,6 @@ export class GogRouterGame implements Game {
       `GogRouterGame.onInstallOrUpdateOutput is Rust's (appName: ${this.appName})`,
       LogPrefix.Gog
     )
-  }
-
-  /**
-   * Holds the app name's controller in the abort registry for as long as a Rust install or update runs: the stall watchdog and the
-   * queue's terminal-error branch ask the registry `has(appName)` before they abort, and a Rust run registers nothing there.
-   */
-  private async withAbortRegistered<T>(run: () => Promise<T>): Promise<T> {
-    this.deps.aborts.create(this.appName)
-    try {
-      return await run()
-    } finally {
-      this.deps.aborts.delete(this.appName)
-    }
-  }
-
-  /**
-   * The install in Rust (`gog_install`, D-12). After a `done`: the desktop shortcuts, and on macOS the arch check of a native
-   * build, which Rust's own op does not run (`gogApplyMacArch` records the verdict in Rust's entry). An `abort` is returned as
-   * the TS install returned it; a rejected call rejects the install (D-13).
-   */
-  async install({
-    path,
-    installDlcs,
-    platformToInstall,
-    installLanguage,
-    build,
-    branch
-  }: InstallArgs): Promise<InstallResult> {
-    const gameInfo = this.getGameInfo()
-    const answer = statusAnswer.parse(
-      await this.withAbortRegistered(() =>
-        gogInstall(this.deps, [
-          {
-            appName: this.appName,
-            path,
-            platformToInstall,
-            // The strict decode takes no `sdlList` or `dependencies`; an unset field is left out, not sent as `undefined`.
-            ...(installDlcs !== undefined && { installDlcs }),
-            ...(installLanguage !== undefined && { installLanguage }),
-            ...(build !== undefined && { build }),
-            ...(branch !== undefined && { branch })
-          }
-        ])
-      )
-    )
-    if (answer.status === 'abort') return { status: 'abort' }
-    if (answer.status === 'error') {
-      return answer.error === undefined
-        ? { status: 'error' }
-        : { status: 'error', error: answer.error }
-    }
-    void this.addShortcuts().catch((error: unknown) =>
-      logWarning(
-        ['Could not add shortcuts for', this.appName, error],
-        LogPrefix.Gog
-      )
-    )
-    this.checkMacArch(platformToInstall, path, gameInfo)
-    return { status: 'done' }
-  }
-
-  /** Fire-and-forget, never delays the `done` (quick 261029-t39): the arch verdict of a native Mac build, applied through Rust. */
-  private checkMacArch(
-    platformToInstall: InstallPlatform,
-    path: string,
-    gameInfo: GogGameInfo
-  ): void {
-    const platform = String(platformToInstall).toLowerCase()
-    if (!isMac || (platform !== 'mac' && platform !== 'osx')) return
-    const installPath =
-      this.deps.gogRuntime.mirror.getInstalled(this.appName)?.install_path ??
-      join(path, gameInfo.folder_name ?? '')
-    void checkInstalledMacArch({
-      deps: this.deps,
-      runner: 'gog',
-      appName: this.appName,
-      installPath,
-      title: gameInfo.title,
-      apply: (appName, verdict) => {
-        void gogApplyMacArch(this.deps, [appName, verdict]).catch(
-          (error: unknown) =>
-            logWarning(
-              ['Could not record the arch verdict of', appName, error],
-              LogPrefix.Gog
-            )
-        )
-      },
-      prompt: true
-    })
-  }
-
-  /**
-   * The update in Rust (`gog_update`, D-12); a rejected call rejects the update (D-13). Rust answers `abort` for a paused or
-   * cancelled update (92-21), and the router forwards it, so the download queue can tell a pause or a cancel from a finished one.
-   */
-  async update(
-    overwrites?: Parameters<Game['update']>[0]
-  ): Promise<InstallResult> {
-    const answer = statusAnswer.parse(
-      await this.withAbortRegistered(() =>
-        gogUpdate(this.deps, [this.appName, updateOverwritesOf(overwrites)])
-      )
-    )
-    if (answer.status === 'abort') return { status: 'abort' }
-    if (answer.status === 'error') {
-      return answer.error === undefined
-        ? { status: 'error' }
-        : { status: 'error', error: answer.error }
-    }
-    return { status: 'done' }
   }
 
   isNative(): boolean {

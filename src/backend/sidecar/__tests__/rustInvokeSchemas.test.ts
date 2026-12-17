@@ -224,8 +224,10 @@ describe('rustInvokeArgs', () => {
     // 92.3-17 (2026-12-17): 304 -> 301, launch_setup_wine_env_vars, launch_wine_path and launch_ask_force_uninstall retired (item 18a).
     // 92.3-19 (2026-12-17): 301 -> 294, legendary_probe, gog_probe_session, humble_sign_in_probe, humble_is_logged_in, nile_is_logged_in, nile_probe_session and nile_user_data retired (the TypeScript sign-in probe pass was their only caller; the shell's sign-in owner calls the ops in process).
     // 92.3-20 (2026-12-17): 294 -> 293, steamsvc_probe_credential retired (its one TS shim had no caller; the sign-in owner calls the handler in process).
-    // 97.3 security fix (2026-12-18): 293 -> 292, steambridge_bottle_stop retired end to end (no TS sender since 596e2601d8).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(292)
+    // 93-08 (2026-12-17): 293 -> 297, downloads_enqueue, downloads_info, downloads_is_running and downloads_mark_quitting.
+    // 93-14 (2026-12-17): 297 -> 298, downloads_run_settled (the bridge hand-off's answer, deleted in Phase 98).
+    // Merge of main into 97.3 (2026-12-18): 298 -> 297, the union with the 97.3 security fix that retired steambridge_bottle_stop.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(297)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {

@@ -47,7 +47,6 @@ import {
 import { steamlibInstallClear } from '../mirror/libraryShims'
 import { clearAutoUpdateAttempt } from '../autoUpdateAttempts'
 import { getBottleGameSettings } from '../bridge/bottleGameSettings'
-import { playBehindUpdateGate } from '../bridge/bridgeLaunchUpdateGate'
 import { stopBridgeSession } from '../bridge/bridgeStopProbe'
 import {
   installBottleOrBridge,
@@ -60,6 +59,19 @@ import {
 } from '../bridgeMaintenanceDriver'
 import { ensureBuiltInEngineForInstall } from '../engine/pinnedEngine'
 import { moveInstall, repair, syncSaves } from '../gameMaintenance'
+
+/** What an update may be asked for. `install` and `update` are this router's own members; `Game` has neither (93-21, D-17). */
+export type SteamUpdateOverwrites = {
+  build?: string
+  branch?: string
+  language?: string
+  dlcs?: string[]
+  dependencies?: string[]
+  /** Auto-update: no user present. */
+  unattended?: boolean
+  /** Quick 261122-rgi: the complete set of opt-in Steam DLC appIds to have enabled. */
+  steamOptInDlc?: string[]
+}
 
 export class SteamRouterGame implements Game, SteamGameHandle {
   readonly appId: string
@@ -158,9 +170,7 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     _args?: string[],
     _skipVersionCheck?: boolean
   ): Promise<boolean> {
-    return playBehindUpdateGate(this, () =>
-      steamlaunchPlay(this.deps, this.appId)
-    )
+    return steamlaunchPlay(this.deps, this.appId)
   }
 
   /** Whether this game may launch without Steam: Rust's verdict. */
@@ -209,9 +219,7 @@ export class SteamRouterGame implements Game, SteamGameHandle {
    * The update route in Rust (`steamlaunch_update`): the update Rust ran or refused, or the bridge update. The per-boot
    * auto-update marker stays TS: a user update re-arms auto-update for this game (CR-02).
    */
-  async update(
-    overwrites?: Parameters<Game['update']>[0]
-  ): Promise<InstallResult> {
+  async update(overwrites?: SteamUpdateOverwrites): Promise<InstallResult> {
     const unattended = overwrites?.unattended === true
     if (!unattended) clearAutoUpdateAttempt(this.deps, this.appId)
     const answer = await steamlaunchUpdate(

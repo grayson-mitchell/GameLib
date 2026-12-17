@@ -212,37 +212,6 @@ const steamSignInChanged = z
 const steamCredentialsMissingChanged = z.strictObject({
   credentialsMissing: z.boolean()
 })
-// Phase 90.1 (90.1-20, Headline 4, Pitfall 1): one progress payload of a Rust Steam install (`gamelib-steaminstall`'s
-// `ProgressMapper`, through the shell's `ShellFrontend::bus`), ack-less and ordered. The sidecar re-emits it on its event
-// bus so the download manager's stall watchdog (`withStallTimeout`, `progressUpdate-<appName>`) re-arms during a Rust
-// install; without it every install longer than the no-progress window is aborted. Labels and counts only: the event
-// names the game's numeric app id and the payload is the mapper's bounded `GameStatus` progress shape, with the event
-// and the payload naming the same game. Keep in lockstep with `progress.rs` (`ProgressMapper::on_progress`) and
-// `steaminstall_dispatch.rs` (`PROGRESS_FRAME`, `progress_frame_payload`, `sidecar_progress_frame`: the shell's filter
-// frames only a `progressUpdate-*` advance whose status is `installing` or `repairing`, the two words this schema admits, so
-// a new status word must be added there too or its frames are dropped silently).
-const steamInstallProgressSpeed = z.number().finite().nonnegative().max(1e9)
-const steamInstallProgressPayload = z.strictObject({
-  appName: steamLibraryAppId,
-  runner: z.literal('steam'),
-  status: z.enum(['installing', 'repairing']),
-  progress: z.strictObject({
-    percent: z.number().finite().min(0).max(100),
-    bytes: z.string().max(64),
-    eta: z.string().max(64),
-    downSpeed: steamInstallProgressSpeed,
-    diskSpeed: steamInstallProgressSpeed
-  })
-})
-const steamInstallProgress = z
-  .strictObject({
-    event: z.string().regex(/^progressUpdate-[0-9]{1,10}$/),
-    payload: steamInstallProgressPayload
-  })
-  .refine(
-    ({ event, payload }) => event === `progressUpdate-${payload.appName}`,
-    'the event and the payload name the same game'
-  )
 /** The answer to `steamlib_snapshot`, validated by the boot pull before the mirror takes it. */
 export const steamLibrarySnapshotReply = z.strictObject({
   rev: steamLibraryRev,
@@ -267,25 +236,6 @@ const runnerOutputFrame = z.strictObject({
 const runnerSpawnedFrame = z.strictObject({
   streamId: runnerStreamId,
   pid: z.number().int().positive().max(0xffffffff)
-})
-
-// Phase 91 (D-14): the Rust Epic install and update's progress, one frame per parser update, carrying the TS `GameStatus` the
-// renderer's `progressUpdate` message carries (`{ appName, runner: 'legendary', status, progress }`). 91-14 (`progress_sink.rs`)
-// is the sender, 91-20 adds the listener that turns it back into the backend bus `progressUpdate-<app>` event the install-stall
-// watchdog re-arms on, and Phase 93 deletes both with the watchdog. A speed the parser could not read is `null`, as
-// `JSON.stringify` writes a non-finite one (`js::json_number`); a manifest with no total (zero or unknown) has no percent, so
-// the key is absent (91.2-17, `legendary-progress-no-total-is-indeterminate`). Never renderer-reachable (T-91-44).
-const legendaryProgressFrame = z.strictObject({
-  appName: nonEmptyString(256),
-  runner: z.literal('legendary'),
-  status: z.enum(['installing', 'updating']),
-  progress: z.strictObject({
-    bytes: z.string().max(256),
-    eta: z.string().max(256),
-    percent: z.number().finite().optional(),
-    diskSpeed: z.number().finite().nullable(),
-    downSpeed: z.number().finite().nullable()
-  })
 })
 
 // Phase 92.1 (92.1-06, D-14): what Rust's GOG library state tells the sidecar's read-only mirror. Keep in lockstep with
@@ -331,30 +281,6 @@ export const gogLibrarySnapshotReply = gogLibraryFrameBase
     missingInstallFolders: z.array(z.string().max(256)).max(gogLibraryMax)
   })
   .strict()
-// Phase 92.1 (92.1-06, D-12): the Rust GOG install, update and repair's progress, one frame per parser update, carrying the
-// `GameStatus` the renderer's `progressUpdate` message carries (`{ appName, runner: 'gog', status, progress }`; `progress.rs`
-// `ChunkOutcome::payload`). `progress_sink.rs` is the sender and the listener turns it back into the backend bus
-// `progressUpdate-<app>` event the install stall watchdog re-arms on; Phase 93 deletes both with the watchdog. A number the
-// parser could not read is `null`, as `JSON.stringify` writes a non-finite one (`js::json_number`). Never renderer-reachable.
-const gogProgressFrame = z.strictObject({
-  appName: nonEmptyString(256),
-  runner: z.literal('gog'),
-  status: z.enum(['installing', 'updating']),
-  progress: z.strictObject({
-    bytes: z.string().max(256),
-    eta: z.string().max(256),
-    percent: z.number().finite().nullable(),
-    diskSpeed: z.number().finite().nullable(),
-    downSpeed: z.number().finite().nullable()
-  })
-})
-// Phase 92.1 (92.1-06, D-12): the install stall watchdog's pause while a GOG install waits on the user (`setup.rs`
-// `AwaitingUser`): `awaiting: true` when the wait begins and `false` when it ends, whatever ended it. The listener re-emits it as
-// `installAwaitingUser-<app>` until Phase 93. Never renderer-reachable.
-const gogInstallAwaitingUserFrame = z.strictObject({
-  appName: nonEmptyString(256),
-  awaiting: z.boolean()
-})
 // Phase 92.3 (92.3-01, D-14): what Rust's Amazon library state tells the sidecar's read-only mirror. Keep in lockstep with
 // `gamelib-nile` `mirror.rs` (`NileMirrorFrame::to_value`, `NileSnapshot::to_value`). A `nileLibraryChanged` frame is one library
 // `rev`: `entries` are whole library entries as a read answers them (the strict nile GameInfo schema, installed overlay included),
@@ -402,55 +328,64 @@ export const nileLibraryChanged = nileLibraryFrameBase.refine(
 export const nileLibrarySnapshotReply = nileLibraryFrameBase
   .pick({ rev: true, entries: true, installed: true })
   .strict()
-// Phase 92.3 (92.3-01, D-12): the Rust Amazon install and update's progress, one frame per parser update, carrying the `GameStatus`
-// the renderer's `progressUpdate` message carries (`{ appName, runner: 'nile', status, progress }`; `progress.rs` `Progress::payload`).
-// `progress_sink.rs` is the sender and the listener turns it back into the backend bus `progressUpdate-<app>` event the install stall
-// watchdog re-arms on; Phase 93 deletes both with the watchdog. A number the parser could not read is `null`, as `JSON.stringify`
-// writes a non-finite one (`js::json_number`). Never renderer-reachable.
-const nileProgressFrame = z.strictObject({
-  appName: nonEmptyString(256),
-  runner: z.literal('nile'),
-  status: z.enum(['installing', 'updating']),
-  progress: z.strictObject({
-    bytes: z.string().max(256),
-    eta: z.string().max(256),
-    percent: z.number().finite().nullable(),
-    diskSpeed: z.number().finite().nullable(),
-    downSpeed: z.number().finite().nullable()
-  })
-})
-// Phase 92.3 (92.3-01, D-12): the install stall watchdog's pause while an Amazon install waits on the user (`setup.rs`
-// `AwaitingUser`): `awaiting: true` when the wait begins and `false` when it ends, whatever ended it. The listener re-emits it as
-// `installAwaitingUser-<app>` until Phase 93. Never renderer-reachable.
-const nileInstallAwaitingUserFrame = z.strictObject({
-  appName: nonEmptyString(256),
-  awaiting: z.boolean()
-})
-// Phase 92.1 (92.1-11, D-17): the one-way frame Rust's GOG boot sends when its redistributables check found an update due: the
-// download-queue element (`gamelib-gog` `redist::queue_element`, the shape `createRedistDMQueueElement` builds). The listener adds it
-// to the download queue unless a `gog-redist` element is already queued. `gameInfo` is the library's own `gog-redist` entry and is
-// only checked to be an object here. No ack: a lost frame costs the update until the next boot's check, never a state. Keep in
-// lockstep with `gog_dispatch.rs` (`REDIST_QUEUED_FRAME`). Never renderer-reachable.
-const gogRedistQueuedFrame = z.strictObject({
-  type: z.literal('update'),
-  params: z.strictObject({
-    appName: z.literal('gog-redist'),
-    runner: z.literal('gog'),
-    path: z.string().min(1).max(4096),
-    platformToInstall: z.literal('windows'),
-    gameInfo: z.record(z.string(), z.unknown()),
-    size: z.string().max(64)
-  }),
-  addToQueueTime: z.number().finite(),
-  startTime: z.number().finite(),
-  endTime: z.number().finite()
-})
 // Phase 92.1 (92.1-11, D-17): the one-way frame Rust's GOG Mac arch sweep sends for each native title it recorded as 32-bit, so the
 // sidecar queues the "install the Windows version" offer. Only 32-bit is ever sent, so the frame carries the name alone. No ack: the
 // verdict is recorded and applied before the frame, so a lost frame costs an offer, never a state. Keep in lockstep with
 // `gog_dispatch.rs` (`MAC_ARCH_VERDICT_FRAME`). Never renderer-reachable.
 const gogMacArchVerdictFrame = z.strictObject({
   appName: nonEmptyString(256)
+})
+
+// Phase 93 (93-14, D-17): the two one-way frames of the Rust download manager's temporary hand-off to the TypeScript bridge
+// drivers, deleted in Phase 98. `downloadsBridgeRun` starts one run; the listener answers it with the `downloads_run_settled`
+// op, naming the frame's `runToken`. `downloadsBridgeCancel` aborts that run, which then settles as `abort`. The element is the
+// queue's own, checked here only for the app it names; the listener takes the install arguments out of it. Keep in lockstep
+// with `downloads_handoff.rs`. Never renderer-reachable.
+const downloadsBridgeRunToken = nonEmptyString(64)
+const downloadsBridgeElement = z.looseObject({
+  params: z.looseObject({
+    appName: z.string().regex(/^\d{1,20}$/),
+    runner: z.literal('steam')
+  })
+})
+const downloadsBridgeRunFrame = z.discriminatedUnion('mode', [
+  z.strictObject({
+    runToken: downloadsBridgeRunToken,
+    mode: z.literal('router'),
+    element: downloadsBridgeElement,
+    answer: z.null()
+  }),
+  z.strictObject({
+    runToken: downloadsBridgeRunToken,
+    mode: z.literal('install'),
+    element: downloadsBridgeElement,
+    answer: z.strictObject({
+      route: z.literal('bridge'),
+      forceWindowsViaBottle: z.boolean(),
+      nativeOrphan: z.boolean()
+    })
+  }),
+  z.strictObject({
+    runToken: downloadsBridgeRunToken,
+    mode: z.literal('update'),
+    element: downloadsBridgeElement,
+    answer: z.strictObject({
+      unattended: z.boolean(),
+      optInDlc: z.array(z.string().regex(/^\d+$/)).nullable()
+    })
+  }),
+  z.strictObject({
+    runToken: downloadsBridgeRunToken,
+    mode: z.literal('settle'),
+    element: downloadsBridgeElement,
+    answer: z.strictObject({
+      // The Rust install's own InstallResult, which may also carry `timedOut`; it is answered back as it came.
+      result: z.looseObject({ status: z.enum(['done', 'abort', 'error']) })
+    })
+  })
+])
+const downloadsBridgeCancelFrame = z.strictObject({
+  runToken: downloadsBridgeRunToken
 })
 
 // Phase 88.2 (88.2-20, D-26) and 88.3 (88.3-08): the shell's ManagerHooks call into the TS managers, `[op, payload]`. The
@@ -635,40 +570,24 @@ export const sidecarInternalSendArgs = {
   // Shell-originated, ack-less (92.3-14, Decision D): the shell's sign-in owner set or cleared Steam's `credentialsMissing`
   // flag. Never renderer-reachable. Deleted in Phase 98 with the TypeScript Steam config store.
   steamCredentialsMissingChanged: z.tuple([steamCredentialsMissingChanged]),
-  // Shell-originated, ack-less, ordered (90.1-20, Pitfall 1): a Rust Steam install's progress, re-emitted on the sidecar
-  // bus for the stall watchdog. Never renderer-reachable.
-  steamInstallProgress: z.tuple([steamInstallProgress]),
   // Shell-originated: a runner call's output chunk and its child's spawn (88.2-15). Never renderer-reachable.
   runnerOutput: z.tuple([runnerOutputFrame]),
   runnerSpawned: z.tuple([runnerSpawnedFrame]),
-  // Shell-originated: the Rust Epic install or update's progress (91-14 sends it, 91-20 listens, Phase 93 deletes it). Never
-  // renderer-reachable.
-  legendaryProgress: z.tuple([legendaryProgressFrame]),
   // Shell-originated (91.1-14, D-23): one rev of Rust's Epic library state, for the sidecar's read-only mirror (91.1-17 builds
   // it, 91.2 reads it). Never renderer-reachable.
   legendaryLibraryChanged: z.tuple([legendaryLibraryChanged]),
   // Shell-originated (92.1-06, D-14): one rev of Rust's GOG library state, for the sidecar's read-only mirror. Never
   // renderer-reachable.
   gogLibraryChanged: z.tuple([gogLibraryChanged]),
-  // Shell-originated, ack-less, ordered (92.1-06, D-12): a Rust GOG install, update or repair's progress, re-emitted on the
-  // sidecar bus for the stall watchdog until Phase 93. Never renderer-reachable.
-  gogProgress: z.tuple([gogProgressFrame]),
-  // Shell-originated, ack-less (92.1-06, D-12): the GOG install is waiting on the user (or no longer). Never
-  // renderer-reachable.
-  gogInstallAwaitingUser: z.tuple([gogInstallAwaitingUserFrame]),
-  // Shell-originated, ack-less (92.1-11, D-17): the GOG boot found the redistributables update due. Never renderer-reachable.
-  gogRedistQueued: z.tuple([gogRedistQueuedFrame]),
   // Shell-originated, ack-less (92.1-11, D-17): a native Mac GOG title settled on a 32-bit verdict. Never renderer-reachable.
   gogMacArchVerdict: z.tuple([gogMacArchVerdictFrame]),
   // Shell-originated (92.3-01, D-14): one rev of Rust's Amazon library state, for the sidecar's read-only mirror. Never
   // renderer-reachable.
   nileLibraryChanged: z.tuple([nileLibraryChanged]),
-  // Shell-originated, ack-less, ordered (92.3-01, D-12): a Rust Amazon install or update's progress, re-emitted on the sidecar
-  // bus for the stall watchdog until Phase 93. Never renderer-reachable.
-  nileProgress: z.tuple([nileProgressFrame]),
-  // Shell-originated, ack-less (92.3-01, D-12): the Amazon install is waiting on the user (or no longer). Never
+  // Shell-originated (93-14, D-17): a queued Steam run for the TS bridge drivers, and its cancel. Deleted in Phase 98. Never
   // renderer-reachable.
-  nileInstallAwaitingUser: z.tuple([nileInstallAwaitingUserFrame])
+  downloadsBridgeRun: z.tuple([downloadsBridgeRunFrame]),
+  downloadsBridgeCancel: z.tuple([downloadsBridgeCancelFrame])
 }
 
 /** Channels only the Rust shell invokes; the 67-19 relay allow-list excludes them. */
@@ -684,21 +603,18 @@ export const sidecarInternalCallers = {
   legendaryMacArchVerdict: 'shell',
   steamSignInChanged: 'shell',
   steamCredentialsMissingChanged: 'shell',
-  steamInstallProgress: 'shell',
   runnerOutput: 'shell',
   runnerSpawned: 'shell',
-  legendaryProgress: 'shell',
   legendaryLibraryChanged: 'shell',
   gogLibraryChanged: 'shell',
-  gogProgress: 'shell',
-  gogInstallAwaitingUser: 'shell',
-  gogRedistQueued: 'shell',
   gogMacArchVerdict: 'shell',
   nileLibraryChanged: 'shell',
-  nileProgress: 'shell',
-  nileInstallAwaitingUser: 'shell'
+  downloadsBridgeRun: 'shell',
+  downloadsBridgeCancel: 'shell'
 } as const
 
+/** One `downloadsBridgeRun` frame, as validated off the wire. */
+export type DownloadsBridgeRunFrame = z.infer<typeof downloadsBridgeRunFrame>
 /** One `runnerOutput` frame, as validated off the wire. */
 export type RunnerOutputFrame = z.infer<typeof runnerOutputFrame>
 /** One `runnerSpawned` frame, as validated off the wire. */

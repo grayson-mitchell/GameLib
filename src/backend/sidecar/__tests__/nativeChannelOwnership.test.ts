@@ -84,9 +84,11 @@ const RENDERER_CHANNELS_FLOOR = 231
 // 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
 // 92.3-20 (2026-12-17): 375 -> 367. The plan deleted 8 files this walk counts (launchAdapters, knownFixLaunchReply, launchrust/builders and
 // prepare, info/recentGames, the gog, humble and legendary config stores, among them); measured 367.
-// 97.3-18 (2026-12-17): 367 -> 364. The plan deleted the 3 non-test files of testUtils/steamBridgeOracle, which this walk counts;
-// measured 364.
-const BACKEND_FILES_FLOOR = 364
+// 367 -> 358 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
+// finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 358.
+// 358 -> 354 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 354.
+// 354 -> 351 at the merge of main into 97.3 (2026-12-18): 97.3-18 deleted the 3 non-test files of testUtils/steamBridgeOracle; measured 351.
+const BACKEND_FILES_FLOOR = 351
 
 /**
  * RENDERER_CHANNELS names that no static registration matches, each with the route that serves it.

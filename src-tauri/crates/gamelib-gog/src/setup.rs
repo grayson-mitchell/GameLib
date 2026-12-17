@@ -26,9 +26,9 @@
 //! through Wine in the game's own bottle and releases the engine afterwards, and a skipped or legacy step checks Wine
 //! first (`Purpose::Setup`).
 //!
-//! **Bus events.** `installAwaitingUser-<app>` (the install stall watchdog's pause) is a sidecar frame
-//! `gogInstallAwaitingUser {appName, awaiting}` here, true before and false after the wait on every path, from a drop
-//! guard (delta `gog-setup-bus-events-are-sidecar-frames`). `gameStatusUpdate` goes to the renderer only.
+//! **Bus events.** `installAwaitingUser-<app>` (the install stall watchdog's pause) is an install observer call here
+//! (`gamelib_engine::install_observer::awaiting_user`), true before and false after the wait on every path, from a drop
+//! guard (delta `gog-setup-bus-events-are-observer-calls`). `gameStatusUpdate` goes to the renderer only.
 //!
 //! **Quirks kept (D-13).** Each is the TS behaviour, named so a later reader does not mistake it for a typo:
 //! `/ProductId=` is set to the language in the version 1 branch (setup.ts 538); `/nodesktopshorctut` is passed as well
@@ -37,7 +37,6 @@
 //! [`SetupError::Redist`] where `shlex.split` threw.
 
 use std::path::Path;
-use std::sync::Arc;
 use std::time::Duration;
 
 use gamelib_engine::config::{game_settings, SettingsFacts};
@@ -45,7 +44,6 @@ use gamelib_engine::launch::step::{
     end_engine_launch, select_engine_for_launch, CtxStepDeps, Purpose, SelectArgs, SelectKind,
     SelectReply,
 };
-use gamelib_engine::sinks::EngineUi;
 use gamelib_knownfix::jsvalue::JsValue;
 use gamelib_launch::builders::env::verify_wine_prefix;
 use gamelib_launch::builders::wrappers;
@@ -769,17 +767,15 @@ pub async fn ask_setup_elevation_retry(ctx: &GogCtx, title: &str) -> bool {
     answer == Some(0)
 }
 
-/// The install stall watchdog's pause: `gogInstallAwaitingUser {appName, awaiting: true}` when it begins and
-/// `awaiting: false` when it is dropped, whatever ended the wait (`whileAwaitingUser`'s `finally`).
+/// The install stall watchdog's pause: the install observer is told `true` when it begins and `false` when it is
+/// dropped, whatever ended the wait (`whileAwaitingUser`'s `finally`).
 struct AwaitingUser {
-    ui: Option<Arc<dyn EngineUi>>,
     app_name: String,
 }
 
 impl AwaitingUser {
-    fn begin(ctx: &GogCtx, app_name: &str) -> AwaitingUser {
+    fn begin(app_name: &str) -> AwaitingUser {
         let guard = AwaitingUser {
-            ui: ctx.ui(),
             app_name: app_name.to_string(),
         };
         guard.send(true);
@@ -787,12 +783,7 @@ impl AwaitingUser {
     }
 
     fn send(&self, awaiting: bool) {
-        if let Some(ui) = &self.ui {
-            ui.send_to_sidecar(
-                "gogInstallAwaitingUser",
-                vec![json!({ "appName": self.app_name, "awaiting": awaiting })],
-            );
-        }
+        gamelib_engine::install_observer::awaiting_user(&self.app_name, awaiting);
     }
 }
 
@@ -1394,7 +1385,7 @@ pub async fn flush_elevated_setup_steps(
     title: &str,
     elevated: &[ElevatedStep],
 ) -> Result<usize, SetupError> {
-    let _awaiting = AwaitingUser::begin(ctx, app_name);
+    let _awaiting = AwaitingUser::begin(app_name);
     if announce_setup_elevation(ctx, title) && !wait_for_permission_notice(ctx).await {
         return Ok(1);
     }
@@ -1527,4 +1518,21 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture
             _ => Err(format!("{op}:unrouted")),
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::progress_sink::observed::recorder;
+
+    #[test]
+    fn a_wait_on_the_user_reaches_the_observer() {
+        let recorder = recorder();
+        let app = "observer-gog-awaiting";
+
+        let guard = AwaitingUser::begin(app);
+        assert_eq!(recorder.awaiting_of(app), [true]);
+        drop(guard);
+        assert_eq!(recorder.awaiting_of(app), [true, false]);
+    }
 }

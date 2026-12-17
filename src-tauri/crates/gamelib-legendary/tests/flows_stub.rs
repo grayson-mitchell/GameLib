@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 
 use common::*;
 use gamelib_core::shutdown::{ExitBudget, Shutdown};
+use gamelib_engine::testing::RecordingInstallObserver;
 use gamelib_engine::testing::UiEvent;
 use gamelib_launch::runner::call_runner::{run_abort, RunnerHost};
 use gamelib_legendary::library::ReadBounds;
@@ -89,11 +90,12 @@ async fn wait_for(what: &str, bound: Duration, condition: impl Fn() -> bool) {
     }
 }
 
-/// (a) The stub replays the real install transcript; the renderer is sent `progressUpdate` messages, the sidecar one
-/// `legendaryProgress` frame for each, and the answer is `done` with the argv the TS builds.
+/// (a) The stub replays the real install transcript; the renderer is sent `progressUpdate` messages, the install observer
+/// one call for each, and the answer is `done` with the argv the TS builds.
 #[tokio::test]
 async fn install_streams_progress() {
     let (rig, emitter, ui) = Rig::wired(Shutdown::new());
+    let observed = RecordingInstallObserver::on_this_thread();
     prepared(&rig);
     let case = transcript("install-capture-title");
     let args = [install_args(&rig), rig.host(&case)];
@@ -140,19 +142,17 @@ async fn install_streams_progress() {
         assert_eq!(update["runner"], "legendary");
         assert_eq!(update["status"], "installing");
     }
-    let frames: Vec<Value> = ui
-        .events()
-        .into_iter()
-        .filter_map(|event| match event {
-            UiEvent::SendToSidecar { channel, mut args } if channel == "legendaryProgress" => {
-                Some(args.remove(0))
-            }
-            _ => None,
-        })
-        .collect();
     assert_eq!(
-        frames, updates,
-        "each update is one frame, with the same payload"
+        observed.progress_payloads(),
+        updates,
+        "each update is one observer call, with the same payload"
+    );
+    assert!(
+        !ui.events().iter().any(|event| matches!(
+            event,
+            UiEvent::SendToSidecar { channel, .. } if channel == "legendaryProgress"
+        )),
+        "progress is not framed to the sidecar"
     );
 }
 

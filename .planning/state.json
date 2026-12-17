@@ -646,7 +646,7 @@
     {
       "number": "93",
       "name": "Download manager",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "94",
@@ -742,7 +742,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 63 of 67 · 74% · executing"
+    "reason": "Phase 49 of 67 · 74% · executing"
   },
-  "updated_at": "2026-12-17T07:57:23.929Z"
+  "updated_at": "2026-12-17T03:22:18.363Z"
 }

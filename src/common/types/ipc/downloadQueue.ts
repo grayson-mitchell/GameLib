@@ -1,35 +1,10 @@
 import { z } from 'zod'
 
 import type { DMQueueElement, DownloadManagerState } from '../../types'
-import {
-  nonEmptyString,
-  type InvokeFns,
-  type PushFns,
-  type SendFns
-} from './schemaTypes'
+import type { PushFns } from './schemaTypes'
 
-const noArgs = z.tuple([])
-
-export const downloadQueueSyncArgs = {
-  removeFromDMQueue: z.tuple([nonEmptyString(256)]),
-  resumeCurrentDownload: noArgs,
-  pauseCurrentDownload: noArgs,
-  cancelDownload: z.tuple([z.boolean()])
-}
-
-export const downloadQueueAsyncArgs = {
-  getDMQueueInformation: noArgs
-}
-
-interface DownloadQueueAsyncReturns {
-  getDMQueueInformation: {
-    elements: DMQueueElement[]
-    finished: DMQueueElement[]
-    state: DownloadManagerState
-  }
-}
-
-// D-12: typing only, never parsed at runtime. Originates in the backend download manager.
+// D-12: typing only, never parsed at runtime. Originates in the Rust download manager, whose
+// channels in the other direction are native (the `downloads` slice of nativeChannels.json).
 export const downloadQueueFrontendMessagesArgs = {
   changedDMQueueInformation: z.tuple([
     z.custom<DMQueueElement[]>(Array.isArray),
@@ -37,11 +12,6 @@ export const downloadQueueFrontendMessagesArgs = {
   ])
 }
 
-export type DownloadQueueSync = SendFns<typeof downloadQueueSyncArgs>
-export type DownloadQueueAsync = InvokeFns<
-  typeof downloadQueueAsyncArgs,
-  DownloadQueueAsyncReturns
->
 export type DownloadQueueFrontendMessages = PushFns<
   typeof downloadQueueFrontendMessagesArgs
 >

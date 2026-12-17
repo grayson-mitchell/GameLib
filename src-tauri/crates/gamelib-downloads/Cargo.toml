@@ -1,0 +1,40 @@
+[package]
+name = "gamelib-downloads"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77.2"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# Tauri-free download manager (Phase 93, STO-04): the persisted queue and finished list, the queue rules and the actor that
+# runs them. Every dependency is a workspace crate or one the lockfile already holds, so no package enters it.
+#
+# The one-way rule: no `tauri` and no runner crate (`gamelib-gog`, `gamelib-legendary`, `gamelib-nile`, `gamelib-steaminstall`,
+# `gamelib-steamlaunch`, `gamelib-sideload`). This crate reaches a runner, the shell, the renderer and the clock only through
+# the traits in `src/ports.rs`, which the shell implements (D-12, D-15).
+#
+# The shutdown token and Registrant (D-15).
+gamelib-core = { path = "../gamelib-core" }
+# Persisted state goes through the one store owner (Phase 85), never file I/O of this crate's own (D-13).
+gamelib-store = { path = "../gamelib-store" }
+# Notification and dialog copy, with the same keys the TypeScript used.
+gamelib-i18n = { path = "../gamelib-i18n" }
+gamelib-log = { path = "../gamelib-log" }
+# `rt-multi-thread` like the other service crates.
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+# The per-run cancel token a `Runner` is handed, and the shutdown token it derives from. Already locked.
+tokio-util = "0.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
+# The paused clock the queue tests drive; a feature on the dependency above, no new package.
+tokio = { version = "1", features = ["test-util"] }
+
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"

@@ -54,13 +54,13 @@ import { dirname, join } from 'path'
 // 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
 // 92.3-20 (2026-12-17): 375 -> 367. The plan deleted 8 files this walk counts (launchAdapters, knownFixLaunchReply, launchrust/builders and
 // prepare, info/recentGames, the gog, humble and legendary config stores, among them); measured 367.
-// 97.3-18 (2026-12-17): 367 -> 364. The plan deleted the 3 non-test files of testUtils/steamBridgeOracle, which this walk counts;
-// measured 364.
-const BACKEND_FILES_FLOOR = 364
+// 367 -> 358 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
+// finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 358.
+// 358 -> 354 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 354.
+// 354 -> 351 at the merge of main into 97.3 (2026-12-18): 97.3-18 deleted the 3 non-test files of testUtils/steamBridgeOracle; measured 351.
+const BACKEND_FILES_FLOOR = 351
 const LEGENDARYRUST_DIR = 'src/backend/legendaryrust'
 const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
-const FLOWS_FILE = `${LEGENDARYRUST_DIR}/flows.ts`
-const PROGRESS_FILE = `${LEGENDARYRUST_DIR}/progressFrames.ts`
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
 const CACHE_FILE = `${LEGENDARYRUST_DIR}/cacheShims.ts`
 const MIRROR_FILE =
@@ -115,29 +115,6 @@ interface ScheduleRow {
  * callers; a shim needs a channel.
  */
 export const SCHEDULE: readonly ScheduleRow[] = [
-  // 91-20, D-12: `LegendaryGame.install` reaches the Rust install through this shim; the download manager is unchanged.
-  // The progress listener is the install's wiring: it puts the shell's `legendaryProgress` frames on the backend bus so the
-  // install stall watchdog keeps re-arming. Phase 93 deletes the shims, the listener and the watchdog with the TS
-  // download manager.
-  {
-    name: 'legendaryInstall',
-    file: FLOWS_FILE,
-    shape: 'shim',
-    channel: 'RUST_LEGENDARY_INSTALL',
-    wiring: [`${PROGRESS_FILE}#registerLegendaryProgressListener`],
-    // 91.2-11: the router; 91.2-14 deleted the games.ts that was the other caller.
-    callers: [ROUTER_GAME_FILE],
-    deletedBy: 93
-  },
-  // 91-20, D-12: `LegendaryGame.update`'s one call.
-  {
-    name: 'legendaryUpdate',
-    file: FLOWS_FILE,
-    shape: 'shim',
-    channel: 'RUST_LEGENDARY_UPDATE',
-    callers: [ROUTER_GAME_FILE],
-    deletedBy: 93
-  },
   // 92.3-19: the `legendaryProbe` row is gone with its shim; its only callers were the TypeScript probe pass and `runnerProbes.ts`,
   // and the shell's sign-in owner runs the Rust `auth::probe` itself.
   // 91.1-12, RESEARCH wave C: the boot user reconcile's Epic half asks Rust whether `user.json` exists instead of reading it. Phase 99
@@ -389,15 +366,13 @@ describe('legendaryShimSchedule', () => {
     })
   })
 
-  it('the install and update shims and the progress listener are scheduled for 93, the signed-in shim for 99, the cache and library shims for 98', () => {
+  it('the signed-in shim is scheduled for 99, the cache and library shims for 98', () => {
     expect(
       SCHEDULE.filter((r) => r.shape === 'shim').map((r) => [
         r.name,
         r.deletedBy
       ])
     ).toEqual([
-      ['legendaryInstall', 93],
-      ['legendaryUpdate', 93],
       ['legendaryIsLoggedIn', 99],
       ['legendaryClearCache', 98],
       ['legendaryCleanup', 98],
@@ -416,9 +391,8 @@ describe('legendaryShimSchedule', () => {
       ['legendaryRefresh', 98],
       ['legendaryRefreshInstalled', 98]
     ])
-    expect(scheduledKeys(SCHEDULE)).toContain(
-      key(PROGRESS_FILE, 'registerLegendaryProgressListener')
-    )
+    // 93-22 (D-16): the progress listener row is deleted with its frame.
+    expect(SCHEDULE.filter((r) => r.deletedBy === 93)).toEqual([])
   })
 
   it('every row has a unique file and name', () => {
@@ -524,7 +498,7 @@ describe('legendaryShimSchedule detector (planted fixtures)', () => {
     shape: 'shim',
     channel: 'RUST_LEGENDARY_X',
     callers: [],
-    deletedBy: 93,
+    deletedBy: 98,
     ...over
   })
 
@@ -608,13 +582,12 @@ describe('legendaryShimSchedule detector (planted fixtures)', () => {
       ).toEqual({ unscheduled: [], orphaned: [] })
     })
 
-    it('removing the listener from the install row wiring leaves it unscheduled (the real schedule, a scratch copy)', () => {
-      const [install, ...rest] = SCHEDULE
-      expect(install?.wiring?.length).toBeGreaterThan(0)
-      const stripped = [{ ...install!, wiring: [] }, ...rest]
+    it('removing the signed-in shim row leaves the shim unscheduled (the real schedule, a scratch copy)', () => {
+      const stripped = SCHEDULE.filter((r) => r.name !== 'legendaryIsLoggedIn')
+      expect(stripped).toHaveLength(SCHEDULE.length - 1)
       expect(
         diff(discover(allWalk.files), scheduledKeys(stripped)).unscheduled
-      ).toEqual([key(PROGRESS_FILE, 'registerLegendaryProgressListener')])
+      ).toEqual([key(AUTH_FILE, 'legendaryIsLoggedIn')])
     })
 
     it('a wiring entry that is not file#name, not a register* helper, not exported or imported by nothing is refused', () => {
@@ -784,11 +757,11 @@ describe('legendaryShimSchedule detector (planted fixtures)', () => {
       ])
     })
 
-    it('a deletedBy outside the allowed set fails, and 91.1 and 93 are inside it', () => {
+    it('a deletedBy outside the allowed set fails, and 91.1 and 98 are inside it', () => {
       expect(
         deletedByProblems([
           shimRow({ deletedBy: 91.1 }),
-          shimRow({ deletedBy: 93 }),
+          shimRow({ deletedBy: 98 }),
           shimRow({ deletedBy: 99 })
         ])
       ).toEqual([])

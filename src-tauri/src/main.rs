@@ -123,6 +123,13 @@ mod depot_dispatch;
 mod dialogs;
 mod engine_dispatch;
 mod engine_log;
+mod downloads_dispatch;
+mod downloads_handoff;
+mod downloads_host;
+mod downloads_launch_gate;
+mod downloads_native;
+mod downloads_runners;
+mod downloads_steam;
 mod gog_dispatch;
 mod gog_native;
 mod humble_action_transport;
@@ -988,6 +995,9 @@ fn handle_exit(
     // Phase 90 (90-14, D-19): the Steam services stop opening sessions, before any drain starts. A flag and no wait: the
     // `steamcm` drain below closes the session and pays any owed go-online within its own bound.
     steamsvc_mark_shutting_down();
+    // Phase 93 (93-08, D-02, D-15): the download queue learns it is quitting before any drain or `cancel_install_runs()`
+    // ends a run, so a killed download is not settled as a failure. A flag store and no wait.
+    downloads_dispatch::mark_quitting();
     let drains: Vec<Drain> = vec![
         (
             "depot",
@@ -2094,6 +2104,9 @@ fn run_setup(
             app.handle(),
             std::path::Path::new(&paths.user_data),
         );
+        // Phase 93 (93-17, D-10, D-15): the download queue, over the launch context and the runners' contexts above, with
+        // the process's one install observer. One store open and one task; no download starts before `frontendReady` + 5 s.
+        downloads_dispatch::install(app.handle(), std::path::Path::new(&paths.user_data));
     }
     // Phase 94 (SVC-05, D-20): the one shortcuts context, built right after the host opened. Nothing here
     // spawns a process or waits; an op before this answers not-ready.
@@ -2592,6 +2605,14 @@ mod tests {
         "art_scheme.rs",
         "clipboard.rs",
         "dialogs.rs",
+        "downloads_dispatch.rs",
+        "downloads_handoff.rs",
+        "downloads_host.rs",
+        "downloads_launch_gate.rs",
+        "downloads_native.rs",
+        "downloads_runners.rs",
+        "downloads_runners/post_run.rs",
+        "downloads_steam.rs",
         "engine_dispatch.rs",
         "engine_log.rs",
         "gog_dispatch.rs",
@@ -2680,6 +2701,14 @@ mod tests {
         include_str!("art_scheme.rs"),
         include_str!("clipboard.rs"),
         include_str!("dialogs.rs"),
+        include_str!("downloads_dispatch.rs"),
+        include_str!("downloads_handoff.rs"),
+        include_str!("downloads_host.rs"),
+        include_str!("downloads_launch_gate.rs"),
+        include_str!("downloads_native.rs"),
+        include_str!("downloads_runners.rs"),
+        include_str!("downloads_runners/post_run.rs"),
+        include_str!("downloads_steam.rs"),
         include_str!("engine_dispatch.rs"),
         include_str!("engine_log.rs"),
         include_str!("gog_dispatch.rs"),

@@ -759,7 +759,12 @@ mod tests {
             }),
         );
         std::thread::sleep(Duration::from_millis(50));
-        assert_eq!(fired.load(Ordering::SeqCst), 0, "not before the delay");
+        // Read the count, then the clock: a loaded CI runner can oversleep past the delay (macOS CI, 2026-12-17), and
+        // only a probe the clock proves came before the delay can say "not before".
+        let count = fired.load(Ordering::SeqCst);
+        if started.elapsed() < Duration::from_millis(120) {
+            assert_eq!(count, 0, "not before the delay");
+        }
         wait_for("the settle to fire", || fired.load(Ordering::SeqCst) == 1);
         assert!(started.elapsed() >= Duration::from_millis(120));
     }

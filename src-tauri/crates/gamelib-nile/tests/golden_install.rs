@@ -44,7 +44,7 @@ const DELTAS: &[&str] = &[
     "nile-fuel-json5-key-order-is-sorted",
     "nile-install-refuses-an-app-in-flight",
     "nile-install-shortcuts-run-after-the-op",
-    "nile-progress-and-setup-bus-events-are-sidecar-frames",
+    "nile-progress-and-setup-bus-events-are-observer-calls",
     "nile-stop-is-the-abort-not-the-tracked-kill",
     "nile-store-writes-that-change-nothing-are-not-events",
 ];
@@ -161,9 +161,9 @@ fn expected_rust(case: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// delta `nile-progress-and-setup-bus-events-are-sidecar-frames`: the TS backend-bus events `gameStatusUpdate` and
-/// `progressUpdate-<app>` are not sent (the renderer gets the message; the sidecar gets the `nileProgress` frame), and
-/// `installAwaitingUser-<app>` is the `nileInstallAwaitingUser` frame (the timeline keeps its name).
+/// delta `nile-progress-and-setup-bus-events-are-observer-calls`: the TS backend-bus events `gameStatusUpdate` and
+/// `progressUpdate-<app>` are not sent (the renderer gets the message; the install observer gets the payload), and
+/// `installAwaitingUser-<app>` is the install observer's awaiting call (the timeline keeps its name).
 fn expected_timeline(case: &Value) -> Vec<Value> {
     case["timeline"]
         .as_array()

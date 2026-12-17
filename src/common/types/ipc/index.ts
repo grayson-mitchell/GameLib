@@ -5,11 +5,7 @@ import type {
 } from './appShell'
 import type { ClipboardSync, ClipboardAsync } from './clipboard'
 import type { DialogAsync } from './dialog'
-import type {
-  DownloadQueueSync,
-  DownloadQueueAsync,
-  DownloadQueueFrontendMessages
-} from './downloadQueue'
+import type { DownloadQueueFrontendMessages } from './downloadQueue'
 import type { EngineAsync, EngineFrontendMessages } from './engine'
 import type { EnrichmentAsync } from './enrichment'
 import type { GameDetailsSync, GameDetailsAsync } from './gameDetails'
@@ -36,7 +32,6 @@ export type { SteamSyncStatus } from './steam'
 
 export type SyncIPCFunctions = AppShellSync &
   ClipboardSync &
-  DownloadQueueSync &
   GameDetailsSync &
   MainProcessSync &
   NativeSync &
@@ -49,7 +44,6 @@ export type SyncIPCFunctions = AppShellSync &
 export type AsyncIPCFunctions = AppShellAsync &
   ClipboardAsync &
   DialogAsync &
-  DownloadQueueAsync &
   EngineAsync &
   EnrichmentAsync &
   GameDetailsAsync &

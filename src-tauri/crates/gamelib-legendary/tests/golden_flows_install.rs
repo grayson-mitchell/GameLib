@@ -20,7 +20,7 @@
 //! - `flows-progress-percent-is-held-by-golden-progress` (91.2-17, D-48 A): the percent of a progress message and of its
 //!   `Progress for` log line is built by the parser, which now divides by the exact total and clamps it, so it moves by
 //!   0.01 at some reports; `golden_progress` holds it, and this replay leaves it out of both sides;
-//! - `legendary-bus-events-are-sidecar-frames`: each backend bus `progressUpdate-<app>` is one `legendaryProgress`
+//! - `legendary-bus-events-are-observer-calls`: each backend bus `progressUpdate-<app>` is one install observer call
 //!   frame to the sidecar, and the bus `gameStatusUpdate`, which only a test listens to, is not sent.
 //!
 //! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
@@ -35,6 +35,7 @@ use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
 use gamelib_engine::fetch::{
     DownloadOutcome, Fetch, FetchError, FetchFuture, FetchRequest, FetchResponse, Progress,
 };
+use gamelib_engine::testing::RecordingInstallObserver;
 use gamelib_engine::testing::{RecordingEmitter, RecordingUi, UiEvent};
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
@@ -614,6 +615,7 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
 
     let aborted = top.get("abortCalls").is_some();
     let rig = rig(&top, aborted);
+    let observed = RecordingInstallObserver::on_this_thread();
     let calls = top["calls"].as_array().ok_or("no calls")?;
     check(calls.len() == 1, || {
         format!("{} calls, the replay runs one", calls.len())
@@ -807,9 +809,9 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
         },
     )?;
 
-    // The bus emits `progressUpdate-<app>` are the `legendaryProgress` frames, one to one; the other bus events are
-    // not sent (`legendary-bus-events-are-sidecar-frames`).
-    let want_frames: Vec<UiEvent> = top["bus"]
+    // The bus emits `progressUpdate-<app>` are the install observer's payloads, one to one; the other bus events are
+    // not sent (`legendary-bus-events-are-observer-calls`), and nothing of a run goes to the sidecar as a frame.
+    let want_observed: Vec<Value> = top["bus"]
         .as_array()
         .ok_or("no bus")?
         .iter()
@@ -818,13 +820,9 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
                 .as_str()
                 .is_some_and(|c| c.starts_with("progressUpdate-"))
         })
-        .map(|m| UiEvent::SendToSidecar {
-            channel: "legendaryProgress".to_string(),
-            args: vec![m["payload"].clone()],
-        })
+        .map(|m| m["payload"].clone())
         .collect();
-    // The library's own mirror frames (91.1-14) are Rust-only and have no TS golden: the recorded frames are the
-    // progress ones.
+    // The library's own mirror frames (91.1-14) are Rust-only and have no TS golden.
     let got_frames: Vec<UiEvent> = rig
         .ui
         .events()
@@ -834,35 +832,32 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
                 if channel == gamelib_legendary::mirror::LEGENDARY_MIRROR_FRAME_CHANNEL)
         })
         .collect();
-    let frames_without_percent = |frames: &[UiEvent]| -> Vec<UiEvent> {
-        frames
+    check(got_frames.is_empty(), || {
+        format!("the run reached the UI seam: {got_frames:?}")
+    })?;
+    let got_observed = observed.progress_payloads();
+    let payloads_without_percent = |payloads: &[Value]| -> Vec<Value> {
+        payloads
             .iter()
-            .map(|event| match event {
-                UiEvent::SendToSidecar { channel, args } => UiEvent::SendToSidecar {
-                    channel: channel.clone(),
-                    args: args
-                        .iter()
-                        .map(|payload| {
-                            without_percent(&json!({ "payload": payload }))["payload"].clone()
-                        })
-                        .collect(),
-                },
-                other => other.clone(),
-            })
+            .map(|payload| without_percent(&json!({ "payload": payload }))["payload"].clone())
             .collect()
     };
     check(
-        frames_without_percent(&got_frames) == frames_without_percent(&want_frames),
-        || format!("sidecar frames differ.\nRust:   {got_frames:?}\ngolden: {want_frames:?}"),
+        payloads_without_percent(&got_observed) == payloads_without_percent(&want_observed),
+        || {
+            format!(
+                "observed progress differs.\nRust:   {got_observed:?}\ngolden: {want_observed:?}"
+            )
+        },
     )?;
     let progress_updates = got_frontend
         .iter()
         .filter(|m| m["channel"] == "progressUpdate")
         .count();
-    check(progress_updates == got_frames.len(), || {
+    check(progress_updates == got_observed.len(), || {
         format!(
-            "{progress_updates} progressUpdate messages but {} frames",
-            got_frames.len()
+            "{progress_updates} progressUpdate messages but {} observer calls",
+            got_observed.len()
         )
     })?;
 
@@ -994,9 +989,10 @@ fn tracer_replays_an_install_of_the_capture_title() {
     replay_case(TRACER, &golden).unwrap_or_else(|e| panic!("{e}"));
 
     // The tracer's own acceptance: one install run under the app name's abort id, observed, with progress that reaches
-    // the renderer and, one for one, the sidecar.
+    // the renderer and, one for one, the install observer.
     let top = golden.to_value();
     let rig = rig(&top, false);
+    let observed = RecordingInstallObserver::on_this_thread();
     let call = parse_label(&rig, top["calls"][0]["call"].as_str().unwrap()).unwrap();
     let Outcome::Result(result) = run_call(&rig, &call) else {
         panic!("the install threw")
@@ -1013,13 +1009,11 @@ fn tracer_replays_an_install_of_the_capture_title() {
         .filter(|(channel, _)| channel == "progressUpdate")
         .count();
     assert!(updates >= 1, "no progressUpdate reached the renderer");
-    let frames = rig
-        .ui
-        .events()
-        .iter()
-        .filter(|e| matches!(e, UiEvent::SendToSidecar { channel, .. } if channel == "legendaryProgress"))
-        .count();
-    assert_eq!(frames, updates, "one legendaryProgress frame per update");
+    assert_eq!(
+        observed.progress_payloads().len(),
+        updates,
+        "one install observer call per update"
+    );
 }
 
 #[test]
@@ -1348,7 +1342,7 @@ fn deltas_names_the_post_steps_the_error_text_and_the_bus() {
     for key in [
         "flows-progress-percent-is-held-by-golden-progress",
         "install-post-steps-run-in-ts",
-        "legendary-bus-events-are-sidecar-frames",
+        "legendary-bus-events-are-observer-calls",
         "legendary-error-fixed-text",
         "legendary-install-logs-its-end",
         "legendary-install-memory-error-retry-reads-the-run-output",

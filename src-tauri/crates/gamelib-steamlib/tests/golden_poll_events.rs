@@ -994,3 +994,19 @@ async fn native_in_flight_reads_the_session_flags() {
     owner.session_native("1000", 1, NativeOp::End);
     assert!(!sink.native_in_flight("1000"));
 }
+
+#[tokio::test]
+async fn native_in_flight_live_excludes_a_stopped_run() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    let owner = fx.open(tokio::runtime::Handle::current());
+    assert!(!owner.native_in_flight_live("1000"));
+    owner.session_native("1000", 1, NativeOp::Begin);
+    assert!(owner.native_in_flight_live("1000"));
+    owner.session_native("1000", 1, NativeOp::Aborted);
+    assert!(owner.native_in_flight("1000"));
+    assert!(!owner.native_in_flight_live("1000"));
+    owner.session_native("1000", 2, NativeOp::Begin);
+    assert!(owner.native_in_flight_live("1000"));
+    owner.session_native("1000", 2, NativeOp::End);
+    assert!(!owner.native_in_flight_live("1000"));
+}

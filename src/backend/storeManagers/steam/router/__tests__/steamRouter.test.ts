@@ -16,18 +16,14 @@ import {
   RUST_STEAMLAUNCH_ENRICH,
   RUST_STEAMLAUNCH_INSTALL,
   RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE,
-  RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
   RUST_STEAMLAUNCH_PLAY,
-  RUST_STEAMLAUNCH_ROUTE,
   RUST_STEAMLAUNCH_STOP,
   RUST_STEAMLAUNCH_UNINSTALL,
   RUST_STEAMLAUNCH_UPDATE
 } from 'common/types/sidecarTransport'
 import * as environment from 'backend/constants/environment'
 import * as logger from 'backend/logger'
-import * as titleSettings from '../../titleSettings'
 import { SteamRouterGame } from '../steamRouter'
-import * as bridgeLaunchUpdateGate from '../../bridge/bridgeLaunchUpdateGate'
 import * as bottleInstallRoute from '../../bottleInstallRoute'
 import * as acfState from '../../library/acfState'
 import * as uninstallPolling from '../../library/uninstallPolling'
@@ -81,8 +77,8 @@ function scripted(
   const deps = {
     requestRustInvoke,
     sendFrontendMessage: jest.fn(),
-    getDownloadQueue: () => ({
-      getQueueInformation: () => ({ elements: [], state: 'idle' })
+    getQueueClient: () => ({
+      info: () => Promise.resolve({ elements: [], finished: [], state: 'idle' })
     }),
     steamSession: {
       libraryState: {
@@ -101,9 +97,7 @@ function scripted(
       },
       gameSession: {
         loggedEmptyGameInfoMisses: new Set<string>(),
-        nativeInstallsInFlight: new Map(),
-        updateGatesInFlight: new Map(),
-        playsInFlight: new Set()
+        nativeInstallsInFlight: new Map()
       }
     },
     stores: {
@@ -128,8 +122,6 @@ const FACTS = {
   protectedRoots: []
 }
 
-let playBehindUpdateGate: jest.SpyInstance
-let readStoredTitleConfig: jest.SpyInstance
 let installBottleOrBridge: jest.SpyInstance
 let removeDemotedNativeOrphan: jest.SpyInstance
 let removeSteamInstallCopy: jest.SpyInstance
@@ -146,12 +138,6 @@ beforeEach(() => {
   jest.replaceProperty(environment, 'isAppleSiliconMac', true)
   jest.spyOn(logger, 'logInfo').mockImplementation(() => undefined)
   jest.spyOn(logger, 'logWarning').mockImplementation(() => undefined)
-  playBehindUpdateGate = jest
-    .spyOn(bridgeLaunchUpdateGate, 'playBehindUpdateGate')
-    .mockImplementation((_game, play) => play())
-  readStoredTitleConfig = jest
-    .spyOn(titleSettings, 'readStoredTitleConfig')
-    .mockReturnValue(undefined)
   installBottleOrBridge = jest
     .spyOn(bottleInstallRoute, 'installBottleOrBridge')
     .mockResolvedValue(undefined as never)
@@ -210,129 +196,15 @@ describe('SteamRouterGame.launch (Play)', () => {
     expect(r.rust()).toHaveLength(1)
   })
 
-  it('a stopped update gate answers false before steamlaunch_play: no Play', async () => {
-    playBehindUpdateGate.mockResolvedValue(false)
-    const r = scripted({})
-    await expect(new SteamRouterGame(APP, r.deps).launch(LOG)).resolves.toBe(
-      false
-    )
-    expect(r.rust()).toEqual([])
-  })
-
-  describe('the pre-launch update gate (97.3-02, D-14, Pitfall 5), through the real pre-step', () => {
-    const BRIDGE = true
-    const ASK = { kind: 'launch' }
-    beforeEach(() => playBehindUpdateGate.mockRestore())
-
-    it('a bridge route runs the gate before steamlaunch_play', async () => {
-      const r = scripted({
-        [RUST_STEAMLAUNCH_ROUTE]: BRIDGE,
-        [RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN]: ASK,
-        [RUST_STEAMLAUNCH_PLAY]: true
-      })
-      await new SteamRouterGame(APP, r.deps).launch(LOG)
-      expect(r.rust().map((c) => c.channel)).toEqual([
-        RUST_STEAMLAUNCH_ROUTE,
-        RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
-        RUST_STEAMLAUNCH_PLAY
-      ])
-    })
-
-    it('a Play that does not take the bridge (a live session) skips the gate', async () => {
-      const r = scripted({
-        [RUST_STEAMLAUNCH_ROUTE]: false,
-        [RUST_STEAMLAUNCH_PLAY]: true
-      })
-      await new SteamRouterGame(APP, r.deps).launch(LOG)
-      expect(r.of(RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN)).toEqual([])
-      expect(r.of(RUST_STEAMLAUNCH_PLAY)).toHaveLength(1)
-    })
-
-    it('a bridge route with Launch without Steam on still runs the gate (97.3 review WR-61)', async () => {
-      readStoredTitleConfig.mockReturnValue({ launchWithoutSteam: true })
-      const r = scripted({
-        [RUST_STEAMLAUNCH_ROUTE]: BRIDGE,
-        [RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN]: ASK,
-        [RUST_STEAMLAUNCH_PLAY]: true
-      })
-      await new SteamRouterGame(APP, r.deps).launch(LOG)
-      expect(r.rust().map((c) => c.channel)).toEqual([
-        RUST_STEAMLAUNCH_ROUTE,
-        RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
-        RUST_STEAMLAUNCH_PLAY
-      ])
-    })
-
-    it('a failing route read launches: no gate, Play called', async () => {
-      const r = scripted({
-        [RUST_STEAMLAUNCH_ROUTE]: new Error('route read failed'),
-        [RUST_STEAMLAUNCH_PLAY]: true
-      })
-      await expect(new SteamRouterGame(APP, r.deps).launch(LOG)).resolves.toBe(
-        true
-      )
-      expect(r.of(RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN)).toEqual([])
-      expect(r.of(RUST_STEAMLAUNCH_PLAY)).toHaveLength(1)
-    })
-
-    it('a press while the first Play is still launching joins it and is not asked about an update (97.3 review WR-62)', async () => {
-      let finish: (launched: boolean) => void = () => undefined
-      const launching = new Promise<boolean>((resolve) => {
-        finish = resolve
-      })
-      let entered: () => void = () => undefined
-      const inPlay = new Promise<void>((resolve) => {
-        entered = resolve
-      })
-      const r = scripted({
-        [RUST_STEAMLAUNCH_ROUTE]: BRIDGE,
-        [RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN]: ASK,
-        [RUST_STEAMLAUNCH_PLAY]: () => {
-          entered()
-          return launching
-        }
-      })
-      const game = new SteamRouterGame(APP, r.deps)
-      const first = game.launch(LOG)
-      await inPlay
-      const second = game.launch(LOG)
-      finish(true)
-      await expect(Promise.all([first, second])).resolves.toEqual([true, true])
-      expect(r.of(RUST_STEAMLAUNCH_ROUTE)).toHaveLength(1)
-      expect(r.of(RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN)).toHaveLength(1)
-      expect(r.of(RUST_STEAMLAUNCH_PLAY)).toHaveLength(2)
-
-      // The leading Play settled: the next press is gated again.
-      await game.launch(LOG)
-      expect(r.of(RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN)).toHaveLength(2)
-    })
-
-    it('a Play that rejects releases the app for the next press gate (97.3 review WR-62)', async () => {
-      let calls = 0
-      const r = scripted({
-        [RUST_STEAMLAUNCH_ROUTE]: BRIDGE,
-        [RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN]: ASK,
-        [RUST_STEAMLAUNCH_PLAY]: () =>
-          ++calls === 1
-            ? Promise.reject(new Error('steamlaunch:not-ready'))
-            : true
-      })
-      const game = new SteamRouterGame(APP, r.deps)
-      await expect(game.launch(LOG)).rejects.toThrow('steamlaunch:not-ready')
-      await expect(game.launch(LOG)).resolves.toBe(true)
-      expect(r.of(RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN)).toHaveLength(2)
-    })
-
-    it('a double press joins one gate: one plan read for two presses', async () => {
-      const r = scripted({
-        [RUST_STEAMLAUNCH_ROUTE]: BRIDGE,
-        [RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN]: ASK,
-        [RUST_STEAMLAUNCH_PLAY]: true
-      })
-      const game = new SteamRouterGame(APP, r.deps)
-      await Promise.all([game.launch(LOG), game.launch(LOG)])
-      expect(r.of(RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN)).toHaveLength(1)
-    })
+  // 93-19: the bridge update gate is Rust's, inside steamlaunch_play, so nothing runs ahead of the play op here.
+  it('a double press is one play op per press, with no route read or gate ahead of it', async () => {
+    const r = scripted({ [RUST_STEAMLAUNCH_PLAY]: true })
+    const game = new SteamRouterGame(APP, r.deps)
+    await Promise.all([game.launch(LOG), game.launch(LOG)])
+    expect(r.rust()).toEqual([
+      { channel: RUST_STEAMLAUNCH_PLAY, args: [{ appId: APP }] },
+      { channel: RUST_STEAMLAUNCH_PLAY, args: [{ appId: APP }] }
+    ])
   })
 
   it.each([

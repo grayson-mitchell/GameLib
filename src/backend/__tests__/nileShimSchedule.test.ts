@@ -52,16 +52,20 @@ import { dirname, join } from 'path'
 // 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
 // 92.3-20 (2026-12-17): 375 -> 367. The plan deleted 8 files this walk counts (launchAdapters, knownFixLaunchReply, launchrust/builders and
 // prepare, info/recentGames, the gog, humble and legendary config stores, among them); measured 367.
-// 97.3-18 (2026-12-17): 367 -> 364. The plan deleted the 3 non-test files of testUtils/steamBridgeOracle, which this walk counts;
-// measured 364.
-const BACKEND_FILES_FLOOR = 364
-const NILERUST_FILES_FLOOR = 3
-const SCHEDULE_ROWS_FLOOR = 24
+// 367 -> 358 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
+// finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 358.
+// 358 -> 354 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 354.
+// 354 -> 351 at the merge of main into 97.3 (2026-12-18): 97.3-18 deleted the 3 non-test files of testUtils/steamBridgeOracle; measured 351.
+const BACKEND_FILES_FLOOR = 351
+// 3 -> 2 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 2.
+// 2 -> 1 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` is deleted; measured 1.
+const NILERUST_FILES_FLOOR = 1
+// 24 -> 22 at Phase 93 plan 93-21 (2026-12-17): the install and update shim rows went with the TS download queue.
+// 22 -> 20 at Phase 93 plan 93-22 (2026-12-17): the two bus listener rows are deleted with their frames.
+const SCHEDULE_ROWS_FLOOR = 20
 const NILERUST_DIR = 'src/backend/nilerust'
 const CHANNEL_PREFIXES = ['RUST_NILE_'] as const
-const FLOWS_FILE = `${NILERUST_DIR}/flows.ts`
 const LIBRARY_SHIM_FILE = `${NILERUST_DIR}/libraryShims.ts`
-const PROGRESS_FRAMES_FILE = `${NILERUST_DIR}/progressFrames.ts`
 const BOOTSTRAP_FILE = 'src/backend/sidecar/bootstrap.ts'
 const HANDLERS_FILE = 'src/backend/sidecar/handlers.ts'
 const STORE_MANAGERS_INDEX_FILE = 'src/backend/storeManagers/index.ts'
@@ -129,22 +133,6 @@ const routerShim = (
 export const SCHEDULE: readonly ScheduleRow[] = [
   // D-12: the typed download-manager hand-off. 92.3-09's router game reaches them from `install` and `update`; 93 deletes them with the
   // TypeScript download manager.
-  {
-    name: 'nileInstall',
-    file: FLOWS_FILE,
-    shape: 'shim',
-    channel: 'RUST_NILE_INSTALL',
-    callers: [ROUTER_GAME_FILE],
-    deletedBy: 93
-  },
-  {
-    name: 'nileUpdate',
-    file: FLOWS_FILE,
-    shape: 'shim',
-    channel: 'RUST_NILE_UPDATE',
-    callers: [ROUTER_GAME_FILE],
-    deletedBy: 93
-  },
   // 92.3-07 (D-14): the mirror's boot pull, deleted with the mirror's last readers, the router pair (98, H2).
   routerShim('nileLibrarySnapshot', 'RUST_NILE_LIBRARY_SNAPSHOT', [
     BOOTSTRAP_FILE
@@ -216,9 +204,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: [BOOTSTRAP_FILE],
     deletedBy: 98
   },
-  // 92.3-07: the frame listeners. The library one goes with the mirror (98, H2); the progress and awaiting-user ones re-emit onto the
-  // bus for the install stall watchdog and the download manager, so 93 deletes them with those (D-12). There is no sign-in listener
-  // (Decision B): the shell's sign-in owner consumes `nileSignInChanged`.
+  // 92.3-07: the frame listener that is left. It goes with the mirror (98, H2); the progress and awaiting-user ones were deleted in
+  // 93-22 with their frames (the stall watchdog is Rust, D-12, D-16). There is no sign-in listener (Decision B): the shell's sign-in
+  // owner consumes `nileSignInChanged`.
   {
     name: 'registerNileLibraryChangedListener',
     file: MIRROR_FRAMES_FILE,
@@ -226,22 +214,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     wiring: [HANDLERS_FILE],
     callers: [HANDLERS_FILE],
     deletedBy: 98
-  },
-  {
-    name: 'registerNileInstallAwaitingUserListener',
-    file: MIRROR_FRAMES_FILE,
-    shape: 'listener',
-    wiring: [HANDLERS_FILE],
-    callers: [HANDLERS_FILE],
-    deletedBy: 93
-  },
-  {
-    name: 'registerNileProgressListener',
-    file: PROGRESS_FRAMES_FILE,
-    shape: 'listener',
-    wiring: [HANDLERS_FILE],
-    callers: [HANDLERS_FILE],
-    deletedBy: 93
   }
 ]
 
@@ -442,7 +414,15 @@ describe('nileShimSchedule', () => {
     })
   })
 
-  it('every RUST_NILE_ channel has exactly one shim row, and every row names a real channel', () => {
+  // 93-21 (D-12, D-16): channels whose TS shim went with the TS download queue. The Rust queue calls each op in process, and the
+  // op's argument decode is generated from the channel's zod tuple, so the constant stays until the channel is retired on both
+  // sides. A channel listed here must have no shim row.
+  const SHIMLESS_CHANNELS: readonly string[] = [
+    'RUST_NILE_INSTALL',
+    'RUST_NILE_UPDATE'
+  ]
+
+  it('every RUST_NILE_ channel has exactly one shim row or is listed as shimless, and every row names a real channel', () => {
     const channels = Object.keys(transport).filter((k) =>
       k.startsWith('RUST_NILE_')
     )
@@ -451,21 +431,19 @@ describe('nileShimSchedule', () => {
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )
-    expect([...rowChannels].sort()).toEqual([...channels].sort())
+    expect([...rowChannels, ...SHIMLESS_CHANNELS].sort()).toEqual(
+      [...channels].sort()
+    )
   })
 
-  it('the shims are scheduled by their last caller: the download manager hand-offs and the two bus listeners for 93, the router pair, the mirror and the router-called shims for 98', () => {
+  it('every row is scheduled for 98: the router pair, the mirror, the router-called shims and the library listener; none is left for 93', () => {
     const byPhase = (phase: number): string[] =>
       SCHEDULE.filter((r) => r.deletedBy === phase)
         .map((r) => r.name)
         .sort()
-    expect(byPhase(93)).toEqual([
-      'nileInstall',
-      'nileUpdate',
-      'registerNileInstallAwaitingUserListener',
-      'registerNileProgressListener'
-    ])
-    expect(byPhase(98)).toHaveLength(SCHEDULE.length - 4)
+    // 93-22 (D-16): the last two 93 rows, the progress and awaiting-user listeners, are deleted with their frames.
+    expect(byPhase(93)).toEqual([])
+    expect(byPhase(98)).toHaveLength(SCHEDULE.length)
     expect(byPhase(98)).toEqual(
       expect.arrayContaining([
         'NileLibraryMirror',
@@ -477,7 +455,7 @@ describe('nileShimSchedule', () => {
         'registerNileLibraryChangedListener'
       ])
     )
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(17)
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(15)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)
@@ -487,9 +465,7 @@ describe('nileShimSchedule', () => {
       'NileRouterGame',
       'NileRouterLibrary',
       'hydrateNileLibraryMirror',
-      'registerNileInstallAwaitingUserListener',
-      'registerNileLibraryChangedListener',
-      'registerNileProgressListener'
+      'registerNileLibraryChangedListener'
     ])
   })
 
@@ -585,7 +561,7 @@ describe('nileShimSchedule detector (planted fixtures)', () => {
     shape: 'shim',
     channel: 'RUST_NILE_X',
     callers: [],
-    deletedBy: 93,
+    deletedBy: 98,
     ...over
   })
 
@@ -788,7 +764,7 @@ describe('nileShimSchedule detector (planted fixtures)', () => {
       shape: 'listener',
       callers: ['src/backend/h.ts'],
       wiring: ['src/backend/h.ts'],
-      deletedBy: 93,
+      deletedBy: 98,
       ...over
     })
     const file = planted(FILE, 'export function registerX(ipc) { ipc.on("x") }')
@@ -842,7 +818,7 @@ describe('nileShimSchedule detector (planted fixtures)', () => {
       file: `${NILERUST_DIR}/keep.ts`,
       shape: 'relocated',
       callers: ['src/backend/a.ts'],
-      deletedBy: 93
+      deletedBy: 98
     }
 
     it('a row whose file exists and exports its name passes; a missing file or export fails', () => {

@@ -7,6 +7,7 @@
 //! - [`ScriptedDxvk`]: a [`DxvkInstaller`] that records its requests and answers a scripted bool.
 //! - [`RecordingEmitter`], [`RecordingUi`], [`RecordingLog`]: what an op pushed, notified or logged.
 //! - [`FixedClock`]: a clock a test sets, advances or steps.
+//! - [`observe_installs_on_this_thread`]: what the runner crates told the install observer, on the calling test's thread.
 //!
 //! `Replay` (the recorded-case `Fetch`) is [`crate::fetch::Replay`].
 
@@ -433,6 +434,86 @@ impl EngineLog for RecordingLog {
 
     fn error(&self, line: &str) {
         lock(&self.lines).push(("error", line.to_string()));
+    }
+}
+
+/// What a test does with the install observer calls its own thread makes. The process has one observer
+/// ([`crate::install_observer::set`]) and a test binary runs its tests on many threads, so the observer this installs
+/// only hands each call to the sink of the calling thread: tests of one binary do not see each other's installs. It
+/// fits a `#[tokio::test]`, whose current-thread runtime polls the op and its tasks on the test's thread.
+pub fn observe_installs_on_this_thread(
+    sink: std::sync::Arc<dyn crate::install_observer::InstallObserver>,
+) {
+    use crate::install_observer::{self, InstallObserver};
+    use std::cell::RefCell;
+    use std::sync::{Arc, OnceLock};
+
+    thread_local! {
+        static SINK: RefCell<Option<Arc<dyn InstallObserver>>> = const { RefCell::new(None) };
+    }
+
+    struct PerThread;
+
+    impl InstallObserver for PerThread {
+        fn progress(&self, app_name: &str, payload: &Value) {
+            let sink = SINK.try_with(|s| s.borrow().clone()).ok().flatten();
+            if let Some(sink) = sink {
+                sink.progress(app_name, payload);
+            }
+        }
+
+        fn awaiting_user(&self, app_name: &str, awaiting: bool) {
+            let sink = SINK.try_with(|s| s.borrow().clone()).ok().flatten();
+            if let Some(sink) = sink {
+                sink.awaiting_user(app_name, awaiting);
+            }
+        }
+    }
+
+    static INSTALLED: OnceLock<bool> = OnceLock::new();
+    assert!(
+        *INSTALLED.get_or_init(|| install_observer::set(Arc::new(PerThread))),
+        "another observer is set in this test binary"
+    );
+    SINK.with(|s| *s.borrow_mut() = Some(sink));
+}
+
+/// An install observer that keeps what it is told, for [`observe_installs_on_this_thread`].
+#[derive(Default)]
+pub struct RecordingInstallObserver {
+    progress: Mutex<Vec<(String, Value)>>,
+    awaiting: Mutex<Vec<(String, bool)>>,
+}
+
+impl RecordingInstallObserver {
+    /// A new recorder that receives the install observer calls of the calling thread from now on.
+    pub fn on_this_thread() -> std::sync::Arc<RecordingInstallObserver> {
+        let recorder = std::sync::Arc::new(RecordingInstallObserver::default());
+        observe_installs_on_this_thread(recorder.clone());
+        recorder
+    }
+
+    /// Every progress payload, in order.
+    pub fn progress_payloads(&self) -> Vec<Value> {
+        lock(&self.progress)
+            .iter()
+            .map(|(_, p)| p.clone())
+            .collect()
+    }
+
+    /// Every wait on the user's begin (`true`) and end (`false`), with its app, in order.
+    pub fn awaiting(&self) -> Vec<(String, bool)> {
+        lock(&self.awaiting).clone()
+    }
+}
+
+impl crate::install_observer::InstallObserver for RecordingInstallObserver {
+    fn progress(&self, app_name: &str, payload: &Value) {
+        lock(&self.progress).push((app_name.to_string(), payload.clone()));
+    }
+
+    fn awaiting_user(&self, app_name: &str, awaiting: bool) {
+        lock(&self.awaiting).push((app_name.to_string(), awaiting));
     }
 }
 

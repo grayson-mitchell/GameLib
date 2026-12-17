@@ -87,9 +87,11 @@ import { join } from 'path'
 // 92.3-19: 384 -> 375. The plan deleted 9 files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`), so the walk reads 375.
 // 92.3-20 (2026-12-17): 375 -> 367. The plan deleted 8 files this walk counts (launchAdapters, knownFixLaunchReply, launchrust/builders and
 // prepare, info/recentGames, the gog, humble and legendary config stores, among them); measured 367.
-// 97.3-18 (2026-12-17): 367 -> 364. The plan deleted the 3 non-test files of testUtils/steamBridgeOracle, which this walk counts;
-// measured 364.
-const BACKEND_FILES_FLOOR = 364
+// 367 -> 358 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
+// finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 358.
+// 358 -> 354 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 354.
+// 354 -> 351 at the merge of main into 97.3 (2026-12-18): 97.3-18 deleted the 3 non-test files of testUtils/steamBridgeOracle; measured 351.
+const BACKEND_FILES_FLOOR = 351
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
@@ -168,14 +170,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "the shell's sign-in owner writes Steam's `credentialsMissing` flag by the `steamCredentialsMissingChanged` frame (Decision D), because the Steam config store stays TypeScript until 98",
     deletedBy: 98
   },
-  // 90.1-20 (Headline 4, Pitfall 1): a Rust install's progress reaches the TS stall watchdog's bus.
-  {
-    shape: 'listener',
-    name: 'registerSteamInstallProgressListener',
-    file: `${SESSION_DIR}/installProgressFrames.ts`,
-    why: "the download manager's stall watchdog (withStallTimeout) stays TS until 93; a Rust install's progress reaches its bus through one ordered frame until then",
-    deletedBy: 93
-  },
   // 90.1-21 (D-23, D-07): the steaminstall shim layer. Each deletedBy is the phase of the row's LAST TS caller, from the
   // 90.1-03 census; `usedBy` on a shim row names the intended callers (not checked, only a survivor's is).
   // 96.4-03: `steaminstallInstall` is deleted (no caller since 96.3-17, whose `installDepotDownload` was its last); its channel
@@ -221,60 +215,12 @@ const SCHEDULE: readonly ScheduleRow[] = [
 
   {
     shape: 'shim',
-    name: 'steaminstallDeleteCancelled',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_DELETE_CANCELLED',
-    why: "deletes a cancelled download's partial install (S1); the download queue (downloadmanager/downloadqueue.ts) is the one caller and ports in 93",
-    usedBy: ['src/backend/downloadmanager/downloadqueue.ts'],
-    deletedBy: 93
-  },
-  {
-    shape: 'shim',
-    name: 'steaminstallQueueHeadInstalled',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED',
-    why: 'whether the queue head is already a current full install (S2); the download queue (downloadmanager/downloadqueue.ts) is the one caller and ports in 93',
-    usedBy: ['src/backend/downloadmanager/downloadqueue.ts'],
-    deletedBy: 93
-  },
-  {
-    shape: 'shim',
     name: 'steaminstallDetectUpdates',
     file: `${SESSION_DIR}/installShims.ts`,
     channel: 'RUST_STEAMINSTALL_DETECT_UPDATES',
     why: 'one update-detection pass (S3); the Steam library manager (library/index.ts) is the one caller and ports with the manager class in 98',
     usedBy: [`${STEAM_DIR}/library/index.ts`],
     deletedBy: 98
-  },
-
-  {
-    shape: 'shim',
-    name: 'steaminstallUpdatePromptPlan',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN',
-    why: "the pre-launch update prompt's decision (S18, user ruling 2); the TS half that keeps the dialog and the queue add is bridge/bridgeLaunchUpdateGate.ts (moved from launchUpdateGate.ts by 90.2-16, ruling 8), the bridge launch branch's one-caller helper",
-    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
-    // 90.2-14 (ruling 8, D-07): 90.2 -> 96. gameLaunch.ts dies in 90.2, but its bridge launch branch keeps the TS dialog:
-    // gateBridgeLaunchOnUpdate fronts launchBridgeGame, and 90.2-16 lifts that branch into bridge/bridgeLaunchRoute.ts (97.3-02: prepareBridgeLaunch, in bridgeLaunchUpdateGate.ts, now calls it before steamlaunch_play)
-    // (96), the surviving caller. The native route never prompts (golden launch--native-update-pending-no-prompt).
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchUpdateGate.ts, the launch head's update gate (imported by bridgeLaunchRoute.ts).
-    // 97-11 (D-14, 2026-12-13): 97 -> 93. The update gate stays a TS pre-step in the 98 router, run when steamlaunch_launch_route
-    // answers a bridge route and before steamlaunch_play; it needs the TS download queue (93) and Rust never calls TS (95 D-03).
-    deletedBy: 93
-  },
-  {
-    shape: 'shim',
-    name: 'steaminstallUpdatePromptAnswer',
-    file: `${SESSION_DIR}/installShims.ts`,
-    channel: 'RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER',
-    why: "records the update prompt's answer (S18, user ruling 2); bridge/bridgeLaunchUpdateGate.ts (the bridge launch branch's helper, 90.2-16) is the one caller",
-    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
-    // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with steaminstallUpdatePromptPlan: the bridge launch branch
-    // (bridge/bridgeLaunchRoute.ts after 90.2-16, 96) keeps the dialog and records its answer.
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchUpdateGate.ts, the launch head's update gate (imported by bridgeLaunchRoute.ts).
-    // 97-11 (D-14, 2026-12-13): 97 -> 93. The update gate stays a TS pre-step in the 98 router, run when steamlaunch_launch_route
-    // answers a bridge route and before steamlaunch_play; it needs the TS download queue (93) and Rust never calls TS (95 D-03).
-    deletedBy: 93
   },
 
   {
@@ -322,54 +268,11 @@ const SCHEDULE: readonly ScheduleRow[] = [
 
   {
     shape: 'survivor',
-    name: 'parseBooleanReply',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: "narrows steaminstall_queue_head_installed (the download queue, 93) and steaminstall_cancel (SteamGame.stop() and the bridge install's cancel, 95) to a boolean; anything but true is false",
-    // 90.1-25: wired by the download queue's head check. The cancel is sent fire-and-forget (installFlight.ts) and
-    // narrows nothing yet.
-    usedBy: ['src/backend/downloadmanager/downloadqueue.ts'],
-    // 95-04 (D-06): 95 -> 93. The raw importer pass finds downloadqueue.ts (93) the one importer and no 95-family file calls it; D-06 says 93 or the 95 family, whichever lands later, and 93 does (the cancel is sent fire-and-forget and narrows nothing).
-    deletedBy: 93
-  },
-  {
-    shape: 'survivor',
-    name: 'parseCancelDeleteReply',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: 'narrows steaminstall_delete_cancelled, failing closed to a refusal that keeps every file; the download queue (93) reads it',
-    usedBy: ['src/backend/downloadmanager/downloadqueue.ts'],
-    deletedBy: 93
-  },
-  {
-    shape: 'survivor',
     name: 'parseUpdateStates',
     file: `${SESSION_DIR}/installReplies.ts`,
     why: 'narrows steaminstall_detect_updates to SteamUpdateState[], failing closed to none; the Steam library manager (library/index.ts, 98) reads it',
     usedBy: [`${STEAM_DIR}/library/index.ts`],
     deletedBy: 98
-  },
-  {
-    shape: 'survivor',
-    name: 'parseUpdatePromptPlan',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: "narrows steaminstall_update_prompt_plan's closed kinds, failing to launch (the gate's no-update answer); bridge/bridgeLaunchUpdateGate.ts (the bridge launch branch's helper, 90.2-16) reads it",
-    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
-    // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with its shim: the bridge launch branch (bridge/bridgeLaunchRoute.ts, 96).
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchUpdateGate.ts, the launch head's update gate.
-    // 97-11 (D-14, 2026-12-13): 97 -> 93. The update gate stays a TS pre-step in the 98 router, run when steamlaunch_launch_route
-    // answers a bridge route and before steamlaunch_play; it needs the TS download queue (93) and Rust never calls TS (95 D-03).
-    deletedBy: 93
-  },
-  {
-    shape: 'survivor',
-    name: 'parseUpdatePromptAnswer',
-    file: `${SESSION_DIR}/installReplies.ts`,
-    why: "narrows steaminstall_update_prompt_answer to launch or queue-update; bridge/bridgeLaunchUpdateGate.ts (the bridge launch branch's helper, 90.2-16) reads it",
-    usedBy: [`${STEAM_DIR}/bridge/bridgeLaunchUpdateGate.ts`],
-    // 90.2-14 (ruling 8, D-07): 90.2 -> 96, with its shim: the bridge launch branch (bridge/bridgeLaunchRoute.ts, 96).
-    // 96.4-05 (D-03, D-964-01): 96.4 -> 97. The importer pass finds bridge/bridgeLaunchUpdateGate.ts, the launch head's update gate.
-    // 97-11 (D-14, 2026-12-13): 97 -> 93. The update gate stays a TS pre-step in the 98 router, run when steamlaunch_launch_route
-    // answers a bridge route and before steamlaunch_play; it needs the TS download queue (93) and Rust never calls TS (95 D-03).
-    deletedBy: 93
   },
   {
     shape: 'survivor',
@@ -671,7 +574,7 @@ const SCHEDULE: readonly ScheduleRow[] = [
     from: `${STEAM_DIR}/userTypes.ts`,
     member: true,
     why: 'the reason a lease is acquired for; the session shim and the depot plan model name it until the bridge install (97) ports',
-    // 97.3-16 (D-03): 97 -> 98, last caller `session/steamsvcShims.ts`, `sessionShim.ts` and `common/types/ipc/rustInvoke.ts`.
+    // 97.3-16 (D-03): 97 -> 98. No longer exported (its last importer, steamsvcShims.ts, dropped it): it types AuthSessionRefusal's reason.
     deletedBy: 98
   },
   {
@@ -1440,14 +1343,8 @@ describe('steamServicesShimSchedule', () => {
       // 90.1-23 (D-07): bridge/originalRestore.ts (97) sends the cancel for its select-files job, so 95 -> 97.
       // 97.3-16 (D-03): 97 -> 98, last callers the 98 install and maintenance drivers.
       steaminstallCancel: 98,
-      steaminstallDeleteCancelled: 93,
-      steaminstallQueueHeadInstalled: 93,
       steaminstallDetectUpdates: 98,
-      // 90.2-14 (ruling 8): the bridge launch branch keeps the dialog, so 90.2 -> 96.
-      // 96.4-05 (D-964-01): 96 -> 97; the importer pass finds bridge/bridgeLaunchUpdateGate.ts, the launch head's update gate.
-      // 97-11 (D-14, 2026-12-13): 97 -> 93, with the gate's rows (the TS download queue, 93, is its dependency).
-      steaminstallUpdatePromptPlan: 93,
-      steaminstallUpdatePromptAnswer: 93,
+      // 93-19: the two update-prompt shims are deleted with the TS launch gate (the gate runs the ops in the shell).
       // 90.2-14 (ruling 7): the router's repair and moveInstall reach gameMaintenance.ts until Phase 101.
       steaminstallValidate: 101,
       steaminstallHelperRequest: 101,

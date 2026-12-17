@@ -45,19 +45,3 @@ export function nileGameInfoFixture(
     ...overrides
   }
 }
-
-/** Exactly what SideloadDialog's handleInstall sends to addNewApp. */
-export function sideloadGameInfoFixture(
-  overrides: Partial<GameInfoByRunner['sideload']> = {}
-): GameInfoByRunner['sideload'] {
-  return {
-    ...core('sideapp', 'Side Game'),
-    runner: 'sideload',
-    is_installed: true,
-    install: { executable: '/games/side/run.sh', platform: 'linux' },
-    browserUrl: '',
-    customUserAgent: '',
-    launchFullScreen: false,
-    ...overrides
-  }
-}

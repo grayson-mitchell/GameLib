@@ -1,0 +1,88 @@
+{
+  "family": "watchdog",
+  "case": "awaiting_suspends_then_full_window",
+  "input": {
+    "appName": "app1",
+    "stallMs": 480000,
+    "label": "installQueueElement install stall watchdog",
+    "inputs": [
+      {
+        "do": "controller",
+        "present": true
+      },
+      {
+        "do": "progress",
+        "appName": "app1",
+        "percent": 1,
+        "bytes": "1 MiB"
+      },
+      {
+        "do": "advance",
+        "ms": 420000
+      },
+      {
+        "do": "awaiting",
+        "appName": "app1",
+        "value": true
+      },
+      {
+        "do": "advance",
+        "ms": 3600000
+      },
+      {
+        "do": "awaiting",
+        "appName": "app1",
+        "value": false
+      },
+      {
+        "do": "advance",
+        "ms": 479999
+      },
+      {
+        "do": "advance",
+        "ms": 1
+      }
+    ]
+  },
+  "effects": [
+    {
+      "kind": "log",
+      "atMs": 420000,
+      "level": "INFO",
+      "prefix": "DownloadManager",
+      "text": "Stall watchdog paused for app1: the install is waiting on the user"
+    },
+    {
+      "kind": "log",
+      "atMs": 4020000,
+      "level": "INFO",
+      "prefix": "DownloadManager",
+      "text": "Stall watchdog re-armed for app1 after 3600s waiting on the user"
+    },
+    {
+      "kind": "log",
+      "atMs": 4500000,
+      "level": "INFO",
+      "prefix": "DownloadManager",
+      "text": "Stall watchdog aborting in-flight download for app1 after a trip (no progress for 480s)"
+    },
+    {
+      "kind": "abort",
+      "atMs": 4500000,
+      "appName": "app1"
+    },
+    {
+      "kind": "reject",
+      "atMs": 4500000,
+      "message": "installQueueElement install stall watchdog: no progress observed for 480s (no-progress bound 480s)",
+      "isStall": true,
+      "msSinceProgress": 480000
+    },
+    {
+      "kind": "listeners",
+      "atMs": 4500000,
+      "progress": 0,
+      "awaiting": 0
+    }
+  ]
+}

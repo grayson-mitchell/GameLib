@@ -248,6 +248,12 @@ const DELETED_IN_PHASE_92_3: ReadonlySet<string> = new Set([
   'humbleConfigStore'
 ])
 
+/**
+ * `downloadManager`, deleted by 93-21 with the TS download queue (D-16). Rust's `gamelib-downloads` actor is the only writer of
+ * the file and the renderer still reads the name, so its `storeTable.json` row is in `EXTRA_ROWS`.
+ */
+const DELETED_IN_PHASE_93: ReadonlySet<string> = new Set(['downloadManager'])
+
 /** Store (TS name) -> the slice that deletes its TS mirror (82-STATE-OWNERSHIP.md). */
 const SCHEDULE: Readonly<Record<string, number>> = {
   configStore: 98,
@@ -489,6 +495,7 @@ describe('TS-mirror deletion schedule (D-19)', () => {
           ...DELETED_IN_PHASE_91_2,
           ...DELETED_IN_PHASE_92_1,
           ...DELETED_IN_PHASE_92_3,
+          ...DELETED_IN_PHASE_93,
           ...DELETED_IN_PHASE_94
         ])
       )
@@ -538,6 +545,17 @@ describe('TS-mirror deletion schedule (D-19)', () => {
       expect([store, SCHEDULE[store]]).toEqual([store, 90.2])
       expect([store, registered.has(store)]).toEqual([store, false])
       expect([store, DOCUMENTED_CLASSES[store]]).toEqual([store, undefined])
+      expect([store, mirrorExists(store, registered)]).toEqual([store, false])
+    }
+  })
+
+  it('DELETED_IN_PHASE_93 lists every mirror scheduled for 93 and no other, each with no registration and no documented class (93-21)', () => {
+    const due = Object.entries(SCHEDULE)
+      .filter(([, phase]) => phase === 93)
+      .map(([store]) => store)
+      .sort()
+    expect(due).toEqual([...DELETED_IN_PHASE_93].sort())
+    for (const store of DELETED_IN_PHASE_93) {
       expect([store, mirrorExists(store, registered)]).toEqual([store, false])
     }
   })

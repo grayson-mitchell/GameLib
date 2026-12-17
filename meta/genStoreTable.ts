@@ -144,6 +144,19 @@ const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
     dotPaths: true,
     flavour: 'store'
   },
+  // 93-21 (D-16): the TS `store/download-manager` mirror is deleted with the TS download queue; the Rust `gamelib-downloads`
+  // actor persists the queue and the finished list there and the renderer still reads `downloadManager`, so the row and its
+  // `tsNames` stay.
+  {
+    key: 'store/download-manager',
+    dir: 'store',
+    name: 'download-manager',
+    tsNames: ['downloadManager'],
+    kind: 'user-state',
+    tokenBearing: false,
+    dotPaths: true,
+    flavour: 'store'
+  },
   {
     key: 'store/game-overrides',
     dir: 'store',

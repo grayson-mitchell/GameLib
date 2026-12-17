@@ -17,14 +17,12 @@ import type { ManagerDeps } from 'backend/services/types'
 import type { GameSettings } from 'common/types'
 import type { GogGameInfo, GogInstalledInfo } from 'common/types/gog'
 import {
-  RUST_GOG_APPLY_MAC_ARCH,
   RUST_GOG_CHANGE_PINNED_STATUS,
   RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_GOG_EXECUTABLE,
   RUST_GOG_EXTRA_INFO,
   RUST_GOG_FORCE_UNINSTALL,
   RUST_GOG_IMPORT,
-  RUST_GOG_INSTALL,
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LAUNCH_OPTIONS,
   RUST_GOG_LIST_UPDATEABLE,
@@ -36,7 +34,6 @@ import {
   RUST_GOG_REPAIR,
   RUST_GOG_SYNC_SAVES,
   RUST_GOG_UNINSTALL,
-  RUST_GOG_UPDATE,
   RUST_GOG_ACHIEVEMENTS
 } from 'common/types/sidecarTransport'
 import { walkStripped, type StrippedFile } from 'backend/testUtils/infoPortGate'
@@ -44,7 +41,6 @@ import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import * as environment from 'backend/constants/environment'
 import * as logger from 'backend/logger'
 import * as shortcuts from 'backend/humbleshortcuts/shortcuts'
-import * as recovery from 'backend/macArch/recovery'
 import * as launchRunner from 'backend/launchrust/runner'
 import * as launchEngineStep from 'backend/launchEngineStep'
 import * as backendUtils from 'backend/utils'
@@ -90,7 +86,7 @@ function rig(
   const gogRuntime = createGogRuntime()
   const settings = { wineVersion: { name: 'w' } } as unknown as GameSettings
   const aborts = { create: jest.fn(), delete: jest.fn() }
-  const addToQueue = jest.fn(() => Promise.resolve())
+  const enqueue = jest.fn(() => Promise.resolve())
   const sendFrontendMessage = jest.fn()
   const deps = {
     requestRustInvoke,
@@ -101,9 +97,10 @@ function rig(
     gameConfigs: { get: () => ({ config: settings, getSettings: jest.fn() }) },
     paths: { userHome: '/home/u', appFolder: '/home/u/gamelib' },
     config: { getSettings: () => ({ defaultInstallPath: '/games' }) },
-    getDownloadQueue: () => ({
-      getQueueInformation: () => ({ elements: queued }),
-      addToQueue
+    getQueueClient: () => ({
+      info: () =>
+        Promise.resolve({ elements: queued, finished: [], state: 'idle' }),
+      enqueue
     })
   } as unknown as ManagerDeps
   const of = (channel: string) => calls.filter((c) => c.channel === channel)
@@ -112,7 +109,7 @@ function rig(
     calls,
     of,
     aborts,
-    addToQueue,
+    enqueue,
     sendFrontendMessage,
     mirror: gogRuntime.mirror,
     game: (appName: string = APP) => new GogRouterGame(appName, deps),
@@ -435,129 +432,14 @@ describe('GogRouterGame: uninstall and move hand Rust only the protected roots (
 })
 
 describe('GogRouterGame members', () => {
-  test('install sends gog_install under a registered abort controller and adds shortcuts after a done', async () => {
-    const r = rig({ [RUST_GOG_INSTALL]: { status: 'done' } })
-    seed(r.mirror, [entry({ folder_name: 'The_Witcher' })])
-    const out = await r.game().install({
-      path: '/games',
-      platformToInstall: 'Windows',
-      installDlcs: ['d1'],
-      installLanguage: 'en-US',
-      sdlList: ['x'],
-      dependencies: ['y']
-    })
-    expect(out).toEqual({ status: 'done' })
-    // The strict decode takes no `sdlList` or `dependencies`, and an unset member is left out.
-    expect(r.calls).toEqual([
-      {
-        channel: RUST_GOG_INSTALL,
-        args: [
-          {
-            appName: APP,
-            path: '/games',
-            platformToInstall: 'Windows',
-            installDlcs: ['d1'],
-            installLanguage: 'en-US'
-          }
-        ]
-      }
-    ])
-    expect(r.aborts.create).toHaveBeenCalledWith(APP)
-    expect(r.aborts.delete).toHaveBeenCalledWith(APP)
-    await new Promise((resolve) => setImmediate(resolve))
-    expect(addShortcuts).toHaveBeenCalledTimes(1)
-  })
-
-  test('install maps abort and error, and runs neither post-step for them', async () => {
-    const check = jest
-      .spyOn(recovery, 'checkInstalledMacArch')
-      .mockResolvedValue(undefined)
-    jest.replaceProperty(environment, 'isMac', true)
-    const abort = rig({ [RUST_GOG_INSTALL]: { status: 'abort' } })
-    expect(
-      await abort.game().install({ path: '/g', platformToInstall: 'Mac' })
-    ).toEqual({ status: 'abort' })
-    const bad = rig({ [RUST_GOG_INSTALL]: { status: 'error', error: 'e' } })
-    expect(
-      await bad.game().install({ path: '/g', platformToInstall: 'Mac' })
-    ).toEqual({ status: 'error', error: 'e' })
-    await new Promise((resolve) => setImmediate(resolve))
-    expect(addShortcuts).not.toHaveBeenCalled()
-    expect(check).not.toHaveBeenCalled()
-    expect(abort.aborts.delete).toHaveBeenCalledTimes(1)
-  })
-
-  test('a Mac install of a native build runs the arch check with gogApplyMacArch as its apply', async () => {
-    jest.replaceProperty(environment, 'isMac', true)
-    const check = jest
-      .spyOn(recovery, 'checkInstalledMacArch')
-      .mockResolvedValue(undefined)
-    const r = rig({
-      [RUST_GOG_INSTALL]: { status: 'done' },
-      [RUST_GOG_APPLY_MAC_ARCH]: null
-    })
-    seed(
-      r.mirror,
-      [entry({ folder_name: 'The_Witcher' })],
-      [
-        {
-          appName: APP,
-          install_path: '/games/The_Witcher',
-          platform: 'osx'
-        } as GogInstalledInfo
-      ]
-    )
-    await r.game().install({ path: '/games', platformToInstall: 'Mac' })
-    expect(check).toHaveBeenCalledTimes(1)
-    const args = check.mock.calls[0]?.[0]
-    expect(args).toMatchObject({
-      runner: 'gog',
-      appName: APP,
-      installPath: '/games/The_Witcher',
-      title: 'The Witcher',
-      prompt: true
-    })
-    args?.apply(APP, '32')
-    await new Promise((resolve) => setImmediate(resolve))
-    expect(r.of(RUST_GOG_APPLY_MAC_ARCH)).toEqual([
-      { channel: RUST_GOG_APPLY_MAC_ARCH, args: [APP, '32'] }
-    ])
-  })
-
-  test('a Windows install on macOS makes no arch call', async () => {
-    jest.replaceProperty(environment, 'isMac', true)
-    const check = jest
-      .spyOn(recovery, 'checkInstalledMacArch')
-      .mockResolvedValue(undefined)
-    const r = rig({ [RUST_GOG_INSTALL]: { status: 'done' } })
-    await r.game().install({ path: '/games', platformToInstall: 'Windows' })
-    expect(check).not.toHaveBeenCalled()
-  })
-
-  test('update sends gog_update with only the overwrites Rust takes and maps its status', async () => {
-    const r = rig({ [RUST_GOG_UPDATE]: { status: 'done' } })
-    expect(await r.game().update()).toEqual({ status: 'done' })
-    expect(
-      await r.game().update({
-        build: 'b1',
-        dlcs: ['d'],
-        unattended: true,
-        steamOptInDlc: ['s']
+  test('has no install, update or checkMacArch member: the Rust download queue runs both (93-21)', () => {
+    const g = rig().game()
+    for (const member of ['install', 'update', 'checkMacArch']) {
+      expect({ member, present: member in g }).toEqual({
+        member,
+        present: false
       })
-    ).toEqual({ status: 'done' })
-    expect(r.calls).toEqual([
-      { channel: RUST_GOG_UPDATE, args: [APP, null] },
-      { channel: RUST_GOG_UPDATE, args: [APP, { build: 'b1', dlcs: ['d'] }] }
-    ])
-    expect(r.aborts.create).toHaveBeenCalledTimes(2)
-    expect(r.aborts.delete).toHaveBeenCalledTimes(2)
-  })
-
-  test('update forwards abort and error, so a paused update is not read as done', async () => {
-    const abort = rig({ [RUST_GOG_UPDATE]: { status: 'abort' } })
-    expect(await abort.game().update()).toEqual({ status: 'abort' })
-    const bad = rig({ [RUST_GOG_UPDATE]: { status: 'error', error: 'e' } })
-    expect(await bad.game().update()).toEqual({ status: 'error', error: 'e' })
+    }
   })
 
   describe('importGame', () => {
@@ -574,7 +456,7 @@ describe('GogRouterGame members', () => {
         error: 'wrong folder'
       })
       expect(addShortcuts).not.toHaveBeenCalled()
-      expect(r.addToQueue).not.toHaveBeenCalled()
+      expect(r.enqueue).not.toHaveBeenCalled()
       expect(logError).toHaveBeenCalledTimes(1)
     })
 
@@ -593,8 +475,8 @@ describe('GogRouterGame members', () => {
       const answer = await r.game().importGame('/f', 'windows')
       expect(answer).toEqual({ stdout: '', stderr: '', fullCommand: 'c' })
       expect(r.calls).toEqual([{ channel: RUST_GOG_IMPORT, args: [APP, '/f'] }])
-      expect(r.addToQueue).toHaveBeenCalledTimes(1)
-      expect(r.addToQueue).toHaveBeenCalledWith(element)
+      expect(r.enqueue).toHaveBeenCalledTimes(1)
+      expect(r.enqueue).toHaveBeenCalledWith(element)
       expect(addShortcuts).toHaveBeenCalledTimes(1)
     })
 
@@ -603,7 +485,7 @@ describe('GogRouterGame members', () => {
         { params: { appName: 'gog-redist' } }
       ])
       await r.game().importGame('/f', 'windows')
-      expect(r.addToQueue).not.toHaveBeenCalled()
+      expect(r.enqueue).not.toHaveBeenCalled()
     })
 
     test('a shortcut failure is logged and the import still answers', async () => {
@@ -891,8 +773,11 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // runnerLaunchArgv; nileOracle harness, launchRig, scriptedRunner), so the walk reads 395 - 11 = 384; lowered by 5, under the 11 deleted.
 // 92.3-19 deleted 9 more files this walk counts (the six `signInProbe/` modules, `utils/boundedOutputCapture.ts`, `gogrust/auth.ts` and `humbleshortcuts/humbleSignIn.ts`): it reads 375 now.
 // 92.3-20 (2026-12-17): 375 -> 367, the 8 non-test files this plan deleted (see DEFAULT_MIN_BACKEND_FILES in meta/backendDiCeilings.cjs); measured 367.
-// 97.3-18 (2026-12-17): 367 -> 364, the 3 non-test files of testUtils/steamBridgeOracle deleted; measured 364.
-const FILES_FLOOR = 364
+// 367 -> 358 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
+// finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 358.
+// 358 -> 354 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 354.
+// 354 -> 351 at the merge of main into 97.3 (2026-12-18): 97.3-18 deleted the 3 non-test files of testUtils/steamBridgeOracle; measured 351.
+const FILES_FLOOR = 351
 
 describe('member-surface guard (T-92.1-17)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

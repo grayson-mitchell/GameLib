@@ -5,7 +5,6 @@
  * stores through.
  */
 import { createKvsStores } from 'backend/constants/key_value_stores'
-import { createDownloadManagerStores } from 'backend/downloadmanager/stores'
 import { createMacArchStores } from 'backend/macArch/stores'
 import { createRunsForMeStores } from 'backend/runsForMe/stores'
 import { createNileStores } from 'backend/storeManagers/nile/stores'
@@ -17,7 +16,6 @@ import type { StoreFamilyDeps } from './storeRoot'
 export function createStores(deps: StoreFamilyDeps): Stores {
   return {
     kvs: createKvsStores(deps),
-    downloadManager: createDownloadManagerStores(deps),
     macArch: createMacArchStores(deps),
     runsForMe: createRunsForMeStores(deps),
     nile: createNileStores(deps),

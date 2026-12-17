@@ -21,7 +21,7 @@ use gamelib_launch::runner::stream::LaunchLogSink;
 use gamelib_log::{Entry, Level, Prefix, TargetBatch};
 use gamelib_safety::wire::{RemoveReply, Reply, Request};
 use gamelib_sideload::ctx::{library_store, Platform, PortFuture, SideloadCtx, SideloadPorts};
-use gamelib_sideload::testing::{host_form_value, HOST_WINDOWS, PATH_PLACEHOLDERS};
+use gamelib_sideload::testing::{host_form_value, plain_root, HOST_WINDOWS, PATH_PLACEHOLDERS};
 use gamelib_store::host::StoreHost;
 use gamelib_store::json::Json;
 use gamelib_wine::ctx::WineCtx;
@@ -578,7 +578,10 @@ pub fn build_world(name: &str, golden: &Value) -> Result<World, String> {
     let input = golden["input"].clone();
     let platform = platform_of(golden).map_err(|e| format!("{name}: {e}"))?;
     let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
+    // Canonical (the guard compares canonical paths; macOS's temp dir is behind a symlink), but never verbatim: under a
+    // Windows `\\?\` prefix `/` is no separator, so a golden's `<HOME>/Games/...` made real would be one path component.
     let root = tmp.path().canonicalize().map_err(|e| e.to_string())?;
+    let root = PathBuf::from(plain_root(&root.to_string_lossy()));
     let home = root.join("home");
     let app_folder = root.join("app");
     let public = root.join("public");
@@ -773,6 +776,10 @@ pub struct ScriptedSteps {
     pub records: Arc<StepRecords>,
     recorded: Arc<Recorded>,
     roots: Roots,
+    /// The file the rig planted and its permission bits as a POSIX host keeps them; `make_executable` sets them as `chmod`
+    /// does. Asked only on a host without them (Windows, whose `access(X_OK)` is the file being there), so a darwin or linux
+    /// recording replayed there sees the not-executable file the recording saw.
+    posix_mode: Mutex<Option<(PathBuf, u32)>>,
 }
 
 impl ScriptedSteps {
@@ -967,6 +974,13 @@ impl LaunchSteps for ScriptedSteps {
     }
 
     fn is_executable(&self, path: &str) -> bool {
+        if !cfg!(unix) {
+            if let Some((planted, mode)) = self.posix_mode.lock().unwrap().as_ref() {
+                if Path::new(path) == planted.as_path() && planted.exists() {
+                    return mode & 0o111 != 0;
+                }
+            }
+        }
         self.real.is_executable(path)
     }
 
@@ -975,6 +989,11 @@ impl LaunchSteps for ScriptedSteps {
             "path": self.roots.normalise(path),
             "mode": "0o775",
         }));
+        if let Some((planted, mode)) = self.posix_mode.lock().unwrap().as_mut() {
+            if Path::new(path) == planted.as_path() {
+                *mode = 0o775;
+            }
+        }
         self.real.make_executable(path)
     }
 
@@ -1218,6 +1237,7 @@ pub fn build_rig(name: &str, golden: &Value) -> Result<Rig, String> {
     let mut install = serde_json::Map::new();
     let mut executable = None;
     let mut folder = None;
+    let mut posix_mode = None;
     if let Some(relative) = spec["executable"].as_str() {
         let path = home.join(relative);
         install.insert("executable".into(), json!(path.to_string_lossy()));
@@ -1228,19 +1248,20 @@ pub fn build_rig(name: &str, golden: &Value) -> Result<Rig, String> {
             std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
         } else {
             write(&path, "#!/bin/sh\n");
+            // The hooks rig planted an executable file; the launch rig's default is a file that is not.
+            let default_mode = if input["spec"].is_object() {
+                0o644
+            } else {
+                0o755
+            };
+            let mode = spec["mode"].as_u64().unwrap_or(default_mode) as u32;
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
-                // The hooks rig planted an executable file; the launch rig's default is a file that is not.
-                let default_mode = if input["spec"].is_object() {
-                    0o644
-                } else {
-                    0o755
-                };
-                let mode = spec["mode"].as_u64().unwrap_or(default_mode) as u32;
                 std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode))
                     .map_err(|e| e.to_string())?;
             }
+            posix_mode = Some((path.clone(), mode));
         }
         executable = Some(path);
     }
@@ -1291,6 +1312,7 @@ pub fn build_rig(name: &str, golden: &Value) -> Result<Rig, String> {
         records: records.clone(),
         recorded: world.recorded.clone(),
         roots: world.roots.clone(),
+        posix_mode: Mutex::new(posix_mode),
     });
     // Seeding is not part of the case.
     world.recorded.clear();

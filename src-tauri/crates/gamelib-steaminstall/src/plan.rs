@@ -101,8 +101,10 @@ impl CancelToken {
 
     /// `signal.addEventListener('abort', f, { once: true })`: `f` runs when the token is cancelled,
     /// unless the returned guard is dropped first. On a token already cancelled `f` never runs, as an
-    /// abort listener added to an aborted signal never fires; the caller checks [`Self::is_cancelled`]
-    /// first.
+    /// abort listener added to an aborted signal never fires. A caller therefore registers first and
+    /// checks [`Self::is_cancelled`] second: a cancel before the registration is seen by the check, and
+    /// one after it by the listener. Checking first loses a cancel that lands between the two
+    /// (95.1-REVIEW WR-01). `job.rs`'s depot-job run and the bridge's `forward_cancel` use this order.
     pub fn on_cancel(&self, f: impl FnOnce() + Send + 'static) -> CancelListener {
         let id = self.inner.next_id.fetch_add(1, Ordering::SeqCst);
         let mut listeners = match self.inner.listeners.lock() {

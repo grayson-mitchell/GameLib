@@ -165,7 +165,10 @@ import { createRunnerStreams } from '../runnerStream'
 import { createSpawnAsync } from '../spawnAsync'
 import { createQuitHandler } from '../quitHandler'
 import { tOrFallback } from '../i18nFallback'
-import { createDownloadQueue } from '../downloadmanager/downloadqueue'
+import {
+  createRustQueueClient,
+  type DownloadQueueClient
+} from '../downloads/queueClient'
 import { createSteamSessionShim } from '../storeManagers/steam/session/sessionShim'
 import { steambridgeHelperHosting } from '../storeManagers/steam/session/bridgeShims'
 import { parseHelperHostingReply } from '../storeManagers/steam/session/bridgeReplies'
@@ -204,8 +207,8 @@ function engineOnlineStatus(status: ConnectivityStatus): EngineOnlineStatus {
  *
  * Ordering constraints each step records on itself, summarised: the logger step binds the processGuards sinks once (WR-04); secret stores and the online
  * monitor come after the RPC server and transport and before READY; rosetta comes after i18n
- * (it awaits that boot's own `state.i18nReady`); register-handlers comes after the logger (the
- * download-queue notice logs synchronously, C-04) and before rpc-server (no frame may arrive
+ * (it awaits that boot's own `state.i18nReady`); register-handlers comes after the logger
+ * (registration logs synchronously, C-04) and before rpc-server (no frame may arrive
  * before its channel exists); READY precedes the sign-in probe and the
  * startup protocol URL.
  *
@@ -246,7 +249,7 @@ export const BOOT_STEP_NAMES = [
   'nile-runtime',
   'info-caches',
   'store-managers',
-  'download-queue',
+  'boot-facts',
   'shell-exe-receipt',
   'asset-root-check',
   'i18n',
@@ -380,6 +383,11 @@ function requireAppRuntime(state: BootState): AppRuntime {
   return appRuntime
 }
 
+/** The client of the shell's download queue. Call it late: it needs this boot's host. */
+function queueClientFor(state: BootState): DownloadQueueClient {
+  return createRustQueueClient(requireHost(state))
+}
+
 function requireServices(state: BootState): BootServices {
   const {
     stores,
@@ -393,7 +401,6 @@ function requireServices(state: BootState): BootServices {
     clock,
     spawnAsync,
     quit,
-    downloadQueue,
     host,
     config,
     gameConfigs,
@@ -427,7 +434,6 @@ function requireServices(state: BootState): BootServices {
     !clock ||
     !spawnAsync ||
     !quit ||
-    !downloadQueue ||
     !host ||
     !config ||
     !gameConfigs ||
@@ -462,7 +468,6 @@ function requireServices(state: BootState): BootServices {
         'clock',
         'spawnAsync',
         'quit',
-        'downloadQueue',
         'host',
         'config',
         'gameConfigs',
@@ -499,7 +504,6 @@ function requireServices(state: BootState): BootServices {
     clock,
     spawnAsync,
     quit,
-    downloadQueue,
     host,
     config,
     gameConfigs,
@@ -1267,8 +1271,9 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           createQuitHandler({
             runner: ctx.runner,
             isLocked: () => existsSync(join(ctx.paths.gamesConfigPath, 'lock')),
-            // Read lazily: this handler is built before 'download-queue' and only fires after boot.
-            isRunning: () => requireServices(state).downloadQueue.isRunning(),
+            // Read lazily: the host these reach the shell through is read when they fire.
+            isRunning: () => queueClientFor(state).isRunning(),
+            markQuitting: () => queueClientFor(state).markQuitting(),
             // Rust answers whether a native helper hosts a bridged game (96-17); the host is read lazily like its
             // siblings, and the narrower reads anything but `{ hosting: false }` as hosting.
             isBridgeHosting: () =>
@@ -1484,8 +1489,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
             'store-managers step ran before stores/command-runner/config/host-services'
           )
         }
-        // The 'download-queue' step runs after this one, so the managers reach the queue through
-        // an accessor resolved when they enqueue; never read state.services.downloadQueue here.
+        // The managers reach the shell's download queue through an accessor resolved when they enqueue.
         // `runner: ctx.runner` is the runner commandRunner is built on: spawn and stop share one
         // registry.
         if (prebuilt.managers && prebuilt.launcher) {
@@ -1499,7 +1503,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           spawnAsync,
           runner,
           clock: ctx.clock,
-          getDownloadQueue: () => requireServices(state).downloadQueue,
+          getQueueClient: () => queueClientFor(state),
           storeRoot: requireStoreRoot(state),
           config,
           gameConfigs,
@@ -1533,61 +1537,8 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       }
     },
     {
-      name: 'download-queue',
-      // Builds the queue and registers one connectivity listener: no timer, watcher, socket or
-      // child, so nothing here can hold the loop (exit contract).
-      run: (_ctx, _io, state) => {
-        const { stores, managers } = state.services
-        if (!stores || !managers) {
-          throw new Error('download-queue step ran before store-managers')
-        }
-        let queue = prebuilt.downloadQueue
-        if (!queue) {
-          const {
-            host,
-            config,
-            onlineMonitor,
-            steamSession,
-            steamBottle,
-            steamLaunchRuntime,
-            aborts,
-            appRuntime,
-            paths
-          } = state.services
-          if (
-            !host ||
-            !config ||
-            !onlineMonitor ||
-            !steamSession ||
-            !steamBottle ||
-            !steamLaunchRuntime ||
-            !aborts ||
-            !appRuntime ||
-            !paths
-          ) {
-            throw new Error(
-              'download-queue step ran before host-services/config/online-monitor-owner/steam-session-state'
-            )
-          }
-          queue = createDownloadQueue({
-            stores,
-            managers,
-            onlineMonitor,
-            config,
-            dialogs: host.dialogs,
-            appState: host.appState,
-            notifications: host.notifications,
-            sendFrontendMessage: host.sendFrontendMessage,
-            requestRustInvoke: host.requestRustInvoke,
-            steamSession,
-            steamBottle,
-            aborts,
-            appRuntime,
-            paths
-          })
-          queue.start()
-        }
-        state.services.downloadQueue = queue
+      name: 'boot-facts',
+      run: () => {
         // No System Information dump at boot (A-CR-1): the full probe set is lazy (getSystemInfo
         // RPC). Only cheap static facts are logged.
         logBootFacts()
@@ -1863,7 +1814,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           throw new Error('outbound-http-tracking step has not run')
         releaseOnStdinEof(input, {
           outboundHttp,
-          downloadQueue: services.downloadQueue,
           aborts: services.aborts
         })
       }

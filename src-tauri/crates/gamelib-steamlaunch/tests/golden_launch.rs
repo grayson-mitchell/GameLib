@@ -13,8 +13,8 @@
 //! The bridge route (97.3-08, D-13): the Rust runs the bridge head in process through
 //! [`PlayTerminals::bridge_launch`] inside its own flight, so the recorded `bridge-launch` terminal is the
 //! stub's and the recent game and the flight's end are the Rust Play's own. The recorded `bridge-update-gate`
-//! terminal is the TS router's pre-step since 97.3-02 (`prepareBridgeLaunch`): the replay records it before the
-//! Play ([`Replay::press`]) and an aborted gate never calls the Rust. Both bridge cases are named in
+//! terminal is the shell's pre-step in front of the play op (93-19: `downloads_launch_gate`): the replay records it
+//! before the Play ([`Replay::press`]) and an aborted gate never calls the Rust. Both bridge cases are named in
 //! `launch/deltas.json` ([`DELTAS`]).
 //!
 //! The multi-press steps (`play-concurrent`, `play-during-restart`) run their presses on real threads over
@@ -510,7 +510,7 @@ impl Replay {
     }
 
     /// One press on `ctx`, its answer as the oracle's `answerOf` recorded it. A bridge-route case first plays the
-    /// router's pre-step (97.3-02: `prepareBridgeLaunch`, the update gate) as the oracle's `bridge-update-gate`
+    /// shell's pre-step (93-19: `downloads_launch_gate`, the update gate) as the oracle's `bridge-update-gate`
     /// stub recorded it: an aborted gate answers `false` and Rust's Play is never called.
     fn press(
         &self,

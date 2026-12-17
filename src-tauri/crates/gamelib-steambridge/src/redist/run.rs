@@ -52,7 +52,8 @@ use serde_json::{json, Value};
 use crate::bottle::session_end::{kill_and_reap, SessionEnd};
 
 use super::ledger::{
-    read_ledger_noted, write_ledger, DisplayDriver, FailureRecord, Ledger, ReadNote, Settled,
+    read_ledger_noted, write_ledger, DisplayDriver, FailureRecord, Ledger, LedgerWriteError,
+    ReadNote, Settled,
 };
 use super::pure::{
     build_has_run_key_add_parts, build_has_run_key_query_parts, build_mono_support_msi_parts,
@@ -108,7 +109,8 @@ impl PassStatus {
     }
 }
 
-/// What a pass answers (Q7): a status, the component labels it installed and the depot ids that failed.
+/// What a pass answers (Q7): a status, the component labels it installed and the ledger keys of the entries that
+/// failed (`<hasRunKey>|<name>`, or `|<depot>|<name>` for an entry with no key).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PassOutcome {
     pub status: PassStatus,
@@ -620,7 +622,7 @@ struct Pass<'a> {
     window_prior: Option<Option<String>>,
     /// The Mono repair runs at most once per pass (`monoChecked`).
     mono_checked: bool,
-    /// No further entry runs: a cancel, an abort between entries or an installer timeout.
+    /// No further entry runs: a cancel, an abort between entries, an installer timeout or a removed bottle.
     stop: bool,
     /// A wine step answered that the run was cancelled: the pass answers `cancelled` whoever cancelled it.
     step_cancelled: bool,
@@ -652,8 +654,9 @@ impl Pass<'_> {
         )
     }
 
-    /// Writes the ledger; a failure is a logged reason word and `false` (the TypeScript's write threw).
-    fn write(&self) -> bool {
+    /// Writes the ledger; a failure is a logged reason word and `false` (the TypeScript's write threw). A bottle
+    /// that is gone also stops the pass: nothing more is run in it (95.1 IN-05).
+    fn write(&mut self) -> bool {
         match write_ledger(self.bottle_dir, &self.ledger) {
             Ok(()) => true,
             Err(e) => {
@@ -662,6 +665,9 @@ impl Pass<'_> {
                     self.app_id(),
                     e.reason()
                 );
+                if e == LedgerWriteError::BottleGone {
+                    self.stop = true;
+                }
                 false
             }
         }
@@ -705,11 +711,13 @@ impl Pass<'_> {
         );
     }
 
-    /// The `finally` of the entry loop: a bottle this pass switched is put back.
+    /// The `finally` of the entry loop: a bottle this pass switched is put back. A bottle removed under the pass
+    /// has nothing to put back, and a wine step would recreate a non-CrossOver prefix.
     fn restore_window(&mut self) {
-        if self.window_prior.take().is_some() {
-            self.restore();
+        if self.window_prior.take().is_none() || !self.bottle_dir.is_dir() {
+            return;
         }
+        self.restore();
     }
 
     /// Lazily switches this app id's per-game bottle to `Graphics=null` so an installer's windows stay off the
@@ -883,14 +891,16 @@ impl Pass<'_> {
         }
         let key =
             shared_redist_ledger_key(entry.has_run_key.as_deref(), &entry.name, &depot.depot_id);
+        // An empty HasRunKey is no key, as the TypeScript's truthiness read it (95.1 WR-03). The ledger key
+        // above keeps the raw value.
+        let has_run_key = entry.has_run_key.as_deref().filter(|k| !k.is_empty());
         if self.ledger.done.contains_key(&key) {
             // The installer already ran; only an owed HasRunKey mark is retried (IN-01). The pass stays
-            // unsettled while the mark is owed ([`may_settle`]).
-            if let (true, Some(has_run_key)) = (
-                self.ledger.mark_pending.contains_key(&key),
-                entry.has_run_key.as_deref(),
-            ) {
-                if self.write_mark(has_run_key, &entry.name) {
+            // unsettled while the mark is owed ([`SettleFacts`]). A mark owed for no key can never be
+            // written, so it is dropped.
+            if self.ledger.mark_pending.contains_key(&key) {
+                let paid = has_run_key.is_none_or(|k| self.write_mark(k, &entry.name));
+                if paid {
                     self.ledger.mark_pending.remove(&key);
                     if !self.write() {
                         self.any_failed = true;
@@ -925,7 +935,7 @@ impl Pass<'_> {
             return;
         }
 
-        if let Some(has_run_key) = entry.has_run_key.as_deref() {
+        if let Some(has_run_key) = has_run_key {
             let Ok(parts) = build_has_run_key_query_parts(has_run_key, &entry.name) else {
                 // The TypeScript's builder threw: the entry failed.
                 self.fail_entry(&key, &depot.gid, false);
@@ -986,6 +996,10 @@ impl Pass<'_> {
         }
 
         self.open_null_display();
+        if self.stop {
+            // The marker write found the bottle gone: no mono repair and no installer in it.
+            return;
+        }
         if depot.kind == gamelib_steaminstall::redist::SharedRedistKind::Directx
             && !self.mono_checked
         {
@@ -1025,7 +1039,7 @@ impl Pass<'_> {
 
         // The installer succeeded, so the entry is done whatever happens to the mark; a failed mark is
         // retried next launch and blocks settling (IN-01).
-        let marked = match entry.has_run_key.as_deref() {
+        let marked = match has_run_key {
             Some(has_run_key) => self.write_mark(has_run_key, &entry.name),
             None => true,
         };
@@ -1605,6 +1619,207 @@ mod tests {
                 ("bus gameStatusUpdate".to_string(), status),
             ]
         );
+    }
+
+    // ---- an empty HasRunKey (95.1 WR-03) ----
+
+    /// One `other` depot whose single entry carries `"HasRunKey" ""`.
+    struct EmptyKey;
+
+    impl RedistDownload for EmptyKey {
+        fn download(&self, _: &Value, _: &CancelToken, _: &dyn Fn(&str)) -> Result<Value, String> {
+            Ok(json!({
+                "status": "ok",
+                "depots": [{
+                    "depotId": "1001",
+                    "gid": "gid-1001",
+                    "kind": "other",
+                    "label": "other 1",
+                    "installDirHost": "/cache/steamapps/common/Steamworks Shared",
+                    "entries": [{
+                        "name": "setup",
+                        "hasRunKey": "",
+                        "minimumHasRunValue": 1,
+                        "processes": [{
+                            "process": "%INSTALLDIR%\\_CommonRedist\\Other\\1.0\\setup.exe",
+                            "command": "/quiet"
+                        }],
+                        "requirementOs": null
+                    }]
+                }],
+                "failed": [],
+                "skipped": []
+            }))
+        }
+    }
+
+    /// Records every wine step's argv and answers as wine would: `reg` cannot address an empty key, no value
+    /// is present, every other step succeeds.
+    struct Argv(Mutex<Vec<Vec<String>>>);
+
+    impl WineRunner for Argv {
+        fn run(&self, command: &Value, _: Duration, _: &CancelToken) -> WineOutcome {
+            let parts: Vec<String> = command["commandParts"]
+                .as_array()
+                .expect("parts")
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect();
+            let is_reg = parts[0] == "reg";
+            let empty_key = is_reg && parts.get(2).is_some_and(String::is_empty);
+            let code = if empty_key || (is_reg && parts[1] == "query") {
+                1
+            } else {
+                0
+            };
+            self.0.lock().unwrap().push(parts);
+            WineOutcome {
+                code: Some(code),
+                ..WineOutcome::default()
+            }
+        }
+    }
+
+    /// A pass over a bottle seeded with `seed`, whose one entry has an empty HasRunKey.
+    fn empty_key_pass(seed: Option<Ledger>) -> (PassOutcome, Vec<Vec<String>>, Ledger) {
+        let home = tempfile::tempdir().expect("a profile");
+        let bottle = home.path().join("bottle");
+        fs::create_dir(&bottle).expect("a bottle folder");
+        if let Some(seed) = &seed {
+            write_ledger(&bottle, seed).expect("a seeded ledger");
+        }
+        let wine = Arc::new(Argv(Mutex::new(Vec::new())));
+        let ctx = RedistCtx {
+            wine: wine.clone(),
+            engine: Arc::new(SessionEngine(Mutex::new(Vec::new()))),
+            download: Arc::new(EmptyKey),
+            opt_in: Arc::new(Nothing),
+            frontend: Arc::new(Nothing),
+            clock: Arc::new(SystemClock),
+            cache_steamapps_dir: home.path().join("cache"),
+            user_home: home.path().to_path_buf(),
+            platform: "darwin",
+            shutdown: Shutdown::new(),
+        };
+        let args: RedistInstallArgs = serde_json::from_value(json!({
+            "appId": "70",
+            "bottleSettings": { "wineCrossoverBottle": "GameLibSteamBridge-70" },
+        }))
+        .expect("args");
+        let out = run_pass(&ctx, &args, &bottle, &CancelToken::new());
+        let ledger = read_ledger_noted(&bottle).0.expect("a readable ledger");
+        let calls = wine.0.lock().unwrap().clone();
+        (out, calls, ledger)
+    }
+
+    fn empty_key_steps(calls: &[Vec<String>]) -> Vec<&Vec<String>> {
+        calls
+            .iter()
+            .filter(|p| p[0] == "reg" && p.get(2).is_some_and(String::is_empty))
+            .collect()
+    }
+
+    /// An empty HasRunKey is no key: no query and no mark against it, and the pass settles. The ledger key
+    /// keeps the raw value.
+    #[test]
+    fn an_empty_has_run_key_is_never_queried_or_marked_and_the_pass_settles() {
+        let (out, calls, ledger) = empty_key_pass(None);
+        let key = shared_redist_ledger_key(Some(""), "setup", "1001");
+        assert_eq!(key, "|setup");
+        assert_eq!(empty_key_steps(&calls), Vec::<&Vec<String>>::new());
+        assert!(ledger.done.contains_key(&key));
+        assert!(ledger.mark_pending.is_empty());
+        assert_eq!(out.status, PassStatus::Settled);
+    }
+
+    /// A ledger an earlier build left owing that mark settles too: nothing can be written for no key.
+    #[test]
+    fn an_owed_mark_for_an_empty_has_run_key_is_dropped_and_the_pass_settles() {
+        let key = shared_redist_ledger_key(Some(""), "setup", "1001");
+        let mut seed = Ledger::empty();
+        seed.done.insert(key.clone(), "gid-1001".to_string());
+        seed.mark_pending.insert(key, "gid-1001".to_string());
+        let (out, calls, ledger) = empty_key_pass(Some(seed));
+        assert_eq!(empty_key_steps(&calls), Vec::<&Vec<String>>::new());
+        assert!(ledger.mark_pending.is_empty());
+        assert_eq!(out.status, PassStatus::Settled);
+    }
+
+    // ---- a bottle removed under a running pass (95.1 IN-05) ----
+
+    /// Records every wine step as [`Script`] does. The installer removes the bottle folder, as a removal that
+    /// ran beside the pass would, and succeeds.
+    struct RemovingInstaller {
+        calls: Mutex<Vec<String>>,
+        bottle: std::path::PathBuf,
+    }
+
+    impl WineRunner for RemovingInstaller {
+        fn run(&self, command: &Value, _: Duration, _: &CancelToken) -> WineOutcome {
+            let parts = command["commandParts"].as_array().expect("parts");
+            let word = |i: usize| parts[i].as_str().unwrap_or_default();
+            let code = if word(0) == "reg" {
+                self.calls.lock().unwrap().push(format!("reg {}", word(1)));
+                i32::from(word(1) == "query")
+            } else {
+                self.calls.lock().unwrap().push("installer".to_string());
+                fs::remove_dir_all(&self.bottle).expect("the bottle is removed");
+                0
+            };
+            WineOutcome {
+                code: Some(code),
+                ..WineOutcome::default()
+            }
+        }
+    }
+
+    #[test]
+    fn a_bottle_removed_during_an_installer_stops_the_pass_and_is_not_recreated() {
+        let home = tempfile::tempdir().expect("a profile");
+        let bottle = home.path().join("bottle");
+        fs::create_dir(&bottle).expect("a bottle folder");
+        let wine = Arc::new(RemovingInstaller {
+            calls: Mutex::new(Vec::new()),
+            bottle: bottle.clone(),
+        });
+        let engine = Arc::new(SessionEngine(Mutex::new(Vec::new())));
+        let ctx = RedistCtx {
+            wine: wine.clone(),
+            engine: engine.clone(),
+            download: Arc::new(TwoEntries),
+            opt_in: Arc::new(Nothing),
+            frontend: Arc::new(Nothing),
+            clock: Arc::new(SystemClock),
+            cache_steamapps_dir: home.path().join("cache"),
+            user_home: home.path().to_path_buf(),
+            platform: "darwin",
+            shutdown: Shutdown::new(),
+        };
+        let args: RedistInstallArgs = serde_json::from_value(json!({
+            "appId": "70",
+            "bottleSettings": { "wineCrossoverBottle": "GameLibSteamBridge-70" },
+        }))
+        .expect("args");
+
+        let out = run_pass(&ctx, &args, &bottle, &CancelToken::new());
+
+        // No second installer and no display restore.
+        assert_eq!(
+            *wine.calls.lock().unwrap(),
+            ["reg query", "reg add", "installer"]
+        );
+        // The one session end is the null display window's, before the installer.
+        let kills = engine
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|o| *o == "engine_bottle_kill_wineserver")
+            .count();
+        assert_eq!(kills, 1);
+        assert_ne!(out.status, PassStatus::Settled);
+        assert!(!bottle.exists(), "the bottle folder was recreated");
     }
 
     #[test]

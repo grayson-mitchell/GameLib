@@ -41,18 +41,6 @@ export interface SteamGameSessionState {
    */
   nativeInstallsInFlight: TokenedInFlightMap
   /**
-   * 97.3-02 (D-14, Pitfall 5): appId -> the pre-launch update gate a Play press is waiting on. A second press while
-   * the first gate's dialog is open joins it (one dialog, one answer); the key is deleted when the gate settles. A
-   * plain per-boot Map: no timer, no handle.
-   */
-  updateGatesInFlight: Map<string, Promise<'launch' | 'abort'>>
-  /**
-   * 97.3 review WR-62: the appIds whose `steamlaunch_play` the router is waiting on, past the update gate. Another press
-   * meanwhile joins that Play's Rust flight and must not be asked about an update of the game that is launching. A plain
-   * per-boot Set, emptied when the leading Play settles.
-   */
-  playsInFlight: Set<string>
-  /**
    * Quick task 260905-luf (D-01): appIds for which `getGameInfo()`'s double
    * cache miss (the library mirror missed; the persisted store fallback it once had is gone, 89-20) has already been
    * logged THIS PROCESS.
@@ -218,8 +206,6 @@ export function createSteamGameSessionState(
   const nativeInstallsInFlight = new TokenedInFlightMap(rust)
   return {
     nativeInstallsInFlight,
-    updateGatesInFlight: new Map<string, Promise<'launch' | 'abort'>>(),
-    playsInFlight: new Set<string>(),
     loggedEmptyGameInfoMisses: new Set<string>(),
     isNativeInstallInFlight: (appId) => nativeInstallsInFlight.has(appId)
   }

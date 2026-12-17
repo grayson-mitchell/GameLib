@@ -34,7 +34,7 @@ use gamelib_knownfix::reader::read_known_fix_profile;
 use gamelib_knownfix::types::Runner;
 use gamelib_proc::spec::SpecProcRunner;
 use gamelib_steaminstall::job::random_job_id;
-use gamelib_steaminstall::plan::CancelToken;
+use gamelib_steaminstall::plan::{CancelListener, CancelToken};
 use gamelib_steaminstall::redist::{download_shared_redist_with, RedistArgs};
 use gamelib_steaminstall::update::UpdateSettings;
 use gamelib_steamlib::groups::AcfSource;
@@ -185,8 +185,8 @@ where
 
 /// [`WineRunner`] over `gamelib_wine::wine_cmd::command::run_wine_command`. Every spawn goes through the
 /// wine context's `proc` seam (gamelib-proc's `SpecProcRunner`, helper class), so the child and its tree are
-/// ended when the bound passes, when the run's token is cancelled, and when the app's shutdown token fires
-/// (T-95.1-03). Nothing here spawns or kills by hand.
+/// ended when the bound passes, when the run's token is cancelled (`forward_cancel` carries it to the child's
+/// token), and when the app's shutdown token fires (T-95.1-03). Nothing here spawns or kills by hand.
 ///
 /// The two providers are filled by the shell: the installed [`WineCtx`] (`None` before the shell's wine
 /// context exists) and the [`WineHost`] facts (process environment, Darwin release). Building the runner
@@ -208,6 +208,34 @@ impl ProcWineRunner {
     }
 }
 
+/// Registers the forward of `cancel` to `child`, then checks `cancel`. The order matters: `on_cancel` neither adds
+/// nor fires a listener on a token that is already cancelled, so checking first loses a cancel that lands between
+/// the check and the registration (95.1-REVIEW WR-01). Registering first, a cancel before the registration is seen
+/// by the check and one after it by the listener, so no cancel is lost, and a double cancel of `child` is harmless.
+///
+/// `between` runs between the two steps. It is the one point where a test can land a cancel deterministically;
+/// production passes a no-op.
+fn forward_cancel_with(
+    cancel: &CancelToken,
+    child: &CancellationToken,
+    between: impl FnOnce(),
+) -> CancelListener {
+    let listener = {
+        let child = child.clone();
+        cancel.on_cancel(move || child.cancel())
+    };
+    between();
+    if cancel.is_cancelled() {
+        child.cancel();
+    }
+    listener
+}
+
+/// Forwards `cancel` to `child` for as long as the returned guard is held.
+fn forward_cancel(cancel: &CancelToken, child: &CancellationToken) -> CancelListener {
+    forward_cancel_with(cancel, child, || {})
+}
+
 impl WineRunner for ProcWineRunner {
     fn run(&self, command: &Value, bound: Duration, cancel: &CancelToken) -> WineOutcome {
         // A command that does not decode, or a wine context that does not exist yet, spawns nothing.
@@ -219,13 +247,7 @@ impl WineRunner for ProcWineRunner {
         };
         // One child token ends the child: the run's own cancel and the app's shutdown both reach it.
         let child = ctx.engine.shutdown.token().child_token();
-        if cancel.is_cancelled() {
-            child.cancel();
-        }
-        let _listener = {
-            let child = child.clone();
-            cancel.on_cancel(move || child.cancel())
-        };
+        let _listener = forward_cancel(cancel, &child);
         let mut host = (self.host)();
         host.bound = Some(bound);
         host.cancel = Some(child);
@@ -1141,6 +1163,36 @@ impl BoundedWineLog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_cancel_forward_reaches_the_child_when_a_cancel_lands_between_its_two_steps() {
+        let cancel = CancelToken::new();
+        let child = CancellationToken::new();
+        let _listener = forward_cancel_with(&cancel, &child, || cancel.cancel());
+        assert!(
+            child.is_cancelled(),
+            "WR-01: a cancel between the forward's two steps never reached the child"
+        );
+    }
+
+    #[test]
+    fn the_cancel_forward_cancels_the_child_at_once_on_a_token_already_cancelled() {
+        let cancel = CancelToken::new();
+        cancel.cancel();
+        let child = CancellationToken::new();
+        let _listener = forward_cancel(&cancel, &child);
+        assert!(child.is_cancelled());
+    }
+
+    #[test]
+    fn the_cancel_forward_reaches_the_child_on_a_cancel_after_it_returns() {
+        let cancel = CancelToken::new();
+        let child = CancellationToken::new();
+        let _listener = forward_cancel(&cancel, &child);
+        assert!(!child.is_cancelled());
+        cancel.cancel();
+        assert!(child.is_cancelled());
+    }
 
     #[test]
     fn the_install_library_answers_not_ready_before_the_owner_and_refuses_a_bad_id() {

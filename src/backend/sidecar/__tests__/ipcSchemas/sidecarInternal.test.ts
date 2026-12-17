@@ -30,77 +30,13 @@ function launchVector(over: Record<string, unknown> = {}) {
   return { runner: 'steam', appName: 'a', log: launchLog(), ...over }
 }
 
-/** A good `legendaryProgress` progress object, with `over` laid on top (an `undefined` value removes the key). */
-function legendaryProgress(over: Record<string, unknown> = {}) {
-  return withOver(
-    {
-      bytes: '1.00MiB',
-      eta: '00:00:10',
-      percent: 1,
-      diskSpeed: 2,
-      downSpeed: 3
-    },
-    over
-  )
-}
-/** A good `legendaryProgress` frame payload, with `over` laid on top (an `undefined` value removes the key). */
-function legendaryFrame(over: Record<string, unknown> = {}) {
-  return withOver(
-    {
-      appName: 'a65a0afe57db4cd1ae1d3f38e5c536a2',
-      runner: 'legendary',
-      status: 'installing',
-      progress: legendaryProgress()
-    },
-    over
-  )
-}
-/** A good `gogProgress` frame payload, with `over` laid on top (an `undefined` value removes the key). */
-function gogProgressFrame(over: Record<string, unknown> = {}) {
-  return withOver(
-    {
-      appName: '1207658930',
-      runner: 'gog',
-      status: 'installing',
-      progress: {
-        bytes: '12.5MB',
-        eta: '00:01:02',
-        percent: 12.34,
-        diskSpeed: 5.5,
-        downSpeed: 10
-      }
-    },
-    over
-  )
-}
-/** A good `gogRedistQueued` frame payload (`redist::queue_element`), with `over` on the element and `params` on its params (an `undefined` removes a key). */
-function redistElement(
-  over: Record<string, unknown> = {},
-  params: Record<string, unknown> = {}
-) {
-  return withOver(
-    {
-      type: 'update',
-      params: withOver(
-        {
-          appName: 'gog-redist',
-          runner: 'gog',
-          path: '/Users/x/Library/Application Support/gamelib/tools/redist/gog',
-          platformToInstall: 'windows',
-          gameInfo: {
-            app_name: 'gog-redist',
-            title: 'Galaxy Common Redistributables'
-          },
-          size: '?? MB'
-        },
-        params
-      ),
-      addToQueueTime: 1765620000000,
-      startTime: 0,
-      endTime: 0
-    },
-    over
-  )
+function bridgeRun(mode: string, answer: unknown) {
+  return {
+    runToken: 'dl-1',
+    mode,
+    element: { type: 'install', params: { appName: '620', runner: 'steam' } },
+    answer
+  }
 }
 /** A good `gogLibraryChanged` frame, with `over` laid on top (an `undefined` value removes the key). */
 function gogLibraryFrame(over: Record<string, unknown> = {}) {
@@ -147,24 +83,6 @@ function nileLibraryFrame(over: Record<string, unknown> = {}) {
         }
       ],
       removed: ['Gone']
-    },
-    over
-  )
-}
-/** A good `nileProgress` frame payload (`progress.rs` `Progress::payload`), with `over` laid on top (an `undefined` value removes the key). */
-function nileProgressFrame(over: Record<string, unknown> = {}) {
-  return withOver(
-    {
-      appName: 'amzn1.adg.product.x',
-      runner: 'nile',
-      status: 'installing',
-      progress: {
-        bytes: '12.5MB',
-        eta: '00:01:02',
-        percent: 12.34,
-        diskSpeed: 5.5,
-        downSpeed: 10
-      }
     },
     over
   )
@@ -218,30 +136,6 @@ function withOver(
     if (out[key] === undefined) delete out[key]
   return out
 }
-/** One `steamInstallProgress` frame for app 70 as the Rust `ProgressMapper` builds it, with `over` and `progress` laid on top. */
-function installProgressFrame(
-  over: Record<string, unknown> = {},
-  progress: Record<string, unknown> = {}
-) {
-  return {
-    event: 'progressUpdate-70',
-    payload: {
-      appName: '70',
-      runner: 'steam',
-      status: 'installing',
-      progress: {
-        percent: 42,
-        bytes: '1.5 GiB',
-        eta: '00:03:10',
-        downSpeed: 12.25,
-        diskSpeed: 30,
-        ...progress
-      },
-      ...over
-    }
-  }
-}
-
 const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
   // terminate_veto.rs sends an empty arg list
   health: noArgs,
@@ -583,37 +477,6 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [{ credentialsMissing: true }, { credentialsMissing: false }]
     ]
   },
-  // 90.1-20 (Pitfall 1): a Rust Steam install's progress payload for the sidecar bus, as `ProgressMapper` builds it
-  steamInstallProgress: {
-    valid: [
-      [installProgressFrame()],
-      [installProgressFrame({ status: 'repairing' })],
-      [
-        installProgressFrame(
-          {},
-          { percent: 100, bytes: '0 B', eta: '', downSpeed: 0 }
-        )
-      ]
-    ],
-    invalid: [
-      [],
-      [{}],
-      [installProgressFrame(), installProgressFrame()],
-      [{ ...installProgressFrame(), event: 'progressUpdate-abc' }],
-      [{ ...installProgressFrame(), event: 'gameStatusUpdate' }],
-      [{ ...installProgressFrame(), event: 'progressUpdate-71' }],
-      [{ ...installProgressFrame(), extra: 1 }],
-      [installProgressFrame({ token: 'x' })],
-      [installProgressFrame({ runner: 'gog' })],
-      [installProgressFrame({ status: 'done' })],
-      [installProgressFrame({}, { percent: 101 })],
-      [installProgressFrame({}, { percent: -1 })],
-      [installProgressFrame({}, { downSpeed: -1 })],
-      [installProgressFrame({}, { diskSpeed: 2e9 })],
-      [installProgressFrame({}, { bytes: 'x'.repeat(65) })],
-      [installProgressFrame({}, { url: 'https://cdn/x' })]
-    ]
-  },
   // 88.2-15: a runner call's output chunk and its child's spawn, sent by the shell ahead of the call's reply
   runnerOutput: {
     valid: [
@@ -640,63 +503,6 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [{ streamId: 's', pid: 1.5 }],
       [{ streamId: 's' }],
       [{ streamId: 's', pid: 4242, extra: 1 }]
-    ]
-  },
-  // 91-19: the Rust Epic install or update's progress, the crate's exact shape (`progress_sink.rs`, `ChunkOutcome::payload`);
-  // a number the parser could not read is `null`
-  legendaryProgress: {
-    valid: [
-      [
-        {
-          appName: 'a65a0afe57db4cd1ae1d3f38e5c536a2',
-          runner: 'legendary',
-          status: 'installing',
-          progress: {
-            bytes: '12.50MiB',
-            eta: '00:01:02',
-            percent: 12.34,
-            diskSpeed: 5.5,
-            downSpeed: 10
-          }
-        }
-      ],
-      [
-        {
-          appName: 'x',
-          runner: 'legendary',
-          status: 'updating',
-          progress: {
-            bytes: '',
-            eta: '',
-            diskSpeed: null,
-            downSpeed: null
-          }
-        }
-      ]
-    ],
-    invalid: [
-      [],
-      // a runner that is not legendary
-      [legendaryFrame({ runner: 'gog' })],
-      [legendaryFrame({ runner: 'nile' })],
-      [legendaryFrame({ runner: undefined })],
-      // a status the crate never sends
-      [legendaryFrame({ status: 'playing' })],
-      [legendaryFrame({ status: 'done' })],
-      // an empty app name, a missing or mistyped progress
-      [legendaryFrame({ appName: '' })],
-      [legendaryFrame({ progress: undefined })],
-      [legendaryFrame({ progress: legendaryProgress({ bytes: 5 }) })],
-      [legendaryFrame({ progress: legendaryProgress({ percent: 'x' }) })],
-      // a percent is a number or absent, never null (a zero or unknown total leaves the key out)
-      [legendaryFrame({ progress: legendaryProgress({ percent: null }) })],
-      [legendaryFrame({ progress: legendaryProgress({ downSpeed: '3' }) })],
-      [legendaryFrame({ progress: legendaryProgress({ eta: undefined }) })],
-      // an extra key, on the frame or on its progress
-      [legendaryFrame({ extra: 1 })],
-      [legendaryFrame({ progress: legendaryProgress({ file: 'f' }) })],
-      // a second argument
-      [legendaryFrame(), 1]
     ]
   },
   // 91.1-14: one rev of Rust's Epic library state, for the sidecar's read-only mirror (the crate's `mirror.rs`)
@@ -809,76 +615,6 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [gogLibraryFrame(), 1]
     ]
   },
-  // 92.1-06 (D-12): the Rust GOG install, update or repair's progress, the crate's exact shape (`progress.rs`,
-  // `ChunkOutcome::payload`); a number the parser could not read is `null`
-  gogProgress: {
-    valid: [
-      [gogProgressFrame()],
-      [
-        gogProgressFrame({
-          status: 'updating',
-          progress: {
-            bytes: '',
-            eta: '',
-            percent: null,
-            diskSpeed: null,
-            downSpeed: null
-          }
-        })
-      ]
-    ],
-    invalid: [
-      [],
-      [gogProgressFrame({ runner: 'legendary' })],
-      [gogProgressFrame({ runner: undefined })],
-      [gogProgressFrame({ status: 'playing' })],
-      [gogProgressFrame({ appName: '' })],
-      [gogProgressFrame({ progress: undefined })],
-      [gogProgressFrame({ progress: { bytes: 5, eta: '', percent: 1 } })],
-      [
-        gogProgressFrame({
-          progress: {
-            bytes: '',
-            eta: '',
-            percent: 'x',
-            diskSpeed: 1,
-            downSpeed: 1
-          }
-        })
-      ],
-      [gogProgressFrame({ extra: 1 })],
-      [
-        gogProgressFrame({
-          progress: {
-            bytes: '',
-            eta: '',
-            percent: 1,
-            diskSpeed: 1,
-            downSpeed: 1,
-            file: 'f'
-          }
-        })
-      ],
-      [gogProgressFrame(), 1]
-    ]
-  },
-  // 92.1-06 (D-12): the install stall watchdog's pause while a GOG install waits on the user (`setup.rs` `AwaitingUser`)
-  gogInstallAwaitingUser: {
-    valid: [
-      [{ appName: '1207658930', awaiting: true }],
-      [{ appName: '1207658930', awaiting: false }]
-    ],
-    invalid: [
-      [],
-      [{}],
-      [{ appName: '1207658930' }],
-      [{ awaiting: true }],
-      [{ appName: '', awaiting: true }],
-      [{ appName: '1207658930', awaiting: 'yes' }],
-      [{ appName: '1207658930', awaiting: true, extra: 1 }],
-      [{ appName: '1207658930', awaiting: true }, 1]
-    ]
-  },
   // 92.3-01 (D-14): one rev of Rust's Amazon library state, for the sidecar's read-only mirror (the crate's `mirror.rs`)
   nileLibraryChanged: {
     valid: [
@@ -947,86 +683,56 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [nileLibraryFrame(), 1]
     ]
   },
-  // 92.3-01 (D-12): the Rust Amazon install or update's progress, the crate's exact shape (`progress.rs`, `Progress::payload`); a
-  // number the parser could not read is `null`
-  nileProgress: {
+  // 93-14 (D-17): the download manager's hand-off of a Steam run to the TS bridge drivers, one shape per mode. Deleted in Phase 98.
+  downloadsBridgeRun: {
     valid: [
-      [nileProgressFrame()],
+      [bridgeRun('router', null)],
       [
-        nileProgressFrame({
-          status: 'updating',
-          progress: {
-            bytes: '',
-            eta: '',
-            percent: null,
-            diskSpeed: null,
-            downSpeed: null
-          }
-        })
-      ]
-    ],
-    invalid: [
-      [],
-      [nileProgressFrame({ runner: 'gog' })],
-      [nileProgressFrame({ runner: undefined })],
-      [nileProgressFrame({ status: 'repairing' })],
-      [nileProgressFrame({ appName: '' })],
-      [nileProgressFrame({ progress: undefined })],
-      [nileProgressFrame({ progress: { bytes: 5, eta: '', percent: 1 } })],
-      [nileProgressFrame({ extra: 1 })],
-      [
-        nileProgressFrame({
-          progress: {
-            bytes: '',
-            eta: '',
-            percent: 1,
-            diskSpeed: 1,
-            downSpeed: 1,
-            file: 'f'
-          }
+        bridgeRun('install', {
+          route: 'bridge',
+          forceWindowsViaBottle: false,
+          nativeOrphan: true
         })
       ],
-      [nileProgressFrame(), 1]
-    ]
-  },
-  // 92.3-01 (D-12): the install stall watchdog's pause while an Amazon install waits on the user (`setup.rs` `AwaitingUser`)
-  nileInstallAwaitingUser: {
-    valid: [
-      [{ appName: 'amzn1.adg.product.x', awaiting: true }],
-      [{ appName: 'amzn1.adg.product.x', awaiting: false }]
+      [bridgeRun('update', { unattended: true, optInDlc: null })],
+      [bridgeRun('update', { unattended: false, optInDlc: ['730'] })],
+      [bridgeRun('settle', { result: { status: 'error', timedOut: true } })]
     ],
     invalid: [
       [],
       [{}],
-      [{ appName: 'amzn1.adg.product.x' }],
-      [{ awaiting: true }],
-      [{ appName: '', awaiting: true }],
-      [{ appName: 'amzn1.adg.product.x', awaiting: 'yes' }],
-      [{ appName: 'amzn1.adg.product.x', awaiting: true, extra: 1 }],
-      [{ appName: 'amzn1.adg.product.x', awaiting: true }, 1]
+      [bridgeRun('uninstall', null)],
+      [bridgeRun('router', {})],
+      [bridgeRun('install', null)],
+      [bridgeRun('update', { unattended: true })],
+      [bridgeRun('update', { unattended: true, optInDlc: ['x'] })],
+      [bridgeRun('settle', { result: {} })],
+      [{ ...bridgeRun('router', null), runToken: '' }],
+      [{ ...bridgeRun('router', null), extra: 1 }],
+      [
+        {
+          ...bridgeRun('router', null),
+          element: { params: { appName: '../620', runner: 'steam' } }
+        }
+      ],
+      [
+        {
+          ...bridgeRun('router', null),
+          element: { params: { appName: '620', runner: 'gog' } }
+        }
+      ],
+      [bridgeRun('router', null), 1]
     ]
   },
-  // 92.1-11 (D-17): the GOG boot's redistributables update, the download-queue element Rust builds (`redist::queue_element`)
-  gogRedistQueued: {
-    valid: [
-      [redistElement()],
-      [redistElement({}, { size: '12 MB' })],
-      [redistElement({ addToQueueTime: 0 })]
-    ],
+  downloadsBridgeCancel: {
+    valid: [[{ runToken: 'dl-1' }]],
     invalid: [
       [],
       [{}],
-      [redistElement({ type: 'install' })],
-      [redistElement({ extra: 1 })],
-      [redistElement({}, { extra: 1 })],
-      [redistElement({}, { appName: '1207658930' })],
-      [redistElement({}, { runner: 'legendary' })],
-      [redistElement({}, { path: '' })],
-      [redistElement({}, { platformToInstall: 'osx' })],
-      [redistElement({}, { gameInfo: null })],
-      [redistElement({ addToQueueTime: 'now' })],
-      [redistElement({ startTime: undefined })],
-      [redistElement(), 1]
+      [{ runToken: '' }],
+      [{ runToken: 1 }],
+      [{ runToken: 'dl-1', extra: 1 }],
+      [{ runToken: 'dl-1' }, 1]
     ]
   },
   // 92.1-11 (D-17): a native Mac GOG title settled on a 32-bit verdict; only the name is sent
@@ -1109,7 +815,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the twenty-five channels with the right kind and caller', () => {
+  it('registers the twenty channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -1122,19 +828,14 @@ describe('sidecarInternal schemas', () => {
       'legendaryMacArchVerdict',
       'steamSignInChanged',
       'steamCredentialsMissingChanged',
-      'steamInstallProgress',
       'runnerOutput',
       'runnerSpawned',
-      'legendaryProgress',
       'legendaryLibraryChanged',
       'gogLibraryChanged',
-      'gogProgress',
-      'gogInstallAwaitingUser',
-      'gogRedistQueued',
       'gogMacArchVerdict',
       'nileLibraryChanged',
-      'nileProgress',
-      'nileInstallAwaitingUser'
+      'downloadsBridgeRun',
+      'downloadsBridgeCancel'
     ]
     for (const k of Object.keys(sidecarInternalInvokeArgs)) {
       expect(defined(channelSchemas[k], k).kind).toBe('invoke')
@@ -1163,12 +864,16 @@ describe('sidecarInternal schemas', () => {
     // 2026-12-15 (97.3-16): 24 -> 23, engineSelectionChanged is deleted (the sidecar's engine selection view is gone; the shell no longer sends it).
     // 2026-12-17 (92.3-01): 23 -> 26, nileLibraryChanged, nileProgress and nileInstallAwaitingUser, the Rust Amazon frames the sidecar
     // listens for (`nileSignInChanged` has none: the shell's sign-in owner consumes it).
+    // 2026-12-17 (93-14): 25 -> 27, downloadsBridgeRun and downloadsBridgeCancel, the download manager's bridge hand-off.
     // 2026-12-17 (92.3-14): 26 -> 25, `gogSignInChanged` and `humbleSignInChanged` are deleted (the shell's sign-in owner consumes
     // both) and `steamCredentialsMissingChanged` is added (the owner's Steam flag write, Decision D).
+    // 2026-12-17 (93-18): 27 -> 26, gogRedistQueued is deleted (the shell enqueues the redistributables itself).
+    // 2026-12-17 (93-22): 26 -> 20, the four progress frames and the two awaiting-user frames are deleted (the install stall
+    // watchdog is Rust and reads the in-process install observer).
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(25)
+    ).toBe(20)
   })
 
   it('has no schema for nileSignInChanged (92.3-01, Decision B), gogSignInChanged or humbleSignInChanged (92.3-14): the shell consumes them, the sidecar never hears them', () => {

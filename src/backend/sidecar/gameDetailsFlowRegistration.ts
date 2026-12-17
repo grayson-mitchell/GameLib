@@ -8,7 +8,7 @@
  * on, onto platformApi's `ipcMain` recorder, importing the REAL
  * `backend/gamedetails/dispatch.ts`/`backend/gamedetails/overrides.ts`
  * bodies plans 34.2-02/34.2-05 extracted unchanged (mirrors
- * `appShellFlowRegistration.ts`'s / `downloadQueueFlowRegistration.ts`'s own
+ * `appShellFlowRegistration.ts`'s own
  * objective — prove the real logic runs behind the new transport, not a
  * reimplementation, so the Electron and Tauri builds cannot drift apart):
  *

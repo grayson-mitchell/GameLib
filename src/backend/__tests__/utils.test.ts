@@ -1,7 +1,6 @@
 import * as utils from '../utils'
 import { readFileSync, existsSync } from 'graceful-fs'
 import { join } from 'path'
-import { rm } from 'fs/promises'
 
 import { createTestGlobalConfig } from 'backend/testUtils/testConfig'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
@@ -10,10 +9,6 @@ import type { LibraryFoldersResult } from 'backend/storeManagers/steam/localFile
 import { logDebug } from '../logger'
 jest.mock('../logger')
 jest.mock('../dialog/dialog')
-jest.mock('fs/promises', () => ({
-  ...jest.requireActual('fs/promises'),
-  rm: jest.fn()
-}))
 jest.mock('graceful-fs', () => ({
   ...jest.requireActual('graceful-fs'),
   readFileSync: jest.fn(),
@@ -24,35 +19,6 @@ const paths = createTestAppPaths('/fake/root')
 const cfgDeps = { config: createTestGlobalConfig(), paths }
 
 describe('backend/utils.ts', () => {
-  describe('removeFolder', () => {
-    it('removes the contained target once, with retries and no timer', async () => {
-      jest.mocked(rm).mockResolvedValue(undefined)
-      const timer = jest.spyOn(global, 'setTimeout')
-      await utils.removeFolder(cfgDeps, '/abs/root', 'Game')
-      expect(rm).toHaveBeenCalledTimes(1)
-      expect(rm).toHaveBeenCalledWith(join('/abs/root', 'Game'), {
-        recursive: true,
-        force: true,
-        maxRetries: 5,
-        retryDelay: 200
-      })
-      expect(timer).not.toHaveBeenCalled()
-      timer.mockRestore()
-    })
-
-    it('rejects a relative parent path', async () => {
-      await expect(
-        utils.removeFolder(cfgDeps, 'relative', 'Game')
-      ).rejects.toThrow()
-      expect(rm).not.toHaveBeenCalled()
-    })
-
-    it('refuses a folder name that escapes the root', async () => {
-      await utils.removeFolder(cfgDeps, '/abs/root', '../escape')
-      expect(rm).not.toHaveBeenCalled()
-    })
-  })
-
   test('semverGt', () => {
     // target: vx.x.x or vx.x.x-beta.x
     // base: x.x.x or x.x.x-beta.x

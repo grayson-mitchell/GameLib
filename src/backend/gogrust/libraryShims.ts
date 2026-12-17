@@ -1,5 +1,4 @@
 import {
-  RUST_GOG_APPLY_MAC_ARCH,
   RUST_GOG_CHANGE_PINNED_STATUS,
   RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_GOG_EXECUTABLE,
@@ -12,7 +11,6 @@ import {
   RUST_GOG_LIST_UPDATEABLE,
   RUST_GOG_MOVE_INSTALL,
   RUST_GOG_PRODUCT_API,
-  RUST_GOG_REDIST_QUEUE_ELEMENT,
   RUST_GOG_REFRESH,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_REPAIR,
@@ -112,14 +110,6 @@ export async function gogRefreshInstalled(
   return deps.requestRustInvoke(RUST_GOG_REFRESH_INSTALLED, [])
 }
 
-/** A native Mac build's arch verdict: `[appName, '32' | '64']`, recorded in the in-memory entry. Answers `null`. */
-export async function gogApplyMacArch(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_GOG_APPLY_MAC_ARCH>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_GOG_APPLY_MAC_ARCH, args)
-}
-
 /** The thin router's `changeVersionPinnedStatus`: `[appName, status]`, the game's version-pinned flag. Answers `null`. */
 export async function gogChangePinnedStatus(
   deps: RustInvokeDeps,
@@ -185,15 +175,4 @@ export async function gogForceUninstall(
   args: Args<typeof RUST_GOG_FORCE_UNINSTALL>
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_GOG_FORCE_UNINSTALL, args)
-}
-
-/**
- * The download manager's redist queue element (`createRedistDMQueueElement`, D-12): `[{ gameInfo, queuedAppNames? }]`, answering the
- * download-queue element, or `null` when the redist update is already queued.
- */
-export async function gogRedistQueueElement(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_GOG_REDIST_QUEUE_ELEMENT>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_GOG_REDIST_QUEUE_ELEMENT, args)
 }

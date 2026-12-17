@@ -596,8 +596,10 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 92.3-17 (2026-12-17): 304 -> 301, launch_setup_wine_env_vars, launch_wine_path and launch_ask_force_uninstall (item 18a: no TS caller; the funnel and the crate keep the functions).
     // 92.3-20 (2026-12-17): 294 -> 293, `steamsvc_probe_credential` (its one TS shim had no caller; the sign-in owner calls the handler in process).
     // 92.3-19 (2026-12-17): 301 -> 294, the seven sign-in probe channels (legendary_probe, gog_probe_session, humble_sign_in_probe, humble_is_logged_in, nile_is_logged_in, nile_probe_session, nile_user_data): the sign-in owner calls the ops in process.
-    // 97.3 security fix (2026-12-18): 293 -> 292, steambridge_bottle_stop retired end to end (no TS sender since 596e2601d8).
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(292)
+    // 93-08 (2026-12-17): 293 -> 297, the four download manager ops (downloads_enqueue, downloads_info, downloads_is_running, downloads_mark_quitting).
+    // 93-14 (2026-12-17): 297 -> 298, `downloads_run_settled` (the bridge hand-off's answer, deleted in Phase 98).
+    // Merge of main into 97.3 (2026-12-18): 298 -> 297, the union with the 97.3 security fix that retired steambridge_bottle_stop.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(297)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1371,6 +1373,13 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Phase 92.3 plan 06: the sideload ops the 92.3 router reaches over `rustInvoke` (`sideload_dispatch::rpc_sideload_op`). PROVEN: `sideload_dispatch::tests` drives the not-ready and fixed bad-args answers and the crate op over an installed context; `sideloadChannelParity.test.ts` holds the constants, tuples, arms and the crate's `ops` equal both ways.
       'sideload_stop',
       'sideload_uninstall',
+      'downloads_enqueue',
+      'downloads_info',
+      'downloads_is_running',
+      'downloads_mark_quitting',
+      // Phase 93 plan 14: the bridge hand-off's answer (`steam/downloadHandOff.ts`, deleted in Phase 98). PROVEN:
+      // `downloads_handoff::tests` drives the arm's strict decode, the unknown-token refusal and a waiting run's answer.
+      'downloads_run_settled',
       // Phase 94 plan 11: the shortcut exists check (`shortcutsResolvers.ts` resolver). PROVEN: `shortcuts_dispatch::tests`
       // drives the arm's decode, not-ready and a real exists answer on a FakeHome; `golden_paths.rs` replays the TS goldens.
       'shortcuts_exist',
@@ -6005,6 +6014,51 @@ describe('Phase 80 plan 21: steampoll lifecycle wiring', () => {
     expect(body).not.toContain('"steamsvc"')
     expect(body.slice(mark, drains)).not.toMatch(
       /sleep|recv_timeout|join\(|wait/
+    )
+  })
+
+  test('handle_exit marks the download queue as quitting after the Steam services and before any drain, adding no wait (Phase 93, 93-17, D-02)', () => {
+    const body = readTopLevelFnBody(loadMainRsCode(), 'handle_exit', 5)
+    const steam = body.indexOf('steamsvc_mark_shutting_down()')
+    const mark = body.indexOf('downloads_dispatch::mark_quitting()')
+    const drains = body.indexOf('let drains')
+    expect(steam).toBeGreaterThan(-1)
+    expect(mark).toBeGreaterThan(steam)
+    expect(drains).toBeGreaterThan(mark)
+    expect(body.match(/downloads_dispatch::mark_quitting\(\)/g)).toHaveLength(1)
+    expect(body.slice(steam, drains)).not.toMatch(
+      /sleep|recv_timeout|join\(|wait/
+    )
+  })
+
+  test('run_setup boots the download queue once, after the launch context and the runners it is built over (Phase 93, 93-17, D-10)', () => {
+    const code = loadMainRsCode()
+    const setup = readTopLevelFnBody(code, 'run_setup', 5)
+    const install = setup.indexOf('downloads_dispatch::install(')
+    expect(install).toBeGreaterThan(-1)
+    expect(code.match(/downloads_dispatch::install\(/g)).toHaveLength(1)
+    for (const earlier of [
+      'launch_dispatch::install(',
+      'legendary_dispatch::install(',
+      'gog_dispatch::install(',
+      'nile_dispatch::install(',
+      'steaminstall_dispatch::install_steaminstall(',
+      'steamlaunch_dispatch::install_steamlaunch('
+    ]) {
+      const at = setup.indexOf(earlier)
+      expect(at).toBeGreaterThan(-1)
+      expect(at).toBeLessThan(install)
+    }
+  })
+
+  test('the sidecar EOF marks the download queue as quitting before any hook cancels a run (Phase 93, 93-17, D-02)', () => {
+    const src = readTauriShellProductionFile('sidecar.rs')
+    const mark = src.indexOf('downloads_dispatch::on_sidecar_eof();')
+    expect(mark).toBeGreaterThan(-1)
+    expect(mark).toBeLessThan(src.indexOf('on_sidecar_eof_cancel_jobs();'))
+    expect(mark).toBeLessThan(src.indexOf('on_sidecar_eof_cancel_installs();'))
+    expect(mark).toBeLessThan(
+      src.indexOf('steamlaunch_dispatch::on_sidecar_eof_steamlaunch();')
     )
   })
 

@@ -2,7 +2,7 @@ import './index.css'
 
 import { useEffect, useState } from 'react'
 
-import { DMQueueElement, DownloadManagerState } from 'common/types'
+import { DMQueueElement, DownloadManagerState, Runner } from 'common/types'
 import StopIcon from 'frontend/assets/stop-icon.svg?react'
 import { CachedImage, SvgButton } from 'frontend/components/UI'
 import { handleStopInstallation } from 'frontend/helpers/library'
@@ -26,7 +26,7 @@ type Props = {
   element?: DMQueueElement
   current: boolean
   state?: DownloadManagerState
-  handleClearItem?: (appName: string) => void
+  handleClearItem?: (appName: string, runner: Runner) => void
 }
 
 const options: Intl.DateTimeFormatOptions = {
@@ -130,7 +130,8 @@ const DownloadManagerItem = ({
       progress,
       runner,
       showDialogModal,
-      gameInfo.title
+      gameInfo.title,
+      type === 'update'
     )
   }
 
@@ -166,7 +167,7 @@ const DownloadManagerItem = ({
     }
 
     if (canceled && handleClearItem) {
-      handleClearItem(appName)
+      handleClearItem(appName, params.runner)
     }
 
     if (current) stopInstallation()
@@ -190,7 +191,7 @@ const DownloadManagerItem = ({
   // re-enqueue path.
   const handleRemoveClick = () => {
     if (handleClearItem) {
-      handleClearItem(appName)
+      handleClearItem(appName, params.runner)
     }
   }
 

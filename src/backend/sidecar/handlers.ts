@@ -72,7 +72,6 @@ import { registerInstallFlows } from './installFlowRegistration'
 import { registerSettingsFlows } from './settingsFlowRegistration'
 import { registerDevEpicCookieSweepFlow } from './devEpicCookieSweepRegistration'
 import { registerDialogFlows } from './dialogFlowRegistration'
-import { registerDownloadQueueFlows } from './downloadQueueFlowRegistration'
 import {
   registerAppShellFlows,
   registerProcessShortcut
@@ -90,26 +89,18 @@ import {
   registerSteamCredentialsMissingListener,
   registerSteamLeaseDropListener
 } from 'backend/storeManagers/steam/session/signInFrames'
-import { registerSteamInstallProgressListener } from 'backend/storeManagers/steam/session/installProgressFrames'
 import {
   registerLaunchManagerHooks,
   registerRunnerOutputListener
 } from 'backend/launchrust/runner'
+import { registerSteamDownloadHandOff } from 'backend/storeManagers/steam/downloadHandOff'
 import { registerLegendaryLibraryMirror } from 'backend/storeManagers/legendary/mirror/LegendaryLibraryMirror'
 import { registerLegendaryMacArchVerdictListener } from 'backend/storeManagers/legendary/mirror/oneWayFrames'
-import { registerLegendaryProgressListener } from 'backend/legendaryrust/progressFrames'
 import {
-  registerGogInstallAwaitingUserListener,
   registerGogLibraryChangedListener,
-  registerGogMacArchVerdictListener,
-  registerGogRedistQueuedListener
+  registerGogMacArchVerdictListener
 } from 'backend/storeManagers/gog/mirror/oneWayFrames'
-import { registerGogProgressListener } from 'backend/gogrust/progressFrames'
-import {
-  registerNileInstallAwaitingUserListener,
-  registerNileLibraryChangedListener
-} from 'backend/storeManagers/nile/mirror/oneWayFrames'
-import { registerNileProgressListener } from 'backend/nilerust/progressFrames'
+import { registerNileLibraryChangedListener } from 'backend/storeManagers/nile/mirror/oneWayFrames'
 import { registerShortcutsResolvers } from './shortcutsResolvers'
 import { registerRunnerMiscFlows } from './runnerMiscFlowRegistration'
 import { registerStoreEmbedFlows } from './storeEmbedFlowRegistration'
@@ -215,16 +206,6 @@ export function registerHandlers(deps: {
   // is the only backend channel that reaches `dialog.showOpenDialog`, and its sole other
   // caller (`main.ts`) is not in the sidecar's import graph.
   registerDialogFlows({ ipc, dialogs: deps.services.host.dialogs })
-  // Phase 32 Plan 01: the queue-management channels — no ordering constraint
-  // relative to the other four calls above (each module owns its own channel
-  // names, no cross-module runtime
-  // dependency at registration time); placed alongside them, before
-  // `registerStoreWriteHandlers()` (32-PATTERNS.md).
-  registerDownloadQueueFlows({
-    log: deps.log,
-    ipc,
-    downloadQueue: deps.services.downloadQueue
-  })
   // Phase 34.1 Plan 04: the app-shell channels — no ordering constraint
   // relative to the other calls above (own channel names, no cross-module
   // runtime dependency at registration time), placed alongside them, before
@@ -247,7 +228,6 @@ export function registerHandlers(deps: {
     requestRustInvoke: deps.services.host.requestRustInvoke,
     sendFrontendMessage: deps.services.host.sendFrontendMessage,
     managers: deps.services.managers,
-    downloadQueue: deps.services.downloadQueue,
     quit: deps.services.quit,
     stores: deps.services.stores,
     config: deps.services.config,
@@ -401,11 +381,6 @@ export function registerHandlers(deps: {
   registerSteamCredentialsMissingListener(ipc, () =>
     managerDepsFromServices(deps.services)
   )
-  // A Rust Steam install's progress (90.1-20, Pitfall 1): re-emitted on the sidecar bus so the download manager's stall
-  // watchdog re-arms during a Rust install, until Phase 93 ports the watchdog. Synchronous; no timer or handle.
-  registerSteamInstallProgressListener(ipc, () => ({
-    appRuntime: deps.services.appRuntime
-  }))
   // The Rust launch crate's ManagerHooks (88.2-20, 88.3-08, D-26): it asks a manager for a game's title, to remove a game
   // whose folder is gone and, for the launch funnel, the eight funnel ops, over `launchManagerCall`. Leaves with the
   // managers in 92.2 (D-16; moved 92 -> 92.2).
@@ -421,10 +396,12 @@ export function registerHandlers(deps: {
   // stdin ahead of a watched call's reply, and the one stream table the runner and spawnAsync adapters opened their streams in
   // hands each to the caller that asked. Registered once; it creates no timer or handle.
   registerRunnerOutputListener(ipc, deps.services.runnerStreams)
-  // The Rust Epic install and update's progress frame (91-20, D-12): the shell sends `legendaryProgress` to the sidecar as it
-  // sends `progressUpdate` to the renderer, and this emits `progressUpdate-<appName>` on the backend bus so the install stall
-  // watchdog keeps re-arming. Registered once; it creates no timer or handle. Leaves with the watchdog in 93.
-  registerLegendaryProgressListener(ipc, deps.services.appRuntime.events)
+  // The Rust download manager's hand-off of a bridge-routed Steam run to the TS drivers, and its cancel (93-14, D-17; deleted in
+  // Phase 98). Built per frame, as the GOG hand-offs are. Registered once; it creates a timer only for a cancelled run.
+  registerSteamDownloadHandOff(ipc, {
+    managerDeps: () => managerDepsFromServices(deps.services),
+    requestRustInvoke: deps.services.host.requestRustInvoke
+  })
   // The Rust Epic library's frame feed (91.1-14, D-23): the read-only `LegendaryLibraryMirror` takes it (91.1-17; it replaced the
   // validating sink). Read per frame, because the runtime is built at boot after the handlers are registered. Nothing reads the mirror
   // until 91.2. Registered once; it creates no timer or handle.
@@ -443,24 +420,8 @@ export function registerHandlers(deps: {
     ipc,
     () => deps.services.nileRuntime.mirror
   )
-  // The Rust Amazon install and update's progress frame (92.3-07, D-12): the shell sends `nileProgress` to the sidecar as it sends
-  // `progressUpdate` to the renderer, and this emits `progressUpdate-<appName>` on the backend bus so the install stall watchdog and
-  // the download manager keep re-arming. The awaiting-user frame is the watchdog's pause (`installAwaitingUser-<appName>`).
-  // Registered once; neither creates a timer or handle. Both leave with the watchdog in 93.
-  registerNileProgressListener(ipc, deps.services.appRuntime.events)
-  registerNileInstallAwaitingUserListener(ipc, deps.services.appRuntime.events)
-  // The Rust GOG install, update and repair's progress frame (92.1-06, D-12): the shell sends `gogProgress` to the sidecar as it
-  // sends `progressUpdate` to the renderer, and this emits `progressUpdate-<appName>` on the backend bus so the install stall
-  // watchdog keeps re-arming. The awaiting-user frame is the watchdog's pause (`installAwaitingUser-<appName>`). Registered
-  // once; neither creates a timer or handle. Both leave with the watchdog in 93.
-  registerGogProgressListener(ipc, deps.services.appRuntime.events)
-  registerGogInstallAwaitingUserListener(ipc, deps.services.appRuntime.events)
-  // The Rust GOG boot's two hand-offs (92.1-11, D-17): the redistributables update it found due goes to the download queue unless
-  // one is queued, and a 32-bit native Mac title to the Windows-reinstall offer, on the prompt chain the Epic one shares. Built per
-  // frame, as the Epic one is; registered once; neither creates a timer or handle.
-  registerGogRedistQueuedListener(ipc, () =>
-    managerDepsFromServices(deps.services)
-  )
+  // The Rust GOG boot's hand-off (92.1-11, D-17): a 32-bit native Mac title goes to the Windows-reinstall offer, on the prompt
+  // chain the Epic one shares. Built per frame, as the Epic one is; registered once; it creates no timer or handle.
   registerGogMacArchVerdictListener(ipc, () =>
     managerDepsFromServices(deps.services)
   )

@@ -166,6 +166,33 @@ fn record(ctx: &GogCtx, app_name: &str, verdict: MacArchVerdict) {
     );
 }
 
+/// One installed native build's arch check, the step the sweep takes per title and the download manager takes after a finished
+/// install: `app_name`'s build at `install_path` is probed, and a verdict is recorded, applied to the library and logged
+/// (`macArch: <app> native build is <32|64>-bit`). A verdict the title already holds is overwritten: a fresh install may be a
+/// newer build. An inconclusive probe changes nothing, and a host that is not a Mac probes nothing. Answers the verdict it applied.
+pub async fn check_installed(
+    ctx: &GogCtx,
+    probe: &dyn MacArchProbe,
+    app_name: &str,
+    install_path: &str,
+) -> Option<MacArchVerdict> {
+    if ctx.platform != Platform::Mac {
+        return None;
+    }
+    let verdict = probe.verdict(app_name, install_path, None).await?;
+    record(ctx, app_name, verdict);
+    overlay::apply_mac_arch(ctx, app_name, verdict.as_str());
+    ctx.launch.log_sink.general(
+        Prefix::Gog,
+        Level::Info,
+        &format!(
+            "macArch: {app_name} native build is {}-bit",
+            verdict.as_str()
+        ),
+    );
+    Some(verdict)
+}
+
 /// The sweep: the candidates with no recorded verdict, at most [`MAX_SWEEP_PROBES`], probed one at a time. A verdict is recorded,
 /// applied and logged (`macArch: <app> native build is <32|64>-bit`); an inconclusive probe changes nothing. Answers the verdicts it
 /// applied, in order. A host that is not a Mac, no probe and an exit that began all end it at once.
@@ -190,24 +217,152 @@ pub async fn sweep(
         if token.is_cancelled() {
             break;
         }
-        let Some(verdict) = probe
-            .verdict(&candidate.app_name, &candidate.install_path, None)
-            .await
+        let Some(verdict) =
+            check_installed(ctx, probe, &candidate.app_name, &candidate.install_path).await
         else {
             continue;
         };
-        record(ctx, &candidate.app_name, verdict);
-        overlay::apply_mac_arch(ctx, &candidate.app_name, verdict.as_str());
-        ctx.launch.log_sink.general(
-            Prefix::Gog,
-            Level::Info,
-            &format!(
-                "macArch: {} native build is {}-bit",
-                candidate.app_name,
-                verdict.as_str()
-            ),
-        );
         applied.push((candidate.app_name, verdict));
     }
     applied
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use gamelib_launch::runner::stream::LaunchLogSink;
+    use gamelib_log::TargetBatch;
+    use gamelib_testutil::FakeHome;
+
+    use super::*;
+    use crate::progress_sink::observed;
+
+    const APP: &str = "1207658930";
+
+    /// Answers `verdict` and records what it was asked.
+    struct Scripted {
+        asked: Mutex<Vec<(String, String)>>,
+        verdict: Option<MacArchVerdict>,
+    }
+
+    impl Scripted {
+        fn answering(verdict: Option<MacArchVerdict>) -> Scripted {
+            Scripted {
+                asked: Mutex::new(Vec::new()),
+                verdict,
+            }
+        }
+    }
+
+    impl MacArchProbe for Scripted {
+        fn verdict<'a>(
+            &'a self,
+            app_name: &'a str,
+            install_path: &'a str,
+            _executable: Option<&'a str>,
+        ) -> SeamFuture<'a, Option<MacArchVerdict>> {
+            self.asked
+                .lock()
+                .unwrap()
+                .push((app_name.to_string(), install_path.to_string()));
+            let verdict = self.verdict;
+            Box::pin(async move { verdict })
+        }
+    }
+
+    #[derive(Default)]
+    struct Lines(Mutex<Vec<String>>);
+
+    impl LaunchLogSink for Lines {
+        fn stamp(&self) -> (u64, i32) {
+            (0, 0)
+        }
+        fn submit(&self, _batches: Vec<TargetBatch>) {}
+        fn general(&self, _prefix: Prefix, _level: Level, msg: &str) {
+            self.0.lock().unwrap().push(msg.to_string());
+        }
+    }
+
+    fn ctx_over(home: &FakeHome, platform: Platform) -> (GogCtx, Arc<Lines>) {
+        let lines = Arc::new(Lines::default());
+        let mut ctx = observed::ctx_logging(home.root(), lines.clone());
+        ctx.platform = platform;
+        ctx.library().lock().library.insert(
+            APP.to_string(),
+            Json::from(json!({ "app_name": APP, "runner": "gog" })),
+        );
+        (ctx, lines)
+    }
+
+    fn applied_to_library(ctx: &GogCtx) -> Option<String> {
+        let state = ctx.library().lock();
+        let entry = state.library.get(APP)?;
+        Some(entry.get("mac_arch")?.as_str()?.to_string())
+    }
+
+    fn check(ctx: &GogCtx, probe: &Scripted) -> Option<MacArchVerdict> {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(check_installed(ctx, probe, APP, "/games/oracle"))
+    }
+
+    #[test]
+    fn a_verdict_is_recorded_applied_and_logged() {
+        let home = FakeHome::new("gog-mac-arch-check-64-");
+        let (ctx, lines) = ctx_over(&home, Platform::Mac);
+        let probe = Scripted::answering(Some(MacArchVerdict::Bits64));
+        assert_eq!(check(&ctx, &probe), Some(MacArchVerdict::Bits64));
+        assert_eq!(
+            *probe.asked.lock().unwrap(),
+            vec![(APP.to_string(), "/games/oracle".to_string())]
+        );
+        assert_eq!(recorded(&ctx, APP).as_deref(), Some("64"));
+        assert_eq!(applied_to_library(&ctx).as_deref(), Some("64"));
+        assert!(lines
+            .0
+            .lock()
+            .unwrap()
+            .contains(&format!("macArch: {APP} native build is 64-bit")));
+    }
+
+    #[test]
+    fn a_recorded_verdict_is_probed_again_and_overwritten() {
+        let home = FakeHome::new("gog-mac-arch-check-again-");
+        let (ctx, _lines) = ctx_over(&home, Platform::Mac);
+        record(&ctx, APP, MacArchVerdict::Bits32);
+        let probe = Scripted::answering(Some(MacArchVerdict::Bits64));
+        assert_eq!(check(&ctx, &probe), Some(MacArchVerdict::Bits64));
+        assert_eq!(recorded(&ctx, APP).as_deref(), Some("64"));
+    }
+
+    #[test]
+    fn an_inconclusive_probe_changes_nothing() {
+        let home = FakeHome::new("gog-mac-arch-check-none-");
+        let (ctx, lines) = ctx_over(&home, Platform::Mac);
+        let probe = Scripted::answering(None);
+        assert_eq!(check(&ctx, &probe), None);
+        assert_eq!(probe.asked.lock().unwrap().len(), 1);
+        assert_eq!(recorded(&ctx, APP), None);
+        assert_eq!(applied_to_library(&ctx), None);
+        assert!(!lines
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|line| line.starts_with("macArch:")));
+    }
+
+    #[test]
+    fn a_host_that_is_not_a_mac_probes_nothing() {
+        for platform in [Platform::Linux, Platform::Windows] {
+            let home = FakeHome::new("gog-mac-arch-check-other-");
+            let (ctx, _lines) = ctx_over(&home, platform);
+            let probe = Scripted::answering(Some(MacArchVerdict::Bits32));
+            assert_eq!(check(&ctx, &probe), None);
+            assert!(probe.asked.lock().unwrap().is_empty());
+            assert_eq!(recorded(&ctx, APP), None);
+        }
+    }
 }

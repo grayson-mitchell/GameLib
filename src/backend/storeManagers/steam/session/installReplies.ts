@@ -162,39 +162,6 @@ export function parseInstallReply(reply: unknown): InstallReply {
   }
 }
 
-/**
- * Narrows `steaminstall_cancel` (whether anything was cancelled) and `steaminstall_queue_head_installed` (whether the
- * queue head is already a current full install). Anything but `true`, a rejection included, is `false`: nothing known
- * cancelled, and the head is installed again rather than skipped.
- */
-export function parseBooleanReply(reply: unknown): boolean {
-  return reply === true
-}
-
-/** What `steaminstall_delete_cancelled` answers once narrowed. */
-export type CancelDeleteReply =
-  | { status: 'deleted'; keptSharedDirectory?: true }
-  | { status: 'refused'; reason: string }
-
-/**
- * Narrows `steaminstall_delete_cancelled`. A malformed reply or a rejection is a refusal, which keeps every file and
- * the breadcrumb (the op's own fail-closed answer).
- */
-export function parseCancelDeleteReply(reply: unknown): CancelDeleteReply {
-  if (isRecord(reply)) {
-    if (reply.status === 'deleted') {
-      // Only a literal `true` counts: the folder was kept because another Steam game shares it.
-      return reply.keptSharedDirectory === true
-        ? { status: 'deleted', keptSharedDirectory: true }
-        : { status: 'deleted' }
-    }
-    if (reply.status === 'refused' && isString(reply.reason)) {
-      return { status: 'refused', reason: reply.reason }
-    }
-  }
-  return { status: 'refused', reason: 'unreadable reply' }
-}
-
 /** Narrows one `SteamUpdateEstimate`, or null. */
 function narrowEstimate(raw: unknown): SteamUpdateEstimate | null {
   if (
@@ -285,81 +252,6 @@ function narrowUpdateState(raw: unknown): SteamUpdateState | null {
  */
 export function parseUpdateStates(reply: unknown): SteamUpdateState[] {
   return narrowList(reply, narrowUpdateState) ?? []
-}
-
-/** What `steaminstall_update_prompt_plan` answers once narrowed. */
-type UpdatePromptPlan =
-  | { kind: 'launch' }
-  | { kind: 'invalid-args' }
-  | { kind: 'abort-notice'; messageKey: string; title: string; body: string }
-  | {
-      kind: 'ask'
-      messageKey: string
-      title: string
-      message: string
-      targetBuild: string
-    }
-
-/**
- * Narrows `steaminstall_update_prompt_plan`. A malformed reply or a rejection is `{ kind: 'launch' }`: the gate's own
- * answer when no update is known (a PICS failure or timeout inside the pre-launch bound launched too).
- */
-export function parseUpdatePromptPlan(reply: unknown): UpdatePromptPlan {
-  const launch: UpdatePromptPlan = { kind: 'launch' }
-  if (!isRecord(reply)) return launch
-  switch (reply.kind) {
-    case 'launch':
-      return launch
-    case 'invalid-args':
-      return { kind: 'invalid-args' }
-    case 'abort-notice':
-      if (
-        isString(reply.messageKey) &&
-        isString(reply.title) &&
-        isString(reply.body)
-      ) {
-        return {
-          kind: 'abort-notice',
-          messageKey: reply.messageKey,
-          title: reply.title,
-          body: reply.body
-        }
-      }
-      return launch
-    case 'ask':
-      if (
-        isString(reply.messageKey) &&
-        isString(reply.title) &&
-        isString(reply.message) &&
-        isString(reply.targetBuild)
-      ) {
-        return {
-          kind: 'ask',
-          messageKey: reply.messageKey,
-          title: reply.title,
-          message: reply.message,
-          targetBuild: reply.targetBuild
-        }
-      }
-      return launch
-    default:
-      return launch
-  }
-}
-
-/** What `steaminstall_update_prompt_answer` answers once narrowed. */
-type UpdatePromptAnswerReply = { kind: 'launch' } | { kind: 'queue-update' }
-
-/**
- * Narrows `steaminstall_update_prompt_answer`. A malformed reply or a rejection is `{ kind: 'launch' }`, the plan's
- * own failure answer: an unrecorded ack only means the prompt shows again.
- */
-export function parseUpdatePromptAnswer(
-  reply: unknown
-): UpdatePromptAnswerReply {
-  return isRecord(reply) && reply.kind === 'queue-update'
-    ? { kind: 'queue-update' }
-    : { kind: 'launch' }
 }
 
 /** An `ExecResult` plus the uninstall's flag that the route shell clears the pending adoption. */

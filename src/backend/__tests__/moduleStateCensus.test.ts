@@ -91,7 +91,10 @@ function violations(
 // 299 -> 291 at 92.3-20 (2026-12-17): the plan deleted the non-test backend files stores/gogConfigStore.ts, humbleConfigStore.ts,
 // storeManagers/legendary/stores.ts, launchAdapters.ts, knownFixLaunchReply.ts, launchrust/builders.ts, launchrust/prepare.ts and
 // info/recentGames.ts (8); measured, 291 (the same count as DEFAULT_MIN_BACKEND_FILES in meta/backendDiCeilings.cjs).
-const BACKEND_FILES_FLOOR = 291
+// 291 -> 282 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
+// finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 282.
+// 282 -> 278 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 278.
+const BACKEND_FILES_FLOOR = 278
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()
