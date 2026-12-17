@@ -2019,15 +2019,15 @@ Plans:
   3. The finished list and persisted queue state survive restart
   4. The TypeScript download manager, `easydl` and their sidecar registrations are deleted in this phase
 
-**Plans:** 22 plans
+**Plans:** 5/22 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 93-01-PLAN.md — TS oracle harness over the real queue and watchdog; watchdog and store goldens
-- [ ] 93-02-PLAN.md — gamelib-downloads crate skeleton: store row, element, finished list, ports, handle with a synchronous quitting flag
-- [ ] 93-03-PLAN.md — i18n CLDR plurals and `t_count`, proven against i18next; steaminstall switched over
-- [ ] 93-04-PLAN.md — install observer and runner taps for progress and awaiting-user
-- [ ] 93-05-PLAN.md — TS `DownloadQueueClient` seam; callers re-pointed; quit marks quitting before teardown
+- [x] 93-01-PLAN.md — TS oracle harness over the real queue and watchdog; watchdog and store goldens
+- [x] 93-02-PLAN.md — gamelib-downloads crate skeleton: store row, element, finished list, ports, handle with a synchronous quitting flag
+- [x] 93-03-PLAN.md — i18n CLDR plurals and `t_count`, proven against i18next; steaminstall switched over
+- [x] 93-04-PLAN.md — install observer and runner taps for progress and awaiting-user
+- [x] 93-05-PLAN.md — TS `DownloadQueueClient` seam; callers re-pointed; quit marks quitting before teardown
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 93-06-PLAN.md — queue and run goldens from the TS oracle, including the two relaunch cases
