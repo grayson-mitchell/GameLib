@@ -10,7 +10,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::fakes::{park, Scenario};
+use common::fakes::{element_value, park, Scenario};
 use gamelib_downloads::handle::Command;
 use serde_json::{json, Value};
 
@@ -384,4 +384,59 @@ fn settle_never_restarts_live_head() {
     ] {
         common::fakes::on_paused_runtime(move || live_head_is_not_restarted(how));
     }
+}
+
+/// A queue over a persisted queue that holds `elements`.
+fn persisted(elements: Vec<Value>) -> Queue {
+    Queue::new(json!({ "seed": { "queue": elements, "finished": [] } }))
+}
+
+#[tokio::test(start_paused = true)]
+async fn startup_once() {
+    let mut queue = persisted(vec![element_value("a", "gog")]);
+    queue.advance(1000).await;
+    queue.scenario.enqueue("b", "gog").await;
+    assert_eq!(queue.installs("a"), 1);
+
+    queue.advance(4000).await;
+    queue.run(Command::Startup).await;
+    queue.run(Command::Startup).await;
+    assert_eq!(queue.installs("a"), 1);
+    assert_eq!(queue.installs("b"), 0);
+    assert_eq!(queue.pending(), ["install:gog:a"]);
+
+    queue.settle("a", "done").await;
+    assert_eq!(queue.installs("b"), 1);
+    assert_eq!(queue.pending(), ["install:gog:b"]);
+    queue.settle("b", "done").await;
+    assert_eq!(queue.state(), "idle");
+}
+
+#[tokio::test(start_paused = true)]
+async fn pause_persisted_head_before_start() {
+    let mut queue = persisted(vec![element_value("a", "gog"), element_value("z1", "zoom")]);
+    queue.advance(1000).await;
+    queue.run(Command::Pause).await;
+    assert_eq!(queue.state(), "paused");
+
+    queue.advance(4000).await;
+    queue.run(Command::Startup).await;
+    assert_eq!(queue.installs("a"), 0);
+    assert!(queue.pending().is_empty());
+    assert_eq!(queue.state(), "paused");
+    assert_eq!(queue.queued(), ["a"]);
+    let warnings: Vec<String> = queue
+        .effects()
+        .iter()
+        .filter(|e| e["kind"] == "log" && e["level"] == "WARNING")
+        .map(|e| e["text"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        warnings,
+        ["Dropped 1 persisted download element(s) with an unknown runner: z1"]
+    );
+
+    queue.run(Command::Resume).await;
+    assert_eq!(queue.installs("a"), 1);
+    assert_eq!(queue.state(), "running");
 }

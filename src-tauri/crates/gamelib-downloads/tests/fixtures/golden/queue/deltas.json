@@ -1,10 +1,96 @@
 {
+  "pause_persisted_head_before_startup": {
+    "effects": {
+      "2": []
+    },
+    "skip": [4],
+    "results": {
+      "3": {
+        "elements": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 500,
+            "endTime": 0,
+            "params": {
+              "appName": "a",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "a",
+                "title": "Title of a",
+                "runner": "gog"
+              },
+              "size": "1 GiB"
+            }
+          }
+        ],
+        "finished": [],
+        "state": "paused"
+      },
+      "5": {
+        "elements": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 500,
+            "endTime": 0,
+            "params": {
+              "appName": "a",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "a",
+                "title": "Title of a",
+                "runner": "gog"
+              },
+              "size": "1 GiB"
+            }
+          }
+        ],
+        "finished": [],
+        "state": "paused"
+      }
+    },
+    "file": {
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 3
+        }
+      },
+      "finished": [],
+      "queue": [
+        {
+          "type": "install",
+          "addToQueueTime": 1000,
+          "startTime": 500,
+          "endTime": 0,
+          "params": {
+            "appName": "a",
+            "runner": "gog",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "a",
+              "title": "Title of a",
+              "runner": "gog"
+            },
+            "size": "1 GiB"
+          }
+        }
+      ]
+    },
+    "why": "The user paused the persisted head `a` in the seconds before the startup resume. The TS set the queue paused and then, when its startup timer fired, started `a` anyway and installed it. The startup resume starts nothing unless the queue is idle (D-04, D-08), so `a` stays first in the queue, untouched and paused, until the user resumes it. The recorded settle of `a` is skipped: there is no run to settle."
+  },
   "quirk_enqueue_in_startup_window": {
     "effects": {
-      "6": [[6, 0, 10]]
+      "2": []
     },
+    "skip": [6],
     "pending": ["install:gog:b"],
-    "why": "The startup resume started the running head `a` a second time. When that second run of `a` settled, its loop went on to the head `b`, whose run the first loop had already started and nobody had aborted, and the TS started `b` again, so `b` was installed twice at once. A settle does not start a head whose app has a live run: the last step ends with the removal of `a` and one run of `b` is left pending."
+    "why": "An enqueue inside the startup window started the persisted head `a`. When the startup timer then fired, the TS started `a` a second time beside the first run, and the settle of that second run started `b` a second time too, so both games were installed twice at once. The startup resume starts nothing unless the queue is idle: it does nothing here, `a` and `b` each run once, and the recorded settle of the second run of `a` is skipped because there is no such run."
   },
   "quirk_resume_before_abort_settled": {
     "effects": {

@@ -202,7 +202,11 @@ impl Actor {
                     self.started_up = true;
                     self.prune_unknown_runners();
                 }
-                self.advance_from(true, false).await;
+                // Only an idle queue is resumed: an enqueue may have started it already, and a
+                // head the user paused stays paused (D-04, D-08).
+                if self.state == QueueState::Idle {
+                    self.advance(true).await;
+                }
             }
             Command::Online(online) => self.connectivity(online).await,
             Command::Progress { app, payload } => {
@@ -477,10 +481,6 @@ impl Actor {
     /// thing that has to be waited for. Nothing, not even the state, changes for a head that is
     /// already live: its own settle moves the queue on.
     async fn advance(&mut self, startup: bool) {
-        self.advance_from(startup, true).await;
-    }
-
-    async fn advance_from(&mut self, startup: bool, guarded: bool) {
         loop {
             // An exit starts nothing new. What is queued stays queued.
             if self.ctx.shutdown.token().is_cancelled() {
@@ -506,7 +506,7 @@ impl Actor {
                 self.publish();
                 continue;
             }
-            if guarded && self.is_live(&head) {
+            if self.is_live(&head) {
                 return;
             }
             if element::kind(&head) == Some(Kind::Install)
@@ -587,23 +587,12 @@ impl Actor {
         self.emit();
         self.publish();
         let app = element::app_name(&head).unwrap_or_default().to_owned();
-        let (mut in_flight, mut live) = (false, false);
-        for run in &self.runs {
-            if element::app_name(&run.element) == Some(app.as_str()) {
-                in_flight = true;
-                live |= !run.aborted;
-            }
-        }
-        let generation = match self.latest.get(&app) {
-            // Only an unguarded startup gets here: its second run of the head supersedes nothing.
-            Some(latest) if live => *latest,
-            _ => {
-                self.generation += 1;
-                self.latest.insert(app.clone(), self.generation);
-                self.generation
-            }
-        };
-        if in_flight && !live {
+        self.generation += 1;
+        let generation = self.generation;
+        self.latest.insert(app.clone(), generation);
+        // Every caller has established that the head is not live, so a run of it still in flight
+        // is an aborted one.
+        if self.in_flight(&app) {
             // The run a pause or a cancel aborted has not let go of the app yet.
             let start = QueuedStart {
                 startup,

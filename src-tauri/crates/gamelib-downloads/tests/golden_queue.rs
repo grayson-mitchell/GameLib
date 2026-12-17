@@ -17,6 +17,7 @@ const QUEUE_FLOOR: usize = 29;
 
 /// The cases whose replay differs from the TS recording, each with its reason in `deltas.json`.
 const DELTA_CASES: &[&str] = &[
+    "pause_persisted_head_before_startup",
     "quirk_enqueue_in_startup_window",
     "quirk_resume_before_abort_settled",
     "startup_offline_today",
