@@ -2019,7 +2019,7 @@ Plans:
   3. The finished list and persisted queue state survive restart
   4. The TypeScript download manager, `easydl` and their sidecar registrations are deleted in this phase
 
-**Plans:** 16/22 plans executed
+**Plans:** 17/22 plans executed
 
 Plans:
 **Wave 1**
@@ -2051,7 +2051,7 @@ Plans:
 - [x] 93-16-PLAN.md — D-01 user pause persists; D-02 quit through the synchronous flag and relaunch-offline deltas
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 93-17-PLAN.md — cutover: Rust owns the queue and its seven channels
+- [x] 93-17-PLAN.md — cutover: Rust owns the queue and its seven channels
 
 **Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 93-18-PLAN.md — GOG redist enqueues in-process; the redist frame and listener deleted
