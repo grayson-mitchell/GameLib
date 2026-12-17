@@ -20,6 +20,7 @@ pub mod fetch;
 pub mod game_engine;
 pub mod game_prefix;
 pub mod ids;
+pub mod install_observer;
 pub mod jsutil;
 pub mod key;
 pub mod launch;

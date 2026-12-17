@@ -111,6 +111,8 @@ impl ProgressSink {
         self.ctx
             .emitter()
             .emit(PROGRESS_UPDATE, vec![payload.clone()]);
+        // Outside the `ui` branch: the stall watchdog's tap does not depend on a frame being delivered.
+        gamelib_engine::install_observer::progress(&self.app_name, &payload);
         if let Some(ui) = self.ctx.ui() {
             ui.send_to_sidecar(PROGRESS_FRAME, vec![payload]);
         }
@@ -123,5 +125,195 @@ impl OutputSink for ProgressSink {
         if let Some(update) = self.progress.chunk(&self.app_name, text) {
             self.send(&update);
         }
+    }
+}
+
+/// What the unit tests of this crate's taps share: the test binary's one install observer (it is process-wide, so each
+/// test uses an app name of its own) and a context rooted in a temporary folder.
+#[cfg(test)]
+pub(crate) mod observed {
+    use std::path::Path;
+    use std::sync::{Arc, Mutex, OnceLock};
+
+    use gamelib_core::clock::SystemClock;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
+    use gamelib_engine::install_observer::{self, InstallObserver};
+    use gamelib_engine::sinks::EngineUi;
+    use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
+    use gamelib_info::http::ReqwestHttp;
+    use gamelib_knownfix::ctx::KnownFixCtx;
+    use gamelib_launch::ctx::LaunchCtx;
+    use gamelib_proc::SpecProcRunner;
+    use gamelib_store::host::StoreHost;
+    use gamelib_wine::ctx::WineCtx;
+    use serde_json::Value;
+
+    use crate::ctx::{NileCtx, NilePaths, Platform};
+
+    #[derive(Default)]
+    pub(crate) struct Recorder {
+        progress: Mutex<Vec<(String, Value)>>,
+        awaiting: Mutex<Vec<(String, bool)>>,
+    }
+
+    impl Recorder {
+        /// The progress payloads received for `app`, in order.
+        pub(crate) fn progress_of(&self, app: &str) -> Vec<Value> {
+            let seen = self.progress.lock().unwrap();
+            let of_app = seen.iter().filter(|(name, _)| name == app);
+            of_app.map(|(_, payload)| payload.clone()).collect()
+        }
+
+        /// The awaiting-user calls received for `app`, in order.
+        pub(crate) fn awaiting_of(&self, app: &str) -> Vec<bool> {
+            let seen = self.awaiting.lock().unwrap();
+            let of_app = seen.iter().filter(|(name, _)| name == app);
+            of_app.map(|(_, awaiting)| *awaiting).collect()
+        }
+    }
+
+    impl InstallObserver for Recorder {
+        fn progress(&self, app_name: &str, payload: &Value) {
+            let mut seen = self.progress.lock().unwrap();
+            seen.push((app_name.to_string(), payload.clone()));
+        }
+
+        fn awaiting_user(&self, app_name: &str, awaiting: bool) {
+            let mut seen = self.awaiting.lock().unwrap();
+            seen.push((app_name.to_string(), awaiting));
+        }
+    }
+
+    pub(crate) fn recorder() -> Arc<Recorder> {
+        static RECORDER: OnceLock<Arc<Recorder>> = OnceLock::new();
+        Arc::clone(RECORDER.get_or_init(|| {
+            let recorder = Arc::new(Recorder::default());
+            assert!(
+                install_observer::set(recorder.clone()),
+                "another test of this binary set the install observer"
+            );
+            recorder
+        }))
+    }
+
+    /// The frames a context sent at the sidecar.
+    #[derive(Default)]
+    pub(crate) struct Frames(Mutex<Vec<(String, Vec<Value>)>>);
+
+    impl Frames {
+        pub(crate) fn sent(&self) -> Vec<(String, Vec<Value>)> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    impl EngineUi for Frames {
+        fn notify(&self, _title: &str, _body: &str) {}
+
+        fn show_dialog(&self, _title: &str, _body: &str, _kind: &str, _ack_id: &str) -> bool {
+            false
+        }
+
+        fn raise_main_window(&self) {}
+
+        fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+            self.0.lock().unwrap().push((channel.to_string(), args));
+        }
+    }
+
+    /// A context rooted in `root`, with `ui` as its sidecar seam (`None`: headless). Nothing reads the real profile.
+    pub(crate) fn ctx(root: &Path, ui: Option<Arc<Frames>>) -> NileCtx {
+        let mut engine = EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            EnginePlatform::Linux,
+            EnginePaths {
+                app_folder: root.to_path_buf(),
+                user_data: root.to_path_buf(),
+                tools_path: root.join("tools"),
+                user_home: root.join("home"),
+                temp: root.join("temp"),
+            },
+            Shutdown::new(),
+        )
+        .with_proc(Arc::new(SpecProcRunner));
+        if let Some(ui) = ui {
+            engine = engine.with_ui(ui);
+        }
+        let engine = Arc::new(engine);
+        let knownfix = Arc::new(KnownFixCtx::new(
+            engine.clone(),
+            None,
+            "https://relay.test",
+            "1.2.3",
+        ));
+        let wine = Arc::new(WineCtx::new(engine.clone(), root.join("runtimes")));
+        let info = Arc::new(InfoCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            InfoPlatform::Linux,
+            InfoPaths {
+                app_folder: root.to_path_buf(),
+                user_data: root.to_path_buf(),
+                temp: root.join("temp"),
+                public_dir: None,
+            },
+            "0.0.0".to_string(),
+            Shutdown::new(),
+            Arc::new(ReqwestHttp::new()),
+        ));
+        NileCtx::new(
+            Arc::new(LaunchCtx::new(engine, knownfix, wine, info)),
+            NilePaths::derive(root, root, &root.join("tools")),
+            Platform::Linux,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::observed::{ctx, recorder, Frames};
+    use super::*;
+    use gamelib_testutil::FakeHome;
+
+    /// One nile progress report.
+    const REPORT: &str =
+        "[PROGRESS] INFO: = Progress: 12.50 125/1000, Running for: 00:00:05, ETA: 00:01:00\n\
+        [PROGRESS] INFO: = Downloaded: 1.25 MiB, Written: 0.00 MiB\n\
+        [PROGRESS] INFO:  + Download\t- 1.00 MiB/s (raw) / 2.00 MiB/s (decompressed)\n\
+        [PROGRESS] INFO:  + Disk\t- 3.00 MiB/s (write) / 0.00 MiB/s (read)\n";
+
+    #[test]
+    fn an_update_reaches_the_observer_with_the_payload_its_frame_carries() {
+        let recorder = recorder();
+        let home = FakeHome::new("nile-observer-frame-");
+        let frames = Arc::new(Frames::default());
+        let ctx = ctx(home.root(), Some(frames.clone()));
+        let app = "observer-nile-frame";
+
+        ProgressSink::new(&ctx, app, Action::Installing).chunk(Pipe::Stderr, REPORT);
+
+        let seen = recorder.progress_of(app);
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0]["appName"], app);
+        assert_eq!(seen[0]["progress"]["percent"].as_f64(), Some(12.5));
+        assert_eq!(
+            frames.sent(),
+            vec![(PROGRESS_FRAME.to_string(), vec![seen[0].clone()])]
+        );
+    }
+
+    #[test]
+    fn an_update_reaches_the_observer_with_no_ui() {
+        let recorder = recorder();
+        let home = FakeHome::new("nile-observer-headless-");
+        let ctx = ctx(home.root(), None);
+        let app = "observer-nile-headless";
+
+        ProgressSink::new(&ctx, app, Action::Updating).chunk(Pipe::Stderr, REPORT);
+
+        let seen = recorder.progress_of(app);
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0]["status"], "updating");
     }
 }
