@@ -1193,3 +1193,89 @@ async fn a_steam_download_asked_for_before_startup_runs_after_the_persisted_head
     assert_eq!(queue.installs("570"), 1);
     assert_eq!(queue.state(), "running");
 }
+
+/// A queue that is waiting for the host to say whether the Steam install `570` at its head is
+/// already installed, and the sender that lets it answer. `rest` is queued behind `570`.
+async fn checking_a_steam_head(
+    input: Value,
+    rest: &[&str],
+) -> (Queue, tokio::sync::oneshot::Sender<()>) {
+    let queue = Queue::new(input);
+    queue.scenario.enqueue("a", "gog").await;
+    queue.scenario.enqueue("570", "steam").await;
+    for app in rest {
+        queue.scenario.enqueue(app, "gog").await;
+    }
+    let answer = queue.scenario.fakes.host.hold_head_check();
+    queue.settle("a", "done").await;
+    assert_eq!(queue.queued().first().map(String::as_str), Some("570"));
+    assert!(queue.pending().is_empty());
+    (queue, answer)
+}
+
+// The check answers asynchronously, and the actor serves commands meanwhile (93 review WR-01).
+#[tokio::test(start_paused = true)]
+async fn a_pause_while_a_steam_head_is_checked_holds() {
+    let (mut queue, answer) = checking_a_steam_head(json!({}), &[]).await;
+    queue.run(Command::Pause).await;
+    drop(answer);
+    park().await;
+
+    assert_eq!(queue.installs("570"), 0);
+    assert!(queue.pending().is_empty());
+    assert_eq!(queue.state(), "paused");
+
+    // Nor does queueing another download end the pause.
+    queue.scenario.enqueue("b", "gog").await;
+    assert_eq!(queue.installs("570"), 0);
+    assert_eq!(queue.state(), "paused");
+
+    queue.run(Command::Resume).await;
+    assert_eq!(queue.installs("570"), 1);
+    assert_eq!(queue.state(), "running");
+}
+
+#[tokio::test(start_paused = true)]
+async fn going_offline_while_a_steam_head_is_checked_holds() {
+    let (mut queue, answer) = checking_a_steam_head(json!({}), &[]).await;
+    queue.online(false).await;
+    drop(answer);
+    park().await;
+
+    assert_eq!(queue.installs("570"), 0);
+    assert_eq!(queue.state(), "paused");
+
+    queue.online(true).await;
+    assert_eq!(queue.installs("570"), 1);
+    assert_eq!(queue.state(), "running");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pause_holds_the_download_behind_a_steam_head_found_installed() {
+    let input = json!({
+        "rust": { "steaminstall_queue_head_installed": [{ "resolve": true }] },
+    });
+    let (mut queue, answer) = checking_a_steam_head(input, &["b"]).await;
+    queue.run(Command::Pause).await;
+    drop(answer);
+    park().await;
+
+    assert_eq!(queue.queued(), ["b"]);
+    assert_eq!(queue.installs("b"), 0);
+    assert_eq!(queue.state(), "paused");
+
+    queue.run(Command::Resume).await;
+    assert_eq!(queue.installs("b"), 1);
+}
+
+// The pause was the cancelled download's: what is queued after it runs.
+#[tokio::test(start_paused = true)]
+async fn an_enqueue_after_the_paused_download_was_cancelled_starts() {
+    let mut queue = Queue::with(&["a"]).await;
+    queue.run(Command::Pause).await;
+    queue.settle("a", "abort").await;
+    cancel(&queue).await;
+    queue.scenario.enqueue("b", "gog").await;
+    assert_eq!(queue.installs("b"), 1);
+    assert_eq!(queue.state(), "running");
+}

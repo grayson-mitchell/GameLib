@@ -106,6 +106,7 @@ pub fn spawn_actor(
         boot_queue: queue.clone(),
         queue,
         state: startup_state,
+        pause_holds: startup_state == QueueState::Paused,
         auto_paused: false,
         held_at_startup: false,
         started_up: false,
@@ -169,6 +170,9 @@ struct Actor {
     store: DownloadStore,
     queue: Vec<Json>,
     state: QueueState,
+    /// A pause nobody has lifted yet: not a resume, and not a cancel of the download it was made
+    /// on. Nothing is started while it holds, including a head whose check the pause overtook.
+    pause_holds: bool,
     /// The element a pause acts on, and the only one a cancel may delete the files of: the
     /// persisted head at boot, then whatever a loop last started or deferred. It is cleared when its
     /// download settles and leaves the queue.
@@ -244,6 +248,7 @@ impl Actor {
                     // The pause was the pruned head's, so nothing is left to hold the queue.
                     if held && !self.head_is_user_paused() {
                         self.state = QueueState::Idle;
+                        self.pause_holds = false;
                         self.publish();
                     }
                 }
@@ -465,7 +470,7 @@ impl Actor {
         );
         self.emit();
         self.publish();
-        if self.state == QueueState::Idle || self.current.is_none() {
+        if self.state == QueueState::Idle || (self.current.is_none() && !self.pause_holds) {
             self.advance(false).await;
         }
     }
@@ -622,6 +627,10 @@ impl Actor {
             return;
         }
         if !installed {
+            // A pause, or a lost connection, may have arrived while the host was answering.
+            if self.pause_holds {
+                return self.end_loop();
+            }
             return self.start_or_defer(startup, head).await;
         }
         let app = element::app_name(&head).unwrap_or_default().to_owned();
@@ -629,7 +638,7 @@ impl Actor {
             self.current = None;
         }
         // Dropped, and not recorded as finished: it installed nothing.
-        if !self.remove_from_queue(&app, true) {
+        if !self.remove_from_queue(&app, true) || self.pause_holds {
             return self.end_loop();
         }
         self.advance(startup).await;
@@ -697,6 +706,7 @@ impl Actor {
         );
         self.current = Some(head);
         self.state = QueueState::Paused;
+        self.pause_holds = true;
         self.auto_paused = true;
         self.held_at_startup = true;
         self.emit();
@@ -884,6 +894,7 @@ impl Actor {
             }
         }
         self.state = QueueState::Paused;
+        self.pause_holds = true;
         self.auto_paused = false;
         self.held_at_startup = false;
         self.emit();
@@ -897,6 +908,7 @@ impl Actor {
             return;
         }
         self.resumed = true;
+        self.pause_holds = false;
         self.auto_paused = false;
         self.held_at_startup = false;
         let mut queue = self.queue.clone();
@@ -992,6 +1004,8 @@ impl Actor {
             self.delete_cancelled(current);
         }
         self.current = None;
+        // The pause was this download's.
+        self.pause_holds = false;
     }
 
     /// Deletes what a cancelled download left behind, off the loop, and tells the user when a Steam

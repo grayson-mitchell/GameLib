@@ -274,6 +274,7 @@ pub struct FakeHost {
     games: Map<String, Value>,
     home: tempfile::TempDir,
     hold: Mutex<Option<Hold>>,
+    head_check: Mutex<Option<oneshot::Receiver<()>>>,
 }
 
 /// One armed [`FakeHost::hold_at_log`].
@@ -314,6 +315,13 @@ impl FakeHost {
             entered,
             _release: release_tx,
         }
+    }
+
+    /// Makes the next check of a Steam head answer only once the returned sender is used or dropped.
+    pub fn hold_head_check(&self) -> oneshot::Sender<()> {
+        let (release, held) = oneshot::channel();
+        *self.head_check.lock().unwrap() = Some(held);
+        release
     }
 
     pub fn set_online(&self, online: bool) {
@@ -498,7 +506,13 @@ impl Host for FakeHost {
             }],
         }));
         let answer = self.answer(channel, json!({ "resolve": false }));
-        Box::pin(async move { answer["resolve"] == json!(true) })
+        let held = self.head_check.lock().unwrap().take();
+        Box::pin(async move {
+            if let Some(held) = held {
+                let _ = held.await;
+            }
+            answer["resolve"] == json!(true)
+        })
     }
 
     /// A Steam delete is a request, recorded with its app id only (what it is allowed to touch is
@@ -674,6 +688,7 @@ impl Fakes {
             games: input["games"].as_object().cloned().unwrap_or_default(),
             home,
             hold: Mutex::default(),
+            head_check: Mutex::default(),
         });
         let locales = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../public/locales");
         let ctx = DownloadsCtx {
