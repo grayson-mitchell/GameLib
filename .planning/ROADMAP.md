@@ -220,7 +220,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 97: Steam bridge DRM mode, overlay and known fixes** — split 2026-12-13 into 97 / 97.1 / 97.2 / 97.3 (`97-CONTEXT.md` D-01; the sub-phases share the CONTEXT, and 97.3 runs the live gate)
 - [x] **Phase 97.1: Steam bridge clone core and DRM mode in Rust**
 - [x] **Phase 97.2: Steam bridge overlay and session reactions in Rust**
-- [ ] **Phase 97.3: Steam bridge cutover, TS deletion and live gate**
+- [x] **Phase 97.3: Steam bridge cutover, TS deletion and live gate** (completed 2026-12-18)
 - [ ] **Phase 98: Shell cutover** — not planned
 - [ ] **Phase 99: Sidecar deletion** — not planned
 - [ ] **Phase 100: Game page without the ⋮ menu**
@@ -2801,7 +2801,7 @@ Plans:
 - (h) Other 97.2 hand-offs: the Rust reactions table (the one behind the `overlay-exit-notice` tag's cases) keeps an earlier launch's entry until `settled()` or a quit drops it (a later launch of the same app does not drop it as the TypeScript did; 97.2-07 SUMMARY `structural_differences`); the Rust watch logs `overlay attach: attached` without the raw console line (RESEARCH delta 1, T-28-04), so a gate UAT item reads only `attached` and `not attached within` (97.2-03 SUMMARY `deltas`); `OverlayEnv::from_process()` reads the three overlay environment variables once per process where the TypeScript read them per launch (97.2-05 SUMMARY)
 - (i) Fix the four open 97.2 review warnings before 97.3 turns the code on (`97.2-REVIEW.md`; dispositions open in `97.2-REVIEW-DISPOSITION.md`): WR-01 `ReactionsTable::insert` never prunes, so a Stop, deadline or superseded session's entry leaks (prune older generations in `insert`, remove the entry in `stop_session` and `on_deadline`); WR-02 `on_launcher_settled` can run before `on_spawned`, skipping the unmonitored DRM relog (relog in `on_spawned` when `wrapper_settled && !monitored`); WR-03 `crossover_bin_dir` and `detect_crossover` run before `PREPARE_REGISTRANT` is taken and without the cancel token (`overlay/prepare.rs`); WR-04 `ProdOverlaySteps::end_session_with` runs `wineserver -k` on a bare `spawn_blocking` with no Registrant, a 15 s bound against the 5 s exit budget (`overlay/steps.rs`). IN-01 to IN-06 are advisory.
 
-**Plans:** 22/22 plans executed
+**Plans:** 22/22 plans complete
 
 *(strict sequence except Wave 1: plans that compile the same crate or edit the schedule tests never share a wave; 97.3-02 is TS-only and runs beside 97.3-01)*
 

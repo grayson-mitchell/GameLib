@@ -4,17 +4,17 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "97.3"
 current_phase_name: Steam bridge cutover, TS deletion and live gate
-status: executing
-stopped_at: Completed 97.3-19-PLAN.md
-last_updated: "2026-12-17T07:57:23.887Z"
-last_activity: 2026-12-17
-last_activity_desc: Phase 97.3 execution started
+status: phase_complete
+stopped_at: Phase 97.3 complete (branch phase/97.3-bridge-cutover-gate, not merged)
+last_updated: "2026-12-17T20:05:00.000Z"
+last_activity: 2026-12-18
+last_activity_desc: Phase 97.3 complete, verification passed
 state_head: d4d3a8ae5ba1838dc30c5591490d7a12233e6c47
 progress:
   total_phases: 42
   completed_phases: 31
   total_plans: 895
-  completed_plans: 884
+  completed_plans: 887
   percent: 74
 ---
 
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 97.3 (Steam bridge cutover, TS deletion and live gate) — EXECUTING
-Plan: 20 of 22
-Status: Executing Phase 97.3
-Last activity: 2026-12-17 — Phase 97.3 execution started
+Phase: 97.3 (Steam bridge cutover, TS deletion and live gate) — COMPLETE
+Plan: 22 of 22
+Status: Phase 97.3 complete
+Last activity: 2026-12-18 — Phase 97.3 complete, verification passed
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
 
 ## Native-Install Arc Phase Map (21–25)
@@ -2928,7 +2928,7 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 ## Session Continuity
 
 Last session: 2026-12-16T20:12:05.985Z
-Stopped at: Completed 97.3-19-PLAN.md
+Stopped at: Phase 97.3 complete (branch phase/97.3-bridge-cutover-gate, not merged)
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
