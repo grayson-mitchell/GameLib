@@ -988,6 +988,12 @@ fn demoted_native_orphan(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> boo
     }
 }
 
+/// [`demoted_native_orphan`] for the download manager, whose pre-step it is: an app with a demoted native copy
+/// is run whole by the TypeScript router, which removes that copy before it installs.
+pub fn demoted_native_orphan_probe(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> bool {
+    demoted_native_orphan(ctx, host, app_id)
+}
+
 /// `hasBottledSteamCopy`: the library entry's resume breadcrumb names the Steam bottle's steamapps.
 fn has_bottled_steam_copy(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> bool {
     let Some(breadcrumb) = ctx.owner.entry(app_id).and_then(|e| {

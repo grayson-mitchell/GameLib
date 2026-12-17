@@ -806,6 +806,10 @@ fn run_native(
         if let Some(action) = outcome.error_action {
             result["errorAction"] = json!(action);
         }
+        // Read by the download manager, which shows its own reason for a read that never answered.
+        if outcome.classified.as_ref().is_some_and(|c| c.timed_out) {
+            result["timedOut"] = json!(true);
+        }
         return json!({ "result": result });
     }
 

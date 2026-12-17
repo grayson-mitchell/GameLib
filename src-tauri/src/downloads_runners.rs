@@ -25,6 +25,7 @@ use gamelib_launch::runner::call_runner;
 use gamelib_store::json::Json;
 use serde_json::{Map, Value};
 
+use crate::downloads_steam::SteamRunner;
 use crate::native_router::on_plain_thread;
 use crate::{gog_dispatch, launch_dispatch, legendary_dispatch, nile_dispatch};
 
@@ -187,7 +188,7 @@ impl Stores for InstalledStores {
 }
 
 /// An element's `params` as a JSON object; empty when it has none.
-fn params_of(element: &Json) -> Map<String, Value> {
+pub(crate) fn params_of(element: &Json) -> Map<String, Value> {
     match element.get("params").map(Json::to_value) {
         Some(Value::Object(params)) => params,
         _ => Map::new(),
@@ -202,7 +203,7 @@ fn pick(params: &Map<String, Value>, args: &mut Map<String, Value>, from: &str, 
     }
 }
 
-fn picked(params: &Map<String, Value>, keys: &[(&str, &str)]) -> Value {
+pub(crate) fn picked(params: &Map<String, Value>, keys: &[(&str, &str)]) -> Value {
     let mut args = Map::new();
     for (from, to) in keys {
         pick(params, &mut args, from, to);
@@ -341,6 +342,8 @@ fn ready(outcome: RunOutcome) -> BoxFuture<RunOutcome> {
 /// The store runners behind the download manager's [`Runner`] port.
 pub(crate) struct ShellRunner {
     stores: Arc<dyn Stores>,
+    /// Steam's installs and updates go through the launch path, not a store op.
+    steam: SteamRunner,
     shutdown: Shutdown,
 }
 
@@ -354,7 +357,16 @@ impl ShellRunner {
     }
 
     pub(crate) fn over(stores: Arc<dyn Stores>, shutdown: Shutdown) -> ShellRunner {
-        ShellRunner { stores, shutdown }
+        ShellRunner {
+            stores,
+            steam: SteamRunner::new(shutdown.clone()),
+            shutdown,
+        }
+    }
+
+    /// This runner with `steam` as its Steam adapter.
+    pub(crate) fn with_steam(self, steam: SteamRunner) -> ShellRunner {
+        ShellRunner { steam, ..self }
     }
 
     fn run(&self, call: Call, app: String, cancel: CancellationToken) -> BoxFuture<RunOutcome> {
@@ -395,6 +407,9 @@ impl Runner for ShellRunner {
     fn install(&self, element: Json, cancel: CancellationToken) -> BoxFuture<RunOutcome> {
         if element::runner(&element) == Some("sideload") {
             return sideload(&element, "install");
+        }
+        if element::runner(&element) == Some("steam") {
+            return self.steam.steam_install(element, cancel);
         }
         let Some((store, app)) = target(&element) else {
             return no_runner(&element);

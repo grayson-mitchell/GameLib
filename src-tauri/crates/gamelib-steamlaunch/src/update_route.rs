@@ -56,7 +56,13 @@ impl UpdateAnswer {
     /// strings, or `null`).
     pub fn to_json(&self) -> Value {
         match self {
-            UpdateAnswer::Done(result) => json!({ "result": result }),
+            UpdateAnswer::Done(result) => {
+                let mut result = result.clone();
+                if let Some(members) = result.as_object_mut() {
+                    members.remove("timedOut");
+                }
+                json!({ "result": result })
+            }
             UpdateAnswer::Bridge {
                 unattended,
                 opt_in_dlc,

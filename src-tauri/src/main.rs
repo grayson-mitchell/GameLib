@@ -127,6 +127,7 @@ mod downloads_dispatch;
 mod downloads_host;
 mod downloads_native;
 mod downloads_runners;
+mod downloads_steam;
 mod gog_dispatch;
 mod gog_native;
 mod humble_action_transport;

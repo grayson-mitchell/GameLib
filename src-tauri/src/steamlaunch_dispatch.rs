@@ -442,6 +442,32 @@ fn run_installed(channel: &str, args: &[Value]) -> Result<Value, String> {
     run_launch_op(channel, installed.as_deref(), registry(), args)
 }
 
+/// Runs `work` over the installed launch path for a caller in this process (the download manager's Steam
+/// adapter), on a thread of its own. It is tracked as a `steamlaunch_*` op is, so a sidecar EOF and the exit
+/// reach it, and `app_id` is held to the ops' own rule before it can reach a path.
+pub(crate) async fn run_in_process<T, F>(
+    op: &'static str,
+    app_id: String,
+    work: F,
+) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce(&LaunchCtx, &Installed, &str) -> T + Send + 'static,
+{
+    if !gamelib_steamlaunch::ops::valid_app_id(&app_id) {
+        return Err(format!("{op}:bad-args"));
+    }
+    native_router::on_plain_thread(op, move || {
+        let installed = gamelib_steamlaunch::ctx::current().ok_or_else(|| NOT_READY.to_string())?;
+        let tracked = registry().begin(op)?;
+        let ctx = installed.bind(tracked.session());
+        let out = work(&ctx, &installed, &app_id);
+        drop(tracked);
+        Ok(out)
+    })
+    .await?
+}
+
 /// `steamlaunch_play`: one Play of a Steam game (the whole `dispatchSteamLaunch`); the flight is Rust's own.
 pub(crate) fn rpc_steamlaunch_play(args: &[Value]) -> Result<Value, String> {
     SteamlaunchPlayArgs::from_args(args)?;
