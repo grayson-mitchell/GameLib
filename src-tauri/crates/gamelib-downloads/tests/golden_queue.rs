@@ -18,6 +18,7 @@ const QUEUE_FLOOR: usize = 29;
 /// The cases whose replay differs from the TS recording, each with its reason in `deltas.json`.
 const DELTA_CASES: &[&str] = &[
     "cancel_at_first_tick",
+    "cancel_removes_install_dlcs",
     "offline_while_user_paused",
     "pause_persisted_head_before_startup",
     "pause_then_resume",

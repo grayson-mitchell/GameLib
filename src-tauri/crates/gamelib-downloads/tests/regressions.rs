@@ -1340,3 +1340,44 @@ async fn the_last_download_finishing_under_a_pause_leaves_the_queue_idle() {
     assert_eq!(queue.installs("c"), 1);
     assert_eq!(queue.state(), "running");
 }
+
+impl Queue {
+    /// The persisted queue as `runner:app`.
+    fn queued_entries(&self) -> Vec<String> {
+        let file = self.scenario.file();
+        let elements = file["queue"].as_array().into_iter().flatten();
+        let text = |e: &Value, key: &str| e["params"][key].as_str().unwrap().to_owned();
+        elements
+            .map(|e| format!("{}:{}", text(e, "runner"), text(e, "appName")))
+            .collect()
+    }
+}
+
+// GOG and Steam both use numeric ids, and a queue entry is an app name and a runner (93 review
+// WR-05).
+#[tokio::test(start_paused = true)]
+async fn a_settle_does_not_remove_the_other_stores_download_of_the_same_app_name() {
+    let mut queue = Queue::new(json!({}));
+    queue.scenario.enqueue("1", "gog").await;
+    queue.scenario.enqueue("1", "nile").await;
+
+    queue.run(cancel_of("1", "gog", false)).await;
+    assert_eq!(queue.queued_entries(), ["nile:1"]);
+
+    queue.settle("1", "abort").await;
+    assert_eq!(queue.queued_entries(), ["nile:1"]);
+    assert_eq!(queue.installs("1"), 2);
+    assert_eq!(queue.pending(), ["install:nile:1"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cancel_does_not_remove_the_other_stores_download_of_the_same_app_name() {
+    let queue = Queue::new(json!({}));
+    queue.scenario.enqueue("1", "gog").await;
+    queue.scenario.enqueue("1", "nile").await;
+
+    queue.run(cancel_of("1", "nile", false)).await;
+
+    assert_eq!(queue.queued_entries(), ["gog:1"]);
+    assert_eq!(queue.pending(), ["install:gog:1"]);
+}

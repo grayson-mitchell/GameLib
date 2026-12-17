@@ -227,7 +227,7 @@ impl Actor {
         match command {
             Command::Enqueue { element } => self.enqueue(element).await,
             Command::Remove { app_name } => {
-                self.remove_from_queue(&app_name, false);
+                self.remove_from_queue(&app_name, None, false);
             }
             Command::Pause => {
                 self.pause(true);
@@ -478,14 +478,21 @@ impl Actor {
     /// Takes the first element for `app` out of the queue (the TS `removeFromQueue`). A completed
     /// Steam element gets its `done` from Steam's own poller, so only `force_status` sends one.
     /// `false` when the queue could not be saved.
-    fn remove_from_queue(&mut self, app: &str, force_status: bool) -> bool {
+    /// Removes `app`'s element from the queue. A queue entry is an app name and a runner, so every
+    /// caller that knows the runner names it; only the renderer's remove command does not.
+    fn remove_from_queue(&mut self, app: &str, runner: Option<&str>, force_status: bool) -> bool {
         if app.is_empty() || !self.store.has_queue() {
             return true;
         }
-        let index = self
-            .queue
-            .iter()
-            .position(|e| element::app_name(e) == Some(app));
+        let index = self.queue.iter().position(|e| {
+            element::app_name(e) == Some(app)
+                && runner.is_none_or(|runner| element::runner(e) == Some(runner))
+        });
+        if index.is_none() && self.queue.iter().any(|e| element::app_name(e) == Some(app)) {
+            // What is queued under this name is another store's download. It stays, and a status
+            // names no runner, so none is sent.
+            return true;
+        }
         let mut external = false;
         if let Some(index) = index {
             external = element::is_steam_managed_externally(&self.queue[index]);
@@ -634,11 +641,16 @@ impl Actor {
             return self.start_or_defer(startup, head).await;
         }
         let app = element::app_name(&head).unwrap_or_default().to_owned();
-        if self.current.as_ref().and_then(element::app_name) == Some(app.as_str()) {
+        if self
+            .current
+            .as_ref()
+            .is_some_and(|current| element::same_entry(current, &head))
+        {
             self.current = None;
         }
         // Dropped, and not recorded as finished: it installed nothing.
-        if !self.remove_from_queue(&app, true) || self.pause_holds {
+        let runner = element::runner(&head);
+        if !self.remove_from_queue(&app, runner, true) || self.pause_holds {
             return self.end_loop();
         }
         self.advance(startup).await;
@@ -814,6 +826,7 @@ impl Actor {
         {
             self.current = None;
         }
+        let runner = element::runner(&element).map(str::to_owned);
         let user_paused = self
             .queue
             .first()
@@ -823,7 +836,7 @@ impl Actor {
             let status = (!outcome.unreported).then_some(outcome.status);
             self.add_to_finished(element, status);
         }
-        if !self.remove_from_queue(&app, false) {
+        if !self.remove_from_queue(&app, runner.as_deref(), false) {
             return self.end_loop();
         }
         if paused {
@@ -1015,7 +1028,7 @@ impl Actor {
         };
         let current = self.current.clone().filter(|e| named(e));
         for dlc in element::install_dlcs(current.as_ref().unwrap_or(&queued)) {
-            self.remove_from_queue(dlc, true);
+            self.remove_from_queue(dlc, Some(runner), true);
         }
         if let Some(current) = &current {
             if self.state == QueueState::Running {
@@ -1024,7 +1037,7 @@ impl Actor {
             self.unqueue(app);
         }
         // Forced: a cancelled Steam download never gets a `done` from Steam's poller.
-        self.remove_from_queue(app, true);
+        self.remove_from_queue(app, Some(runner), true);
         let Some(current) = current else {
             return;
         };
