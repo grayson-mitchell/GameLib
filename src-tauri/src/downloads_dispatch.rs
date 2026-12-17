@@ -929,7 +929,17 @@ mod tests {
         unknown["params"]["shell"] = json!("x");
         let mut untyped = element();
         untyped.as_object_mut().unwrap().remove("type");
-        for bad in [json!({}), unknown, untyped] {
+        let mut mismatched_install = element();
+        mismatched_install["params"]["runner"] = json!("nile");
+        let mut mismatched_update = mismatched_install.clone();
+        mismatched_update["type"] = json!("update");
+        for bad in [
+            json!({}),
+            unknown,
+            untyped,
+            mismatched_install,
+            mismatched_update,
+        ] {
             assert_eq!(
                 enqueue_in(slot, &[bad]).unwrap_err(),
                 "downloads_enqueue:bad-args"
@@ -1008,6 +1018,13 @@ mod tests {
             let error = call(slot, kind, vec![unknown.clone()]).unwrap_err();
             assert!(error.contains("IPC_INVALID_ARGS"), "{error}");
             assert!(!error.contains("shell"), "no argument text");
+        }
+        let mut mismatch = params();
+        mismatch["runner"] = json!("nile");
+        for kind in [Enqueueing::Install, Enqueueing::Update] {
+            let error = call(slot, kind, vec![mismatch.clone()]).unwrap_err();
+            assert!(error.contains("IPC_INVALID_ARGS"), "{error}");
+            assert!(!error.contains("nile"), "no argument text");
         }
         assert!(drain(&mut ends).is_empty());
     }

@@ -241,7 +241,7 @@
     "args": [
       {
         "appName": "a",
-        "runner": "gog",
+        "runner": "nile",
         "path": "/games",
         "platformToInstall": "windows",
         "gameInfo": {
@@ -3976,9 +3976,9 @@
     ]
   },
   {
-    "name": "runner and gameInfo.runner are not compared",
+    "name": "runner differs from gameInfo.runner",
     "channel": "install",
-    "valid": true,
+    "valid": false,
     "args": [
       {
         "appName": "a",
@@ -4264,7 +4264,7 @@
   {
     "name": "update with a runner mismatch",
     "channel": "updateGame",
-    "valid": true,
+    "valid": false,
     "args": [
       {
         "appName": "a",
