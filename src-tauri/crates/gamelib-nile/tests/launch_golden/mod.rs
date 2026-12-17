@@ -89,7 +89,9 @@ impl Roots {
             out = out.replace(real.as_str(), placeholder);
             out = out.replace(&real.replace('/', "\\"), placeholder);
         }
+        // A Windows host joins `<BIN>\x64\...` (path.join on the host, as the TS did); `same_on_host` slashes the tail.
         out.replace(&format!("<BIN>/{}", node_arch()), "<BIN>/<ARCH>")
+            .replace(&format!("<BIN>\\{}", node_arch()), "<BIN>\\<ARCH>")
     }
 
     /// A golden's text with its placeholders made real.

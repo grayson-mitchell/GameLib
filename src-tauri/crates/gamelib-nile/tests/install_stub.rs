@@ -161,6 +161,7 @@ impl Stub {
 
     /// What nile leaves behind when an install ends: its record of the game. The stub writes it at the end of its run, so the
     /// run, not a seed, is what records the install (WR-14).
+    #[cfg(unix)]
     fn nile_record(&self) -> Value {
         let path = self.world.roots.home.join("Games").join(TITLE);
         json!([{ "id": APP, "version": "1.0.0", "path": path.to_string_lossy(), "size": 3268445776u64 }])
@@ -177,6 +178,8 @@ async fn wait_for(what: &str, bound: Duration, condition: impl Fn() -> bool) {
 
 /// The tracer: a real child prints the real install transcript and the install streams its progress to the renderer and the
 /// sidecar, answers done and records the game as installed.
+// Unix only: a Windows pipe merges the stub's first paced writes into one read, an all-zero update the recording lacks.
+#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_real_install_transcript_streams_the_progress_golden_install_pins() {
     let stub = Stub::new(true);

@@ -124,11 +124,37 @@ pub fn launch_ctx_ui(
     public_dir: Option<PathBuf>,
     ui: Option<Arc<dyn EngineUi>>,
 ) -> Arc<LaunchCtx> {
+    launch_ctx_on(
+        app_folder,
+        user_data,
+        shutdown,
+        log,
+        public_dir,
+        ui,
+        EnginePlatform::Linux,
+    )
+}
+
+/// [`launch_ctx_ui`] with the engine (and information) context on `platform`.
+pub fn launch_ctx_on(
+    app_folder: &Path,
+    user_data: &Path,
+    shutdown: Shutdown,
+    log: Option<Arc<dyn LaunchLogSink>>,
+    public_dir: Option<PathBuf>,
+    ui: Option<Arc<dyn EngineUi>>,
+    platform: EnginePlatform,
+) -> Arc<LaunchCtx> {
     let root = app_folder;
+    let info_platform = match platform {
+        EnginePlatform::Windows => InfoPlatform::Windows,
+        EnginePlatform::Mac => InfoPlatform::Mac,
+        EnginePlatform::Linux => InfoPlatform::Linux,
+    };
     let engine = EngineCtx::new(
         Arc::new(StoreHost::new()),
         Arc::new(SystemClock),
-        EnginePlatform::Linux,
+        platform,
         EnginePaths {
             app_folder: root.to_path_buf(),
             user_data: user_data.to_path_buf(),
@@ -154,7 +180,7 @@ pub fn launch_ctx_ui(
     let info = Arc::new(InfoCtx::new(
         Arc::new(StoreHost::new()),
         Arc::new(SystemClock),
-        InfoPlatform::Linux,
+        info_platform,
         InfoPaths {
             app_folder: root.to_path_buf(),
             user_data: user_data.to_path_buf(),
@@ -175,6 +201,19 @@ pub fn launch_ctx_ui(
 impl Rig {
     pub fn new() -> Rig {
         Rig::build(Shutdown::new(), None, true, None)
+    }
+
+    /// A rig whose engine is on Windows when the host is (Linux otherwise, as [`Rig::new`]). The runner spawns by the target
+    /// platform's rules: a Linux engine runs `./<bin>` in the binary's folder, which Windows resolves against the test's own
+    /// working directory rather than the child's, so a test that runs a Game-class child on a Windows host needs the
+    /// engine on the host's platform, as production has it.
+    pub fn on_host_platform() -> Rig {
+        let platform = if cfg!(windows) {
+            EnginePlatform::Windows
+        } else {
+            EnginePlatform::Linux
+        };
+        Rig::build_on(Shutdown::new(), None, true, None, platform)
     }
 
     pub fn with_shutdown(shutdown: Shutdown) -> Rig {
@@ -219,6 +258,16 @@ impl Rig {
         alt_bin: bool,
         ui: Option<Arc<dyn EngineUi>>,
     ) -> Rig {
+        Rig::build_on(shutdown, log, alt_bin, ui, EnginePlatform::Linux)
+    }
+
+    fn build_on(
+        shutdown: Shutdown,
+        log: Option<Arc<RecordingLog>>,
+        alt_bin: bool,
+        ui: Option<Arc<dyn EngineUi>>,
+        platform: EnginePlatform,
+    ) -> Rig {
         let home = FakeHome::new("nile-runner-stub-");
         let root = home.root().to_path_buf();
         // The user's alternative binary: what `getNileBin` reads first.
@@ -231,7 +280,7 @@ impl Rig {
         }
         let sink = log.map(|l| l as Arc<dyn LaunchLogSink>);
         let ctx = NileCtx::new(
-            launch_ctx_ui(&root, &root, shutdown, sink, None, ui),
+            launch_ctx_on(&root, &root, shutdown, sink, None, ui, platform),
             NilePaths::derive(&root, &root, &root.join("tools")),
             Platform::Linux,
         );
