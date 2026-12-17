@@ -2019,7 +2019,7 @@ Plans:
   3. The finished list and persisted queue state survive restart
   4. The TypeScript download manager, `easydl` and their sidecar registrations are deleted in this phase
 
-**Plans:** 17/22 plans executed
+**Plans:** 20/22 plans executed
 
 Plans:
 **Wave 1**
@@ -2054,9 +2054,9 @@ Plans:
 - [x] 93-17-PLAN.md — cutover: Rust owns the queue and its seven channels
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 93-18-PLAN.md — GOG redist enqueues in-process; the redist frame and listener deleted
-- [ ] 93-19-PLAN.md — bridge launch update gate moved to Rust; TS gate, shims and parsers deleted
-- [ ] 93-20-PLAN.md — D-09 live-check todo for Phase 98, ownership rows, crates README, validation map
+- [x] 93-18-PLAN.md — GOG redist enqueues in-process; the redist frame and listener deleted
+- [x] 93-19-PLAN.md — bridge launch update gate moved to Rust; TS gate, shims and parsers deleted
+- [x] 93-20-PLAN.md — D-09 live-check todo for Phase 98, ownership rows, crates README, validation map
 
 **Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 93-21-PLAN.md — delete the TS download manager behind a port-complete gate, with its queue-only shims and the non-Steam router install/update members

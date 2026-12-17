@@ -70,3 +70,7 @@ before reporting (the operator needs the network to talk to Claude). Record each
   hooks in `src-tauri/src/sidecar.rs` and the `BridgeHandOff` port (93-14).
 - The queue's 32-bit Windows-reinstall offer goes through the existing `gogMacArchVerdict` frame and its sidecar
   listener. Whatever replaces that listener must keep serving the queue (93-15).
+
+## Also check (added after 93-19)
+
+- Bridge update-before-play: launch a bridged game that has a pending update. Expect the native dialog, the notice if the update is aborted, and "Update now" running the queued update to completion. Not run live by 93-19.
