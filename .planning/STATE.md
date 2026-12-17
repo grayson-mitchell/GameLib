@@ -6,10 +6,10 @@ current_phase: 93
 current_phase_name: Download manager
 status: executing
 stopped_at: 92.2-22 blocked at the pre-push scan (Tasks 2 and 3 done)
-last_updated: "2026-12-17T09:45:09.085Z"
+last_updated: "2026-12-17T10:01:42.630Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 93 execution started
-state_head: d62e5b73ffa653d314d80c89d92167b70c0272ac
+state_head: f84e33a06d8c66bbb50b4f5539fbf746310b4ebc
 progress:
   total_phases: 42
   completed_phases: 31
@@ -2724,6 +2724,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261209-usd | Record D-54 in 91.2-CONTEXT and action the 5 unclaimed legendary todos | 2026-12-09 | ef7e04d9d | — | [261209-usd-record-d-54-in-91-2-context-and-action-t](./quick/261209-usd-record-d-54-in-91-2-context-and-action-t/) |
 | 261211-9uv | Bridge Stop clears the engine selection; record Phase 87 owed checks 56b-1, 56b-2, 56b-3, 56c-3 | 2026-12-11 | 535ec1466b | — | [261211-9uv-bridge-stop-clears-the-engine-selection-](./quick/261211-9uv-bridge-stop-clears-the-engine-selection-/) |
 | 261217-uns | Fix open 95.1 review findings (IN-06 skipped) | 2026-12-17 | d62e5b73ff | — | [261217-uns-fix-open-95-1-review-findings](./quick/261217-uns-fix-open-95-1-review-findings/) |
+| 261217-vml | Retire expired D-13 DRM gate test; drop unreachable bottle-guard comparison | 2026-12-17 | f84e33a06d | — | [261217-vml-retire-stale-drm-gate-and-drop-unreachab](./quick/261217-vml-retire-stale-drm-gate-and-drop-unreachab/) |
 
 ## Deferred Items
 
