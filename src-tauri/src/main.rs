@@ -124,6 +124,7 @@ mod dialogs;
 mod engine_dispatch;
 mod engine_log;
 mod downloads_dispatch;
+mod downloads_native;
 mod gog_dispatch;
 mod gog_native;
 mod humble_action_transport;
@@ -2588,6 +2589,8 @@ mod tests {
         "art_scheme.rs",
         "clipboard.rs",
         "dialogs.rs",
+        "downloads_dispatch.rs",
+        "downloads_native.rs",
         "engine_dispatch.rs",
         "engine_log.rs",
         "gog_dispatch.rs",
@@ -2676,6 +2679,8 @@ mod tests {
         include_str!("art_scheme.rs"),
         include_str!("clipboard.rs"),
         include_str!("dialogs.rs"),
+        include_str!("downloads_dispatch.rs"),
+        include_str!("downloads_native.rs"),
         include_str!("engine_dispatch.rs"),
         include_str!("engine_log.rs"),
         include_str!("gog_dispatch.rs"),

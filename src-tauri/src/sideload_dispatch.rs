@@ -398,40 +398,40 @@ const ADD_NEW_APP_NOTE: &str = "addNewApp answered on the native path";
 static ADD_NEW_APP_NOTED: AtomicBool = AtomicBool::new(false);
 
 /// One field check of a strict object: the value is the right type and within its bound.
-type FieldCheck = fn(&Value) -> bool;
+pub(crate) type FieldCheck = fn(&Value) -> bool;
 
-/// A string of at most `max` UTF-16 units (`z.string().max(max)`).
-fn text_within(value: &Value, max: usize) -> bool {
+/// A string of at most `max` code points, which is what `z.string().max(max)` counts in zod 4 (a surrogate pair is one).
+pub(crate) fn text_within(value: &Value, max: usize) -> bool {
     value
         .as_str()
-        .is_some_and(|text| text.encode_utf16().count() <= max)
+        .is_some_and(|text| text.chars().count() <= max)
 }
 
 /// `str()` of the game-info schema: at most 4096 units.
-fn short_text(value: &Value) -> bool {
+pub(crate) fn short_text(value: &Value) -> bool {
     text_within(value, 4096)
 }
 
 /// `nonEmptyString()`: 1 to 4096 units.
-fn non_empty_text(value: &Value) -> bool {
+pub(crate) fn non_empty_text(value: &Value) -> bool {
     short_text(value) && value.as_str().is_some_and(|text| !text.is_empty())
 }
 
 /// `prose()`: a store description, a changelog, a requirement text, at most 262144 units.
-fn prose_text(value: &Value) -> bool {
+pub(crate) fn prose_text(value: &Value) -> bool {
     text_within(value, 262_144)
 }
 
 /// `artUrl()`: at most 65536 units.
-fn art_url(value: &Value) -> bool {
+pub(crate) fn art_url(value: &Value) -> bool {
     text_within(value, 65_536)
 }
 
-fn boolean(value: &Value) -> bool {
+pub(crate) fn boolean(value: &Value) -> bool {
     value.is_boolean()
 }
 
-fn number(value: &Value) -> bool {
+pub(crate) fn number(value: &Value) -> bool {
     value.is_number()
 }
 
@@ -442,7 +442,7 @@ fn texts_within(value: &Value, max: usize) -> bool {
         .is_some_and(|list| list.len() <= max && list.iter().all(short_text))
 }
 
-fn texts_4096(value: &Value) -> bool {
+pub(crate) fn texts_4096(value: &Value) -> bool {
     texts_within(value, 4096)
 }
 
@@ -451,12 +451,12 @@ fn texts_256(value: &Value) -> bool {
 }
 
 /// `z.enum(['32', '64', 'unknown'])`.
-fn mac_arch(value: &Value) -> bool {
+pub(crate) fn mac_arch(value: &Value) -> bool {
     matches!(value.as_str(), Some("32" | "64" | "unknown"))
 }
 
 /// `installPlatform`: every `InstallPlatform` member.
-fn install_platform(value: &Value) -> bool {
+pub(crate) fn install_platform(value: &Value) -> bool {
     matches!(
         value.as_str(),
         Some(
@@ -475,7 +475,7 @@ fn install_platform(value: &Value) -> bool {
 
 /// `z.strictObject(fields)`: an object with no key outside `fields`, every required key present, every present key passing its check.
 /// An absent optional key passes; a `null` does not (zod's `.optional()` takes `undefined`, which JSON cannot carry).
-fn strict_object(value: &Value, fields: &[(&str, bool, FieldCheck)]) -> bool {
+pub(crate) fn strict_object(value: &Value, fields: &[(&str, bool, FieldCheck)]) -> bool {
     let Value::Object(members) = value else {
         return false;
     };
@@ -512,21 +512,23 @@ fn manifest(value: &Value) -> bool {
     strict_object(value, FIELDS)
 }
 
-/// `installedInfoShape`, every key optional (the game's `install` is a `Partial<InstalledInfo>`).
+/// `installedInfoShape`, every key optional (the game's `install` is a `Partial<InstalledInfo>`). The Steam and GOG shapes
+/// extend it (`downloads_native`).
+pub(crate) const INSTALLED_INFO_FIELDS: &[(&str, bool, FieldCheck)] = &[
+    ("manifest", false, manifest),
+    ("executable", false, short_text),
+    ("install_path", false, short_text),
+    ("install_size", false, short_text),
+    ("is_dlc", false, boolean),
+    ("version", false, short_text),
+    ("platform", false, install_platform),
+    ("appName", false, short_text),
+    ("language", false, short_text),
+    ("branch", false, short_text),
+];
+
 fn installed_info(value: &Value) -> bool {
-    const FIELDS: &[(&str, bool, FieldCheck)] = &[
-        ("manifest", false, manifest),
-        ("executable", false, short_text),
-        ("install_path", false, short_text),
-        ("install_size", false, short_text),
-        ("is_dlc", false, boolean),
-        ("version", false, short_text),
-        ("platform", false, install_platform),
-        ("appName", false, short_text),
-        ("language", false, short_text),
-        ("branch", false, short_text),
-    ];
-    strict_object(value, FIELDS)
+    strict_object(value, INSTALLED_INFO_FIELDS)
 }
 
 fn about(value: &Value) -> bool {
@@ -553,20 +555,22 @@ fn requirements(value: &Value) -> bool {
         .is_some_and(|list| list.len() <= 256 && list.iter().all(requirement))
 }
 
+/// `extraInfoShape`. The Steam shape extends it (`downloads_native`).
+pub(crate) const EXTRA_INFO_FIELDS: &[(&str, bool, FieldCheck)] = &[
+    ("about", false, about),
+    ("reqs", true, requirements),
+    ("releaseDate", false, short_text),
+    ("storeUrl", false, short_text),
+    ("changelog", false, prose_text),
+    ("genres", false, texts_256),
+];
+
 /// `extraInfoSchema`.
 fn extra_info(value: &Value) -> bool {
-    const FIELDS: &[(&str, bool, FieldCheck)] = &[
-        ("about", false, about),
-        ("reqs", true, requirements),
-        ("releaseDate", false, short_text),
-        ("storeUrl", false, short_text),
-        ("changelog", false, prose_text),
-        ("genres", false, texts_256),
-    ];
-    strict_object(value, FIELDS)
+    strict_object(value, EXTRA_INFO_FIELDS)
 }
 
-fn overrides(value: &Value) -> bool {
+pub(crate) fn overrides(value: &Value) -> bool {
     const FIELDS: &[(&str, bool, FieldCheck)] = &[
         ("title", false, short_text),
         ("art_cover", false, art_url),
