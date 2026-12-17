@@ -1,8 +1,4 @@
-import {
-  downloadQueueAsyncArgs,
-  downloadQueueFrontendMessagesArgs,
-  downloadQueueSyncArgs
-} from 'common/types/ipc/downloadQueue'
+import { downloadQueueFrontendMessagesArgs } from 'common/types/ipc/downloadQueue'
 import {
   steamAsyncArgs,
   steamFrontendMessagesArgs
@@ -18,15 +14,6 @@ import {
 
 const noArgs = { valid: [[]], invalid: [['x']] }
 
-const queueSync: FixtureTable<typeof downloadQueueSyncArgs> = {
-  removeFromDMQueue: { valid: [['abc']], invalid: [[], [''], [1]] },
-  resumeCurrentDownload: noArgs,
-  pauseCurrentDownload: noArgs,
-  cancelDownload: { valid: [[true], [false]], invalid: [[], ['yes'], [null]] }
-}
-const queueAsync: FixtureTable<typeof downloadQueueAsyncArgs> = {
-  getDMQueueInformation: noArgs
-}
 const queuePush: FixtureTable<typeof downloadQueueFrontendMessagesArgs> = {
   changedDMQueueInformation: {
     valid: [[[], 'idle']],
@@ -186,16 +173,12 @@ const gogPush: FixtureTable<typeof gogFrontendMessagesArgs> = {
 
 describe('queue, steam, legendary and gog channel schemas', () => {
   it('has a fixture for every key', () => {
-    expectFixtureCoverage(downloadQueueSyncArgs, queueSync)
-    expectFixtureCoverage(downloadQueueAsyncArgs, queueAsync)
     expectFixtureCoverage(downloadQueueFrontendMessagesArgs, queuePush)
     expectFixtureCoverage(steamAsyncArgs, steamAsync)
     expectFixtureCoverage(steamFrontendMessagesArgs, steamPush)
     expectFixtureCoverage(legendaryFrontendMessagesArgs, legendaryPush)
     expectFixtureCoverage(gogFrontendMessagesArgs, gogPush)
   })
-  runFixtureTable(downloadQueueSyncArgs, queueSync)
-  runFixtureTable(downloadQueueAsyncArgs, queueAsync)
   runFixtureTable(downloadQueueFrontendMessagesArgs, queuePush)
   runFixtureTable(steamAsyncArgs, steamAsync)
   runFixtureTable(steamFrontendMessagesArgs, steamPush)
@@ -204,8 +187,6 @@ describe('queue, steam, legendary and gog channel schemas', () => {
 
   it('registers every channel in channelSchemas', () => {
     for (const k of [
-      ...Object.keys(downloadQueueSyncArgs),
-      ...Object.keys(downloadQueueAsyncArgs),
       ...Object.keys(downloadQueueFrontendMessagesArgs),
       ...Object.keys(steamAsyncArgs),
       ...Object.keys(steamFrontendMessagesArgs),

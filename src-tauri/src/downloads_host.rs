@@ -13,9 +13,8 @@
 //! `steaminstall_queue_head_installed` and the cancel-delete by `steaminstall_delete_cancelled`. A Steam install folder can
 //! be shared by several games, so nothing here resolves or removes one itself.
 //!
-//! **No caller yet.** The cutover (93-17) puts [`ShellHost`] and [`ShellEmitter`] in the `DownloadsCtx`, after the store
+//! [`crate::downloads_dispatch::install`] puts [`ShellHost`] and [`ShellEmitter`] in the `DownloadsCtx`, after the store
 //! contexts are installed.
-#![allow(dead_code)]
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;

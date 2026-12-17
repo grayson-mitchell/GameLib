@@ -219,9 +219,6 @@ export function createTestServices(
     clock: overrides.clock ?? createFakeClock(),
     spawnAsync: overrides.spawnAsync ?? spawnAsync,
     quit: overrides.quit ?? quit,
-    downloadQueue:
-      overrides.downloadQueue ??
-      unscriptedMembers<BootServices['downloadQueue']>('download queue', {}),
     host,
     config,
     gameConfigs: overrides.gameConfigs ?? createTestGameConfigs(),

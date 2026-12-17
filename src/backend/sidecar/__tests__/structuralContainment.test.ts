@@ -927,7 +927,8 @@ describe('shadowing: a per-suite os mock is INERT (quick task 260905-jg4)', () =
     // readers rather than one.
     // 20 -> 19 (2026-12-17, Phase 92.3 Plan 15): `runnerAuthFlows.test.ts`, one of the declarers, is deleted with `runnerAuthFlowRegistration.ts`.
     const declarers = shadowedDeclarers()
-    expect(declarers.length).toBeGreaterThanOrEqual(19)
+    // 19 -> 18 (2026-12-17, Phase 93 Plan 17): `downloadQueueFlows.test.ts` no longer boots the sidecar, so it declares no os mock.
+    expect(declarers.length).toBeGreaterThanOrEqual(18)
 
     // ...and every one of them is genuinely shadowed, because none of them IS
     // the effective registration. The effective one is not a `*.test.ts` file

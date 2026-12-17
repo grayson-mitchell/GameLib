@@ -8,12 +8,6 @@ jest.mock('../../logger', () => ({
   flushLogForwarder: jest.fn()
 }))
 const callAll = jest.fn()
-const running = jest.fn(() => false)
-const pause = jest.fn()
-const downloadQueue = {
-  isRunning: () => running(),
-  pauseCurrentDownload: () => pause()
-}
 const destroyHttp = jest.fn()
 const markShuttingDown = jest.fn()
 const deps = {
@@ -21,7 +15,6 @@ const deps = {
     markShuttingDown: () => markShuttingDown(),
     destroyAll: () => destroyHttp()
   },
-  downloadQueue,
   // The abort registry is injected (66.4-13): the release path only needs abortAll.
   aborts: { abortAll: () => callAll() }
 }
@@ -74,32 +67,6 @@ describe('releaseOnStdinEof (debug/sidecar-survives-force-quit)', () => {
     expect(flushedAt).toBeGreaterThan(
       destroyHttp.mock.invocationCallOrder[0] ?? 0
     )
-  })
-
-  it('pauses a running download before aborting, so it stays in the persisted queue', () => {
-    running.mockReturnValueOnce(true)
-    const order: string[] = []
-    pause.mockImplementationOnce(() => order.push('pause'))
-    callAll.mockImplementationOnce(() => order.push('abort'))
-    const input = new PassThrough()
-    releaseOnStdinEof(input, deps)
-    input.resume()
-    input.end()
-    return new Promise<void>((resolve) => setImmediate(resolve)).then(() => {
-      expect(order).toEqual(['pause', 'abort'])
-      expect(destroyHttp).toHaveBeenCalledTimes(1)
-    })
-  })
-
-  it('does not pause an idle queue', () => {
-    const input = new PassThrough()
-    releaseOnStdinEof(input, deps)
-    input.resume()
-    input.end()
-    return new Promise<void>((resolve) => setImmediate(resolve)).then(() => {
-      expect(pause).not.toHaveBeenCalled()
-      expect(callAll).toHaveBeenCalledTimes(1)
-    })
   })
 
   it('still destroys outbound HTTP if aborting throws', () => {

@@ -12,9 +12,6 @@
 //!
 //! A verdict is a boolean: nothing here reports what was wrong, so no argument text can reach a log (T-93-12).
 
-// No route calls these yet: the callers arrive with the cutover (93-17).
-#![allow(dead_code)]
-
 use serde_json::Value;
 
 use crate::sideload_dispatch::{

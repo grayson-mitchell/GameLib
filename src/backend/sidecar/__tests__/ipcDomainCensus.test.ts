@@ -248,11 +248,12 @@ function ownerlessChannels(
  * registration and its `ipc/eosOverlay.ts` declaration file are gone. The scan reads 15 `*FlowRegistration.ts` files, the same count as the
  * on-disk listing.
  *
+ * Phase 93 Plan 17 (2026-12-17): FILES_FLOOR 14 -> 13. The drop is the deliberate deletion of `downloadQueueFlowRegistration.ts`.
  * Phase 92.3 Plan 15 (2026-12-17): FILES_FLOOR 15 -> 14. The drop is the deliberate deletion of `runnerAuthFlowRegistration.ts` (a measured
  * file, not a parse miss): its last five channels are native `nile` and `legendary` channels (nativeChannels.json), so its registration and
  * its `ipc/runnerAuth.ts` declaration file are gone. The scan reads 14 `*FlowRegistration.ts` files, the same count as the on-disk listing.
  */
-const FILES_FLOOR = 14
+const FILES_FLOOR = 13
 
 const DECLARATIONS_FLOOR = 284
 
@@ -283,7 +284,7 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
   it('(a) every channel a FlowRegistration registers is declared in its paired ipc/<domain>.ts', () => {
     const files = registrationFiles()
     assertAtOrAboveFloor('ipcDomainCensus files', files.length, FILES_FLOOR)
-    expect(files.length).toBe(14) // 15 before 92.3-15 deleted runnerAuthFlowRegistration.ts, 16 before 91.1-22 deleted eosOverlayFlowRegistration.ts, 18 before 94-29 deleted humbleFlowRegistration.ts and humbleLoginFlowRegistration.ts, 22 before 84-06 deleted loggerFlowRegistration.ts, 21 before 87-36 deleted wineToolsFlowRegistration.ts, 20 before 87-53 deleted engineFlowRegistration.ts, 19 before 94-22 deleted shortcutsFlowRegistration.ts
+    expect(files.length).toBe(13) // 14 before 93-17 deleted downloadQueueFlowRegistration.ts, 15 before 92.3-15 deleted runnerAuthFlowRegistration.ts, 16 before 91.1-22 deleted eosOverlayFlowRegistration.ts, 18 before 94-29 deleted humbleFlowRegistration.ts and humbleLoginFlowRegistration.ts, 22 before 84-06 deleted loggerFlowRegistration.ts, 21 before 87-36 deleted wineToolsFlowRegistration.ts, 20 before 87-53 deleted engineFlowRegistration.ts, 19 before 94-22 deleted shortcutsFlowRegistration.ts
     for (const f of files) {
       const domain = f.replace('FlowRegistration.ts', '')
       expect(Object.keys(domains)).toContain(domain)

@@ -58,9 +58,8 @@
  *       subset of `main.ts:560-601`: `logSendHandlerReached` (the send-kind
  *       observable), the `logInfo('Frontend Ready', ...)` equivalent, and the
  *       `isSnap`/`isCLINoGui` branches. Still EXCLUDES `handleProtocol(...)`;
- *       the 5s `initQueue(true)` auto-resume is no longer excluded — it was
- *       PORTED here in Phase 35 plan 11 — see the module docstring's
- *       dedicated D-11 paragraph above. NOT byte-equivalent to `main.ts`'s
+ *       the 5s resume of the persisted download queue is the shell's (93-17).
+ *       NOT byte-equivalent to `main.ts`'s
  *       registration shape: `main.ts:560` used `addOneTimeListener` (once-
  *       semantics) for the WHOLE handler; this port used a repeating
  *       `deps.ipc.on` and, once plan 35-11 moved boot work inside it, that
@@ -120,32 +119,17 @@
  * behaviourally by `appShellFlows.test.ts` (mocked `handleProtocol`,
  * asserted not called) — not merely asserted in this comment.
  *
- * The 5-second `initQueue(true)` boot-time auto-resume was ALSO excluded here
- * until Phase 35 plan 11, deferred by SEAM's Phase 32 D-05 (referred to in
- * the plan text as "Phase 33 D-04"). It is now PORTED, because `main.ts` —
- * the only other carrier of that call — is deleted at plan 35-14, and the
- * two blockers that justified the deferral were both measured CLOSED. The
- * full reasoning, with the documents that establish each status, lives on the
- * call itself in the `frontendReady` body below rather than being duplicated
- * here. It is proven behaviourally by `appShellFlows.test.ts` (mocked
- * `initQueue`, asserted called exactly once with `true` under fake timers --
- * including across TWO `frontendReady` deliveries into the same registration,
- * `frontendReadyBootWorkDone`'s one-shot guard being exactly what makes that
- * true; see CR-02, `35-REVIEW.md`, closed by plan 35-21).
+ * The 5-second boot-time resume of the persisted download queue is not here: the Rust shell owns
+ * the queue and starts it from its own `frontendReady` hook (93-17, `downloads_dispatch.rs`).
  *
- * `detectVCRedist()` (quick 260922-v2e) is the second, and so far last, member
- * of the boot-work half guarded by `frontendReadyBootWorkDone` -- ported from
- * `main.ts:296`'s `detectVCRedist(mainWindow)` (deleted in 5643c7583^; finding
- * A7, quick 260906-gej). It runs immediately after the `initQueue(true)`
- * `setTimeout` is scheduled, not inside its callback, and is wrapped in its
- * own try/catch (`logSendFailure('frontendReady -> detectVCRedist', error)`)
- * so a synchronous throw from it can never skip the auto-resume scheduling
- * above it. Its own powershell probe is independently bounded (see
- * `VC_REDIST_PROBE_TIMEOUT_MS` in `backend/utils.ts`). Proven behaviourally by
- * `appShellFlows.test.ts`'s `260922-v2e: detectVCRedist wiring` describe block
- * (mocked `detectVCRedist`, asserted called exactly once with no arguments,
- * including across two deliveries into the same isolated registration, and
- * that a synchronous throw from it does not prevent `initQueue(true)` firing).
+ * `detectVCRedist()` (quick 260922-v2e) is the boot work guarded by `frontendReadyBootWorkDone`
+ * -- ported from `main.ts:296`'s `detectVCRedist(mainWindow)` (deleted in 5643c7583^; finding
+ * A7, quick 260906-gej). It is wrapped in its own try/catch
+ * (`logSendFailure('frontendReady -> detectVCRedist', error)`), and its powershell probe is
+ * independently bounded (see `VC_REDIST_PROBE_TIMEOUT_MS` in `backend/utils.ts`). Proven
+ * behaviourally by `appShellFlows.test.ts`'s `260922-v2e: detectVCRedist wiring` describe block
+ * (mocked `detectVCRedist`, asserted called exactly once with no arguments, including across two
+ * deliveries into the same isolated registration).
  *
  * Uses platformApi's own `ipcMain` directly (not `backend/ipc`'s typed
  * `addHandler`/`addListener`) — `backend/ipc.ts` itself imports the real
@@ -189,7 +173,6 @@ import type { MirrorRegistry } from '../stores/mirrorCell'
 // Phase 35 plan 11: boot-time download-queue auto-resume, ported from
 // `main.ts:613` before that file is deleted at plan 35-14. See the
 // `frontendReady` handler below for the full contingency analysis.
-import type { DownloadQueue } from '../downloadmanager/downloadqueue'
 import type {
   BootServices,
   Stores,
@@ -350,7 +333,6 @@ export interface AppShellFlowDeps
   storeMirrors: Pick<MirrorRegistry, 'flushStores'>
   /** The boot-owned abort registry the `abort` channel signals (66.4-13). */
   aborts: Pick<AbortRegistry, 'call'>
-  downloadQueue: Pick<DownloadQueue, 'initQueue'>
   quit: Pick<QuitHandler, 'handleExit'>
   stores: Pick<Stores, 'kvs'>
   config: Pick<GlobalConfigSlice, 'getSettings' | 'setSetting'>
@@ -578,8 +560,7 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
   // `logSendHandlerReached` is the FIRST statement -- the only proof this
   // handler ran, since a send channel fails silently. Body is a deliberate
   // SUBSET of main.ts:560-601 -- see this module's own docstring for the two
-  // exclusions (handleProtocol, initQueue) and why each is preserved, not a
-  // regression.
+  // exclusion (handleProtocol) and why it is preserved, not a regression.
   deps.ipc.on('frontendReady', () => {
     try {
       logSendHandlerReached('frontendReady')
@@ -652,85 +633,17 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
       // warm ones via registerProtocolUrlHandler(); re-running it here would
       // double-handle a gamelib:// link.
       //
-      // PORTED IN PHASE 35 PLAN 11 (SEAM Phase 32 D-05 / "Phase 33 D-04"):
-      // the 5-second boot-time download-queue auto-resume, carried across
-      // from `main.ts:603-614`. Previously EXCLUDED here and deferred to
-      // Phase 35; `main.ts` is deleted at plan 35-14, so this was the last
-      // point at which the capability could survive the cutover.
-      //
-      // `main.ts:611-613`'s own comment, carried across verbatim in intent:
-      //   debug/steam-install-slow-start (Thread B): isStartup=true -- the
-      //   only call site that must NOT auto-start a persisted Steam queue
-      //   head (see initQueue's doc comment in downloadqueue.ts).
-      //   GOG/Epic/Amazon keep auto-resuming here unchanged.
-      //
-      // Why `isStartup=true` is the SAFE argument rather than the risky one,
-      // and why the two blockers that justified the original suppression do
-      // not reach this call: `isStartup` is ITSELF the Steam suppression.
-      // `downloadqueue.ts:116`'s loop breaks before `installQueueElement()`
-      // for any `runner === 'steam'` head, surfacing it as resumable instead.
-      // Both blockers named by the suppression are Steam-only and therefore
-      // structurally unreachable from here:
-      //   - G-30-02 (Steam install-hang) -- CLOSED, resolved 2026-07-24,
-      //     hardware-proven by the Phase 33 plan 33-05 D-13 live gate
-      //     (.planning/debug/steam-install-spinner-hangs-tauri-live-g3002.md).
-      //   - The CrossOver-bottle startup-resume auto-launch -- CLOSED, fixed
-      //     2026-08-16 (quick task 260816-i8a); `library.ts:818` now surfaces
-      //     an interrupted install as resumable and never auto-drives it
-      //     (.planning/todos/completed/
-      //      steam-startup-download-resume-autoopens-crossover.md).
-      // Defence in depth for the non-Steam runners this DOES auto-resume:
-      // `installQueueElement`'s stall watchdog (downloadmanager/utils.ts)
-      // force-terminates a never-settling install rather than hanging.
-      //
       // CR-02 (35-REVIEW.md, plan 35-21): the sidecar OUTLIVES the renderer, so a renderer
-      // reload (devtools reload, webview crash-recovery, a future in-app reload path)
-      // re-delivers `frontendReady` into this SAME process. the IPC registry's `on`
-      // has no once-semantics of its own (unlike Electron's real `ipcMain`, which the
-      // original `main.ts:560` reached via `addOneTimeListener` -> `ipcMain.once`), so a
-      // second delivery would schedule a SECOND `initQueue(true)` against the same queue
-      // head with no re-entrancy guard on `initQueue` itself. `frontendReadyBootWorkDone`
-      // (module-scoped, declared above) restores that one-shot guarantee for just this
-      // block, without also silencing the observability/dialog logic above, which is
-      // allowed to repeat (see that flag's own doc comment).
+      // reload re-delivers `frontendReady` into this SAME process, and the IPC registry's `on`
+      // has no once-semantics. `claimFrontendReadyBootWork` makes the block below one-shot
+      // without silencing the observability/dialog logic above, which is allowed to repeat.
       if (deps.appShell.claimFrontendReadyBootWork()) {
-        // `.unref()` (the one intentional difference from `main.ts:613`): under
-        // Electron this timer lived in a process the app itself kept alive, so
-        // holding the event loop open was harmless. The sidecar is a plain
-        // `node` process, and a ref'd 5s timer here keeps the loop alive for 5
-        // seconds after all work is done — which showed up immediately as
-        // "Jest did not exit one second after the test run has completed" in
-        // `appShellFlows.test.ts`. The sidecar's own RPC stdin stream keeps the
-        // process alive in production, so the timer still fires normally there;
-        // `.unref()` only removes its claim on the loop, never its scheduling.
-        setTimeout(() => {
-          logInfo('Starting the Download Queue', LogPrefix.Backend)
-          void deps.downloadQueue.initQueue(true)
-        }, 5000).unref()
-
-        // Quick task 260922-v2e: ports old `main.ts:296` `detectVCRedist(mainWindow)`
-        // (deleted in 5643c7583^; finding A7, quick 260906-gej) into the Tauri-era
-        // sidecar. WHY HERE and not `bootstrap.ts`'s `init()` (D1): the in-app dialog
-        // path (`showDialogBoxModalAuto` -> `sendFrontendMessage('showDialog')`) is
-        // one-way and is silently dropped if no renderer listener is mounted yet
-        // (`preload/tauriTransport.ts`'s `listen()` has no buffer/replay) -- a call in
-        // `init()` would run the probe before the webview has even loaded and the
-        // dialog would vanish. `frontendReady` is the same hook the Snap warning above
-        // already uses for exactly this reason. WHY AFTER the `initQueue` scheduling
-        // (D2): a synchronous throw from `detectVCRedist` must never skip the
-        // download-queue auto-resume -- ordering matters, not just presence. WHY
-        // ONE-SHOT (D2): matches the old semantics (`createWindow()` ran once per
-        // process) and stops a renderer reload from re-spawning powershell; reusing
-        // `frontendReadyBootWorkDone` (already `true` at this point in this branch)
-        // is exactly the same guard `initQueue` above relies on. The powershell probe
-        // itself is bounded inside `detectVCRedist` (`VC_REDIST_PROBE_TIMEOUT_MS`,
-        // CLAUDE.md "The sidecar's exit contract", half 2, in-flight work) -- this
-        // call site adds no additional bound of its own. No-op off Windows via
-        // `detectVCRedist`'s own `!isWindows` early return -- costs one function call
-        // on macOS/Linux and spawns nothing. Wrapped in its OWN try/catch (rather than
-        // relying solely on this handler's outer one) so a future refactor that
-        // reorders this block still cannot let a `detectVCRedist` throw skip the
-        // `initQueue` scheduling above it.
+        // Quick task 260922-v2e: ports old `main.ts:296` `detectVCRedist(mainWindow)`. It runs
+        // here and not in `bootstrap.ts`'s `init()` because the in-app dialog path
+        // (`showDialogBoxModalAuto` -> `sendFrontendMessage('showDialog')`) is one-way and is
+        // dropped if no renderer listener is mounted yet. One-shot, so a renderer reload does not
+        // re-spawn powershell. The probe is bounded inside `detectVCRedist`
+        // (`VC_REDIST_PROBE_TIMEOUT_MS`), and it is a no-op off Windows.
         try {
           // Async since 66.2-11 (the probe runs through the runner): a rejection is logged,
           // never unhandled. `Promise.resolve` also tolerates a mocked synchronous return.
@@ -849,8 +762,8 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
   })
 
   // Initial sync: correct the tray's startup image (main.rs's `.setup()` builds the tray with
-  // the RESOLVED Auto variant) to the user's stored `trayIconVariant` mode. Deferred via `setImmediate` (Rule 3 fix, same shape as
-  // `downloadQueueFlowRegistration.ts`'s D-05 precedent): `registerAppShellFlows()`
+  // the RESOLVED Auto variant) to the user's stored `trayIconVariant` mode. Deferred via `setImmediate` (Rule 3 fix):
+  // `registerAppShellFlows()`
   // runs synchronously at `handlers.ts`'s top-level `import './handlers'`
   // (`bootstrap.ts` Step 2), BEFORE `initLogger()` (Step 3) has run -- and
   // the config slice's first-ever read in this process can itself synchronously

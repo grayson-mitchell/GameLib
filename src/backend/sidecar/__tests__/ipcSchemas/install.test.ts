@@ -66,64 +66,6 @@ const table: FixtureTable<typeof installAsyncArgs> = {
   // `steamlaunch` slice); their vectors live in nativeChannels.json.
   // 90.1-20: getSteamUpdateInfo and getSteamOptInDlc went native (the `steaminstall` slice); their vectors live in
   // nativeChannels.json.
-  install: {
-    valid: [
-      ...perRunner.map((g) => [installArg(g)]),
-      [{ ...installArg(gameInfo), steamOptInDlc: ['313250'] }],
-      [installArg(legendaryWithDlc)],
-      [
-        {
-          appName: '220',
-          gameInfo,
-          installDlcs: [],
-          installLanguage: 'en-US',
-          path: '/home/user/Games',
-          platformToInstall: 'Windows',
-          runner: 'steam',
-          steamForceWindowsViaBottle: true
-        }
-      ],
-      [
-        {
-          appName: 'abc',
-          runner: 'legendary',
-          gameInfo,
-          path: 'C:\\Games',
-          platformToInstall: 'Win32',
-          sdlList: ['x'],
-          branch: 'live',
-          build: '1',
-          size: '1 GB'
-        }
-      ]
-    ],
-    invalid: [
-      ...perRunner.flatMap((g) =>
-        strictRejects(g).map((bad) => [installArg(bad)])
-      ),
-      [
-        {
-          appName: '220',
-          gameInfo,
-          path: '/p',
-          platformToInstall: 'Windows',
-          runner: 'steam',
-          smuggled: true
-        }
-      ],
-      [{ appName: '220', runner: 'steam', gameInfo, path: '/p' }],
-      [{ ...installArg(gameInfo), steamOptInDlc: 'nope' }],
-      [
-        {
-          appName: '220',
-          runner: 'epic',
-          gameInfo,
-          path: '/p',
-          platformToInstall: 'Windows'
-        }
-      ]
-    ]
-  },
   uninstall: {
     valid: [
       ['220', 'steam', false, false],
@@ -203,47 +145,6 @@ const table: FixtureTable<typeof installAsyncArgs> = {
         }
       ],
       [{ appName: 'abc', path: '/g', runner: 'sideload', platform: 'Dos' }]
-    ]
-  },
-  updateGame: {
-    valid: [
-      ...perRunner.map((g) => [updateArg(g)]),
-      [updateArg(legendaryWithDlc)],
-      [{ ...updateArg(gameInfo), steamOptInDlc: [] }],
-      [
-        {
-          gameInfo: installedGameInfo,
-          appName: '1441974651',
-          runner: 'gog',
-          installDlcs: ['dlc1'],
-          installLanguage: 'en-US',
-          branch: 'beta',
-          build: '55'
-        }
-      ],
-      [
-        {
-          gameInfo: installedGameInfo,
-          appName: '1441974651',
-          runner: 'gog',
-          path: '/home/user/Games/hl2',
-          platformToInstall: 'Windows'
-        }
-      ]
-    ],
-    invalid: [
-      ...perRunner.flatMap((g) =>
-        strictRejects(g).map((bad) => [updateArg(bad)])
-      ),
-      [
-        {
-          gameInfo: installedGameInfo,
-          appName: '1',
-          runner: 'gog',
-          smuggled: 1
-        }
-      ],
-      [{ appName: '1', runner: 'gog' }]
     ]
   }
 }

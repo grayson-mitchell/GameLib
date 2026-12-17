@@ -136,8 +136,7 @@ jest.mock('backend/constants/environment', () => ({
   // Plan 05 (REQ-34.6-04/07/13): frontendReady's two byte-equivalent branches.
   // Fixed false so this suite exercises the normal (non-Snap, non-CLI) boot
   // path — the plan's own <behavior> spec targets the handleProtocol
-  // exclusion assertion and (Phase 35 plan 11) the initQueue auto-resume
-  // assertion, not these two branches.
+  // exclusion assertion, not these two branches.
   isSnap: false,
   isCLINoGui: false
 }))
@@ -185,8 +184,7 @@ jest.mock('i18next', () => ({
 }))
 
 // ── abort handler mock — a narrow jest.fn() boundary so `abort`'s wiring can
-// be asserted directly, mirroring downloadQueueFlows.test.ts's own boundary
-// choice for backend/storeManagers ───────────────────────────────────────────
+// be asserted directly, a narrow boundary ───────────────────────────────────────────
 // The registry is boot-built (66.4-13): the mock exposes `createAbortRegistry` (the factory the
 // boot step and createTestServices call) over two narrow jest.fn() boundaries. `abortAll` is
 // what `handleExit`'s DESTRUCTIVE branch calls (CR-04: it must exist, or that branch throws a
@@ -203,18 +201,6 @@ jest.mock('../../utils/aborthandler/aborthandler', () => ({
     abortAll: () => mockedCallAllAbortControllers()
   })
 }))
-
-// ── download queue stub (66.1-11): the queue is a boot service now, so the boot gets this stub
-// as its prebuilt `downloadQueue` and the isolated registrations receive it by deps. Only
-// `initQueue` is asserted on; `isRunning` stays falsy so the quit tests see an idle queue
-// (undefined after `resetMocks`). Until Phase 35 plan 11 the frontendReady test asserted
-// initQueue was NEVER called; plan 11 ported the boot-time auto-resume, so the test now asserts
-// it IS called exactly once with `true` after 5s.
-const downloadQueueStub = {
-  initQueue: jest.fn(),
-  isRunning: jest.fn(),
-  pauseCurrentDownload: jest.fn()
-}
 
 // ── protocol mock — Plan 05 (REQ-34.6-04/07/13): spreads the REAL module (already
 // transitively loaded today via `bootstrap.ts`'s own `import { handleProtocol } from
@@ -276,6 +262,7 @@ import {
   RUST_LAUNCH_READOPTED_ANNOUNCE,
   RUST_LEGENDARY_CLEAR_CACHE,
   RUST_NOTIFICATION_SHOW,
+  RUST_DOWNLOADS_IS_RUNNING,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STORE_READ_ONLY_NOTICE,
   RUST_TRAY_SET_ICON,
@@ -377,7 +364,6 @@ function directDeps(stores: unknown = {}, sendFrontendMessage = jest.fn()) {
         scopedConfigFactory().setSetting(...args)
     },
     managers: { library: {} } as never,
-    downloadQueue: downloadQueueStub,
     quit: { handleExit: jest.fn().mockResolvedValue(undefined) },
     stores: stores as never,
     // A fresh instance per direct registration, as a fresh module registry gave before 66.4-16.
@@ -403,7 +389,6 @@ function boot() {
       // the store flush (2 s budget) before handleExit, so the boot's stores sit on a root whose
       // in-process disk sink answers every frame at once (the shell's role).
       storeRoot: createTestStoreRoot(),
-      downloadQueue: downloadQueueStub as never,
       // Delegates every call to whatever the global config returns NOW, so `mockAppSettings`
       // after boot (the tray tests) is what the registrations read, as with the static getter.
       config: new Proxy(
@@ -470,15 +455,16 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
     mockedCallAbortController.mockClear()
     mockedCallAllAbortControllers.mockClear()
     // 96-17: the quit dialog's bridged-session question is Rust's `steambridge_helper_hosting`; nothing hosts a game here.
-    mockRequestRustInvoke
-      .mockReset()
-      .mockImplementation((channel: string) =>
-        Promise.resolve(
-          channel === RUST_STEAMBRIDGE_HELPER_HOSTING
-            ? { hosting: false }
+    mockRequestRustInvoke.mockReset().mockImplementation((channel: string) =>
+      Promise.resolve(
+        channel === RUST_STEAMBRIDGE_HELPER_HOSTING
+          ? { hosting: false }
+          : // 93-17: and its download question is the shell's queue; nothing downloads here.
+            channel === RUST_DOWNLOADS_IS_RUNNING
+            ? false
             : undefined
-        )
       )
+    )
     warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {})
   })
 
@@ -1148,15 +1134,9 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
     it("calls logSendHandlerReached('frontendReady') as its FIRST observable effect, then the Frontend Ready log line", async () => {
       const logInfoSpy = jest.spyOn(loggerModule, 'logInfo')
 
-      // This is the FIRST frontendReady delivery into the shared registration, so it is
-      // the one that arms the 5s `initQueue(true)` auto-resume `setTimeout`. Under REAL
-      // timers that timer outlives this test and fires ~5s into the run against the ONE
-      // `initQueue` mock -- `a fresh-registry scope` re-uses an already-instantiated mock
-      // from the main registry rather than re-running the factory -- which is how the
-      // `toHaveBeenCalledTimes(1)` assertions in the isolated initQueue tests below
-      // intermittently saw 2 (todo 2026-10-05). Fake timers here mean it never arms; the
-      // stream plumbing (`writeSend` -> stdin `data`) rides on nextTick/microtasks, and
-      // `flush()` on setImmediate, so all three stay real.
+      // Fake timers, so nothing this delivery schedules outlives the test. The stream plumbing
+      // (`writeSend` -> stdin `data`) rides on nextTick/microtasks, and `flush()` on
+      // setImmediate, so all three stay real.
       jest.useFakeTimers({
         doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask']
       })
@@ -1200,164 +1180,6 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
       await flush()
 
       expect(appRuntime.protocol.isFrontendReady()).toBe(true)
-    })
-
-    // ── Phase 35 plan 11: boot-time download-queue auto-resume (SEAM Phase 32
-    // D-05, referred to in the plan text as "Phase 33 D-04"). Ported from
-    // `main.ts:613` because `main.ts` is deleted at plan 35-14; without this
-    // the app would permanently stop resuming interrupted downloads at
-    // startup. Branch A was taken (port ENABLED) because both blockers named
-    // by the original suppression measured CLOSED — see the plan summary.
-    //
-    // ISOLATED (a fresh-registry scope, CR-02 follow-up, 35-21): `frontendReadyBootWorkDone`
-    // is a module-scoped flag in `appShellFlowRegistration.ts` that -- correctly, matching
-    // production, where the sidecar really is one process -- never resets between `it()`
-    // blocks in the SHARED module registry. Two earlier tests in this same `describe`
-    // ('calls logSendHandlerReached...' and 'does NOT call handleProtocol...') already
-    // deliver `frontendReady` against that SAME shared registration, which flips the
-    // shared flag `true` before this test ever runs, permanently suppressing
-    // `initQueue` for the rest of the file. A fresh module registry gives this test its
-    // own, never-yet-flipped `frontendReadyBootWorkDone` -- calling `registerAppShellFlows()`
-    // directly (mirroring the REQ-34.1-07 precedent below) and invoking the registered
-    // `frontendReady` listener directly, rather than round-tripping through
-    // `boot()`/`writeSend()`, both of which are statically bound to the shared/
-    // outer module registry and cannot reach an isolated instance.
-    //
-    // `doNotFake: ['setImmediate']` because this suite's `flush()` helper is
-    // built on `setImmediate`; faking it would deadlock the await below while
-    // still leaving `setTimeout` faked, which is the only timer under test.
-    it('Phase 35 plan 11: DOES schedule the boot-time auto-resume -- initQueue is not called before 5s, then called exactly once with isStartup true', async () => {
-      let isolatedInitQueue!: jest.Mock
-      let frontendReadyListener!: () => void
-
-      jest.useFakeTimers({ doNotFake: ['setImmediate'] })
-      inFreshRegistry(() => {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const isolatedConfigGet = require('backend/config')
-          .createGlobalConfig as jest.Mock
-        isolatedConfigGet.mockReturnValue({
-          getSettings: () => ({ language: 'en' }),
-          setSetting: jest.fn(),
-          set: jest.fn(),
-          flush: jest.fn()
-        })
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const isolatedRequestRustInvoke = require('../sidecarRpc')
-          .requestRustInvoke as jest.Mock
-        isolatedRequestRustInvoke.mockResolvedValue(undefined)
-
-        isolatedInitQueue = downloadQueueStub.initQueue
-
-        // `frontendReady`'s handler calls `logInfo()` unconditionally near the top of its
-        // body (before the guard under test is ever reached). `logInfo` reads a
-        // module-scoped `heroicLogWriter` that is only assigned by `initHeadless()` --
-        // normally done once by `bootstrap.ts`'s `boot()` path, which this
-        // isolated instance never runs. Without this call, `logInfo` throws synchronously
-        // ("Cannot read properties of undefined (reading 'logInfo')"), the handler's own
-        // try/catch swallows it via `logSendFailure` (a console.warn, easy to miss), and
-        // the `setTimeout` below is never reached -- this instance mirrors the (also
-        // isolated) `REQ-34.1-07 registerAppShellFlows() performs exactly one initial
-        // sync invoke` precedent's safety, except that precedent's `changeTrayColor` path
-        // never touches the logger, so it never needed this call.
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        require('../../logger').initHeadless()
-
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const isolatedModule = require('../appShellFlowRegistration')
-        isolatedModule.registerAppShellFlows(directDeps())
-        const isolatedListenerRegistry = directListeners()
-        ;[frontendReadyListener] = isolatedListenerRegistry.get('frontendReady')
-      })
-
-      try {
-        frontendReadyListener()
-        await flush()
-
-        // The call must be DEFERRED, not synchronous -- a synchronous
-        // initQueue at frontendReady would race the sidecar's own boot.
-        expect(isolatedInitQueue).not.toHaveBeenCalled()
-
-        jest.advanceTimersByTime(4999)
-        expect(isolatedInitQueue).not.toHaveBeenCalled()
-
-        jest.advanceTimersByTime(1)
-        expect(isolatedInitQueue).toHaveBeenCalledTimes(1)
-        // isStartup=true is load-bearing and is NOT merely "the same as
-        // main.ts": it is ITSELF the Steam suppression. downloadqueue.ts's
-        // initQueue breaks before installQueueElement() for a persisted
-        // `runner === 'steam'` queue head when this argument is true,
-        // surfacing it as resumable instead. A regression to
-        // initQueue()/false here would silently start auto-driving Steam
-        // installs on every boot.
-        expect(isolatedInitQueue).toHaveBeenCalledWith(true)
-      } finally {
-        jest.useRealTimers()
-      }
-    })
-
-    // ── CR-02 (35-REVIEW.md, plan 35-21): once-semantics for the boot-time
-    // auto-resume, restored via `frontendReadyBootWorkDone`'s module-scoped guard. The
-    // sidecar OUTLIVES the renderer, so a renderer reload re-delivers `frontendReady` into
-    // this SAME registration -- `platformApi`'s `ipcMain.on` has no once-semantics of its
-    // own, unlike Electron's real `ipcMain` the original code reached via
-    // `addOneTimeListener`. `initQueue` has no re-entrancy guard, so an unguarded second
-    // delivery would start a second concurrent install of the same queue head.
-    //
-    // ISOLATED for the same reason as the test above: a fresh module registry gives this
-    // test its own, never-yet-flipped `frontendReadyBootWorkDone`, and calling the two
-    // deliveries against the SAME isolated instance (rather than two separate
-    // fresh-registry scopes) is exactly what proves the ONCE-per-process guarantee.
-    it('CR-02: TWO frontendReady deliveries into an ISOLATED registration start the download queue only ONCE', async () => {
-      let isolatedInitQueue!: jest.Mock
-      let frontendReadyListener!: () => void
-
-      inFreshRegistry(() => {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const isolatedConfigGet = require('backend/config')
-          .createGlobalConfig as jest.Mock
-        isolatedConfigGet.mockReturnValue({
-          getSettings: () => ({ language: 'en' }),
-          setSetting: jest.fn(),
-          set: jest.fn(),
-          flush: jest.fn()
-        })
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const isolatedRequestRustInvoke = require('../sidecarRpc')
-          .requestRustInvoke as jest.Mock
-        isolatedRequestRustInvoke.mockResolvedValue(undefined)
-
-        isolatedInitQueue = downloadQueueStub.initQueue
-
-        // See the "Phase 35 plan 11" test above for why this is required: `frontendReady`
-        // calls `logInfo()` unconditionally, which needs `heroicLogWriter` assigned.
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        require('../../logger').initHeadless()
-
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const { registerAppShellFlows } = require('../appShellFlowRegistration')
-        registerAppShellFlows(directDeps())
-        const isolatedListenerRegistry = directListeners()
-        ;[frontendReadyListener] = isolatedListenerRegistry.get('frontendReady')
-      })
-
-      jest.useFakeTimers({ doNotFake: ['setImmediate'] })
-      try {
-        frontendReadyListener()
-        await flush()
-        frontendReadyListener()
-        await flush()
-
-        jest.advanceTimersByTime(5000)
-
-        // RED-proof (recorded verbatim in the SUMMARY): reverting the fix -- calling
-        // `initQueue(true)` unconditionally on every delivery instead of behind
-        // `frontendReadyBootWorkDone` -- flips this to `toHaveBeenCalledTimes(2)` and
-        // this assertion fails.
-        expect(isolatedInitQueue).toHaveBeenCalledTimes(1)
-        expect(isolatedInitQueue).toHaveBeenCalledWith(true)
-      } finally {
-        jest.useRealTimers()
-      }
     })
 
     // Phase 68 D-05, Phase 85 (85-16, D-12; 85-24): the notice is raised by Rust from its own
@@ -1414,9 +1236,9 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
     // ISOLATED like the tests above so the module-scoped one-shot flag starts unflipped.
     function isolatedFrontendReady(
       rustInvokeImpl: (channel: string) => Promise<unknown>
-    ): { rustInvoke: jest.Mock; initQueue: jest.Mock; deliver: () => void } {
+    ): { rustInvoke: jest.Mock; bootWork: jest.Mock; deliver: () => void } {
       let rustInvoke!: jest.Mock
-      let initQueue!: jest.Mock
+      let bootWork!: jest.Mock
       let frontendReadyListener!: () => void
       inFreshRegistry(() => {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -1429,7 +1251,8 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         rustInvoke = require('../sidecarRpc').requestRustInvoke
         rustInvoke.mockImplementation(rustInvokeImpl)
-        initQueue = downloadQueueStub.initQueue
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        bootWork = require('../../utils').detectVCRedist as jest.Mock
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         require('../../logger').initHeadless()
         // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -1438,11 +1261,11 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
         )
         ;[frontendReadyListener] = directListeners().get('frontendReady')
       })
-      return { rustInvoke, initQueue, deliver: frontendReadyListener }
+      return { rustInvoke, bootWork, deliver: frontendReadyListener }
     }
 
     it('88.3-12: TWO frontendReady deliveries send TWO announce calls while the boot work runs ONCE', async () => {
-      const { rustInvoke, initQueue, deliver } = isolatedFrontendReady(() =>
+      const { rustInvoke, bootWork, deliver } = isolatedFrontendReady(() =>
         Promise.resolve(1)
       )
       jest.useFakeTimers({ doNotFake: ['setImmediate'] })
@@ -1462,7 +1285,7 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
         [RUST_LAUNCH_READOPTED_ANNOUNCE, []],
         [RUST_LAUNCH_READOPTED_ANNOUNCE, []]
       ])
-      expect(initQueue).toHaveBeenCalledTimes(1)
+      expect(bootWork).toHaveBeenCalledTimes(1)
       expect(
         rustInvoke.mock.calls.filter(
           ([channel]) => channel === RUST_STORE_READ_ONLY_NOTICE
@@ -1473,7 +1296,7 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
     it('88.3-12: a rejecting announce logs one fixed warning and leaves frontendReady’s other work intact', async () => {
       const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
       const secret = '/Users/someone/secret-profile-path'
-      const { rustInvoke, initQueue, deliver } = isolatedFrontendReady(
+      const { rustInvoke, bootWork, deliver } = isolatedFrontendReady(
         (channel) =>
           channel === RUST_LAUNCH_READOPTED_ANNOUNCE
             ? Promise.reject(new Error(secret))
@@ -1488,7 +1311,7 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
         jest.useRealTimers()
       }
       try {
-        expect(initQueue).toHaveBeenCalledTimes(1)
+        expect(bootWork).toHaveBeenCalledTimes(1)
         expect(
           rustInvoke.mock.calls.filter(
             ([channel]) => channel === RUST_STORE_READ_ONLY_NOTICE
@@ -1603,10 +1426,7 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
         // INSIDE `a fresh-registry scope` -- a fresh, throwaway copy -- so it never touches
         // the shared/outer `backend/constants/environment` mock every other test in this
         // file relies on being `isSnap: false`; no cleanup of that flag is needed here.
-        //
-        // Fake timers for the same reason as the frontendReady (send, D-11) marker test
-        // above: the first delivery here arms the 5s `initQueue(true)` auto-resume, and
-        // under real timers it would fire mid-run against the shared `initQueue` mock.
+
         jest.useFakeTimers({ doNotFake: ['setImmediate'] })
         try {
           frontendReadyListener()
@@ -1780,9 +1600,8 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
       }
     })
 
-    it('a synchronous throw from detectVCRedist does not skip initQueue(true) scheduled at 5s (ordering, D2)', async () => {
+    it('a synchronous throw from detectVCRedist does not escape the frontendReady handler', async () => {
       let isolatedDetectVCRedist!: jest.Mock
-      let isolatedInitQueue!: jest.Mock
       let frontendReadyListener!: () => void
 
       inFreshRegistry(() => {
@@ -1800,7 +1619,6 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
           .requestRustInvoke as jest.Mock
         isolatedRequestRustInvoke.mockResolvedValue(undefined)
 
-        isolatedInitQueue = downloadQueueStub.initQueue
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         isolatedDetectVCRedist = require('../../utils')
           .detectVCRedist as jest.Mock
@@ -1822,18 +1640,7 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
       try {
         expect(() => frontendReadyListener()).not.toThrow()
         await flush()
-
-        // `isolatedInitQueue` is NOT isolated: `a fresh-registry scope` hands back the
-        // main registry's already-built mock, so any real 5s timer leaked by an earlier
-        // frontendReady delivery in this file lands on it too (todo 2026-10-05: 1 fake +
-        // 2 real = 3). The leaks are fixed at source (fake timers on both real-timer
-        // deliveries), but count only what THIS advance fires: clear with no `await`
-        // between the clear and the assertion so nothing real can interleave.
-        isolatedInitQueue.mockClear()
-        jest.advanceTimersByTime(5000)
-
-        expect(isolatedInitQueue).toHaveBeenCalledTimes(1)
-        expect(isolatedInitQueue).toHaveBeenCalledWith(true)
+        expect(isolatedDetectVCRedist).toHaveBeenCalledTimes(1)
       } finally {
         jest.useRealTimers()
       }

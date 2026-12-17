@@ -9,9 +9,7 @@
 //! then repeatedly until the route has answered (`cancel_until_settled`). A cancelled run that did not finish is an abort,
 //! whatever it answered: a signal that lands during the depot plan build must not be recorded as a failure.
 //!
-//! **No caller yet.** The cutover (93-17) puts the runner in the `DownloadsCtx`. The hand-off is
-//! [`crate::downloads_handoff::FrameHandOff`].
-#![allow(dead_code)]
+//! The hand-off is [`crate::downloads_handoff::FrameHandOff`].
 
 use std::sync::Arc;
 
@@ -262,11 +260,6 @@ impl SteamRunner {
             handoff,
             shutdown,
         }
-    }
-
-    /// This runner with `handoff` as its way out of the shell.
-    pub(crate) fn with_hand_off(self, handoff: Arc<dyn BridgeHandOff>) -> SteamRunner {
-        SteamRunner { handoff, ..self }
     }
 
     /// The app of a Steam element. It reaches paths, so it is held to the launch ops' own rule.
