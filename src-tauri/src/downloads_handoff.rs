@@ -45,9 +45,9 @@ pub(crate) trait Frames: Send + Sync + 'static {
     fn send(&self, channel: &'static str, payload: Value);
 }
 
-struct SidecarFrames;
+struct HandoffFrames;
 
-impl Frames for SidecarFrames {
+impl Frames for HandoffFrames {
     fn send(&self, channel: &'static str, payload: Value) {
         crate::engine_dispatch::send_frame_to_sidecar(channel, vec![payload]);
     }
@@ -386,7 +386,7 @@ pub(crate) fn hand_off() -> FrameHandOff {
     HAND_OFF
         .get_or_init(|| {
             FrameHandOff::over(
-                Arc::new(SidecarFrames),
+                Arc::new(HandoffFrames),
                 gamelib_core::shutdown::global().clone(),
             )
         })
