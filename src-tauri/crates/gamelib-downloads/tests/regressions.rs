@@ -580,3 +580,113 @@ async fn offline_edges() {
     assert_eq!(queue.installs("a"), 3);
     assert_eq!(queue.queued(), ["a"]);
 }
+
+/// The persisted head's `userPaused`, or `None` when it has no such key.
+fn head_user_paused(queue: &Queue) -> Option<Value> {
+    queue.scenario.file()["queue"][0].get("userPaused").cloned()
+}
+
+fn flagged(app: &str) -> Value {
+    let mut element = element_value(app, "gog");
+    element["userPaused"] = json!(true);
+    element
+}
+
+// D-01, over a real store row: the key survives the write and the reopen.
+#[tokio::test(start_paused = true)]
+async fn persisted_pause() {
+    let mut queue = Queue::with(&["a"]).await;
+    assert_eq!(head_user_paused(&queue), None);
+    queue.run(Command::Pause).await;
+    assert_eq!(head_user_paused(&queue), Some(json!(true)));
+    queue.settle("a", "abort").await;
+
+    queue.scenario.restart();
+    park().await;
+    assert_eq!(queue.state(), "paused");
+    assert_eq!(head_user_paused(&queue), Some(json!(true)));
+
+    queue.run(Command::Startup).await;
+    queue.scenario.enqueue("b", "gog").await;
+    queue.online(false).await;
+    queue.online(true).await;
+    assert_eq!(queue.installs("a"), 1);
+    assert_eq!(queue.installs("b"), 0);
+    assert!(queue.pending().is_empty());
+    assert_eq!(queue.state(), "paused");
+    assert_eq!(queue.queued(), ["a", "b"]);
+
+    queue.run(Command::Resume).await;
+    assert_eq!(head_user_paused(&queue), None);
+    assert_eq!(queue.installs("a"), 2);
+    assert_eq!(queue.pending(), ["install:gog:a"]);
+    assert_eq!(queue.state(), "running");
+}
+
+#[tokio::test(start_paused = true)]
+async fn finished_strips_user_paused() {
+    let mut queue = Queue::with(&["a"]).await;
+    queue.run(Command::Pause).await;
+    queue.settle("a", "abort").await;
+    queue.run(Command::Resume).await;
+    queue.settle("a", "done").await;
+
+    assert_eq!(queue.history_writes(), [["a:done"]]);
+    let file = queue.scenario.file();
+    assert_eq!(file["finished"][0].get("userPaused"), None);
+}
+
+// Queueing the paused download again does not resume it, and nobody but a pause marks an element.
+#[tokio::test(start_paused = true)]
+async fn only_a_pause_marks_an_element() {
+    let mut queue = Queue::with(&["a"]).await;
+    queue
+        .run(Command::Enqueue {
+            element: flagged("b").into(),
+        })
+        .await;
+    assert_eq!(queue.scenario.file()["queue"][1].get("userPaused"), None);
+
+    queue.run(Command::Pause).await;
+    queue.settle("a", "abort").await;
+    queue.scenario.enqueue("a", "gog").await;
+    assert_eq!(head_user_paused(&queue), Some(json!(true)));
+    assert_eq!(queue.installs("a"), 1);
+}
+
+// D-13: the persisted pause gates the run start and nothing before it.
+#[tokio::test(start_paused = true)]
+async fn startup_prunes_under_flagged_head() {
+    let mut queue = persisted(vec![flagged("a"), element_value("z1", "zoom")]);
+    queue.run(Command::Startup).await;
+
+    assert_eq!(queue.installs("a"), 0);
+    assert!(queue.pending().is_empty());
+    assert_eq!(queue.state(), "paused");
+    assert_eq!(queue.queued(), ["a"]);
+    assert_eq!(head_user_paused(&queue), Some(json!(true)));
+    let warnings: Vec<String> = queue
+        .effects()
+        .iter()
+        .filter(|e| e["kind"] == "log" && e["level"] == "WARNING")
+        .map(|e| e["text"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        warnings,
+        ["Dropped 1 persisted download element(s) with an unknown runner: z1"]
+    );
+}
+
+// The flagged element was one the prune drops, so the pause goes with it.
+#[tokio::test(start_paused = true)]
+async fn startup_pruned_flagged_head_holds_nothing() {
+    let mut zoom = element_value("z1", "zoom");
+    zoom["userPaused"] = json!(true);
+    let mut queue = persisted(vec![zoom, element_value("a", "gog")]);
+    park().await;
+    assert_eq!(queue.state(), "paused");
+
+    queue.run(Command::Startup).await;
+    assert_eq!(queue.installs("a"), 1);
+    assert_eq!(queue.state(), "running");
+}

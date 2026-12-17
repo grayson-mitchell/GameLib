@@ -767,6 +767,8 @@ export interface DMQueueElement {
   startTime: number
   endTime: number
   status?: DMStatus
+  /** Set on the queue head when the user pressed pause, so the download stays paused after a relaunch. */
+  userPaused?: boolean
 }
 
 type ProtonVerb =

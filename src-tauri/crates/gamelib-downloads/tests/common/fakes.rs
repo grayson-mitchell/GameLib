@@ -782,6 +782,7 @@ impl Scenario {
             }
             // What the TS shell did at stdin EOF: pause a running queue, then abort everything.
             "quit" => {
+                self.handle.mark_quitting();
                 if self.handle.is_running() {
                     self.run(Command::Pause).await;
                 }
