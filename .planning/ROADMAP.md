@@ -2019,7 +2019,7 @@ Plans:
   3. The finished list and persisted queue state survive restart
   4. The TypeScript download manager, `easydl` and their sidecar registrations are deleted in this phase
 
-**Plans:** 9/22 plans executed
+**Plans:** 11/22 plans executed
 
 Plans:
 **Wave 1**
@@ -2038,8 +2038,8 @@ Plans:
 - [x] 93-09-PLAN.md — run step and notifications, replayed against the run golden; `DownloadsCtx` with the shutdown
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 93-10-PLAN.md — shell runners and host: typed runner calls, cancel until settled, cancel-folder removal
-- [ ] 93-11-PLAN.md — queue actor with a shutdown registrant per run; queue, store and run goldens in full order
+- [x] 93-10-PLAN.md — shell runners and host: typed runner calls, cancel until settled, cancel-folder removal
+- [x] 93-11-PLAN.md — queue actor with a shutdown registrant per run; queue, store and run goldens in full order
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 93-12-PLAN.md — Steam install/update routes, host members and abort arms behind the bridge hand-off port
