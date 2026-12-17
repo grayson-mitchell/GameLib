@@ -180,8 +180,7 @@ const KEPT = [
   `${STEAM}/installFlight.ts`,
   // 95.3-15: uninstallBridge.ts is deleted (steamBridgeInstallPortComplete.test.ts owns that gate).
   // 96.3-17: uninstallBottle.ts is deleted (the bottled uninstall is Rust's `uninstall_bottle_directly`).
-  // 90.2-16 (ruling 8): moved from launchUpdateGate.ts.
-  `${STEAM}/bridge/bridgeLaunchUpdateGate.ts`,
+  // 93-19: bridge/bridgeLaunchUpdateGate.ts is deleted (the gate is the shell's downloads_launch_gate.rs).
   // The scheduled stragglers 90.1-26 kept for later phases.
   `${STEAM}/safeSteamRemove.ts`,
   // 90.2-25: installFormIpc.ts is deleted; its two bridge writes moved to bridge/bridgeInstallForm.ts.

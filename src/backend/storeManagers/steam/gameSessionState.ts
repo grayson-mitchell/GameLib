@@ -50,12 +50,6 @@ export interface SteamGameSessionState {
    */
   bridgeLaunchesInFlight: Map<string, Promise<boolean>>
   /**
-   * 97.3-02 (D-14, Pitfall 5): appId -> the pre-launch update gate a Play press is waiting on. A second press while
-   * the first gate's dialog is open joins it (one dialog, one answer); the key is deleted when the gate settles. A
-   * plain per-boot Map: no timer, no handle.
-   */
-  updateGatesInFlight: Map<string, Promise<'launch' | 'abort'>>
-  /**
    * Quick task 260905-luf (D-01): appIds for which `getGameInfo()`'s double
    * cache miss (the library mirror missed; the persisted store fallback it once had is gone, 89-20) has already been
    * logged THIS PROCESS.
@@ -222,7 +216,6 @@ export function createSteamGameSessionState(
   return {
     nativeInstallsInFlight,
     bridgeLaunchesInFlight: new Map<string, Promise<boolean>>(),
-    updateGatesInFlight: new Map<string, Promise<'launch' | 'abort'>>(),
     loggedEmptyGameInfoMisses: new Set<string>(),
     isNativeInstallInFlight: (appId) => nativeInstallsInFlight.has(appId)
   }

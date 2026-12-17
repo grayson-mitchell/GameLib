@@ -6,8 +6,6 @@ import {
   RUST_STEAMINSTALL_HELPER_REQUEST,
   RUST_STEAMINSTALL_LIBRARY_TARGETS,
   RUST_STEAMINSTALL_QUEUE_HEAD_INSTALLED,
-  RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER,
-  RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
   RUST_STEAMINSTALL_VALIDATE,
   type RustInvokeChannel
 } from 'common/types/sidecarTransport'
@@ -79,25 +77,6 @@ export async function steaminstallDetectUpdates(
   args: OpArgs<typeof RUST_STEAMINSTALL_DETECT_UPDATES> = {}
 ): Promise<unknown> {
   return rust.requestRustInvoke(RUST_STEAMINSTALL_DETECT_UPDATES, [args])
-}
-
-/**
- * The pre-launch update prompt's decision for a bridge launch, from the queue facts only TS holds. Answers
- * `{ kind: 'launch' | 'ask' | 'abort-notice' | 'invalid-args', ... }`; never touches the queue (D-04).
- */
-export async function steaminstallUpdatePromptPlan(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN, [args])
-}
-
-/** Records the prompt's answer (`dont-ask-again` writes the ack). Answers `{ kind: 'launch' | 'queue-update' }`. */
-export async function steaminstallUpdatePromptAnswer(
-  rust: RustInvokeDeps,
-  args: OpArgs<typeof RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER>
-): Promise<unknown> {
-  return rust.requestRustInvoke(RUST_STEAMINSTALL_UPDATE_PROMPT_ANSWER, [args])
 }
 
 /**

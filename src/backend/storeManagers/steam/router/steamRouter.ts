@@ -47,7 +47,6 @@ import {
 import { steamlibInstallClear } from '../mirror/libraryShims'
 import { clearAutoUpdateAttempt } from '../autoUpdateAttempts'
 import { getBottleGameSettings } from '../bridge/bottleGameSettings'
-import { prepareBridgeLaunch } from '../bridge/bridgeLaunchUpdateGate'
 import { stopBridgeSession } from '../bridge/bridgeStopProbe'
 import {
   installBottleOrBridge,
@@ -158,7 +157,6 @@ export class SteamRouterGame implements Game, SteamGameHandle {
     _args?: string[],
     _skipVersionCheck?: boolean
   ): Promise<boolean> {
-    if ((await prepareBridgeLaunch(this)) === 'stop') return false
     return steamlaunchPlay(this.deps, this.appId)
   }
 
