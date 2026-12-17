@@ -8,12 +8,18 @@
 //! **Lifetime of a token.** A token is minted per run and removed by whichever comes first: its settled op, the sidecar's
 //! EOF, or the drop of the run's future. A second settle of a token is refused.
 //!
+//! **Cancel.** `downloadsBridgeCancel {runToken}` is sent once per token, by whichever comes first: the run's own cancel
+//! token or the abort registry's [`BridgeHandOff::cancel_run`] (the stall watchdog). The run then waits on for its answer.
+//!
+//! **Stop.** The listener runs the router's Stop itself, before it answers, so the shell's Steam Stop is skipped for an app
+//! whose run is here or was answered from here ([`BridgeHandOff::owns_stop`]).
+//!
 //! **Exit.** A run holds a shutdown `Registrant` for as long as it waits and ends on the shutdown token. Nothing here
 //! spawns a child or owns a timer.
 // No caller yet: the cutover (93-17) puts the runner in the `DownloadsCtx`.
 #![allow(dead_code)]
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use gamelib_core::shutdown::Shutdown;
@@ -24,10 +30,13 @@ use gamelib_store::json::Json;
 use serde_json::{json, Value};
 use tokio::sync::oneshot;
 
-use crate::downloads_steam::outcome_of_result;
+use crate::downloads_steam::{outcome_of_result, BridgeHandOff};
 
 /// The frame that starts a handed-off run. Keep in lockstep with `sidecarInternal.ts` (`downloadsBridgeRun`).
 const RUN_FRAME: &str = "downloadsBridgeRun";
+
+/// The frame that cancels a handed-off run. Keep in lockstep with `sidecarInternal.ts` (`downloadsBridgeCancel`).
+const CANCEL_FRAME: &str = "downloadsBridgeCancel";
 
 /// The shutdown registrant a handed-off run holds while it waits for its answer.
 const REGISTRANT: &str = "downloads-handoff";
@@ -67,9 +76,31 @@ struct Run {
 struct State {
     next: u64,
     runs: HashMap<String, Run>,
+    /// The token of the run in flight for each app, from the moment its run frame is out.
+    apps: HashMap<String, String>,
+    /// The apps whose last handed-off run was answered by the listener, which ran their Stop before it answered.
+    answered: HashSet<String>,
     /// The sidecar's READY line arrived and the held frames are out: a frame goes out at once.
     ready: bool,
+    /// The sidecar's stdout has ended: nobody is left to run anything.
+    dead: bool,
     held: Vec<Held>,
+}
+
+impl State {
+    /// Takes `token`'s run out, with its app's index entry.
+    fn remove(&mut self, token: &str) -> Option<Run> {
+        let run = self.runs.remove(token)?;
+        if self.apps.get(&run.app).is_some_and(|held| held == token) {
+            self.apps.remove(&run.app);
+        }
+        Some(run)
+    }
+}
+
+/// What a run that nobody can answer any more ends with.
+fn lost() -> Value {
+    json!({ "status": "error" })
 }
 
 struct Inner {
@@ -94,7 +125,7 @@ impl Inner {
             } else {
                 if state.held.len() >= MAX_HELD_FRAMES {
                     let dropped = state.held.remove(0);
-                    state.runs.remove(&dropped.token);
+                    state.remove(&dropped.token);
                     crate::shell_log(
                         "downloads hand-off frames: held frames reached the cap, the oldest was dropped",
                     );
@@ -111,6 +142,20 @@ impl Inner {
             self.frames.send(channel, payload);
         }
     }
+
+    /// Sends `token`'s cancel frame, once. Nothing is sent for a run that has ended or whose run frame is not out yet.
+    fn send_cancel(&self, token: &str) {
+        let owed = match self.lock().runs.get_mut(token) {
+            Some(run) if run.sent && !run.cancel_sent => {
+                run.cancel_sent = true;
+                true
+            }
+            _ => false,
+        };
+        if owed {
+            self.send(token, CANCEL_FRAME, json!({ "runToken": token }));
+        }
+    }
 }
 
 /// Removes a run's token when the run's future ends, however it ends.
@@ -121,7 +166,7 @@ struct TokenGuard {
 
 impl Drop for TokenGuard {
     fn drop(&mut self) {
-        self.inner.lock().runs.remove(&self.token);
+        drop(self.inner.lock().remove(&self.token));
     }
 }
 
@@ -160,12 +205,16 @@ impl FrameHandOff {
             let (sender, mut settled) = oneshot::channel();
             let token = {
                 let mut state = inner.lock();
+                if state.dead {
+                    return outcome_of_result(&lost(), cancel.is_cancelled());
+                }
                 state.next += 1;
                 let token = format!("dl-{}", state.next);
+                state.answered.remove(&app);
                 state.runs.insert(
                     token.clone(),
                     Run {
-                        app,
+                        app: app.clone(),
                         sent: false,
                         cancel_sent: false,
                         answer: sender,
@@ -187,17 +236,28 @@ impl FrameHandOff {
                     "answer": answer,
                 }),
             );
-            if let Some(run) = inner.lock().runs.get_mut(&token) {
-                run.sent = true;
+            {
+                let mut state = inner.lock();
+                if let Some(run) = state.runs.get_mut(&token) {
+                    run.sent = true;
+                    state.apps.insert(app, token.clone());
+                }
             }
-            let outcome = tokio::select! {
-                biased;
-                answered = &mut settled => match answered {
-                    Ok(result) => outcome_of_result(&result, cancel.is_cancelled()),
-                    // The sender went without an answer: the run frame was dropped from a full hold.
-                    Err(_) => outcome_of_result(&json!({ "status": "error" }), cancel.is_cancelled()),
-                },
-                _ = exit.cancelled() => RunOutcome::of(DmStatus::Abort),
+            let mut cancel_seen = false;
+            let outcome = loop {
+                tokio::select! {
+                    biased;
+                    answered = &mut settled => {
+                        // No value is a sender that went without one: the run frame was dropped from a full hold.
+                        let result = answered.unwrap_or_else(|_| lost());
+                        break outcome_of_result(&result, cancel.is_cancelled());
+                    }
+                    _ = exit.cancelled() => break RunOutcome::of(DmStatus::Abort),
+                    _ = cancel.cancelled(), if !cancel_seen => {
+                        cancel_seen = true;
+                        inner.send_cancel(&token);
+                    }
+                }
             };
             drop(guard);
             drop(registrant);
@@ -205,8 +265,66 @@ impl FrameHandOff {
         })
     }
 
-    /// The install the route answered for the bridge.
-    pub(crate) fn install(
+    /// Takes the answer of one run. `false` when no run holds `token`: it never existed, or it has already ended.
+    fn settle_token(&self, token: &str, result: Value) -> bool {
+        let run = {
+            let mut state = self.inner.lock();
+            let Some(run) = state.remove(token) else {
+                return false;
+            };
+            // Before the run is woken: what it does next asks whether the Stop is owed.
+            state.answered.insert(run.app.clone());
+            run
+        };
+        // A receiver that is gone is a run whose future was dropped a moment ago: the token was still its own.
+        let _ = run.answer.send(result);
+        true
+    }
+
+    /// The sidecar is gone: every run in flight ends as an error, and so does every run that begins before a READY.
+    /// Answers how many it ended.
+    pub(crate) fn sidecar_gone(&self) -> usize {
+        let runs = {
+            let mut state = self.inner.lock();
+            state.dead = true;
+            state.ready = false;
+            state.held.clear();
+            state.apps.clear();
+            std::mem::take(&mut state.runs)
+        };
+        let count = runs.len();
+        for run in runs.into_values() {
+            let _ = run.answer.send(lost());
+        }
+        count
+    }
+
+    /// READY: sends what was held, in order, then lets frames out at once. A frame produced while the held ones are
+    /// going out joins the hold, so it cannot overtake them. Blocks on the writes, so it is not for the reader thread.
+    pub(crate) fn sidecar_ready(&self) {
+        loop {
+            let held = {
+                let mut state = self.inner.lock();
+                state.dead = false;
+                if state.held.is_empty() {
+                    state.ready = true;
+                    return;
+                }
+                std::mem::take(&mut state.held)
+            };
+            for frame in held {
+                self.inner.frames.send(frame.channel, frame.payload);
+            }
+        }
+    }
+}
+
+impl BridgeHandOff for FrameHandOff {
+    fn run_router(&self, element: Json, cancel: CancellationToken) -> BoxFuture<RunOutcome> {
+        self.run("router", element, Value::Null, cancel)
+    }
+
+    fn install(
         &self,
         element: Json,
         answer: RouteAnswer,
@@ -221,14 +339,46 @@ impl FrameHandOff {
         self.run("install", element, answer, cancel)
     }
 
-    /// Takes the answer of one run. `false` when no run holds `token`: it never existed, or it has already ended.
-    fn settle_token(&self, token: &str, result: Value) -> bool {
-        let Some(run) = self.inner.lock().runs.remove(token) else {
+    fn update(
+        &self,
+        element: Json,
+        unattended: bool,
+        opt_in_dlc: Option<Vec<u32>>,
+        cancel: CancellationToken,
+    ) -> BoxFuture<RunOutcome> {
+        let ids = opt_in_dlc.map(|ids| ids.iter().map(u32::to_string).collect::<Vec<String>>());
+        let answer = json!({ "unattended": unattended, "optInDlc": ids });
+        self.run("update", element, answer, cancel)
+    }
+
+    fn settle(
+        &self,
+        element: Json,
+        result: Value,
+        cancel: CancellationToken,
+    ) -> BoxFuture<RunOutcome> {
+        self.run("settle", element, json!({ "result": result }), cancel)
+    }
+
+    fn live_run(&self, app: &str) -> bool {
+        self.inner.lock().apps.contains_key(app)
+    }
+
+    fn cancel_run(&self, app: &str) -> bool {
+        let Some(token) = self.inner.lock().apps.get(app).cloned() else {
             return false;
         };
-        // A receiver that is gone is a run whose future was dropped a moment ago: the token was still its own.
-        let _ = run.answer.send(result);
+        self.inner.send_cancel(&token);
         true
+    }
+
+    fn run_begins(&self, app: &str) {
+        self.inner.lock().answered.remove(app);
+    }
+
+    fn owns_stop(&self, app: &str) -> bool {
+        let state = self.inner.lock();
+        state.apps.contains_key(app) || state.answered.contains(app)
     }
 }
 
@@ -243,6 +393,24 @@ pub(crate) fn hand_off() -> FrameHandOff {
             )
         })
         .clone()
+}
+
+/// Releases the frames held for READY, from a thread of their own: READY arrives on the sidecar's stdout reader, and a
+/// blocking write to the sidecar's stdin there could deadlock against a sidecar blocked writing stdout. No `Registrant`: it
+/// sends at most [`MAX_HELD_FRAMES`] one-way frames and ends on its own.
+pub(crate) fn on_sidecar_ready_downloads() {
+    let hand_off = hand_off();
+    let spawned = std::thread::Builder::new()
+        .name("downloads-held-frames".to_owned())
+        .spawn(move || hand_off.sidecar_ready());
+    if spawned.is_err() {
+        crate::shell_log("downloads hand-off frames: the release thread did not start");
+    }
+}
+
+/// The sidecar's stdout ended (T-93-28). Answers how many handed-off runs it ended.
+pub(crate) fn on_sidecar_eof_downloads() -> usize {
+    hand_off().sidecar_gone()
 }
 
 /// `[{ runToken, result }]`, exactly: one object with those two members, a string and an object (T-93-27).
@@ -275,6 +443,13 @@ pub(crate) fn rpc_downloads_run_settled(args: &[Value]) -> Result<Value, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::downloads_runners::ShellRunner;
+    use crate::downloads_steam::{Steam, SteamRunner};
+    use gamelib_downloads::ports::Runner;
+    use gamelib_downloads::watchdog::{with_stall_timeout, INSTALL_NO_PROGRESS_TIMEOUT};
+    use gamelib_steamlaunch::install_route::InstallAnswer;
+    use gamelib_steamlaunch::update_route::UpdateAnswer;
+    use std::time::Duration;
 
     /// The frames a hand-off sent, in order.
     #[derive(Default)]
@@ -452,6 +627,274 @@ mod tests {
             shutdown.token().cancel();
             assert_eq!(run.await.unwrap().status, DmStatus::Abort);
             assert!(hand_off.inner.lock().runs.is_empty());
+        });
+    }
+
+    fn cancel_frame(token: &str) -> (&'static str, Value) {
+        ("downloadsBridgeCancel", json!({ "runToken": token }))
+    }
+
+    #[test]
+    fn each_mode_sends_its_own_answer() {
+        block(async {
+            let (hand_off, frames) = rig();
+            let token = CancellationToken::new();
+            let runs = [
+                hand_off.run_router(element("620"), token.clone()),
+                hand_off.update(element("620"), false, None, token.clone()),
+                hand_off.update(element("620"), true, Some(vec![730, 740]), token.clone()),
+                hand_off.settle(
+                    element("620"),
+                    json!({ "status": "error", "timedOut": true }),
+                    token.clone(),
+                ),
+            ];
+            let mut spawned = Vec::new();
+            for run in runs {
+                spawned.push(tokio::spawn(run));
+                settle_tasks().await;
+            }
+            let sent: Vec<(Value, Value)> = frames
+                .frames()
+                .into_iter()
+                .map(|(_, frame)| (frame["mode"].clone(), frame["answer"].clone()))
+                .collect();
+            assert_eq!(
+                sent,
+                [
+                    (json!("router"), Value::Null),
+                    (
+                        json!("update"),
+                        json!({ "unattended": false, "optInDlc": null })
+                    ),
+                    (
+                        json!("update"),
+                        json!({ "unattended": true, "optInDlc": ["730", "740"] })
+                    ),
+                    (
+                        json!("settle"),
+                        json!({ "result": { "status": "error", "timedOut": true } })
+                    ),
+                ]
+            );
+            answer(
+                &hand_off,
+                "dl-4",
+                json!({ "status": "error", "timedOut": true }),
+            )
+            .unwrap();
+            let settled = spawned.pop().unwrap().await.unwrap();
+            assert!(settled.error.unwrap().timed_out);
+            for run in spawned {
+                run.abort();
+            }
+        });
+    }
+
+    #[test]
+    fn a_cancel_sends_one_frame_and_the_run_ends_as_the_abort_it_is_answered() {
+        block(async {
+            let (hand_off, frames) = rig();
+            let cancel = CancellationToken::new();
+            let run = tokio::spawn(install(&hand_off, &cancel));
+            settle_tasks().await;
+            cancel.cancel();
+            settle_tasks().await;
+            assert!(hand_off.cancel_run("620"));
+            settle_tasks().await;
+            assert_eq!(frames.frames()[1..], [cancel_frame("dl-1")]);
+            assert!(!run.is_finished());
+            answer(&hand_off, "dl-1", json!({ "status": "abort" })).unwrap();
+            assert_eq!(run.await.unwrap().status, DmStatus::Abort);
+        });
+    }
+
+    #[test]
+    fn a_run_is_live_only_while_it_holds_its_token() {
+        block(async {
+            let (hand_off, frames) = rig();
+            assert!(!hand_off.live_run("620"));
+            assert!(!hand_off.cancel_run("620"));
+            assert!(frames.frames().is_empty());
+            let run = tokio::spawn(install(&hand_off, &CancellationToken::new()));
+            settle_tasks().await;
+            assert!(hand_off.live_run("620"));
+            assert!(!hand_off.live_run("730"));
+            assert!(hand_off.cancel_run("620"));
+            assert_eq!(frames.frames()[1..], [cancel_frame("dl-1")]);
+            answer(&hand_off, "dl-1", json!({ "status": "abort" })).unwrap();
+            assert!(!hand_off.live_run("620"));
+            assert!(!hand_off.cancel_run("620"));
+            run.await.unwrap();
+        });
+    }
+
+    #[test]
+    fn a_dropped_run_leaves_no_token() {
+        block(async {
+            let (hand_off, _frames) = rig();
+            let run = tokio::spawn(install(&hand_off, &CancellationToken::new()));
+            settle_tasks().await;
+            assert_eq!(hand_off.inner.lock().runs.len(), 1);
+            run.abort();
+            settle_tasks().await;
+            let state = hand_off.inner.lock();
+            assert!(state.runs.is_empty());
+            assert!(state.apps.is_empty());
+        });
+    }
+
+    #[test]
+    fn the_stop_is_the_listeners_while_a_run_is_live_and_after_it_answered() {
+        block(async {
+            let (hand_off, _frames) = rig();
+            assert!(!hand_off.owns_stop("620"));
+            let run = tokio::spawn(install(&hand_off, &CancellationToken::new()));
+            settle_tasks().await;
+            assert!(hand_off.owns_stop("620"));
+            answer(&hand_off, "dl-1", json!({ "status": "error" })).unwrap();
+            run.await.unwrap();
+            assert!(hand_off.owns_stop("620"));
+            assert!(!hand_off.owns_stop("730"));
+            hand_off.run_begins("620");
+            assert!(!hand_off.owns_stop("620"));
+        });
+    }
+
+    #[test]
+    fn the_sidecars_eof_ends_every_run_as_an_error_and_later_runs_at_once() {
+        block(async {
+            let (hand_off, frames) = rig();
+            let first = tokio::spawn(install(&hand_off, &CancellationToken::new()));
+            settle_tasks().await;
+            let second = tokio::spawn(install(&hand_off, &CancellationToken::new()));
+            settle_tasks().await;
+            assert_eq!(hand_off.sidecar_gone(), 2);
+            assert_eq!(first.await.unwrap().status, DmStatus::Error);
+            assert_eq!(second.await.unwrap().status, DmStatus::Error);
+            // Nobody ran a Stop for them.
+            assert!(!hand_off.owns_stop("620"));
+            let late = install(&hand_off, &CancellationToken::new()).await;
+            assert_eq!(late.status, DmStatus::Error);
+            assert_eq!(frames.frames().len(), 2);
+            assert_eq!(hand_off.sidecar_gone(), 0);
+        });
+    }
+
+    #[test]
+    fn frames_before_ready_are_held_and_go_out_in_order() {
+        block(async {
+            let frames = Arc::new(Recorded::default());
+            let hand_off = FrameHandOff::over(frames.clone(), Shutdown::new());
+            let cancel = CancellationToken::new();
+            let run = tokio::spawn(install(&hand_off, &cancel));
+            settle_tasks().await;
+            cancel.cancel();
+            settle_tasks().await;
+            assert!(frames.frames().is_empty());
+            hand_off.sidecar_ready();
+            let channels: Vec<&str> = frames.frames().iter().map(|frame| frame.0).collect();
+            assert_eq!(channels, ["downloadsBridgeRun", "downloadsBridgeCancel"]);
+            run.abort();
+        });
+    }
+
+    #[test]
+    fn a_full_hold_drops_its_oldest_frame_and_ends_that_run() {
+        block(async {
+            let frames = Arc::new(Recorded::default());
+            let hand_off = FrameHandOff::over(frames.clone(), Shutdown::new());
+            let mut runs = Vec::new();
+            for _ in 0..=MAX_HELD_FRAMES {
+                runs.push(tokio::spawn(install(&hand_off, &CancellationToken::new())));
+                settle_tasks().await;
+            }
+            assert_eq!(hand_off.inner.lock().held.len(), MAX_HELD_FRAMES);
+            assert_eq!(runs.remove(0).await.unwrap().status, DmStatus::Error);
+            hand_off.sidecar_ready();
+            assert_eq!(frames.frames().len(), MAX_HELD_FRAMES);
+            assert_eq!(token_of(&frames.frames()[0]), "dl-2");
+            for run in runs {
+                run.abort();
+            }
+        });
+    }
+
+    /// A Steam whose install route answers the bridge at once, with no native run anywhere.
+    struct BridgeRouted;
+
+    impl Steam for BridgeRouted {
+        fn orphan(&self, _app: String) -> BoxFuture<Result<bool, String>> {
+            Box::pin(std::future::ready(Ok(false)))
+        }
+
+        fn install(&self, _app: String, _args: Value) -> BoxFuture<Result<InstallAnswer, String>> {
+            Box::pin(std::future::ready(Ok(InstallAnswer::Route {
+                answer: RouteAnswer {
+                    force_windows_via_bottle: false,
+                },
+                native_orphan: false,
+            })))
+        }
+
+        fn update(&self, _app: String, _args: Value) -> BoxFuture<Result<UpdateAnswer, String>> {
+            Box::pin(std::future::pending())
+        }
+
+        fn stop(&self, _app: String) -> BoxFuture<Result<(), String>> {
+            Box::pin(std::future::ready(Ok(())))
+        }
+
+        fn running(&self, _app: &str) -> bool {
+            false
+        }
+
+        fn cancel(&self, _app: &str) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn trip_during_hand_off_sends_cancel() {
+        block(async {
+            let (hand_off, frames) = rig();
+            let shutdown = hand_off.inner.shutdown.clone();
+            let runner = ShellRunner::new().with_steam(SteamRunner::over(
+                Arc::new(BridgeRouted),
+                Arc::new(hand_off.clone()),
+                shutdown,
+            ));
+            let element = element("620");
+            let cancel = CancellationToken::new();
+            let mut run = runner.install(element.clone(), cancel.clone());
+            let (_events, events) = tokio::sync::mpsc::channel(1);
+            let started = tokio::time::Instant::now();
+            let ended =
+                with_stall_timeout("620", &mut run, events, &runner, &element, &|_, _| {}).await;
+            let trip = ended.err().expect("the window ran out");
+            assert_eq!(started.elapsed(), INSTALL_NO_PROGRESS_TIMEOUT);
+            assert!(trip
+                .message("stall")
+                .contains("no progress observed for 480s"));
+            assert_eq!(
+                frames.frames().iter().map(|f| f.0).collect::<Vec<_>>(),
+                ["downloadsBridgeRun", "downloadsBridgeCancel"]
+            );
+            assert_eq!(
+                frames.frames()[1],
+                cancel_frame(&token_of(&frames.frames()[0]))
+            );
+
+            // What the run owner does after a trip: it cancels the run's token and lets the run unwind.
+            cancel.cancel();
+            let unwinding = tokio::spawn(run);
+            settle_tasks().await;
+            assert_eq!(frames.frames().len(), 2);
+            answer(&hand_off, "dl-1", json!({ "status": "abort" })).unwrap();
+            tokio::time::timeout(Duration::from_secs(1), unwinding)
+                .await
+                .unwrap()
+                .unwrap();
         });
     }
 }
