@@ -16,7 +16,10 @@ mod common;
 
 use common::{build_world, same_on_host, ScriptedPorts, World};
 use gamelib_safety::wire::Known;
-use gamelib_sideload::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
+use gamelib_sideload::testing::{
+    assert_floor, golden_cases, golden_dir, host_form_value, manifest_of, HOST_WINDOWS,
+    PATH_PLACEHOLDERS,
+};
 use gamelib_sideload::uninstall::{uninstall, RemovalInputs};
 use serde_json::{json, Value};
 
@@ -91,9 +94,14 @@ fn inputs_of(world: &World, golden: &Value) -> RemovalInputs {
 }
 
 /// A request as the golden recorded it, in the golden's words: the unset `trustRoot` is not a member, the protected roots are a
-/// set (the crate adds its floor after the caller's roots; the order of a set means nothing to the guard).
+/// set (the crate adds its floor after the caller's roots; the order of a set means nothing to the guard). The roots are sorted
+/// in the host's path form, so a Windows host's `<HOME>\Applications` sorts where the recording's `<HOME>/Applications` does.
 fn comparable_request(world: &World, request: &Value) -> Value {
-    let mut request = world.roots.normalise_value(request);
+    let mut request = host_form_value(
+        &world.roots.normalise_value(request),
+        PATH_PLACEHOLDERS,
+        HOST_WINDOWS,
+    );
     if let Some(targets) = request["targets"].as_array_mut() {
         for target in targets {
             if let Some(object) = target.as_object_mut() {

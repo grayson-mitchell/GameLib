@@ -95,9 +95,10 @@ fn merge(env: &mut Vec<(String, String)>, more: Vec<(String, String)>) {
     }
 }
 
-/// `path.basename`: the last segment (both separators on a Windows host).
-fn js_basename(path: &str, windows: bool) -> String {
-    let is_sep = |c: char| c == '/' || (windows && c == '\\');
+/// `path.basename`: the last segment (both separators on a Windows host). The host's, as the TS's `path` was and as
+/// [`js_dirname`] is, not the context's platform: the folder and the name of one path are cut by the same rule.
+fn js_basename(path: &str) -> String {
+    let is_sep = |c: char| c == '/' || (cfg!(windows) && c == '\\');
     path.trim_end_matches(is_sep)
         .rsplit(is_sep)
         .next()
@@ -306,7 +307,6 @@ async fn launch_inner(
     writer: &GameLogWriter,
 ) -> Result<bool, LaunchError> {
     let app_name = request.app_name.as_str();
-    let windows = ctx.platform == Platform::Windows;
 
     let info = game_info(ctx, app_name);
     let Some(install) = info.get("install").filter(|i| i.is_object()) else {
@@ -413,7 +413,7 @@ async fn launch_inner(
             command_parts: extra_args,
             runner: RunnerProps {
                 name: RunnerName::Sideload,
-                bin: js_basename(&executable, windows),
+                bin: js_basename(&executable),
                 dir: Some(js_dirname(&executable)),
                 log_prefix: "Backend".to_string(),
             },
@@ -448,10 +448,7 @@ async fn launch_inner(
 
     // quick/261024-g3m: fire before the await, because the wine command resolves only at game exit.
     if ctx.platform == Platform::Mac {
-        steps.raise_window(
-            &format!("sideload:{app_name}"),
-            &[js_basename(&executable, windows)],
-        );
+        steps.raise_window(&format!("sideload:{app_name}"), &[js_basename(&executable)]);
     }
 
     let mut parts = vec![executable.clone()];

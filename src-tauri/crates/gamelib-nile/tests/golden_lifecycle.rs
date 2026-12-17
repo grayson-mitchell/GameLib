@@ -483,12 +483,16 @@ async fn replay_move(name: &str, case: &Value) -> Result<(), String> {
     let (world, mover, answer, before) = run_move(name, case, &MoveInputs::empty()).await?;
     let windows = world.ctx.platform == gamelib_nile::ctx::Platform::Windows;
     let paths = MovePaths::of(&world, windows);
+    // The rewritten recording holds the real win32 destination, so it is normalised as the crate's side is: on a Windows host
+    // the real home is then `<HOME>` on both sides (on a POSIX host the `\`-joined destination matches no root and stays real
+    // on both).
+    let rewrite = |value: &Value| world.roots.normalise_value(&paths.rewrite(value));
 
     same_case(
         name,
         "result",
         world.roots.normalise_value(&answer),
-        paths.rewrite(&case["result"]["returned"]),
+        rewrite(&case["result"]["returned"]),
     )?;
     compare_calls(name, case, &world)?;
     let seen = mover.calls();
@@ -507,7 +511,7 @@ async fn replay_move(name: &str, case: &Value) -> Result<(), String> {
         ..Expect::recorded(case)
     };
     compare_messages(name, case, &world, &expect)?;
-    compare_state(name, case, &world, &before, &|value| paths.rewrite(value))
+    compare_state(name, case, &world, &before, &rewrite)
 }
 
 async fn replay_cases(cases: &[(String, Value)]) -> Result<usize, String> {
