@@ -74,3 +74,5 @@ before reporting (the operator needs the network to talk to Claude). Record each
 ## Also check (added after 93-19)
 
 - Bridge update-before-play: launch a bridged game that has a pending update. Expect the native dialog, the notice if the update is aborted, and "Update now" running the queued update to completion. Not run live by 93-19.
+
+Also retire in Phase 98, on both sides and from the SHIMLESS_CHANNELS lists (no TS sender after 93-22): steaminstall_update_prompt_plan, steaminstall_update_prompt_answer, steamlaunch_route, gog_redist_queue_element, steaminstall_delete_cancelled, steaminstall_queue_head_installed, knownfix_fetch_remote, gog_install, gog_update, gog_apply_mac_arch, legendary_install, legendary_update, nile_install, nile_update.

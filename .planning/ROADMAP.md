@@ -2019,7 +2019,7 @@ Plans:
   3. The finished list and persisted queue state survive restart
   4. The TypeScript download manager, `easydl` and their sidecar registrations are deleted in this phase
 
-**Plans:** 21/22 plans executed
+**Plans:** 22/22 plans executed
 
 Plans:
 **Wave 1**
@@ -2062,7 +2062,7 @@ Plans:
 - [x] 93-21-PLAN.md — delete the TS download manager behind a port-complete gate, with its queue-only shims and the non-Steam router install/update members
 
 **Wave 10** *(blocked on Wave 9 completion)*
-- [ ] 93-22-PLAN.md — delete the watchdog-only frames and the last deletedBy-93 rows, `downloadFile` and `easydl`; dead-code baselines
+- [x] 93-22-PLAN.md — delete the watchdog-only frames and the last deletedBy-93 rows, `downloadFile` and `easydl`; dead-code baselines
 
 ### Phase 94: Humble Bundle and shortcuts
 
