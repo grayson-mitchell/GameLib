@@ -79,6 +79,7 @@ pub struct FakeRunner {
     recorder: Recorder,
     controllers: Vec<String>,
     pending: Mutex<Vec<PendingRun>>,
+    abort_on_cancel: AtomicBool,
 }
 
 /// The argument object the TS built for the runner call, read back out of the element the port was
@@ -130,6 +131,8 @@ impl FakeRunner {
             "kind": "runner", "op": op, "runner": runner, "appName": app, "args": [args]
         }));
         let (answer, answered) = oneshot::channel();
+        let aborted = cancel.clone();
+        let abort_on_cancel = self.abort_on_cancel.load(Ordering::SeqCst);
         self.pending.lock().unwrap().push(PendingRun {
             op,
             runner,
@@ -138,11 +141,24 @@ impl FakeRunner {
             answer,
         });
         Box::pin(async move {
-            match answered.await {
-                Ok(outcome) => outcome,
-                Err(_) => std::future::pending().await,
+            let answered = async {
+                match answered.await {
+                    Ok(outcome) => outcome,
+                    Err(_) => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                () = aborted.cancelled(), if abort_on_cancel => {
+                    RunOutcome::of(element::DmStatus::Abort)
+                }
+                outcome = answered => outcome,
             }
         })
+    }
+
+    /// Makes every call from now on answer `abort` by itself as soon as its token is cancelled.
+    pub fn abort_on_cancel(&self) {
+        self.abort_on_cancel.store(true, Ordering::SeqCst);
     }
 
     /// Ends the oldest pending call for `app` with a golden `settle` step's `result`.
@@ -257,9 +273,49 @@ pub struct FakeHost {
     rust: Mutex<HashMap<String, VecDeque<Value>>>,
     games: Map<String, Value>,
     home: tempfile::TempDir,
+    hold: Mutex<Option<Hold>>,
+}
+
+/// One armed [`FakeHost::hold_at_log`].
+struct Hold {
+    text: String,
+    entered: std::sync::mpsc::Sender<()>,
+    release: std::sync::mpsc::Receiver<()>,
+}
+
+/// The test's end of a [`FakeHost::hold_at_log`]. Dropping it releases the held thread.
+pub struct Held {
+    entered: std::sync::mpsc::Receiver<()>,
+    _release: std::sync::mpsc::Sender<()>,
+}
+
+impl Held {
+    /// Blocks until the log line has been reached, and so until the logging task is held.
+    pub fn wait(&self) {
+        self.entered
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the held log line was never reached");
+    }
 }
 
 impl FakeHost {
+    /// Holds whoever next logs `text` inside that call, until the answer is dropped. The actor logs
+    /// from its loop, so this keeps it from receiving anything. It blocks a thread: only for a test
+    /// on a multi-thread runtime.
+    pub fn hold_at_log(&self, text: &str) -> Held {
+        let (entered_tx, entered) = std::sync::mpsc::channel();
+        let (release_tx, release) = std::sync::mpsc::channel();
+        *self.hold.lock().unwrap() = Some(Hold {
+            text: text.to_owned(),
+            entered: entered_tx,
+            release,
+        });
+        Held {
+            entered,
+            _release: release_tx,
+        }
+    }
+
     pub fn set_online(&self, online: bool) {
         self.online.store(online, Ordering::SeqCst);
     }
@@ -508,6 +564,17 @@ impl Host for FakeHost {
 
     fn log(&self, level: Level, message: &str) {
         record_log(&self.recorder, level, message);
+        let hold = {
+            let mut armed = self.hold.lock().unwrap();
+            match &*armed {
+                Some(hold) if hold.text == message => armed.take(),
+                _ => None,
+            }
+        };
+        if let Some(hold) = hold {
+            let _ = hold.entered.send(());
+            let _ = hold.release.recv_timeout(Duration::from_secs(10));
+        }
     }
 }
 
@@ -598,6 +665,7 @@ impl Fakes {
                 .map(|app| app.as_str().unwrap().to_owned())
                 .collect(),
             pending: Mutex::default(),
+            abort_on_cancel: AtomicBool::new(false),
         });
         let host = Arc::new(FakeHost {
             recorder: recorder.clone(),
@@ -605,6 +673,7 @@ impl Fakes {
             rust: Mutex::new(rust),
             games: input["games"].as_object().cloned().unwrap_or_default(),
             home,
+            hold: Mutex::default(),
         });
         let locales = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../public/locales");
         let ctx = DownloadsCtx {
@@ -780,11 +849,11 @@ impl Scenario {
             "advance" => {
                 tokio::time::advance(Duration::from_millis(step["ms"].as_u64().unwrap())).await
             }
-            // What the TS shell did at stdin EOF: pause a running queue, then abort everything.
+            // What the shell does at exit, where the TS paused a running queue first: mark the
+            // quit, which has the queue abort its run, then abort everything.
             "quit" => {
-                if self.handle.is_running() {
-                    self.run(Command::Pause).await;
-                }
+                self.handle.mark_quitting();
+                park().await;
                 self.fakes.recorder.record(json!({ "kind": "abortAll" }));
             }
             _ => self.apply(step),

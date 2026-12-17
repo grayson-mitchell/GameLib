@@ -210,8 +210,10 @@ async fn replay(name: &str, golden: &Value) {
         golden["pending"],
         "{name}: the runner calls left unanswered"
     );
+    // A delta without a log prefix is about the queue's effects, which this replay filters out.
+    // `run_family_full_order` holds it to changing something.
     assert_eq!(
-        delta.is_some(),
+        delta.is_some_and(|delta| !delta["logPrefix"].is_null()),
         deltas_applied > 0,
         "{name}: a recorded delta must change something"
     );

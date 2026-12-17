@@ -15,6 +15,18 @@
 //! It does what the TS did on every recorded scenario, except where the case's entry in
 //! `tests/fixtures/golden/queue/deltas.json` says it fixes a TS defect (D-11).
 //!
+//! A pause the user pressed is persisted as `userPaused` on the head (D-01). A queue that boots with
+//! such a head is paused until the user resumes it. A pause made for any other reason, a lost
+//! connection or a quit, is not persisted (D-02).
+//!
+//! A startup resume that finds the app offline holds the head as an auto-pause instead of starting
+//! it, so coming online resumes it. A Steam head is deferred before that point and is not held (D-03).
+//!
+//! A quit is the handle's quitting flag, not a command: a run the exit ends may settle before
+//! [`Command::MarkQuitting`] is received, and a full channel drops that command altogether. Once the
+//! flag is set no run is started and no settle finishes, records or removes anything, so the head
+//! is still queued for the next process to resume.
+//!
 //! An app has one run at a time. A resume that arrives before the run a pause aborted has settled
 //! queues its start behind that run, and every start, queued or not, takes the next generation
 //! number. A settle whose generation is older than its app's latest is superseded: it starts the
@@ -23,7 +35,7 @@
 
 use std::collections::HashMap;
 use std::future::Future;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::task::Poll;
 
@@ -63,6 +75,12 @@ pub fn spawn_actor(
     startup_state: QueueState,
 ) -> DownloadsHandle {
     let (queue, finished) = store.load();
+    // A head the user paused stays paused over a restart (D-01).
+    let startup_state = if queue.first().is_some_and(element::user_paused) {
+        QueueState::Paused
+    } else {
+        startup_state
+    };
     let (handle, ends) = DownloadsHandle::channel(
         COMMAND_CAPACITY,
         QueueSnapshot {
@@ -85,8 +103,9 @@ pub fn spawn_actor(
         finished,
         state: startup_state,
         auto_paused: false,
+        held_at_startup: false,
         started_up: false,
-        _quitting: quitting,
+        quitting,
         snapshots,
         reports,
         runs: Vec::new(),
@@ -151,10 +170,13 @@ struct Actor {
     current: Option<Json>,
     /// The pause was the connectivity monitor's, so coming back online resumes it.
     auto_paused: bool,
+    /// The auto-pause is the startup resume's, made because the app was offline, so what coming
+    /// online resumes is still the startup loop.
+    held_at_startup: bool,
     /// The first [`Command::Startup`] has been handled, so the prune has run.
     started_up: bool,
-    /// The handle's quitting flag. The parity queue does not read it.
-    _quitting: Arc<AtomicBool>,
+    /// The handle's quitting flag, set synchronously by whoever marks the quit (D-02).
+    quitting: Arc<AtomicBool>,
     snapshots: watch::Sender<QueueSnapshot>,
     reports: mpsc::UnboundedSender<Report>,
     runs: Vec<InFlight>,
@@ -193,16 +215,22 @@ impl Actor {
                 self.remove_from_queue(&app_name, false);
             }
             Command::Pause => {
-                self.pause();
+                self.pause(true);
             }
-            Command::Resume => self.resume().await,
+            Command::Resume => self.resume(false).await,
             Command::Cancel { remove_downloaded } => self.cancel(remove_downloaded),
             Command::Startup => {
                 // Ahead of anything that looks at the state or the head, so no gate on starting a
                 // run can skip it (D-13).
                 if !self.started_up {
                     self.started_up = true;
+                    let held = self.head_is_user_paused();
                     self.prune_unknown_runners();
+                    // The pause was the pruned head's, so nothing is left to hold the queue.
+                    if held && !self.head_is_user_paused() {
+                        self.state = QueueState::Idle;
+                        self.publish();
+                    }
                 }
                 // Only an idle queue is resumed: an enqueue may have started it already, and a
                 // head the user paused stays paused (D-04, D-08).
@@ -224,7 +252,7 @@ impl Actor {
                 });
             }
             // The fact is the shared flag; the command is only a wake-up.
-            Command::MarkQuitting => {}
+            Command::MarkQuitting => self.abort_for_quit(),
             // No run is bridged until the shell's runner adapters exist.
             Command::BridgeSettled { .. } => {}
         }
@@ -244,6 +272,14 @@ impl Actor {
             } => self.head_checked(startup, element, installed).await,
             Report::RunSettled { run, outcome } => self.settled(run, outcome).await,
         }
+    }
+
+    fn is_quitting(&self) -> bool {
+        self.quitting.load(Ordering::SeqCst)
+    }
+
+    fn head_is_user_paused(&self) -> bool {
+        self.queue.first().is_some_and(element::user_paused)
     }
 
     fn log(&self, level: Level, message: &str) {
@@ -379,14 +415,22 @@ impl Actor {
     /// Puts `element` in the queue, in place of the entry for the same app and runner or at the end
     /// behind `redist`, and starts the queue when it is idle. The queue is read here, after any
     /// lookup, so what changed during the lookup is kept.
-    async fn add(&mut self, element: Json, redist: Option<Json>) {
+    async fn add(&mut self, mut element: Json, redist: Option<Json>) {
+        // Only a pause marks an element, whatever the caller sent.
+        element::strip_user_paused(&mut element);
         let title = element::game_info_title(&element)
             .or_else(|| element::app_name(&element))
             .unwrap_or_default()
             .to_owned();
         let mut queue = self.queue.clone();
         match queue.iter().position(|e| element::same_entry(e, &element)) {
-            Some(index) => queue[index] = element,
+            Some(index) => {
+                // Queueing a paused download again does not resume it.
+                if element::user_paused(&queue[index]) {
+                    element::set_user_paused(&mut element);
+                }
+                queue[index] = element;
+            }
             None => {
                 queue.extend(redist);
                 queue.push(element);
@@ -440,7 +484,9 @@ impl Actor {
         true
     }
 
-    fn add_to_finished(&mut self, element: Json, status: Option<DmStatus>) {
+    fn add_to_finished(&mut self, mut element: Json, status: Option<DmStatus>) {
+        // History is not paused.
+        element::strip_user_paused(&mut element);
         let app = element::app_name(&element).unwrap_or_default().to_owned();
         let mut history = self.finished.clone();
         finished::upsert_finished(&mut history, element, status);
@@ -484,8 +530,8 @@ impl Actor {
     /// already live: its own settle moves the queue on.
     async fn advance(&mut self, startup: bool) {
         loop {
-            // An exit starts nothing new. What is queued stays queued.
-            if self.ctx.shutdown.token().is_cancelled() {
+            // A quit or an exit starts nothing new. What is queued stays queued.
+            if self.is_quitting() || self.ctx.shutdown.token().is_cancelled() {
                 return self.end_loop();
             }
             let Some(head) = self.queue.first().cloned() else {
@@ -565,6 +611,10 @@ impl Actor {
     }
 
     async fn start_or_defer(&mut self, startup: bool, mut head: Json) {
+        // Also reached after a wait, which a quit may have arrived in.
+        if self.is_quitting() {
+            return self.end_loop();
+        }
         if startup && element::is_steam_managed_externally(&head) {
             // A persisted Steam head is offered for resuming and not started unattended (D-03).
             let app = element::app_name(&head).unwrap_or_default().to_owned();
@@ -577,6 +627,9 @@ impl Actor {
             );
             self.emit();
             return self.end_loop();
+        }
+        if startup && !self.ctx.host.online() && !element::user_paused(&head) {
+            return self.hold_offline(head);
         }
         element::set_start_time(&mut head, self.ctx.clock.now_ms());
         let mut queue = self.queue.clone();
@@ -604,6 +657,22 @@ impl Actor {
             return;
         }
         self.start_run(startup, generation, head).await;
+    }
+
+    /// Holds the head of a startup resume that found the app offline. Started, it would fail its
+    /// run's offline check and leave the queue as an error. It is an auto-pause, so nothing is
+    /// persisted and the online edge resumes it (D-02).
+    fn hold_offline(&mut self, head: Json) {
+        self.log(
+            Level::Info,
+            "System offline, holding the queued downloads until it is online",
+        );
+        self.current = Some(head);
+        self.state = QueueState::Paused;
+        self.auto_paused = true;
+        self.held_at_startup = true;
+        self.emit();
+        self.publish();
     }
 
     /// Spawns the run of `element` and returns once it has been polled for the first time, so what a
@@ -666,6 +735,15 @@ impl Actor {
             ..
         } = self.runs.remove(index);
         let app = element::app_name(&element).unwrap_or_default().to_owned();
+        // Ahead of everything else and whatever the outcome: a run the quit ended did not fail and
+        // did not finish (D-02).
+        if self.is_quitting() {
+            self.log(
+                Level::Info,
+                &format!("The app is quitting; {app} stays in the download queue"),
+            );
+            return;
+        }
         match self.latest.get(&app) {
             Some(latest) if generation < *latest => return self.superseded(startup, &app).await,
             _ => {}
@@ -752,32 +830,80 @@ impl Actor {
     /// Pauses the queue, and answers whether it did. An empty queue is left as it is: paused, it
     /// would hold back the next download that is added. A head that is not running yet (the
     /// persisted one before the startup resume, a deferred Steam head) is paused like a running one.
-    fn pause(&mut self) -> bool {
+    ///
+    /// `by_user` marks the head so the pause outlives the process (D-01). A pause that arrives once
+    /// the app is quitting is part of the quit, whoever sent it.
+    fn pause(&mut self, by_user: bool) -> bool {
         if self.queue.is_empty() {
             return false;
         }
         if let Some(current) = self.current.clone() {
             self.stop(&current);
         }
+        if by_user && !self.is_quitting() && !self.head_is_user_paused() {
+            let mut queue = self.queue.clone();
+            if element::set_user_paused(&mut queue[0]) {
+                self.save_queue(queue);
+            }
+        }
         self.state = QueueState::Paused;
         self.auto_paused = false;
+        self.held_at_startup = false;
         self.emit();
         self.publish();
         true
     }
 
-    async fn resume(&mut self) {
+    /// `startup` when what is resumed is a startup loop that was held before it started anything.
+    async fn resume(&mut self, startup: bool) {
+        if self.is_quitting() {
+            return;
+        }
         self.auto_paused = false;
-        self.advance(false).await;
+        self.held_at_startup = false;
+        let mut queue = self.queue.clone();
+        let mut lifted = false;
+        for queued in &mut queue {
+            lifted |= element::strip_user_paused(queued);
+        }
+        // Ahead of the start: a Steam head is asked about first, and a quit in that wait must not
+        // find the pause still persisted.
+        if lifted && !self.save_queue(queue) {
+            return;
+        }
+        self.advance(startup).await;
     }
 
     async fn connectivity(&mut self, online: bool) {
         if !online && self.state == QueueState::Running {
             self.log(Level::Info, "System offline, auto-pausing downloads");
-            self.auto_paused = self.pause();
+            self.auto_paused = self.pause(false);
         } else if online && self.auto_paused {
             self.log(Level::Info, "System online, auto-resuming downloads");
-            self.resume().await;
+            let startup = self.held_at_startup;
+            if startup {
+                // As the startup resume found it: if the held head has gone and a Steam head is
+                // behind it, that one is deferred, and a deferral leaves the queue idle.
+                self.state = QueueState::Idle;
+            }
+            self.resume(startup).await;
+        }
+    }
+
+    /// Signals the abort of whatever is running, for a quit. Nothing is persisted or published:
+    /// the elements stay as they are for the next process.
+    fn abort_for_quit(&mut self) {
+        if !self.is_quitting() {
+            return;
+        }
+        let running: Vec<Json> = self
+            .runs
+            .iter()
+            .filter(|run| !run.aborted)
+            .map(|run| run.element.clone())
+            .collect();
+        for element in running {
+            self.stop(&element);
         }
     }
 

@@ -1,4 +1,128 @@
 {
+  "install_abort_paused": {
+    "effects": {
+      "1": [
+        [
+          1,
+          0,
+          2
+        ],
+        {
+          "kind": "store",
+          "atMs": 0,
+          "op": "set",
+          "store": "store/download-manager",
+          "key": "queue",
+          "value": [
+            {
+              "type": "install",
+              "addToQueueTime": 1000,
+              "startTime": 1797508800000,
+              "endTime": 0,
+              "params": {
+                "appName": "a",
+                "runner": "gog",
+                "path": "{home}/games",
+                "platformToInstall": "osx",
+                "gameInfo": {
+                  "app_name": "a",
+                  "title": "Title of a",
+                  "runner": "gog"
+                },
+                "size": "?? MB"
+              },
+              "userPaused": true
+            }
+          ]
+        },
+        {
+          "kind": "emit",
+          "atMs": 0,
+          "channel": "changedDMQueueInformation",
+          "args": [
+            [
+              {
+                "type": "install",
+                "addToQueueTime": 1000,
+                "startTime": 1797508800000,
+                "endTime": 0,
+                "params": {
+                  "appName": "a",
+                  "runner": "gog",
+                  "path": "{home}/games",
+                  "platformToInstall": "osx",
+                  "gameInfo": {
+                    "app_name": "a",
+                    "title": "Title of a",
+                    "runner": "gog"
+                  },
+                  "size": "?? MB"
+                },
+                "userPaused": true
+              }
+            ],
+            "paused"
+          ]
+        }
+      ]
+    },
+    "results": {
+      "3": {
+        "elements": [
+          {
+            "type": "install",
+            "addToQueueTime": 1000,
+            "startTime": 1797508800000,
+            "endTime": 0,
+            "params": {
+              "appName": "a",
+              "runner": "gog",
+              "path": "{home}/games",
+              "platformToInstall": "osx",
+              "gameInfo": {
+                "app_name": "a",
+                "title": "Title of a",
+                "runner": "gog"
+              },
+              "size": "?? MB"
+            },
+            "userPaused": true
+          }
+        ],
+        "finished": [],
+        "state": "paused"
+      }
+    },
+    "file": {
+      "queue": [
+        {
+          "type": "install",
+          "addToQueueTime": 1000,
+          "startTime": 1797508800000,
+          "endTime": 0,
+          "params": {
+            "appName": "a",
+            "runner": "gog",
+            "path": "{home}/games",
+            "platformToInstall": "osx",
+            "gameInfo": {
+              "app_name": "a",
+              "title": "Title of a",
+              "runner": "gog"
+            },
+            "size": "?? MB"
+          },
+          "userPaused": true
+        }
+      ],
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 3
+        }
+      }
+    },
+    "why": "The TS kept a pause in memory only and wrote nothing for it. A pause the user pressed is persisted as `userPaused` on the head (D-01), so the pause writes the queue with the flag and publishes the head carrying it. These are all queue effects: the replay of the run sequence alone is unchanged."
+  },
   "install_known_fixes_fetched": {
     "logPrefix": {
       "from": "Backend",
