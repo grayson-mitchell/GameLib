@@ -1,5 +1,6 @@
 //! The shell's side of the Rust download manager (Phase 93, STO-04): the one slot for the process's [`DownloadsHandle`], the
-//! once-per-boot startup trigger and the `downloads_*` `rustInvoke` arms.
+//! once-per-boot startup trigger, the connectivity edges, the exit mark, the install observer and the `downloads_*`
+//! `rustInvoke` arms.
 //!
 //! Every hook here forwards to the handle in [`HANDLE`] and does nothing while the slot is empty. The cutover (93-17) boots the
 //! actor and fills it through [`install`]; until then this module changes no behaviour.
@@ -8,11 +9,12 @@
 
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use gamelib_core::shutdown::Shutdown;
 use gamelib_downloads::handle::{Command, DownloadsHandle};
+use gamelib_engine::install_observer::InstallObserver;
 use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
@@ -39,7 +41,7 @@ const STARTUP_REGISTRANT: &str = "downloads-startup";
 const ENQUEUE_BOUND: Duration = Duration::from_secs(2);
 
 /// The process's download manager, once [`install`] has run.
-#[allow(dead_code)]
+#[allow(dead_code)] // The hooks here read their slot; the outside callers arrive with the cutover (93-17).
 pub(crate) fn handle() -> Option<&'static DownloadsHandle> {
     HANDLE.get()
 }
@@ -106,6 +108,92 @@ pub(crate) fn on_frontend_ready() {
         gamelib_core::shutdown::global(),
         tauri::async_runtime::spawn,
     ));
+}
+
+/// What a connectivity report means to the queue: `Some(false)` for online to offline, `Some(true)` for offline to online,
+/// `None` for a report that changed nothing.
+fn online_change(was_online: bool, is_online: bool) -> Option<bool> {
+    (was_online != is_online).then_some(is_online)
+}
+
+fn on_online_changed_in(slot: &Slot, was_online: bool, is_online: bool) {
+    let Some(online) = online_change(was_online, is_online) else {
+        return;
+    };
+    let Some(handle) = slot.get() else {
+        return;
+    };
+    if handle.try_send(Command::Online(online)).is_err() {
+        shell_eprintln!("[shell] downloads: a connectivity change was not delivered");
+    }
+}
+
+/// The `engine_set_online` arm calls this with the state before and after the monitor's report. Both edges reach the queue: it
+/// pauses on one and resumes on the other. Never waits.
+pub(crate) fn on_online_changed(was_online: bool, is_online: bool) {
+    on_online_changed_in(&HANDLE, was_online, is_online);
+}
+
+/// Tells the queue the app is quitting (D-02), so a run that the exit kills is not settled as a failure. The exit path calls
+/// this before any drain or cancel: [`DownloadsHandle::mark_quitting`] stores its flag before it returns and never waits, even
+/// with the command channel full. With no handle it does nothing.
+pub(crate) fn mark_quitting() {
+    mark_quitting_in(&HANDLE);
+}
+
+/// The install observer over the queue (D-05, D-17): every progress update and wait on the user becomes a command for the
+/// actor. It is called inline from runner output loops and from a `Drop`, so it only hands off: a command the channel has no
+/// room for is dropped, and the first drop is logged.
+pub(crate) struct ShellInstallObserver {
+    slot: &'static Slot,
+    drop_logged: AtomicBool,
+}
+
+impl ShellInstallObserver {
+    fn over(slot: &'static Slot) -> ShellInstallObserver {
+        ShellInstallObserver {
+            slot,
+            drop_logged: AtomicBool::new(false),
+        }
+    }
+
+    fn forward(&self, command: impl FnOnce() -> Command) {
+        let Some(handle) = self.slot.get() else {
+            return;
+        };
+        if handle.try_send(command()).is_err() && !self.drop_logged.swap(true, Ordering::Relaxed) {
+            shell_eprintln!("[shell] downloads: an install event was dropped");
+        }
+    }
+}
+
+impl InstallObserver for ShellInstallObserver {
+    fn progress(&self, app_name: &str, payload: &Value) {
+        self.forward(|| Command::Progress {
+            app: app_name.to_string(),
+            payload: Json::from(payload.clone()),
+        });
+    }
+
+    fn awaiting_user(&self, app_name: &str, awaiting: bool) {
+        self.forward(|| Command::AwaitingUser {
+            app: app_name.to_string(),
+            value: awaiting,
+        });
+    }
+}
+
+/// The observer over the process's handle, for `gamelib_engine::install_observer::set`.
+pub(crate) fn install_observer() -> Arc<dyn InstallObserver> {
+    Arc::new(ShellInstallObserver::over(&HANDLE))
+}
+
+/// Registers [`install_observer`] as the process's observer, once at shell boot (93-04: the first one wins). Until the handle
+/// is set it drops every call.
+pub(crate) fn register_install_observer() {
+    if !gamelib_engine::install_observer::set(install_observer()) {
+        shell_eprintln!("[shell] downloads: an install observer was already set");
+    }
 }
 
 fn not_ready(op: &str) -> String {
@@ -288,6 +376,112 @@ mod tests {
             let slot: &'static Slot = Box::leak(Box::new(Slot::new()));
             startup_after(slot, Shutdown::new(), Duration::from_millis(1)).await;
         });
+    }
+
+    #[test]
+    fn online_change_names_both_edges_and_nothing_else() {
+        assert_eq!(online_change(true, false), Some(false));
+        assert_eq!(online_change(false, true), Some(true));
+        assert_eq!(online_change(true, true), None);
+        assert_eq!(online_change(false, false), None);
+    }
+
+    #[test]
+    fn each_connectivity_edge_reaches_the_actor() {
+        let (slot, mut ends) = filled(8);
+        on_online_changed_in(slot, true, false);
+        on_online_changed_in(slot, false, false);
+        on_online_changed_in(slot, false, true);
+        on_online_changed_in(slot, true, true);
+        assert_eq!(
+            drain(&mut ends),
+            vec![Command::Online(false), Command::Online(true)]
+        );
+        on_online_changed_in(&Slot::new(), true, false);
+    }
+
+    #[test]
+    fn mark_quitting_is_set_on_return_with_a_full_channel() {
+        let (slot, mut ends) = filled(1);
+        let handle = slot.get().unwrap();
+        handle.try_send(Command::Pause).unwrap();
+        assert!(!handle.is_quitting());
+        // No runtime and nobody draining: a call that waited for room would hang here.
+        assert!(mark_quitting_in(slot));
+        assert!(handle.is_quitting());
+        assert_eq!(drain(&mut ends), vec![Command::Pause]);
+    }
+
+    #[test]
+    fn mark_quitting_with_no_handle_is_a_no_op() {
+        assert!(!mark_quitting_in(&Slot::new()));
+    }
+
+    #[test]
+    fn the_mark_quitting_arm_sets_the_flag_before_it_answers() {
+        let (slot, ends) = filled(1);
+        slot.get().unwrap().try_send(Command::Pause).unwrap();
+        assert_eq!(rpc_mark_quitting_in(slot, &[]).unwrap(), Value::Null);
+        assert!(ends.quitting.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn the_exit_marks_the_queue_before_any_drain() {
+        let main = include_str!("main.rs");
+        let body = &main[main.find("\nfn handle_exit(").expect("handle_exit")..];
+        let steam = body.find("\n    steamsvc_mark_shutting_down();").unwrap();
+        let mark = body
+            .find("\n    downloads_dispatch::mark_quitting();")
+            .unwrap();
+        let drains = body.find("let drains: Vec<Drain>").unwrap();
+        assert!(steam < mark && mark < drains);
+    }
+
+    #[test]
+    fn the_observer_hands_each_event_to_the_actor() {
+        let (slot, mut ends) = filled(8);
+        let observer = ShellInstallObserver::over(slot);
+        let payload = json!({"appName": "a", "progress": {"percent": 12.5}});
+        observer.progress("a", &payload);
+        observer.awaiting_user("a", true);
+        observer.awaiting_user("a", false);
+        assert_eq!(
+            drain(&mut ends),
+            vec![
+                Command::Progress {
+                    app: "a".to_string(),
+                    payload: Json::from(payload)
+                },
+                Command::AwaitingUser {
+                    app: "a".to_string(),
+                    value: true
+                },
+                Command::AwaitingUser {
+                    app: "a".to_string(),
+                    value: false
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn the_observer_drops_on_a_full_channel_without_waiting() {
+        let (slot, mut ends) = filled(1);
+        let observer = ShellInstallObserver::over(slot);
+        observer.awaiting_user("a", true);
+        assert!(!observer.drop_logged.load(Ordering::Relaxed));
+        observer.awaiting_user("a", false);
+        assert!(observer.drop_logged.load(Ordering::Relaxed));
+        assert_eq!(drain(&mut ends).len(), 1);
+    }
+
+    #[test]
+    fn the_observer_over_an_empty_slot_does_nothing() {
+        let slot: &'static Slot = Box::leak(Box::new(Slot::new()));
+        let observer = ShellInstallObserver::over(slot);
+        observer.progress("a", &json!({}));
+        observer.awaiting_user("a", true);
+        assert!(!observer.drop_logged.load(Ordering::Relaxed));
     }
 
     #[test]

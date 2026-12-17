@@ -712,6 +712,8 @@ pub(crate) fn rpc_engine_set_online(args: &[Value]) -> Result<Value, String> {
     let engine = engine_ctx().ok_or_else(|| "engine_set_online:not-ready".to_string())?;
     let was_online = engine.is_online();
     let answer = gamelib_engine::dispatch_sync("engine_set_online", args, engine)?;
+    // 93-08: the download queue acts on both edges (it pauses offline and resumes online). It returns at once.
+    downloads_dispatch::on_online_changed(was_online, engine.is_online());
     // 92.1-10: the offline-to-online change is the GOG online legs' trigger. It starts one bounded task and returns at once.
     if went_online(was_online, engine.is_online()) {
         gog_dispatch::on_online_transition();

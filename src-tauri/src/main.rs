@@ -989,6 +989,9 @@ fn handle_exit(
     // Phase 90 (90-14, D-19): the Steam services stop opening sessions, before any drain starts. A flag and no wait: the
     // `steamcm` drain below closes the session and pays any owed go-online within its own bound.
     steamsvc_mark_shutting_down();
+    // Phase 93 (93-08, D-02, D-15): the download queue learns it is quitting before any drain or `cancel_install_runs()`
+    // ends a run, so a killed download is not settled as a failure. A flag store and no wait.
+    downloads_dispatch::mark_quitting();
     let drains: Vec<Drain> = vec![
         (
             "depot",
@@ -2034,6 +2037,9 @@ fn run_setup(
         // nothing and spawns nothing; 91.1-15 then starts one bounded boot task (library init, Mac arch sweep, the
         // `installed.json` watcher) and returns at once. A legendary channel before this answers not ready.
         legendary_dispatch::install(app.handle());
+        // Phase 93 (93-08, D-05): the process's one install observer, before any runner can report progress. It drops every
+        // call until the download manager's handle is set; nothing is spawned or read here.
+        downloads_dispatch::register_install_observer();
         // Phase 92.1 (92.1-01, D-17): the GOG context, over the same launch context. Building it reads nothing and spawns
         // nothing; 92.1-08 then starts one bounded boot task (library init, then the Mac arch sweep after 20 s) and returns
         // at once. A GOG channel before this answers not ready.
