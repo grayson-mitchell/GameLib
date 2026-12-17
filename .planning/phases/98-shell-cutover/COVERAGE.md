@@ -1,0 +1,1 @@
+No external API integration: Phase 98 moves existing renderer channels from the Node sidecar to the Rust shell; its only network use is the connectivity probe's HEAD requests to the same four public URLs the TypeScript monitor already sent, carried over unchanged.

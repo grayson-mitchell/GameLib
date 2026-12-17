@@ -2899,10 +2899,43 @@ Plans:
   3. Schedule rows dated `deletedBy: 98` carry the sub-phase that actually deletes them, and the schedule tests are green
   4. The app still builds and runs with the sidecar spawned for the families not yet cut over
 
-**Plans:** 0 plans
+**Plans:** 13 plans
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 98 to break down)
+**Wave 1**
+- [ ] 98-02-PLAN.md — schedule rows dated 98 re-dated by last caller (info, engineWine, humbleShortcuts, launchPortComplete, storeMirror); D-12 check 4 re-homed to Phase 99
+- [ ] 98-03-PLAN.md — schedule rows dated 98 re-dated by last caller (sideload, GOG, Legendary, Nile, Steam schedules)
+- [ ] 98-04-PLAN.md — new gamelib-app crate: the connectivity state machine, golden-pinned against the TS monitor, in CI
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 98-01-PLAN.md — tracer: the NativeHost::app_call seam; clipboard, getMaxCpus and App Management channels native
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 98-05-PLAN.md — open-page, notify, lock/unlock and relaunchApp native; the five dead channels deleted on both sides (D-10)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 98-06-PLAN.md — dialogs service: openDialog and dialogDisplayed native, one Rust in-app dialog emitter
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 98-07-PLAN.md — the ten store-embed channels native; TS registration and seam deleted
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 98-08-PLAN.md — files family native (openFolder, config/item reveal, checkDiskSpace, pathExists)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 98-09-PLAN.md — connectivity cutover: Rust owner and three channels; sidecar monitor reduced to a mirror
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 98-10-PLAN.md — getGameInfo and setGameMetadataOverride native; every game channel recorded from the TS
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 98-11-PLAN.md — getExtraInfo, getInstallInfo and getLaunchOptions native
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 98-12-PLAN.md — isNative, isGameAvailable, changeInstallPath and changeGameVersionPinnedStatus native; orphaned TS deleted
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 98-13-PLAN.md — close: sidecar-served ledger, rustInvoke orphan retirement and census, no row dated 98, decision record
 
 ### Phase 98.1: Shell cutover — settings, engine facts and shortcuts (INSERTED)
 

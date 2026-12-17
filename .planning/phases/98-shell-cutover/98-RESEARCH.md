@@ -638,18 +638,23 @@ pub fn decide(bridge: Read, queue: Read, game: Read) -> QuitStep {
 | A4 | `tauri build --debug` also has `cfg(dev)` off (follows from the CLI enabling `custom-protocol`; not built this session) | Dev vault | The local packaged gate build would contain the vault. The `grep -a` check on the built binary catches it |
 | A5 | On Windows/Linux a cold-start link is visible both in argv and through `get_current()` | Links | Double-handling guard is unneeded, or argv handling is needed alone. Harmless either way |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Phase 101's scope is described two ways.**
+1. **Phase 101's scope is described two ways.** RESOLVED (2026-12-18): CONTEXT.md D-13, operator-approved in the 98 to
+   98.5 split: 98.3 ports Steam Move and Verify as they are today, adds no new polling behaviour, and Phase 101 keeps any
+   new Verify/Move semantics.
    - Known: ROADMAP line 2967 is "Phase 101: Steam Verify & Move install". CONTEXT.md lists "Phase 101: the running poll" as out of scope. Schedule rows date both the Move/Verify TS and `library/runningPoll.ts` to 101.
    - Unclear: whether "the running poll" refers to something beyond the existing Rust `steampoll_read_running_app_id` op.
    - Recommendation: 98.3 ports today's Steam Move/Verify behaviour and whatever its callers need from the running-app-id read (already a Rust op); add no new polling behaviour. Raise it with the operator in the split proposal; it does not block planning.
 
-2. **D-08 "startup release check" is a no-op today.**
+2. **D-08 "startup release check" is a no-op today.** RESOLVED (2026-12-18): owned by 98.4, ported as it works today
+   (the channel answers `[]`, honouring `checkForUpdatesOnStartup`); 98-13's ledger lists `getLatestReleases` with owner
+   98.4, and that sub-phase's summary states the port restores no update check.
    - Known: `getLatestReleases()` returns `[]` unconditionally; only the changelog modal has live behaviour.
    - Recommendation: port it as it works today (the channel answers `[]`, honouring `checkForUpdatesOnStartup`) and state that in the plan and summary so nobody reads the port as having restored an update check.
 
-3. **D-09 drop candidates.** Nothing inventoried looks disproportionately hard outside core flows. The only reasonable candidates are `detectVCRedist` (Windows-only, ~not live-testable by the operator) and the `asset-root-check` log. Default is to port both.
+3. **D-09 drop candidates.** RESOLVED (2026-12-18): nothing is dropped; `detectVCRedist` and the `asset-root-check` log
+   are both ported (D-09's default), by the sub-phase that owns their callers. Nothing inventoried looks disproportionately hard outside core flows. The only reasonable candidates are `detectVCRedist` (Windows-only, ~not live-testable by the operator) and the `asset-root-check` log. Default is to port both.
 
 ## Environment Availability
 
