@@ -11,16 +11,11 @@ import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
 import { createTestManagerDeps } from 'backend/testUtils/testServices'
 import {
   registerGogInstallAwaitingUserListener,
-  registerGogMacArchVerdictListener,
-  registerGogRedistQueuedListener
+  registerGogMacArchVerdictListener
 } from '../oneWayFrames'
 
 const GOG_INSTALL_AWAITING_USER_FRAME_DROPPED =
   'gogInstallAwaitingUser: dropped a frame that failed its schema'
-const GOG_REDIST_QUEUED_FRAME_DROPPED =
-  'gogRedistQueued: dropped a frame that failed its schema'
-const GOG_REDIST_QUEUE_FAILED =
-  'gogRedistQueued: the download queue refused the redistributables update'
 const GOG_MAC_ARCH_VERDICT_FRAME_DROPPED =
   'gogMacArchVerdict: dropped a frame that failed its schema'
 
@@ -110,135 +105,8 @@ describe('gogSignInChanged', () => {
   })
 })
 
-/** A good redistributables element, as Rust's `redist::queue_element` builds it. */
-const redistElement = () => ({
-  type: 'update',
-  params: {
-    appName: 'gog-redist',
-    runner: 'gog',
-    path: '/tools/redist/gog',
-    platformToInstall: 'windows',
-    gameInfo: {
-      app_name: 'gog-redist',
-      title: 'Galaxy Common Redistributables'
-    },
-    size: '?? MB'
-  },
-  addToQueueTime: 1765620000000,
-  startTime: 0,
-  endTime: 0
-})
-
 /** Lets what a frame started (a promise chain) run. */
 const settle = () => new Promise((resolve) => setImmediate(resolve))
-
-describe('gogRedistQueued listener', () => {
-  const CHANNEL = 'gogRedistQueued'
-
-  function install(
-    queued: string[] = [],
-    enqueue = jest.fn(),
-    info = () =>
-      Promise.resolve({
-        elements: queued.map((appName) => ({ params: { appName } }))
-      })
-  ) {
-    enqueue.mockResolvedValue(undefined)
-    const listeners = new Map<string, Listener>()
-    registerGogRedistQueuedListener(
-      {
-        on: (channel, listener) => {
-          listeners.set(channel, listener)
-        }
-      },
-      () =>
-        ({
-          getQueueClient: () => ({ info, enqueue })
-        }) as never
-    )
-    const frame = (...args: unknown[]): void => {
-      listeners.get(CHANNEL)?.({}, ...args)
-    }
-    return { listeners, enqueue, frame }
-  }
-
-  test('registers exactly one listener, on its channel', () => {
-    expect([...install().listeners.keys()]).toEqual([CHANNEL])
-  })
-
-  test('the element is added to the download queue once', async () => {
-    const { enqueue, frame } = install()
-    frame(redistElement())
-    await settle()
-    expect(enqueue).toHaveBeenCalledTimes(1)
-    expect(enqueue).toHaveBeenCalledWith(redistElement())
-    expect(logWarning).not.toHaveBeenCalled()
-  })
-
-  test('an element with the same app name already queued is not added again (the TS rule)', async () => {
-    const { enqueue, frame } = install(['1207658930', 'gog-redist'])
-    frame(redistElement())
-    await settle()
-    expect(enqueue).not.toHaveBeenCalled()
-  })
-
-  test('another game queued does not stop the redistributables being added', async () => {
-    const { enqueue, frame } = install(['1207658930'])
-    frame(redistElement())
-    await settle()
-    expect(enqueue).toHaveBeenCalledTimes(1)
-  })
-
-  test('a queue that refuses the element leaves one fixed line holding nothing from the error', async () => {
-    const enqueue = jest.fn()
-    const { frame } = install([], enqueue)
-    enqueue.mockRejectedValue(new Error('SECRET-queue-failure'))
-    frame(redistElement())
-    await settle()
-    expect(enqueue).toHaveBeenCalledTimes(1)
-    expect(logWarning).toHaveBeenCalledTimes(1)
-    expect(logWarning.mock.calls[0]?.[0]).toBe(GOG_REDIST_QUEUE_FAILED)
-  })
-
-  test('a queue that cannot be read adds nothing and leaves the same fixed line', async () => {
-    const { enqueue, frame } = install([], jest.fn(), () =>
-      Promise.reject(new Error('SECRET-queue-read'))
-    )
-    frame(redistElement())
-    await settle()
-    expect(enqueue).not.toHaveBeenCalled()
-    expect(logWarning).toHaveBeenCalledTimes(1)
-    expect(logWarning.mock.calls[0]?.[0]).toBe(GOG_REDIST_QUEUE_FAILED)
-  })
-
-  test.each([
-    ['no frame', []],
-    ['a non-object', ['x']],
-    [
-      'another app name',
-      [
-        {
-          ...redistElement(),
-          params: { ...redistElement().params, appName: 'A' }
-        }
-      ]
-    ],
-    ['an extra key', [{ ...redistElement(), extra: 1 }]],
-    ['a second argument', [redistElement(), 1]]
-  ])(
-    'a malformed frame is dropped with one fixed line: %s',
-    async (_n, args) => {
-      const { enqueue, frame } = install()
-      frame(...args)
-      await settle()
-      expect(enqueue).not.toHaveBeenCalled()
-      expect(logWarning).toHaveBeenCalledTimes(1)
-      expect(logWarning.mock.calls[0]?.[0]).toBe(
-        GOG_REDIST_QUEUED_FRAME_DROPPED
-      )
-    }
-  )
-})
 
 describe('gogMacArchVerdict listener', () => {
   const CHANNEL = 'gogMacArchVerdict'

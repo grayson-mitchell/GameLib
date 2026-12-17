@@ -65,6 +65,11 @@ fn now_ms() -> u64 {
         })
 }
 
+/// The process's handle, or `None` until [`install`] has booted the actor.
+pub(crate) fn handle() -> Option<&'static DownloadsHandle> {
+    HANDLE.get()
+}
+
 /// Boots the process's download manager and registers the install observer (D-05, D-10, D-15). Called once from setup, after
 /// the launch context the host and the emitter are built over, and long before the first `frontendReady`. Opens the one store
 /// row and spawns the actor's task; it starts no download ([`on_frontend_ready`] does) and waits for nothing.
@@ -115,6 +120,10 @@ pub(crate) fn install(app: &tauri::AppHandle, user_data: &Path) -> bool {
     }
     if !gamelib_engine::install_observer::set(install_observer()) {
         shell_eprintln!("[shell] downloads: an install observer was already set");
+    }
+    // What the GOG boot found due before there was a queue to give it to (93-18). After the observer, so its run is observed.
+    if let Some(handle) = HANDLE.get() {
+        crate::gog_dispatch::release_held_redist(handle);
     }
     true
 }

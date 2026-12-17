@@ -426,25 +426,6 @@ const nileInstallAwaitingUserFrame = z.strictObject({
   appName: nonEmptyString(256),
   awaiting: z.boolean()
 })
-// Phase 92.1 (92.1-11, D-17): the one-way frame Rust's GOG boot sends when its redistributables check found an update due: the
-// download-queue element (`gamelib-gog` `redist::queue_element`, the shape `createRedistDMQueueElement` builds). The listener adds it
-// to the download queue unless a `gog-redist` element is already queued. `gameInfo` is the library's own `gog-redist` entry and is
-// only checked to be an object here. No ack: a lost frame costs the update until the next boot's check, never a state. Keep in
-// lockstep with `gog_dispatch.rs` (`REDIST_QUEUED_FRAME`). Never renderer-reachable.
-const gogRedistQueuedFrame = z.strictObject({
-  type: z.literal('update'),
-  params: z.strictObject({
-    appName: z.literal('gog-redist'),
-    runner: z.literal('gog'),
-    path: z.string().min(1).max(4096),
-    platformToInstall: z.literal('windows'),
-    gameInfo: z.record(z.string(), z.unknown()),
-    size: z.string().max(64)
-  }),
-  addToQueueTime: z.number().finite(),
-  startTime: z.number().finite(),
-  endTime: z.number().finite()
-})
 // Phase 92.1 (92.1-11, D-17): the one-way frame Rust's GOG Mac arch sweep sends for each native title it recorded as 32-bit, so the
 // sidecar queues the "install the Windows version" offer. Only 32-bit is ever sent, so the frame carries the name alone. No ack: the
 // verdict is recorded and applied before the frame, so a lost frame costs an offer, never a state. Keep in lockstep with
@@ -708,8 +689,6 @@ export const sidecarInternalSendArgs = {
   // Shell-originated, ack-less (92.1-06, D-12): the GOG install is waiting on the user (or no longer). Never
   // renderer-reachable.
   gogInstallAwaitingUser: z.tuple([gogInstallAwaitingUserFrame]),
-  // Shell-originated, ack-less (92.1-11, D-17): the GOG boot found the redistributables update due. Never renderer-reachable.
-  gogRedistQueued: z.tuple([gogRedistQueuedFrame]),
   // Shell-originated, ack-less (92.1-11, D-17): a native Mac GOG title settled on a 32-bit verdict. Never renderer-reachable.
   gogMacArchVerdict: z.tuple([gogMacArchVerdictFrame]),
   // Shell-originated (92.3-01, D-14): one rev of Rust's Amazon library state, for the sidecar's read-only mirror. Never
@@ -748,7 +727,6 @@ export const sidecarInternalCallers = {
   gogLibraryChanged: 'shell',
   gogProgress: 'shell',
   gogInstallAwaitingUser: 'shell',
-  gogRedistQueued: 'shell',
   gogMacArchVerdict: 'shell',
   nileLibraryChanged: 'shell',
   nileProgress: 'shell',

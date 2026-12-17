@@ -73,7 +73,6 @@ function gogProgressFrame(over: Record<string, unknown> = {}) {
     over
   )
 }
-/** A good `gogRedistQueued` frame payload (`redist::queue_element`), with `over` on the element and `params` on its params (an `undefined` removes a key). */
 function bridgeRun(mode: string, answer: unknown) {
   return {
     runToken: 'dl-1',
@@ -81,35 +80,6 @@ function bridgeRun(mode: string, answer: unknown) {
     element: { type: 'install', params: { appName: '620', runner: 'steam' } },
     answer
   }
-}
-
-function redistElement(
-  over: Record<string, unknown> = {},
-  params: Record<string, unknown> = {}
-) {
-  return withOver(
-    {
-      type: 'update',
-      params: withOver(
-        {
-          appName: 'gog-redist',
-          runner: 'gog',
-          path: '/Users/x/Library/Application Support/gamelib/tools/redist/gog',
-          platformToInstall: 'windows',
-          gameInfo: {
-            app_name: 'gog-redist',
-            title: 'Galaxy Common Redistributables'
-          },
-          size: '?? MB'
-        },
-        params
-      ),
-      addToQueueTime: 1765620000000,
-      startTime: 0,
-      endTime: 0
-    },
-    over
-  )
 }
 /** A good `gogLibraryChanged` frame, with `over` laid on top (an `undefined` value removes the key). */
 function gogLibraryFrame(over: Record<string, unknown> = {}) {
@@ -1067,29 +1037,6 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [{ runToken: 'dl-1' }, 1]
     ]
   },
-  // 92.1-11 (D-17): the GOG boot's redistributables update, the download-queue element Rust builds (`redist::queue_element`)
-  gogRedistQueued: {
-    valid: [
-      [redistElement()],
-      [redistElement({}, { size: '12 MB' })],
-      [redistElement({ addToQueueTime: 0 })]
-    ],
-    invalid: [
-      [],
-      [{}],
-      [redistElement({ type: 'install' })],
-      [redistElement({ extra: 1 })],
-      [redistElement({}, { extra: 1 })],
-      [redistElement({}, { appName: '1207658930' })],
-      [redistElement({}, { runner: 'legendary' })],
-      [redistElement({}, { path: '' })],
-      [redistElement({}, { platformToInstall: 'osx' })],
-      [redistElement({}, { gameInfo: null })],
-      [redistElement({ addToQueueTime: 'now' })],
-      [redistElement({ startTime: undefined })],
-      [redistElement(), 1]
-    ]
-  },
   // 92.1-11 (D-17): a native Mac GOG title settled on a 32-bit verdict; only the name is sent
   gogMacArchVerdict: {
     valid: [[{ appName: '1207658930' }]],
@@ -1191,7 +1138,6 @@ describe('sidecarInternal schemas', () => {
       'gogLibraryChanged',
       'gogProgress',
       'gogInstallAwaitingUser',
-      'gogRedistQueued',
       'gogMacArchVerdict',
       'nileLibraryChanged',
       'nileProgress',
@@ -1229,10 +1175,11 @@ describe('sidecarInternal schemas', () => {
     // 2026-12-17 (93-14): 25 -> 27, downloadsBridgeRun and downloadsBridgeCancel, the download manager's bridge hand-off.
     // 2026-12-17 (92.3-14): 26 -> 25, `gogSignInChanged` and `humbleSignInChanged` are deleted (the shell's sign-in owner consumes
     // both) and `steamCredentialsMissingChanged` is added (the owner's Steam flag write, Decision D).
+    // 2026-12-17 (93-18): 27 -> 26, gogRedistQueued is deleted (the shell enqueues the redistributables itself).
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(27)
+    ).toBe(26)
   })
 
   it('has no schema for nileSignInChanged (92.3-01, Decision B), gogSignInChanged or humbleSignInChanged (92.3-14): the shell consumes them, the sidecar never hears them', () => {
