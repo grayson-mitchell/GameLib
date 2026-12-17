@@ -254,15 +254,19 @@ describe('SteamRouterGame.launch (Play)', () => {
       expect(r.of(RUST_STEAMLAUNCH_PLAY)).toHaveLength(1)
     })
 
-    it('a launch-without-Steam skip: the setting on sends Play to the direct arm with no gate', async () => {
+    it('a bridge route with Launch without Steam on still runs the gate (97.3 review WR-61)', async () => {
       readStoredTitleConfig.mockReturnValue({ launchWithoutSteam: true })
       const r = scripted({
         [RUST_STEAMLAUNCH_ROUTE]: BRIDGE,
+        [RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN]: ASK,
         [RUST_STEAMLAUNCH_PLAY]: true
       })
       await new SteamRouterGame(APP, r.deps).launch(LOG)
-      expect(r.of(RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN)).toEqual([])
-      expect(r.of(RUST_STEAMLAUNCH_PLAY)).toHaveLength(1)
+      expect(r.rust().map((c) => c.channel)).toEqual([
+        RUST_STEAMLAUNCH_ROUTE,
+        RUST_STEAMINSTALL_UPDATE_PROMPT_PLAN,
+        RUST_STEAMLAUNCH_PLAY
+      ])
     })
 
     it('a failing route read launches: no gate, Play called', async () => {

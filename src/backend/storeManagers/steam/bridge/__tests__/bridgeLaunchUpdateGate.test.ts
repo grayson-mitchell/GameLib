@@ -305,11 +305,24 @@ describe('prepareBridgeLaunch (97.3-02, D-14, Pitfall 5)', () => {
     expect(t.showMessageBox).not.toHaveBeenCalled()
   })
 
-  it('a game with Launch without Steam on never gates (steamlaunch_play takes the direct arm)', async () => {
+  it('a bridge game with Launch without Steam on is still asked: its Play can fall back to the bridge launch (97.3 review WR-61)', async () => {
     readStoredTitleConfig.mockReturnValue({ launchWithoutSteam: true })
-    const t = setup()
-    await expect(prepareBridgeLaunch(t.game)).resolves.toBe('launch')
-    expect(t.sent('steaminstall_update_prompt_plan')).toEqual([])
+    const t = setup({ response: 1 })
+    await expect(prepareBridgeLaunch(t.game)).resolves.toBe('stop')
+    expect(t.showMessageBox).toHaveBeenCalledTimes(1)
+  })
+
+  it('a bridge game with Launch without Steam on and a half-finished update does not launch (97.3 review WR-61)', async () => {
+    readStoredTitleConfig.mockReturnValue({ launchWithoutSteam: true })
+    const t = setup({
+      plan: () => ({
+        kind: 'abort-notice',
+        messageKey: 'gamelib:steam.update.prompt.finishFirst',
+        title: 'Game',
+        body: 'Finish updating before you play'
+      })
+    })
+    await expect(prepareBridgeLaunch(t.game)).resolves.toBe('stop')
   })
 
   it('a cancelled gate (the update queued) answers stop', async () => {
@@ -344,15 +357,6 @@ describe('prepareBridgeLaunch (97.3-02, D-14, Pitfall 5)', () => {
         throw new Error('route read failed')
       }
     })
-    await expect(prepareBridgeLaunch(t.game)).resolves.toBe('launch')
-    expect(t.sent('steaminstall_update_prompt_plan')).toEqual([])
-  })
-
-  it('a failing setting read launches', async () => {
-    readStoredTitleConfig.mockImplementation(() => {
-      throw new Error('settings read failed')
-    })
-    const t = setup()
     await expect(prepareBridgeLaunch(t.game)).resolves.toBe('launch')
     expect(t.sent('steaminstall_update_prompt_plan')).toEqual([])
   })

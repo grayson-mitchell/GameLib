@@ -20,7 +20,6 @@ import {
 } from '../session/installReplies'
 import type { SteamGameHandle } from '../router/steamGameHandle'
 import { steamlaunchRoute } from '../session/launchShims'
-import { readStoredTitleConfig } from '../titleSettings'
 
 /**
  * Phase 74 D-04..D-07, split along user ruling 2 (90.1-25): the pre-launch update check for bridge games. Rust decides
@@ -116,10 +115,12 @@ async function gateBridgeLaunchOnUpdate(
  * download queue and `addToQueue`, and Rust never calls TS (95 D-03), so it stays here, run once per press.
  *
  * It gates only a `bridge` route: any other answer (a live session is `bottle-monitor-live`, the native route, bottle
- * setup) launches, and so does a game whose per-game Launch without Steam setting is on, because `steamlaunch_play` takes
- * the direct arm for it and no bridge launch follows. A second press while the first gate's dialog is open joins that
- * gate (one dialog, one answer for both), through the per-boot `updateGatesInFlight` map. Any failure of the pre-step
- * (the route read, the setting read, the queue read) answers `'launch'`, so Play never hangs on the gate.
+ * setup) launches. The per-game Launch without Steam setting is not an exception (97.3 review WR-61): `steamlaunch_play`
+ * falls back to the normal bridge launch when the direct verdict does not apply or the head finds Steam DRM late, which
+ * this side cannot know before the Play, and the bits a direct bridge launch runs are the same ones an update replaces.
+ * A second press while the first gate's dialog is open joins that gate (one dialog, one answer for both), through the
+ * per-boot `updateGatesInFlight` map. Any failure of the pre-step (the route read, the queue read) answers `'launch'`,
+ * so Play never hangs on the gate.
  */
 export async function prepareBridgeLaunch(
   steamGame: SteamGameHandle
@@ -128,9 +129,6 @@ export async function prepareBridgeLaunch(
     const { deps, appId } = steamGame
     const route = await steamlaunchRoute(deps, appId, 'launch')
     if (route.kind !== 'bridge') return 'launch'
-    if (readStoredTitleConfig(appId, deps)?.launchWithoutSteam === true) {
-      return 'launch'
-    }
     const { updateGatesInFlight } = deps.steamSession.gameSession
     let gate = updateGatesInFlight.get(appId)
     if (!gate) {
