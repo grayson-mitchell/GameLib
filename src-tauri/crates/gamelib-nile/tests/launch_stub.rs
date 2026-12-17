@@ -51,7 +51,7 @@ struct World {
 }
 
 fn world() -> World {
-    let rig = Rig::new();
+    let rig = Rig::on_host_platform();
     let mut ctx = rig.ctx.clone();
     ctx.platform = Platform::Windows;
     let spy = Arc::new(ClassSpy {

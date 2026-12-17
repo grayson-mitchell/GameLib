@@ -482,9 +482,11 @@ impl NileRunner for ReplayRunner {
                 for (rel, text) in &writes {
                     let target = ctx.paths.nile_config.join(rel);
                     std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-                    // `<HOME>` is the case's own home (nile writes real paths).
-                    let home = ctx.paths.user_data.to_string_lossy();
-                    std::fs::write(target, text.replace("<HOME>", &home)).unwrap();
+                    // `<HOME>` is the case's own home (nile writes real paths). The text is JSON, so the home goes in
+                    // JSON-escaped: a Windows home's `\` pasted raw is an invalid escape and nile reads the file as corrupted.
+                    let home = Value::from(ctx.paths.user_data.to_string_lossy()).to_string();
+                    let home = &home[1..home.len() - 1];
+                    std::fs::write(target, text.replace("<HOME>", home)).unwrap();
                 }
             }
             let (mut stdout, mut stderr) = (String::new(), String::new());
