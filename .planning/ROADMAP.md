@@ -209,7 +209,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 93: Download manager** — not planned
 - [x] **Phase 94: Humble Bundle and shortcuts** — 37/37 plans (32 in 18 waves + 5 gap closure 94-33..37 for CR-01, WR-04/05); completed 2026-12-08, re-verified passed 6/6, UAT item 6 passed live on signed v0.15.3 (SVC-04, SVC-05; D-01, D-02)
 - [x] **Phase 95: Steam bridge install** — complete 2026-12-09: 22 plans (15 in 8 waves, plus 7 UAT gap-closure plans); no live gate (D-05)
-- [ ] **Phase 95.1: Shared-redistributable runner and per-game bridge bottle removal in Rust**
+- [x] **Phase 95.1: Shared-redistributable runner and per-game bridge bottle removal in Rust** — complete 2026-12-17: 22 plans (21 in 13 waves, plus gap-closure plan 95.1-22 for G-95.1-1 / WR-01); re-verified passed 8/8, security threats_open 0
 - [x] **Phase 95.2: Bridge install runs in Rust** — complete 2026-12-09: 18 plans (16 in 8 waves, plus 2 UAT gap-closure plans); UAT 6/6, security threats_open 0
 - [x] **Phase 95.3: Bridge update, verify and uninstall in Rust, final deletion and live gate** — complete 2026-12-10: 24 plans (21 in 15 waves, plus 3 live-gate gap-closure plans); live gate passed (Avernum 6 + The Planet Crafter), STM-03 complete, security threats_open 0
 - [x] **Phase 96: Steam bridge launch and bottle lifecycle** — completed 2026-12-10 (split 2026-12-10 into 96 / 96.1 / 96.2 / 96.3 / 96.4, `96-CONTEXT.md` D-01; the sub-phases share the CONTEXT, and 96.4 runs the live gate)
@@ -2218,7 +2218,7 @@ Plans:
   3. Per-game bridge bottle removal runs in Rust behind the removal guard (D-02) and never touches a sibling bottle or follows a link
   4. The TS shared-redist modules and their schedule rows are deleted
 
-**Plans:** 22/22 plans executed (21 in 13 waves + 1 gap closure)
+**Plans:** 22/22 plans complete (21 in 13 waves + 1 gap closure)
 
 Plans:
 **Wave 1**
