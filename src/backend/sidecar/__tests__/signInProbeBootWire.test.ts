@@ -61,10 +61,8 @@ describe('Phase 92.3-19 -- the boot owns no sign-in probe state, pass or outcome
     expect(mockOrder).toEqual(['ready'])
   })
 
-  it('registers no step named for the sign-in probe: the TypeScript state, pass and handler are deleted', () => {
-    const { BOOT_STEP_NAMES } = require('../bootstrap') as {
-      BOOT_STEP_NAMES: readonly string[]
-    }
+  it('registers no step named for the sign-in probe: the TypeScript state, pass and handler are deleted', async () => {
+    const { BOOT_STEP_NAMES } = await import('../bootstrap')
     for (const name of [
       'sign-in-probe',
       'sign-in-probe-outcomes',

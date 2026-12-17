@@ -28,7 +28,7 @@
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join, resolve } from 'path'
+import { join } from 'path'
 import { describeSkipOnWindows } from 'backend/__tests__/skip'
 import {
   expandPlaceholders,
@@ -36,8 +36,7 @@ import {
   loadCases,
   normalisePaths,
   seedProfile,
-  withEngineOracleProfile,
-  type SeedEntry
+  withEngineOracleProfile
 } from 'backend/testUtils/engineWineOracle/harness'
 import { withPinnedBaseEnv } from 'backend/testUtils/launchOracle/baseEnv'
 import {
@@ -45,8 +44,6 @@ import {
   withInjected
 } from 'backend/testUtils/launchOracle/probes'
 import * as logger from 'backend/logger'
-import type { GameSettings, Runner } from 'common/types'
-import { fix } from 'backend/__tests__/oracle/knownFixReader.cases'
 import type {
   ReaderCase,
   Step

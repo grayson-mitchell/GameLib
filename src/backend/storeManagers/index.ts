@@ -36,11 +36,11 @@ export interface StoreLaunchHooks {
 }
 
 /**
- * The per-runner launch hooks, built from the boot's manager deps. Every body reads `deps` at
- * call time only (the managers it reaches are filled in after construction).
+ * The per-runner launch hooks. Every runner's launch is Rust's funnel now, so no body reads the boot's
+ * manager deps; the parameter stays so the boot's call site does not change.
  */
 export function buildLaunchHooks(
-  deps: ManagerDeps
+  _deps: ManagerDeps
 ): Record<Runner, StoreLaunchHooks> {
   const hooks = {
     sideload: {},
