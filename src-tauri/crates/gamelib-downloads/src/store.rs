@@ -74,6 +74,12 @@ impl DownloadStore {
         (self.list(QUEUE), self.list(FINISHED))
     }
 
+    /// The finished history as persisted now. The renderer clears it through the same store, so a
+    /// reader takes it from here and not from a copy of its own.
+    pub fn finished(&self) -> Vec<Json> {
+        self.list(FINISHED)
+    }
+
     fn list(&self, key: &str) -> Vec<Json> {
         match self.store.get(key) {
             Some(Json::Arr(items)) => items,

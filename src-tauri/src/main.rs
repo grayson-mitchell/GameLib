@@ -2042,9 +2042,6 @@ fn run_setup(
         // nothing and spawns nothing; 91.1-15 then starts one bounded boot task (library init, Mac arch sweep, the
         // `installed.json` watcher) and returns at once. A legendary channel before this answers not ready.
         legendary_dispatch::install(app.handle());
-        // Phase 93 (93-08, D-05): the process's one install observer, before any runner can report progress. It drops every
-        // call until the download manager's handle is set; nothing is spawned or read here.
-        downloads_dispatch::register_install_observer();
         // Phase 92.1 (92.1-01, D-17): the GOG context, over the same launch context. Building it reads nothing and spawns
         // nothing; 92.1-08 then starts one bounded boot task (library init, then the Mac arch sweep after 20 s) and returns
         // at once. A GOG channel before this answers not ready.
@@ -2095,6 +2092,9 @@ fn run_setup(
             app.handle(),
             std::path::Path::new(&paths.user_data),
         );
+        // Phase 93 (93-17, D-10, D-15): the download queue, over the launch context and the runners' contexts above, with
+        // the process's one install observer. One store open and one task; no download starts before `frontendReady` + 5 s.
+        downloads_dispatch::install(app.handle(), std::path::Path::new(&paths.user_data));
     }
     // Phase 94 (SVC-05, D-20): the one shortcuts context, built right after the host opened. Nothing here
     // spawns a process or waits; an op before this answers not-ready.

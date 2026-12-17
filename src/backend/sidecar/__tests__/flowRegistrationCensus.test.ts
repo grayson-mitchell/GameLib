@@ -94,7 +94,7 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 87 Plan 52 (D-23): invoke 1 -> 0 -- `getEngineState` is a scheduled resolver (`engineWineResolvers.ts`), so the
   // module registered nothing; 87-53 deleted it (as 87-36 did the wine tools module).
   'dialogFlowRegistration.ts': { invoke: 1, send: 0 },
-  'downloadQueueFlowRegistration.ts': { invoke: 1, send: 4 },
+  // `downloadQueueFlowRegistration.ts` is deleted (Phase 93 Plan 17, D-10): its five channels are native `downloads` channels.
   // Quick 261027-ch9 (2026-10-27): invoke 14 -> 15 -- getGamelibFixStatus
   // Quick 261029-mkz (2026-10-29): invoke 15 -> 17 -- getRunsForMeMap, setRunsForMe
   // Phase 47 Plan 12: invoke 17 -> 19 -- itad.getKeyStatus, itad.setApiKey
@@ -133,7 +133,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 90.1 (90.1-20, 2026-12-04): invoke 10 -> 9 -- getSteamOptInDlc went native (the same slice).
   // Phase 90.2 (90.2-22, 2026-12-05): invoke 9 -> 6 -- listSteamLibraryTargets, getSteamInstallAppTargets and
   // getSteamDeleteRoute went native (the `steamlaunch` slice).
-  'installFlowRegistration.ts': { invoke: 6, send: 0 },
+  // Phase 93 Plan 17 (D-10): invoke 6 -> 4 -- `install` and `updateGame` are native `downloads` channels.
+  'installFlowRegistration.ts': { invoke: 4, send: 0 },
   // Phase 84 Plan 06 / 84-06 (2026-11-21): the `loggerFlowRegistration.ts` row is gone -- its last two
   // invokes (`getUploadedLogFiles`, `deleteUploadedLogFile`) moved to the Rust native router
   // (`nativeChannels.json`, slice `logger`) and the module registered nothing, so it was deleted
@@ -452,7 +453,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=84 registrations, >=14 modules with at least one)', () => {
+    it('the registration counter finds the family (>=84 registrations, >=13 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send
@@ -466,7 +467,8 @@ describe('sidecar flow-registration census (IN-01)', () => {
         REGISTRATIONS_FLOOR
       )
       // 15 -> 14 (2026-12-17, Phase 92.3 Plan 15): `runnerAuthFlowRegistration.ts` is deleted.
-      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(14)
+      // 14 -> 13 (2026-12-17, Phase 93 Plan 17): `downloadQueueFlowRegistration.ts` is deleted.
+      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(13)
     })
 
     it('registerFnDocstring returns real prose for a module known to have one, and null when the block is absent', () => {

@@ -1,15 +1,14 @@
-import { createTsQueueClient, type TsQueue } from '../queueClient'
+import { createRustQueueClient } from '../queueClient'
+import type { RequestRustInvoke } from 'backend/host'
 import type { DMQueueElement } from 'common/types'
 
-function fakeQueue(over: Partial<TsQueue> = {}) {
+function client(answer: () => Promise<unknown>) {
+  const requestRustInvoke = jest.fn(answer)
   return {
-    addToQueue: jest.fn(() => Promise.resolve()),
-    getQueueInformation: jest.fn<
-      ReturnType<TsQueue['getQueueInformation']>,
-      []
-    >(() => ({ elements: [], finished: [], state: 'idle' })),
-    isRunning: jest.fn(() => false),
-    ...over
+    requestRustInvoke,
+    queue: createRustQueueClient({
+      requestRustInvoke: requestRustInvoke as unknown as RequestRustInvoke
+    })
   }
 }
 
@@ -17,69 +16,83 @@ const element = {
   params: { appName: 'game-1', runner: 'gog' }
 } as unknown as DMQueueElement
 
-describe('createTsQueueClient', () => {
-  it('info() resolves what the queue answers', async () => {
-    const answer = {
-      elements: [element],
-      finished: [],
-      state: 'running' as const
-    }
-    const client = createTsQueueClient(
-      fakeQueue({ getQueueInformation: () => answer })
-    )
-    await expect(client.info()).resolves.toBe(answer)
+describe('createRustQueueClient', () => {
+  it('enqueue() sends the element as the one argument of downloads_enqueue', async () => {
+    const { queue, requestRustInvoke } = client(() => Promise.resolve(null))
+    await expect(queue.enqueue(element)).resolves.toBeUndefined()
+    expect(requestRustInvoke).toHaveBeenCalledWith('downloads_enqueue', [
+      element
+    ])
   })
 
-  it('info() rejects when the queue read throws', async () => {
-    const client = createTsQueueClient(
-      fakeQueue({
-        getQueueInformation: () => {
-          throw new Error('unreadable')
-        }
-      })
+  it('enqueue() resolves only after the op has answered', async () => {
+    let release: (value: unknown) => void = () => {}
+    const { queue } = client(
+      () => new Promise<unknown>((resolve) => (release = resolve))
     )
-    await expect(client.info()).rejects.toThrow('unreadable')
-  })
-
-  it('enqueue() resolves only after addToQueue has resolved', async () => {
-    let release: () => void = () => {}
-    const addToQueue = jest.fn(
-      () => new Promise<void>((resolve) => (release = resolve))
-    )
-    const client = createTsQueueClient(fakeQueue({ addToQueue }))
-
     let settled = false
-    const pending = client.enqueue(element).then(() => {
+    const pending = queue.enqueue(element).then(() => {
       settled = true
     })
     await new Promise((resolve) => setImmediate(resolve))
-    expect(addToQueue).toHaveBeenCalledWith(element)
     expect(settled).toBe(false)
 
-    release()
+    release(null)
     await pending
     expect(settled).toBe(true)
   })
 
-  it('enqueue() rejects when addToQueue rejects', async () => {
-    const client = createTsQueueClient(
-      fakeQueue({ addToQueue: () => Promise.reject(new Error('full')) })
+  it('enqueue() rejects when the op rejects', async () => {
+    const { queue } = client(() =>
+      Promise.reject(new Error('downloads_enqueue:busy'))
     )
-    await expect(client.enqueue(element)).rejects.toThrow('full')
+    await expect(queue.enqueue(element)).rejects.toThrow(
+      'downloads_enqueue:busy'
+    )
+  })
+
+  it('info() resolves what downloads_info answers', async () => {
+    const answer = { elements: [element], finished: [], state: 'running' }
+    const { queue, requestRustInvoke } = client(() => Promise.resolve(answer))
+    await expect(queue.info()).resolves.toEqual(answer)
+    expect(requestRustInvoke).toHaveBeenCalledWith('downloads_info', [])
+  })
+
+  it.each([
+    null,
+    'idle',
+    { elements: [], finished: [] },
+    { elements: [], finished: [], state: 'stopped' },
+    { elements: {}, finished: [], state: 'idle' }
+  ])('info() rejects the answer %p', async (answer) => {
+    const { queue } = client(() => Promise.resolve(answer))
+    await expect(queue.info()).rejects.toThrow('unexpected answer shape')
   })
 
   it.each([true, false])('isRunning() resolves %s', async (running) => {
-    const client = createTsQueueClient(fakeQueue({ isRunning: () => running }))
-    await expect(client.isRunning()).resolves.toBe(running)
+    const { queue, requestRustInvoke } = client(() => Promise.resolve(running))
+    await expect(queue.isRunning()).resolves.toBe(running)
+    expect(requestRustInvoke).toHaveBeenCalledWith('downloads_is_running', [])
   })
 
-  it('markQuitting() resolves and touches nothing on the queue', async () => {
-    const queue = fakeQueue()
-    await expect(
-      createTsQueueClient(queue).markQuitting()
-    ).resolves.toBeUndefined()
-    expect(queue.addToQueue).not.toHaveBeenCalled()
-    expect(queue.getQueueInformation).not.toHaveBeenCalled()
-    expect(queue.isRunning).not.toHaveBeenCalled()
+  it('isRunning() rejects an answer that is not a boolean', async () => {
+    const { queue } = client(() => Promise.resolve('yes'))
+    await expect(queue.isRunning()).rejects.toThrow('unexpected answer shape')
+  })
+
+  it('markQuitting() calls downloads_mark_quitting with no argument', async () => {
+    const { queue, requestRustInvoke } = client(() => Promise.resolve(null))
+    await expect(queue.markQuitting()).resolves.toBeUndefined()
+    expect(requestRustInvoke).toHaveBeenCalledWith(
+      'downloads_mark_quitting',
+      []
+    )
+  })
+
+  it('markQuitting() rejects when the op rejects', async () => {
+    const { queue } = client(() =>
+      Promise.reject(new Error('downloads_mark_quitting:not-ready'))
+    )
+    await expect(queue.markQuitting()).rejects.toThrow('not-ready')
   })
 })

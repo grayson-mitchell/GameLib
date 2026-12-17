@@ -16,8 +16,6 @@
 //!
 //! **Exit.** A run holds a shutdown `Registrant` for as long as it waits and ends on the shutdown token. Nothing here
 //! spawns a child or owns a timer.
-// No caller yet: the cutover (93-17) puts the runner in the `DownloadsCtx`.
-#![allow(dead_code)]
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};

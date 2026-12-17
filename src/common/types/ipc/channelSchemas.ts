@@ -18,11 +18,7 @@ import { engineAsyncArgs, engineFrontendMessagesArgs } from './engine'
 import { loggerFrontendMessagesArgs } from './logger'
 import { humbleFrontendMessagesArgs } from './humble'
 import { enrichmentAsyncArgs } from './enrichment'
-import {
-  downloadQueueAsyncArgs,
-  downloadQueueFrontendMessagesArgs,
-  downloadQueueSyncArgs
-} from './downloadQueue'
+import { downloadQueueFrontendMessagesArgs } from './downloadQueue'
 import { steamAsyncArgs, steamFrontendMessagesArgs } from './steam'
 import {
   appShellAsyncArgs,
@@ -76,8 +72,6 @@ const inboundEntries = mergeChannelEntries(
   defineChannelEntries('invoke', runnerMiscAsyncArgs),
   defineChannelEntries('invoke', engineAsyncArgs),
   defineChannelEntries('invoke', enrichmentAsyncArgs),
-  defineChannelEntries('send', downloadQueueSyncArgs),
-  defineChannelEntries('invoke', downloadQueueAsyncArgs),
   defineChannelEntries('invoke', steamAsyncArgs),
   defineChannelEntries('send', appShellSyncArgs),
   defineChannelEntries('invoke', appShellAsyncArgs),

@@ -8,12 +8,16 @@
  */
 import type {
   AntiCheatInfo,
+  DMQueueElement,
+  DownloadManagerState,
   GameInfo,
   GamelibFixStatus,
+  InstallParams,
   KnowFixesInfo,
   Runner,
   RuntimeName,
   SyncDirection,
+  UpdateParams,
   UserInfo,
   UploadedLogData,
   WikiInfo,
@@ -367,6 +371,16 @@ export interface NativeAsync {
   // Phase 92.1 (92.1-04, D-21): the GOG-only channels that need no GOG library state, answered by the Rust `gog` slice over the installed
   // `GogCtx`. `getGogdlVersion` is `gogdl --version`'s trimmed text, or `invalid` when the run failed or could not start. Takes no argument.
   getGogdlVersion: () => Promise<string>
+  // Phase 93 (93-17, D-10): the download manager's invokes, of the Rust `downloads` slice. `install` and `updateGame`
+  // resolve once their element is queued, not once the game is installed; an update takes `path` and
+  // `platformToInstall` from `gameInfo.install`.
+  install: (params: InstallParams) => Promise<void>
+  updateGame: (params: UpdateParams) => Promise<void>
+  getDMQueueInformation: () => Promise<{
+    elements: DMQueueElement[]
+    finished: DMQueueElement[]
+    state: DownloadManagerState
+  }>
   // `getGOGLinuxInstallersLangs` is the language of each Linux installer GOG lists for a title (`['en-US']` when GOG did not answer); an
   // app name that is not plain (ASCII letters, digits, `-` and `_`) is rejected without a request. `getPrivateBranchPassword` is the
   // password stored for a title (`''` for none) and `setPrivateBranchPassword` stores one (at most 1024 UTF-16 units; never logged).
@@ -629,4 +643,10 @@ export interface NativeSync {
   // the slice's FIFO worker, which stores it, tells the renderer to refresh and adds the shortcuts. It awaits nothing and never rejects; an
   // invalid payload runs nothing.
   addNewApp: (gameInfo: SideloadGameInfo) => void
+  // Phase 93 (93-17, D-10, G-30-01): the download queue's controls, sends of the Rust `downloads` slice, delivered to the
+  // queue actor in the order they were sent. None awaits anything or rejects.
+  removeFromDMQueue: (appName: string) => void
+  pauseCurrentDownload: () => void
+  resumeCurrentDownload: () => void
+  cancelDownload: (removeDownloaded: boolean) => void
 }

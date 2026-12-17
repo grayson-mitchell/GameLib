@@ -4225,6 +4225,411 @@
       "returns": "SignInProbeOutcomeMap",
       "valid": [[]],
       "invalid": [["extra"], [null], [1], [{}], [[]]]
+    },
+    "removeFromDMQueue": {
+      "kind": "send",
+      "slice": "downloads",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      ],
+      "returns": "void",
+      "valid": [["570"], ["gog-redist"]],
+      "invalid": [[], [""], [1], [null], ["a", "b"]]
+    },
+    "resumeCurrentDownload": {
+      "kind": "send",
+      "slice": "downloads",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [[1], ["x"], [null]]
+    },
+    "pauseCurrentDownload": {
+      "kind": "send",
+      "slice": "downloads",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [[1], ["x"], [null]]
+    },
+    "cancelDownload": {
+      "kind": "send",
+      "slice": "downloads",
+      "args": [
+        {
+          "name": "removeDownloaded",
+          "type": "boolean"
+        }
+      ],
+      "returns": "void",
+      "valid": [[true], [false]],
+      "invalid": [[], ["true"], [null], [true, true]]
+    },
+    "getDMQueueInformation": {
+      "kind": "invoke",
+      "slice": "downloads",
+      "args": [],
+      "returns": "{ elements: DMQueueElement[], finished: DMQueueElement[], state: DownloadManagerState }",
+      "valid": [[]],
+      "invalid": [[1], ["x"], [null]]
+    },
+    "install": {
+      "kind": "invoke",
+      "slice": "downloads",
+      "args": [
+        {
+          "name": "params",
+          "type": "InstallParams",
+          "strict": true,
+          "note": "the strict InstallParams object; `gameInfo` is checked against the shape its own `runner` names and no member outside the schema is accepted. An invalid payload queues nothing"
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [
+          {
+            "appName": "a",
+            "runner": "steam",
+            "path": "/games",
+            "platformToInstall": "windows",
+            "gameInfo": {
+              "runner": "steam",
+              "app_name": "a",
+              "art_cover": "",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "A",
+              "canRunOffline": true
+            }
+          }
+        ],
+        [
+          {
+            "appName": "a",
+            "runner": "gog",
+            "path": "/games",
+            "platformToInstall": "windows",
+            "gameInfo": {
+              "runner": "gog",
+              "app_name": "a",
+              "art_cover": "",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "A",
+              "canRunOffline": true
+            }
+          }
+        ],
+        [
+          {
+            "appName": "a",
+            "runner": "legendary",
+            "path": "/games",
+            "platformToInstall": "windows",
+            "gameInfo": {
+              "runner": "legendary",
+              "app_name": "a",
+              "art_cover": "",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "A",
+              "canRunOffline": true
+            }
+          }
+        ]
+      ],
+      "invalid": [
+        [
+          {
+            "appName": "a",
+            "runner": "steam",
+            "path": "/games",
+            "platformToInstall": "windows",
+            "gameInfo": {
+              "runner": "steam",
+              "app_name": "a",
+              "art_cover": "",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "A",
+              "canRunOffline": true,
+              "surprise": 1
+            }
+          }
+        ],
+        [
+          {
+            "appName": "a",
+            "runner": "gog",
+            "path": "/games",
+            "platformToInstall": "windows",
+            "gameInfo": {
+              "runner": "gog",
+              "app_name": "a",
+              "art_cover": "",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "A",
+              "canRunOffline": true,
+              "surprise": 1
+            }
+          }
+        ],
+        [
+          {
+            "appName": "a",
+            "runner": "legendary",
+            "path": "/games",
+            "platformToInstall": "windows",
+            "gameInfo": {
+              "runner": "legendary",
+              "app_name": "a",
+              "art_cover": "",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "A",
+              "canRunOffline": true,
+              "surprise": 1
+            }
+          }
+        ],
+        [
+          {
+            "appName": "a",
+            "runner": "nile",
+            "path": "/games",
+            "platformToInstall": "windows",
+            "gameInfo": {
+              "runner": "nile",
+              "app_name": "a",
+              "art_cover": "",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "A",
+              "canRunOffline": true,
+              "surprise": 1
+            }
+          }
+        ],
+        [
+          {
+            "appName": "a",
+            "runner": "sideload",
+            "path": "/games",
+            "platformToInstall": "windows",
+            "gameInfo": {
+              "runner": "sideload",
+              "app_name": "a",
+              "art_cover": "",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "A",
+              "canRunOffline": true,
+              "surprise": 1
+            }
+          }
+        ],
+        [
+          {
+            "appName": "a",
+            "runner": "legendary",
+            "path": "/games",
+            "platformToInstall": "windows",
+            "gameInfo": {
+              "runner": "legendary",
+              "app_name": "a",
+              "art_cover": "",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "A",
+              "canRunOffline": true,
+              "dlcList": ["x"]
+            }
+          }
+        ]
+      ]
+    },
+    "updateGame": {
+      "kind": "invoke",
+      "slice": "downloads",
+      "args": [
+        {
+          "name": "params",
+          "type": "UpdateParams",
+          "strict": true,
+          "note": "as `install`, with `path` and `platformToInstall` optional: the queued element takes both from `gameInfo.install`. An invalid payload queues nothing"
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [
+          {
+            "appName": "a",
+            "runner": "gog",
+            "path": "/games",
+            "platformToInstall": "windows",
+            "gameInfo": {
+              "runner": "gog",
+              "app_name": "a",
+              "art_cover": "",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "A",
+              "canRunOffline": true
+            }
+          }
+        ],
+        [
+          {
+            "appName": "a",
+            "runner": "gog",
+            "platformToInstall": "windows",
+            "gameInfo": {
+              "runner": "gog",
+              "app_name": "a",
+              "art_cover": "",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "A",
+              "canRunOffline": true
+            }
+          }
+        ],
+        [
+          {
+            "appName": "a",
+            "runner": "gog",
+            "path": "/games",
+            "gameInfo": {
+              "runner": "gog",
+              "app_name": "a",
+              "art_cover": "",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "A",
+              "canRunOffline": true
+            }
+          }
+        ]
+      ],
+      "invalid": [
+        [
+          {
+            "appName": "a",
+            "runner": "gog",
+            "path": null,
+            "platformToInstall": "windows",
+            "gameInfo": {
+              "runner": "gog",
+              "app_name": "a",
+              "art_cover": "",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "A",
+              "canRunOffline": true
+            }
+          }
+        ],
+        [
+          {
+            "appName": "a",
+            "runner": "gog",
+            "path": "/games",
+            "platformToInstall": "amiga",
+            "gameInfo": {
+              "runner": "gog",
+              "app_name": "a",
+              "art_cover": "",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "A",
+              "canRunOffline": true
+            }
+          }
+        ],
+        [
+          {
+            "appName": "a",
+            "runner": "gog",
+            "path": "/games",
+            "platformToInstall": "windows"
+          }
+        ],
+        [
+          {
+            "appName": "a",
+            "path": "/games",
+            "platformToInstall": "windows",
+            "gameInfo": {
+              "runner": "gog",
+              "app_name": "a",
+              "art_cover": "",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "A",
+              "canRunOffline": true
+            }
+          }
+        ],
+        [
+          {
+            "appName": "a",
+            "runner": "gog",
+            "path": "/games",
+            "platformToInstall": "windows",
+            "gameInfo": {
+              "runner": "gog",
+              "app_name": "a",
+              "art_cover": "",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "A",
+              "canRunOffline": true
+            },
+            "surprise": 1
+          }
+        ],
+        [
+          {
+            "appName": "a",
+            "runner": "gog",
+            "path": "/games",
+            "platformToInstall": "windows",
+            "gameInfo": {
+              "runner": "gog",
+              "app_name": "a",
+              "art_cover": "",
+              "art_square": "",
+              "install": {},
+              "is_installed": false,
+              "title": "A",
+              "canRunOffline": true,
+              "surprise": 1
+            }
+          }
+        ]
+      ]
     }
   }
 }

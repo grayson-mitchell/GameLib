@@ -83,7 +83,7 @@ describe('downloadsState', () => {
 
   it('clearFinishedItem filters, sets and writes the filtered list', () => {
     useDownloadsState.setState({ finished: [el('a'), el('b')] })
-    useDownloadsState.getState().clearFinishedItem('a')
+    useDownloadsState.getState().clearFinishedItem('a', 'gog')
     expect(
       useDownloadsState.getState().finished?.map((e) => e.params.appName)
     ).toEqual(['b'])
@@ -92,8 +92,18 @@ describe('downloadsState', () => {
     expect(storeWrites[0]?.[2]).toEqual([el('b')])
   })
 
+  it('clearFinishedItem keeps the same app name under another runner', () => {
+    const other = {
+      ...el('a'),
+      params: { ...el('a').params, runner: 'steam' as const }
+    } as DMQueueElement
+    useDownloadsState.setState({ finished: [el('a'), other] })
+    useDownloadsState.getState().clearFinishedItem('a', 'gog')
+    expect(storeWrites[0]?.[2]).toEqual([other])
+  })
+
   it('clearFinishedItem on an unloaded list writes []', () => {
-    useDownloadsState.getState().clearFinishedItem('a')
+    useDownloadsState.getState().clearFinishedItem('a', 'gog')
     expect(storeWrites).toEqual([['downloadManager', 'finished', []]])
   })
 

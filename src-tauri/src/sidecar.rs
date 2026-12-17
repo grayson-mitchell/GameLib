@@ -661,6 +661,10 @@ pub(crate) fn start_reader(
             shell_log(&invoke_abandoned_message("sidecar exited", &id, &channel));
         }
 
+        // Phase 93 (93-17, D-02): before any hook below cancels a run of the download queue, mark the quit, so the run stays
+        // queued for the next launch. A flag store; no wait.
+        crate::downloads_dispatch::on_sidecar_eof();
+
         // D-08: no consumer remains for any depot job's events or responses, so stop them all.
         // Runs for an intentional shutdown too; the exit path then waits for finalize.
         on_sidecar_eof_cancel_jobs();

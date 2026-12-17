@@ -1066,13 +1066,15 @@ export async function runQueueScenario(
         case 'info':
           return toRecorded(proc.queue.getQueueInformation())
         case 'quit': {
+          // What the TS app did at stdin EOF while it owned the queue: pause a running
+          // queue, then abort everything.
+          if (proc.queue.isRunning()) proc.queue.pauseCurrentDownload()
           const input = new EventEmitter()
           releaseOnStdinEof(input as unknown as Readable, {
             outboundHttp: {
               markShuttingDown: () => undefined,
               destroyAll: () => ({ destroyed: 0, hosts: [] })
             },
-            downloadQueue: proc.queue,
             aborts: proc.aborts
           })
           input.emit('end')

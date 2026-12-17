@@ -17,6 +17,7 @@
 //! `IPC_INVALID_ARGS_MARKER` from [`invalid_args`] (D-03 as refined by research F3), so
 //! `bootErrorSurface` never paints a native rejection as a fatal boot error.
 
+use crate::downloads_dispatch;
 use crate::engine_dispatch;
 use crate::gog_native;
 use crate::humble_dispatch;
@@ -232,6 +233,8 @@ pub(crate) enum SendPayload {
     HumbleStopLogin,
     /// `addNewApp` (92.3-11): one sideload game info that passed the strict schema; the `sideload` slice worker adds it to the library.
     AddNewApp(Value),
+    /// One of the download queue's four controls (93-17); the `downloads` slice worker hands it to the queue actor.
+    Downloads(downloads_dispatch::QueueSend),
 }
 
 /// Where the store slice worker answers a confirmed write: a one-slot channel the invoke handler
@@ -509,6 +512,11 @@ pub(crate) const STEAMSVC_SLICE: &str = "steamsvc";
 /// shortcuts), so two adds run in the order the renderer sent them.
 pub(crate) const SIDELOAD_SLICE: &str = "sideload";
 
+/// The slice that owns the download manager's renderer channels in `nativeChannels.json` (Phase 93, 93-17): the three invokes
+/// `install`, `updateGame` and `getDMQueueInformation`, and four sends on one durable FIFO worker, so a pause, resume, cancel
+/// or removal the renderer has sent is delivered to the queue actor before an exit, in the order it was sent.
+pub(crate) const DOWNLOADS_SLICE: &str = "downloads";
+
 /// The slice that owns the Steam install path's renderer reads in `nativeChannels.json` (Phase 90.1,
 /// 90.1-20, D-06): invoke channels only, so it has no send queue; each handler runs its
 /// `gamelib-steaminstall` read on the blocking pool over the installed install context. Named here, with
@@ -569,6 +577,13 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
             humble_dispatch::stop_login(ctx, Vec::new())
         }
         ("addNewApp", SendPayload::AddNewApp(game)) => sideload_dispatch::add_new_app(game),
+        (
+            "removeFromDMQueue"
+            | "pauseCurrentDownload"
+            | "resumeCurrentDownload"
+            | "cancelDownload",
+            SendPayload::Downloads(send),
+        ) => downloads_dispatch::run_send(send),
         (other, _) => Err(format!(
             "no native send handler for {}",
             echo_channel(other)
@@ -1092,8 +1107,34 @@ impl NativeRouter {
                 validate: sideload_dispatch::parse_add_new_app,
             },
         );
+        // Phase 93 (93-17, D-10): the download queue is the Rust actor's. `install` and `updateGame` answer once their element is
+        // queued; the four controls are sends of the `downloads` slice (G-30-01). The sidecar registers none of the seven.
+        invoke.insert("install", downloads_dispatch::install_game);
+        invoke.insert("updateGame", downloads_dispatch::update_game);
+        invoke.insert(
+            "getDMQueueInformation",
+            downloads_dispatch::get_dm_queue_information,
+        );
+        for (channel, validate) in [
+            (
+                "removeFromDMQueue",
+                downloads_dispatch::parse_remove as SendValidator,
+            ),
+            ("pauseCurrentDownload", downloads_dispatch::parse_pause),
+            ("resumeCurrentDownload", downloads_dispatch::parse_resume),
+            ("cancelDownload", downloads_dispatch::parse_cancel),
+        ] {
+            send.insert(
+                channel,
+                SendRoute {
+                    slice: DOWNLOADS_SLICE,
+                    validate,
+                },
+            );
+        }
         let mut queues: HashMap<&'static str, SliceQueue> = HashMap::new();
         for slice in [
+            DOWNLOADS_SLICE,
             APP_SHELL_SLICE,
             LOGGER_SLICE,
             STORE_SLICE,
@@ -1109,7 +1150,7 @@ impl NativeRouter {
                 spawn_slice_worker_with(
                     slice,
                     shutdown.clone(),
-                    slice == STORE_SLICE,
+                    slice == STORE_SLICE || slice == DOWNLOADS_SLICE,
                     move |job| run_send_job(&worker_ctx, job),
                 ),
             );

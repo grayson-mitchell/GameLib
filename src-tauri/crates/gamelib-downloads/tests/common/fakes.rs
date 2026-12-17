@@ -26,7 +26,7 @@ use gamelib_downloads::ports::{
 use gamelib_downloads::store::{DownloadStore, StoreWrite, ROW_KEY};
 use gamelib_i18n::Catalog;
 use gamelib_log::{Level, Prefix};
-use gamelib_store::host::StoreHost;
+use gamelib_store::host::{Store, StoreHost};
 use gamelib_store::json::Json;
 use gamelib_store::table::row_for_key;
 use serde_json::{json, Map, Value};
@@ -726,6 +726,8 @@ pub async fn park() {
 pub struct Scenario {
     pub fakes: Fakes,
     pub handle: DownloadsHandle,
+    /// The open row the actor writes, for a test that writes it as the renderer does.
+    pub store: Arc<Store>,
     dir: tempfile::TempDir,
 }
 
@@ -744,13 +746,18 @@ impl Scenario {
             );
             std::fs::write(store_path(&dir), seed.to_string()).unwrap();
         }
-        let handle = boot(&fakes, &dir);
-        Scenario { fakes, handle, dir }
+        let (handle, store) = boot(&fakes, &dir);
+        Scenario {
+            fakes,
+            handle,
+            store,
+            dir,
+        }
     }
 
     /// A new process over the same store file.
     pub fn restart(&mut self) {
-        self.handle = boot(&self.fakes, &self.dir);
+        (self.handle, self.store) = boot(&self.fakes, &self.dir);
     }
 
     /// The store document on disk, or `null` when there is no file.
@@ -884,11 +891,11 @@ fn store_path(dir: &tempfile::TempDir) -> PathBuf {
     dir.path().join("download-manager.json")
 }
 
-fn boot(fakes: &Fakes, dir: &tempfile::TempDir) -> DownloadsHandle {
+fn boot(fakes: &Fakes, dir: &tempfile::TempDir) -> (DownloadsHandle, Arc<Store>) {
     let row = row_for_key(ROW_KEY).unwrap();
-    let store = StoreHost::new().open_row(row, store_path(dir)).unwrap();
+    let opened = StoreHost::new().open_row(row, store_path(dir)).unwrap();
     let recorder = fakes.recorder.clone();
-    let store = DownloadStore::new(store).observed(move |write| {
+    let store = DownloadStore::new(Arc::clone(&opened)).observed(move |write| {
         let (op, key, value) = match write {
             StoreWrite::Set { key, value } => ("set", key, value.to_value()),
             StoreWrite::Delete { key } => ("delete", key, Value::Null),
@@ -897,7 +904,10 @@ fn boot(fakes: &Fakes, dir: &tempfile::TempDir) -> DownloadsHandle {
             "kind": "store", "op": op, "store": ROW_KEY, "key": key, "value": value
         }));
     });
-    spawn_actor(fakes.ctx.clone(), store, QueueState::Idle)
+    (
+        spawn_actor(fakes.ctx.clone(), store, QueueState::Idle),
+        opened,
+    )
 }
 
 /// The effects step `index` is expected to have: the recorded ones, or what the case's delta puts

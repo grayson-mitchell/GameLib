@@ -16,6 +16,7 @@ use tokio::sync::mpsc::error::{SendError, TrySendError};
 use tokio::sync::watch;
 
 use crate::ports::RunOutcome;
+use crate::store::DownloadStore;
 
 /// The TS `DownloadManagerState`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -90,6 +91,8 @@ pub struct DownloadsHandle {
     commands: mpsc::Sender<Command>,
     snapshots: watch::Receiver<QueueSnapshot>,
     quitting: Arc<AtomicBool>,
+    /// Where [`DownloadsHandle::snapshot`] reads the finished history, once an actor owns a store.
+    history: Option<DownloadStore>,
 }
 
 impl DownloadsHandle {
@@ -104,6 +107,7 @@ impl DownloadsHandle {
                 commands: commands_tx,
                 snapshots: snapshots_rx,
                 quitting: quitting.clone(),
+                history: None,
             },
             ActorEnds {
                 commands: commands_rx,
@@ -111,6 +115,13 @@ impl DownloadsHandle {
                 quitting,
             },
         )
+    }
+
+    /// This handle with its snapshot's `finished` read from `store`. The history is cleared by
+    /// writing the store, which tells the actor nothing, so what it last published can be older.
+    pub(crate) fn reading_history_from(mut self, store: DownloadStore) -> DownloadsHandle {
+        self.history = Some(store);
+        self
     }
 
     /// Queues `command`, waiting for room. An error means the actor is gone.
@@ -123,6 +134,16 @@ impl DownloadsHandle {
         self.commands.try_send(command)
     }
 
+    /// Queues a [`Command::Progress`] if there is room for it now, leaving the last quarter of the
+    /// channel free. A progress update is replaced by the next one; an edge ([`Command::Online`], the
+    /// end of a wait on the user) is not, so a burst of progress must not be what fills the channel.
+    pub fn try_send_progress(&self, command: Command) -> Result<(), TrySendError<Command>> {
+        if self.commands.capacity() <= self.commands.max_capacity() / 4 {
+            return Err(TrySendError::Full(command));
+        }
+        self.try_send(command)
+    }
+
     /// Queues [`Command::Enqueue`] for `element`, waiting for room.
     pub async fn enqueue(&self, element: Json) -> Result<(), SendError<Command>> {
         self.send(Command::Enqueue { element }).await
@@ -131,7 +152,11 @@ impl DownloadsHandle {
     /// The last published queue, history and state. Never waits on the actor, and keeps answering
     /// after the actor is gone.
     pub fn snapshot(&self) -> QueueSnapshot {
-        self.snapshots.borrow().clone()
+        let mut snapshot = self.snapshots.borrow().clone();
+        if let Some(store) = &self.history {
+            snapshot.finished = store.finished();
+        }
+        snapshot
     }
 
     /// Whether the last published state is `running` (the TS `isRunning`). Never waits on the actor.
@@ -188,6 +213,30 @@ mod tests {
         // The last publication outlives the actor.
         drop(ends);
         assert_eq!(handle.snapshot(), running);
+    }
+
+    #[test]
+    fn progress_leaves_room_for_the_edges() {
+        let (handle, mut ends) = DownloadsHandle::channel(8, QueueSnapshot::default());
+        let progress = || Command::Progress {
+            app: "a".to_owned(),
+            payload: Json::Null,
+        };
+        let sent = (0..32)
+            .filter(|_| handle.try_send_progress(progress()).is_ok())
+            .count();
+        assert_eq!(sent, 6);
+        handle.try_send(Command::Online(false)).unwrap();
+        handle
+            .try_send(Command::AwaitingUser {
+                app: "a".to_owned(),
+                value: false,
+            })
+            .unwrap();
+        let drained: Vec<Command> = std::iter::from_fn(|| ends.commands.try_recv().ok()).collect();
+        assert_eq!(drained.len(), 8);
+        assert_eq!(drained[6], Command::Online(false));
+        handle.try_send_progress(progress()).unwrap();
     }
 
     #[test]

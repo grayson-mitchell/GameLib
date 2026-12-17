@@ -12,9 +12,6 @@
 //!
 //! **After a `done`.** What the store's router did after a finished install or update runs in [`post_run`], started once the
 //! outcome is decided and never awaited by the run.
-//!
-//! **No caller yet.** The cutover (93-17) puts [`ShellRunner`] in the `DownloadsCtx`.
-#![allow(dead_code)]
 
 use std::future::Future;
 use std::pin::pin;
@@ -381,6 +378,7 @@ impl ShellRunner {
     }
 
     /// This runner with `steam` as its Steam adapter.
+    #[cfg(test)]
     pub(crate) fn with_steam(self, steam: SteamRunner) -> ShellRunner {
         ShellRunner { steam, ..self }
     }

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 
-import type { DMQueueElement } from 'common/types'
+import type { DMQueueElement, Runner } from 'common/types'
 import { downloadManagerStore } from '../helpers/stores'
 import { bindStoreHooks, registerStoreForReset } from './storeKit'
 
@@ -17,7 +17,7 @@ interface DownloadsState {
 
   refreshFinished: () => Promise<void>
   clearFinished: () => void
-  clearFinishedItem: (appName: string) => void
+  clearFinishedItem: (appName: string, runner: Runner) => void
 }
 
 // Request token: only the newest pull may write `finished`, and Clear
@@ -44,10 +44,11 @@ const useDownloadsStateRaw = create<DownloadsState>()(
       downloadManagerStore.set('finished', [])
     },
 
-    clearFinishedItem: (appName) => {
+    clearFinishedItem: (appName, runner) => {
       pullSeq++
+      // The history holds one entry per app name and runner.
       const filtered = get().finished?.filter(
-        (e) => e.params.appName !== appName
+        (e) => e.params.appName !== appName || e.params.runner !== runner
       )
       set({ finished: filtered })
       downloadManagerStore.set('finished', filtered ? filtered : [])

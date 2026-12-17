@@ -72,7 +72,6 @@ import { registerInstallFlows } from './installFlowRegistration'
 import { registerSettingsFlows } from './settingsFlowRegistration'
 import { registerDevEpicCookieSweepFlow } from './devEpicCookieSweepRegistration'
 import { registerDialogFlows } from './dialogFlowRegistration'
-import { registerDownloadQueueFlows } from './downloadQueueFlowRegistration'
 import {
   registerAppShellFlows,
   registerProcessShortcut
@@ -216,16 +215,6 @@ export function registerHandlers(deps: {
   // is the only backend channel that reaches `dialog.showOpenDialog`, and its sole other
   // caller (`main.ts`) is not in the sidecar's import graph.
   registerDialogFlows({ ipc, dialogs: deps.services.host.dialogs })
-  // Phase 32 Plan 01: the queue-management channels — no ordering constraint
-  // relative to the other four calls above (each module owns its own channel
-  // names, no cross-module runtime
-  // dependency at registration time); placed alongside them, before
-  // `registerStoreWriteHandlers()` (32-PATTERNS.md).
-  registerDownloadQueueFlows({
-    log: deps.log,
-    ipc,
-    downloadQueue: deps.services.downloadQueue
-  })
   // Phase 34.1 Plan 04: the app-shell channels — no ordering constraint
   // relative to the other calls above (own channel names, no cross-module
   // runtime dependency at registration time), placed alongside them, before
@@ -248,7 +237,6 @@ export function registerHandlers(deps: {
     requestRustInvoke: deps.services.host.requestRustInvoke,
     sendFrontendMessage: deps.services.host.sendFrontendMessage,
     managers: deps.services.managers,
-    downloadQueue: deps.services.downloadQueue,
     quit: deps.services.quit,
     stores: deps.services.stores,
     config: deps.services.config,

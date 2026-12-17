@@ -82,9 +82,8 @@
  * needs no registration work here: it is already registered by a different
  * module, `sidecar/shellFilesFlowRegistration.ts:317`. The five queue-management channels
  * (`getDMQueueInformation`, `removeFromDMQueue`, `pauseCurrentDownload`,
- * `resumeCurrentDownload`, `cancelDownload`) are registered by the separate
- * `downloadQueueFlowRegistration.ts` module (Phase 32 Plan 01, D-02) — not
- * this one, to keep queue-management and install-lifecycle apart. Any
+ * `resumeCurrentDownload`, `cancelDownload`) are not sidecar channels at all: with `install`
+ * and `updateGame` they are the Rust shell's `downloads` slice (93-17). Any
  * `DownloadDialog` channel invoke still keeps rejecting non-fatally with
  * `UNPORTED_CHANNEL_MARKER` per SEAM.md Load-Bearing Invariant B.
  *
@@ -122,7 +121,7 @@ import {
 } from '../utils/uninstaller'
 import { checkGameUpdates } from '../utils/checkGameUpdates'
 import type { ManagerDepsSource } from '../services/managerDeps'
-import { resolveGameTitle } from '../downloadmanager/utils'
+import { resolveGameTitle } from '../utils/gameTitle'
 // Plan 34.6-06 (REQ-34.6-04): byte-equivalent port of moveInstall/importGame
 // (main.ts:1112-1245, D-02). sendGameStatusUpdate and writeConfig are the same `backend/utils.ts` exports main.ts itself
 // imports for these two handlers; the Epic status check is Rust's (88.1-16).
@@ -143,13 +142,10 @@ import type { StatusUpdateDeps } from '../appRuntime'
 import { logError, logInfo, LogPrefix } from '../logger'
 import i18next from 'i18next'
 import type {
-  DMQueueElement,
   ImportGameArgs,
-  InstallParams,
   MoveGameArgs,
   Runner,
-  StatusPromise,
-  UpdateParams
+  StatusPromise
 } from 'common/types'
 
 // Plan 34.6-19 (REQ-34.6-05): moveInstall's and importGame's rejection
@@ -179,37 +175,13 @@ function statusDeps(
 }
 
 /**
- * Registers the six install-slice invoke handlers. Called once from
+ * Registers the four install-slice invoke handlers (`install` and `updateGame` are not among
+ * them: they are native invokes of the Rust `downloads` slice). Called once from
  * `handlers.ts` — this module owns no side effects at import time beyond the
  * imports above; the caller decides when registration onto the handler
  * registry happens.
  */
 export function registerInstallFlows(deps: InstallFlowDeps): void {
-  deps.ipc.handle(
-    'install',
-    async (_event: unknown, ...args: unknown[]): Promise<void> => {
-      const params = (args[0] ?? {}) as InstallParams
-
-      // Electron parity (D-01, ipc_handler.ts:13-22): build the
-      // DMQueueElement and enqueue via the real addToQueue(). No runner
-      // guard — downloadqueue.ts is runner-generic (D-02), and
-      // installQueueElement/updateQueueElement (downloadmanager/utils.ts)
-      // already reproduce every queued/installing/done status transition
-      // and the deferredToSetup/wasAborted/error-surfacing behavior the
-      // retired Phase 30 D-05a bypass used to hand-roll here. addToQueue()
-      // has no return value — resolve void once QUEUED, not once installed.
-      const dmQueueElement: DMQueueElement = {
-        params,
-        type: 'install',
-        addToQueueTime: Date.now(),
-        endTime: 0,
-        startTime: 0
-      }
-
-      await deps.downloadQueue.addToQueue(dmQueueElement)
-    }
-  )
-
   // uninstallGameCallback's own signature types its first parameter as
   // the Event type Electron itself exports (uninstaller.ts sources it
   // directly out of that module) — no file under src/backend/sidecar/ may
@@ -249,35 +221,6 @@ export function registerInstallFlows(deps: InstallFlowDeps): void {
       args[2] as boolean,
       args[3] as boolean
     )
-  )
-
-  deps.ipc.handle(
-    'updateGame',
-    async (_event: unknown, ...args: unknown[]): Promise<void> => {
-      const params = (args[0] ?? {}) as UpdateParams
-      const {
-        gameInfo: {
-          install: { platform, install_path }
-        }
-      } = params
-
-      // Electron parity (D-01, ipc_handler.ts:46-62): identical re-route
-      // shape to `install` above — derive path/platformToInstall from
-      // gameInfo.install, then enqueue via addToQueue().
-      const dmQueueElement: DMQueueElement = {
-        params: {
-          ...params,
-          path: install_path!,
-          platformToInstall: platform!
-        },
-        type: 'update',
-        addToQueueTime: Date.now(),
-        endTime: 0,
-        startTime: 0
-      }
-
-      await deps.downloadQueue.addToQueue(dmQueueElement)
-    }
   )
 
   // Phase 90.1 (90.1-20, D-06, D-15): `getSteamUpdateInfo` and `getSteamOptInDlc` are native invokes of the Rust
