@@ -1,14 +1,15 @@
 //! Argument validators for the download manager's entry points (Phase 93, STO-04, D-10): the renderer's `install` and
 //! `updateGame` arguments and the queue element `downloads_enqueue` carries.
 //!
-//! [`valid_install_args`] and [`valid_update_args`] accept and reject what the zod tuples `installAsyncArgs.install` and
-//! `installAsyncArgs.updateGame` do (`src/common/types/ipc/install.ts`, `gameInfoSchema.ts`): unknown keys are refused at
-//! every level but `dlcList`'s elements, strings are bounded in code points (as zod 4 counts them), and `gameInfo` is checked against the shape its
-//! own `runner` names. `src/common/__fixtures__/installArgsCases.json` holds the shared cases; the test below and
-//! `installArgsNativeParity.test.ts` run both sides over it.
+//! [`valid_install_args`] and [`valid_update_args`] were written to accept and reject what the zod tuples
+//! `installAsyncArgs.install` and `installAsyncArgs.updateGame` did, before 93-17 moved both channels to Rust and retired
+//! those tuples: unknown keys are refused at every level but `dlcList`'s elements, strings are bounded in code points (as
+//! zod 4 counted them), and `gameInfo` is checked against the shape its own `runner` names.
+//! `src/common/__fixtures__/installArgsCases.json` holds the shared cases, and the test below is its one consumer.
 //!
-//! Two things zod does not check, so neither do these: `path` is a bounded string and may be relative (the handler owns that
-//! refusal and its dialog), and `runner` is not compared with `gameInfo.runner`.
+//! `path` is a bounded string and may be relative (the handler owns that refusal and its dialog). These add one check the
+//! zod tuples never made: `runner` must equal `gameInfo.runner` (`runner_matches`, T-93-12), both in the renderer's
+//! arguments and in a queue element's `params`.
 //!
 //! A verdict is a boolean: nothing here reports what was wrong, so no argument text can reach a log (T-93-12).
 
@@ -369,6 +370,27 @@ mod tests {
         let mut nested = params();
         nested["gameInfo"]["install"]["shell"] = json!("x");
         assert!(!valid_queue_element(&element("update", nested)));
+    }
+
+    #[test]
+    fn a_runner_mismatch_is_refused_at_every_door() {
+        const RUNNERS: [&str; 5] = ["legendary", "gog", "sideload", "nile", "steam"];
+        for runner in RUNNERS {
+            for info_runner in RUNNERS {
+                let mut args = params();
+                args["runner"] = json!(runner);
+                args["gameInfo"]["runner"] = json!(info_runner);
+                let same = runner == info_runner;
+                let pair = format!("runner {runner}, gameInfo.runner {info_runner}");
+                let list = [args.clone()];
+                assert_eq!(valid_install_args(&list), same, "install args: {pair}");
+                assert_eq!(valid_update_args(&list), same, "update args: {pair}");
+                for kind in ["install", "update"] {
+                    let queued = element(kind, args.clone());
+                    assert_eq!(valid_queue_element(&queued), same, "{kind} element: {pair}");
+                }
+            }
+        }
     }
 
     #[test]
