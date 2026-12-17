@@ -208,25 +208,31 @@ const fn placed(required: bool) -> [Field; 2] {
     ]
 }
 
+/// T-93-12: `params.runner` must name the same runner as `params.gameInfo.runner`.
+fn runner_matches(params: &Value) -> bool {
+    let named = params.get("runner").and_then(Value::as_str);
+    named.is_some() && named == params.pointer("/gameInfo/runner").and_then(Value::as_str)
+}
+
 /// Whether `args` is what `installAsyncArgs.install` accepts: one strict `installFields` object.
 pub(crate) fn valid_install_args(args: &[Value]) -> bool {
-    matches!(args, [params] if strict_union(params, &[PARAMS, &placed(true)]))
+    matches!(args, [params] if strict_union(params, &[PARAMS, &placed(true)]) && runner_matches(params))
 }
 
 /// Whether `args` is what `installAsyncArgs.updateGame` accepts: as an install, with `path` and `platformToInstall` optional.
 pub(crate) fn valid_update_args(args: &[Value]) -> bool {
-    matches!(args, [params] if strict_union(params, &[PARAMS, &placed(false)]))
+    matches!(args, [params] if strict_union(params, &[PARAMS, &placed(false)]) && runner_matches(params))
 }
 
 /// What only a queue element's `params` may carry beyond the renderer's arguments: `unattended`, set by the auto-update.
 const QUEUED_PARAMS: &[Field] = &[("unattended", false, boolean)];
 
 fn install_params(value: &Value) -> bool {
-    strict_union(value, &[PARAMS, &placed(true), QUEUED_PARAMS])
+    strict_union(value, &[PARAMS, &placed(true), QUEUED_PARAMS]) && runner_matches(value)
 }
 
 fn update_params(value: &Value) -> bool {
-    strict_union(value, &[PARAMS, &placed(false), QUEUED_PARAMS])
+    strict_union(value, &[PARAMS, &placed(false), QUEUED_PARAMS]) && runner_matches(value)
 }
 
 /// `DMStatus`.
