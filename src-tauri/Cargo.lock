@@ -1718,6 +1718,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "gamelib-downloads"
+version = "0.1.0"
+dependencies = [
+ "gamelib-core",
+ "gamelib-i18n",
+ "gamelib-log",
+ "gamelib-store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "gamelib-engine"
 version = "0.1.0"
 dependencies = [
