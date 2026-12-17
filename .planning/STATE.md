@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 93
 current_phase_name: Download manager
 status: executing
-stopped_at: 92.2-22 blocked at the pre-push scan (Tasks 2 and 3 done)
-last_updated: "2026-12-17T10:01:42.630Z"
+stopped_at: Phase 98 context gathered
+last_updated: "2026-12-17T10:13:59.986Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 93 execution started
-state_head: f84e33a06d8c66bbb50b4f5539fbf746310b4ebc
+state_head: 1e017e7b6d6cbc5a049bca65af79fef39fc18bab
 progress:
   total_phases: 42
   completed_phases: 31
-  total_plans: 917
-  completed_plans: 882
+  total_plans: 918
+  completed_plans: 906
   percent: 74
 ---
 
@@ -2923,9 +2923,9 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-16T10:54:12.713Z
-Stopped at: 92.2-22 blocked at the pre-push scan (Tasks 2 and 3 done)
-Resume file: .planning/phases/92.2-amazon-and-sideloaded-runners/92.2-22-SUMMARY.md
+Last session: 2026-12-17T10:13:36.724Z
+Stopped at: Phase 98 context gathered
+Resume file: .planning/phases/98-shell-cutover/98-CONTEXT.md
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
 
