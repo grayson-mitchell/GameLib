@@ -1919,7 +1919,7 @@ Plans:
   3. The probe pass is a Rust leaf crate (`gamelib-signin`) with every TS vector ported, and the Rust cross-store census exists
   4. Every flagged schedule row (F-L, F-S, F-D, F-U) and every GOG router row is retargeted to its surviving caller's phase (cross-runner channels to 98), each with its reason
 
-**Plans:** 29/35 plans executed
+**Plans:** 29/36 plans executed
 
 Plans:
 **Wave 1**
@@ -1976,7 +1976,9 @@ Gap closure (92.2-VERIFICATION, 2026-12-19):
 **Wave 2**
 - [ ] 92.2-31-PLAN.md — nile setup off Windows judges each PostInstall exit; launch undo bounded like GOG's (WR-27, CR-02)
 **Wave 3**
-- [ ] 92.2-35-PLAN.md — Reproduce library-after-sign-in with the trace on a dev build; fix from evidence and remove the trace, or record a clean stop (G-92.2-5, G-92.2-6b; operator)
+- [ ] 92.2-35-PLAN.md — Reproduce library-after-sign-in with the trace on a dev build; record one outcome: fix-ready for 92.2-36, or out of scope / not reproduced with a triaged todo (G-92.2-5, G-92.2-6b; operator)
+**Wave 4**
+- [ ] 92.2-36-PLAN.md — On a fix-ready reproduction: regression test and fix at the recorded layer, remove the 92.2-26 trace, resolve the debug note; otherwise a recorded no-op (G-92.2-5, G-92.2-6b)
 
 ### Phase 92.3: Amazon and sideload cut-over, ManagerHooks deletion and the gate (INSERTED)
 
