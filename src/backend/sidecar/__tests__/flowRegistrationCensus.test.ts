@@ -116,7 +116,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 88 Plan 08 (D-19): invoke 6 -> 4 -- `getKnownFixes` and `getGamelibFixStatus` are native
   // `knownfix` channels.
   // Phase 92.1 Plan 04 (D-21): invoke 4 -> 3 -- `getGogDiscounts` is a native `gog` channel.
-  'enrichmentFlowRegistration.ts': { invoke: 2, send: 0 },
+  // Phase 98.1 Plan 10 (2026-12-19): `enrichmentFlowRegistration.ts` is deleted -- `setRunsForMe` and `getCrossoverIndex`,
+  // its last two, are native channels.
   // Phase 34.6 Plan 08 (2026-08-24): new module — the 8 EOS overlay channels ported
   // byte-equivalently from eos_overlay/ipc_handler.ts (all invoke-kind, D-09).
   // Phase 91.1 Plan 22 (D-22): `eosOverlayFlowRegistration.ts` (invoke 8) is deleted -- all eight EOS overlay channels are native
@@ -446,8 +447,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 34 -> 33 by Phase 98.1 Plan 10 (2026-12-19): `getRunsForMeMap` (enrichment invoke 3 -> 2) went native. The floor is the
  * measured count.
+ *
+ * Lowered 33 -> 31 by Phase 98.1 Plan 10 (2026-12-19): `setRunsForMe` and `getCrossoverIndex` went native and
+ * `enrichmentFlowRegistration.ts` is deleted. The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 33
+const REGISTRATIONS_FLOOR = 31
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -519,7 +523,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=33 registrations, >=9 modules with at least one)', () => {
+    it('the registration counter finds the family (>=31 registrations, >=8 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send
@@ -538,7 +542,8 @@ describe('sidecar flow-registration census (IN-01)', () => {
       // 12 -> 11 (2026-12-18, Phase 98 Plan 06): `dialogFlowRegistration.ts` is deleted (`openDialog` is native).
       // 11 -> 10 (2026-12-18, Phase 98 Plan 07): `storeEmbedFlowRegistration.ts` is deleted (its ten channels are native).
       // 10 -> 9 (2026-12-19, Phase 98.1 Plan 17): `settingsFlowRegistration.ts` is deleted (every settings channel is native).
-      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(9)
+      // 9 -> 8 (2026-12-19, Phase 98.1 Plan 10): `enrichmentFlowRegistration.ts` is deleted (its last two channels are native).
+      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(8)
     })
 
     it('registerFnDocstring returns real prose for a module known to have one, and null when the block is absent', () => {

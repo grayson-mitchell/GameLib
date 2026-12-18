@@ -9,7 +9,7 @@
  * `tauriShellSource.test.ts`) to this specific array. All assertions run
  * against a COMMENT-STRIPPED copy of the source — the doc comment above
  * `LONG_RUNNING_CHANNELS` necessarily NAMES every channel discussed here
- * (including, as of this plan, `getCrossoverIndex` and `getWikiGameInfo`),
+ * (including `getCrossoverIndex`, a member until 98.1-10, and `getWikiGameInfo`),
  * so an unfiltered match could pass on prose alone even if the real array
  * never changed.
  *
@@ -47,7 +47,7 @@ const EXPECTED_LONG_RUNNING_CHANNELS = [
   'uninstall',
   'checkGameUpdates',
   'refreshLibrary',
-  'getCrossoverIndex',
+  // 98.1 (98.1-10): `getCrossoverIndex` left this list; the Rust native router answers it.
   'repair',
   // Phase 34.5 gap cycle 3, F-34.5-G6-02 (plan 34.5-23): oauthCaptureLogin's own
   // DEFAULT_DEADLINE_MS (300_000ms, src/backend/sidecar/oauthLoginCapture.ts) far exceeds the
@@ -457,29 +457,21 @@ describe('REQ-34.2-14 main.rs #[cfg(test)] behavioral test module is present (pi
 })
 
 describe('REQ-34.2-12 main.rs LONG_RUNNING_CHANNELS exemption list (D-10)', () => {
-  test('REQ-34.2-12 getCrossoverIndex is a member', () => {
-    expect(extractLongRunningChannels()).toContain('getCrossoverIndex')
+  // 98.1 (98.1-10): `getCrossoverIndex`, added here by REQ-34.2-12 / D-10, is a native channel now; a native invoke
+  // never reaches `timeout_for`, so the entry went with the TypeScript handler.
+  test('98.1-10 getCrossoverIndex is NOT a member — it is a native channel, not a sidecar invoke', () => {
+    expect(extractLongRunningChannels()).not.toContain('getCrossoverIndex')
   })
 
-  // IN-03 (gap cycle 4, renamed 2026-08-23): this was called "all six
-  // pre-existing members survive", which is wrong about one of the six.
-  // `getCrossoverIndex` was added BY this phase — the file's own header and
-  // `src-tauri/src/main.rs` both record it as a REQ-34.2-12 / D-10 addition, so
-  // only FIVE predate the phase. The new name states what the list actually is:
-  // the six that were present before gap cycle 1 added `repair` and
-  // `readConfig` (main.rs's own comment: "The two channels gap cycle 1 added").
-  // The loop is a correct membership assertion and stays intact; only the claim
-  // about when these arrived was wrong, and the set-equality test below carries
-  // the real invariant either way.
-  test('REQ-34.2-12 the six members that predate the gap-cycle-1 additions survive', () => {
+  // The five that were present before gap cycle 1 added `repair` and `readConfig`.
+  test('REQ-34.2-12 the five members that predate the gap-cycle-1 additions survive', () => {
     const channels = extractLongRunningChannels()
     for (const member of [
       'install',
       'updateGame',
       'uninstall',
       'checkGameUpdates',
-      'refreshLibrary',
-      'getCrossoverIndex'
+      'refreshLibrary'
     ]) {
       expect(channels).toContain(member)
     }

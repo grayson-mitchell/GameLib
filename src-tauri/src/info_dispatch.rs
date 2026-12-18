@@ -327,9 +327,9 @@ pub(crate) fn rpc_info_anticheat_download(args: &[Value]) -> Result<Value, Strin
     anticheat_download_with(installed("info_anticheat_download")?, args)
 }
 
-/// `info_crossover_rating_map`: validated by the generated args struct, then the crate (which validates
+/// `info_crossover_rating_map`: validated by the args struct (`inprocess_args`), then the crate (which validates
 /// again: its own `deny_unknown_fields` structs, the 20000-game bound and the runner names). The one
-/// caller is the TS resolver `getCrossoverIndex` (86-19, D-24), which gathers the library's games.
+/// caller is the native `getCrossoverIndex` channel (98.1-10, `compat_native`), which gathers the library's games.
 fn crossover_rating_map_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
     InfoCrossoverRatingMapArgs::from_args(args)?;
     gamelib_info::dispatch_sync("info_crossover_rating_map", args, ctx)

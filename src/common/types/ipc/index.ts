@@ -5,7 +5,6 @@ import type {
 } from './appShell'
 import type { DownloadQueueFrontendMessages } from './downloadQueue'
 import type { EngineAsync, EngineFrontendMessages } from './engine'
-import type { EnrichmentAsync } from './enrichment'
 import type { GameDetailsSync, GameDetailsAsync } from './gameDetails'
 import type { GogFrontendMessages } from './gog'
 import type { HumbleFrontendMessages } from './humble'
@@ -34,7 +33,6 @@ export type SyncIPCFunctions = AppShellSync &
 
 export type AsyncIPCFunctions = AppShellAsync &
   EngineAsync &
-  EnrichmentAsync &
   GameDetailsAsync &
   InstallAsync &
   NativeAsync &

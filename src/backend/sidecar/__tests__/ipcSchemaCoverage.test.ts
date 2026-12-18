@@ -204,7 +204,9 @@ describe('IPC schema coverage (D-15)', () => {
     // `settings` slice (48 -> 45 registered, the same 3-wide scan-miss margin).
     // Phase 98.1 Plan 09 (2026-12-19): the send floor 24 -> 22; `changeTrayColor` and `changeLanguage` went native (25 -> 23
     // registered, the same 1-wide margin).
-    expect(reg.invoke.size).toBeGreaterThan(42)
+    // Phase 98.1 Plan 10 (2026-12-19): the invoke floor 42 -> 39; `getRunsForMeMap`, `setRunsForMe` and `getCrossoverIndex` went
+    // native (45 -> 42 registered, the same 3-wide margin).
+    expect(reg.invoke.size).toBeGreaterThan(39)
     expect(reg.send.size).toBeGreaterThan(22)
     expect(reg.push.size).toBeGreaterThan(30)
   })

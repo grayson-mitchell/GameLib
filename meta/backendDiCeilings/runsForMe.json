@@ -1,5 +1,0 @@
-{
-  "jestMock": {
-    "src/backend/runsForMe/__tests__/runsForMe.test.ts": 1
-  }
-}

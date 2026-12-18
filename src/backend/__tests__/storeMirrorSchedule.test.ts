@@ -254,6 +254,12 @@ const DELETED_IN_PHASE_92_3: ReadonlySet<string> = new Set([
  */
 const DELETED_IN_PHASE_93: ReadonlySet<string> = new Set(['downloadManager'])
 
+/**
+ * `runsForMeStore`, deleted by 98.1-10 with `src/backend/runsForMe/`. Rust's funnel and the native `setRunsForMe` channel write the
+ * file, so its `storeTable.json` row is in `EXTRA_ROWS`.
+ */
+const DELETED_IN_PHASE_98_1: ReadonlySet<string> = new Set(['runsForMeStore'])
+
 /** Store (TS name) -> the slice that deletes its TS mirror (82-STATE-OWNERSHIP.md). */
 const SCHEDULE: Readonly<Record<string, number>> = {
   // 98-02 (2026-12-17): the cells that said 98 name the 98 sub-phase that deletes the last TS reader (97 D-03, the 98 family split);
@@ -286,7 +292,9 @@ const SCHEDULE: Readonly<Record<string, number>> = {
   // thin GOG router's `install` (`checkInstalledMacArch`), deleted in 98 with the router pair (92.2-01, H2).
   // 98-02: the reader is `macArch/recovery.ts` (`checkInstalledMacArch`), a `macArch/*` file (98.3).
   macArchStore: 98.3,
-  runsForMeStore: 96,
+  // 98.1-10 (2026-12-19): the last TS reader was the compatibility-marks toggle (96 had deleted the earlier ones), so the cell moved
+  // 96 -> 98.1 with the channels going native; `82-STATE-OWNERSHIP.md` moved with it.
+  runsForMeStore: 98.1,
   uploadedLogs: 84,
   steam_library: 89,
   gog_library: 92.1,
@@ -507,7 +515,8 @@ describe('TS-mirror deletion schedule (D-19)', () => {
           ...DELETED_IN_PHASE_92_1,
           ...DELETED_IN_PHASE_92_3,
           ...DELETED_IN_PHASE_93,
-          ...DELETED_IN_PHASE_94
+          ...DELETED_IN_PHASE_94,
+          ...DELETED_IN_PHASE_98_1
         ])
       )
     ).toEqual([])

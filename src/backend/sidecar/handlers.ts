@@ -14,9 +14,7 @@
  * (`registerAppShellFlows()`, `appShellFlowRegistration.ts` — Phase 34.1 Plan
  * 04, D-03/D-08/D-09/D-13), the curated game-details/settings/override
  * channels (`registerGameDetailsFlows({ managers, stores })`,
- * `gameDetailsFlowRegistration.ts` — Phase 34.2 Plan 04, D-01/D-03/D-04), the curated enrichment channels
- * (`registerEnrichmentFlows()`, `enrichmentFlowRegistration.ts` — Phase 34.2
- * Plan 06, D-04/D-07/D-10), the curated shell/files/diagnostics channels
+ * `gameDetailsFlowRegistration.ts` — Phase 34.2 Plan 04, D-01/D-03/D-04), the curated shell/files/diagnostics channels
  * (`registerShellFilesFlows()`, `shellFilesFlowRegistration.ts` — Phase 34.3
  * Plans 01+02, REQ-34.3-01/-02/-13 — the link/reveal openers plus the
  * filesystem/diagnostics handlers; the clipboard channels are native since Phase 98 plan 98-01), the curated
@@ -24,6 +22,8 @@
  * store reads (the boot snapshot and the lazy fetch) are answered by the Rust shell from its
  * `StoreHost` (85-16); since 85-21 (D-03) the sidecar keeps no fallback read handler.
  * The settings channels are the Rust `settings` slice's (98.1-07, 98.1-17); the sidecar registers none.
+ * The compatibility-mark channels are answered by Rust (98.1-10); `enrichmentFlowRegistration.ts`, which registered the last of
+ * the enrichment channels, is deleted.
  *
  * Registration runs inside `registerHandlers()` (the 'register-handlers' boot step, D-08),
  * not at import time. `registerStoreWriteHandlers()` runs there, after the flow
@@ -67,7 +67,6 @@ import {
   registerProcessShortcut
 } from './appShellFlowRegistration'
 import { registerGameDetailsFlows } from './gameDetailsFlowRegistration'
-import { registerEnrichmentFlows } from './enrichmentFlowRegistration'
 import { registerShellFilesFlows } from './shellFilesFlowRegistration'
 import { registerLoginWindowSeam } from './loginSeamRegistration'
 import { registerOAuthLoginFlows } from './oauthLoginFlowRegistration'
@@ -216,23 +215,6 @@ export function registerHandlers(deps: {
     onlineMonitor: deps.services.onlineMonitor,
     requestRustInvoke: deps.services.host.requestRustInvoke,
     paths: deps.services.paths,
-    sendFrontendMessage: deps.services.host.sendFrontendMessage
-  })
-  // Phase 34.2 Plan 06: the enrichment channels — no ordering
-  // constraint relative to the other calls above (own channel names, no
-  // cross-module runtime dependency at registration time), placed alongside
-  // them, before `registerStoreWriteHandlers()`. `wiki_game_info/stores`
-  // is already registered by `createStores` (Phase 29), so this
-  // module needs no new store plumbing.
-  registerEnrichmentFlows({
-    ipc,
-    appRuntime: deps.services.appRuntime,
-    managers: deps.services.managers,
-    stores: deps.services.stores,
-    appInfo: deps.services.appInfo,
-    onlineMonitor: deps.services.onlineMonitor,
-    paths: deps.services.paths,
-    requestRustInvoke: deps.services.host.requestRustInvoke,
     sendFrontendMessage: deps.services.host.sendFrontendMessage
   })
   // Phase 34.3 Plans 01+02 (REQ-34.3-01/-02/-13): the shell/link-opener and

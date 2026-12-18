@@ -60,9 +60,6 @@ export interface Stores {
   macArch: ReturnType<
     typeof import('backend/macArch/stores').createMacArchStores
   >
-  runsForMe: ReturnType<
-    typeof import('backend/runsForMe/stores').createRunsForMeStores
-  >
   nile: ReturnType<
     typeof import('backend/storeManagers/nile/stores').createNileStores
   >

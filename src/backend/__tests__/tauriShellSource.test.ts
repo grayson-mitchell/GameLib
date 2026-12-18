@@ -614,7 +614,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 98.1-06 (2026-12-19): 267 -> 266, one arm retired (wine_discover_alternatives; its TS shim is gone). Measured 266.
     // 98.1-09 (2026-12-19): 266 -> 265, one arm retired (tray_set_icon; the shell applies the tray variant itself). Measured 265.
     // 98.1-09 (2026-12-19): 265 -> 264, one arm retired (settings_set; `setSetting` and `changeLanguage` are native). Measured 264.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(264)
+    // 98.1-10 (2026-12-19): 264 -> 263, one arm retired (info_crossover_rating_map; `getCrossoverIndex` is native). Measured 263.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(263)
     expect(router).not.toContain('_ =>')
   })
 
@@ -961,13 +962,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'info_anticheat_info',
       'info_anticheat_status',
 
-      // Phase 86 plan 19 -- the CrossOver rating map, a pass-through arm into `gamelib-info`. PROVEN:
-      // `golden_crossover.rs` replays every 86-06 TS golden (19 cases: the live index by entry count
-      // and canonical-JSON SHA-256, the five rejections leaving the cache bytes identical, the
-      // back-off, the bundled fallback, the rating map on three platforms) and `info_dispatch::tests`
-      // drives the arm's validation. The one caller is the TS resolver `getCrossoverIndex`
-      // (info/crossover.ts), whose request is proven by its own jest test.
-      'info_crossover_rating_map',
+      // Phase 86 plan 19's `info_crossover_rating_map` arm left this list in 98.1-10: its one caller, the TS resolver
+      // `info/crossover.ts`, is gone, and the native `getCrossoverIndex` calls the same function in process.
 
       // Phase 86 plan 22 -- the wiki game info lookup and the wiki cache clear, two pass-through arms into
       // `gamelib-info`. PROVEN: `golden_wiki.rs` replays all 31 wiki 86-06 TS goldens through

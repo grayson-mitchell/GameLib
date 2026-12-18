@@ -525,11 +525,8 @@ describe('discountsPortComplete', () => {
   })
 
   it('the sidecar registers no getGogDiscounts: the channel is native (92.1-04, one owner)', () => {
-    const registration = tsWalk.files.find(
-      (f) => f.path === 'src/backend/sidecar/enrichmentFlowRegistration.ts'
-    )
-    expect(registration).toBeDefined()
-    expect(registration?.code).not.toContain("'getGogDiscounts'")
+    // 98.1-10: `enrichmentFlowRegistration.ts`, the module that registered it, is deleted; the whole walk is checked.
+    expect(findTsRegistrations(tsWalk.files, ['getGogDiscounts'])).toEqual([])
     expect(
       findRustInfoCalls(tsWalk.files).filter(
         (c) => c.constant === 'RUST_INFO_GOG_DISCOUNTS'
@@ -721,9 +718,9 @@ describe('wikiPortComplete', () => {
  * 86-24 (SC4, D-13, D-18, D-24): the CrossOver index is Rust. The index fetch, schema, cache, back-off, the
  * bundled snapshot, the title normalisation and the rating map are `gamelib-info` `crossover`; the TS module,
  * its fetcher, its store family and the `crossoverIndex` app-runtime slots are deleted, and the goldens stay.
- * `getCrossoverIndex` keeps its sidecar registration as a resolver (D-24: the games come from the library
- * managers' in-memory lists, which stay TS until the library managers port): the registration is allowed,
- * but it may hold nothing beyond the one call to the resolver in `info/crossover.ts`.
+ * `getCrossoverIndex` kept a sidecar registration as a resolver (D-24: the games came from the library managers'
+ * in-memory lists) until 98.1-10, which made the channel native (`compat_native.rs` gathers the lists in Rust) and
+ * deleted the registration and `info/crossover.ts`.
  * `meta/measureCrossoverMatching.ts`, a Phase 19 one-off measurement harness, is deleted because its only
  * import target (`crossover_index/normalize`) is gone; its result is recorded in Phase 19.
  */
@@ -737,13 +734,14 @@ const CROSSOVER: SliceSpec = {
     'src/backend/crossover_index/schema.ts',
     'src/backend/crossover_index/stores.ts',
     'src/backend/info/__tests__/oracle/crossover.oracle.test.ts',
-    'meta/measureCrossoverMatching.ts'
+    'meta/measureCrossoverMatching.ts',
+    'src/backend/info/crossover.ts',
+    'src/backend/info/__tests__/crossover.test.ts'
   ],
   kept: [
     'src-tauri/crates/gamelib-info/tests/fixtures/golden/crossover',
     'src-tauri/crates/gamelib-info/tests/fixtures/recorded/crossover',
-    'src-tauri/crates/gamelib-info/tests/fixtures/state/crossover',
-    'src/backend/info/crossover.ts'
+    'src-tauri/crates/gamelib-info/tests/fixtures/state/crossover'
   ],
   forbiddenIdentifiers: [
     'createCrossoverIndex',
@@ -764,49 +762,12 @@ const CROSSOVER: SliceSpec = {
 describe('crossoverPortComplete', () => {
   runSlice(CROSSOVER)
 
-  it('the rating map and lookups are Rust: getCrossoverIndex is not a native channel and keeps exactly one TS registration', () => {
-    expect(channelsOf('info')).not.toContain('getCrossoverIndex')
-    expect(findTsRegistrations(tsWalk.files, ['getCrossoverIndex'])).toEqual([
-      'src/backend/sidecar/enrichmentFlowRegistration.ts: getCrossoverIndex'
-    ])
-  })
-
-  it('the getCrossoverIndex registration holds only the forward to the resolver', () => {
-    const registration = tsWalk.files.find(
-      (f) => f.path === 'src/backend/sidecar/enrichmentFlowRegistration.ts'
-    )
-    expect(registration).toBeDefined()
-    expect(
-      forwardRegistrationProblems(
-        registration?.raw ?? '',
-        'getCrossoverIndex',
-        'getCrossoverIndex'
-      )
-    ).toEqual([])
-  })
-
-  it('the resolver is the one place that names the rating-map channel, with the D-24 shape and no HTTP client', () => {
-    const resolver = tsWalk.files.find(
-      (f) => f.path === 'src/backend/info/crossover.ts'
-    )
-    expect(resolver).toBeDefined()
-    expect(resolver?.code).not.toMatch(/axios|fetch\(|URLSearchParams/)
+  it('the rating map and lookups are Rust: getCrossoverIndex is a native channel with no TS registration or caller of the rating-map op', () => {
+    expect(channelsOf('info')).toContain('getCrossoverIndex')
+    expect(findTsRegistrations(tsWalk.files, ['getCrossoverIndex'])).toEqual([])
     expect(
       findRustInfoCalls(tsWalk.files).filter(
         (c) => c.constant === 'RUST_INFO_CROSSOVER_RATING_MAP'
-      )
-    ).toEqual([
-      {
-        path: 'src/backend/info/crossover.ts',
-        constant: 'RUST_INFO_CROSSOVER_RATING_MAP',
-        fn: 'getCrossoverIndex'
-      }
-    ])
-    expect(
-      checkShimShape(
-        readFileSync(join(REPO_ROOT, 'src/backend/info/crossover.ts'), 'utf8'),
-        'getCrossoverIndex',
-        { shape: 'resolver', inputs: ['games'] }
       )
     ).toEqual([])
   })
@@ -825,22 +786,6 @@ describe('crossoverPortComplete', () => {
       (f) => f.path === 'meta/genStoreTable.ts'
     )
     expect(generator?.code).toContain("'crossover_index'")
-  })
-
-  it('self-test: the registration check passes a plain forward for this channel and names a block or a wrong callee', () => {
-    const plain =
-      "deps.ipc.handle('getCrossoverIndex', async () => getCrossoverIndex({ a: deps.a }))"
-    const block =
-      "deps.ipc.handle('getCrossoverIndex', async () => { await load(); return 1 })"
-    const wrong =
-      "deps.ipc.handle('getCrossoverIndex', async () => buildCrossoverRatingMap(deps))"
-    const check = (src: string): string[] =>
-      forwardRegistrationProblems(src, 'getCrossoverIndex', 'getCrossoverIndex')
-    expect(check(plain)).toEqual([])
-    expect(check(block)).toEqual([expect.stringContaining('block body')])
-    expect(check(wrong)).toEqual([
-      expect.stringContaining('not a call of getCrossoverIndex')
-    ])
   })
 })
 

@@ -217,7 +217,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::InfoAnticheatInfo => rpc_info_anticheat_info(args),
         RustInvokeChannel::InfoAnticheatStatus => rpc_info_anticheat_status(args),
         RustInvokeChannel::InfoAnticheatDownload => rpc_info_anticheat_download(args),
-        RustInvokeChannel::InfoCrossoverRatingMap => rpc_info_crossover_rating_map(args),
         RustInvokeChannel::InfoWikiGet => rpc_info_wiki_get(args),
         RustInvokeChannel::InfoWikiCacheClear => rpc_info_wiki_cache_clear(args),
         RustInvokeChannel::WineReleasesInfoReady => {

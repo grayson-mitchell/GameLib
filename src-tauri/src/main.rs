@@ -254,28 +254,14 @@ const INVOKE_TIMEOUT: Duration = Duration::from_secs(60);
 /// Membership is not free and is not granted on reasoning: `getWikiGameInfo` was MEASURED and
 /// deliberately left on the 60s bound (three cold-cache calls at 1190/957/702ms — the full
 /// record is in `34.2-06-SUMMARY.md`). Per-channel rationale for the entries below lives
-/// inline on each entry, next to the channel it explains.
+/// inline on each entry, next to the channel it explains. `getCrossoverIndex` left the list in 98.1 (98.1-10): the Rust
+/// native router answers it, and a native invoke has no sidecar transport bound.
 const LONG_RUNNING_CHANNELS: &[&str] = &[
     "install",
     "updateGame",
     "uninstall",
     "checkGameUpdates",
     "refreshLibrary",
-    // Phase 34.2 Plan 06, D-10: fans out over every game in every library manager
-    // (`src/backend/info/crossover.ts`'s `getCrossoverIndex`, the 86-19 resolver that gathers every
-    // library's games before the one Rust rating-map call; the TS `crossover_index/` module and its
-    // `buildCrossoverRatingMap()` were deleted in 86-24) — the same library-wide shape as
-    // checkGameUpdates/refreshLibrary above.
-    //
-    // IN-03 correction (2026-08-22, `34.2-REVIEW.md` round 1): this entry used to cite a SECOND
-    // reason — that the pass called `loadIndex`/`buildMaps` once PER GAME rather than once
-    // overall, "a known inefficiency deliberately not fixed by this slice". Round-1 WR-07 fixed
-    // it: the index is now loaded once per pass (the Rust `crossover` slice loads it once per call).
-    // Only the fan-out reason remains.
-    // Left exempt rather than re-measured — dropping the exemption on reasoning alone would
-    // trade a never-settling promise for a spurious timeout, and this list's own precedent
-    // (getWikiGameInfo, above) is that the bound comes back on a MEASUREMENT, not an argument.
-    "getCrossoverIndex",
     // A full re-verify/re-download of an installed game (legendary/gogdl repair) routinely exceeds 60s (CR-01).
     "repair",
     // Phase 34.5 gap cycle 3, F-34.5-G6-02: oauthCaptureLogin drives a HUMAN interaction (typing
@@ -2595,6 +2581,7 @@ mod tests {
         "app_shell_native.rs",
         "art_scheme.rs",
         "clipboard.rs",
+        "compat_native.rs",
         "connectivity_native.rs",
         "dialogs.rs",
         "downloads_dispatch.rs",
@@ -2700,6 +2687,7 @@ mod tests {
         include_str!("app_shell_native.rs"),
         include_str!("art_scheme.rs"),
         include_str!("clipboard.rs"),
+        include_str!("compat_native.rs"),
         include_str!("connectivity_native.rs"),
         include_str!("dialogs.rs"),
         include_str!("downloads_dispatch.rs"),
@@ -3390,12 +3378,6 @@ mod tests {
     fn launch_is_exempt() {
         // quick 261026-jmm: a game launch awaits the whole session; no 60s bound is correct.
         assert_eq!(timeout_for("launch"), None);
-    }
-
-    #[test]
-    fn get_crossover_index_is_exempt() {
-        // Added by REQ-34.2-12 / D-10.
-        assert_eq!(timeout_for("getCrossoverIndex"), None);
     }
 
     #[test]

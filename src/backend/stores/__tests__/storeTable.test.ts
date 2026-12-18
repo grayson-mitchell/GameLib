@@ -72,7 +72,9 @@ describe('storeTable.json', () => {
     // legendaryConfigStore, nileConfigStore) with their TS registrations (their rows moved to EXTRA_ROWS).
     // 13 -> 12 at Phase 93 plan 93-21 (2026-12-17): the literal lost `downloadManager` with its TS registration (its row moved to
     // EXTRA_ROWS).
-    expect(names.length).toBeGreaterThanOrEqual(12)
+    // 12 -> 11 at Phase 98.1 plan 98.1-10 (2026-12-19): the literal lost `runsForMeStore` with its TS registration (its row moved to
+    // EXTRA_ROWS).
+    expect(names.length).toBeGreaterThanOrEqual(11)
     const rows = committed().rows
     const missing: string[] = []
     const wrongKind: string[] = []

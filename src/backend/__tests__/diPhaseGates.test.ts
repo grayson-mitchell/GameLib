@@ -155,7 +155,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 260 -> 259 at Phase 98.1 plan 98.1-06 (2026-12-19): `enginewine/wineDiscovery.ts` deleted; measured 259.
     // 259 -> 258 at Phase 98.1 plan 98.1-17 (2026-12-19): `sidecar/settingsFlowRegistration.ts` deleted (every settings channel is native); measured 258.
     // 258 -> 257 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); measured 257.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 257)
+    // 257 -> 253 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 253.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 253)
   })
 
   const FORBIDDEN = [
@@ -211,8 +212,9 @@ describe('66.1 end state: stores modules', () => {
   // 8 -> 7 at Phase 92.3 plan 92.3-20 (2026-12-17): legendary/stores.ts was deleted (its one store, `legendaryConfigStore`, is Rust's);
   // stores/gogConfigStore.ts and stores/humbleConfigStore.ts went too, which the `stores/` prefix filter never counted.
   // 7 -> 6 at Phase 93 plan 93-21 (2026-12-17): downloadmanager/stores.ts was deleted (the queue and its store are Rust's).
-  it('finds the 6 stores modules', () => {
-    expect(STORES_MODULES).toHaveLength(6)
+  // 6 -> 5 at Phase 98.1 plan 98.1-10 (2026-12-19): runsForMe/stores.ts was deleted (the "Runs for me" record is Rust's).
+  it('finds the 5 stores modules', () => {
+    expect(STORES_MODULES).toHaveLength(5)
     for (const m of STORES_MODULES) {
       expect(existsSync(join(BACKEND, m))).toBe(true)
     }
@@ -296,7 +298,8 @@ describe('66.1 end state: stores modules', () => {
     // TypeScript (the relocated stores/gogConfigStore.ts is excluded by the `stores/` prefix).
     // 9 -> 8 at Phase 92.3 plan 92.3-20 (2026-12-17): index.ts plus 7 stores modules now, after legendary/stores.ts was deleted.
     // 8 -> 7 at Phase 93 plan 93-21 (2026-12-17): index.ts plus 6 stores modules now, after downloadmanager/stores.ts was deleted.
-    assertAtOrAboveFloor('66.1 stores modules', files.length, 7)
+    // 7 -> 6 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 6.
+    assertAtOrAboveFloor('66.1 stores modules', files.length, 6)
     const offenders: string[] = []
     for (const f of files) {
       const text = source(join(BACKEND, f))
@@ -327,7 +330,8 @@ describe('66.1 end state: no direct child_process', () => {
     // 13 -> 12 at Phase 98 plan 98-06 (2026-12-18): `dialogFlowRegistration.ts` is deleted (`openDialog` is native); measured 12.
     // 12 -> 11 at Phase 98 plan 98-07 (2026-12-18): `storeEmbedFlowRegistration.ts` is deleted (its ten channels are native); measured 11.
     // 11 -> 10 at Phase 98.1 plan 98.1-17 (2026-12-19): `settingsFlowRegistration.ts` is deleted (every settings channel is native); measured 10.
-    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 10)
+    // 10 -> 9 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 9.
+    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 9)
   })
 
   it('launcher, runner front doors and every registration import no child_process', () => {
@@ -452,7 +456,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 260 -> 259 at Phase 98.1 plan 98.1-06 (2026-12-19): `enginewine/wineDiscovery.ts` deleted; measured 259.
     // 259 -> 258 at Phase 98.1 plan 98.1-17 (2026-12-19): `sidecar/settingsFlowRegistration.ts` deleted (every settings channel is native); measured 258.
     // 258 -> 257 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); measured 257.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 257)
+    // 257 -> 253 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 253.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 253)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

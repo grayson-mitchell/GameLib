@@ -109,7 +109,6 @@ import {
   RUST_INFO_ANTICHEAT_DOWNLOAD,
   RUST_INFO_ANTICHEAT_INFO,
   RUST_INFO_ANTICHEAT_STATUS,
-  RUST_INFO_CROSSOVER_RATING_MAP,
   RUST_INFO_WIKI_CACHE_CLEAR,
   RUST_INFO_WIKI_GET,
   RUST_SHORTCUTS_ADD,
@@ -1491,25 +1490,6 @@ export const rustInvokeArgs = {
     z.object({ latestFileHash: z.string().optional() }).strict()
   ]),
   [RUST_INFO_ANTICHEAT_DOWNLOAD]: z.tuple([z.object({}).strict()]),
-  // Phase 86 (SVC-01): the CrossOver rating map. The crate re-validates every arg (deny_unknown_fields,
-  // at most 20000 games, a runner that is not one of the five rejects the call).
-  [RUST_INFO_CROSSOVER_RATING_MAP]: z.tuple([
-    z
-      .object({
-        games: z
-          .array(
-            z
-              .object({
-                appName: z.string(),
-                title: z.string(),
-                runner: z.string()
-              })
-              .strict()
-          )
-          .max(20000)
-      })
-      .strict()
-  ]),
   // Phase 86 (SVC-01, 86-22, D-23): the wiki game info lookup. The crate re-validates (deny_unknown_fields,
   // the runner table; the title is at most 1024 and the app name 1 to 256 UTF-16 units). `forceRefresh`
   // is optional (TS's `forceRefresh = false`).

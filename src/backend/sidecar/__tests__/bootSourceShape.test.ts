@@ -87,7 +87,6 @@ describe('stores modules construct nothing at import (66.1-25, MH-1)', () => {
   const STORE_MODULES = [
     'constants/key_value_stores.ts',
     'macArch/stores.ts',
-    'runsForMe/stores.ts',
     // 92.3-20: stores/humbleConfigStore.ts, stores/gogConfigStore.ts and storeManagers/legendary/stores.ts are deleted (Rust owns those files)
     'storeManagers/nile/stores.ts',
     'storeManagers/sideload/stores.ts',
@@ -224,7 +223,8 @@ describe('66.1 MH-3: registrations take slices', () => {
     // 13 -> 12 (2026-12-18, Phase 98 Plan 06): `dialogFlowRegistration.ts` is deleted (`openDialog` is native).
     // 12 -> 11 (2026-12-18, Phase 98 Plan 07): `storeEmbedFlowRegistration.ts` is deleted (its ten channels are native).
     // 11 -> 10 (2026-12-19, Phase 98.1 Plan 17 / 98.1-17): `settingsFlowRegistration.ts` is deleted (every settings channel is native).
-    expect(allFiles.length).toBeGreaterThanOrEqual(10)
+    // 10 -> 9 (2026-12-19, Phase 98.1 plan 98.1-10): `enrichmentFlowRegistration.ts` is deleted (its last two channels are native).
+    expect(allFiles.length).toBeGreaterThanOrEqual(9)
     const offenders: string[] = []
     for (const { name, source } of sources) {
       for (const { clause, path } of valueImports(source)) {

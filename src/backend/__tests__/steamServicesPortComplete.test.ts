@@ -190,7 +190,8 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // 1087 -> 1086 at Phase 98 plan 98-12 (2026-12-18): `testUtils/gameDetailsOracle/harness.ts` and its test deleted (every game channel is native); measured 1086.
 // 1086 -> 1085 at Phase 98.1 plan 98.1-17 (2026-12-19): `sidecar/settingsFlowRegistration.ts`, `common/types/ipc/settings.ts`, their suites and
 // `engineOverrideWriteGuard.test.ts` deleted (every settings channel is native); measured 1085.
-const SCANNED_FILES_FLOOR = 1085
+// 1085 -> 1080 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 1080.
+const SCANNED_FILES_FLOOR = 1080
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

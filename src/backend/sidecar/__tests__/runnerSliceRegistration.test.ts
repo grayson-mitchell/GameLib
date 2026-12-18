@@ -1,14 +1,10 @@
 /**
  * Wiring + curated-import guard for this slice's declared-but-originally-EMPTY registration
- * modules (Phase 34.5 Plan 04, REQ-34.5-13). As of Phase 34.6 Plan 09 there are SIX modules
- * (`runnerAuth`, `wineTools`, `shortcuts`, `runnerMisc`, `eosOverlay`, `enrichmentFlowRegistration`),
- * not five — comments below that still say "five modules" or "four modules" describe an earlier
- * plan's state of that specific describe block and are corrected inline where the block's own
- * assertions changed. `enrichmentFlowRegistration.ts` joins this file's own module-scope snapshot
- * (not because it is one of THIS slice's own registration modules — it is Phase 34.2 Plan 06's own
- * module, tested primarily by `enrichmentFlows.test.ts`/`flowRegistrationCensus.test.ts`) solely so
- * this file's SEAM Invariant B sweep can correctly move the 5 `steamgriddb.*` names from "deferred"
- * to "present" once Plan 09 registers them there (see item 7/10 below).
+ * modules (Phase 34.5 Plan 04, REQ-34.5-13). Phase 34.6 Plan 09 counted SIX modules
+ * (`runnerAuth`, `wineTools`, `shortcuts`, `runnerMisc`, `eosOverlay`, `enrichmentFlowRegistration`); only
+ * `runnerMisc` is left, so comments below that say "six modules" or "five modules" describe an earlier
+ * plan's state. `enrichmentFlowRegistration.ts`, which joined this file's snapshot in 34.6-09 for its
+ * `steamgriddb.*` names, is deleted since Phase 98.1 Plan 10 (its last channels are native) and left this file with it.
  *
  * Ten describe blocks:
  *   1. Callable export — each of the six modules exports a callable `registerXFlows` function.
@@ -83,11 +79,6 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 
 import { registerRunnerMiscFlows } from '../runnerMiscFlowRegistration'
-// Phase 34.6 Plan 09 (REQ-34.6-02/04/08/13): `enrichmentFlowRegistration.ts` is NOT one of this
-// slice's own declared-but-originally-empty modules (it is Phase 34.2 Plan 06's own module) — it
-// joins this file's module-scope snapshot solely so this file's SEAM Invariant B sweep (Describe
-// 7/10 below) can correctly move the 5 `steamgriddb.*` names from "deferred" to "present".
-import { registerEnrichmentFlows } from '../enrichmentFlowRegistration'
 // Phase 34.6 Plan 10 (D-01/T-34.6-30): the 24-channel census (Describe 11 below) needs these two
 // modules to prove `frontendReady`/`moveInstall`/`importGame` are registered — neither joins the
 // canonical six-module snapshot or the `MODULES` table (see Describe 11's own module-scope
@@ -149,19 +140,6 @@ const flowDeps = {
 handlerRegistry.clear()
 listenerRegistry.clear()
 registerRunnerMiscFlows(flowDeps)
-// Phase 34.6 Plan 09 (REQ-34.6-02/04/08/13): `enrichmentFlowRegistration.ts` joins the snapshot
-// too, so the 5 `steamgriddb.*` names it now registers can flip from Describe 7's absence
-// assertion to Describe 10's presence assertion below. `registerEnrichmentFlows()` carries no
-// idempotence guard, but registers zero send-kind (listener) channels, so a second call here (or
-// from Describe 3's idempotence `it.each`) only overwrites existing `Map` entries in place —
-// harmless, and does not affect `listenerRegistry`'s counts.
-registerEnrichmentFlows({
-  sendFrontendMessage: jest.fn(),
-  ...services,
-  ipc: testIpc,
-  requestRustInvoke: services.host.requestRustInvoke
-})
-
 const CANONICAL_HANDLER_ENTRIES: ReadonlyArray<[string, IpcHandler]> = [
   ...handlerRegistry.entries()
 ]
@@ -232,31 +210,11 @@ const EOS_OVERLAY_CHANNELS = [
   'isEosOverlayEnabled'
 ]
 
-// Phase 34.6 Plan 09 (REQ-34.6-02/04/08/13): `enrichmentFlowRegistration.ts`'s full 14-channel
-// declared list — measured directly off that file's own `registerEnrichmentFlows()` body (9
-// pre-existing Phase 34.2 Plan 06 channels + `getGogDiscounts` + the 5 `steamgriddb.*` channels
-// this plan ports out of Describe 7's deferred set), not guessed. All 14 are invoke-kind
-// (`ipcMain.handle`) — `flowRegistrationCensus.test.ts`'s own pin agrees: `{ invoke: 14, send: 0 }`.
-const ENRICHMENT_CHANNELS = [
-  // Phase 86 Plan 22 (D-17): `getWikiGameInfo` left this list -- it is a native `info` channel.
-  // Phase 88 Plan 08 (D-19): `getKnownFixes` left this list -- it is a native `knownfix` channel.
-  'getCrossoverIndex',
-  // Phase 86 Plan 16 (D-17): `searchStores`, `getStoreSearchDeals` and `getItadSteamGids` left this
-  // list -- they are native `info` channels.
-  // Phase 86 Plan 08 (D-17): `removeRecent` left this list -- it is a native `info` channel.
-  // Phase 92.1 Plan 04 (D-21): `getGogDiscounts` left this list -- it is a native `gog` channel.
-  // Phase 86 Plan 15 (D-17): the five `steamgriddb.*` channels left this list -- they are native `info`
-  // channels.
-  // Quick 261027-ch9 (a2385f6bf): +1 invoke, the 15th enrichment channel; Phase 88 Plan 08 (D-19):
-  // `getGamelibFixStatus` left this list -- it is a native `knownfix` channel.
-  // Quick 261029-mkz (d601ff705): +2 invoke, the 16th/17th enrichment channels
-  // Phase 98.1 Plan 10: `getRunsForMeMap` left this list -- it is a native channel.
-  'setRunsForMe'
-  // Phase 47-12: +2 invoke, the 18th/19th enrichment channels (optional ITAD user key); Phase 86 Plan
-  // 16 (D-17): `itad.getKeyStatus` and `itad.setApiKey` left this list -- they are native `info` channels.
-]
+// Phase 98.1 Plan 10 (2026-12-19): `enrichmentFlowRegistration.ts`, which joined this file for its `steamgriddb.*` names (34.6-09),
+// is deleted -- its last channels (`getRunsForMeMap`, `setRunsForMe`, `getCrossoverIndex`) are native. Describe 10 still proves no
+// sidecar module registers the SteamGridDB five.
 
-const ALL_CHANNELS = [...RUNNER_MISC_CHANNELS, ...ENRICHMENT_CHANNELS]
+const ALL_CHANNELS = [...RUNNER_MISC_CHANNELS]
 
 const MODULES: ReadonlyArray<{
   name: string
@@ -269,37 +227,10 @@ const MODULES: ReadonlyArray<{
     register: () => registerRunnerMiscFlows(flowDeps),
     file: 'runnerMiscFlowRegistration.ts',
     declaredChannels: RUNNER_MISC_CHANNELS
-  },
-  // Phase 91.1 Plan 22 (D-22): `registerEosOverlayFlows` left this list -- all eight EOS overlay channels are native `legendary` channels.
-  {
-    // Phase 34.6 Plan 09 (REQ-34.6-02/04/08/13): this slice's sixth entry. Unlike the other five,
-    // `enrichmentFlowRegistration.ts` is not one of this slice's own declared-but-empty modules —
-    // see the module-scope comment above `registerEnrichmentFlows()`'s call for why it is included
-    // here anyway. Excluded from Describe 2's wiring guard below (a different, narrower list is
-    // used there) because handlers.ts mentions `registerEnrichmentFlows` a THIRD time in its own
-    // module docstring, which would fail that describe's "exactly twice" assertion for reasons
-    // unrelated to wiring correctness.
-    name: 'registerEnrichmentFlows',
-    register: () =>
-      registerEnrichmentFlows({
-        sendFrontendMessage: jest.fn(),
-        ...services,
-        ipc: testIpc,
-        requestRustInvoke: services.host.requestRustInvoke
-      }),
-    file: 'enrichmentFlowRegistration.ts',
-    declaredChannels: ENRICHMENT_CHANNELS
   }
+  // Phase 91.1 Plan 22 (D-22): `registerEosOverlayFlows` left this list -- all eight EOS overlay channels are native `legendary` channels.
+  // Phase 98.1 Plan 10: `registerEnrichmentFlows` left it too -- the module is deleted.
 ]
-
-// Phase 34.6 Plan 09: Describe 2's own scope — "this slice's declared-but-originally-empty
-// registration modules" — never included `enrichmentFlowRegistration.ts` (Phase 34.2 Plan 06's
-// own module, already covered by its own wiring/census tests). `MODULES` above is deliberately
-// wider (it also drives Describes 1/3/4/5/6/8/9/10), so Describe 2 alone iterates this narrower
-// list instead of `MODULES` directly.
-const WIRING_GUARD_MODULES = MODULES.filter(
-  (m) => m.name !== 'registerEnrichmentFlows'
-)
 
 // ── Describe 1: Callable export ────────────────────────────────────────────────────────────────
 describe('callable export — each of the six modules exports a callable registerXFlows function', () => {
@@ -312,15 +243,13 @@ describe('callable export — each of the six modules exports a callable registe
 })
 
 // ── Describe 2: "imported but never called" guard (T-34.5-11) ─────────────────────────────────
-// Phase 34.6 Plan 09: iterates `WIRING_GUARD_MODULES` (this slice's original five), not `MODULES`
-// — see that const's own comment above for why `enrichmentFlowRegistration.ts` is excluded here.
 describe('handlers.ts wiring — imported but never called guard', () => {
   const handlersSource = readFileSync(
     join(__dirname, '..', 'handlers.ts'),
     'utf-8'
   )
 
-  it.each(WIRING_GUARD_MODULES.map((m) => m.name))(
+  it.each(MODULES.map((m) => m.name))(
     'T-34.5-11 %s appears exactly twice in handlers.ts (one import + one call) — an import-only wiring must fail this test',
     (name) => {
       const occurrences = handlersSource.split(name).length - 1
@@ -328,7 +257,7 @@ describe('handlers.ts wiring — imported but never called guard', () => {
     }
   )
 
-  it.each(WIRING_GUARD_MODULES.map((m) => m.name))(
+  it.each(MODULES.map((m) => m.name))(
     'T-34.5-11 %s is both imported and called in handlers.ts',
     (name) => {
       const importPattern = new RegExp(`import\\s*{\\s*${name}\\s*}\\s*from`)
@@ -561,8 +490,9 @@ describe('completeness — all 66 channels are registered with the right kind, a
     // Phase 92.3 Plan 11: `getDefaultSavePath` is a native `app-shell` channel too -- 16-1=15.
     // Phase 92.3 Plan 15: `getAmazonLoginData` is a native `nile` channel too -- 15-1=14.
     // Phase 98 Plan 05 (2026-12-18, D-10): `getCometVersion` is deleted -- 8-1=7.
-    // Phase 98.1 Plan 10 (2026-12-19): `getRunsForMeMap` is a native channel -- 7-1=6.
-    expect(handleChannels.length).toBe(6)
+    // Phase 98.1 Plan 10 (2026-12-19): `getRunsForMeMap` is a native channel -- 7-1=6; `setRunsForMe` and
+    // `getCrossoverIndex` are native too and their module is deleted -- 6-2=4.
+    expect(handleChannels.length).toBe(4)
     // Phase 92.1 Plan 13 (D-21): `logoutGOG`, the one listen-kind channel, is a native `gog` send too -- 1-1=0.
     expect(listenChannels.length).toBe(0)
   })
@@ -629,9 +559,10 @@ describe('completeness — all 66 channels are registered with the right kind, a
     // Phase 92.3 Plan 15 (D-21): 15 - 1 (`getAmazonLoginData`) = 14; registerRunnerAuthFlows 6 -> 5.
     // Phase 92.3 Plan 15 (D-21): 14 - 5 (the deleted `runnerAuth` module) - 1 (`getNileVersion`) = 8; registerRunnerMiscFlows 6 -> 5.
     // Phase 98 Plan 05 (2026-12-18, D-10): 8 - 1 (`getCometVersion`, deleted) = 7; registerRunnerMiscFlows 5 -> 4.
-    // Phase 98.1 Plan 10 (2026-12-19): 7 - 1 (`getRunsForMeMap`, native) = 6; registerEnrichmentFlows 3 -> 2.
-    expect(counts).toEqual([4, 2])
-    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(6)
+    // Phase 98.1 Plan 10 (2026-12-19): 7 - 1 (`getRunsForMeMap`, native) = 6; 6 - 2 (`setRunsForMe`, `getCrossoverIndex`) = 4,
+    // and registerEnrichmentFlows leaves the list with its module.
+    expect(counts).toEqual([4])
+    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(4)
   })
 
   afterAll(() => {
@@ -718,14 +649,6 @@ describe('SteamGridDB is native, not sidecar-registered, across all six modules 
     restoreCanonicalRegistrations()
   })
 
-  it('the declared enrichment list names none of the five', () => {
-    expect(
-      ENRICHMENT_CHANNELS.filter((channel) =>
-        channel.startsWith('steamgriddb.')
-      )
-    ).toEqual([])
-  })
-
   it.each(STEAMGRIDDB_CHANNELS)(
     '%s is registered neither as ipcMain.handle nor as ipcMain.on',
     (channel) => {
@@ -755,9 +678,6 @@ describe('SteamGridDB is native, not sidecar-registered, across all six modules 
 // snapshot and calls both extra modules directly, isolated to this describe's own scope; its own
 // `afterAll` restores the canonical snapshot so no later describe (or test file sharing this
 // worker) sees the extra appShell/install channels.
-const STEAMGRIDDB_CENSUS_CHANNELS = ENRICHMENT_CHANNELS.filter((channel) =>
-  channel.startsWith('steamgriddb.')
-)
 // Phase 45 Plan 02 (D-11 promote, 2026-10-10): `winetricksInstall` retired outright — removed
 // from this LIVE census member list, 3 -> 2. It is not simply deleted from this file's
 // knowledge: it stays listed in `RETIRED_SINCE_CENSUS` below precisely so the historical
@@ -796,8 +716,7 @@ const RETIRED_SINCE_CENSUS = [
 // Phase 34.6 Plan 05/06/10 (D-01): the 8 late-discovered channels — `getAchievements`,
 // `getDefaultSavePath` and `getPlaytimeFromRunner` land in THIS plan (Task 1 above); the other 5
 // were already ported by plans 34.6-05/06 (`frontendReady`, `moveInstall`, `importGame`,
-// `runWineCommandForGame`) and 34.6-09 (`getGogDiscounts`, already counted in
-// `ENRICHMENT_CHANNELS` above, listed again here only as a census member name, not re-declared).
+// `runWineCommandForGame`) and 34.6-09 (`getGogDiscounts`, native since 92.1-04).
 const LATE_DISCOVERED_CENSUS_CHANNELS = [
   'frontendReady',
   'getAchievements',
@@ -812,7 +731,6 @@ const LATE_DISCOVERED_CENSUS_CHANNELS = [
 // `TWENTY_FOUR_CHANNELS`: that name is now false on its face, and a numeric identifier that no
 // longer matches its own array length is worse than a merely-stale title.
 const CENSUS_CHANNELS = [
-  ...STEAMGRIDDB_CENSUS_CHANNELS,
   ...WINETRICKS_CENSUS_CHANNELS,
   ...LATE_DISCOVERED_CENSUS_CHANNELS
 ]
@@ -868,7 +786,6 @@ describe('23-channel census (Phase 34.6 Plan 10, D-01/T-34.6-30; Phase 45 Plan 0
 
   it('lists exactly 6 live names: EOS overlay 0 + SteamGridDB 0 + winetricks 0 + late-discovered 6 (getGogDiscounts is a native `gog` channel, Phase 92.1 Plan 04; runWineCommandForGame is a scheduled resolver, Phase 87 Plan 36; winetricksInstall retired, Phase 45 Plan 02; SteamGridDB native, Phase 86 Plan 15; winetricksAvailable and winetricksInstalled are scheduled resolvers, Phase 87 Plan 35)', () => {
     expect(EOS_OVERLAY_CHANNELS.length).toBe(8)
-    expect(STEAMGRIDDB_CENSUS_CHANNELS.length).toBe(0)
     expect(WINETRICKS_CENSUS_CHANNELS.length).toBe(0)
     expect(LATE_DISCOVERED_CENSUS_CHANNELS.length).toBe(5)
     expect(CENSUS_CHANNELS.length).toBe(5)

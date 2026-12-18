@@ -63,7 +63,9 @@ export const RUST_FILES_FLOOR = 40
 // in `config.ts`, is gone); measured 266.
 // 266 -> 265 at Phase 98.1 plan 98.1-17 (2026-12-19): `sidecar/settingsFlowRegistration.ts` deleted (every settings channel is native); measured 265.
 // 265 -> 264 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); measured 264.
-export const BACKEND_FILES_FLOOR = 264
+// 264 -> 260 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts` and
+// `sidecar/enrichmentFlowRegistration.ts` deleted (the three compatibility-mark channels are native); measured 260.
+export const BACKEND_FILES_FLOOR = 260
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

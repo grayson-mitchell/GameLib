@@ -4,7 +4,8 @@
 //! send the channel. The sidecar no longer can (the constant, schema and shell arm are gone, so a compromised sidecar cannot
 //! reach the op), but the native handlers (`store_embed_native`, `game_native`, `app_shell_native`, `connectivity_native`,
 //! `native_router`, the runner dispatchers' decode tables, the sideload recents seam and, since 98.1-09, `tray` for
-//! `tray_set_icon` and `settings_native` for `settings_set`) still call the same ops in process
+//! `tray_set_icon`, `settings_native` for `settings_set` and, since 98.1-10, `info_dispatch` for `info_crossover_rating_map`,
+//! which `compat_native` calls) still call the same ops in process
 //! and keep their decode. The bodies are the generated ones, unchanged, so the refusals and their fixed texts are exactly
 //! what they were. Nothing here is generated: a change is a hand edit, and a struct goes when its last in-process caller does.
 //!
@@ -751,5 +752,28 @@ impl SettingsSetArgs {
             .first()
             .ok_or_else(|| "settings_set:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "settings_set:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct InfoCrossoverRatingMapArgs {
+    pub(crate) games: Vec<InfoCrossoverRatingMapArgsGamesItem>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct InfoCrossoverRatingMapArgsGamesItem {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    pub(crate) title: String,
+    pub(crate) runner: String,
+}
+
+impl InfoCrossoverRatingMapArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "info_crossover_rating_map:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "info_crossover_rating_map:bad-args".to_string())
     }
 }

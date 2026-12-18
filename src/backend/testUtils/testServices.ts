@@ -14,7 +14,6 @@ import type { AppPaths } from '../process/context'
 import { createStoreRegistry } from '../stores/storeRegistry'
 import { createKvsStores } from '../constants/key_value_stores'
 import { createMacArchStores } from '../macArch/stores'
-import { createRunsForMeStores } from '../runsForMe/stores'
 import { createNileStores } from '../storeManagers/nile/stores'
 import { createSideloadStores } from '../storeManagers/sideload/stores'
 import { createSteamStores } from '../storeManagers/steam/stores'
@@ -125,7 +124,6 @@ export function createTestManagers(
 const STORE_KEYS = [
   'kvs',
   'macArch',
-  'runsForMe',
   'nile',
   'sideload',
   'steam'
@@ -146,7 +144,6 @@ function familyBuilders(): FamilyBuilders {
   return {
     kvs: (deps) => createKvsStores(deps),
     macArch: (deps) => createMacArchStores(deps),
-    runsForMe: (deps) => createRunsForMeStores(deps),
     nile: (deps) => createNileStores(deps),
     sideload: (deps) => createSideloadStores(deps),
     steam: (deps) => createSteamStores(deps)

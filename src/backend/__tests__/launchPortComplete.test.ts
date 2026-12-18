@@ -735,8 +735,9 @@ describe('commandRunnerPortComplete', () => {
  * `fakeLauncherDeps.ts` (imported by the single-flight driver, `funnelTrace.ts` and its own test) and `spawnClass.ts` (no
  * importer outside its own test), each with its test. Every golden stays, because the Rust replays read them.
  *
- * Kept on purpose: `runsForMe.vectors.test.ts` (not a driver; it pins the surviving TS runs-for-me to the vectors Rust
- * reads), and the four harness files a surviving test still imports: `baseEnv.ts` and `probes.ts`
+ * Kept on purpose until 98.1-10: `runsForMe.vectors.test.ts` (not a driver; it pinned the surviving TS runs-for-me to the
+ * vectors Rust reads). 98.1-10 (2026-12-19) deleted that TypeScript with its test, so it is listed as deleted now and only
+ * the Rust replay reads `golden/runs_for_me`. Also kept: the four harness files a surviving test still imports: `baseEnv.ts` and `probes.ts`
  * (`launchrust/__tests__/knownFixTwins.vectors.test.ts`), `pairwise.ts` and `census.ts` (the `oracle/knownFix*.cases.ts`
  * files, whose twins 97 deletes; `census.ts` and `probes.ts` also serve the window-raise driver, which 88.3-20 retires
  * with the TS raiser). `golden/window_raise` stays kept by the same rule.
@@ -755,14 +756,14 @@ const FUNNEL_ORACLE: SliceSpec = {
     'src/backend/testUtils/launchOracle/fakeLauncherDeps.ts',
     'src/backend/testUtils/launchOracle/__tests__/fakeLauncherDeps.test.ts',
     'src/backend/testUtils/launchOracle/spawnClass.ts',
-    'src/backend/testUtils/launchOracle/__tests__/spawnClass.test.ts'
+    'src/backend/testUtils/launchOracle/__tests__/spawnClass.test.ts',
+    'src/backend/runsForMe/__tests__/runsForMe.vectors.test.ts'
   ],
   kept: [
     'src-tauri/crates/gamelib-launch/tests/fixtures/golden/funnel',
     'src-tauri/crates/gamelib-launch/tests/fixtures/golden/single_flight',
     'src-tauri/crates/gamelib-launch/tests/fixtures/golden/runs_for_me',
     'src-tauri/crates/gamelib-launch/tests/fixtures/golden/window_raise',
-    'src/backend/runsForMe/__tests__/runsForMe.vectors.test.ts',
     'src/backend/testUtils/launchOracle/baseEnv.ts',
     'src/backend/testUtils/launchOracle/probes.ts',
     'src/backend/testUtils/launchOracle/pairwise.ts',

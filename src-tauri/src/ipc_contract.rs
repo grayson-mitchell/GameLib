@@ -159,7 +159,6 @@ pub(crate) enum RustInvokeChannel {
     InfoAnticheatInfo,
     InfoAnticheatStatus,
     InfoAnticheatDownload,
-    InfoCrossoverRatingMap,
     InfoWikiGet,
     InfoWikiCacheClear,
     WineReleasesInfoReady,
@@ -427,7 +426,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::InfoAnticheatInfo,
         RustInvokeChannel::InfoAnticheatStatus,
         RustInvokeChannel::InfoAnticheatDownload,
-        RustInvokeChannel::InfoCrossoverRatingMap,
         RustInvokeChannel::InfoWikiGet,
         RustInvokeChannel::InfoWikiCacheClear,
         RustInvokeChannel::WineReleasesInfoReady,
@@ -695,7 +693,6 @@ impl RustInvokeChannel {
             "info_anticheat_info" => Some(RustInvokeChannel::InfoAnticheatInfo),
             "info_anticheat_status" => Some(RustInvokeChannel::InfoAnticheatStatus),
             "info_anticheat_download" => Some(RustInvokeChannel::InfoAnticheatDownload),
-            "info_crossover_rating_map" => Some(RustInvokeChannel::InfoCrossoverRatingMap),
             "info_wiki_get" => Some(RustInvokeChannel::InfoWikiGet),
             "info_wiki_cache_clear" => Some(RustInvokeChannel::InfoWikiCacheClear),
             "wine_releases_info_ready" => Some(RustInvokeChannel::WineReleasesInfoReady),
@@ -965,7 +962,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::InfoAnticheatInfo => "info_anticheat_info",
             RustInvokeChannel::InfoAnticheatStatus => "info_anticheat_status",
             RustInvokeChannel::InfoAnticheatDownload => "info_anticheat_download",
-            RustInvokeChannel::InfoCrossoverRatingMap => "info_crossover_rating_map",
             RustInvokeChannel::InfoWikiGet => "info_wiki_get",
             RustInvokeChannel::InfoWikiCacheClear => "info_wiki_cache_clear",
             RustInvokeChannel::WineReleasesInfoReady => "wine_releases_info_ready",
@@ -1363,6 +1359,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "getAnticheatInfo",
     "getAppManagementStatus",
     "getAvailableCyberpunkMods",
+    "getCrossoverIndex",
     "getDMQueueInformation",
     "getDefaultEngine",
     "getDefaultSavePath",
@@ -1451,6 +1448,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "searchStores",
     "setCyberpunkModConfig",
     "setPrivateBranchPassword",
+    "setRunsForMe",
     "showUpdateSetting",
     "sidecar:store-fetch",
     "sidecar:store-set-checked",
@@ -4303,26 +4301,6 @@ impl InfoAnticheatDownloadArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "info_anticheat_download:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "info_anticheat_download:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct InfoCrossoverRatingMapArgs {
-    pub(crate) games: Vec<InfoCrossoverRatingMapArgsGamesItem>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct InfoCrossoverRatingMapArgsGamesItem {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    pub(crate) title: String,
-    pub(crate) runner: String,
-}
-
-impl InfoCrossoverRatingMapArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "info_crossover_rating_map:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "info_crossover_rating_map:bad-args".to_string())
     }
 }
 

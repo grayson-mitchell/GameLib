@@ -31,6 +31,7 @@ import { storeSchemaVersionOf } from '../../testUtils/storeSchemaVersions'
  * 92.1-16 added the three `gog_store/*` rows (installed, private branches, save timestamps) and `store_cache/gog_library` and
  * `store_cache/gog_playtime_sync_queue` (the GOG installed list, library and playtime queue are `gamelib-gog`'s; the sidecar reads
  * the library through the mirror). `gog_store/config` keeps its TS store.
+ * 98.1-10 added `store/runs-for-me` (the "Runs for me" record is `gamelib-launch`'s; the native `setRunsForMe` channel writes it).
  */
 const NO_TS_STORE: readonly string[] = [
   'gog_store/installed',
@@ -38,6 +39,7 @@ const NO_TS_STORE: readonly string[] = [
   'gog_store/saveTimestamps',
   'store/download-manager',
   'store/game-overrides',
+  'store/runs-for-me',
   'store_cache/gog_library',
   'store_cache/gog_playtime_sync_queue',
   'store_cache/humble_audit',
@@ -202,8 +204,20 @@ describe('store/game-overrides has no TS store (86-11, D-29 row 5) and keeps its
   })
 })
 
+describe('store/runs-for-me has no TS store (98.1-10) and keeps its user-state row', () => {
+  it('createStores builds no store over it, and the table still lists it as user-state', () => {
+    const { stores } = build(userData, [])
+    expect(() => storeOfRow(userData, 'store/runs-for-me', stores)).toThrow(
+      /built no store/
+    )
+    expect(
+      tableFile.rows.find((r) => r.key === 'store/runs-for-me')
+    ).toMatchObject({ family: 'user-state', kind: 'user-state' })
+  })
+})
+
 describe('stores with an absolute `<userData>/store` cwd resolve to the same file', () => {
-  it.each(['mac-arch', 'runs-for-me'])(
+  it.each(['mac-arch'])(
     'store/%s resolves to <userData>/store/<name>.json',
     (name) => {
       const { stores } = build(userData, [])

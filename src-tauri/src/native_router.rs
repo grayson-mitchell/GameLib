@@ -813,6 +813,8 @@ impl NativeRouter {
         // Phase 98.1 (98.1-10): the compatibility marks, answered by `compat_native` over `gamelib-launch`'s runs-for-me record. The
         // sidecar no longer registers it (one owner).
         invoke.insert("getRunsForMeMap", compat_native::get_runs_for_me_map);
+        invoke.insert("setRunsForMe", compat_native::set_runs_for_me);
+        invoke.insert("getCrossoverIndex", compat_native::get_crossover_index);
         // Phase 98 (98-09): the renderer's connectivity pull, the last push the Rust connectivity owner made. The sidecar no longer
         // registers it (one owner).
         invoke.insert(

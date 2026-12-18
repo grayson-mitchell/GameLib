@@ -615,13 +615,9 @@
     {
       "channel": "getCrossoverIndex",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "Record<string, number | null>"
     },
     {
       "channel": "getCurrentChangelog",
@@ -3362,44 +3358,15 @@
     {
       "channel": "setRunsForMe",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256
-              },
-              "runner": {
-                "type": "string",
-                "enum": [
-                  "legendary",
-                  "gog",
-                  "sideload",
-                  "nile",
-                  "steam"
-                ]
-              },
-              "on": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "appName",
-              "runner",
-              "on"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "payload",
+          "type": "{ appName, runner, on }",
+          "strict": true
+        }
+      ],
+      "returns": "Record<string, RunsForMeState>"
     },
     {
       "channel": "setSetting",

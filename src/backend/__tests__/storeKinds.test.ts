@@ -94,7 +94,8 @@ const EXEMPT_NAMES: readonly { name: string; reason: string }[] = [
 // the construction list that plan shrank; it is not lowered to turn a run green.
 // 13 -> 12 at Phase 93 plan 93-21 (2026-12-17): deleting downloadmanager/stores.ts removed exactly one construction (downloadManager),
 // leaving 12. The floor tracks the construction list that plan shrank; it is not lowered to turn a run green.
-const MIN_CONSTRUCTIONS = 12
+// 12 -> 11 at Phase 98.1 plan 98.1-10 (2026-12-19): deleting runsForMe/stores.ts removed exactly one construction (runsForMeStore).
+const MIN_CONSTRUCTIONS = 11
 // 15 -> 13 at Phase 86 plan 86-24 (2026-11-23): the same two deleted files, wiki_game_info/stores.ts and
 // crossover_index/stores.ts, were two of the files holding a construction.
 // 13 -> 12 at Phase 87 plan 87-37 (2026-11-24): wine/manager/stores.ts was one of the files holding a construction.
@@ -103,7 +104,8 @@ const MIN_CONSTRUCTIONS = 12
 // 10 -> 7 at Phase 92.3 plan 92.3-20 (2026-12-17): stores/gogConfigStore.ts, stores/humbleConfigStore.ts and legendary/stores.ts were three of
 // the files holding a construction (nile/stores.ts keeps its two CacheStores).
 // 7 -> 6 at Phase 93 plan 93-21 (2026-12-17): downloadmanager/stores.ts was one of the files holding a construction.
-const MIN_FILES_WITH_CONSTRUCTION = 6
+// 6 -> 5 at Phase 98.1 plan 98.1-10 (2026-12-19): runsForMe/stores.ts was one of the files holding a construction.
+const MIN_FILES_WITH_CONSTRUCTION = 5
 const MIN_MIRRORS = 10
 
 // This is a shrink-and-grow equality ratchet. Never widen it to admit a failing case
@@ -119,7 +121,6 @@ const EXPECTED_KINDS: Record<string, Kind> = {
   steamBottleConfigStore: 'user-state',
   sideloadedStore: 'user-state',
   macArchStore: 'user-state',
-  runsForMeStore: 'user-state',
   // CacheStore (29)
   nile_library: 'user-state',
   steam_metadata: 'cache',
@@ -274,7 +275,7 @@ describe('classification (D-02, D-13, D-14)', () => {
     }
   )
 
-  test.each(['steam_known_fix_reports', 'runsForMeStore', 'macArchStore'])(
+  test.each(['steam_known_fix_reports', 'macArchStore'])(
     'D-14 store %s is user-state',
     (name) => {
       expect(scannedKinds[name]).toBe('user-state')

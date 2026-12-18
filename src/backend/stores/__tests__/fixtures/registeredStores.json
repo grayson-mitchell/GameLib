@@ -82,18 +82,6 @@
     }
   },
   {
-    "registeredAs": "runsForMeStore",
-    "options": {
-      "cwd": "<userData>/store",
-      "name": "runs-for-me",
-      "clearInvalidConfig": true,
-      "schemaKeys": null
-    },
-    "declaration": {
-      "kind": "user-state"
-    }
-  },
-  {
     "registeredAs": "sideloadedStore",
     "options": {
       "cwd": "sideload_apps",

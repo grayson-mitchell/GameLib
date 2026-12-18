@@ -116,6 +116,8 @@ const ACCOUNT_CONFIG_DIRS = new Set([
  * renderer's own store resolves to this row. `store_cache/itad_prices` and `store_cache/itad_steam_gids`
  * lost their TS stores in 86-17 the same way (the ITAD store search is Rust's: `gamelib-info` `itad`); both
  * stay cache rows and keep their `tsNames`. Each later 86 delete (86-24) adds its store here.
+ * `store/runs-for-me` lost its TS store in 98.1-10: the "Runs for me" record is Rust's (`gamelib-launch` `funnel::playtime`), and
+ * the row stays user-state for the Rust host.
  */
 const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
   // 90.2-25: `steam_pending_adoption` lost its TS store with the Mac Steam adoption TS (the watch list is Rust's,
@@ -134,6 +136,16 @@ const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
     dotPaths: true,
     flavour: 'store' as const
   })),
+  {
+    key: 'store/runs-for-me',
+    dir: 'store',
+    name: 'runs-for-me',
+    tsNames: ['runsForMeStore'],
+    kind: 'user-state',
+    tokenBearing: false,
+    dotPaths: true,
+    flavour: 'store'
+  },
   {
     key: 'store/migrations',
     dir: 'store',

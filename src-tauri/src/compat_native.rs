@@ -1,4 +1,5 @@
-//! The compatibility-mark channels (Phase 98.1, 98.1-10): the "Runs for me" record.
+//! The compatibility-mark channels (Phase 98.1, 98.1-10): the "Runs for me" record (`getRunsForMeMap`,
+//! `setRunsForMe`) and the CrossOver rating badges (`getCrossoverIndex`).
 //!
 //! The replies are pinned by goldens recorded from the TypeScript handlers
 //! (`crates/gamelib-app/tests/fixtures/golden/compat/`). The record itself (its store, its three states and the
@@ -10,12 +11,14 @@
 use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::funnel::playtime::{
-    runs_for_me_map, CtxRunsForMe, RunsForMeIo, RunsForMeState,
+    runs_for_me_map, set_runs_for_me_by_user, CtxRunsForMe, RunsForMeIo, RunsForMeState,
 };
 use gamelib_launch::runner::RunnerName;
-use serde_json::{Map, Value};
+use gamelib_log::{Level, Prefix};
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// The renderer reply shape of the record: `{ <appName>_<runner>: state }`.
 fn map_reply(map: &BTreeMap<String, RunsForMeState>) -> Value {
@@ -73,41 +76,188 @@ pub(crate) fn get_runs_for_me_map(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> Nat
     })
 }
 
+/// The longest app name a toggle may name, in UTF-16 units (the retired schema's bound).
+const APP_NAME_MAX: usize = 256;
+
+/// The one line a refused payload leaves: fixed text, so no app name or title reaches the log (T-98.1-22).
+const REJECTED_LINE: &str = "setRunsForMe: rejected malformed payload (appName/runner/on)";
+
+/// One toggle runs at a time, so two quick toggles cannot each write the record the other had not read yet.
+static TOGGLE: Mutex<()> = Mutex::new(());
+
+/// `setRunsForMe`'s payload.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Toggle {
+    app_name: String,
+    runner: RunnerName,
+    on: bool,
+}
+
+/// The strict decode of a toggle (T-98.1-21): an object of exactly `appName` (1 to [`APP_NAME_MAX`] units),
+/// `runner` (one of the five) and a boolean `on`.
+fn parse_toggle(payload: &Value) -> Option<Toggle> {
+    // Serde would also read a struct from an array, in field order.
+    if !payload.is_object() {
+        return None;
+    }
+    let toggle = Toggle::deserialize(payload).ok()?;
+    let units = toggle.app_name.encode_utf16().count();
+    (1..=APP_NAME_MAX).contains(&units).then_some(toggle)
+}
+
+/// `setRunsForMe`: a toggle writes the record, pushes `runsForMeChanged` once and answers the new map; anything
+/// else logs [`REJECTED_LINE`] and answers the current map, writing and pushing nothing.
+fn set_runs_for_me_reply(
+    io: &dyn RunsForMeIo,
+    payload: &Value,
+    warn: &dyn Fn(&str),
+) -> Result<Value, String> {
+    let Some(toggle) = parse_toggle(payload) else {
+        warn(REJECTED_LINE);
+        return runs_for_me_reply(io);
+    };
+    let _one = TOGGLE.lock().unwrap_or_else(|e| e.into_inner());
+    let map = set_runs_for_me_by_user(io, &toggle.app_name, toggle.runner, toggle.on)
+        .map_err(|why| format!("setRunsForMe: {why}"))?;
+    Ok(map_reply(&map))
+}
+
+/// The one argument of `setRunsForMe`; any other count is refused.
+fn one_payload(args: Vec<Value>) -> Result<Value, String> {
+    let code = if args.is_empty() {
+        "too_small"
+    } else {
+        "too_big"
+    };
+    let [payload]: [Value; 1] = args
+        .try_into()
+        .map_err(|_| invalid_args("setRunsForMe", &["(args)"], &[code]))?;
+    Ok(payload)
+}
+
+fn warn_line(line: &str) {
+    if let Some(logger) = gamelib_log::global() {
+        logger.log(Prefix::Backend, Level::Warning, line);
+    }
+}
+
+/// `setRunsForMe` (invoke): the user's "Runs for me" toggle.
+pub(crate) fn set_runs_for_me(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let payload = one_payload(args)?;
+        let launch = launch_context("setRunsForMe")?;
+        held("compat-runs-for-me-write", move || {
+            set_runs_for_me_reply(&CtxRunsForMe::new(&launch), &payload, &warn_line)
+        })
+        .await
+    })
+}
+
+/// The libraries in the order the retired TypeScript gathered them; a later game with an app name already seen
+/// overwrites the earlier rating.
+const LIBRARY_ORDER: [RunnerName; 5] = [
+    RunnerName::Sideload,
+    RunnerName::Gog,
+    RunnerName::Legendary,
+    RunnerName::Nile,
+    RunnerName::Steam,
+];
+
 /// The five libraries the rating map is asked about.
 pub(crate) trait LibraryLists {
     /// The entries of `runner`'s library as its crate holds them, or `None` while that runner is not ready.
     fn entries(&self, runner: RunnerName) -> Option<Vec<Value>>;
 }
 
-pub(crate) fn all_library_games(_lists: &dyn LibraryLists) -> Vec<Value> {
-    Vec::new()
+/// The real libraries, each read off its installed context.
+struct ProdLists;
+
+impl LibraryLists for ProdLists {
+    fn entries(&self, runner: RunnerName) -> Option<Vec<Value>> {
+        match runner {
+            RunnerName::Legendary => crate::legendary_dispatch::legendary_ctx().map(|ctx| {
+                gamelib_legendary::library::games_list(ctx)
+                    .iter()
+                    .map(|entry| entry.to_value())
+                    .collect()
+            }),
+            RunnerName::Gog => crate::gog_dispatch::gog_ctx().map(|ctx| {
+                gamelib_gog::library::overlay::games_list(ctx)
+                    .iter()
+                    .map(|entry| entry.to_value())
+                    .collect()
+            }),
+            RunnerName::Nile => crate::nile_dispatch::nile_ctx().map(|ctx| {
+                ctx.library()
+                    .lock()
+                    .library
+                    .values()
+                    .map(|entry| entry.to_value())
+                    .collect()
+            }),
+            RunnerName::Sideload => crate::sideload_dispatch::sideload_ctx()
+                .and_then(|ctx| gamelib_sideload::library::list_of_games(ctx).ok()),
+            RunnerName::Steam => gamelib_steamlib::dispatch::facade::current().map(|owner| {
+                owner
+                    .entries()
+                    .iter()
+                    .map(|entry| entry.to_value())
+                    .collect()
+            }),
+        }
+    }
 }
 
+/// `{ appName, title, runner }` for every game of every ready library. An entry with no app name or no title is
+/// left out (the rating map refuses the whole list for one).
+pub(crate) fn all_library_games(lists: &dyn LibraryLists) -> Vec<Value> {
+    LIBRARY_ORDER
+        .into_iter()
+        .flat_map(|runner| {
+            lists
+                .entries(runner)
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(move |entry| {
+                    Some(json!({
+                        "appName": entry.get("app_name")?.as_str()?,
+                        "title": entry.get("title")?.as_str()?,
+                        "runner": runner.as_str(),
+                    }))
+                })
+        })
+        .collect()
+}
+
+/// `getCrossoverIndex`: `rate` (the rating-map op) over [`all_library_games`].
 fn crossover_index_reply(
-    _lists: &dyn LibraryLists,
-    _rate: impl FnOnce(&[Value]) -> Result<Value, String>,
+    lists: &dyn LibraryLists,
+    rate: impl FnOnce(&[Value]) -> Result<Value, String>,
 ) -> Result<Value, String> {
-    Err("getCrossoverIndex: not implemented".to_string())
+    rate(&[json!({ "games": all_library_games(lists) })])
 }
 
-fn set_runs_for_me_reply(
-    _io: &dyn RunsForMeIo,
-    _payload: &Value,
-    _warn: &dyn Fn(&str),
-) -> Result<Value, String> {
-    Err("setRunsForMe: not implemented".to_string())
-}
-
-fn one_payload(_args: Vec<Value>) -> Result<Value, String> {
-    Err("setRunsForMe: not implemented".to_string())
+/// `getCrossoverIndex` (invoke): the CrossOver rating badges, `{}` off macOS. The first call after a stale cache
+/// fetches the index, under the crate's own request bound, so the channel has no bound of its own. The work runs
+/// on a plain thread, which the op requires.
+pub(crate) fn get_crossover_index(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        no_args("getCrossoverIndex", &args)?;
+        held("compat-crossover-index", || {
+            crossover_index_reply(
+                &ProdLists,
+                crate::info_dispatch::rpc_info_crossover_rating_map,
+            )
+        })
+        .await
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::{json, Map};
     use std::path::Path;
-    use std::sync::Mutex;
 
     /// The fewest goldens of one channel the replay accepts, so an emptied folder cannot pass it.
     const GET_CASES: usize = 7;

@@ -61,7 +61,8 @@ import { join } from 'path'
 // 339 -> 338 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` and `info/gameOverrides.ts` deleted (`getGameInfo` and `setGameMetadataOverride` are native `app-shell` channels) and the oracle `testUtils/gameDetailsOracle/harness.ts` added; measured 338.
 // 338 -> 337 at Phase 98 plan 98-12 (2026-12-18): `testUtils/gameDetailsOracle/harness.ts` and its test deleted (every game channel is native; the goldens stay in the gamelib-app crate); measured 337.
 // 337 -> 336 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); measured 336.
-const BACKEND_FILES_FLOOR = 336
+// 336 -> 332 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 332.
+const BACKEND_FILES_FLOOR = 332
 const INFO_DIR = 'src/backend/info'
 
 /** The integer phases a row may be deleted by (87..99). */
@@ -135,23 +136,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     callers: ANTICHEAT_CALLERS,
     deletedBy: 88
   },
-  // 86-19, the CrossOver rating map: a RESOLVER (D-24), not a shim. The index fetch, its bounds, the
-  // cache, the back-off and the lookups are Rust; the one input Rust cannot gather is the library's game
-  // list, which lives in every library manager's memory, so the resolver reads it (`const games`) and
-  // makes the one call. `getCrossoverIndex` stays TS-registered for that reason (and in main.rs's
-  // LONG_RUNNING_CHANNELS); it gathers every manager's games, Steam included, so the registration goes native in 98 (92.2-01: the Steam leg outlives the
-  // Amazon and sideload cut-over in 92.3).
-  // 98-02 (2026-12-17): re-dated 98 -> 98.1. Its one caller, `enrichmentFlowRegistration.ts`, is the compatibility-marks family, which
-  // 98.1 (settings, engine facts and shortcuts) moves native.
-  {
-    name: 'getCrossoverIndex',
-    file: 'src/backend/info/crossover.ts',
-    shape: 'resolver',
-    inputs: ['games'],
-    channel: 'RUST_INFO_CROSSOVER_RATING_MAP',
-    callers: ['src/backend/sidecar/enrichmentFlowRegistration.ts'],
-    deletedBy: 98.1
-  },
+  // 86-19's CrossOver rating-map resolver `getCrossoverIndex` (`info/crossover.ts`) is gone: 98.1-10 (2026-12-19) made the
+  // channel native (`compat_native.rs`, which gathers every library's games in Rust) and deleted its row.
   // 86-23, wiki game info. `clearWikiGameInfoCache` is a one-call shim behind `clearCache`, the function in `utils.ts` that the
   // shell-files, GOG, Nile and Legendary paths call; phase 98 (shell) deletes it. Phase 94 plan 24 deleted the `getWikiGameInfo`
   // resolver (the Rust shortcuts crate reaches the wiki lookup in-process through the shell's `WikiLookup`), and 92.3-20 deleted the

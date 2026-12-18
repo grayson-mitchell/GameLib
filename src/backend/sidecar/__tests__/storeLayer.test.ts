@@ -137,7 +137,7 @@ describe('round-trip', () => {
     // the D-15 extraction is wrong, not that the store should be skipped.
     'steamConfigStore',
     'steamBottleConfigStore',
-    'sideloadedStore',
+    'sideloadedStore'
     // 'downloadManager' is not listed: Phase 93 (93-21) deleted its TS registration with the TS download queue; Rust owns the file.
     // 'wikigameinfo' is NOT excluded — see the cache-backed round-trip
     // block below. It IS a `ValidStoreName`, but it is a `CacheStore`, not a
@@ -155,7 +155,8 @@ describe('round-trip', () => {
     //
     // 'gogInstalledGamesStore' is not listed: Phase 92.1 (92.1-16) deleted its TS registration; Rust owns the file and the
     // renderer's mirror still reads the name. 'gogSyncStore' and 'gogPrivateBranches' went the same way and left `StoreStructure`.
-    'runsForMeStore'
+    //
+    // 'runsForMeStore' is not listed: Phase 98.1 (98.1-10) deleted its TS registration; Rust owns the file.
   ] as const
 
   it.each(ALL_VALID_STORE_NAMES)(

@@ -36,3 +36,11 @@ Found during execution, outside the plan that found them.
 - **Resolved by 98.1-05 (2026-12-19):** the 98.1-01 `steamFlows.test.ts` unused import, the 98.1-04
   `rustInvoke.ts` lint errors and the 98.1-04 knip findings in the two oracle harnesses. `pnpm lint` and
   `pnpm find-deadcode` are green.
+- **98.1-10:** `pnpm backend-di-ceilings` fails on two new jest.mock violations from earlier plans:
+  `src/backend/storeManagers/steam/__tests__/titleSettings.setKeys.test.ts` (1, added by 98.1-05) and
+  `src/frontend/screens/Library/components/InstallModal/__tests__/installConfigWritesSetKeysOnly.test.tsx`
+  (18, added by 98.1-08). The ratchet allows no new baseline entry ("remove it instead"), so neither was
+  baselined, and rewriting the two suites is outside this plan. `.husky/pre-push` and `lint.yml` run this
+  gate, so a push or CI run of the branch fails on it until the two suites drop `jest.mock`. The same run
+  also showed a stale backend-file floor (259 against 258 since 98.1-09) and a stale `appshellModules`
+  count; 98.1-10 lowered both.

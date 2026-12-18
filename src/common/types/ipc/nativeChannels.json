@@ -303,6 +303,34 @@
       "valid": [[]],
       "invalid": [["extra"], [null], [{}], [1, 2]]
     },
+    "setRunsForMe": {
+      "kind": "invoke",
+      "slice": "info",
+      "args": [
+        {
+          "name": "payload",
+          "type": "{ appName, runner, on }",
+          "strict": true
+        }
+      ],
+      "returns": "Record<string, RunsForMeState>",
+      "valid": [
+        [{ "appName": "1207658930", "runner": "gog", "on": true }],
+        [{ "appName": "220", "runner": "steam", "on": false }]
+      ],
+      "invalid": [
+        [],
+        [{ "appName": "a", "runner": "gog", "on": true }, "extra"]
+      ]
+    },
+    "getCrossoverIndex": {
+      "kind": "invoke",
+      "slice": "info",
+      "args": [],
+      "returns": "Record<string, number | null>",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [{}], [1, 2]]
+    },
     "getHeroicVersion": {
       "kind": "invoke",
       "slice": "app-shell",

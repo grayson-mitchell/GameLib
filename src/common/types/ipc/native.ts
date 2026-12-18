@@ -118,6 +118,16 @@ export interface NativeAsync {
   // Phase 98.1 (98.1-10): the "Runs for me" marks, read by the Rust router from the `store/runs-for-me` record; a stored value that
   // is not one of the three states is left out.
   getRunsForMeMap: () => Record<string, RunsForMeState>
+  // Phase 98.1 (98.1-10): the "Runs for me" toggle. A toggle writes the record, pushes `runsForMeChanged` once and answers the new
+  // map; a malformed payload answers the current map and writes nothing.
+  setRunsForMe: (payload: {
+    appName: string
+    runner: Runner
+    on: boolean
+  }) => Record<string, RunsForMeState>
+  // Phase 98.1 (98.1-10): the CrossOver rating badges over every store's games, `{}` off macOS. A number is a rating, `null` was
+  // looked up and not found, an absent app name was never looked up.
+  getCrossoverIndex: () => Record<string, number | null>
   // Phase 98.1 (98.1-07): the global settings, answered by the Rust `settings` slice after every `setSetting` sent before the call.
   requestAppSettings: () => Promise<AppSettings>
   requestGameSettings: (appName: string) => Promise<GameSettings>

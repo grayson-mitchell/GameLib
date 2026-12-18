@@ -42,9 +42,8 @@
  *     `ratingMap.test.ts`'s own `envMock` pattern) so `isMac`/`isWindows` can
  *     be flipped per test for the D-10/D-16 crossover-map states and the
  *     anticheat Windows rider.
- *   - (`getCrossoverIndex` is the D-24 resolver `info/crossover.ts` since 86-19 and runs for real: the
- *     harness answers its one `info_crossover_rating_map` Rust frame. The TS `crossover_index` module
- *     that this suite once mocked was deleted in 86-24.)
+ *   - (Phase 98.1, 98.1-10: the enrichment module is deleted; `getRunsForMeMap`, `setRunsForMe` and
+ *     `getCrossoverIndex` are native channels, and this suite only proves the sidecar registers none.)
  *   - `backend/config` (`GlobalConfig.get`) — avoids a real on-disk
  *     config.json write while bootstrap.ts's real i18next init still runs.
  *   - `backend/online_monitor` (full surface) — deterministic, no real
@@ -192,7 +191,6 @@ import {
   bootFresh,
   writeInvoke,
   findResponse,
-  Frame,
   handlerRegistry
 } from './helpers/sidecarHarness'
 import { createContainedHomeAppPaths } from 'backend/testUtils/testAppPaths'
@@ -315,28 +313,6 @@ async function flush(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve))
 }
 
-/**
- * Polls for a response frame instead of assuming any fixed delay was long enough. It was written
- * for `getAnticheatInfo` (a real `fs/promises` `readFile()` resolves through libuv's threadpool, so
- * its round-trip is bounded by OS thread scheduling, not the JS event loop; see debug session
- * `anticheat-response-frame-drop`). That channel is native since Phase 86 Plan 12, but the helper
- * stays for the UNPORTED-marker sweep below: polling every 10ms up to `timeoutMs` returns as soon as
- * the frame arrives and bakes in no upper-bound assumption beyond the test's own timeout budget.
- */
-async function waitForResponse(
-  frames: Frame[],
-  id: string,
-  timeoutMs = 3000
-): Promise<ReturnType<typeof findResponse>> {
-  const deadline = Date.now() + timeoutMs
-  let response = findResponse(frames, id)
-  while (!response && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    response = findResponse(frames, id)
-  }
-  return response
-}
-
 // Behavioural pin for the os-mock shadowing rule (quick 260905-jg4), rehomed here from the deleted
 // loggerFlows.test.ts by Phase 84 plan 84-06: `structuralContainment.test.ts` leg 3 holds this test
 // in place and needs a suite that declares a per-suite `os` mock in code. It sits in its own
@@ -440,138 +416,17 @@ describe('sidecar enrichment flows (Phase 34.2 Plan 06)', () => {
     expect(handlerRegistry.has('getGamelibFixStatus')).toBe(false)
   })
 
-  // ── quick 261029-mkz: Runs for me override. Phase 98.1 (98.1-10): `getRunsForMeMap` is a native channel
-  // served by Rust, so this suite reads the record off `setRunsForMe`'s own reply. ────────────────────────
-  describe('quick 261029-mkz setRunsForMe (invoke)', () => {
-    it('Phase 98.1 getRunsForMeMap is a native channel: the sidecar no longer registers it', () => {
+  // ── Phase 98.1 (98.1-10): the compatibility marks are native channels served by Rust
+  // (`compat_native.rs`), pinned there against the goldens recorded from the TypeScript handlers
+  // (`src-tauri/crates/gamelib-app/tests/fixtures/golden/compat/`). ─────────────────────────────
+  it.each(['getRunsForMeMap', 'setRunsForMe', 'getCrossoverIndex'])(
+    'Phase 98.1 %s is a native channel: the sidecar no longer registers it',
+    (channel) => {
       boot()
-      expect(handlerRegistry.has('getRunsForMeMap')).toBe(false)
-    })
+      expect(handlerRegistry.has(channel)).toBe(false)
+    }
+  )
 
-    it('writes a user-on through the real store', async () => {
-      const { input, frames } = boot()
-      writeInvoke(input, 'rfm-1', 'setRunsForMe', [
-        { appName: 'rfm.game', runner: 'steam', on: true }
-      ])
-      await flush()
-
-      const response = findResponse(frames, 'rfm-1')
-      expect(response?.ok).toBe(true)
-      expect(response?.result).toEqual({ 'rfm.game_steam': 'user-on' })
-    })
-
-    it.each([
-      ['non-string appName', { appName: 7, runner: 'gog', on: true }],
-      ['empty appName', { appName: '', runner: 'gog', on: true }],
-      ['unknown runner', { appName: 'x.bad', runner: 'epic', on: true }],
-      ['non-boolean on', { appName: 'x.bad', runner: 'gog', on: 'yes' }],
-      ['null payload', null]
-    ])('writes nothing for a malformed payload: %s', async (_name, payload) => {
-      const { input, frames } = boot()
-      writeInvoke(input, 'rfm-bad', 'setRunsForMe', [payload])
-      await flush()
-      writeInvoke(input, 'rfm-good', 'setRunsForMe', [
-        { appName: 'rfm.after', runner: 'gog', on: false }
-      ])
-      await flush()
-
-      expect(findResponse(frames, 'rfm-bad')?.ok).toBe(false)
-      const response = findResponse(frames, 'rfm-good')
-      expect(response?.ok).toBe(true)
-      const map = response?.result as Record<string, string>
-      expect(Object.keys(map)).not.toContain('x.bad_gog')
-      expect(Object.keys(map)).not.toContain('7_gog')
-      expect(Object.keys(map)).not.toContain('_gog')
-    })
-  })
-
-  // ── REQ-34.2-11/D-16: getCrossoverIndex three-state map. Since Phase 86 (86-19) the map is built
-  // in Rust (`info_crossover_rating_map`: key absent for a game never looked up, null for looked up
-  // and not found, a number for a match, `{}` off macOS) and pinned by `golden_crossover.rs`; the
-  // registration stays TS-registered as a D-24 resolver because the games come from the library
-  // managers. This suite runs the real resolver and answers its one Rust frame.
-  describe('REQ-34.2-11/D-16 getCrossoverIndex (invoke)', () => {
-    const game = (app_name: string, title: string, runner: string) => ({
-      app_name,
-      title,
-      runner
-    })
-
-    it('Phase 86 (86-19, D-24) getCrossoverIndex sends every library manager’s games to Rust in one call and answers the map it returns', async () => {
-      for (const manager of [legendaryManager, nileManager, sideloadManager]) {
-        manager.getListOfGames.mockReturnValue([])
-      }
-      gogManager.getListOfGames.mockReturnValue([
-        game('ineligible-1', 'Some GOG Game', 'gog')
-      ])
-      steamManager.getListOfGames.mockReturnValue([
-        game('unmatched-1', 'Unmatched', 'steam'),
-        game('matched-1', 'Matched', 'steam')
-      ])
-      const asked: unknown[][] = []
-
-      const { input, frames } = boot({
-        info_crossover_rating_map: (args) => {
-          asked.push(args)
-          return { 'matched-1': 5, 'unmatched-1': null }
-        }
-      })
-      writeInvoke(input, 'gci-1', 'getCrossoverIndex', [])
-      await flush()
-
-      expect(asked).toEqual([
-        [
-          {
-            games: [
-              {
-                appName: 'ineligible-1',
-                title: 'Some GOG Game',
-                runner: 'gog'
-              },
-              { appName: 'unmatched-1', title: 'Unmatched', runner: 'steam' },
-              { appName: 'matched-1', title: 'Matched', runner: 'steam' }
-            ]
-          }
-        ]
-      ])
-      const response = findResponse(frames, 'gci-1')
-      expect(response?.ok).toBe(true)
-      expect(response?.result).toEqual({ 'matched-1': 5, 'unmatched-1': null })
-    })
-
-    it('Phase 86 (86-19) a rejected Rust call reaches the renderer as a rejection, not as an empty map', async () => {
-      for (const manager of [
-        legendaryManager,
-        gogManager,
-        steamManager,
-        nileManager,
-        sideloadManager
-      ]) {
-        manager.getListOfGames.mockReturnValue([])
-      }
-
-      const { input, frames } = boot({
-        info_crossover_rating_map: () => {
-          throw new Error('info_crossover_rating_map:bad-args')
-        }
-      })
-      writeInvoke(input, 'gci-2', 'getCrossoverIndex', [])
-      await flush()
-
-      expect(findResponse(frames, 'gci-2')?.ok).toBe(false)
-    })
-  })
-
-  // ── REQ-34.2-11: removeRecent positive side-effect ────────────────────────
-  // Phase 86 Plan 08 (D-17): `removeRecent` is a native `info` channel served by Rust, so the
-  // sidecar no longer registers it. Its removal, write bytes, emit and tray update are pinned by
-  // `gamelib-info`'s `golden_recent` and the shell's `info_dispatch` tests; its single owner by
-  // `nativeChannelOwnership.test.ts`.
-
-  // ── Phase 86 (86-22, D-17, D-23): `getWikiGameInfo` is a native `info` channel served by Rust
-  // (`info_wiki_get`). The cache key, the stale rules, the sources and the result bytes are pinned by
-  // `gamelib-info`'s `golden_wiki.rs` (all 31 wiki goldens) and the argument bounds by the native
-  // manifest vectors, so the sidecar no longer registers it.
   it('Phase 86 (D-17) getWikiGameInfo is a native `info` channel: the sidecar no longer registers it', () => {
     boot()
     expect(handlerRegistry.has('getWikiGameInfo')).toBe(false)
@@ -624,41 +479,9 @@ describe('sidecar enrichment flows (Phase 34.2 Plan 06)', () => {
   })
 
   // ── REQ-34.2-14 / SEAM Invariant B ──────────────────────────────────────────
+  // Phase 98.1 (98.1-10): the last channel this invariant listed (`getCrossoverIndex`) is native, so only the
+  // unported control remains.
   describe('REQ-34.2-14/SEAM Invariant B', () => {
-    const ALL_7_CHANNELS: [string, unknown[]][] = [
-      ['getCrossoverIndex', []]
-      // `getKnownFixes` left this list in Phase 88 Plan 08 (D-19): it is a native `knownfix` channel.
-      // `getWikiGameInfo` left this list in Phase 86 Plan 22 (D-17): it is a native `info` channel.
-      // `removeRecent` left this list in Phase 86 Plan 08 (D-17): it is a native `info` channel.
-      // `searchStores`, `getStoreSearchDeals` and `getItadSteamGids` left it in Phase 86 Plan 16 (D-17),
-      // for the same reason.
-    ]
-
-    it.each(ALL_7_CHANNELS)(
-      'REQ-34.2-14 channel "%s" does not return UNPORTED_CHANNEL_MARKER and is present in the handler registry',
-      async (channel, args) => {
-        mockAxiosGet.mockImplementation(() =>
-          Promise.reject(new Error('boundary rejection, not a marker'))
-        )
-        mockAxiosPost.mockImplementation(() =>
-          Promise.reject(new Error('boundary rejection, not a marker'))
-        )
-
-        // getCrossoverIndex awaits its one Rust frame (86-19), so the double answers it.
-        const { input, frames } = boot({
-          info_crossover_rating_map: () => ({})
-        })
-        writeInvoke(input, `all7-${channel}`, channel, args)
-        // waitForResponse(), not flush(): see its docstring above.
-        const response = await waitForResponse(frames, `all7-${channel}`)
-        expect(response).toBeDefined()
-        expect(String(response?.error ?? '')).not.toContain(
-          UNPORTED_CHANNEL_MARKER
-        )
-        expect(handlerRegistry.has(channel)).toBe(true)
-      }
-    )
-
     // UPDATED (Phase 34.3 Plan 01): `checkDiskSpace` — this test's original
     // example channel — is no longer unported. It is now registered for real
     // by `shellFilesFlowRegistration.ts` (REQ-34.3-02, `shellFilesFlows.test.ts`
@@ -692,7 +515,7 @@ describe('sidecar enrichment flows (Phase 34.2 Plan 06)', () => {
 })
 
 // ── REQ-34.2-04 import gates (comment-stripped, self-tested) ───────────────
-describe('REQ-34.2-04 enrichmentFlowRegistration.ts import gates', () => {
+describe('REQ-34.2-04 sidecar directory import gate', () => {
   // Comment-stripping now delegates to the shared
   // `backend/testUtils/stripSourceComments` util (strips block comments
   // first, then the line-prefix filter), imported above as `stripComments`.
@@ -705,37 +528,12 @@ describe('REQ-34.2-04 enrichmentFlowRegistration.ts import gates', () => {
     expect(stripComments(source)).not.toMatch(/from\s+['"]electron['"]/)
   })
 
-  it('REQ-34.2-04 enrichmentFlowRegistration.ts references no ipc_handler path, backend/ipc, ../ipc, or storeSearch/index', () => {
-    const source = readFileSync(
-      join(__dirname, '../enrichmentFlowRegistration.ts'),
-      'utf-8'
-    )
-    const stripped = stripComments(source)
-    expect(stripped).not.toMatch(/ipc_handler/)
-    expect(stripped).not.toMatch(/backend\/ipc/)
-    expect(stripped).not.toMatch(/from\s+['"]\.\.\/ipc['"]/)
-    expect(stripped).not.toMatch(/storeSearch\/index/)
-  })
-
-  it('REQ-34.6-02/04/08/13 Amendment A-03: enrichmentFlowRegistration.ts never references GlobalConfig, steamgrid/secureKey, or the raw steamGridDbApiKey setting name', () => {
-    const source = readFileSync(
-      join(__dirname, '../enrichmentFlowRegistration.ts'),
-      'utf-8'
-    )
-    const stripped = stripComments(source)
-    expect(stripped).not.toMatch(/GlobalConfig/)
-    expect(stripped).not.toMatch(/secureKey/)
-    expect(stripped).not.toMatch(/steamGridDbApiKey/)
-    expect(stripped).not.toMatch(/encryptApiKey|decryptApiKey/)
-    expect(stripped).not.toMatch(/steamgrid\/ipc_handler/)
-  })
-
-  it('REQ-34.2-04 no .ts file directly under src/backend/sidecar/ imports the real electron module (re-run of the directory gate, now covering the new file)', () => {
+  it('REQ-34.2-04 no .ts file directly under src/backend/sidecar/ imports the real electron module (re-run of the directory gate)', () => {
     const sidecarDir = join(__dirname, '..')
     const files: string[] = readdirSync(sidecarDir, { withFileTypes: true })
       .filter((entry) => entry.isFile() && entry.name.endsWith('.ts'))
       .map((entry) => entry.name)
-    expect(files).toContain('enrichmentFlowRegistration.ts')
+    expect(files).toContain('handlers.ts')
 
     for (const file of files) {
       const stripped = stripComments(

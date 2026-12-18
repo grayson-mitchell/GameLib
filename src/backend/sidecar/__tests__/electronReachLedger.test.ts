@@ -70,7 +70,7 @@ const ENTRY_POINTS = [
   // Phase 98 Plan 10 (2026-12-18): gamedetails/overrides.ts was an entry point here; it is deleted -- `setGameMetadataOverride` is a native
   // `app-shell` send of the Rust router.
   join(REPO_ROOT, 'src/backend/sidecar/gameDetailsFlowRegistration.ts'),
-  join(REPO_ROOT, 'src/backend/sidecar/enrichmentFlowRegistration.ts'),
+  // 98.1-10 (2026-12-19): enrichmentFlowRegistration.ts is deleted (the compatibility-mark channels are native); its entry line is gone.
   // Phase 34.3 Plan 07 (REQ-34.3-10, D-10): this slice's three entry points.
   // logger/uploader.ts (reached via loggerFlowRegistration.ts) imports `app`
   // from 'electron' at its own line 1 -- the new edge this extension exists

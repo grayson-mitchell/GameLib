@@ -6,7 +6,6 @@
  */
 import { createKvsStores } from 'backend/constants/key_value_stores'
 import { createMacArchStores } from 'backend/macArch/stores'
-import { createRunsForMeStores } from 'backend/runsForMe/stores'
 import { createNileStores } from 'backend/storeManagers/nile/stores'
 import { createSideloadStores } from 'backend/storeManagers/sideload/stores'
 import { createSteamStores } from 'backend/storeManagers/steam/stores'
@@ -17,7 +16,6 @@ export function createStores(deps: StoreFamilyDeps): Stores {
   return {
     kvs: createKvsStores(deps),
     macArch: createMacArchStores(deps),
-    runsForMe: createRunsForMeStores(deps),
     nile: createNileStores(deps),
     sideload: createSideloadStores(deps),
     steam: createSteamStores(deps)
