@@ -166,7 +166,6 @@ pub(crate) enum RustInvokeChannel {
     WineReleasesInfoReady,
     WineValid,
     WineRunCommand,
-    WineDiscoverAlternatives,
     WineDiscoverCrossover,
     WineDxvkInstallRemove,
     WineWinetricksApply,
@@ -437,7 +436,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::WineReleasesInfoReady,
         RustInvokeChannel::WineValid,
         RustInvokeChannel::WineRunCommand,
-        RustInvokeChannel::WineDiscoverAlternatives,
         RustInvokeChannel::WineDiscoverCrossover,
         RustInvokeChannel::WineDxvkInstallRemove,
         RustInvokeChannel::WineWinetricksApply,
@@ -708,7 +706,6 @@ impl RustInvokeChannel {
             "wine_releases_info_ready" => Some(RustInvokeChannel::WineReleasesInfoReady),
             "wine_valid" => Some(RustInvokeChannel::WineValid),
             "wine_run_command" => Some(RustInvokeChannel::WineRunCommand),
-            "wine_discover_alternatives" => Some(RustInvokeChannel::WineDiscoverAlternatives),
             "wine_discover_crossover" => Some(RustInvokeChannel::WineDiscoverCrossover),
             "wine_dxvk_install_remove" => Some(RustInvokeChannel::WineDxvkInstallRemove),
             "wine_winetricks_apply" => Some(RustInvokeChannel::WineWinetricksApply),
@@ -981,7 +978,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::WineReleasesInfoReady => "wine_releases_info_ready",
             RustInvokeChannel::WineValid => "wine_valid",
             RustInvokeChannel::WineRunCommand => "wine_run_command",
-            RustInvokeChannel::WineDiscoverAlternatives => "wine_discover_alternatives",
             RustInvokeChannel::WineDiscoverCrossover => "wine_discover_crossover",
             RustInvokeChannel::WineDxvkInstallRemove => "wine_dxvk_install_remove",
             RustInvokeChannel::WineWinetricksApply => "wine_winetricks_apply",
@@ -4425,18 +4421,6 @@ impl WineRunCommandArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let command = serde_json::from_value(args.first().ok_or_else(|| "wine_run_command:bad-args".to_string())?.clone()).map_err(|_| "wine_run_command:bad-args".to_string())?;
         Ok(Self { command })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct WineDiscoverAlternativesArgs {
-    pub(crate) scan_custom: bool,
-}
-
-impl WineDiscoverAlternativesArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let scan_custom = serde_json::from_value(args.first().ok_or_else(|| "wine_discover_alternatives:bad-args".to_string())?.clone()).map_err(|_| "wine_discover_alternatives:bad-args".to_string())?;
-        Ok(Self { scan_custom })
     }
 }
 

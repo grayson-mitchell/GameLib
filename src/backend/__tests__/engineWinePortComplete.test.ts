@@ -184,8 +184,8 @@ describe('wineCorePortComplete', () => {
 
 /**
  * 87-26, D-06, D-14, D-15 and D-22: wine discovery is Rust's (87-23 ported it, 87-26 switched its callers).
- * The renderer's `getAlternativeWine` is a native `wine` channel; `config.ts`'s `getAlternativeWine` is one
- * scheduled shim (`enginewine/wineDiscovery.ts`, `discoverAlternativeWine`); the still-TS engine's CrossOver
+ * The renderer's `getAlternativeWine` is a native `wine` channel; `config.ts`'s `getAlternativeWine` and its
+ * shim (`enginewine/wineDiscovery.ts`) are deleted (98.1-06); the still-TS engine's CrossOver
  * locator reaches `wine_discover_crossover` through one intra-phase shim (`enginewine/intraPhase.ts`,
  * `discoverCrossover`, removed with the engine TS in 87-56). The TS discovery functions in
  * `utils/compatibility_layers.ts` and the discovery oracle test are deleted; the goldens and vectors stay for
@@ -193,7 +193,11 @@ describe('wineCorePortComplete', () => {
  * `default_wine.json` (`enginewine/__tests__/defaultWineTwin.test.ts`), so it is not a forbidden identifier.
  */
 const WINE_DISCOVERY: SliceSpec = {
-  deleted: ['src/backend/wine/__tests__/oracle/wineDiscovery.oracle.test.ts'],
+  deleted: [
+    'src/backend/wine/__tests__/oracle/wineDiscovery.oracle.test.ts',
+    // 98.1-06: the `discoverAlternativeWine` shim left with `config.ts`'s `getAlternativeWine`.
+    'src/backend/enginewine/wineDiscovery.ts'
+  ],
   kept: [
     'src-tauri/crates/gamelib-wine/tests/fixtures/golden/discovery',
     'src-tauri/crates/gamelib-wine/tests/fixtures/vectors/default_wine.json',
@@ -228,10 +232,7 @@ describe('wineDiscoveryPortComplete', () => {
     return findExportedValues(file?.path ?? '', file?.code ?? '')
   }
 
-  it('the discovery shims exist and the default-wine twin survives next to the deleted functions', () => {
-    expect(exportsOf('src/backend/enginewine/wineDiscovery.ts')).toContain(
-      'discoverAlternativeWine'
-    )
+  it('the default-wine twin survives next to the deleted functions', () => {
     // 87-56c: `enginewine/intraPhase.ts` (the `discoverCrossover` shim) is deleted with the engine TS that used it; the
     // enginePortComplete deleted list holds that.
     const layers = exportsOf('src/backend/utils/compatibility_layers.ts')
@@ -712,9 +713,6 @@ const rowsOf = (
 
 const EXPECTED_SURVIVORS: readonly Survivor[] = [
   ...rowsOf(`${ENGINEWINE}/wineManager.ts`, 'shim', ['wineReleasesInfoReady']),
-  ...rowsOf(`${ENGINEWINE}/wineDiscovery.ts`, 'shim', [
-    'discoverAlternativeWine'
-  ]),
   ...rowsOf('src/backend/utils/compatibility_layers.ts', 'twin', [
     'getDefaultWineBinary'
   ]),
@@ -902,13 +900,14 @@ describe('engineWineSurvivors', () => {
   // 92.3-20: 45 -> 43 rows (`selectEngineForLaunch` and `endEngineLaunch` are deleted with `runLaunchEngineStep`, their one caller's chain).
   // 98-06: 43 -> 42 rows (`engineDialogDisplayed` is deleted with the sidecar's `dialogDisplayed` handler, its one caller).
   // 98-09: 42 -> 41 rows (`setEngineOnline` is deleted with enginewine/engineOnline.ts; the Rust connectivity owner sets the engine's flag itself).
-  it('the table holds 41 rows, two of them naming a wiring helper (anti-vacuity)', () => {
+  // 98.1-06: 41 -> 40 rows (`discoverAlternativeWine` is deleted with `config.ts`'s `getAlternativeWine`, its one caller).
+  it('the table holds 40 rows, two of them naming a wiring helper (anti-vacuity)', () => {
     assertAtOrAboveFloor(
       'EXPECTED_SURVIVORS rows',
       EXPECTED_SURVIVORS.length,
-      41
+      40
     )
-    expect(EXPECTED_SURVIVORS).toHaveLength(41)
+    expect(EXPECTED_SURVIVORS).toHaveLength(40)
     expect(
       EXPECTED_SURVIVORS.filter((r) => r.wiring).map((r) => r.name)
     ).toEqual(['toggleDXVK'])
@@ -985,9 +984,10 @@ describe('engineWineSurvivors', () => {
     assertAtOrAboveFloor(
       // 97.3-13: 12 -> 11 (`enginewine/state.ts` is deleted with the session reactions).
       // 98-09: 11 -> 10 (`enginewine/engineOnline.ts` is deleted; measured 10).
+      // 98.1-06: 10 -> 9 (`enginewine/wineDiscovery.ts` is deleted; measured 9).
       'engineWineSurvivors files naming a channel constant',
       naming.length,
-      10
+      9
     )
     expect(
       unscheduledChannelFiles(
@@ -1010,9 +1010,10 @@ describe('engineWineSurvivors', () => {
       // 92.3-20: 28 -> 26 calls (`selectEngineForLaunch` and `endEngineLaunch`; measured 26).
       // 98-06: 26 -> 25 calls (`engineDialogDisplayed`; measured 25).
       // 98-09: 25 -> 24 calls (`setEngineOnline`; measured 24).
+      // 98.1-06: 24 -> 23 calls (`discoverAlternativeWine`; measured 23).
       'engineWineSurvivors engine and wine channel calls',
       calls.length,
-      24
+      23
     )
     expect(
       calls.filter((c) => !survivorFiles.includes(c.path)).map((c) => c.path)
@@ -1027,7 +1028,7 @@ describe('engineWineSurvivors', () => {
     })
     const base: readonly Survivor[] = EXPECTED_SURVIVORS
     const row = (over: Partial<Survivor> = {}): Survivor => ({
-      file: `${ENGINEWINE}/wineDiscovery.ts`,
+      file: `${ENGINEWINE}/wineManager.ts`,
       name: 'planted',
       shape: 'shim',
       ...over
@@ -1070,7 +1071,7 @@ describe('engineWineSurvivors', () => {
     it('self-test: a planted file naming a channel constant outside the table and the channel list is caught', () => {
       const files = [
         planted(
-          'src/backend/enginewine/wineDiscovery.ts',
+          'src/backend/enginewine/wineManager.ts',
           'requestRustInvoke(RUST_WINE_RUNTIME_DOWNLOAD)'
         ),
         planted(

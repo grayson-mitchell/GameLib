@@ -125,7 +125,6 @@ import {
   RUST_STEAMCM_SESSION_RELEASE,
   RUST_STEAMCM_STORE_APPDETAILS,
   RUST_STEAMCM_STORE_ENRICH,
-  RUST_WINE_DISCOVER_ALTERNATIVES,
   RUST_WINE_DISCOVER_CROSSOVER,
   RUST_WINE_DXVK_INSTALL_REMOVE,
   RUST_WINE_WINETRICKS_APPLY,
@@ -1579,12 +1578,8 @@ export const rustInvokeArgs = {
   [RUST_WINE_RUN_COMMAND]: z.tuple([
     z.unknown().meta({ title: 'command', 'x-rust-value': true })
   ]),
-  // Phase 87 (SVC-02, 87-26): wine discovery. `wine_discover_alternatives` takes one boolean (`scanCustom`);
-  // the shell builds the rest of the crate's DiscoveryHost itself (T-87-71), so no path travels from the
-  // sidecar. `wine_discover_crossover` takes nothing.
-  [RUST_WINE_DISCOVER_ALTERNATIVES]: z.tuple([
-    z.boolean().meta({ title: 'scanCustom' })
-  ]),
+  // Phase 87 (SVC-02, 87-26): wine discovery. `wine_discover_crossover` takes nothing; the shell builds the
+  // crate's DiscoveryHost itself (T-87-71).
   [RUST_WINE_DISCOVER_CROSSOVER]: empty,
   // Phase 87 (SVC-02, 87-34): one DXVK-family install or remove. One object `{ settings, tool, action,
   // source? }`, opaque here and decoded strictly by the crate; the host facts (environment, Darwin release,

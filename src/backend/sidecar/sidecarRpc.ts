@@ -42,7 +42,6 @@ import {
   RUST_STEAMCM_MANIFEST_REQUEST_CODE,
   RUST_STEAMCM_CONTENT_SERVERS,
   RUST_SAFETY_REMOVE_TREE,
-  RUST_WINE_DISCOVER_ALTERNATIVES,
   RUST_WINE_RELEASES_INFO_READY,
   RUST_WINE_RUN_COMMAND,
   RUST_WINE_DXVK_INSTALL_REMOVE,
@@ -219,8 +218,7 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * winetricks component or an installer runs for minutes) and ends on its own exit, a cancel or the app
  * shutdown. The existence check `wine_valid` stays bounded.
  *
- * Eighth (Phase 87, 87-26): `wine_discover_alternatives` refreshes an empty wine release list first (up to
- * seven feeds in turn, as `wine_releases_info_ready` does) before it looks at the disk, so it joins them.
+ * Eighth (Phase 87, 87-26) was wine discovery's refresh-then-look op, retired by 98.1-06 with its TS shim.
  * `wine_discover_crossover` is one `mdfind` with its own 10 s limit and stays bounded.
  *
  * Ninth (Phase 87, 87-34): `wine_dxvk_install_remove` downloads a DXVK-family release when it is not cached and
@@ -413,7 +411,6 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_SAFETY_REMOVE_TREE,
   RUST_WINE_RELEASES_INFO_READY,
   RUST_WINE_RUN_COMMAND,
-  RUST_WINE_DISCOVER_ALTERNATIVES,
   RUST_WINE_DXVK_INSTALL_REMOVE,
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_LAUNCH_SELECT,

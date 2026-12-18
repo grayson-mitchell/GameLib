@@ -609,7 +609,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 98.1-05 (2026-12-19): 266 -> 266, one arm added (settings_set) and one retired (gog_presence_setting_changed, now called in process by
     // the settings write). Measured 266.
     // 98.1-05 (2026-12-19): 266 -> 267, one arm added (settings_write_config). Measured 267.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(267)
+    // 98.1-06 (2026-12-19): 267 -> 266, one arm retired (wine_discover_alternatives; its TS shim is gone). Measured 266.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(266)
     expect(router).not.toContain('_ =>')
   })
 
@@ -998,12 +999,11 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'wine_valid',
       'wine_run_command',
 
-      // Phase 87 plan 26 -- the two wine-discovery ops. PROVEN: `golden_discovery.rs` replays the 87-08 TS goldens
+      // Phase 87 plan 26 -- the wine-discovery ops. PROVEN: `golden_discovery.rs` replays the 87-08 TS goldens
       // (33 macOS, 18 Linux) and the default-wine vectors against the crate, and `wine_dispatch::tests` drives the
       // arms' validation (one boolean or nothing, a fixed bad-args literal, not-ready before install) and the
-      // shell's own DiscoveryHost. The callers are the `discoverAlternativeWine` shim (enginewine/wineDiscovery.ts);
-      // the `discoverCrossover` intra-phase shim (enginewine/intraPhase.ts) went with the engine TS (87-56).
-      'wine_discover_alternatives',
+      // shell's own DiscoveryHost. 98.1-06 retired `wine_discover_alternatives` with its TS shim; the
+      // `discoverCrossover` intra-phase shim (enginewine/intraPhase.ts) went with the engine TS (87-56).
       'wine_discover_crossover',
 
       // Phase 87 plan 34 -- the DXVK family's one op. PROVEN: `wine_dispatch::tests` drives the arm's strict

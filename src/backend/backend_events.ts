@@ -8,7 +8,7 @@ import type {
   WineVersionInfo
 } from 'common/types'
 
-export type BackendEvents = {
+type BackendEvents = {
   gameStatusUpdate: (payload: GameStatus) => void
   recentGamesChanged: (recentGames: RecentGame[]) => void
   languageChanged: () => void

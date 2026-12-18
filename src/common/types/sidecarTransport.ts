@@ -1096,22 +1096,6 @@ export const RUST_WINE_VALID = 'wine_valid' as const
 export const RUST_WINE_RUN_COMMAND = 'wine_run_command' as const
 
 /**
- * Phase 87 (SVC-02, 87-26): `wine_discover_alternatives` is `getAlternativeWine`'s body: the wines
- * installed on this machine (CrossOver, wine on the Mac, Wineskin, GPTK and Whisky on a Mac; the tools and
- * Lutris wines, Proton and the custom paths on Linux). Args: one boolean, `scanCustom` (`getAlternativeWine`
- * defaults it to `true`). The shell builds everything else itself (its home, config.json, `/usr/share/steam`,
- * its `PATH`, `customWinePaths` and `showValveProton` from the global config, the `libraryfolders.vdf` read),
- * so no path the sidecar sent reaches the crate (T-87-71). With no wine release list stored it refreshes it
- * first, which pushes `wineVersionsUpdated` and can take up to seven feeds in turn: listed in the sidecar's
- * `UNBOUNDED_RUST_CHANNELS` like `wine_releases_info_ready`. Resolves the `WineInstallation[]`. The sidecar's
- * `discoverAlternativeWine` shim in `enginewine/wineDiscovery.ts` (config.ts's `getAlternativeWine`, which
- * `utils.ts` and the Steam install form call) is its one caller; the renderer's `getAlternativeWine` is a
- * native channel over the same op.
- */
-export const RUST_WINE_DISCOVER_ALTERNATIVES =
-  'wine_discover_alternatives' as const
-
-/**
  * Phase 87 (SVC-02, 87-26): `wine_discover_crossover` is `getCrossover`'s body: the CrossOver installs
  * Spotlight knows (a short labelled `mdfind`), in the order it lists them; an empty list off macOS. Args:
  * none. Resolves the `WineInstallation[]`. Its one TS caller, an intra-phase shim for the engine TS's
@@ -2202,7 +2186,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_WINE_RELEASES_INFO_READY,
   RUST_WINE_VALID,
   RUST_WINE_RUN_COMMAND,
-  RUST_WINE_DISCOVER_ALTERNATIVES,
   RUST_WINE_DISCOVER_CROSSOVER,
   RUST_WINE_DXVK_INSTALL_REMOVE,
   RUST_WINE_WINETRICKS_APPLY,

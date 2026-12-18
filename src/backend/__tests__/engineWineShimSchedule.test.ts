@@ -304,20 +304,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   },
   // 87-24 (D-15, D-22): the wine core. `validWine` was its one async TS reach; its last caller was the TS command runner's
   // binding, so 88.2-24 deleted the shim (`enginewine/wineCore.ts`) with the runner. The renderer's `wine.isValidVersion` is native.
-  // 87-26 (D-15, D-22): wine discovery. `discoverAlternativeWine` is the one async TS reach into the Rust discovery
-  // (config.ts's `getAlternativeWine`, which utils.ts and the Steam install form call), deleted with the config in
-  // Phase 98. The intra-phase `discoverCrossover` shim (`enginewine/intraPhase.ts`, for the still-TS engine's CrossOver
-  // locator) went with the engine TS in 87-56c.
-  {
-    name: 'discoverAlternativeWine',
-    file: 'src/backend/enginewine/wineDiscovery.ts',
-    shape: 'shim',
-    channel: 'RUST_WINE_DISCOVER_ALTERNATIVES',
-    // 98.1-06 (2026-12-19): `config.ts` lost `getAlternativeWine`, so nothing imports the shim.
-    callers: [],
-    // 98-02 (2026-12-17): 98 -> 98.1. Last caller `config.ts` (settings, 98.1).
-    deletedBy: 98.1
-  },
+  // 98.1-06 (2026-12-19): the `discoverAlternativeWine` row (enginewine/wineDiscovery.ts) is deleted with its last caller,
+  // `config.ts`'s `getAlternativeWine`, and its rustInvoke wire. The Rust discovery stays for its Rust callers.
   // 98-09 (2026-12-18): the `setEngineOnline` row (enginewine/engineOnline.ts) is deleted: the Rust connectivity owner sets
   // `EngineCtx.online` itself, in process, on every change, so the sidecar writes nothing through `engine_set_online` any more.
   // 87-42 (D-03, D-15): the bottle shims. The engine switch is one typed call into Rust; the TS callbacks became values

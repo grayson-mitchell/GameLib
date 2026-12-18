@@ -123,7 +123,9 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // 263 -> 262 at Phase 98.1 plan 98.1-04 (2026-12-19): `settingsMirrorResync.ts` deleted (the boot's settings mirror resync is Rust's); measured 262.
 // 262 -> 261 at Phase 98.1 plan 98.1-05 (2026-12-19): `sidecar/gameSettingWrite.ts` deleted (`setSetting` writes through the Rust
 // writer); measured 261.
-const DEFAULT_MIN_BACKEND_FILES = 261
+// 261 -> 260 at Phase 98.1 plan 98.1-06 (2026-12-19): `enginewine/wineDiscovery.ts` deleted (its one caller, `getAlternativeWine` in
+// `config.ts`, is gone); measured 260.
+const DEFAULT_MIN_BACKEND_FILES = 260
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

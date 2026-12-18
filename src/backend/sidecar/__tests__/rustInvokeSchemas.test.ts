@@ -234,7 +234,8 @@ describe('rustInvokeArgs', () => {
     // store-embed arms, and the nine runner channels 98-11 and 98-12 freed); `rustInvokeOrphanCensus.test.ts` keeps it so.
     // 98.1-05 (2026-12-19): 266 -> 266, settings_set added and gog_presence_setting_changed retired. Measured 266.
     // 98.1-05 (2026-12-19): 266 -> 267, settings_write_config added. Measured 267.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(267)
+    // 98.1-06 (2026-12-19): 267 -> 266, wine_discover_alternatives retired with its TS shim. Measured 266.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(266)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
