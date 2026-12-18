@@ -20,6 +20,9 @@ export type GameConfigPaths = Pick<
   'configPath' | 'sharedWinePrefix' | 'gamesConfigPath' | 'userHome'
 >
 
+/** Which platform-only defaults a game gets. */
+export type GameConfigPlatform = { isMac: boolean; isWindows: boolean }
+
 abstract class GameConfig {
   public abstract version: GameConfigVersion
 
@@ -31,15 +34,18 @@ abstract class GameConfig {
   /** The settings documents of this boot (85-15): every read goes through it. */
   protected readonly docs: SettingsDocRoot
   protected readonly paths: GameConfigPaths
+  protected readonly platform: GameConfigPlatform
 
   protected constructor(
     appName: string,
     globalConfig: Pick<GlobalConfigSlice, 'getSettings'>,
     docs: SettingsDocRoot,
-    paths: GameConfigPaths
+    paths: GameConfigPaths,
+    platform: GameConfigPlatform
   ) {
     this.docs = docs
     this.paths = paths
+    this.platform = platform
     this.appName = appName
     this.path = join(paths.gamesConfigPath, appName + '.json')
     this.globalConfig = globalConfig
@@ -60,9 +66,10 @@ class GameConfigV0 extends GameConfig {
     appName: string,
     globalConfig: Pick<GlobalConfigSlice, 'getSettings'>,
     docs: SettingsDocRoot,
-    paths: GameConfigPaths
+    paths: GameConfigPaths,
+    platform: GameConfigPlatform
   ) {
-    super(appName, globalConfig, docs, paths)
+    super(appName, globalConfig, docs, paths, platform)
   }
 
   public async getSettings(): Promise<GameSettings> {
@@ -167,11 +174,11 @@ class GameConfigV0 extends GameConfig {
       // new installs.
     }
 
-    if (!isWindows) {
+    if (!this.platform.isWindows) {
       defaultSettings.wineVersion = wineVersion
 
       // set specific keys depending on the platform
-      if (isMac) {
+      if (this.platform.isMac) {
         defaultSettings.wineCrossoverBottle = wineCrossoverBottle
       }
 
@@ -228,14 +235,23 @@ export function createGameConfigs(deps: {
   root?: SettingsDocRoot
   /** The boot's path roots: the games-config folder, the config file and the prefix defaults. */
   paths: GameConfigPaths
+  /** Defaults to the platform this process runs on; a test names one. */
+  platform?: GameConfigPlatform
 }): GameConfigs {
   const instances = new Map<string, GameConfigSlice>()
   const docs: SettingsDocRoot = deps.root ?? {}
+  const platform = deps.platform ?? { isMac, isWindows }
   return {
     get: (appName) => {
       let instance = instances.get(appName)
       if (!instance) {
-        instance = new GameConfigV0(appName, deps.config, docs, deps.paths)
+        instance = new GameConfigV0(
+          appName,
+          deps.config,
+          docs,
+          deps.paths,
+          platform
+        )
         instances.set(appName, instance)
       }
       return instance

@@ -5,12 +5,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
-jest.mock('backend/constants/environment', () => ({
-  isMac: true,
-  isWindows: false,
-  isLinux: false
-}))
-
 import { createGameConfigs } from 'backend/game_config'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
 import { createTestStoreRoot } from 'backend/testUtils/testStoreRoot'
@@ -56,7 +50,9 @@ describe('readers of a game file holding only the keys set', () => {
     const config = createGameConfigs({
       paths,
       root: createTestStoreRoot(dir),
-      config: { getSettings: () => globals as never }
+      config: { getSettings: () => globals as never },
+      // The Wine version is a default only off Windows.
+      platform: { isMac: true, isWindows: false }
     }).get(APP)
 
     expect(await config.getSettings()).toMatchObject({

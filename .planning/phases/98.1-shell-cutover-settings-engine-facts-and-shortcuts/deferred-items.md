@@ -44,3 +44,8 @@ Found during execution, outside the plan that found them.
   gate, so a push or CI run of the branch fails on it until the two suites drop `jest.mock`. The same run
   also showed a stale backend-file floor (259 against 258 since 98.1-09) and a stale `appshellModules`
   count; 98.1-10 lowered both.
+- **Resolved by 98.1-11 (2026-12-19):** the 98.1-10 `pnpm backend-di-ceilings` item. Neither suite uses
+  `jest.mock`: `titleSettings.setKeys.test.ts` names its platform through a new optional `platform` dependency
+  of `createGameConfigs`, and `installConfigWritesSetKeysOnly.test.tsx` runs the real stores, helpers and
+  preload over a fake `__TAURI_INTERNALS__.invoke`. The same 19 cases assert the same calls, now as the
+  channel and arguments that leave the renderer. The gate passes with no baseline change.

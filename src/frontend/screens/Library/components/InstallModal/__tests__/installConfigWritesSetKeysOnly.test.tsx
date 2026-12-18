@@ -1,20 +1,30 @@
 /**
  * @jest-environment jsdom
+ * @jest-environment-options {"customExportConditions": ["node", "require", "default"]}
  */
+// The export conditions make `short-uuid`'s `uuid` resolve to its CommonJS build: under jsdom's
+// default `browser` condition it resolves to an ESM build jest cannot load.
 import 'frontend/testUtils/jsdomNoticeEnv'
 import { use as registerI18nPlugin } from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import type { GameInfo, WineInstallation } from 'common/types'
 import DownloadDialog from '../DownloadDialog'
 import ThirdPartyDialog from '../ThirdPartyDialog'
 import SideloadDialog from '../SideloadDialog'
 import InstallOverlay from 'frontend/screens/ConsoleMode/InstallOverlay'
+import useLibraryState from 'frontend/state/libraryState'
+import useUiState from 'frontend/state/uiState'
 
 /**
  * D-981-01 (98.1-08): an install dialog saves only the keys its own controls set, so every global setting it did not
- * choose keeps reaching the game. Each dialog is rendered and its install path pressed, with the backend mocked.
+ * choose keeps reaching the game. Each dialog is rendered and its install path pressed.
+ *
+ * Nothing is mocked. The real stores, helpers and preload run, and the backend is faked at the one seam the Tauri
+ * runtime injects, `__TAURI_INTERNALS__.invoke`, so each assertion is on the channel and arguments that leave the
+ * renderer.
  */
 
 // Empty resources: t(key, default) returns the English default.
@@ -25,120 +35,33 @@ void registerI18nPlugin(initReactI18next).init({
   interpolation: { escapeValue: false }
 })
 
-const mockWriteConfig = jest.fn()
-const mockInstall = jest.fn()
-const mockGetGameSettings = jest.fn()
-const mockGetGameInfo = jest.fn()
-const mockGetInstallInfo = jest.fn()
-const mockShowDialogModal = jest.fn()
+/** Every call the renderer made, in order, as [channel, ...args]. */
+let calls: [string, ...unknown[]][] = []
+const argsOf = (channel: string): unknown[][] =>
+  calls.filter(([name]) => name === channel).map(([, ...args]) => args)
 
-jest.mock('frontend/helpers', () => ({
-  writeConfig: (write: unknown): unknown => mockWriteConfig(write),
-  install: (args: unknown): unknown => mockInstall(args),
-  getGameSettings: (...args: unknown[]): unknown =>
-    mockGetGameSettings(...args),
-  getGameInfo: (...args: unknown[]): unknown => mockGetGameInfo(...args),
-  getInstallInfo: (...args: unknown[]): unknown => mockGetInstallInfo(...args),
-  getPreferredInstallLanguage: () => undefined,
-  getProgress: () => 0,
-  size: (bytes: number) => `${bytes} B`,
-  removeSpecialcharacters: (value: string) => value
-}))
-jest.mock('frontend/helpers/stores', () => ({
-  configStore: { get: () => '/home/u', get_nodefault: () => undefined }
-}))
-jest.mock('frontend/state/uiState', () => {
-  const state = () => ({
-    platform: 'darwin',
-    showDialogModal: (request: unknown): unknown => mockShowDialogModal(request)
-  })
-  const hook = (select: (s: ReturnType<typeof state>) => unknown) =>
-    select(state())
-  return {
-    __esModule: true,
-    default: Object.assign(hook, { keys: () => state() })
+/** The fake backend: a channel with no answer here resolves `undefined`. */
+let answers: Record<string, () => unknown> = {}
+
+Object.assign(
+  (window as unknown as { __TAURI_INTERNALS__: object }).__TAURI_INTERNALS__,
+  {
+    invoke: (
+      _command: string,
+      payload?: { channel?: string; args?: unknown[] }
+    ): Promise<unknown> => {
+      const channel = payload?.channel
+      if (!channel) return Promise.resolve(undefined)
+      calls.push([channel, ...(payload.args ?? [])])
+      return new Promise((resolve) => resolve(answers[channel]?.()))
+    }
   }
-})
-jest.mock('frontend/state/libraryState', () => {
-  const state = {
-    libraryStatus: [],
-    crossoverRatings: {},
-    runsForMe: {},
-    refreshLibrary: () => Promise.resolve()
-  }
-  const hook = (select: (s: typeof state) => unknown) => select(state)
-  return {
-    __esModule: true,
-    default: Object.assign(hook, { keys: () => state })
-  }
-})
-jest.mock('frontend/state/InstallGameModal', () => ({
-  openInstallGameModal: () => undefined,
-  installSteamGame: () => Promise.resolve(),
-  logSteamInstallDispatchFailure: () => () => undefined
-}))
-jest.mock('frontend/components/UI', () => ({
-  CachedImage: () => null,
-  InfoBox: () => null,
-  PathSelectionBox: () => null,
-  SteamGridDBPicker: () => null,
-  TextInputField: () => null,
-  ToggleSwitch: () => null,
-  WarningMessage: () => null
-}))
-jest.mock('frontend/components/UI/Dialog', () => {
-  const pass = ({ children }: { children?: ReactNode }) => <div>{children}</div>
-  return { DialogContent: pass, DialogFooter: pass, DialogHeader: pass }
-})
-jest.mock('frontend/components/UI/Anticheat', () => () => null)
-jest.mock('frontend/components/UI/TextInputWithIconField', () => () => null)
-jest.mock('frontend/hooks/hasAnticheatInfo', () => ({
-  hasAnticheatInfo: () => null
-}))
-jest.mock('frontend/hooks/hasProgress', () => ({
-  hasProgress: () => [{}]
-}))
-jest.mock(
-  'frontend/hooks/useOpenDialog',
-  () => () => () => Promise.resolve('/tmp/setup.exe')
 )
-// Under jsdom its `uuid` dependency resolves to the browser ESM build.
-jest.mock('short-uuid', () => ({
-  __esModule: true,
-  default: { generate: () => 'generated' }
-}))
-jest.mock('react-router-dom', () => ({
-  useNavigate: () => () => undefined,
-  NavLink: () => null
-}))
-jest.mock(
-  'frontend/screens/Library/components/InstallModal/steamEligibilityProbe',
-  () => ({ useSteamBottleEligibility: () => null })
-)
-jest.mock('frontend/screens/ConsoleMode/controller', () => ({
-  getActionButtonIndex: () => 0,
-  getBackButtonIndex: () => 1
-}))
-jest.mock('frontend/screens/ConsoleMode/hooks', () => ({
-  useGamepadButtonPress: () => undefined,
-  useGamepadInfo: () => ({ layout: '', mapping: '' })
-}))
-jest.mock(
-  'frontend/screens/ConsoleMode/InstallOverlay/consoleSteamTarget',
-  () => ({
-    consoleSteamWindowsChosen: () => false,
-    handOffSteamClientSetupToDesktop: () => undefined,
-    isConsoleSteamDualBuild: () => false,
-    probeSteamQuickInstallTarget: () => Promise.resolve({ ok: false }),
-    releaseUnclaimedSteamClientSetup: () => undefined,
-    resolveConsoleActionIntent: () => 'none',
-    resolveConsoleSteamPlatformOffer: () => ({
-      offered: false,
-      options: ['Mac']
-    }),
-    steamBlockedMessage: () => ['', '']
-  })
-)
+
+// The real Console Mode gamepad hooks poll this; jsdom has no gamepads.
+Object.defineProperty(navigator, 'getGamepads', { value: () => [] })
+
+const mockShowDialogModal = jest.fn()
 
 const wine = {
   name: 'Wine 9',
@@ -154,21 +77,6 @@ const gameInfo = {
   install: {}
 } as unknown as GameInfo
 
-const windowApi = {
-  requestGameSettings: jest.fn(),
-  requestAppSettings: jest.fn(),
-  getPerGameBottleName: jest.fn(),
-  getPrivateBranchPassword: jest.fn(),
-  checkDiskSpace: jest.fn(),
-  getGameOverride: jest.fn(),
-  getAlternativeWine: jest.fn(),
-  addNewApp: jest.fn(),
-  runWineCommand: jest.fn(),
-  runWineCommandForGame: jest.fn(),
-  logError: jest.fn(),
-  steamgriddb: { hasApiKey: jest.fn() }
-}
-
 /** The global values a merged read would have carried into the game's own file. */
 const mergedSettings = {
   wineVersion: wine,
@@ -178,36 +86,44 @@ const mergedSettings = {
 }
 
 beforeEach(() => {
-  Object.assign(window, { api: windowApi })
-  windowApi.requestGameSettings.mockResolvedValue(mergedSettings)
-  windowApi.requestAppSettings.mockResolvedValue({
-    defaultInstallPath: '/games'
+  calls = []
+  answers = {
+    requestGameSettings: () => mergedSettings,
+    getGameSettings: () => mergedSettings,
+    requestAppSettings: () => ({ defaultInstallPath: '/games' }),
+    getPerGameBottleName: () => 'bottle-game',
+    getPrivateBranchPassword: () => '',
+    checkDiskSpace: () => ({
+      free: 1000,
+      diskSize: 2000,
+      validPath: true,
+      validFlatpakPath: true
+    }),
+    getGameOverride: () => null,
+    getAlternativeWine: () => [wine],
+    runWineCommand: () => ({}),
+    runWineCommandForGame: () => ({}),
+    'steamgriddb.hasApiKey': () => false,
+    openDialog: () => '/tmp/setup.exe',
+    getGameInfo: () => ({
+      ...gameInfo,
+      runner: 'sideload',
+      install: { executable: '/games/x.exe', platform: 'Windows' }
+    }),
+    getInstallInfo: () => ({
+      game: {},
+      manifest: { disk_size: 100, download_size: 50 }
+    })
+  }
+  useUiState.setState({
+    platform: 'darwin',
+    showDialogModal: mockShowDialogModal
   })
-  windowApi.getPerGameBottleName.mockResolvedValue('bottle-game')
-  windowApi.getPrivateBranchPassword.mockResolvedValue('')
-  windowApi.checkDiskSpace.mockResolvedValue({
-    free: 1000,
-    diskSize: 2000,
-    validPath: true,
-    validFlatpakPath: true
-  })
-  windowApi.getGameOverride.mockResolvedValue(null)
-  windowApi.getAlternativeWine.mockResolvedValue([wine])
-  windowApi.addNewApp.mockReturnValue(undefined)
-  windowApi.runWineCommand.mockResolvedValue({})
-  windowApi.runWineCommandForGame.mockResolvedValue({})
-  windowApi.steamgriddb.hasApiKey.mockResolvedValue(false)
-  mockWriteConfig.mockResolvedValue(undefined)
-  mockInstall.mockResolvedValue(undefined)
-  mockGetGameSettings.mockResolvedValue(mergedSettings)
-  mockGetGameInfo.mockResolvedValue({
-    ...gameInfo,
-    runner: 'sideload',
-    install: { executable: '/games/x.exe', platform: 'Windows' }
-  })
-  mockGetInstallInfo.mockResolvedValue({
-    game: {},
-    manifest: { disk_size: 100, download_size: 50 }
+  useLibraryState.setState({
+    libraryStatus: [],
+    crossoverRatings: {},
+    runsForMe: {},
+    refreshLibrary: () => Promise.resolve()
   })
 })
 
@@ -229,9 +145,12 @@ const press = async (element: Element | null) => {
 
 const platforms = [] as never[]
 
+const mount = (element: ReactNode) =>
+  render(<MemoryRouter>{element}</MemoryRouter>)
+
 async function mountDownload(engineOverride?: string) {
   const backdropClick = jest.fn()
-  const view = render(
+  const view = mount(
     <DownloadDialog
       appName="game"
       runner="legendary"
@@ -253,7 +172,7 @@ async function mountDownload(engineOverride?: string) {
 
 async function mountThirdParty(engineOverride?: string) {
   const backdropClick = jest.fn()
-  const view = render(
+  const view = mount(
     <ThirdPartyDialog
       appName="game"
       runner="legendary"
@@ -275,7 +194,7 @@ async function mountThirdParty(engineOverride?: string) {
 
 async function mountSideload(engineOverride?: string) {
   const backdropClick = jest.fn()
-  const view = render(
+  const view = mount(
     <SideloadDialog
       appName="game"
       platformToInstall="Windows"
@@ -296,7 +215,7 @@ async function mountSideload(engineOverride?: string) {
 
 async function mountConsole() {
   const onDismiss = jest.fn()
-  const view = render(
+  const view = mount(
     <InstallOverlay
       game={gameInfo}
       onDismiss={onDismiss}
@@ -338,11 +257,11 @@ describe.each(dialogs)('$name', ({ mount, button }) => {
     const { view } = await mount(engine)
     await press(view.getByText(button))
 
-    expect(mockWriteConfig.mock.calls).toEqual([
+    expect(argsOf('writeConfig')).toEqual([
       [{ appName: 'game', config: expected }]
     ])
-    expect(mockInstall).toHaveBeenCalledTimes(1)
-    expect(windowApi.requestGameSettings).not.toHaveBeenCalled()
+    expect(argsOf('install')).toHaveLength(1)
+    expect(argsOf('requestGameSettings')).toHaveLength(0)
   })
 
   test.each([
@@ -350,17 +269,16 @@ describe.each(dialogs)('$name', ({ mount, button }) => {
     ['engine', 'automatic']
   ])('installs only after the %s save resolves', async (_arm, engine) => {
     let finishWrite: () => void = () => undefined
-    mockWriteConfig.mockReturnValue(
+    answers.writeConfig = () =>
       new Promise<void>((resolve) => (finishWrite = resolve))
-    )
     const { view } = await mount(engine)
     await press(view.getByText(button))
-    expect(mockWriteConfig).toHaveBeenCalledTimes(1)
-    expect(mockInstall).not.toHaveBeenCalled()
+    expect(argsOf('writeConfig')).toHaveLength(1)
+    expect(argsOf('install')).toHaveLength(0)
 
     finishWrite()
     await flush()
-    expect(mockInstall).toHaveBeenCalledTimes(1)
+    expect(argsOf('install')).toHaveLength(1)
   })
 })
 
@@ -369,17 +287,17 @@ describe('SideloadDialog', () => {
     const { view } = await mountSideload('automatic')
     await press(view.getByText('Finish'))
 
-    expect(mockWriteConfig.mock.calls).toEqual([
+    expect(argsOf('writeConfig')).toEqual([
       [{ appName: 'game', config: engineConfig }]
     ])
-    expect(mockGetGameSettings).not.toHaveBeenCalled()
+    expect(argsOf('getGameSettings')).toHaveLength(0)
   })
 
   test('running an installer with a Wine choice saves only the prefix and version', async () => {
     const { view } = await mountSideload()
     await press(view.getByText('Run Installer First'))
 
-    expect(mockWriteConfig.mock.calls).toEqual([
+    expect(argsOf('writeConfig')).toEqual([
       [
         {
           appName: 'game',
@@ -388,26 +306,28 @@ describe('SideloadDialog', () => {
       ]
     ])
     // The one-off run still gets the full settings; nothing stores them.
-    expect(windowApi.runWineCommand).toHaveBeenCalledWith(
-      expect.objectContaining({
-        gameSettings: {
-          ...mergedSettings,
-          winePrefix: '/prefixes/game',
-          wineVersion: wine
-        }
-      })
-    )
+    expect(argsOf('runWineCommand')).toEqual([
+      [
+        expect.objectContaining({
+          gameSettings: {
+            ...mergedSettings,
+            winePrefix: '/prefixes/game',
+            wineVersion: wine
+          }
+        })
+      ]
+    ])
   })
 
   test('running an installer with an engine choice saves only the engine keys', async () => {
     const { view } = await mountSideload('automatic')
     await press(view.getByText('Run Installer First'))
 
-    expect(mockWriteConfig.mock.calls).toEqual([
+    expect(argsOf('writeConfig')).toEqual([
       [{ appName: 'game', config: engineConfig }]
     ])
-    expect(windowApi.runWineCommandForGame).toHaveBeenCalledTimes(1)
-    expect(mockGetGameSettings).not.toHaveBeenCalled()
+    expect(argsOf('runWineCommandForGame')).toHaveLength(1)
+    expect(argsOf('getGameSettings')).toHaveLength(0)
   })
 })
 
@@ -416,11 +336,11 @@ describe('Console Mode', () => {
     const { view } = await mountConsole()
     await press(view.getByText('Install'))
 
-    expect(mockWriteConfig.mock.calls).toEqual([
+    expect(argsOf('writeConfig')).toEqual([
       [{ appName: 'game', config: { wineVersion: wine } }]
     ])
-    expect(mockInstall).toHaveBeenCalledTimes(1)
-    expect(windowApi.requestGameSettings).not.toHaveBeenCalled()
+    expect(argsOf('install')).toHaveLength(1)
+    expect(argsOf('requestGameSettings')).toHaveLength(0)
   })
 })
 
@@ -432,8 +352,11 @@ describe('a save that fails', () => {
     title: 'Settings not saved'
   })
 
+  const refuse = () => Promise.reject(new Error('writeConfig: Io'))
+  const accept = () => undefined
+
   beforeEach(() => {
-    mockWriteConfig.mockRejectedValue(new Error('writeConfig: Io'))
+    answers.writeConfig = refuse
   })
 
   test.each(dialogs)(
@@ -443,8 +366,8 @@ describe('a save that fails', () => {
       await press(view.getByText(button))
 
       expect(mockShowDialogModal).toHaveBeenCalledWith(saveFailed)
-      expect(mockInstall).not.toHaveBeenCalled()
-      expect(windowApi.logError).toHaveBeenCalled()
+      expect(argsOf('install')).toHaveLength(0)
+      expect(argsOf('logError')).not.toHaveLength(0)
     }
   )
 
@@ -453,9 +376,9 @@ describe('a save that fails', () => {
     await press(view.getByText('button.install'))
     expect(backdropClick).not.toHaveBeenCalled()
 
-    mockWriteConfig.mockResolvedValue(undefined)
+    answers.writeConfig = accept
     await press(view.getByText('button.install'))
-    expect(mockInstall).toHaveBeenCalledTimes(1)
+    expect(argsOf('install')).toHaveLength(1)
   })
 
   test('SideloadDialog Finish says so and can be pressed again', async () => {
@@ -474,8 +397,8 @@ describe('a save that fails', () => {
       await press(view.getByText('Run Installer First'))
 
       expect(mockShowDialogModal).toHaveBeenCalledWith(saveFailed)
-      expect(windowApi.runWineCommand).not.toHaveBeenCalled()
-      expect(windowApi.runWineCommandForGame).not.toHaveBeenCalled()
+      expect(argsOf('runWineCommand')).toHaveLength(0)
+      expect(argsOf('runWineCommandForGame')).toHaveLength(0)
       expect(
         view.getByText('Run Installer First').closest('button')?.disabled
       ).toBe(false)
@@ -490,11 +413,11 @@ describe('a save that fails', () => {
 
     expect(view.getByRole('alert').textContent).toContain('A Game')
     expect(onDismiss).not.toHaveBeenCalled()
-    expect(mockInstall).not.toHaveBeenCalled()
+    expect(argsOf('install')).toHaveLength(0)
 
-    mockWriteConfig.mockResolvedValue(undefined)
+    answers.writeConfig = accept
     await press(view.getByText('Install'))
-    expect(mockInstall).toHaveBeenCalledTimes(1)
+    expect(argsOf('install')).toHaveLength(1)
     expect(onDismiss).toHaveBeenCalled()
   })
 })

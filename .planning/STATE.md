@@ -2566,7 +2566,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - Phase 90.2 live gate failed 3/6 (D-12 not passed): gap closure for todos 2026-12-06-steam-* (helper-spawn false failure blocks uninstall and Restart Steam now; update hand-off; stale update state; launch watch hand-off; Refresh not refreshing UI; pending-adoption record dropped), then a signed re-run of items 1, 2, 4.
 - [Phase 95] Open after re-verification: 7 Info review findings (95-REVIEW IN-01..IN-07, ledger in 95-REVIEW-DISPOSITION.md); TS bottle writers (originalRestore.ts, bridgeConfig.ts) are atomic and contained but cannot take the Rust per-bottle PlacementLock (WR-07 residue; moving the `.gamelib-orig` write behind a Rust channel is the full fix); a PICS read already in flight at quit can outlive the 1.5 s backfill grace (WR-02 residue, bounded by the bulk timeout).
 - 92.2-22: pre-push scan hit 1 (home path, 92.3 planner commit a6cdac2e3a); push and three-OS CI not run. Operator decision needed: accept, redact or rewrite.
-- 98.1-10: pnpm backend-di-ceilings fails on two jest.mock violations from 98.1-05 and 98.1-08 (deferred-items.md); pre-push and lint.yml run it
+- RESOLVED (98.1-11, 2026-12-19): pnpm backend-di-ceilings is green; the two suites from 98.1-05 and 98.1-08 no longer use jest.mock
 
 ### Quick Tasks Completed
 
