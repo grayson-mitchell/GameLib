@@ -1,6 +1,4 @@
 import {
-  RUST_NILE_CHANGE_INSTALL_PATH,
-  RUST_NILE_CHANGE_VERSION_PINNED_STATUS,
   RUST_NILE_FORCE_UNINSTALL,
   RUST_NILE_IMPORT,
   RUST_NILE_INSTALL_INFO,
@@ -43,22 +41,6 @@ export async function nileLibrarySnapshot(
   deps: RustInvokeDeps
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_NILE_LIBRARY_SNAPSHOT, [])
-}
-
-/** The thin router's `changeInstallPath`: `[appName, newAppPath]`, moving the game's install path in memory and in `installed.json`. Answers `null`. */
-export async function nileChangeInstallPath(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_NILE_CHANGE_INSTALL_PATH>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_NILE_CHANGE_INSTALL_PATH, args)
-}
-
-/** The thin router's `changeVersionPinnedStatus`: `[appName, status]`; Amazon has no version pinning, so Rust only logs it. Answers `null`. */
-export async function nileChangeVersionPinnedStatus(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_NILE_CHANGE_VERSION_PINNED_STATUS>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_NILE_CHANGE_VERSION_PINNED_STATUS, args)
 }
 
 /** The thin router's `forceUninstall`: `[appName]`, taking the game out of `installed.json` and deleting no file. Answers `null`. Unbounded. */

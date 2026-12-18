@@ -1,13 +1,14 @@
-//! Replays every `golden/game` case it has a Rust port for against `gamelib_app::game` (98-10).
+//! Replays every `golden/game` case against `gamelib_app::game` (98-10, 98-11, 98-12).
 //!
-//! The goldens are recorded from the real registrations, `gamedetails/dispatch.ts` and the five production library managers by
-//! `src/backend/testUtils/gameDetailsOracle`. 98-10 ports `getGameInfo`: each of its goldens is replayed through
+//! The goldens were recorded from the real registrations, `gamedetails/dispatch.ts` and the five production library managers, by a
+//! TypeScript oracle recorder (`src/backend/testUtils/gameDetailsOracle`, deleted in 98-12 with the TypeScript it drove: the goldens
+//! stay, byte for byte, and this replay is the check). Every channel has a Rust port now: `getGameInfo` is replayed through
 //! `shape_game_info` (the Epic fast path, the runner's read or miss stub, the empty check, the override attach and its failure
 //! fallback), and the log lines the read and the attach wrote are held to the recorded ones. The Steam enrichment trigger is checked
 //! on every Steam golden that reads a library entry (`getGameInfo`, `getExtraInfo` and `isGameAvailable`): the recorded run started one
-//! enrichment exactly when `steam_needs_enrichment` says so. 98-11 adds `getExtraInfo`, `getInstallInfo` and `getLaunchOptions`;
-//! 98-12 adds the other channels' replays, and until then their goldens are held to the manifest (one golden per case, none
-//! dropped) and to their recorded shape.
+//! enrichment exactly when `steam_needs_enrichment` says so. 98-11 added `getExtraInfo`, `getInstallInfo` and `getLaunchOptions`;
+//! 98-12 added `isNative`, `isGameAvailable`, `changeInstallPath` and `changeGameVersionPinnedStatus`. Each family is held to the
+//! manifest (one golden per case, none dropped) and to its recorded shape.
 //!
 //! A case named in `deltas.json` is a deliberate Rust difference: it is not replayed, and the replay checks the difference holds
 //! instead (the file is optional).

@@ -9,14 +9,12 @@
  * manager answered. Exit contract: no timers, no handles, no work at import, no module-level state.
  */
 import { z } from 'zod'
-import type { ExecResult, LaunchOption } from 'common/types'
+import type { ExecResult } from 'common/types'
 import type { LibraryManager } from 'common/types/game_manager'
 import type { NileGameInfo, NileInstallInfo } from 'common/types/nile'
 import type { ManagerDeps } from 'backend/services/types'
 import { logError, logInfo, logWarning, LogPrefix } from 'backend/logger'
 import {
-  nileChangeInstallPath,
-  nileChangeVersionPinnedStatus,
   nileInstallInfo,
   nileInstallState,
   nileListUpdates,
@@ -86,25 +84,6 @@ export class NileRouterLibrary implements LibraryManager {
     return z.array(z.string()).parse(await nileListUpdates(this.deps))
   }
 
-  /** Moves the game's install path in memory and in `installed.json` in Rust. */
-  async changeGameInstallPath(
-    appName: string,
-    newAppPath: string
-  ): Promise<void> {
-    await nileChangeInstallPath(this.deps, [appName, newAppPath])
-  }
-
-  /** Amazon has no version pinning; Rust only logs it. A rejection is logged, as the sync TS member could not reject. */
-  changeVersionPinnedStatus(appName: string, status: boolean): void {
-    void nileChangeVersionPinnedStatus(this.deps, [appName, status]).catch(
-      (error: unknown) =>
-        logWarning(
-          ['Could not change the pinned status of', appName, error],
-          LogPrefix.Nile
-        )
-    )
-  }
-
   /** The game became installed (`true`) or is gone (`false`) in Rust's library; the mirror takes the change from Rust's frame. */
   installState(appName: string, state: boolean): void {
     void nileInstallState(this.deps, [appName, state]).catch((error: unknown) =>
@@ -113,9 +92,5 @@ export class NileRouterLibrary implements LibraryManager {
         LogPrefix.Nile
       )
     )
-  }
-
-  getLaunchOptions(): LaunchOption[] {
-    return []
   }
 }

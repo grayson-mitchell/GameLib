@@ -25,8 +25,7 @@ import {
   findSteamGameInfo,
   isBottleEligibleFromMirror,
   isNativeFromMirror,
-  isSteamGameAvailable,
-  steamExtraInfo
+  isSteamGameAvailable
 } from '../memberReads'
 
 let mockLogWarning: jest.SpyInstance
@@ -237,22 +236,7 @@ describe('findSteamGameInfo', () => {
     expect(calls).toEqual([])
   })
 
-  it('steamExtraInfo labels the game-page trigger and answers the extra or the default', async () => {
-    const extra = {
-      reqs: [],
-      about: { description: 'd', shortDescription: 's' }
-    }
-    const { deps, noteSteamAuthTrigger } = libraryDeps(
-      { '400': { ...ENTRY, extra }, '401': ENTRY },
-      { '400': CAPTURED, '401': CAPTURED }
-    )
-    await expect(steamExtraInfo(deps, '400')).resolves.toBe(extra)
-    await expect(steamExtraInfo(deps, '401')).resolves.toEqual({
-      reqs: [],
-      about: { description: '', shortDescription: '' }
-    })
-    expect(noteSteamAuthTrigger).toHaveBeenCalledWith('game-page')
-  })
+  // Phase 98 (98-12): `steamExtraInfo` is deleted with the native `getExtraInfo` channel (Rust notes the game-page trigger itself).
 
   it('isSteamGameAvailable answers installed-and-on-disk only', async () => {
     const installPath = mkdtempSync(join(tmpdir(), 'gamelib-member-reads-'))

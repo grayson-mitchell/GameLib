@@ -108,7 +108,6 @@ const MEMBER_READ_USERS = {
   isNativeFromMirror: [ROUTER],
   // library/index.ts: LibraryManager.getGameInfo, the same mirror read (90.2-24, no SteamGame built for it).
   findSteamGameInfo: [`${STEAM_DIR}/library/index.ts`, ROUTER],
-  steamExtraInfo: [ROUTER],
   isSteamGameAvailable: [ROUTER]
 } satisfies Record<string, readonly string[]>
 
@@ -116,17 +115,16 @@ const MEMBER_READ_USERS = {
  * 98-03 (2026-12-18): the sub-phase that deletes each member read's last caller, by the router member that reaches it:
  * - isBottleEligibleFromMirror 98.4: the router getSettings (bottle arm), last called by `protocol.ts` (98.4).
  * - isNativeFromMirror 98.2: the router isNative, called by the launch hooks (`launchrust/funnelHooks.ts`, 98.2) and the settings and
- *   engine fact readers (98.1); the `isNative` channel is 98-12.
+ *   engine fact readers (98.1); the `isNative` channel is native (98-12) and the router member stays for those callers.
  * - findSteamGameInfo 98.4: the router getGameInfo, last called by `protocol.ts` and the quit handler's `gameTitle` (98.4).
- * - steamExtraInfo 98: the router getExtraInfo, reached only by `gamedetails/dispatch.ts` (98-11).
- * - isSteamGameAvailable 98.2: the router isGameAvailable, called by the auto-update loop in `storeManagers/index.ts` (98.2) and
- *   `dispatch.ts` (98-12).
+ * - (Phase 98 plan 98-12, 2026-12-18) `steamExtraInfo` was dated 98 and is deleted with the router getExtraInfo: the `getExtraInfo` channel is native and no TS read it.
+ * - isSteamGameAvailable 98.2: the router isGameAvailable, called by the auto-update loop in `storeManagers/index.ts` (98.2); the
+ *   `isGameAvailable` channel is native (98-12) and the router member stays for that caller.
  */
 const MEMBER_READ_DELETED_BY = {
   isBottleEligibleFromMirror: 98.4,
   isNativeFromMirror: 98.2,
   findSteamGameInfo: 98.4,
-  steamExtraInfo: 98,
   isSteamGameAvailable: 98.2
 } satisfies Record<keyof typeof MEMBER_READ_USERS, number>
 
@@ -540,10 +538,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
       [
         'findSteamGameInfo',
         'SteamGame.findGameInfo()/getGameInfo(): the library mirror entry, firing steamlaunchEnrich on the need test'
-      ],
-      [
-        'steamExtraInfo',
-        'SteamGame.getExtraInfo(): the cached extra, labelled game-page'
       ],
       [
         'isSteamGameAvailable',

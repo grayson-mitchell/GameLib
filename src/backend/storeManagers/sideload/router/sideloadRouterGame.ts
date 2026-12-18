@@ -18,7 +18,6 @@ import { existsSync } from 'graceful-fs'
 import { z } from 'zod'
 import type {
   ExecResult,
-  ExtraInfo,
   GameInfo,
   GameSettings,
   LaunchOption
@@ -147,20 +146,6 @@ export class SideloadRouterGame implements Game {
     if (isWindows) return true
     if (isMac && platform === 'Mac') return true
     return isLinux && platform.toLowerCase() === 'linux'
-  }
-
-  getExtraInfo(): Promise<ExtraInfo> {
-    logWarning(
-      `getExtraInfo not implemented on Sideload Game Manager. called for ID = ${this.appName}`
-    )
-    return Promise.resolve({
-      about: {
-        description: '',
-        shortDescription: ''
-      },
-      reqs: [],
-      storeUrl: ''
-    })
   }
 
   onInstallOrUpdateOutput(): void {

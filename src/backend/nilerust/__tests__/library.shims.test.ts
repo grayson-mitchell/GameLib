@@ -5,8 +5,6 @@
  */
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
-  RUST_NILE_CHANGE_INSTALL_PATH,
-  RUST_NILE_CHANGE_VERSION_PINNED_STATUS,
   RUST_NILE_FORCE_UNINSTALL,
   RUST_NILE_IMPORT,
   RUST_NILE_INSTALL_INFO,
@@ -24,8 +22,6 @@ import {
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 import {
-  nileChangeInstallPath,
-  nileChangeVersionPinnedStatus,
   nileForceUninstall,
   nileImport,
   nileInstallInfo,
@@ -70,18 +66,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_NILE_LIBRARY_SNAPSHOT,
     call: (d) => nileLibrarySnapshot(d),
     args: []
-  },
-  {
-    name: 'nileChangeInstallPath',
-    channel: RUST_NILE_CHANGE_INSTALL_PATH,
-    call: (d) => nileChangeInstallPath(d, ['A', '/new']),
-    args: ['A', '/new']
-  },
-  {
-    name: 'nileChangeVersionPinnedStatus',
-    channel: RUST_NILE_CHANGE_VERSION_PINNED_STATUS,
-    call: (d) => nileChangeVersionPinnedStatus(d, ['A', true]),
-    args: ['A', true]
   },
   {
     name: 'nileForceUninstall',
@@ -221,8 +205,8 @@ describe('nile libraryShims', () => {
     ).toThrow()
   })
 
-  it('every shim has its own channel: fifteen distinct wire names', () => {
-    expect(new Set(REQUEST_CASES.map((c) => c.channel)).size).toBe(15)
+  it('every shim has its own channel: thirteen distinct wire names', () => {
+    expect(new Set(REQUEST_CASES.map((c) => c.channel)).size).toBe(13)
   })
 
   it('the channel names are the wire names the crate answers', () => {

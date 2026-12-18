@@ -1,11 +1,6 @@
 import type { SteamGameInfo } from 'common/types/steam'
 import type { ManagerDeps } from 'backend/services/types'
-import {
-  ExecResult,
-  InstallPlatform,
-  InstallInfo,
-  LaunchOption
-} from 'common/types'
+import { ExecResult, InstallPlatform, InstallInfo } from 'common/types'
 import { LibraryManager } from 'common/types/game_manager'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { SteamRouterGame } from '../router/steamRouter'
@@ -170,17 +165,6 @@ export default class SteamLibraryManager implements LibraryManager {
     }
   }
 
-  async changeGameInstallPath(
-    _appName: string,
-    _newPath: string
-  ): Promise<void> {
-    // Phase 3: install operations
-  }
-
-  changeVersionPinnedStatus(_appName: string, _status: boolean): void {
-    // Phase 3: install operations
-  }
-
   /**
    * Steam install state is always derived from ACF on disk (D-10).
    * This method is intentionally a no-op — callers that need to reconcile
@@ -195,9 +179,5 @@ export default class SteamLibraryManager implements LibraryManager {
 
   async refreshInstallState(): Promise<void> {
     return refreshInstallState(this.deps)
-  }
-
-  getLaunchOptions(_appName: string): LaunchOption[] {
-    return []
   }
 }

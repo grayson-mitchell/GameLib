@@ -528,21 +528,7 @@ describe('NileRouterGame members', () => {
       expect(r.calls).toEqual([])
     })
 
-    test('getExtraInfo reads the description and release date off the mirror entry', async () => {
-      const r = rig()
-      seed(r.mirror, [
-        entry({
-          description: 'A game',
-          extra: { reqs: [], releaseDate: '2020' }
-        })
-      ])
-      expect(await r.game().getExtraInfo()).toEqual({
-        reqs: [],
-        about: { description: 'A game', shortDescription: 'A game' },
-        releaseDate: '2020'
-      })
-      expect(r.calls).toEqual([])
-    })
+    // Phase 98 (98-12): `getExtraInfo` left the router with the native `getExtraInfo` channel (no TS caller was left).
   })
 })
 
@@ -552,11 +538,10 @@ describe('NileRouterLibrary members', () => {
     expect(r.library().getGame('x')).toBeInstanceOf(NileRouterGame)
   })
 
-  test('init, getLaunchOptions and the mirror reads send nothing to Rust', async () => {
+  test('init and the mirror reads send nothing to Rust', async () => {
     const r = rig()
     seed(r.mirror, [entry()])
     await r.library().init()
-    expect(r.library().getLaunchOptions()).toEqual([])
     expect(r.library().getListOfGames()).toHaveLength(1)
     expect(r.calls).toEqual([])
   })
@@ -595,22 +580,16 @@ describe('NileRouterLibrary members', () => {
     )
   })
 
-  test('changeGameInstallPath is awaited; the sync members start their shim call and log a rejection', async () => {
-    const r = rig({
-      nile_change_install_path: null,
-      nile_change_version_pinned_status: new Error('x'),
-      nile_install_state: new Error('y')
-    })
-    await r.library().changeGameInstallPath(APP, '/new')
-    r.library().changeVersionPinnedStatus(APP, true)
+  // Phase 98 (98-12): `changeGameInstallPath`, `changeVersionPinnedStatus` and `getLaunchOptions` left the router with the native
+  // `changeInstallPath`, `changeGameVersionPinnedStatus` and `getLaunchOptions` channels (no TS caller was left).
+  test('installState starts its shim call and logs a rejection', async () => {
+    const r = rig({ nile_install_state: new Error('y') })
     r.library().installState(APP, false)
     await flush()
     expect(r.calls).toEqual([
-      { channel: 'nile_change_install_path', args: [APP, '/new'] },
-      { channel: 'nile_change_version_pinned_status', args: [APP, true] },
       { channel: 'nile_install_state', args: [APP, false] }
     ])
-    expect(logWarning).toHaveBeenCalledTimes(2)
+    expect(logWarning).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -660,7 +639,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 341 -> 340 at Phase 98 plan 98-09 (2026-12-18): src/backend/testUtils/onlineMonitorOracle/harness.ts and its test deleted (the oracle's goldens stay in the gamelib-app crate); measured 340.
 // 340 -> 339 at Phase 98 plan 98-09 (2026-12-18): `enginewine/engineOnline.ts` deleted (`setEngineOnline`; the Rust connectivity owner sets the engine's online flag itself); measured 339.
 // 339 -> 338 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` and `info/gameOverrides.ts` deleted (`getGameInfo` and `setGameMetadataOverride` are native `app-shell` channels) and the oracle `testUtils/gameDetailsOracle/harness.ts` added; measured 338.
-const FILES_FLOOR = 338
+// 338 -> 337 at Phase 98 plan 98-12 (2026-12-18): `testUtils/gameDetailsOracle/harness.ts` and its test deleted (every game channel is native; the goldens stay in the gamelib-app crate); measured 337.
+const FILES_FLOOR = 337
 
 describe('member-surface guard (T-92.1-17 shape)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

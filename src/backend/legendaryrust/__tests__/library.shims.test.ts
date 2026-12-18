@@ -6,13 +6,9 @@
  */
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
-  RUST_LEGENDARY_CHANGE_INSTALL_PATH,
-  RUST_LEGENDARY_EXTRA_INFO,
   RUST_LEGENDARY_FORCE_UNINSTALL,
-  RUST_LEGENDARY_GAME_INFO,
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_IMPORT,
-  RUST_LEGENDARY_LAUNCH_OPTIONS,
   RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_MOVE_INSTALL,
   RUST_LEGENDARY_REFRESH,
@@ -24,13 +20,9 @@ import {
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 import {
-  legendaryChangeInstallPath,
-  legendaryExtraInfo,
   legendaryForceUninstall,
-  legendaryGameInfo,
   legendaryGetInstallInfo,
   legendaryImport,
-  legendaryLaunchOptions,
   legendaryListUpdateable,
   legendaryMoveInstall,
   legendaryRefresh,
@@ -112,12 +104,6 @@ const REQUEST_CASES: Array<{
     args: [{ ...app, arg: '--force-upload', path: '/s' }]
   },
   {
-    name: 'legendaryChangeInstallPath',
-    channel: RUST_LEGENDARY_CHANGE_INSTALL_PATH,
-    call: (d) => legendaryChangeInstallPath(d, { ...app, newPath: '/n/F' }),
-    args: [{ ...app, newPath: '/n/F' }]
-  },
-  {
     name: 'legendaryGetInstallInfo',
     channel: RUST_LEGENDARY_GET_INSTALL_INFO,
     call: (d) => legendaryGetInstallInfo(d, { ...app, installPlatform: 'Mac' }),
@@ -128,24 +114,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_LEGENDARY_LIST_UPDATEABLE,
     call: (d) => legendaryListUpdateable(d),
     args: []
-  },
-  {
-    name: 'legendaryLaunchOptions',
-    channel: RUST_LEGENDARY_LAUNCH_OPTIONS,
-    call: (d) => legendaryLaunchOptions(d, app),
-    args: [app]
-  },
-  {
-    name: 'legendaryExtraInfo',
-    channel: RUST_LEGENDARY_EXTRA_INFO,
-    call: (d) => legendaryExtraInfo(d, app),
-    args: [app]
-  },
-  {
-    name: 'legendaryGameInfo',
-    channel: RUST_LEGENDARY_GAME_INFO,
-    call: (d) => legendaryGameInfo(d, { ...app, forceReload: true }),
-    args: [{ ...app, forceReload: true }]
   },
   {
     name: 'legendaryRefresh',

@@ -100,7 +100,8 @@ import { join } from 'path'
 // 341 -> 340 at Phase 98 plan 98-09 (2026-12-18): src/backend/testUtils/onlineMonitorOracle/harness.ts and its test deleted (the oracle's goldens stay in the gamelib-app crate); measured 340.
 // 340 -> 339 at Phase 98 plan 98-09 (2026-12-18): `enginewine/engineOnline.ts` deleted (`setEngineOnline`; the Rust connectivity owner sets the engine's online flag itself); measured 339.
 // 339 -> 338 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` and `info/gameOverrides.ts` deleted (`getGameInfo` and `setGameMetadataOverride` are native `app-shell` channels) and the oracle `testUtils/gameDetailsOracle/harness.ts` added; measured 338.
-const BACKEND_FILES_FLOOR = 338
+// 338 -> 337 at Phase 98 plan 98-12 (2026-12-18): `testUtils/gameDetailsOracle/harness.ts` and its test deleted (every game channel is native; the goldens stay in the gamelib-app crate); measured 337.
+const BACKEND_FILES_FLOOR = 337
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
@@ -488,10 +489,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'fire-and-forget steamsvc_note_auth_trigger: the library init (startup) and the game page, install and play paths (game-page, user-install, user-play) note it; the install and play files port in 90.1 and 90.2, the library manager (startup) in the shell cutover (98)',
     // 90.2-25: gameLaunch.ts, games.ts and installRouteShell.ts are deleted (Rust notes user-play and user-install); the
     // game page's note moved with findSteamGameInfo into router/memberReads.ts (90.2-23).
-    usedBy: [
-      `${STEAM_DIR}/library/index.ts`,
-      `${STEAM_DIR}/router/memberReads.ts`
-    ],
+    // Phase 98 plan 98-12 (2026-12-18): `router/memberReads.ts` left the callers: its `steamExtraInfo` (the 'game-page' note) is deleted with the native
+    // `getExtraInfo` channel (Rust notes the game page itself), so the library init (startup) is the one caller left.
+    usedBy: [`${STEAM_DIR}/library/index.ts`],
     // 90.1-03 (D-07): 90.2 -> 98. The deciding caller is `library/index.ts` (the manager class, ported in 98), which
     // notes 'startup' at init; gameInstall.ts (90.1) and gameLaunch.ts and games.ts (90.2) leave first.
     // 98-03 (2026-12-18): 98 -> 98.4: the Steam library's boot `init` notes the 'startup' trigger (`library/index.ts`), a boot-time consumer, 98.4; the 'game-page' note goes with 98-11

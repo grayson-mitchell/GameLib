@@ -70,13 +70,15 @@ import { dirname, join } from 'path'
 // 341 -> 340 at Phase 98 plan 98-09 (2026-12-18): src/backend/testUtils/onlineMonitorOracle/harness.ts and its test deleted (the oracle's goldens stay in the gamelib-app crate); measured 340.
 // 340 -> 339 at Phase 98 plan 98-09 (2026-12-18): `enginewine/engineOnline.ts` deleted (`setEngineOnline`; the Rust connectivity owner sets the engine's online flag itself); measured 339.
 // 339 -> 338 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` and `info/gameOverrides.ts` deleted (`getGameInfo` and `setGameMetadataOverride` are native `app-shell` channels) and the oracle `testUtils/gameDetailsOracle/harness.ts` added; measured 338.
-const BACKEND_FILES_FLOOR = 338
+// 338 -> 337 at Phase 98 plan 98-12 (2026-12-18): `testUtils/gameDetailsOracle/harness.ts` and its test deleted (every game channel is native; the goldens stay in the gamelib-app crate); measured 337.
+const BACKEND_FILES_FLOOR = 337
 // 3 -> 2 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 2.
 // 2 -> 1 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` is deleted; measured 1.
 const NILERUST_FILES_FLOOR = 1
 // 24 -> 22 at Phase 93 plan 93-21 (2026-12-17): the install and update shim rows went with the TS download queue.
 // 22 -> 20 at Phase 93 plan 93-22 (2026-12-17): the two bus listener rows are deleted with their frames.
-const SCHEDULE_ROWS_FLOOR = 20
+// 20 -> 18 at Phase 98 plan 98-12 (2026-12-18): `nileChangeInstallPath` and `nileChangeVersionPinnedStatus` are deleted with their router members; measured 18.
+const SCHEDULE_ROWS_FLOOR = 18
 const NILERUST_DIR = 'src/backend/nilerust'
 const CHANNEL_PREFIXES = ['RUST_NILE_'] as const
 const LIBRARY_SHIM_FILE = `${NILERUST_DIR}/libraryShims.ts`
@@ -162,24 +164,11 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     98.5
   ),
   // D-21: the thin router's library and game ops (92.3-09): the library ops are called by `NileRouterLibrary`, the game ops by `NileRouterGame`.
-  // 98-03 (2026-12-18), by the function that reaches each member: changeInstallPath and changeVersionPinnedStatus are reached only by
-  // `gamedetails/dispatch.ts` (98, 98-12); forceUninstall by `launchrust/runner.ts`, import and move by `installFlowRegistration.ts`,
+  // 98-03 (2026-12-18), by the function that reaches each member: forceUninstall by `launchrust/runner.ts`, import and move by `installFlowRegistration.ts`,
   // uninstall by `utils/uninstaller.ts`, listUpdates by `utils/checkGameUpdates.ts`, refresh by the `refreshLibrary` handler (all 98.2);
   // installInfo by `dispatch.ts` (98-11) and `macArch/recovery.ts` (98.3); repair, stop and stopGame by the `repair` and `kill` channels
   // (98.3, D-13); installState and refreshInstalled have no caller outside the router (`protocol.ts` refreshes GOG and Epic only), so they
   // go with the router library (98.4).
-  routerShim(
-    'nileChangeInstallPath',
-    'RUST_NILE_CHANGE_INSTALL_PATH',
-    [ROUTER_LIBRARY_FILE],
-    98
-  ),
-  routerShim(
-    'nileChangeVersionPinnedStatus',
-    'RUST_NILE_CHANGE_VERSION_PINNED_STATUS',
-    [ROUTER_LIBRARY_FILE],
-    98
-  ),
   routerShim(
     'nileForceUninstall',
     'RUST_NILE_FORCE_UNINSTALL',
@@ -472,7 +461,12 @@ describe('nileShimSchedule', () => {
   // 93-21 (D-12, D-16): channels whose TS shim went with the TS download queue. The Rust queue calls each op in process, and the
   // op's argument decode is generated from the channel's zod tuple, so the constant stays until the channel is retired on both
   // sides. A channel listed here must have no shim row.
+  // Phase 98 plan 98-12 (2026-12-18): `RUST_NILE_CHANGE_INSTALL_PATH` and `RUST_NILE_CHANGE_VERSION_PINNED_STATUS` join them: their router members and
+  // shims are deleted (the channels are native `app-shell` channels), the Rust ops are still called in process by `game_native`, and 98-13 retires the
+  // constants and zod tuples (the rustInvoke census).
   const SHIMLESS_CHANNELS: readonly string[] = [
+    'RUST_NILE_CHANGE_INSTALL_PATH',
+    'RUST_NILE_CHANGE_VERSION_PINNED_STATUS',
     'RUST_NILE_INSTALL',
     'RUST_NILE_UPDATE'
   ]
@@ -498,11 +492,10 @@ describe('nileShimSchedule', () => {
         .sort()
     // 93-22 (D-16): the last two 93 rows, the progress and awaiting-user listeners, are deleted with their frames.
     expect(byPhase(93)).toEqual([])
-    // 98-03 (2026-12-18): re-dated by last caller. 98 is left for the two game-details channels 98-12 ports.
-    expect(byPhase(98)).toEqual([
-      'nileChangeInstallPath',
-      'nileChangeVersionPinnedStatus'
-    ])
+    // 98-03 (2026-12-18): re-dated by last caller. 98 was left for the two game-details channels 98-12 ports.
+    // Phase 98 plan 98-12 (2026-12-18): `nileChangeInstallPath` and `nileChangeVersionPinnedStatus` are deleted with the router members that called
+    // them (their channels are native), so no row is dated 98 now.
+    expect(byPhase(98)).toEqual([])
     expect(byPhase(98.2)).toEqual([
       'nileForceUninstall',
       'nileImport',
@@ -532,7 +525,7 @@ describe('nileShimSchedule', () => {
     expect([98, 98.2, 98.3, 98.4, 98.5].flatMap(byPhase)).toHaveLength(
       SCHEDULE.length
     )
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(15)
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(13)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)

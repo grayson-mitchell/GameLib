@@ -1,12 +1,9 @@
 import {
-  RUST_GOG_CHANGE_PINNED_STATUS,
   RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_GOG_EXECUTABLE,
-  RUST_GOG_EXTRA_INFO,
   RUST_GOG_FORCE_UNINSTALL,
   RUST_GOG_IMPORT,
   RUST_GOG_INSTALL_INFO,
-  RUST_GOG_LAUNCH_OPTIONS,
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_LIST_UPDATEABLE,
   RUST_GOG_MOVE_INSTALL,
@@ -76,22 +73,6 @@ export async function gogListUpdateable(
   return deps.requestRustInvoke(RUST_GOG_LIST_UPDATEABLE, [])
 }
 
-/** The thin router's `getExtraInfo`: `[appName]`, answering the game page's description, requirements and store link. */
-export async function gogExtraInfo(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_GOG_EXTRA_INFO>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_GOG_EXTRA_INFO, args)
-}
-
-/** The thin router's `getLaunchOptions`: `[appName]`, answering the launch options array (empty with fewer than two launch tasks). */
-export async function gogLaunchOptions(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_GOG_LAUNCH_OPTIONS>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_GOG_LAUNCH_OPTIONS, args)
-}
-
 /**
  * The thin router's `refresh` (`handleRefreshLibrary`'s GOG leg): `[{ disableLogs? }?]`, answering `{ stderr, stdout }` once the
  * single-flight library refresh ends. The shell replaces `disableLogs` with the stored setting. Unbounded.
@@ -108,14 +89,6 @@ export async function gogRefreshInstalled(
   deps: RustInvokeDeps
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_GOG_REFRESH_INSTALLED, [])
-}
-
-/** The thin router's `changeVersionPinnedStatus`: `[appName, status]`, the game's version-pinned flag. Answers `null`. */
-export async function gogChangePinnedStatus(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_GOG_CHANGE_PINNED_STATUS>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_GOG_CHANGE_PINNED_STATUS, args)
 }
 
 /** The thin router's `getExecutable`: `[appName]`, answering the primary play task's path; a game with none rejects. */

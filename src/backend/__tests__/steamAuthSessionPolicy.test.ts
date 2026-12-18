@@ -46,8 +46,7 @@ const MIN_FILES_SCANNED = 420
 const S = 'src/backend/storeManagers/steam/'
 // Phase 90 (90-17): user.ts, userSignIn.ts, userSignInState.ts, userRedeem.ts and anonymousClient.ts are deleted. The
 // session is Rust's; the one TS face of it is the shim below. 97.3-09 deleted session/anonPics.ts, the anonymous PICS view.
-// 90.2-25: games.ts is deleted; the Steam Game is the router (90.2-24), whose getExtraInfo reads the mirror through
-// router/memberReads.ts's steamExtraInfo.
+// 90.2-25: games.ts is deleted; the Steam Game is the router (90.2-24).
 const ROUTER = `${S}router/steamRouter.ts`
 const MEMBER_READS = `${S}router/memberReads.ts`
 // 62-06: the install cluster (acquireAuthenticated, allowLogon: true) was lifted out of games.ts. 90.1-22 deleted
@@ -219,21 +218,8 @@ describe('Steam authenticated-session policy (Phase 54 ROADMAP SC3)', () => {
     expect([...hits.entries()]).toEqual([])
   })
 
-  it("Rule J: the router's getExtraInfo, and the steamExtraInfo read it makes, call nothing on SteamUser", () => {
-    const router = stripped.get(ROUTER) ?? ''
-    const start = router.indexOf('getExtraInfo(): Promise<ExtraInfo> {')
-    expect(start).toBeGreaterThanOrEqual(0)
-    const end = router.indexOf('\n  }\n', start)
-    expect(end).toBeGreaterThan(start)
-    expect(router.slice(start, end)).toMatch(/steamExtraInfo\(/)
-    expect(router.slice(start, end)).not.toMatch(/SteamUser\./)
-    const reads = stripped.get(MEMBER_READS) ?? ''
-    const fn = reads.indexOf('export function steamExtraInfo(')
-    expect(fn).toBeGreaterThanOrEqual(0)
-    const fnEnd = reads.indexOf('\n}\n', fn)
-    expect(fnEnd).toBeGreaterThan(fn)
-    expect(reads.slice(fn, fnEnd)).not.toMatch(/SteamUser\./)
-  })
+  // Rule J (the router's getExtraInfo and the steamExtraInfo read it made call nothing on SteamUser) is retired with them at Phase 98 plan 98-12
+  // (2026-12-18): `getExtraInfo` is a native `app-shell` channel and no TS reads a Steam game's extra info.
 
   it('Rule M: the Rust lease client in session/leaseClient.ts never acquires a session itself (79-23, 90-19)', () => {
     // The adapters wrap a lease handed to them (SteamCmClient); only callers lease.

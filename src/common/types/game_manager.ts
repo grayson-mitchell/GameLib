@@ -1,5 +1,4 @@
 import {
-  ExtraInfo,
   GameInfo,
   InstallPlatform,
   GameSettings,
@@ -56,7 +55,6 @@ export type RemoveArgs = {
 export interface Game {
   getSettings: () => Promise<GameSettings>
   getGameInfo: () => GameInfo
-  getExtraInfo: () => Promise<ExtraInfo>
   importGame: (path: string, platform: InstallPlatform) => Promise<ExecResult>
   onInstallOrUpdateOutput: (
     action: 'installing' | 'updating',
@@ -117,12 +115,7 @@ export interface LibraryManager {
    * schedule; GameLib never queues them.
    */
   listAutoUpdateableGames?: () => Promise<string[]>
-  changeGameInstallPath: (appName: string, newPath: string) => Promise<void>
-  changeVersionPinnedStatus: (appName: string, status: boolean) => void
   installState: (appName: string, state: boolean) => void
-  getLaunchOptions: (
-    appName: string
-  ) => LaunchOption[] | Promise<LaunchOption[]>
   /**
    * Optional — only Steam implements this.
    * Re-reads ACF manifests on BrowserWindow 'focus' to reconcile install badges

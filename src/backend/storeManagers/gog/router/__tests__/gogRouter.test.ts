@@ -17,14 +17,11 @@ import type { ManagerDeps } from 'backend/services/types'
 import type { GameSettings } from 'common/types'
 import type { GogGameInfo, GogInstalledInfo } from 'common/types/gog'
 import {
-  RUST_GOG_CHANGE_PINNED_STATUS,
   RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_GOG_EXECUTABLE,
-  RUST_GOG_EXTRA_INFO,
   RUST_GOG_FORCE_UNINSTALL,
   RUST_GOG_IMPORT,
   RUST_GOG_INSTALL_INFO,
-  RUST_GOG_LAUNCH_OPTIONS,
   RUST_GOG_LIST_UPDATEABLE,
   RUST_GOG_MOVE_INSTALL,
   RUST_GOG_PLAYTIME_GET,
@@ -522,20 +519,15 @@ describe('GogRouterGame members', () => {
     ])
   })
 
-  test('getExtraInfo, getAchievements and getGOGPlaytime send their channels', async () => {
+  // Phase 98 (98-12): `getExtraInfo` left the router with the native `getExtraInfo` channel (no TS caller was left).
+  test('getAchievements and getGOGPlaytime send their channels', async () => {
     const r = rig({
-      [RUST_GOG_EXTRA_INFO]: { reqs: [], releaseDate: 'd' },
       [RUST_GOG_ACHIEVEMENTS]: [{ achievement_key: 'a' }],
       [RUST_GOG_PLAYTIME_GET]: 90
-    })
-    expect(await r.game().getExtraInfo()).toEqual({
-      reqs: [],
-      releaseDate: 'd'
     })
     expect(await r.game().getAchievements()).toEqual([{ achievement_key: 'a' }])
     expect(await r.game().getGOGPlaytime()).toBe(90)
     expect(r.calls).toEqual([
-      { channel: RUST_GOG_EXTRA_INFO, args: [APP] },
       { channel: RUST_GOG_ACHIEVEMENTS, args: [APP, 'en-US'] },
       { channel: RUST_GOG_PLAYTIME_GET, args: [APP] }
     ])
@@ -675,11 +667,7 @@ describe('GogRouterLibrary members', () => {
     )
   })
 
-  test('getLaunchOptions sends gog_launch_options', async () => {
-    const r = rig({ [RUST_GOG_LAUNCH_OPTIONS]: [{ name: 'n' }] })
-    expect(await r.library().getLaunchOptions(APP)).toEqual([{ name: 'n' }])
-    expect(r.calls).toEqual([{ channel: RUST_GOG_LAUNCH_OPTIONS, args: [APP] }])
-  })
+  // Phase 98 (98-12): `getLaunchOptions` left the router with the native `getLaunchOptions` channel (no TS caller was left).
 
   test('getExecutable answers the path and rejects with Rust text for a game with none', async () => {
     const r = rig({ [RUST_GOG_EXECUTABLE]: '/g/game.exe' })
@@ -719,23 +707,12 @@ describe('GogRouterLibrary members', () => {
     ])
   })
 
-  test('changeVersionPinnedStatus sends its channel and logs a rejection instead of throwing', async () => {
-    const r = rig({
-      [RUST_GOG_CHANGE_PINNED_STATUS]: new Error('gog_change_pinned_status:x')
-    })
-    r.library().changeVersionPinnedStatus(APP, true)
-    await new Promise((resolve) => setImmediate(resolve))
-    expect(r.calls).toEqual([
-      { channel: RUST_GOG_CHANGE_PINNED_STATUS, args: [APP, true] }
-    ])
-    expect(logWarning).toHaveBeenCalledTimes(1)
-  })
-
-  test('installState does nothing, and changeGameInstallPath warns and sends nothing (Rust has no op for it)', async () => {
+  // Phase 98 (98-12): `changeVersionPinnedStatus` and `changeGameInstallPath` left the router with the native `changeGameVersionPinnedStatus`
+  // and `changeInstallPath` channels (no TS caller was left).
+  test('installState does nothing and sends nothing', () => {
     const r = rig()
     r.library().installState(APP, false)
-    await r.library().changeGameInstallPath(APP, '/p')
-    expect(logWarning).toHaveBeenCalledTimes(1)
+    expect(logWarning).not.toHaveBeenCalled()
     expect(r.calls).toEqual([])
   })
 })
@@ -786,7 +763,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 341 -> 340 at Phase 98 plan 98-09 (2026-12-18): src/backend/testUtils/onlineMonitorOracle/harness.ts and its test deleted (the oracle's goldens stay in the gamelib-app crate); measured 340.
 // 340 -> 339 at Phase 98 plan 98-09 (2026-12-18): `enginewine/engineOnline.ts` deleted (`setEngineOnline`; the Rust connectivity owner sets the engine's online flag itself); measured 339.
 // 339 -> 338 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` and `info/gameOverrides.ts` deleted (`getGameInfo` and `setGameMetadataOverride` are native `app-shell` channels) and the oracle `testUtils/gameDetailsOracle/harness.ts` added; measured 338.
-const FILES_FLOOR = 338
+// 338 -> 337 at Phase 98 plan 98-12 (2026-12-18): `testUtils/gameDetailsOracle/harness.ts` and its test deleted (every game channel is native; the goldens stay in the gamelib-app crate); measured 337.
+const FILES_FLOOR = 337
 
 describe('member-surface guard (T-92.1-17)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

@@ -8,14 +8,13 @@
  *   `isBottleEligibleFromPlatforms`), lifted unchanged out of `gameEligibility.ts` over the `steam_metadata` mirror. It
  *   is the TS copy of Rust's one rule (`route::is_native` / `bottle_eligible_now`, 90.2-15), held to it by the parity
  *   replay in `memberReads.test.ts`, and it goes with that mirror (97);
- * - the library mirror reads (`findSteamGameInfo`, `steamExtraInfo`, `isSteamGameAvailable`), lifted out of
+ * - the library mirror reads (`findSteamGameInfo`, `isSteamGameAvailable`), lifted out of
  *   `games.ts`, which fire the metadata enrichment in Rust (`steamlaunchEnrich`) where `findGameInfo` fired
  *   `fetchMetadataIfNeeded`; they go with `LibraryManager.getGame` (98).
  *
  * Exit contract: no timers, no handles, no work at import, no module-level mutable state.
  */
 import { existsSync } from 'graceful-fs'
-import type { ExtraInfo } from 'common/types'
 import type { SteamGameInfo } from 'common/types/steam'
 import { logWarning, LogPrefix } from 'backend/logger'
 import { isMac } from 'backend/constants/environment'
@@ -186,26 +185,6 @@ export function findSteamGameInfo(
   }
 
   return existing
-}
-
-/**
- * `SteamGame.getExtraInfo()`: the cached `GameInfo.extra` (written by the enrichment), or a safe default when it is
- * absent. A game page reads cached metadata only (Phase 54): opening it must not log on (ROADMAP SC2; debug
- * friends-signout-steam-user), so the auth trigger below only labels later keyring reads; it reads no keyring and opens
- * no connection.
- */
-export function steamExtraInfo(
-  deps: ManagerDeps,
-  appId: string
-): Promise<ExtraInfo> {
-  deps.steamSession.authTrigger.noteSteamAuthTrigger('game-page')
-  const info = findSteamGameInfo(deps, appId)
-  return Promise.resolve(
-    info?.extra ?? {
-      reqs: [],
-      about: { description: '', shortDescription: '' }
-    }
-  )
 }
 
 /**

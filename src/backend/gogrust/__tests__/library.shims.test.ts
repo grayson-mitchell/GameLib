@@ -6,14 +6,11 @@
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
   RUST_GOG_APPLY_MAC_ARCH,
-  RUST_GOG_CHANGE_PINNED_STATUS,
   RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_GOG_EXECUTABLE,
-  RUST_GOG_EXTRA_INFO,
   RUST_GOG_FORCE_UNINSTALL,
   RUST_GOG_IMPORT,
   RUST_GOG_INSTALL_INFO,
-  RUST_GOG_LAUNCH_OPTIONS,
   RUST_GOG_LIBRARY_SNAPSHOT,
   RUST_GOG_LIST_UPDATEABLE,
   RUST_GOG_MOVE_INSTALL,
@@ -26,14 +23,11 @@ import {
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 import {
-  gogChangePinnedStatus,
   gogCheckOfflineInstaller,
   gogExecutable,
-  gogExtraInfo,
   gogForceUninstall,
   gogImport,
   gogInstallInfo,
-  gogLaunchOptions,
   gogLibrarySnapshot,
   gogListUpdateable,
   gogMoveInstall,
@@ -91,18 +85,6 @@ const REQUEST_CASES: Array<{
     args: []
   },
   {
-    name: 'gogExtraInfo',
-    channel: RUST_GOG_EXTRA_INFO,
-    call: (d) => gogExtraInfo(d, ['123']),
-    args: ['123']
-  },
-  {
-    name: 'gogLaunchOptions',
-    channel: RUST_GOG_LAUNCH_OPTIONS,
-    call: (d) => gogLaunchOptions(d, ['123']),
-    args: ['123']
-  },
-  {
     name: 'gogRefresh',
     channel: RUST_GOG_REFRESH,
     call: (d) => gogRefresh(d, [{ disableLogs: true }]),
@@ -113,12 +95,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_GOG_REFRESH_INSTALLED,
     call: (d) => gogRefreshInstalled(d),
     args: []
-  },
-  {
-    name: 'gogChangePinnedStatus',
-    channel: RUST_GOG_CHANGE_PINNED_STATUS,
-    call: (d) => gogChangePinnedStatus(d, ['123', true]),
-    args: ['123', true]
   },
   {
     name: 'gogExecutable',

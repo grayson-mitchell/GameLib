@@ -75,7 +75,8 @@ import { dirname, join } from 'path'
 // 341 -> 340 at Phase 98 plan 98-09 (2026-12-18): src/backend/testUtils/onlineMonitorOracle/harness.ts and its test deleted (the oracle's goldens stay in the gamelib-app crate); measured 340.
 // 340 -> 339 at Phase 98 plan 98-09 (2026-12-18): `enginewine/engineOnline.ts` deleted (`setEngineOnline`; the Rust connectivity owner sets the engine's online flag itself); measured 339.
 // 339 -> 338 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` and `info/gameOverrides.ts` deleted (`getGameInfo` and `setGameMetadataOverride` are native `app-shell` channels) and the oracle `testUtils/gameDetailsOracle/harness.ts` added; measured 338.
-const BACKEND_FILES_FLOOR = 338
+// 338 -> 337 at Phase 98 plan 98-12 (2026-12-18): `testUtils/gameDetailsOracle/harness.ts` and its test deleted (every game channel is native; the goldens stay in the gamelib-app crate); measured 337.
+const BACKEND_FILES_FLOOR = 337
 // 6 -> 5 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 5.
 // 5 -> 4 and 28 -> 26 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` and the two bus listener rows are deleted; measured 4 and 26.
 const GOGRUST_FILES_FLOOR = 4
@@ -212,20 +213,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     LIBRARY_CALLERS,
     98.2
   ),
-  routerShim(
-    'gogExtraInfo',
-    LIBRARY_SHIM_FILE,
-    'RUST_GOG_EXTRA_INFO',
-    GAME_CALLERS,
-    98
-  ),
-  routerShim(
-    'gogLaunchOptions',
-    LIBRARY_SHIM_FILE,
-    'RUST_GOG_LAUNCH_OPTIONS',
-    LIBRARY_CALLERS,
-    98
-  ),
   // The `handleRefreshLibrary` fan-out (98.2) outlives the router.
   routerShim(
     'gogRefresh',
@@ -240,13 +227,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     'RUST_GOG_REFRESH_INSTALLED',
     LIBRARY_CALLERS,
     98.4
-  ),
-  routerShim(
-    'gogChangePinnedStatus',
-    LIBRARY_SHIM_FILE,
-    'RUST_GOG_CHANGE_PINNED_STATUS',
-    LIBRARY_CALLERS,
-    98
   ),
   routerShim(
     'gogExecutable',
@@ -625,9 +605,15 @@ describe('gogShimSchedule', () => {
   // 93-21 (D-12, D-16): channels whose TS shim went with the TS download queue. The Rust queue calls each op in process, and the
   // op's argument decode is generated from the channel's zod tuple, so the constant stays until the channel is retired on both
   // sides. A channel listed here must have no shim row.
+  // Phase 98 plan 98-12 (2026-12-18): `RUST_GOG_CHANGE_PINNED_STATUS`, `RUST_GOG_EXTRA_INFO` and `RUST_GOG_LAUNCH_OPTIONS` join them: their router
+  // members and shims are deleted (the channels are native `app-shell` channels), the Rust ops are still called in process by `game_native`, and 98-13
+  // retires the constants and zod tuples (the rustInvoke census).
   const SHIMLESS_CHANNELS: readonly string[] = [
     'RUST_GOG_APPLY_MAC_ARCH',
+    'RUST_GOG_CHANGE_PINNED_STATUS',
+    'RUST_GOG_EXTRA_INFO',
     'RUST_GOG_INSTALL',
+    'RUST_GOG_LAUNCH_OPTIONS',
     'RUST_GOG_REDIST_QUEUE_ELEMENT',
     'RUST_GOG_UPDATE'
   ]
@@ -655,12 +641,10 @@ describe('gogShimSchedule', () => {
     expect(byPhase(93)).toEqual([])
     // 92.3-19: the last 92.3 row, `gogProbeSession`, is deleted with the TypeScript probe pass.
     expect(byPhase(92.3)).toEqual([])
-    // 98-03 (2026-12-18): re-dated by last caller. 98 is left for the game-details channels 98-11 and 98-12 port.
-    expect(byPhase(98)).toEqual([
-      'gogChangePinnedStatus',
-      'gogExtraInfo',
-      'gogLaunchOptions'
-    ])
+    // 98-03 (2026-12-18): re-dated by last caller. 98 was left for the game-details channels 98-11 and 98-12 port.
+    // Phase 98 plan 98-12 (2026-12-18): `gogExtraInfo`, `gogLaunchOptions` and `gogChangePinnedStatus` are deleted with the router members that
+    // called them (their channels are native), so no row is dated 98 now.
+    expect(byPhase(98)).toEqual([])
     expect(byPhase(98.1)).toEqual([
       'gogAchievements',
       'gogCheckOfflineInstaller',
@@ -697,8 +681,8 @@ describe('gogShimSchedule', () => {
     expect([98, 98.1, 98.2, 98.3, 98.4, 98.5].flatMap(byPhase)).toHaveLength(
       SCHEDULE.length
     )
-    // The 22 channel shims, then the mirror, its pull and the frame listeners (92.1-06, the sign-in one deleted in 92.3-14), then the router pair (92.1-07), then the verdict hand-off listener (92.1-11).
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(22)
+    // The 19 channel shims (22 less the three Phase 98 plan 98-12 deleted), then the mirror, its pull and the frame listeners (92.1-06, the sign-in one deleted in 92.3-14), then the router pair (92.1-07), then the verdict hand-off listener (92.1-11).
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(19)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)

@@ -10,12 +10,9 @@
 import type { ManagerDeps } from 'backend/services/types'
 import type { GameSettings } from 'common/types'
 import {
-  RUST_LEGENDARY_CHANGE_INSTALL_PATH,
-  RUST_LEGENDARY_EXTRA_INFO,
   RUST_LEGENDARY_FORCE_UNINSTALL,
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_IMPORT,
-  RUST_LEGENDARY_LAUNCH_OPTIONS,
   RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_MOVE_INSTALL,
   RUST_LEGENDARY_REFRESH,
@@ -271,16 +268,7 @@ describe('LegendaryRouterGame members', () => {
     ])
   })
 
-  test('getExtraInfo sends legendary_extra_info and answers the info', async () => {
-    const info = { about: { description: 'd' }, reqs: [], storeUrl: 'u' }
-    const r = rig({ [RUST_LEGENDARY_EXTRA_INFO]: info })
-    expect(await r.game().getExtraInfo()).toEqual(info)
-    expect(r.calls).toEqual([
-      { channel: RUST_LEGENDARY_EXTRA_INFO, args: [{ appName: APP }] }
-    ])
-    const bad = rig({ [RUST_LEGENDARY_EXTRA_INFO]: 'nope' })
-    await expect(bad.game().getExtraInfo()).rejects.toThrow()
-  })
+  // Phase 98 (98-12): `getExtraInfo` left the router with the native `getExtraInfo` channel (no TS caller was left).
 
   test('has no install or update member: the Rust download queue runs both (93-21)', () => {
     const g = rig().game()
@@ -418,40 +406,30 @@ describe('LegendaryRouterLibrary members', () => {
     await expect(bad.library().refreshInstalled()).rejects.toThrow('x')
   })
 
-  test('getInstallInfo, listUpdateableGames, getLaunchOptions and changeGameInstallPath send their channels', async () => {
+  // Phase 98 (98-12): `getLaunchOptions`, `changeGameInstallPath` and `changeVersionPinnedStatus` left the router with the native
+  // `getLaunchOptions`, `changeInstallPath` and `changeGameVersionPinnedStatus` channels (no TS caller was left).
+  test('getInstallInfo and listUpdateableGames send their channels', async () => {
     const info = { manifest: {}, game: {} }
     const r = rig({
       [RUST_LEGENDARY_GET_INSTALL_INFO]: info,
-      [RUST_LEGENDARY_LIST_UPDATEABLE]: ['A'],
-      [RUST_LEGENDARY_LAUNCH_OPTIONS]: [{ type: 'basic', name: 'n' }],
-      [RUST_LEGENDARY_CHANGE_INSTALL_PATH]: null
+      [RUST_LEGENDARY_LIST_UPDATEABLE]: ['A']
     })
     const library = r.library()
     expect(await library.getInstallInfo(APP, 'Windows')).toBe(info)
     expect(await library.listUpdateableGames()).toEqual(['A'])
-    expect(await library.getLaunchOptions(APP)).toEqual([
-      { type: 'basic', name: 'n' }
-    ])
-    await library.changeGameInstallPath(APP, '/new/Fortnite')
     expect(r.calls).toEqual([
       {
         channel: RUST_LEGENDARY_GET_INSTALL_INFO,
         args: [{ appName: APP, installPlatform: 'Windows' }]
       },
-      { channel: RUST_LEGENDARY_LIST_UPDATEABLE, args: [] },
-      { channel: RUST_LEGENDARY_LAUNCH_OPTIONS, args: [{ appName: APP }] },
-      {
-        channel: RUST_LEGENDARY_CHANGE_INSTALL_PATH,
-        args: [{ appName: APP, newPath: '/new/Fortnite' }]
-      }
+      { channel: RUST_LEGENDARY_LIST_UPDATEABLE, args: [] }
     ])
   })
 
-  test('changeVersionPinnedStatus warns and installState does nothing', () => {
+  test('installState does nothing and sends nothing', () => {
     const r = rig()
-    r.library().changeVersionPinnedStatus(APP, true)
     r.library().installState(APP, false)
-    expect(logWarning).toHaveBeenCalledTimes(1)
+    expect(logWarning).not.toHaveBeenCalled()
     expect(r.calls).toEqual([])
   })
 })
@@ -496,7 +474,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 341 -> 340 at Phase 98 plan 98-09 (2026-12-18): src/backend/testUtils/onlineMonitorOracle/harness.ts and its test deleted (the oracle's goldens stay in the gamelib-app crate); measured 340.
 // 340 -> 339 at Phase 98 plan 98-09 (2026-12-18): `enginewine/engineOnline.ts` deleted (`setEngineOnline`; the Rust connectivity owner sets the engine's online flag itself); measured 339.
 // 339 -> 338 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` and `info/gameOverrides.ts` deleted (`getGameInfo` and `setGameMetadataOverride` are native `app-shell` channels) and the oracle `testUtils/gameDetailsOracle/harness.ts` added; measured 338.
-const FILES_FLOOR = 338
+// 338 -> 337 at Phase 98 plan 98-12 (2026-12-18): `testUtils/gameDetailsOracle/harness.ts` and its test deleted (every game channel is native; the goldens stay in the gamelib-app crate); measured 337.
+const FILES_FLOOR = 337
 
 describe('member-surface guard (T-91.2-24)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

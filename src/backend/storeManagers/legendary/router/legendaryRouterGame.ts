@@ -12,7 +12,6 @@ import { existsSync } from 'graceful-fs'
 import { z } from 'zod'
 import type {
   ExecResult,
-  ExtraInfo,
   GameSettings,
   InstallPlatform,
   LaunchOption
@@ -39,7 +38,6 @@ import { launchSettingsFor } from 'backend/launchEngineStep'
 import { trackedKill } from 'backend/launchrust/runner'
 import { bestEffortTrackedKill } from 'backend/storeManagers/bestEffortKill'
 import {
-  legendaryExtraInfo,
   legendaryForceUninstall,
   legendaryImport,
   legendaryMoveInstall,
@@ -61,9 +59,6 @@ const execAnswer = z.looseObject({
   error: z.string().optional(),
   abort: z.boolean().optional()
 })
-
-/** The game page's extra info: the shape is Rust's, only the array every reader indexes is checked here. */
-const extraInfoAnswer = z.looseObject({ reqs: z.array(z.unknown()) })
 
 type ImportRequest = RustInvokeArgsOf<typeof RUST_LEGENDARY_IMPORT>[0]
 type SyncSavesRequest = RustInvokeArgsOf<typeof RUST_LEGENDARY_SYNC_SAVES>[0]
@@ -104,14 +99,6 @@ export class LegendaryRouterGame implements Game {
       title: '',
       canRunOffline: false
     }
-  }
-
-  /** The game page's description, requirements and store link, fetched in Rust. */
-  async getExtraInfo(): Promise<ExtraInfo> {
-    const answer = extraInfoAnswer.parse(
-      await legendaryExtraInfo(this.deps, { appName: this.appName })
-    )
-    return answer as ExtraInfo
   }
 
   /**

@@ -9,7 +9,7 @@
  * module-level state.
  */
 import { z } from 'zod'
-import type { ExecResult, InstallPlatform, LaunchOption } from 'common/types'
+import type { ExecResult, InstallPlatform } from 'common/types'
 import type {
   LegendaryGameInfo,
   LegendaryInstallInfo
@@ -20,9 +20,7 @@ import type { RUST_LEGENDARY_GET_INSTALL_INFO } from 'common/types/sidecarTransp
 import type { ManagerDeps } from 'backend/services/types'
 import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import {
-  legendaryChangeInstallPath,
   legendaryGetInstallInfo,
-  legendaryLaunchOptions,
   legendaryListUpdateable,
   legendaryRefresh,
   legendaryRefreshInstalled
@@ -102,24 +100,8 @@ export class LegendaryRouterLibrary implements LibraryManager {
     return z.array(z.string()).parse(await legendaryListUpdateable(this.deps))
   }
 
-  async changeGameInstallPath(appName: string, newPath: string): Promise<void> {
-    await legendaryChangeInstallPath(this.deps, { appName, newPath })
-  }
-
-  changeVersionPinnedStatus(_appName: string, _status: boolean): void {
-    logWarning(
-      'changeVersionPinnedStatus not implemented on Legendary Library Manager',
-      LogPrefix.Legendary
-    )
-  }
-
   /** A no-op: the mirror takes the install state from Rust's frame. */
   installState(_appName: string, _state: boolean): void {
     // Nothing to do here.
-  }
-
-  async getLaunchOptions(appName: string): Promise<LaunchOption[]> {
-    const answer = await legendaryLaunchOptions(this.deps, { appName })
-    return z.array(z.unknown()).parse(answer) as LaunchOption[]
   }
 }

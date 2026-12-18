@@ -10,7 +10,6 @@
 import type { SteamGameInfo } from 'common/types/steam'
 import type {
   ExecResult,
-  ExtraInfo,
   GameInfo,
   GameSettings,
   InstallArgs,
@@ -31,8 +30,7 @@ import {
   findSteamGameInfo,
   isBottleEligibleFromMirror,
   isNativeFromMirror,
-  isSteamGameAvailable,
-  steamExtraInfo
+  isSteamGameAvailable
 } from './memberReads'
 import { gatherRemovalFacts } from './uninstallFacts'
 import {
@@ -99,10 +97,6 @@ export class SteamRouterGame implements Game, SteamGameHandle {
   /** The library mirror's entry, or `undefined` on a miss; fires the Rust enrichment on the need test. */
   findGameInfo(): SteamGameInfo | undefined {
     return findSteamGameInfo(this.deps, this.appId)
-  }
-
-  getExtraInfo(): Promise<ExtraInfo> {
-    return steamExtraInfo(this.deps, this.appId)
   }
 
   importGame(): Promise<ExecResult> {

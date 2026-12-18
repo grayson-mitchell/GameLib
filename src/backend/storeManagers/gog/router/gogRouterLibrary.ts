@@ -9,7 +9,7 @@
  * to the member surface the rest of the backend calls. Exit contract: no timers, no handles, no work at import, no module-level state.
  */
 import { z } from 'zod'
-import type { ExecResult, InstallPlatform, LaunchOption } from 'common/types'
+import type { ExecResult, InstallPlatform } from 'common/types'
 import type {
   GogGameInfo,
   GogInstallInfo,
@@ -19,13 +19,10 @@ import type { LibraryManager } from 'common/types/game_manager'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import type { RUST_GOG_INSTALL_INFO } from 'common/types/sidecarTransport'
 import type { ManagerDeps } from 'backend/services/types'
-import { logWarning, LogPrefix } from 'backend/logger'
 import {
   gogCheckOfflineInstaller,
-  gogChangePinnedStatus,
   gogExecutable,
   gogInstallInfo,
-  gogLaunchOptions,
   gogListUpdateable,
   gogProductApi,
   gogRefresh,
@@ -124,34 +121,9 @@ export class GogRouterLibrary implements LibraryManager {
     return z.array(z.string()).parse(await gogListUpdateable(this.deps))
   }
 
-  /** Not routed: Rust has no op that records a changed install path (a move records its own). Warns and changes nothing. */
-  changeGameInstallPath(_appName: string, _newPath: string): Promise<void> {
-    logWarning(
-      'changeGameInstallPath is not routed to Rust for GOG',
-      LogPrefix.Gog
-    )
-    return Promise.resolve()
-  }
-
-  /** The game's version-pinned flag in Rust; a rejection is logged, as the sync TS member could not reject. */
-  changeVersionPinnedStatus(appName: string, status: boolean): void {
-    void gogChangePinnedStatus(this.deps, [appName, status]).catch(
-      (error: unknown) =>
-        logWarning(
-          ['Could not change the pinned status of', appName, error],
-          LogPrefix.Gog
-        )
-    )
-  }
-
   /** A no-op: the mirror takes the install state from Rust's frame. */
   installState(_appName: string, _state: boolean): void {
     // Nothing to do here.
-  }
-
-  async getLaunchOptions(appName: string): Promise<LaunchOption[]> {
-    const answer = await gogLaunchOptions(this.deps, [appName])
-    return z.array(z.unknown()).parse(answer) as LaunchOption[]
   }
 
   /**

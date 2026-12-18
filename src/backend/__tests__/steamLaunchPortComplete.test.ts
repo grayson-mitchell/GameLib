@@ -1120,8 +1120,12 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  *
  * 240 -> 236 at Phase 98 plan 98-10 (2026-12-18): the four `info/gameOverrides.ts` rows (`getGameOverrides`, `getAllGameOverrides`,
  * `setGameOverrides`, `attachOverrides`) left `infoShimSchedule.test.ts` with their file; measured, the tree reads 236.
+ *
+ * 236 -> 240 at Phase 98 plan 98-12 (2026-12-18): this plan deleted no own-line `deletedBy: \d` row from the seven census files (the rows it deleted
+ * are `routerShim(...)`, `libraryShim(...)` and `relocated` rows whose date is not on a line of its own), so the floor is set to the measured tree,
+ * which read 240 at the plan's start (the floor sat 4 under it since 98-10); measured, the tree reads 240.
  */
-const PHASE_97_ROWS_FLOOR = 236
+const PHASE_97_ROWS_FLOOR = 240
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

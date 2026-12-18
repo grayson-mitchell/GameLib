@@ -71,7 +71,8 @@ import { dirname, join } from 'path'
 // 341 -> 340 at Phase 98 plan 98-09 (2026-12-18): src/backend/testUtils/onlineMonitorOracle/harness.ts and its test deleted (the oracle's goldens stay in the gamelib-app crate); measured 340.
 // 340 -> 339 at Phase 98 plan 98-09 (2026-12-18): `enginewine/engineOnline.ts` deleted (`setEngineOnline`; the Rust connectivity owner sets the engine's online flag itself); measured 339.
 // 339 -> 338 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` and `info/gameOverrides.ts` deleted (`getGameInfo` and `setGameMetadataOverride` are native `app-shell` channels) and the oracle `testUtils/gameDetailsOracle/harness.ts` added; measured 338.
-const BACKEND_FILES_FLOOR = 338
+// 338 -> 337 at Phase 98 plan 98-12 (2026-12-18): `testUtils/gameDetailsOracle/harness.ts` and its test deleted (every game channel is native; the goldens stay in the gamelib-app crate); measured 337.
+const BACKEND_FILES_FLOOR = 337
 const LEGENDARYRUST_DIR = 'src/backend/legendaryrust'
 const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
@@ -220,11 +221,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   libraryShim('legendaryMoveInstall', 'RUST_LEGENDARY_MOVE_INSTALL', 98.2),
   libraryShim('legendarySyncSaves', 'RUST_LEGENDARY_SYNC_SAVES', 98.2),
   libraryShim(
-    'legendaryChangeInstallPath',
-    'RUST_LEGENDARY_CHANGE_INSTALL_PATH',
-    98
-  ),
-  libraryShim(
     'legendaryGetInstallInfo',
     'RUST_LEGENDARY_GET_INSTALL_INFO',
     98.3
@@ -234,9 +230,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     'RUST_LEGENDARY_LIST_UPDATEABLE',
     98.2
   ),
-  libraryShim('legendaryLaunchOptions', 'RUST_LEGENDARY_LAUNCH_OPTIONS', 98),
-  libraryShim('legendaryExtraInfo', 'RUST_LEGENDARY_EXTRA_INFO', 98),
-  libraryShim('legendaryGameInfo', 'RUST_LEGENDARY_GAME_INFO', 98),
   libraryShim('legendaryRefresh', 'RUST_LEGENDARY_REFRESH', 98.2),
   libraryShim(
     'legendaryRefreshInstalled',
@@ -429,7 +422,9 @@ describe('legendaryShimSchedule', () => {
     })
   })
 
-  it('the signed-in shim is scheduled for 99, the cache and library shims by last caller (98 to 98.4)', () => {
+  // Phase 98 plan 98-12 (2026-12-18): `legendaryChangeInstallPath`, `legendaryLaunchOptions`, `legendaryExtraInfo` and `legendaryGameInfo` (the rows left
+  // at 98) are deleted with the router members that called them (their channels are native `app-shell` channels), so none is dated 98 now.
+  it('the signed-in shim is scheduled for 99, the cache and library shims by last caller (98.2 to 98.4)', () => {
     expect(
       SCHEDULE.filter((r) => r.shape === 'shim').map((r) => [
         r.name,
@@ -445,12 +440,8 @@ describe('legendaryShimSchedule', () => {
       ['legendaryImport', 98.2],
       ['legendaryMoveInstall', 98.2],
       ['legendarySyncSaves', 98.2],
-      ['legendaryChangeInstallPath', 98],
       ['legendaryGetInstallInfo', 98.3],
       ['legendaryListUpdateable', 98.2],
-      ['legendaryLaunchOptions', 98],
-      ['legendaryExtraInfo', 98],
-      ['legendaryGameInfo', 98],
       ['legendaryRefresh', 98.2],
       ['legendaryRefreshInstalled', 98.4]
     ])

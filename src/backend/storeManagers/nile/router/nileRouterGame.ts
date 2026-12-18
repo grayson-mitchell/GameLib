@@ -15,12 +15,7 @@
  */
 import { existsSync } from 'graceful-fs'
 import { z } from 'zod'
-import type {
-  ExecResult,
-  ExtraInfo,
-  GameSettings,
-  LaunchOption
-} from 'common/types'
+import type { ExecResult, GameSettings, LaunchOption } from 'common/types'
 import type { Game, InstallResult, RemoveArgs } from 'common/types/game_manager'
 import type { NileGameInfo } from 'common/types/nile'
 import type { ManagerDeps } from 'backend/services/types'
@@ -103,21 +98,6 @@ export class NileRouterGame implements Game {
       title: '',
       canRunOffline: false
     }
-  }
-
-  /** The game page's description and release date, read off the mirror entry as the TS read them off the library's. */
-  async getExtraInfo(): Promise<ExtraInfo> {
-    const info = this.getGameInfo()
-    return Promise.resolve({
-      reqs: [],
-      about: info.description
-        ? {
-            description: info.description,
-            shortDescription: info.description
-          }
-        : undefined,
-      releaseDate: info.extra?.releaseDate
-    })
   }
 
   /**

@@ -1,11 +1,7 @@
 import {
-  RUST_LEGENDARY_CHANGE_INSTALL_PATH,
-  RUST_LEGENDARY_EXTRA_INFO,
   RUST_LEGENDARY_FORCE_UNINSTALL,
-  RUST_LEGENDARY_GAME_INFO,
   RUST_LEGENDARY_GET_INSTALL_INFO,
   RUST_LEGENDARY_IMPORT,
-  RUST_LEGENDARY_LAUNCH_OPTIONS,
   RUST_LEGENDARY_LIST_UPDATEABLE,
   RUST_LEGENDARY_MOVE_INSTALL,
   RUST_LEGENDARY_REFRESH,
@@ -84,14 +80,6 @@ export async function legendarySyncSaves(
   return deps.requestRustInvoke(RUST_LEGENDARY_SYNC_SAVES, [request])
 }
 
-/** `LegendaryRouterLibrary.changeGameInstallPath`: records the new path in Rust's library and tells legendary (`--skip-move`). Answers `null`. */
-export async function legendaryChangeInstallPath(
-  deps: RustInvokeDeps,
-  request: Req<typeof RUST_LEGENDARY_CHANGE_INSTALL_PATH>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LEGENDARY_CHANGE_INSTALL_PATH, [request])
-}
-
 /** `LegendaryRouterLibrary.getInstallInfo`: the cached install info with a manifest, else `legendary info` (retried). A failure rejects. Unbounded. */
 export async function legendaryGetInstallInfo(
   deps: RustInvokeDeps,
@@ -105,30 +93,6 @@ export async function legendaryListUpdateable(
   deps: RustInvokeDeps
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_LEGENDARY_LIST_UPDATEABLE, [])
-}
-
-/** `LegendaryRouterLibrary.getLaunchOptions`: the launch options array (empty for a title not installed or third-party managed). Unbounded. */
-export async function legendaryLaunchOptions(
-  deps: RustInvokeDeps,
-  request: Req<typeof RUST_LEGENDARY_LAUNCH_OPTIONS>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LEGENDARY_LAUNCH_OPTIONS, [request])
-}
-
-/** `LegendaryRouterGame.getExtraInfo`: the game page's description, requirements and store link. Unbounded; Rust bounds each request. */
-export async function legendaryExtraInfo(
-  deps: RustInvokeDeps,
-  request: Req<typeof RUST_LEGENDARY_EXTRA_INFO>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LEGENDARY_EXTRA_INFO, [request])
-}
-
-/** One title's `LegendaryGameInfo` read from its metadata file, or `null` for a title not in the account. */
-export async function legendaryGameInfo(
-  deps: RustInvokeDeps,
-  request: Req<typeof RUST_LEGENDARY_GAME_INFO>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_LEGENDARY_GAME_INFO, [request])
 }
 
 /** `LegendaryRouterLibrary.refresh`: legendary's account list and every title's metadata into the library. Answers `{ stderr, stdout }`. Unbounded. */

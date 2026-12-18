@@ -20,7 +20,6 @@ import { z } from 'zod'
 import type {
   DMQueueElement,
   ExecResult,
-  ExtraInfo,
   GameSettings,
   InstallPlatform,
   LaunchOption
@@ -52,7 +51,6 @@ import { launchSettingsFor } from 'backend/launchEngineStep'
 import { trackedKill } from 'backend/launchrust/runner'
 import { bestEffortTrackedKill } from 'backend/storeManagers/bestEffortKill'
 import {
-  gogExtraInfo,
   gogForceUninstall,
   gogImport,
   gogMoveInstall,
@@ -99,9 +97,6 @@ const uninstallAnswer = z.looseObject({
   failed: z.boolean().optional()
 })
 
-/** The game page's extra info: the shape is Rust's, only the array every reader indexes is checked here. */
-const extraInfoAnswer = z.looseObject({ reqs: z.array(z.unknown()) })
-
 type UninstallRemoval = RustInvokeArgsOf<typeof RUST_GOG_UNINSTALL>[2]
 type SyncSavesRequest = RustInvokeArgsOf<typeof RUST_GOG_SYNC_SAVES>[0]
 
@@ -141,14 +136,6 @@ export class GogRouterGame implements Game {
       title: '',
       canRunOffline: false
     }
-  }
-
-  /** The game page's description, requirements, store link and changelog, fetched in Rust. */
-  async getExtraInfo(): Promise<ExtraInfo> {
-    const answer = extraInfoAnswer.parse(
-      await gogExtraInfo(this.deps, [this.appName])
-    )
-    return answer as ExtraInfo
   }
 
   /** GOG's achievements for the game, `[]` when there are none; the cache and the sign-in check are Rust's. */

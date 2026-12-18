@@ -11,7 +11,6 @@
  * Steam leg, H2); `sideloadRouter.test.ts` holds it to the thin shape and to what the TypeScript manager answered. Exit contract: no
  * timers, no handles, no work at import, no module-level state.
  */
-import type { LaunchOption } from 'common/types'
 import type { LibraryManager } from 'common/types/game_manager'
 import type { SideloadGameInfo } from 'common/types/sideload'
 import type { ManagerDeps } from 'backend/services/types'
@@ -65,25 +64,8 @@ export class SideloadRouterLibrary implements LibraryManager {
     return Promise.resolve([])
   }
 
-  changeGameInstallPath(): Promise<void> {
-    logWarning(
-      `changeGameInstallPath not implemented on Sideload Library Manager`
-    )
-    return Promise.resolve()
-  }
-
   getInstallInfo(): Promise<undefined> {
     logWarning(`getInstallInfo not implemented on Sideload Library Manager`)
     return Promise.resolve(undefined)
-  }
-
-  getLaunchOptions(): LaunchOption[] {
-    return []
-  }
-
-  changeVersionPinnedStatus(): void {
-    logWarning(
-      'changeVersionPinnedStatus not implemented on Sideload Library Manager'
-    )
   }
 }
