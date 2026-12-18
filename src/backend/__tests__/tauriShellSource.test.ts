@@ -483,7 +483,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(code).not.toContain('RustInvokeChannel::TraySetIcon')
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 250 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 247 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -621,7 +621,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 256 -> 254 at the same plan: wine_run_command and wine_run_command_for_game (their channels are native).
     // 98.1-14 (2026-12-19): 254 -> 253, one arm retired (wine_tool_call; `callTool` is native). Measured 253.
     // 253 -> 250 at 98.1-14 (2026-12-19): the tool-settings, non-crossover-engine and GOG offline-installer arms are retired.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(250)
+    // 98.1-15 (2026-12-19): 250 -> 247, the shortcuts_exist, shortcuts_steam_add and shortcuts_steam_is_added arms are retired. Measured 247.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(247)
     expect(router).not.toContain('_ =>')
   })
 

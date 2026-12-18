@@ -63,16 +63,8 @@ const NO_REGISTRATION_OWNER: Record<string, string> = {
   // `*FlowRegistration.ts` handles.
   // Phase 87 Plan 35 (D-23): the Winetricks apply and catalog reads are scheduled resolvers.
   // Phase 87 Plan 36 (D-23) listed `callTool` here as a scheduled resolver; it is a native channel since 98.1-14.
-  // Phase 94 Plan 11 (86 D-24): `shortcutsExists` is a scheduled resolver (`shortcutsResolvers.ts`), answered by Rust,
-  // not a `*FlowRegistration.ts` handle.
-  'Async:shortcutsExists': 'shortcuts',
-  // Phase 94 Plan 22 (86 D-24): `addShortcut`, `removeShortcut`, `addToSteam`, `removeFromSteam` and `isAddedToSteam` are
-  // scheduled resolvers (`humbleshortcuts/shortcuts.ts`), answered by Rust.
-  'Async:addShortcut': 'shortcuts',
-  'Async:removeShortcut': 'shortcuts',
-  'Async:addToSteam': 'shortcuts',
-  'Async:removeFromSteam': 'shortcuts',
-  'Async:isAddedToSteam': 'shortcuts',
+  // 98.1-15: the six shortcut channels left this list with the `shortcuts` IPC domain file: they are declared in
+  // `ipc/native.ts` and answered by the Rust `shortcuts` slice (`shortcuts_native.rs`).
   'Async:gamepadAction': 'testStubs',
   'FrontendMessages:gameStatusUpdate': 'appShell',
   'FrontendMessages:wineVersionsUpdated': 'wineTools',
@@ -435,7 +427,8 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
     // Phase 98.1 Plan 13 (2026-12-19): 66 -> 65. `getEngineState` is a native `engine` channel. 65 -> 63 at the same plan:
     // `runWineCommand` and `runWineCommandForGame` are native `wine` channels.
     // Phase 98.1 Plan 14 (2026-12-19): 63 -> 62. `callTool` is a native `wine` channel.
-    expect(Object.keys(NO_REGISTRATION_OWNER)).toHaveLength(62)
+    // Phase 98.1 Plan 15 (2026-12-19): 62 -> 56. The six shortcut channels are native on the `shortcuts` slice.
+    expect(Object.keys(NO_REGISTRATION_OWNER)).toHaveLength(56)
   })
 
   it('(d) near-miss: a manifest-owned channel leaves the computed owner-less set', () => {

@@ -25,10 +25,7 @@ import {
   RUST_LAUNCH_RUN,
   RUST_LAUNCH_WINDOW_RAISE,
   RUST_SHORTCUTS_ADD,
-  RUST_SHORTCUTS_EXIST,
   RUST_SHORTCUTS_REMOVE,
-  RUST_SHORTCUTS_STEAM_ADD,
-  RUST_SHORTCUTS_STEAM_IS_ADDED,
   RUST_SHORTCUTS_STEAM_REMOVE,
   RUST_STEAMBRIDGE_BOTTLE_DISCARD,
   RUST_STEAMBRIDGE_BOTTLE_PROVISION,
@@ -248,7 +245,9 @@ describe('rustInvokeArgs', () => {
     // Measured 253.
     // 253 -> 250 at 98.1-14 (2026-12-19): `engine_resolve_tool_settings`, `engine_non_crossover_engine` and
     // `gog_check_offline_installer` have no TS caller left.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(250)
+    // 98.1-15 (2026-12-19): 250 -> 247, shortcuts_exist, shortcuts_steam_add and shortcuts_steam_is_added retired
+    // (their channels are native; `shortcuts_native` calls the ops in process). Measured 247.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(247)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
@@ -445,24 +444,6 @@ describe('rustInvokeArgs', () => {
     expect(clear.safeParse([{ x: 1 }]).success).toBe(false)
   })
 
-  it('accepts the shortcut exists args with or without a title, and rejects drift (Phase 94 plan 11)', () => {
-    const exist = rustInvokeArgs[RUST_SHORTCUTS_EXIST]
-    const game = { appName: '620', runner: 'steam' }
-    expect(exist.safeParse([game]).success).toBe(true)
-    expect(exist.safeParse([{ ...game, title: 'Portal 2' }]).success).toBe(true)
-    for (const bad of [
-      [],
-      [{ ...game, runner: 'epic' }],
-      [{ ...game, title: 7 }],
-      [{ ...game, title: null }],
-      [{ ...game, extra: 1 }],
-      [{ runner: 'steam' }],
-      [game, game]
-    ]) {
-      expect(exist.safeParse(bad).success).toBe(false)
-    }
-  })
-
   it('accepts only the two readable shell folders and rejects drift (quick 261128-7wv)', () => {
     const read = rustInvokeArgs[RUST_WINDOWS_SHELL_FOLDER_READ]
     expect(read.safeParse([{ name: 'Desktop' }]).success).toBe(true)
@@ -533,11 +514,7 @@ describe('rustInvokeArgs', () => {
         { game, settings, notify: false }
       ]).success
     ).toBe(false)
-    for (const channel of [
-      RUST_SHORTCUTS_STEAM_ADD,
-      RUST_SHORTCUTS_STEAM_REMOVE,
-      RUST_SHORTCUTS_STEAM_IS_ADDED
-    ]) {
+    for (const channel of [RUST_SHORTCUTS_STEAM_REMOVE]) {
       const steam = rustInvokeArgs[channel]
       expect(steam.safeParse([{ game, settings }]).success).toBe(true)
       expect(steam.safeParse([{ game, settings, notify: true }]).success).toBe(

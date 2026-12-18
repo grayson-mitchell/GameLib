@@ -1149,8 +1149,11 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  *
  * 226 -> 225 at Phase 98.1 plan 98.1-15 (2026-12-19): the `resolveAddShortcut` row left `humbleShortcutsShimSchedule.test.ts`
  * with its resolver; measured 225.
+ *
+ * 225 -> 219 at the same plan: the other five shortcut channel rows and the `registerShortcutsResolvers` row left with
+ * `sidecar/shortcutsResolvers.ts` (the channels are native); measured 219.
  */
-const PHASE_97_ROWS_FLOOR = 225
+const PHASE_97_ROWS_FLOOR = 219
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

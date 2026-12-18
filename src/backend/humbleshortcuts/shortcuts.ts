@@ -5,10 +5,7 @@ import type { InstalledInfo, Runner } from 'common/types'
 import type { Game } from 'common/types/game_manager'
 import {
   RUST_SHORTCUTS_ADD,
-  RUST_SHORTCUTS_EXIST,
   RUST_SHORTCUTS_REMOVE,
-  RUST_SHORTCUTS_STEAM_ADD,
-  RUST_SHORTCUTS_STEAM_IS_ADDED,
   RUST_SHORTCUTS_STEAM_REMOVE
 } from 'common/types/sidecarTransport'
 import type { StoreManagers } from 'backend/services/types'
@@ -19,21 +16,18 @@ import type { RustInvokeDeps } from '../host/rustInvokeDeps'
 /**
  * The scheduled resolvers of the desktop and Steam shortcut services (Phase 94, SVC-05, 86 D-24).
  *
- * A resolver is the one shape a caller of a Rust-owned service keeps in TypeScript while the game's data is
- * still TypeScript's (Phases 89 to 92.2 port the library managers): it gathers the inputs only TypeScript holds
- * (the game's title, app name, runner, art, install path and store executable, the GOG product-API icon, the
- * shortcut settings, and whether the store can add a Steam shortcut) as `const` declarations, then makes exactly
- * one typed `requestRustInvoke` call and returns it. `humbleShortcutsShimSchedule.test.ts` pins that shape, its
- * channel and the phase that deletes it, so none can grow a second call or a branch.
+ * A resolver is the one shape a caller of a Rust-owned service keeps in TypeScript while the caller is still
+ * TypeScript's: it gathers the inputs (the game's title, app name, runner, art, install path and store executable,
+ * the GOG product-API icon, the shortcut settings, and whether the store can add a Steam shortcut) as `const`
+ * declarations, then makes exactly one typed `requestRustInvoke` call and returns it.
+ * `humbleShortcutsShimSchedule.test.ts` pins that shape, its channel and the phase that deletes it, so none can
+ * grow a second call or a branch.
  *
- * Two families live here, both over `gamelib-shortcuts` and each deleted with the last store whose game data is
- * TypeScript (92.2):
- * - the renderer's channels, `resolveShortcutsExists`, `resolveRemoveShortcut`, `resolveAddToSteam`, `resolveRemoveFromSteam` and `resolveIsAddedToSteam`, registered by
- *   `sidecar/shortcutsResolvers.ts`. Add and remove ask Rust to raise the result notification (`notify: true`)
- *   and resolve the op's outcome, whose `existsAfter` the registered handle answers the renderer with;
- * - the store managers' same-signature `addShortcuts`, `removeShortcuts` and `removeNonSteamGame`, which take
- *   the `Game` itself and show nothing (`notify: false`). A partial failure of `addShortcuts` rejects, as the TS
- *   did, because Rust answers an add that wrote less than was asked with an error carrying the TS's message.
+ * What is left are the store managers' same-signature `addShortcuts`, `removeShortcuts` and `removeNonSteamGame`,
+ * which take the `Game` itself and show nothing (`notify: false`); their callers are the install, uninstall and
+ * import flows (Phase 98.2). A partial failure of `addShortcuts` rejects, because Rust answers an add that wrote
+ * less than was asked with an error carrying the message. The renderer's six shortcut channels are native since
+ * 98.1-15 (`shortcuts_native.rs`, which builds the same inputs in Rust).
  *
  * The path rules, the sanitize port, the icon chain, the writers and the Steam `shortcuts.vdf` edit are Rust's.
  */
@@ -74,7 +68,7 @@ interface ShortcutInputs {
 }
 
 /** Which op the inputs are for: what it needs decides whether a GOG icon or store executable is looked up. */
-type ShortcutOp = 'add' | 'remove' | 'steamAdd' | 'steamCheck'
+type ShortcutOp = 'add' | 'remove' | 'steamCheck'
 
 const text = (value: string | null | undefined): string | undefined =>
   value ?? undefined
@@ -160,10 +154,9 @@ async function shortcutInputs(
   }
   const isGog = isStore(info.runner, 'gog')
   const drawsIcon =
-    op === 'steamAdd' ||
-    (op === 'add' &&
-      (process.platform !== 'win32' ||
-        (settings.addSteamShortcuts && canAddSteamShortcut)))
+    op === 'add' &&
+    (process.platform !== 'win32' ||
+      (settings.addSteamShortcuts && canAddSteamShortcut))
   const gameInput: ShortcutGameInput = {
     appName: info.app_name,
     runner: info.runner,
@@ -189,78 +182,6 @@ async function shortcutInputs(
     )
   }
   return { game: gameInput, settings }
-}
-
-/**
- * Whether a shortcut for the game exists on disk right now. A game the library holds no title for (the
- * `{}` sentinel of a double cache miss) has no `title`, and Rust answers `false` without a lookup rather
- * than building a path from a made-up name (260905-mv5). Resolves a boolean.
- */
-export async function resolveShortcutsExists(
-  deps: Pick<ShortcutResolverDeps, 'libraryManagers' | 'requestRustInvoke'>,
-  appName: string,
-  runner: Runner
-): Promise<unknown> {
-  const title = deps.libraryManagers[runner].getGame(appName).getGameInfo()
-    .title as string | undefined
-  return deps.requestRustInvoke(RUST_SHORTCUTS_EXIST, [
-    { appName, runner, title }
-  ])
-}
-
-/**
- * The renderer's `removeShortcut`: Rust removes the shortcut files it can prove it wrote, raises the result
- * notification and resolves `{ removed, refused, existsAfter }`.
- */
-export async function resolveRemoveShortcut(
-  deps: ShortcutResolverDeps,
-  appName: string,
-  runner: Runner
-): Promise<unknown> {
-  const game = deps.libraryManagers[runner].getGame(appName)
-  const inputs = await shortcutInputs(deps, game, 'remove')
-  return deps.requestRustInvoke(RUST_SHORTCUTS_REMOVE, [
-    { game: inputs.game, notify: true }
-  ])
-}
-
-/** The renderer's `addToSteam`: Rust adds the game to Steam as a non-Steam shortcut and resolves whether it did. */
-export async function resolveAddToSteam(
-  deps: ShortcutResolverDeps,
-  appName: string,
-  runner: Runner
-): Promise<unknown> {
-  const game = deps.libraryManagers[runner].getGame(appName)
-  const inputs = await shortcutInputs(deps, game, 'steamAdd')
-  return deps.requestRustInvoke(RUST_SHORTCUTS_STEAM_ADD, [
-    { game: inputs.game, settings: inputs.settings }
-  ])
-}
-
-/** The renderer's `removeFromSteam`: Rust removes the game's non-Steam shortcut and its grid art, and resolves null. */
-export async function resolveRemoveFromSteam(
-  deps: ShortcutResolverDeps,
-  appName: string,
-  runner: Runner
-): Promise<unknown> {
-  const game = deps.libraryManagers[runner].getGame(appName)
-  const inputs = await shortcutInputs(deps, game, 'steamCheck')
-  return deps.requestRustInvoke(RUST_SHORTCUTS_STEAM_REMOVE, [
-    { game: inputs.game, settings: inputs.settings }
-  ])
-}
-
-/** The renderer's `isAddedToSteam`: Rust answers whether the game is already a non-Steam shortcut in Steam. */
-export async function resolveIsAddedToSteam(
-  deps: ShortcutResolverDeps,
-  appName: string,
-  runner: Runner
-): Promise<unknown> {
-  const game = deps.libraryManagers[runner].getGame(appName)
-  const inputs = await shortcutInputs(deps, game, 'steamCheck')
-  return deps.requestRustInvoke(RUST_SHORTCUTS_STEAM_IS_ADDED, [
-    { game: inputs.game, settings: inputs.settings }
-  ])
 }
 
 /**

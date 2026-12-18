@@ -9,7 +9,7 @@
  * - shim: one returned typed `requestRustInvoke` call whose arguments are built from the shim's
  *   parameters (the 86 shape rule, `checkShimShape`).
  * - resolver (86 D-24): `const` declarations that gather TS-only inputs, then exactly one returned typed
- *   call. The shortcuts resolvers live in `src/backend/sidecar/shortcutsResolvers.ts`.
+ *   call. The shortcuts resolvers live in `src/backend/humbleshortcuts/shortcuts.ts`.
  * - view (D-24 of this phase): a write-through mirror of Rust state, pinned to Rust by a `vectors` test.
  * - twin: a synchronous TS copy of a Rust-owned pure function, pinned to Rust by shared vectors. A twin
  *   (and a view) row names the `vectors` test file that exercises it, and that test must import the
@@ -32,7 +32,8 @@
  * Discovery, in both directions against the in-scope rows (by file and name): every exported value
  * binding (a function or a const, never a type) under `src/backend/humbleshortcuts/`, every function
  * holding a `requestRustInvoke(RUST_HUMBLE_*` or `RUST_SHORTCUTS_*` call outside that directory, and
- * every export of `src/backend/sidecar/shortcutsResolvers.ts`. An exported `register*` helper that only
+ * every export of `src/backend/sidecar/shortcutsResolvers.ts` (deleted by 98.1-15: the path stays in scope so a
+ * file put back there is discovered, and names the planted fixtures). An exported `register*` helper that only
  * installs `ipc.on` or `ipc.handle` listeners is covered only when a row in the same file names it in
  * its `wiring` list. Twin, view and relocated rows whose file lies outside that scope are checked by
  * file, export and vectors or callers instead.
@@ -101,7 +102,8 @@ import * as ts from 'typescript'
 // 329 -> 328 at 98.1-14 (2026-12-19): `testUtils/wineFactsOracle/harness.ts` is deleted with the recorder's last cases (`callTool` is native); measured 328.
 // 328 -> 324 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 324.
 // 324 -> 323 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` is deleted (the goldens replay in Rust); measured 323.
-const BACKEND_FILES_FLOOR = 323
+// 323 -> 322 at the same plan: `sidecar/shortcutsResolvers.ts` is deleted (the six shortcut channels are native); measured 322.
+const BACKEND_FILES_FLOOR = 322
 const HUMBLESHORTCUTS_DIR = 'src/backend/humbleshortcuts'
 const RESOLVERS_FILE = 'src/backend/sidecar/shortcutsResolvers.ts'
 const CHANNEL_PREFIXES = ['RUST_HUMBLE_', 'RUST_SHORTCUTS_'] as const
@@ -167,13 +169,12 @@ const LOGIN_SEAM_CALLERS: readonly string[] = [
 ]
 
 /**
- * The non-test importers of `src/backend/humbleshortcuts/shortcuts.ts` (94-22): the renderer handles' module and
- * the five store managers (D-04). The schedule checks a file's callers as a set, so every row of the file lists all
+ * The non-test importers of `src/backend/humbleshortcuts/shortcuts.ts` (94-22): the five store managers (D-04; the
+ * renderer handles' module went at 98.1-15). The schedule checks a file's callers as a set, so every row of the file lists all
  * of them; the phase that deletes a row is the last caller's owner (steam 90.2, gog 92.1, nile and sideload 92.3; the Epic router, the Steam router and the GOG router go in 98, so the rows go in 98; the Epic router, whose `games.ts`
  * predecessor left in 91.2, calls them cross-store like the Steam router).
  */
 const SHORTCUT_RESOLVER_CALLERS: readonly string[] = [
-  'src/backend/sidecar/shortcutsResolvers.ts',
   // 92.1-10: the GOG router (constructed from here on) adds and removes shortcuts on install and uninstall (deleted in 98 with the router pair, H2).
   'src/backend/storeManagers/gog/router/gogRouterGame.ts',
   // 91.2-11: the Epic router's addShortcuts/removeShortcuts and uninstall post-steps (91.2-14 deleted legendary/games.ts).
@@ -244,64 +245,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: ['src/backend/sidecar/loginSeamRegistration.ts'],
     // 98-02 (2026-12-17): 98 -> 98.4. Only caller `loginSeamRegistration.ts` (98.4).
     deletedBy: 98.4
-  },
-  // 94-11, the shortcuts tracer: `shortcutsExists` is a RESOLVER (D-24), not a shim. The path rules, the
-  // sanitize port and the registry Desktop read are Rust; the one input Rust cannot gather is the game's
-  // title, which lives in a TypeScript library manager's memory, so the resolver reads it (`const title`) and
-  // makes the one call. The cross-runner routers (`legendaryRouterGame.ts`, `gogRouterGame.ts`, `steamRouter.ts`) still supply the title until 98, so the row goes in 98 (92.2-01, H2). 94-22 moved it from `sidecar/shortcutsResolvers.ts` to
-  // `humbleshortcuts/shortcuts.ts`, where every shortcut resolver lives.
-  {
-    name: 'resolveShortcutsExists',
-    file: 'src/backend/humbleshortcuts/shortcuts.ts',
-    shape: 'resolver',
-    inputs: ['title'],
-    channel: 'RUST_SHORTCUTS_EXIST',
-    callers: SHORTCUT_RESOLVER_CALLERS,
-    // 98-02 (2026-12-17): 98 -> 98.1. Only caller `sidecar/shortcutsResolvers.ts` (the shortcuts channels, 98.1); the router callers use `addShortcuts` and its siblings, not the `resolve*` functions.
-    deletedBy: 98.1
-  },
-  // 94-22, the rest of the renderer's channels: remove, Add to Steam, Remove from Steam and is-added. Each gathers the
-  // game and the settings through the one non-exported input helper and makes the one call; `registerShortcutsResolvers`
-  // answers the renderer with the op's `existsAfter` or boolean.
-  {
-    name: 'resolveRemoveShortcut',
-    file: 'src/backend/humbleshortcuts/shortcuts.ts',
-    shape: 'resolver',
-    inputs: ['game', 'inputs'],
-    channel: 'RUST_SHORTCUTS_REMOVE',
-    callers: SHORTCUT_RESOLVER_CALLERS,
-    // 98-02 (2026-12-17): 98 -> 98.1. Only caller `sidecar/shortcutsResolvers.ts` (98.1).
-    deletedBy: 98.1
-  },
-  {
-    name: 'resolveAddToSteam',
-    file: 'src/backend/humbleshortcuts/shortcuts.ts',
-    shape: 'resolver',
-    inputs: ['game', 'inputs'],
-    channel: 'RUST_SHORTCUTS_STEAM_ADD',
-    callers: SHORTCUT_RESOLVER_CALLERS,
-    // 98-02 (2026-12-17): 98 -> 98.1. Only caller `sidecar/shortcutsResolvers.ts` (98.1).
-    deletedBy: 98.1
-  },
-  {
-    name: 'resolveRemoveFromSteam',
-    file: 'src/backend/humbleshortcuts/shortcuts.ts',
-    shape: 'resolver',
-    inputs: ['game', 'inputs'],
-    channel: 'RUST_SHORTCUTS_STEAM_REMOVE',
-    callers: SHORTCUT_RESOLVER_CALLERS,
-    // 98-02 (2026-12-17): 98 -> 98.1. Only caller `sidecar/shortcutsResolvers.ts` (98.1).
-    deletedBy: 98.1
-  },
-  {
-    name: 'resolveIsAddedToSteam',
-    file: 'src/backend/humbleshortcuts/shortcuts.ts',
-    shape: 'resolver',
-    inputs: ['game', 'inputs'],
-    channel: 'RUST_SHORTCUTS_STEAM_IS_ADDED',
-    callers: SHORTCUT_RESOLVER_CALLERS,
-    // 98-02 (2026-12-17): 98 -> 98.1. Only caller `sidecar/shortcutsResolvers.ts` (98.1).
-    deletedBy: 98.1
   },
   // 94-22, the store managers' same-signature resolvers (D-04): they take the `Game` itself (`addShortcuts(deps, game,
   // fromMenu?)`, `removeShortcuts(deps, game)`, `removeNonSteamGame(deps, game)`), pass `notify: false` and keep their
@@ -374,17 +317,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // outlives 92.3.
     // 98-02 (2026-12-17): 98 -> 98.2. Only caller is `handleRefreshLibrary` in `steamFlowRegistration.ts` (refreshLibrary, 98.2).
     deletedBy: 98.2
-  },
-  // 94-22: the renderer-facing handles of every shortcut resolver. It holds no logic of its own (each handle
-  // calls its resolver and projects the answer), so it is scheduled with the resolvers it installs and goes with
-  // them in 98 (the routers call the resolvers).
-  {
-    name: 'registerShortcutsResolvers',
-    file: 'src/backend/sidecar/shortcutsResolvers.ts',
-    shape: 'relocated',
-    callers: ['src/backend/sidecar/handlers.ts'],
-    // 98-02 (2026-12-17): 98 -> 98.1. Its handles are the shortcuts channels, native in 98.1; only `handlers.ts` calls it.
-    deletedBy: 98.1
   }
 ]
 

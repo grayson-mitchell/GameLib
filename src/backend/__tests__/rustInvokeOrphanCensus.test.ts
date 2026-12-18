@@ -220,7 +220,8 @@ describe('rustInvoke orphan census (98-13)', () => {
   const orphans = findOrphans(channels, sources)
 
   it('anti-vacuity: the transport declares channels and the source walk reads files', () => {
-    expect(channels.length).toBeGreaterThan(250)
+    // 98.1-15 (2026-12-19): 250 -> 247, three shortcut channels retired; the census reads 248.
+    expect(channels.length).toBeGreaterThan(247)
     expect(sources.length).toBeGreaterThan(500)
   })
 

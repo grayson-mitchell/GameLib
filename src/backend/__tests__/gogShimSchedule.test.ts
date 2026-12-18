@@ -81,7 +81,8 @@ import { dirname, join } from 'path'
 // 332 -> 329 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 329.
 // 329 -> 328 at 98.1-14 (2026-12-19): `testUtils/wineFactsOracle/harness.ts` is deleted with the recorder's last cases (`callTool` is native); measured 328.
 // 328 -> 324 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 324.
-const BACKEND_FILES_FLOOR = 324
+// 324 -> 322 at 98.1-15 (2026-12-19): `testUtils/shortcutInputsOracle/harness.ts` and `sidecar/shortcutsResolvers.ts` deleted (the six shortcut channels are native); measured 322.
+const BACKEND_FILES_FLOOR = 322
 // 6 -> 5 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 5.
 // 5 -> 4 and 28 -> 26 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` and the two bus listener rows are deleted; measured 4 and 26.
 // 26 -> 25 at Phase 98.1 plan 98.1-05 (2026-12-19): the `gogPresenceSettingChanged` shim and its row are deleted (the settings write
@@ -194,10 +195,11 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // and `update`; 93 deletes them with it.
   // D-21: the thin router's library and game ops. Their caller is `gogRouterGame.ts` / `gogRouterLibrary.ts`. 98-03 (2026-12-18): each row is
   // dated by the function that reaches the router member (the largest sub-phase among them):
-  //   98.1: gogExecutable and gogProductApi (`humbleshortcuts/shortcuts.ts`). gogCheckOfflineInstaller is deleted (98.1-14): `callTool` is native.
+  //   98.1: none left. gogCheckOfflineInstaller is deleted (98.1-14): `callTool` is native.
   //     gogAchievements and gogPlaytimeGet and their `presenceShims.ts` are deleted (98.1-11): their two channels are native.
   //   98.2: uninstall (`utils/uninstaller.ts`), forceUninstall (`launchrust/runner.ts`), import and move (`installFlowRegistration.ts`),
-  //     syncSaves (`launchrust/funnelHooks.ts`), listUpdateable (`utils/checkGameUpdates.ts`), refresh (the `refreshLibrary` handler).
+  //     syncSaves (`launchrust/funnelHooks.ts`), listUpdateable (`utils/checkGameUpdates.ts`), refresh (the `refreshLibrary` handler),
+  //     executable and productApi (`humbleshortcuts/shortcuts.ts`: the store managers' add and remove, since 98.1-15).
   //   98.3: repair (the `repair` channel, D-13) and installInfo (`gamedetails/dispatch.ts` is 98-11, but `macArch/recovery.ts` also reaches it).
   //   98.4: refreshInstalled (`protocol.ts`).
   //   98: the game-details channels reached only by `gamedetails/dispatch.ts`: extraInfo and launchOptions (98-11), changePinnedStatus (98-12).
@@ -237,19 +239,22 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     LIBRARY_CALLERS,
     98.4
   ),
+  // 98.1-15: 98.1 -> 98.2. Still reached through `shortcutInputs` by `addShortcuts` / `removeShortcuts` /
+  // `removeNonSteamGame`, whose callers are 98.2's install, uninstall and import. The native shortcut channels
+  // call the two ops in process.
   routerShim(
     'gogExecutable',
     LIBRARY_SHIM_FILE,
     'RUST_GOG_EXECUTABLE',
     LIBRARY_CALLERS,
-    98.1
+    98.2
   ),
   routerShim(
     'gogProductApi',
     LIBRARY_SHIM_FILE,
     'RUST_GOG_PRODUCT_API',
     LIBRARY_CALLERS,
-    98.1
+    98.2
   ),
   routerShim(
     'gogMoveInstall',
@@ -623,14 +628,17 @@ describe('gogShimSchedule', () => {
     // Phase 98 plan 98-12 (2026-12-18): `gogExtraInfo`, `gogLaunchOptions` and `gogChangePinnedStatus` are deleted with the router members that
     // called them (their channels are native), so no row is dated 98 now.
     expect(byPhase(98)).toEqual([])
-    expect(byPhase(98.1)).toEqual(['gogExecutable', 'gogProductApi'])
+    // 98.1-15 (2026-12-19): the last two 98.1 rows, `gogExecutable` and `gogProductApi`, are re-dated to 98.2.
+    expect(byPhase(98.1)).toEqual([])
     expect(byPhase(98.2)).toEqual([
       'gogAchievementsClear',
       'gogClearCache',
+      'gogExecutable',
       'gogForceUninstall',
       'gogImport',
       'gogListUpdateable',
       'gogMoveInstall',
+      'gogProductApi',
       'gogRefresh',
       'gogSyncSaves',
       'gogUninstall'

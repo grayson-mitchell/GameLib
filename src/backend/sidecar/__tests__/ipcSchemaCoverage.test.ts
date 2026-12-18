@@ -211,7 +211,9 @@ describe('IPC schema coverage (D-15)', () => {
     // native (38 -> 32 registered, the same 3-wide margin); measured 32.
     // 29 -> 26 at 98.1-13 (2026-12-19): `getEngineState`, `runWineCommand` and `runWineCommandForGame` went native
     // (32 -> 29 registered, the same 3-wide margin); measured 29.
-    expect(reg.invoke.size).toBeGreaterThan(26)
+    // 26 -> 19 at 98.1-15 (2026-12-19): the six shortcut channels went native (28 -> 22 registered, the same 3-wide
+    // margin; `callTool` had already left at 98.1-14).
+    expect(reg.invoke.size).toBeGreaterThan(19)
     expect(reg.send.size).toBeGreaterThan(22)
     expect(reg.push.size).toBeGreaterThan(30)
   })

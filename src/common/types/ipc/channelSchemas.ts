@@ -8,7 +8,6 @@ import { steamAuthAsyncArgs } from './steamAuth'
 import { wineToolsAsyncArgs, wineToolsFrontendMessagesArgs } from './wineTools'
 import { defineChannelEntries, type ChannelEntry } from './schemaTypes'
 import { gameDetailsAsyncArgs, gameDetailsSyncArgs } from './gameDetails'
-import { shortcutsAsyncArgs } from './shortcuts'
 import { runnerMiscAsyncArgs } from './runnerMisc'
 import { engineAsyncArgs, engineFrontendMessagesArgs } from './engine'
 import { loggerFrontendMessagesArgs } from './logger'
@@ -54,7 +53,6 @@ const inboundEntries = mergeChannelEntries(
   defineChannelEntries('invoke', steamAuthAsyncArgs),
   defineChannelEntries('send', gameDetailsSyncArgs),
   defineChannelEntries('invoke', gameDetailsAsyncArgs),
-  defineChannelEntries('invoke', shortcutsAsyncArgs),
   defineChannelEntries('invoke', runnerMiscAsyncArgs),
   defineChannelEntries('invoke', engineAsyncArgs),
   defineChannelEntries('invoke', steamAsyncArgs),

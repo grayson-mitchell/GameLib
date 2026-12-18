@@ -45,7 +45,6 @@ const ICON_LOOKUP_FAILED: &str = "shortcuts: the GOG product icon lookup failed"
 
 /// Which op the inputs are for: what it needs decides whether a GOG icon or store executable is looked up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)]
 pub(crate) enum ShortcutOp {
     Add,
     Remove,
@@ -234,41 +233,117 @@ async fn add_shortcut_with(reads: &dyn ShortcutReads, args: &[Value]) -> Result<
     Ok(exists_after(&outcome))
 }
 
-/// `shortcutsExists` over its reads.
-async fn shortcuts_exists_with(
-    _reads: &dyn ShortcutReads,
-    _args: &[Value],
+/// Decodes `[appName, runner]` for `channel`.
+fn parse_game(channel: &str, args: &[Value]) -> Result<(String, &'static str), String> {
+    parse_get_game_info(args).map_err(|(path, code)| invalid_args(channel, &[path], &[code]))
+}
+
+/// `shortcutsExists` over its reads. Only the title is read: a title the library holds none for is not sent, and
+/// the op answers `false` without building a path from a made-up name.
+async fn shortcuts_exists_with(reads: &dyn ShortcutReads, args: &[Value]) -> Result<Value, String> {
+    let (app_name, runner) = parse_game("shortcutsExists", args)?;
+    let entry = reads
+        .library_entry(runner, &app_name)
+        .await?
+        .unwrap_or_default();
+    let mut request = json!({ "appName": app_name, "runner": runner });
+    if let Some(title) = entry["title"].as_str() {
+        request["title"] = json!(title);
+    }
+    reads.call(CrateOp::Exists, request).await
+}
+
+/// `removeShortcut` over its reads: Rust removes the files it can prove it wrote and raises the result notification.
+async fn remove_shortcut_with(reads: &dyn ShortcutReads, args: &[Value]) -> Result<Value, String> {
+    let (app_name, runner) = parse_game("removeShortcut", args)?;
+    let (game, _) = shortcut_inputs(reads, runner, &app_name, ShortcutOp::Remove).await?;
+    let request = json!({ "game": as_json(&game)?, "notify": true });
+    let outcome = reads.call(CrateOp::Remove, request).await?;
+    Ok(exists_after(&outcome))
+}
+
+/// One of the three Steam channels: the game and the settings, then its op.
+async fn steam_op_with(
+    reads: &dyn ShortcutReads,
+    channel: &str,
+    args: &[Value],
+    op: ShortcutOp,
+    crate_op: CrateOp,
 ) -> Result<Value, String> {
-    Err("shortcuts: not implemented".to_string())
+    let (app_name, runner) = parse_game(channel, args)?;
+    let (game, settings) = shortcut_inputs(reads, runner, &app_name, op).await?;
+    let request = json!({ "game": as_json(&game)?, "settings": as_json(&settings)? });
+    reads.call(crate_op, request).await
 }
 
-/// `removeShortcut` over its reads.
-async fn remove_shortcut_with(
-    _reads: &dyn ShortcutReads,
-    _args: &[Value],
-) -> Result<Value, String> {
-    Err("shortcuts: not implemented".to_string())
+/// `addToSteam` over its reads: whether the game was added to Steam as a non-Steam shortcut.
+async fn add_to_steam_with(reads: &dyn ShortcutReads, args: &[Value]) -> Result<Value, String> {
+    let answer = steam_op_with(
+        reads,
+        "addToSteam",
+        args,
+        ShortcutOp::SteamAdd,
+        CrateOp::SteamAdd,
+    )
+    .await?;
+    Ok(Value::Bool(answer == Value::Bool(true)))
 }
 
-/// `addToSteam` over its reads.
-async fn add_to_steam_with(_reads: &dyn ShortcutReads, _args: &[Value]) -> Result<Value, String> {
-    Err("shortcuts: not implemented".to_string())
-}
-
-/// `removeFromSteam` over its reads.
+/// `removeFromSteam` over its reads: answers nothing.
 async fn remove_from_steam_with(
-    _reads: &dyn ShortcutReads,
-    _args: &[Value],
+    reads: &dyn ShortcutReads,
+    args: &[Value],
 ) -> Result<Value, String> {
-    Err("shortcuts: not implemented".to_string())
+    steam_op_with(
+        reads,
+        "removeFromSteam",
+        args,
+        ShortcutOp::SteamCheck,
+        CrateOp::SteamRemove,
+    )
+    .await?;
+    Ok(Value::Null)
 }
 
-/// `isAddedToSteam` over its reads.
+/// `isAddedToSteam` over its reads: whether the game is already a non-Steam shortcut in Steam.
 async fn is_added_to_steam_with(
-    _reads: &dyn ShortcutReads,
-    _args: &[Value],
+    reads: &dyn ShortcutReads,
+    args: &[Value],
 ) -> Result<Value, String> {
-    Err("shortcuts: not implemented".to_string())
+    let answer = steam_op_with(
+        reads,
+        "isAddedToSteam",
+        args,
+        ShortcutOp::SteamCheck,
+        CrateOp::SteamIsAdded,
+    )
+    .await?;
+    Ok(Value::Bool(answer == Value::Bool(true)))
+}
+
+/// `shortcutsExists` (invoke, slice `shortcuts`).
+pub(crate) fn shortcuts_exists(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move { shortcuts_exists_with(&ProdShortcutReads, &args).await })
+}
+
+/// `removeShortcut` (invoke, slice `shortcuts`).
+pub(crate) fn remove_shortcut(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move { remove_shortcut_with(&ProdShortcutReads, &args).await })
+}
+
+/// `addToSteam` (invoke, slice `shortcuts`).
+pub(crate) fn add_to_steam(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move { add_to_steam_with(&ProdShortcutReads, &args).await })
+}
+
+/// `removeFromSteam` (invoke, slice `shortcuts`).
+pub(crate) fn remove_from_steam(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move { remove_from_steam_with(&ProdShortcutReads, &args).await })
+}
+
+/// `isAddedToSteam` (invoke, slice `shortcuts`).
+pub(crate) fn is_added_to_steam(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move { is_added_to_steam_with(&ProdShortcutReads, &args).await })
 }
 
 /// `addShortcut` (invoke, slice `shortcuts`).
@@ -340,9 +415,17 @@ impl ShortcutReads for ProdShortcutReads {
     }
 
     fn call(&self, op: CrateOp, request: Value) -> ReadFuture<Result<Value, String>> {
-        on_thread("shortcuts-op", move || match op {
-            CrateOp::Add => crate::shortcuts_dispatch::rpc_shortcuts_add(&[request]),
-            _ => Err(SETTINGS_NOT_READY.to_string()),
+        on_thread("shortcuts-op", move || {
+            use crate::shortcuts_dispatch as dispatch;
+            let args = [request];
+            match op {
+                CrateOp::Exists => dispatch::rpc_shortcuts_exist(&args),
+                CrateOp::Add => dispatch::rpc_shortcuts_add(&args),
+                CrateOp::Remove => dispatch::rpc_shortcuts_remove(&args),
+                CrateOp::SteamAdd => dispatch::rpc_shortcuts_steam_add(&args),
+                CrateOp::SteamRemove => dispatch::rpc_shortcuts_steam_remove(&args),
+                CrateOp::SteamIsAdded => dispatch::rpc_shortcuts_steam_is_added(&args),
+            }
         })
     }
 

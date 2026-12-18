@@ -190,6 +190,12 @@ export interface NativeAsync {
     runner: Runner,
     fromMenu?: boolean
   ) => Promise<boolean>
+  // `shortcutsExists` and `isAddedToSteam` are reads; `removeShortcut` resolves the same disk re-check as `addShortcut`.
+  shortcutsExists: (appName: string, runner: Runner) => boolean
+  removeShortcut: (appName: string, runner: Runner) => Promise<boolean>
+  addToSteam: (appName: string, runner: Runner) => Promise<boolean>
+  removeFromSteam: (appName: string, runner: Runner) => Promise<void>
+  isAddedToSteam: (appName: string, runner: Runner) => Promise<boolean>
   getHeroicVersion: () => string
   // Phase 98 (98-01): the OS clipboard's text, read by the Rust `app-shell` slice through the app host on the blocking pool. It answers
   // `''` when the clipboard cannot be read and never rejects for a read failure (the sign-in dialog consumes the value directly).

@@ -1148,17 +1148,6 @@ export const RUST_ENGINE_CX_RESOLVE_BIN_DIR =
   'engine_cx_resolve_bin_dir' as const
 
 /**
- * Phase 94 (SVC-05, 94-11): whether a game's desktop shortcut exists on disk right now, served by
- * `gamelib-shortcuts` `exists` (the read-only tracer for the shortcuts port). Args
- * `{ appName, runner, title? }` with `runner` one of the five runner names. Resolves a boolean: `true`
- * when the Desktop item or the Applications / Start Menu item exists or is a symlink (a dangling Desktop
- * link counts). A game with no title (the library's `{}` sentinel) is never looked up and resolves
- * `false`. The title is the one input Rust cannot gather: it lives in a TS library manager's memory, so
- * the one caller is the resolver `resolveShortcutsExists` (`sidecar/shortcutsResolvers.ts`, 86 D-24).
- */
-export const RUST_SHORTCUTS_EXIST = 'shortcuts_exist' as const
-
-/**
  * Phase 94 (SVC-05, 94-22): add the game's desktop shortcut files, served by `gamelib-shortcuts` `add`. One object
  * arg `{ game, settings, fromMenu?, notify }`: `game` and `settings` are the TS-only inputs a resolver gathers
  * (`humbleshortcuts/shortcuts.ts`, 86 D-24) and the crate re-validates them with deny_unknown_fields. `notify: true`
@@ -1178,23 +1167,10 @@ export const RUST_SHORTCUTS_ADD = 'shortcuts_add' as const
 export const RUST_SHORTCUTS_REMOVE = 'shortcuts_remove' as const
 
 /**
- * Phase 94 (SVC-05, 94-22): add the game to Steam as a non-Steam shortcut (`shortcuts.vdf` and grid art), served by
- * `gamelib-shortcuts` `steam`. One object arg `{ game, settings }` (only `settings.defaultSteamPath` is read). Resolves
- * whether a shortcut was added; the result notification or error dialog is raised by Rust.
- */
-export const RUST_SHORTCUTS_STEAM_ADD = 'shortcuts_steam_add' as const
-
-/**
  * Phase 94 (SVC-05, 94-22): remove the game's non-Steam shortcut and its five grid files from every Steam user
  * folder. One object arg `{ game, settings }`. Resolves null.
  */
 export const RUST_SHORTCUTS_STEAM_REMOVE = 'shortcuts_steam_remove' as const
-
-/**
- * Phase 94 (SVC-05, 94-22): whether the game is already a non-Steam shortcut in Steam. One object arg
- * `{ game, settings }`. Resolves a boolean; a game with no title resolves `false`.
- */
-export const RUST_SHORTCUTS_STEAM_IS_ADDED = 'shortcuts_steam_is_added' as const
 
 /**
  * Quick 261128-7wv: the raw, unexpanded `User Shell Folders` value, read by the shell through RegGetValueW (UTF-16).
@@ -2132,12 +2108,9 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_DOWNLOADS_IS_RUNNING,
   RUST_DOWNLOADS_MARK_QUITTING,
   RUST_DOWNLOADS_RUN_SETTLED,
-  RUST_SHORTCUTS_EXIST,
   RUST_SHORTCUTS_ADD,
   RUST_SHORTCUTS_REMOVE,
-  RUST_SHORTCUTS_STEAM_ADD,
   RUST_SHORTCUTS_STEAM_REMOVE,
-  RUST_SHORTCUTS_STEAM_IS_ADDED,
   RUST_WINDOWS_SHELL_FOLDER_READ,
   RUST_SETTINGS_WRITE_CONFIG
 ] as const
@@ -2316,12 +2289,9 @@ export const RUST_INFO_CHANNELS = [
 
 /** Phase 94: the Rust desktop and Steam shortcut channels, a subset of {@link RUST_INVOKE_CHANNELS}. */
 export const RUST_SHORTCUTS_CHANNELS = [
-  RUST_SHORTCUTS_EXIST,
   RUST_SHORTCUTS_ADD,
   RUST_SHORTCUTS_REMOVE,
-  RUST_SHORTCUTS_STEAM_ADD,
-  RUST_SHORTCUTS_STEAM_REMOVE,
-  RUST_SHORTCUTS_STEAM_IS_ADDED
+  RUST_SHORTCUTS_STEAM_REMOVE
 ] as const
 
 /** The set of channel names `requestRustInvoke()` is allowed to target. */

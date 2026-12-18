@@ -265,12 +265,9 @@ pub(crate) enum RustInvokeChannel {
     DownloadsIsRunning,
     DownloadsMarkQuitting,
     DownloadsRunSettled,
-    ShortcutsExist,
     ShortcutsAdd,
     ShortcutsRemove,
-    ShortcutsSteamAdd,
     ShortcutsSteamRemove,
-    ShortcutsSteamIsAdded,
     WindowsShellFolderRead,
     SettingsWriteConfig,
 }
@@ -519,12 +516,9 @@ impl RustInvokeChannel {
         RustInvokeChannel::DownloadsIsRunning,
         RustInvokeChannel::DownloadsMarkQuitting,
         RustInvokeChannel::DownloadsRunSettled,
-        RustInvokeChannel::ShortcutsExist,
         RustInvokeChannel::ShortcutsAdd,
         RustInvokeChannel::ShortcutsRemove,
-        RustInvokeChannel::ShortcutsSteamAdd,
         RustInvokeChannel::ShortcutsSteamRemove,
-        RustInvokeChannel::ShortcutsSteamIsAdded,
         RustInvokeChannel::WindowsShellFolderRead,
         RustInvokeChannel::SettingsWriteConfig,
     ];
@@ -773,12 +767,9 @@ impl RustInvokeChannel {
             "downloads_is_running" => Some(RustInvokeChannel::DownloadsIsRunning),
             "downloads_mark_quitting" => Some(RustInvokeChannel::DownloadsMarkQuitting),
             "downloads_run_settled" => Some(RustInvokeChannel::DownloadsRunSettled),
-            "shortcuts_exist" => Some(RustInvokeChannel::ShortcutsExist),
             "shortcuts_add" => Some(RustInvokeChannel::ShortcutsAdd),
             "shortcuts_remove" => Some(RustInvokeChannel::ShortcutsRemove),
-            "shortcuts_steam_add" => Some(RustInvokeChannel::ShortcutsSteamAdd),
             "shortcuts_steam_remove" => Some(RustInvokeChannel::ShortcutsSteamRemove),
-            "shortcuts_steam_is_added" => Some(RustInvokeChannel::ShortcutsSteamIsAdded),
             "windows_shell_folder_read" => Some(RustInvokeChannel::WindowsShellFolderRead),
             "settings_write_config" => Some(RustInvokeChannel::SettingsWriteConfig),
             _ => None,
@@ -1029,12 +1020,9 @@ impl RustInvokeChannel {
             RustInvokeChannel::DownloadsIsRunning => "downloads_is_running",
             RustInvokeChannel::DownloadsMarkQuitting => "downloads_mark_quitting",
             RustInvokeChannel::DownloadsRunSettled => "downloads_run_settled",
-            RustInvokeChannel::ShortcutsExist => "shortcuts_exist",
             RustInvokeChannel::ShortcutsAdd => "shortcuts_add",
             RustInvokeChannel::ShortcutsRemove => "shortcuts_remove",
-            RustInvokeChannel::ShortcutsSteamAdd => "shortcuts_steam_add",
             RustInvokeChannel::ShortcutsSteamRemove => "shortcuts_steam_remove",
-            RustInvokeChannel::ShortcutsSteamIsAdded => "shortcuts_steam_is_added",
             RustInvokeChannel::WindowsShellFolderRead => "windows_shell_folder_read",
             RustInvokeChannel::SettingsWriteConfig => "settings_write_config",
         }
@@ -1288,6 +1276,7 @@ pub(crate) fn is_renderer_channel(name: &str) -> bool {
 /// src/common/types/ipc/nativeChannels.json.
 pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "addShortcut",
+    "addToSteam",
     "authAmazon",
     "authGOG",
     "callTool",
@@ -1375,6 +1364,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "install",
     "installEosOverlay",
     "installWineVersion",
+    "isAddedToSteam",
     "isEosOverlayEnabled",
     "isGameAvailable",
     "isLoggedIn",
@@ -1395,7 +1385,9 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "redeemSteamKey",
     "refreshWineVersionInfo",
     "removeEosOverlay",
+    "removeFromSteam",
     "removeRecent",
+    "removeShortcut",
     "removeWineVersion",
     "requestAppSettings",
     "requestGameSettings",
@@ -1405,6 +1397,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "setCyberpunkModConfig",
     "setPrivateBranchPassword",
     "setRunsForMe",
+    "shortcutsExists",
     "showUpdateSetting",
     "sidecar:store-fetch",
     "sidecar:store-set-checked",
@@ -6240,36 +6233,6 @@ impl DownloadsRunSettledArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct ShortcutsExistArgs {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    pub(crate) runner: ShortcutsExistArgsRunner,
-    #[serde(default)]
-    pub(crate) title: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum ShortcutsExistArgsRunner {
-    #[serde(rename = "gog")]
-    Gog,
-    #[serde(rename = "legendary")]
-    Legendary,
-    #[serde(rename = "nile")]
-    Nile,
-    #[serde(rename = "sideload")]
-    Sideload,
-    #[serde(rename = "steam")]
-    Steam,
-}
-
-impl ShortcutsExistArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "shortcuts_exist:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "shortcuts_exist:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct ShortcutsAddArgs {
     pub(crate) game: ShortcutsAddArgsGame,
     pub(crate) settings: ShortcutsAddArgsSettings,
@@ -6405,78 +6368,6 @@ impl ShortcutsRemoveArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct ShortcutsSteamAddArgs {
-    pub(crate) game: ShortcutsSteamAddArgsGame,
-    pub(crate) settings: ShortcutsSteamAddArgsSettings,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum ShortcutsSteamAddArgsGameRunner {
-    #[serde(rename = "gog")]
-    Gog,
-    #[serde(rename = "legendary")]
-    Legendary,
-    #[serde(rename = "nile")]
-    Nile,
-    #[serde(rename = "sideload")]
-    Sideload,
-    #[serde(rename = "steam")]
-    Steam,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct ShortcutsSteamAddArgsGame {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    pub(crate) runner: ShortcutsSteamAddArgsGameRunner,
-    pub(crate) title: String,
-    #[serde(rename = "isDlc")]
-    pub(crate) is_dlc: bool,
-    #[serde(rename = "artSquare")]
-    #[serde(default)]
-    pub(crate) art_square: Option<String>,
-    #[serde(rename = "artCover")]
-    #[serde(default)]
-    pub(crate) art_cover: Option<String>,
-    #[serde(rename = "artLogo")]
-    #[serde(default)]
-    pub(crate) art_logo: Option<String>,
-    #[serde(rename = "installPath")]
-    #[serde(default)]
-    pub(crate) install_path: Option<String>,
-    #[serde(default)]
-    pub(crate) executable: Option<String>,
-    #[serde(rename = "canAddSteamShortcut")]
-    pub(crate) can_add_steam_shortcut: bool,
-    #[serde(rename = "gogExecutable")]
-    #[serde(default)]
-    pub(crate) gog_executable: Option<String>,
-    #[serde(rename = "gogProductIcon")]
-    #[serde(default)]
-    pub(crate) gog_product_icon: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct ShortcutsSteamAddArgsSettings {
-    #[serde(rename = "addDesktopShortcuts")]
-    pub(crate) add_desktop_shortcuts: bool,
-    #[serde(rename = "addStartMenuShortcuts")]
-    pub(crate) add_start_menu_shortcuts: bool,
-    #[serde(rename = "addSteamShortcuts")]
-    pub(crate) add_steam_shortcuts: bool,
-    #[serde(rename = "defaultSteamPath")]
-    #[serde(default)]
-    pub(crate) default_steam_path: Option<String>,
-}
-
-impl ShortcutsSteamAddArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "shortcuts_steam_add:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "shortcuts_steam_add:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct ShortcutsSteamRemoveArgs {
     pub(crate) game: ShortcutsSteamRemoveArgsGame,
     pub(crate) settings: ShortcutsSteamRemoveArgsSettings,
@@ -6545,78 +6436,6 @@ impl ShortcutsSteamRemoveArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "shortcuts_steam_remove:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "shortcuts_steam_remove:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct ShortcutsSteamIsAddedArgs {
-    pub(crate) game: ShortcutsSteamIsAddedArgsGame,
-    pub(crate) settings: ShortcutsSteamIsAddedArgsSettings,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum ShortcutsSteamIsAddedArgsGameRunner {
-    #[serde(rename = "gog")]
-    Gog,
-    #[serde(rename = "legendary")]
-    Legendary,
-    #[serde(rename = "nile")]
-    Nile,
-    #[serde(rename = "sideload")]
-    Sideload,
-    #[serde(rename = "steam")]
-    Steam,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct ShortcutsSteamIsAddedArgsGame {
-    #[serde(rename = "appName")]
-    pub(crate) app_name: String,
-    pub(crate) runner: ShortcutsSteamIsAddedArgsGameRunner,
-    pub(crate) title: String,
-    #[serde(rename = "isDlc")]
-    pub(crate) is_dlc: bool,
-    #[serde(rename = "artSquare")]
-    #[serde(default)]
-    pub(crate) art_square: Option<String>,
-    #[serde(rename = "artCover")]
-    #[serde(default)]
-    pub(crate) art_cover: Option<String>,
-    #[serde(rename = "artLogo")]
-    #[serde(default)]
-    pub(crate) art_logo: Option<String>,
-    #[serde(rename = "installPath")]
-    #[serde(default)]
-    pub(crate) install_path: Option<String>,
-    #[serde(default)]
-    pub(crate) executable: Option<String>,
-    #[serde(rename = "canAddSteamShortcut")]
-    pub(crate) can_add_steam_shortcut: bool,
-    #[serde(rename = "gogExecutable")]
-    #[serde(default)]
-    pub(crate) gog_executable: Option<String>,
-    #[serde(rename = "gogProductIcon")]
-    #[serde(default)]
-    pub(crate) gog_product_icon: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct ShortcutsSteamIsAddedArgsSettings {
-    #[serde(rename = "addDesktopShortcuts")]
-    pub(crate) add_desktop_shortcuts: bool,
-    #[serde(rename = "addStartMenuShortcuts")]
-    pub(crate) add_start_menu_shortcuts: bool,
-    #[serde(rename = "addSteamShortcuts")]
-    pub(crate) add_steam_shortcuts: bool,
-    #[serde(rename = "defaultSteamPath")]
-    #[serde(default)]
-    pub(crate) default_steam_path: Option<String>,
-}
-
-impl ShortcutsSteamIsAddedArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "shortcuts_steam_is_added:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "shortcuts_steam_is_added:bad-args".to_string())
     }
 }
 

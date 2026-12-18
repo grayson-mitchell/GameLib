@@ -158,7 +158,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 257 -> 253 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 253.
     // 253 -> 250 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 250.
     // 250 -> 246 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 246.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 246)
+    // 246 -> 245 at 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` is deleted; measured 245.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 245)
   })
 
   const FORBIDDEN = [
@@ -462,7 +463,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 257 -> 253 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 253.
     // 253 -> 250 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 250.
     // 250 -> 246 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 246.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 246)
+    // 246 -> 245 at 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` is deleted; measured 245.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 245)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

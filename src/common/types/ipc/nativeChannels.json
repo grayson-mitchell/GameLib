@@ -6510,6 +6510,181 @@
         ["abc", "gog", "yes"],
         ["abc", "gog", true, "extra"]
       ]
+    },
+    "shortcutsExists": {
+      "kind": "invoke",
+      "slice": "shortcuts",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary"],
+        ["abc", "nile"],
+        ["abc", "sideload"],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
+    },
+    "removeShortcut": {
+      "kind": "invoke",
+      "slice": "shortcuts",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary"],
+        ["abc", "nile"],
+        ["abc", "sideload"],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
+    },
+    "addToSteam": {
+      "kind": "invoke",
+      "slice": "shortcuts",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary"],
+        ["abc", "nile"],
+        ["abc", "sideload"],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
+    },
+    "removeFromSteam": {
+      "kind": "invoke",
+      "slice": "shortcuts",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary"],
+        ["abc", "nile"],
+        ["abc", "sideload"],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
+    },
+    "isAddedToSteam": {
+      "kind": "invoke",
+      "slice": "shortcuts",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary"],
+        ["abc", "nile"],
+        ["abc", "sideload"],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
     }
   }
 }

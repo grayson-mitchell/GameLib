@@ -661,7 +661,8 @@ const SELF = join(__dirname, 'steamBridgeInstallPortComplete.test.ts')
 // 1195 -> 1193 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 1193.
 // 1193 -> 1191 at 98.1-11 (2026-12-19): the deleted runner-channel files under the walked roots; measured 1191.
 // 1191 -> 1187 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 1187.
-const SCANNED_FILES_FLOOR = 1187
+// 1187 -> 1185 at 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` and `common/types/ipc/shortcuts.ts` deleted; measured 1185.
+const SCANNED_FILES_FLOOR = 1185
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

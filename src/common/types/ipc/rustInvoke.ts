@@ -112,10 +112,7 @@ import {
   RUST_INFO_WIKI_CACHE_CLEAR,
   RUST_INFO_WIKI_GET,
   RUST_SHORTCUTS_ADD,
-  RUST_SHORTCUTS_EXIST,
   RUST_SHORTCUTS_REMOVE,
-  RUST_SHORTCUTS_STEAM_ADD,
-  RUST_SHORTCUTS_STEAM_IS_ADDED,
   RUST_SHORTCUTS_STEAM_REMOVE,
   RUST_STEAMCM_CONTENT_SERVERS,
   RUST_STEAMCM_DEPOT_KEY,
@@ -1491,18 +1488,6 @@ export const rustInvokeArgs = {
       .strict()
   ]),
   [RUST_INFO_WIKI_CACHE_CLEAR]: z.tuple([z.object({}).strict()]),
-  // Phase 94 (SVC-05, 94-11): the shortcut exists check. The crate re-validates (deny_unknown_fields, the runner
-  // table, a non-empty app name). `title` is absent or `null` for a game the library holds no title for, which
-  // resolves false without a lookup.
-  [RUST_SHORTCUTS_EXIST]: z.tuple([
-    z
-      .object({
-        appName: z.string(),
-        runner: z.enum(['gog', 'legendary', 'nile', 'sideload', 'steam']),
-        title: z.string().optional()
-      })
-      .strict()
-  ]),
   // Phase 94 (SVC-05, 94-22): the shortcut write ops. `game` and `settings` are the inputs a TS resolver gathers
   // (`humbleshortcuts/shortcuts.ts`); the crate re-validates them (deny_unknown_fields, the runner table, a
   // non-empty app name and, but for the is-added check, a non-empty title). Optional strings are absent when the
@@ -1520,9 +1505,7 @@ export const rustInvokeArgs = {
   [RUST_SHORTCUTS_REMOVE]: z.tuple([
     z.object({ game: shortcutGame, notify: z.boolean() }).strict()
   ]),
-  [RUST_SHORTCUTS_STEAM_ADD]: z.tuple([shortcutSteamArgs]),
   [RUST_SHORTCUTS_STEAM_REMOVE]: z.tuple([shortcutSteamArgs]),
-  [RUST_SHORTCUTS_STEAM_IS_ADDED]: z.tuple([shortcutSteamArgs]),
   // Quick 261128-7wv: the raw Windows shell-folder read. The enum is the whole readable set, so the sidecar
   // cannot ask for any other registry value.
   [RUST_WINDOWS_SHELL_FOLDER_READ]: z.tuple([

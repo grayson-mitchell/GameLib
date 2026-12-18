@@ -1570,7 +1570,12 @@ impl NativeRouter {
         }
         // Phase 98.1 (98.1-15): the renderer's shortcut channels, their input built in Rust. The sidecar no longer
         // registers them (one owner).
+        invoke.insert("shortcutsExists", shortcuts_native::shortcuts_exists);
         invoke.insert("addShortcut", shortcuts_native::add_shortcut);
+        invoke.insert("removeShortcut", shortcuts_native::remove_shortcut);
+        invoke.insert("addToSteam", shortcuts_native::add_to_steam);
+        invoke.insert("removeFromSteam", shortcuts_native::remove_from_steam);
+        invoke.insert("isAddedToSteam", shortcuts_native::is_added_to_steam);
         // Phase 98.1 (98.1-07): the settings write and the reads behind it, on the durable `settings` slice. The sidecar no
         // longer registers either (one owner).
         invoke.insert("requestAppSettings", settings_native::request_app_settings);
@@ -2193,7 +2198,17 @@ mod tests {
             .map(|(name, _)| name.as_str())
             .collect();
         shortcuts.sort_unstable();
-        assert_eq!(shortcuts, ["addShortcut"]);
+        assert_eq!(
+            shortcuts,
+            [
+                "addShortcut",
+                "addToSteam",
+                "isAddedToSteam",
+                "removeFromSteam",
+                "removeShortcut",
+                "shortcutsExists"
+            ]
+        );
         let ctx = router.ctx();
         for name in shortcuts {
             // The shortcuts slice is invoke-only: no send queue exists for it.

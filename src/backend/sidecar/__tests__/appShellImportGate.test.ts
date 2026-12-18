@@ -56,7 +56,8 @@ function listTsFiles(dir: string): string[] {
 // 34 -> 33 at Phase 98.1 plan 98.1-17 (2026-12-19): `sidecar/settingsFlowRegistration.ts` deleted (every settings channel is native); the scan reads 33.
 // 33 -> 32 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 32.
 // 32 -> 31 at 98.1-11 (2026-12-19): `runnerMiscFlowRegistration.ts` is deleted; measured 31.
-const SIDECAR_FILES_FLOOR = 31
+// 31 -> 30 at 98.1-15 (2026-12-19): `shortcutsResolvers.ts` is deleted; measured 30.
+const SIDECAR_FILES_FLOOR = 30
 // 3 -> 2 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); the scan reads 2.
 const APPSHELL_FILES_FLOOR = 2
 

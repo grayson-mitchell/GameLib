@@ -88,7 +88,6 @@ import {
   registerGogMacArchVerdictListener
 } from 'backend/storeManagers/gog/mirror/oneWayFrames'
 import { registerNileLibraryChangedListener } from 'backend/storeManagers/nile/mirror/oneWayFrames'
-import { registerShortcutsResolvers } from './shortcutsResolvers'
 import { managerDepsFromServices } from '../services/managerDeps'
 import { isCLINoGui } from '../constants/environment'
 import { registerStoreWriteHandlers } from './storeWriteHandlers'
@@ -300,15 +299,8 @@ export function registerHandlers(deps: {
   registerLegendaryMacArchVerdictListener(ipc, () =>
     managerDepsFromServices(deps.services)
   )
-  // Phase 94 (94-22, 86 D-24): the renderer's shortcut handles are answered by Rust; each resolver gathers the
-  // game's and the settings' TypeScript-only inputs. The ctrl+q/k/j/l hotkey channel moved unchanged to the app shell
-  // (D-27) and goes with the quit path in Phase 98.
-  registerShortcutsResolvers({
-    ipc,
-    managers: deps.services.managers,
-    config: deps.services.config,
-    requestRustInvoke: deps.services.host.requestRustInvoke
-  })
+  // The ctrl+q/k/j/l hotkey channel moved unchanged to the app shell (94 D-27) and goes with the quit path in Phase 98.
+  // The shortcut channels are native since 98.1-15.
   registerProcessShortcut({
     ipc,
     quit: deps.services.quit,

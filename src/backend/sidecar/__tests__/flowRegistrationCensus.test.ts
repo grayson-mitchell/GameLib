@@ -192,6 +192,7 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 94 Plan 22: the row is gone with `shortcutsFlowRegistration.ts` (D-27, SC4). Its five invoke channels are
   // scheduled resolvers (`humbleshortcuts/shortcuts.ts`, registered by `registerShortcutsResolvers`) answered by
   // Rust; `processShortcut` moved unchanged to `appShellFlowRegistration.ts` (send +1, below).
+  // 98.1-15: those resolvers and `shortcutsResolvers.ts` are deleted; the six channels are native.
   // Phase 51 Plan 13 (2026-10-21): invoke 18 -> 20 -- `getSteamBridgeRoute` and
   // `setSteamBridgeUserRoute` registered for the bridge-routing notice dialog.
   // Quick 261024-h5y (2026-10-24): invoke 20 -> 21 -- the bottled-Steam "finish install" channel

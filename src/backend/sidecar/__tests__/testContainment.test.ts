@@ -464,13 +464,11 @@ const IN_SCOPE_SUITES = [
  * drives the listener over a fake `requestRustInvoke` and an in-memory event emitter, and reaches no path module,
  * `homedir()`, filesystem or child process.
  *
- * `shortcutsResolvers.test.ts` (Phase 94 Plans 11 and 22) is structurally contained: it drives the scheduled
- * shortcut resolvers over fake library managers and a fake `requestRustInvoke` and an in-memory
- * `createIpcRegistry()`, and reaches no `homedir()` or child process. It also drives one RPC frame through the real
- * `startRpcServer` loop over in-memory streams and reads the shell source as text. Its one filesystem read is the GOG
- * lazy-icon check (`existsSync` of `goggame-<id>.ico` and `support/icon.png` under an install path), driven over
- * a path that does not exist and over a temp directory it creates and removes under `os.tmpdir()`; it writes
- * nothing outside that directory.
+ * `shortcutsResolvers.test.ts` (Phase 94 Plans 11 and 22; narrowed by 98.1-15) is structurally contained: it drives
+ * the store managers' three shortcut resolvers over fake library managers and a fake `requestRustInvoke`, and reaches
+ * no `homedir()` or child process. Its filesystem use is the GOG lazy-icon check (`existsSync` of `goggame-<id>.ico`
+ * and `support/icon.png` under an install path), over a temp directory it creates and removes under `os.tmpdir()`;
+ * it writes nothing outside that directory.
  *
  * `ipcRegistry.test.ts` (Phase 66.3 Plan 03) is structurally contained: it exercises
  * `createIpcRegistry()` instances with in-memory handlers, and reaches no path module, `homedir()`,

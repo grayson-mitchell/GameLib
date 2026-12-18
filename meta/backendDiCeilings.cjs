@@ -134,7 +134,9 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // 251 -> 247 at Phase 98.1 plan 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`,
 // `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS
 // caller); measured 247.
-const DEFAULT_MIN_BACKEND_FILES = 247
+// 247 -> 246 at Phase 98.1 plan 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` deleted (the six shortcut
+// channels are native); measured 246.
+const DEFAULT_MIN_BACKEND_FILES = 246
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']
