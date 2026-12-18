@@ -383,11 +383,12 @@ async fn request_app_settings_over(
     .await
 }
 
+/// A decoded `writeConfig`: the app name and the keys to store.
+type ConfigWrite = (String, Map<String, Value>);
+
 /// Decodes `writeConfig`'s one object, `{ appName, config }`: an app name as `setSetting`'s, an object `config` and no other
 /// member. Which keys and values are stored is the writer's to say. A refusal is the argument's path and code.
-fn parse_write_config(
-    args: &[Value],
-) -> Result<(String, Map<String, Value>), (&'static str, &'static str)> {
+fn parse_write_config(args: &[Value]) -> Result<ConfigWrite, (&'static str, &'static str)> {
     let [Value::Object(object)] = args else {
         return Err(("0", "invalid_type"));
     };
@@ -1703,8 +1704,11 @@ mod tests {
         assert_eq!(or_null(Ok(json!({"a": 1}))), json!({"a": 1}));
     }
 
+    /// What a `writeConfig` answered, and each push's channel and arguments.
+    type Saved = (Result<Value, String>, Vec<(String, Vec<Value>)>);
+
     /// One native `writeConfig` over `fake`, and what it pushed.
-    fn save(fake: &Fake, args: &[Value]) -> (Result<Value, String>, Vec<(String, Vec<Value>)>) {
+    fn save(fake: &Fake, args: &[Value]) -> Saved {
         let pushes = Arc::new(Pushes::default());
         let mut ctx = NativeCtx::for_tests(Arc::new(NoHost), None);
         ctx.emitter = pushes.clone();

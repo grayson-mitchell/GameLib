@@ -52,3 +52,8 @@ Found during execution, outside the plan that found them.
 - **Found by 98.1-11 (2026-12-19), not fixed (out of scope):** `cargo clippy --bin gamelib-shell --tests -- -D warnings`
   reports two `type_complexity` errors in `src-tauri/src/settings_native.rs` (the return type near line 390 and the test
   helper `save` near line 1707). The file is untouched by 98.1-11.
+- **Resolved by 98.1-12 (2026-12-19):** the 98.1-11 clippy item. The two types are the aliases `ConfigWrite` and
+  `Saved` in `settings_native.rs`; `cargo clippy --bin gamelib-shell --tests -- -D warnings` passes.
+- **98.1-02 sideload item, checked by 98.1-12 (2026-12-19), still open:** none of the six channels 98.1-12 ported
+  (the DXVK toggles and the Winetricks calls) reads `install.install_path`, so the port neither has the defect nor
+  can fix it. It stays with `callTool` and `runWineCommandForGame` (98.1-14).
