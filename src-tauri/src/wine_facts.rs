@@ -18,6 +18,8 @@ use gamelib_engine::ids::parse_engine_override;
 use gamelib_engine::key::uses_bottle_runtime;
 use gamelib_engine::offline::MarkerKind;
 use gamelib_engine::tool_settings::Unavailable;
+use gamelib_steambridge::prod::OwnerBridgeStore;
+use gamelib_steambridge::verdict::{read_bridge_verdict, BridgeVerdict};
 use gamelib_steaminstall::bridge_facts;
 use serde_json::{json, Map, Value};
 
@@ -53,6 +55,10 @@ pub(crate) trait WineFactReads {
     fn game_settings(&self, app_name: &str) -> Result<Map<String, Value>, String>;
     /// The runner's library entry for the title, `None` for one it lacks.
     fn library_entry(&self, runner: &'static str, app_name: &str) -> Result<Option<Value>, String>;
+    /// A Steam title's stored bridge verdict (`steam_metadata`'s `bridge`), `None` for one never scanned.
+    fn bridge_verdict(&self, app_id: &str) -> Option<BridgeVerdict>;
+    /// The `engine_state_get` op.
+    fn engine_state_get(&self, request: &Value) -> Result<Value, String>;
     /// The `engine_resolve_tool_settings` op.
     fn resolve_tool_settings(&self, request: &Value) -> Result<Value, String>;
     /// The `engine_non_crossover_engine` op.
@@ -111,6 +117,14 @@ impl WineFactReads for ProdWineFactReads {
 
     fn library_entry(&self, runner: &'static str, app_name: &str) -> Result<Option<Value>, String> {
         tauri::async_runtime::block_on(ProdReads.library_entry(runner, app_name))
+    }
+
+    fn bridge_verdict(&self, app_id: &str) -> Option<BridgeVerdict> {
+        read_bridge_verdict(&OwnerBridgeStore, app_id)
+    }
+
+    fn engine_state_get(&self, request: &Value) -> Result<Value, String> {
+        engine_dispatch::rpc_state_get(std::slice::from_ref(request))
     }
 
     fn resolve_tool_settings(&self, request: &Value) -> Result<Value, String> {
@@ -378,17 +392,32 @@ pub(crate) fn steam_tool_settings(
     Ok(Ok(settings))
 }
 
+// ── The engine state request ─────────────────────────────────────────────────────────────────────────
+
+/// The facts of a Steam title's engine state.
+pub(crate) fn steam_engine_state_facts(_reads: &dyn WineFactReads, _app_id: &str) -> Value {
+    Value::Null
+}
+
+/// What `getEngineState` asks the engine for.
+pub(crate) fn engine_state_request(_reads: &dyn WineFactReads, _arg: &Value) -> Value {
+    json!({ "identity": null })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use gamelib_core::clock::SystemClock;
     use gamelib_core::shutdown::Shutdown;
     use gamelib_engine::ctx::{EnginePaths, Platform, WineInstallationView};
+    use gamelib_steambridge::ports::BridgeStore;
     use gamelib_store::host::StoreHost;
     use gamelib_testutil::FakeHome;
     use serde_json::json;
+    use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
     use std::sync::Mutex;
+    use std::time::SystemTime;
 
     // ── The golden loader ────────────────────────────────────────────────────────────────────────────
 
@@ -576,6 +605,19 @@ mod tests {
         std::fs::write(path, text).unwrap();
     }
 
+    /// The scenario's Steam metadata as the bridge's record store, so the production verdict parse runs.
+    struct ScenarioBridge(Value);
+
+    impl BridgeStore for ScenarioBridge {
+        fn bridge_record(&self, app_id: &str) -> Option<Value> {
+            self.0["steam"]["metadata"][app_id].get("bridge").cloned()
+        }
+
+        fn replace_bridge_record(&self, _: &str, _: Option<Value>) -> Result<bool, String> {
+            Err("a fact read writes nothing".to_string())
+        }
+    }
+
     impl WineFactReads for World {
         fn host_os(&self) -> HostOs {
             self.host
@@ -590,12 +632,25 @@ mod tests {
             runner: &'static str,
             app_name: &str,
         ) -> Result<Option<Value>, String> {
-            Ok(self.scenario[runner]
+            // Steam's scenario holds its entries beside its metadata.
+            let entries = match runner {
+                "steam" => &self.scenario["steam"]["library"],
+                _ => &self.scenario[runner],
+            };
+            Ok(entries
                 .as_array()
                 .into_iter()
                 .flatten()
                 .find(|entry| entry["app_name"] == app_name)
                 .cloned())
+        }
+
+        fn bridge_verdict(&self, app_id: &str) -> Option<BridgeVerdict> {
+            read_bridge_verdict(&ScenarioBridge(self.scenario.clone()), app_id)
+        }
+
+        fn engine_state_get(&self, request: &Value) -> Result<Value, String> {
+            self.scripted("engine_state_get", std::slice::from_ref(request))
         }
 
         fn resolve_tool_settings(&self, request: &Value) -> Result<Value, String> {
@@ -830,5 +885,55 @@ mod tests {
         );
         assert!(wine_dispatch::parse_toggle(&[]).is_err());
         assert!(wine_dispatch::parse_toggle(&[json!("a")]).is_err());
+    }
+
+    fn state_reply(world: &World, golden: &Value) -> Result<Value, String> {
+        let arg = golden["args"][0].clone();
+        world.engine_state_get(&engine_state_request(world, &arg))
+    }
+
+    #[test]
+    fn every_get_engine_state_golden_replays() {
+        for (id, golden) in &goldens("getEngineState") {
+            let world = World::new(golden);
+            let reply = state_reply(&world, golden);
+            assert_replays(id, golden, &world, reply);
+        }
+    }
+
+    /// The bytes and modification time of every file under `dir`, by path; an empty directory is an entry too.
+    fn tree(dir: &Path) -> BTreeMap<PathBuf, Option<(Vec<u8>, SystemTime)>> {
+        let mut out = BTreeMap::new();
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                out.insert(path.clone(), None);
+                out.extend(tree(&path));
+            } else {
+                let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+                out.insert(path.clone(), Some((std::fs::read(&path).unwrap(), modified)));
+            }
+        }
+        out
+    }
+
+    /// The request builder and the real `engine_state_get` op create no bottle and write no setting.
+    #[test]
+    fn an_engine_state_read_writes_nothing_under_the_profile() {
+        let goldens = goldens("getEngineState");
+        for wanted in [
+            "getEngineState/legendary-darwin-installed",
+            "getEngineState/steam-darwin-installed",
+            "getEngineState/steam-darwin-not-installed",
+        ] {
+            let (id, golden) = goldens.iter().find(|(id, _)| id == wanted).unwrap();
+            let world = World::new(golden);
+            let before = tree(world.home.root());
+            let request = engine_state_request(&world, &golden["args"][0]);
+            assert!(request["identity"].is_object(), "{id}: {request}");
+            gamelib_engine::dispatch_sync("engine_state_get", &[request], &world.prod.engine)
+                .unwrap();
+            assert_eq!(tree(world.home.root()), before, "{id}");
+        }
     }
 }
