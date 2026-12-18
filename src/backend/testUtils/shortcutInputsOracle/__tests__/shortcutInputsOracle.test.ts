@@ -153,6 +153,16 @@ const GOG_LOOKUPS: Record<string, RustScript> = {
   }
 }
 
+/** The one `shortcuts_*` op each channel calls. */
+const OP_OF: Record<ShortcutChannel, string> = {
+  shortcutsExists: RUST_SHORTCUTS_EXIST,
+  addShortcut: RUST_SHORTCUTS_ADD,
+  removeShortcut: RUST_SHORTCUTS_REMOVE,
+  addToSteam: RUST_SHORTCUTS_STEAM_ADD,
+  removeFromSteam: RUST_SHORTCUTS_STEAM_REMOVE,
+  isAddedToSteam: RUST_SHORTCUTS_STEAM_IS_ADDED
+}
+
 /** What each op answers unless a case says otherwise. */
 const ANSWERS: Record<string, RustScript> = {
   [RUST_SHORTCUTS_EXIST]: { answer: true },
@@ -179,9 +189,9 @@ function scenario(...parts: Scenario[]): Scenario {
       ...((all.tree || part.tree) && {
         tree: [...(all.tree ?? []), ...(part.tree ?? [])]
       }),
-      rust: { ...all.rust, ...part.rust }
+      ...((all.rust || part.rust) && { rust: { ...all.rust, ...part.rust } })
     }),
-    { rust: { ...GOG_LOOKUPS, ...ANSWERS } }
+    {}
   )
 }
 
@@ -206,7 +216,15 @@ function caseOf(
     runner,
     host,
     args: [APPS[runner], runner, ...extra],
-    scenario: input
+    // The channel's own op and, for a GOG game, the two lookups are scripted; anything else is unscripted.
+    scenario: {
+      ...input,
+      rust: {
+        ...(runner === 'gog' && GOG_LOOKUPS),
+        [OP_OF[channel]]: ANSWERS[OP_OF[channel]] as RustScript,
+        ...input.rust
+      }
+    }
   }
 }
 
@@ -728,16 +746,6 @@ const requestsOf = (
 
 // ── The tests ────────────────────────────────────────────────────────────────
 
-/** The one `shortcuts_*` op each channel calls. */
-const OP_OF: Record<ShortcutChannel, string> = {
-  shortcutsExists: RUST_SHORTCUTS_EXIST,
-  addShortcut: RUST_SHORTCUTS_ADD,
-  removeShortcut: RUST_SHORTCUTS_REMOVE,
-  addToSteam: RUST_SHORTCUTS_STEAM_ADD,
-  removeFromSteam: RUST_SHORTCUTS_STEAM_REMOVE,
-  isAddedToSteam: RUST_SHORTCUTS_STEAM_IS_ADDED
-}
-
 /** The descriptions of the two common cases whose game has no title. */
 const TITLELESS = ['a library entry with no title', 'a game no library holds']
 
@@ -794,11 +802,19 @@ describe('the shortcuts oracle (98.1-03)', () => {
     for (const golden of goldensOf('shortcutsExists')) {
       expect(golden.effects).toHaveLength(1)
       const [request] = requestsOf(golden, RUST_SHORTCUTS_EXIST)
+      // The renderer's own app name and runner, whatever the library holds.
+      expect([request?.appName, request?.runner]).toEqual(golden.args)
+      // No title key for a library entry without one; the `{}` sentinel of sideload and Steam has none
+      // either, while the Epic, GOG and Amazon sentinels carry `title: ''`.
+      const noKey =
+        golden.description === 'a library entry with no title' ||
+        hasNoIdentity(golden)
       expect(Object.keys(request ?? {})).toEqual(
-        TITLELESS.includes(golden.description)
-          ? ['appName', 'runner']
-          : ['appName', 'runner', 'title']
+        noKey ? ['appName', 'runner'] : ['appName', 'runner', 'title']
       )
+      if (golden.description === 'a game no library holds' && !noKey) {
+        expect(request?.title).toBe('')
+      }
     }
   })
 

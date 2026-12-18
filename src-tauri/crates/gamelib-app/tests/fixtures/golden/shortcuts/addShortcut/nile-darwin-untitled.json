@@ -9,29 +9,6 @@
     "nile"
   ],
   "scenario": {
-    "rust": {
-      "gog_executable": {
-        "answer": "{root}/games/gog/bin/store.exe"
-      },
-      "gog_product_api": {
-        "answer": {
-          "status": 200,
-          "data": {
-            "images": {
-              "icon": "//images.gog.test/i.png"
-            }
-          }
-        }
-      },
-      "shortcuts_add": {
-        "answer": {
-          "written": [],
-          "failed": [],
-          "refused": [],
-          "existsAfter": true
-        }
-      }
-    },
     "nile": [
       {
         "app_name": "amzn1.adg.product.abc123",
@@ -47,7 +24,17 @@
           "install_path": "{root}/games/nile"
         }
       }
-    ]
+    ],
+    "rust": {
+      "shortcuts_add": {
+        "answer": {
+          "written": [],
+          "failed": [],
+          "refused": [],
+          "existsAfter": true
+        }
+      }
+    }
   },
   "effects": [
     {

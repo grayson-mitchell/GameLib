@@ -1,0 +1,83 @@
+{
+  "kind": "shortcuts",
+  "channel": "addToSteam",
+  "runner": "gog",
+  "host": "linux",
+  "description": "the product API call rejects",
+  "args": [
+    "1207658930",
+    "gog"
+  ],
+  "scenario": {
+    "gog": [
+      {
+        "app_name": "1207658930",
+        "runner": "gog",
+        "title": "Oracle gog",
+        "folder_name": "Oracle gog",
+        "art_square": "https://art.test/square.jpg",
+        "art_cover": "https://art.test/cover.jpg",
+        "is_installed": true,
+        "install": {
+          "platform": "Windows",
+          "executable": "bin/game.exe",
+          "is_dlc": false,
+          "install_path": "{root}/games/gog"
+        }
+      }
+    ],
+    "rust": {
+      "gog_executable": {
+        "answer": "{root}/games/gog/bin/store.exe"
+      },
+      "gog_product_api": {
+        "error": "gog_product_api:offline"
+      },
+      "shortcuts_steam_add": {
+        "answer": true
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "gog_product_api",
+      "args": [
+        "1207658930",
+        []
+      ]
+    },
+    {
+      "rust": "shortcuts_steam_add",
+      "args": [
+        {
+          "game": {
+            "appName": "1207658930",
+            "runner": "gog",
+            "title": "Oracle gog",
+            "isDlc": false,
+            "artSquare": "https://art.test/square.jpg",
+            "artCover": "https://art.test/cover.jpg",
+            "installPath": "{root}/games/gog",
+            "executable": "bin/game.exe",
+            "canAddSteamShortcut": true
+          },
+          "settings": {
+            "addDesktopShortcuts": true,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": false,
+            "defaultSteamPath": "{root}/steam"
+          }
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": true
+  },
+  "logs": [
+    {
+      "level": "warning",
+      "category": "gog-product-icon-lookup-failed"
+    }
+  ]
+}

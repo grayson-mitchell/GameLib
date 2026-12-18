@@ -10,19 +10,6 @@
   ],
   "scenario": {
     "rust": {
-      "gog_executable": {
-        "answer": "{root}/games/gog/bin/store.exe"
-      },
-      "gog_product_api": {
-        "answer": {
-          "status": 200,
-          "data": {
-            "images": {
-              "icon": "//images.gog.test/i.png"
-            }
-          }
-        }
-      },
       "shortcuts_add": {
         "answer": {
           "written": [],

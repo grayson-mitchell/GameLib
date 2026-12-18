@@ -1,0 +1,63 @@
+{
+  "kind": "shortcuts",
+  "channel": "removeShortcut",
+  "runner": "gog",
+  "host": "win32",
+  "description": "a game no library holds",
+  "args": [
+    "1207658930",
+    "gog"
+  ],
+  "scenario": {
+    "rust": {
+      "gog_executable": {
+        "answer": "{root}/games/gog/bin/store.exe"
+      },
+      "gog_product_api": {
+        "answer": {
+          "status": 200,
+          "data": {
+            "images": {
+              "icon": "//images.gog.test/i.png"
+            }
+          }
+        }
+      },
+      "shortcuts_remove": {
+        "answer": {
+          "removed": [],
+          "refused": [],
+          "existsAfter": false
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "shortcuts_remove",
+      "args": [
+        {
+          "game": {
+            "appName": "",
+            "runner": "gog",
+            "title": "",
+            "isDlc": false,
+            "artSquare": "",
+            "artCover": "",
+            "canAddSteamShortcut": true
+          },
+          "notify": true
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": false
+  },
+  "logs": [
+    {
+      "level": "error",
+      "category": "game-info-missing"
+    }
+  ]
+}

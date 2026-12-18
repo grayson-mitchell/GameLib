@@ -1,0 +1,73 @@
+{
+  "kind": "shortcuts",
+  "channel": "addShortcut",
+  "runner": "legendary",
+  "host": "darwin",
+  "description": "an entry with a square, a cover and a logo",
+  "args": [
+    "Quail",
+    "legendary"
+  ],
+  "scenario": {
+    "legendary": [
+      {
+        "app_name": "Quail",
+        "runner": "legendary",
+        "title": "Oracle legendary",
+        "folder_name": "Oracle legendary",
+        "art_square": "https://art.test/square.jpg",
+        "art_cover": "https://art.test/cover.jpg",
+        "art_logo": "https://art.test/logo.png",
+        "is_installed": true,
+        "install": {
+          "platform": "Windows",
+          "executable": "bin/game.exe",
+          "is_dlc": false,
+          "install_path": "{root}/games/legendary"
+        }
+      }
+    ],
+    "rust": {
+      "shortcuts_add": {
+        "answer": {
+          "written": [],
+          "failed": [],
+          "refused": [],
+          "existsAfter": true
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "shortcuts_add",
+      "args": [
+        {
+          "game": {
+            "appName": "Quail",
+            "runner": "legendary",
+            "title": "Oracle legendary",
+            "isDlc": false,
+            "artSquare": "https://art.test/square.jpg",
+            "artCover": "https://art.test/cover.jpg",
+            "artLogo": "https://art.test/logo.png",
+            "installPath": "{root}/games/legendary",
+            "executable": "bin/game.exe",
+            "canAddSteamShortcut": true
+          },
+          "settings": {
+            "addDesktopShortcuts": true,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": false,
+            "defaultSteamPath": "{root}/steam"
+          },
+          "notify": true
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": true
+  },
+  "logs": []
+}

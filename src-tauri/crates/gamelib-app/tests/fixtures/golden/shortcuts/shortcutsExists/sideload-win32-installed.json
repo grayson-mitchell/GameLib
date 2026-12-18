@@ -1,0 +1,50 @@
+{
+  "kind": "shortcuts",
+  "channel": "shortcutsExists",
+  "runner": "sideload",
+  "host": "win32",
+  "description": "an installed game",
+  "args": [
+    "sideloadapp1",
+    "sideload"
+  ],
+  "scenario": {
+    "sideload": [
+      {
+        "app_name": "sideloadapp1",
+        "runner": "sideload",
+        "title": "Oracle sideload",
+        "folder_name": "{root}/games/sideload",
+        "art_square": "https://art.test/square.jpg",
+        "art_cover": "https://art.test/cover.jpg",
+        "is_installed": true,
+        "install": {
+          "executable": "{root}/games/sideload/game.exe",
+          "platform": "Windows",
+          "is_dlc": false
+        }
+      }
+    ],
+    "rust": {
+      "shortcuts_exist": {
+        "answer": true
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "shortcuts_exist",
+      "args": [
+        {
+          "appName": "sideloadapp1",
+          "runner": "sideload",
+          "title": "Oracle sideload"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": true
+  },
+  "logs": []
+}

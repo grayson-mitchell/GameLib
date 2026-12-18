@@ -1,8 +1,13 @@
 {
-  "count": 29,
-  "floor": 29,
+  "count": 209,
+  "floor": 209,
   "channels": {
-    "addShortcut": 29
+    "shortcutsExists": 27,
+    "addShortcut": 55,
+    "removeShortcut": 28,
+    "addToSteam": 43,
+    "removeFromSteam": 28,
+    "isAddedToSteam": 28
   },
   "roots": {
     "userHome": "{root}/home",

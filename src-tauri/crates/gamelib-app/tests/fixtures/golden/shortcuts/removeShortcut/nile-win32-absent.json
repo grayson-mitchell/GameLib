@@ -1,0 +1,54 @@
+{
+  "kind": "shortcuts",
+  "channel": "removeShortcut",
+  "runner": "nile",
+  "host": "win32",
+  "description": "a game no library holds",
+  "args": [
+    "amzn1.adg.product.abc123",
+    "nile"
+  ],
+  "scenario": {
+    "rust": {
+      "shortcuts_remove": {
+        "answer": {
+          "removed": [],
+          "refused": [],
+          "existsAfter": false
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "shortcuts_remove",
+      "args": [
+        {
+          "game": {
+            "appName": "",
+            "runner": "nile",
+            "title": "",
+            "isDlc": false,
+            "artSquare": "",
+            "artCover": "",
+            "canAddSteamShortcut": true
+          },
+          "notify": true
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": false
+  },
+  "logs": [
+    {
+      "level": "error",
+      "category": "game-not-in-library"
+    },
+    {
+      "level": "error",
+      "category": "game-info-missing"
+    }
+  ]
+}

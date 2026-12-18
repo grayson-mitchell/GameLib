@@ -1,0 +1,42 @@
+{
+  "kind": "shortcuts",
+  "channel": "isAddedToSteam",
+  "runner": "sideload",
+  "host": "win32",
+  "description": "a game no library holds",
+  "args": [
+    "sideloadapp1",
+    "sideload"
+  ],
+  "scenario": {
+    "rust": {
+      "shortcuts_steam_is_added": {
+        "answer": true
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "shortcuts_steam_is_added",
+      "args": [
+        {
+          "game": {
+            "title": "",
+            "isDlc": false,
+            "canAddSteamShortcut": false
+          },
+          "settings": {
+            "addDesktopShortcuts": true,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": false,
+            "defaultSteamPath": "{root}/steam"
+          }
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": true
+  },
+  "logs": []
+}

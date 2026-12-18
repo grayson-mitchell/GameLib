@@ -1,0 +1,52 @@
+{
+  "kind": "shortcuts",
+  "channel": "shortcutsExists",
+  "runner": "gog",
+  "host": "win32",
+  "description": "a game no library holds",
+  "args": [
+    "1207658930",
+    "gog"
+  ],
+  "scenario": {
+    "rust": {
+      "gog_executable": {
+        "answer": "{root}/games/gog/bin/store.exe"
+      },
+      "gog_product_api": {
+        "answer": {
+          "status": 200,
+          "data": {
+            "images": {
+              "icon": "//images.gog.test/i.png"
+            }
+          }
+        }
+      },
+      "shortcuts_exist": {
+        "answer": true
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "shortcuts_exist",
+      "args": [
+        {
+          "appName": "1207658930",
+          "runner": "gog",
+          "title": ""
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": true
+  },
+  "logs": [
+    {
+      "level": "error",
+      "category": "game-info-missing"
+    }
+  ]
+}

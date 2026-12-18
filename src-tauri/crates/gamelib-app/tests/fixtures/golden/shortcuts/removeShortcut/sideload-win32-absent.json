@@ -1,0 +1,41 @@
+{
+  "kind": "shortcuts",
+  "channel": "removeShortcut",
+  "runner": "sideload",
+  "host": "win32",
+  "description": "a game no library holds",
+  "args": [
+    "sideloadapp1",
+    "sideload"
+  ],
+  "scenario": {
+    "rust": {
+      "shortcuts_remove": {
+        "answer": {
+          "removed": [],
+          "refused": [],
+          "existsAfter": false
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "shortcuts_remove",
+      "args": [
+        {
+          "game": {
+            "title": "",
+            "isDlc": false,
+            "canAddSteamShortcut": false
+          },
+          "notify": true
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": false
+  },
+  "logs": []
+}

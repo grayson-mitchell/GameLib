@@ -1,0 +1,51 @@
+{
+  "kind": "shortcuts",
+  "channel": "shortcutsExists",
+  "runner": "legendary",
+  "host": "darwin",
+  "description": "an installed game",
+  "args": [
+    "Quail",
+    "legendary"
+  ],
+  "scenario": {
+    "legendary": [
+      {
+        "app_name": "Quail",
+        "runner": "legendary",
+        "title": "Oracle legendary",
+        "folder_name": "Oracle legendary",
+        "art_square": "https://art.test/square.jpg",
+        "art_cover": "https://art.test/cover.jpg",
+        "is_installed": true,
+        "install": {
+          "platform": "Windows",
+          "executable": "bin/game.exe",
+          "is_dlc": false,
+          "install_path": "{root}/games/legendary"
+        }
+      }
+    ],
+    "rust": {
+      "shortcuts_exist": {
+        "answer": true
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "shortcuts_exist",
+      "args": [
+        {
+          "appName": "Quail",
+          "runner": "legendary",
+          "title": "Oracle legendary"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": true
+  },
+  "logs": []
+}

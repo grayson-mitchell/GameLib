@@ -9,6 +9,22 @@
     "gog"
   ],
   "scenario": {
+    "gog": [
+      {
+        "app_name": "1207658930",
+        "runner": "gog",
+        "folder_name": "Oracle gog",
+        "art_square": "https://art.test/square.jpg",
+        "art_cover": "https://art.test/cover.jpg",
+        "is_installed": true,
+        "install": {
+          "platform": "Windows",
+          "executable": "bin/game.exe",
+          "is_dlc": false,
+          "install_path": "{root}/games/gog"
+        }
+      }
+    ],
     "rust": {
       "gog_executable": {
         "answer": "{root}/games/gog/bin/store.exe"
@@ -31,23 +47,7 @@
           "existsAfter": true
         }
       }
-    },
-    "gog": [
-      {
-        "app_name": "1207658930",
-        "runner": "gog",
-        "folder_name": "Oracle gog",
-        "art_square": "https://art.test/square.jpg",
-        "art_cover": "https://art.test/cover.jpg",
-        "is_installed": true,
-        "install": {
-          "platform": "Windows",
-          "executable": "bin/game.exe",
-          "is_dlc": false,
-          "install_path": "{root}/games/gog"
-        }
-      }
-    ]
+    }
   },
   "effects": [
     {

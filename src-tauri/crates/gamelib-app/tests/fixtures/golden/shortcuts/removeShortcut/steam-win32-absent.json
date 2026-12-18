@@ -1,0 +1,46 @@
+{
+  "kind": "shortcuts",
+  "channel": "removeShortcut",
+  "runner": "steam",
+  "host": "win32",
+  "description": "a game no library holds",
+  "args": [
+    "220",
+    "steam"
+  ],
+  "scenario": {
+    "rust": {
+      "shortcuts_remove": {
+        "answer": {
+          "removed": [],
+          "refused": [],
+          "existsAfter": false
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "shortcuts_remove",
+      "args": [
+        {
+          "game": {
+            "title": "",
+            "isDlc": false,
+            "canAddSteamShortcut": false
+          },
+          "notify": true
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": false
+  },
+  "logs": [
+    {
+      "level": "warning",
+      "category": "steam-library-miss"
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "kind": "shortcuts",
+  "channel": "removeShortcut",
+  "runner": "legendary",
+  "host": "win32",
+  "description": "a game no library holds",
+  "args": [
+    "Quail",
+    "legendary"
+  ],
+  "scenario": {
+    "rust": {
+      "shortcuts_remove": {
+        "answer": {
+          "removed": [],
+          "refused": [],
+          "existsAfter": false
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "shortcuts_remove",
+      "args": [
+        {
+          "game": {
+            "appName": "",
+            "runner": "legendary",
+            "title": "",
+            "isDlc": false,
+            "artSquare": "",
+            "artCover": "",
+            "canAddSteamShortcut": true
+          },
+          "notify": true
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": false
+  },
+  "logs": [
+    {
+      "level": "error",
+      "category": "game-info-missing"
+    }
+  ]
+}
