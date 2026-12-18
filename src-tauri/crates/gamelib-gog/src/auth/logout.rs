@@ -12,8 +12,9 @@
 //! the shell to its default-data-store fallback. The token is checked before each window call and each call is raced against
 //! it. Only host names, counts and the seam's fixed words are logged, never a cookie or a JS error text (T-92-86).
 //!
-//! **What Rust reports that the TS did not (D-13).** A cookie wipe that failed or removed nothing from a jar that held
-//! cookies is answered as [`LogoutError::CookiesRemain`] after the cleanup (delta `gog-logout-cookie-failure-answers-error`);
+//! **What Rust reports that the TS did not (D-13).** A cookie wipe that failed, or removed nothing from a jar that held
+//! gog.com cookies (the census's matched count; other sites' cookies are not the store's), is answered as
+//! [`LogoutError::CookiesRemain`] after the cleanup (delta `gog-logout-cookie-failure-answers-error`);
 //! a step that fails no longer skips the rest, and an `auth.json` or a config store that remains is answered as such (delta
 //! `gog-logout-cleanup-runs-every-step`). The answer is chosen after the whole cleanup ran: cancelled, then a remaining
 //! `auth.json`, then a store, then cookies.
@@ -45,7 +46,8 @@ pub const COOKIE_CLEAR_NO_WINDOW_LABEL: &str = "gog-cookie-clear-no-window";
 /// Why a finished sign-out is answered as failed (after the credential cleanup ran).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogoutError {
-    /// The macOS cookie wipe failed, or removed nothing from a jar that held cookies: a session may survive in the embed.
+    /// The macOS cookie wipe failed, or removed nothing from a jar that held gog.com cookies: a session may survive in the
+    /// embed.
     CookiesRemain,
     /// gogdl's `auth.json` is still on disk: the account is known to remain.
     CredentialsRemain,
@@ -229,8 +231,10 @@ async fn clear_cookies_step(ctx: &GogCtx, token: &CancellationToken) -> Result<(
             host.to_string(),
             Vec::new(),
         );
-        let before_total = match race(token, census).await {
-            Ok(read) => Some(read.total),
+        // Count the matched cookies only: the census's total counts every domain in the app's jar, and only the matched
+        // cookies are this store's session (G-92.2-6, found by the Amazon gate run; nile had the same check).
+        let before_matched = match race(token, census).await {
+            Ok(read) => Some(read.matched.len() as u64),
             Err(StepError::Cancelled) => return Err(CookieStop::Cancelled),
             // A failed BEFORE-census never blocks the clear: it only disables the zero-against-non-empty warning.
             Err(StepError::Window(word)) => {
@@ -271,7 +275,7 @@ async fn clear_cookies_step(ctx: &GogCtx, token: &CancellationToken) -> Result<(
         );
         // wry's cookie delete is known to lie about deletion (WebKit bug #184938): `deleted` is the shell's own before/after
         // re-read. Zero against a non-empty census means the clear silently did nothing and must be surfaced.
-        if let Some(before) = before_total.filter(|before| deleted == 0 && *before > 0) {
+        if let Some(before) = before_matched.filter(|before| deleted == 0 && *before > 0) {
             log(
                 ctx,
                 Prefix::Gog,
