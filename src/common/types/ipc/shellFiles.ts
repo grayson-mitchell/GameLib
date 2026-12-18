@@ -24,13 +24,11 @@ export const shellFilesSyncArgs = {
 export const shellFilesAsyncArgs = {
   // Empty strings are left to the handler's Path.parse / existsSync (D-05).
   checkDiskSpace: z.tuple([z.string().max(4096)]),
-  getShellPath: z.tuple([nonEmptyString()]),
   pathExists: z.tuple([z.string().max(4096)])
 }
 
 interface ShellFilesAsyncReturns {
   checkDiskSpace: Promise<DiskSpaceData>
-  getShellPath: Promise<string>
   pathExists: Promise<boolean>
 }
 

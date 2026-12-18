@@ -95,7 +95,8 @@ import * as ts from 'typescript'
 // 358 -> 354 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 354.
 // 354 -> 351 at the merge of main into 97.3 (2026-12-18): 97.3-18 deleted the 3 non-test files of testUtils/steamBridgeOracle; measured 351.
 // 351 -> 350 at Phase 98 plan 98-01 (2026-12-18): clipboardFlowRegistration.ts and appshell/appManagement.ts deleted (98-04's onlineMonitorOracle/harness.ts added one first, so the walk read 352); measured 350.
-const BACKEND_FILES_FLOOR = 350
+// 350 -> 348 at Phase 98 plan 98-05 (2026-12-18): `sidecar/devEpicCookieSweepRegistration.ts` and `constants/urls.ts` deleted (the dead dev cookie-sweep channel and the three page URLs that moved to Rust); measured 348.
+const BACKEND_FILES_FLOOR = 348
 const MIRROR_DIR = 'src/backend/storeManagers/steam/mirror'
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
 const SHIM_DIRS = [MIRROR_DIR] as const

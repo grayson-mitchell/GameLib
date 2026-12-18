@@ -71,7 +71,8 @@ function listTsFiles(dir: string): string[] {
 // 92.3-15 (2026-12-17): 41 -> 40. The drop is the deliberate deletion of `runnerAuthFlowRegistration.ts` (measured file, not a scan miss; the scan reads 40).
 // 93-17 (2026-12-17): 40 -> 39. The drop is the deliberate deletion of `downloadQueueFlowRegistration.ts`; the scan reads 39.
 // 98-01 (2026-12-18): 39 -> 38. The drop is the deliberate deletion of `clipboardFlowRegistration.ts`; the scan reads 38.
-const SIDECAR_FILES_FLOOR = 38
+// 98-05 (2026-12-18): 38 -> 37. The drop is the deliberate deletion of `devEpicCookieSweepRegistration.ts`; the scan reads 37.
+const SIDECAR_FILES_FLOOR = 37
 const GAMEDETAILS_FILES_FLOOR = 2
 
 describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/REQ-34.2-10/REQ-34.2-14)', () => {

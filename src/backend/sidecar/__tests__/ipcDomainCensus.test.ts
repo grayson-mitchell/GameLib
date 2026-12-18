@@ -392,7 +392,9 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
     // moved to native.ts (NativeAsync), net 0; isSteamBottleProvisioned (steamAuth.ts) was retired, net -1.
     // Phase 98 Plan 01 (2026-12-18): clipboardReadText and clipboardWriteText (clipboard.ts, deleted), getMaxCpus (settings.ts),
     // getAppManagementStatus and openAppManagementSettings (appShell.ts) moved to native.ts (NativeAsync 3, NativeSync 2), net 0.
-    expect(total).toBe(294)
+    // Phase 98 Plan 05 (2026-12-18, D-10): `getWebviewPreloadPath` (appShell.ts), `setTitleBarOverlay` (appShell.ts), `getShellPath` (shellFiles.ts) and
+    // `getCometVersion` (runnerMisc.ts) are deleted outright (no caller), net -4: 294 -> 290.
+    expect(total).toBe(290)
     // Floor (Phase 67): originally measured - 6. Re-measured at 290 after quick 261115-tk8's deliberate
     // six-channel deletion and quick 261117-p38's two added channels (288 + 2), so the floor moves
     // 290 -> 284 and the parse-miss margin stays the same 6.

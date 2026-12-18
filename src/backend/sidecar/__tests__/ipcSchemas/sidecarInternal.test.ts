@@ -139,10 +139,6 @@ function withOver(
 const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
   // terminate_veto.rs sends an empty arg list
   health: noArgs,
-  devSweepEpicCookieDomain: {
-    valid: [['fortnite.com']],
-    invalid: [[], [''], [1], ['x'.repeat(254)]]
-  },
   // tray.rs: vec![Value::String(app_name)]
   trayResolveRunner: {
     valid: [['Fortnite']],
@@ -815,7 +811,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the twenty channels with the right kind and caller', () => {
+  it('registers the nineteen channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -873,7 +869,7 @@ describe('sidecarInternal schemas', () => {
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(20)
+    ).toBe(19) // 20 -> 19, Phase 98 Plan 05 (2026-12-18, D-10): `devSweepEpicCookieDomain` is deleted
   })
 
   it('has no schema for nileSignInChanged (92.3-01, Decision B), gogSignInChanged or humbleSignInChanged (92.3-14): the shell consumes them, the sidecar never hears them', () => {

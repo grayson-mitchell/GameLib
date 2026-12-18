@@ -246,7 +246,7 @@ async function flush(): Promise<void> {
 /**
  * Polls `frames` until a response with the given `id` appears, or `timeoutMs`
  * elapses. `flush()`'s fixed 3-tick wait is sufficient for handlers that only
- * chain Promise microtasks, but `checkDiskSpace`/`getShellPath` reach real
+ * chain Promise microtasks, but `checkDiskSpace` reaches real
  * async I/O (a dynamic `import()` of `./unix`/`./windows`, and a real
  * `child_process.exec()` respectively) that can outlast 3 `setImmediate`
  * ticks — this uses real `setTimeout` polling regardless of whether the
@@ -510,20 +510,7 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
     expect(response?.result).toBe(false)
   })
 
-  // ── REQ-34.3-02: getShellPath ──────────────────────────────────────────────
-
-  it('REQ-34.3-02 getShellPath (invoke) resolves a non-empty string', async () => {
-    const { input, frames } = boot()
-    writeInvoke(input, 'shellpath-1', 'getShellPath', ['hello'])
-    await waitForResponse(frames, 'shellpath-1')
-
-    const response = frames.find((f) => f.id === 'shellpath-1') as
-      | { ok: boolean; result?: unknown }
-      | undefined
-    expect(response?.ok).toBe(true)
-    expect(typeof response?.result).toBe('string')
-    expect((response?.result as string).length).toBeGreaterThan(0)
-  })
+  // Phase 98 Plan 05 (D-10): `getShellPath` is deleted.
 
   it('removeFolder is no longer a registered channel: a send deletes nothing (Phase 72 D-09)', async () => {
     const parentDir = mkdtempSync(
@@ -936,11 +923,10 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
     clearAchievementCache: 'send',
     resetHeroic: 'send',
     checkDiskSpace: 'invoke',
-    getShellPath: 'invoke',
     pathExists: 'invoke'
   }
 
-  it("REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06 send-vs-handle contract: every one of this module's 9 channels is registered with the kind that matches main.ts", () => {
+  it("REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06 send-vs-handle contract: every one of this module's 8 channels is registered with the kind that matches main.ts", () => {
     boot()
 
     // Phase 72 D-09: the renderer removeFolder channel is gone.
@@ -967,7 +953,7 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
       expect(listenerRegistry.get(moved)?.length ?? 0).toBe(0)
       expect(handlerRegistry.has(moved)).toBe(false)
     }
-    expect(Object.keys(CHANNEL_KINDS)).toHaveLength(9)
+    expect(Object.keys(CHANNEL_KINDS)).toHaveLength(8) // 9 -> 8 at Phase 98 Plan 05: `getShellPath` is deleted
 
     for (const [channel, kind] of Object.entries(CHANNEL_KINDS)) {
       if (kind === 'send') {

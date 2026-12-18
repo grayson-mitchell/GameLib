@@ -17,7 +17,6 @@ import { BACKEND_FILES_FLOOR } from '../../testUtils/portSliceGate'
 import { stripSourceComments } from '../../testUtils/stripSourceComments'
 
 const REGISTRATIONS = [
-  'registerDevEpicCookieSweepFlow',
   'registerEngineWineResolvers',
   // Phase 94 Plan 22: the shortcuts registration is deleted; the `processShortcut` hotkey listener is the once-only
   // registration that moved (`appShellFlowRegistration.ts`), and handlers.ts calls it exactly once.

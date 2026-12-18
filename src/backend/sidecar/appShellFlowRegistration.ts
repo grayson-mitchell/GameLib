@@ -2,13 +2,13 @@
  * Curated app-shell channel registration (Phase 34.1 Plan 04,
  * D-03/D-08/D-09/D-13, REQ-34.1-05/REQ-34.1-09/REQ-34.1-12).
  *
- * Registers the 18 sidecar-routed app-shell channels (5 invoke + 13 send) onto platformApi's
+ * Registers the sidecar-routed app-shell channels (4 invoke + 7 send; the others are native in the Rust router) onto platformApi's
  * `ipcMain` recorder, importing the REAL `backend/appshell/*` functions
  * extracted by Plan 34.1-02 unchanged (mirrors `installFlowRegistration.ts`'s
  * / `settingsFlowRegistration.ts`'s own objective — prove the real logic runs
  * behind the new transport, not a reimplementation):
  *
- *   invoke (5, `deps.ipc.handle`):
+ *   invoke (4, `deps.ipc.handle`):
  *     - `getLoginBackground` -> `appshell/themes.ts` (the custom-theme and
  *       Custom CSS reads beside it were removed in quick 261031-bst)
  *     - `getAppManagementStatus` is NOT registered here: since Phase 98 (98-01) the Rust native router
@@ -18,9 +18,7 @@
  *       serves it (`src-tauri/src/native_router.rs`, Phase 83 D-01)
  *     - `getLatestReleases`/`getCurrentChangelog` -> `appshell/releases.ts`
  *       (`main.ts:765/767`)
- *     - `getWebviewPreloadPath` -> a declared-empty `''` (D-12: Tauri has no
- *       `<webview>` tag, the login-webview story is Phase 34.4's, Phase 33
- *       D-09 already recorded `session` as an accepted gap)
+ *     - `getWebviewPreloadPath` is deleted (Phase 98, 98-05, D-10): a declared-empty `''` with no caller
  *     - `trayResolveRunner` (Phase 35 Plan 06, D-06) -> resolves a bare
  *       appName to its `Runner` for the Tauri tray's recent-game launch.
  *       Called by the RUST SHELL, not the renderer — the same
@@ -42,8 +40,7 @@
  *     - `abort` -> `callAbortController(id)`, imported directly from
  *       `utils/aborthandler/aborthandler.ts` (`main.ts:15` shape) — NOT via
  *       `utils/ipc_handler.ts` (D-09 below)
- *     - `setTitleBarOverlay` -> a logged no-op (D-13): no native overlay
- *       survives D-06's own-buttons-everywhere choice under Tauri
+ *     - `setTitleBarOverlay` is deleted (Phase 98, 98-05, D-10): a logged no-op with no caller left
  *     - `frontendReady` (D-11, Plan 05, REQ-34.6-04/07/13) -> a deliberate
  *       subset of `main.ts:560-601`: `logSendHandlerReached` (the send-kind
  *       observable), the `logInfo('Frontend Ready', ...)` equivalent, and the
@@ -201,8 +198,6 @@ function logSendFailure(channel: string, error: unknown): void {
  * release (the shell that owns the assertion is the one that closed the pipe).
  */
 export interface AppShellState {
-  /** D-12: logged once, never silent -- see `getWebviewPreloadPath`. True the first time only. */
-  claimWebviewPreloadWarning(): boolean
   /**
    * CR-02 (35-REVIEW.md, plan 35-21): `frontendReady`'s boot-time download-queue auto-resume
    * (and, since 260922-v2e, `detectVCRedist`) must run at most once per boot. Returns true to
@@ -221,15 +216,9 @@ export interface AppShellState {
 }
 
 export function createAppShellState(deps: { clock: Clock }): AppShellState {
-  let webviewPreloadPathWarned = false
   let frontendReadyBootWorkDone = false
   let trayColorTimer: TimerHandle | undefined
   return {
-    claimWebviewPreloadWarning() {
-      if (webviewPreloadPathWarned) return false
-      webviewPreloadPathWarned = true
-      return true
-    },
     claimFrontendReadyBootWork() {
       if (frontendReadyBootWorkDone) return false
       frontendReadyBootWorkDone = true
@@ -297,7 +286,7 @@ export interface AppShellFlowDeps
 }
 
 /**
- * Registers the app-shell channels, 6 invoke and 13 send (19; the census total of this file is one higher
+ * Registers the app-shell channels, 4 invoke and 7 send (11; the census total of this file is one higher
  * since Phase 94 plan 22 moved the `processShortcut` hotkey here, see `registerProcessShortcut`). Called once from
  * `handlers.ts` — this
  * module owns no side effects at import time beyond the imports above; the
@@ -309,7 +298,7 @@ export interface AppShellFlowDeps
  * caller that invokes it directly (see the call site below for the full rationale).
  */
 export function registerAppShellFlows(deps: AppShellFlowDeps): void {
-  // ── invoke (6) ─────────────────────────────────────────────────────────
+  // ── invoke (4) ─────────────────────────────────────────────────────────
   // Was 8 under the original Phase 34.1 D-01 set; `getLoginBackground` is a
   // later addition (user-selectable Manage Accounts background artwork), and
   // `getHeroicVersion` moved to the Rust native router in Phase 83 (83-03).
@@ -327,16 +316,9 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
     getCurrentChangelogEntry(deps)
   )
 
-  deps.ipc.handle('getWebviewPreloadPath', async () => {
-    if (deps.appShell.claimWebviewPreloadWarning()) {
-      console.warn(
-        "[appShellFlowRegistration] getWebviewPreloadPath(): declared-empty return (D-12) -- Tauri has no <webview> tag; the login-webview story is Phase 34.4's"
-      )
-    }
-    return ''
-  })
+  // Phase 98 (98-05, D-10): `getWebviewPreloadPath` (a declared-empty `''` with no caller) is deleted.
 
-  // ── send (14) ─────────────────────────────────────────────────────────
+  // ── send (7) ─────────────────────────────────────────────────────────
 
   deps.ipc.on('changeLanguage', (_event: unknown, ...args: unknown[]) => {
     changeLanguage(deps, args[0] as string).catch((error) =>
@@ -401,14 +383,7 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
   // Phase 98 (98-05): `lock` and `unlock` are native `app-shell` sends of the Rust router (nativeChannels.json): the two held wake-lock
   // ids live in `app_shell_native.rs`, and the exit path's `wake_lock_release_all` still releases them.
 
-  // D-13: setTitleBarOverlay has no native overlay left to target under D-06
-  // (GameLib's own titlebar buttons render on every platform when frameless)
-  // -- a declared, logged no-op. Never throws.
-  deps.ipc.on('setTitleBarOverlay', () => {
-    console.warn(
-      "[appShellFlowRegistration] setTitleBarOverlay(): logged no-op (D-13) -- no native titlebar overlay survives under Tauri once D-06 puts GameLib's own buttons on every platform when frameless"
-    )
-  })
+  // Phase 98 (98-05, D-10): `setTitleBarOverlay` (a logged no-op under D-06) is deleted with its one renderer call.
 
   // D-11 (Phase 34.6 Plan 05, REQ-34.6-04/07/13): frontendReady, send-kind.
   // `logSendHandlerReached` is the FIRST statement -- the only proof this

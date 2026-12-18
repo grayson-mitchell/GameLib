@@ -179,7 +179,8 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // 1106 -> 1103 at the merge of main into 97.3 (2026-12-18): 97.3-18 deleted the 3 non-test files of testUtils/steamBridgeOracle; measured 1103.
 // 1103 -> 1101 at Phase 98 plan 98-01 (2026-12-18): `clipboardFlowRegistration.ts`, `appManagement.ts` and their two tests leave the walk (net of
 // 98-04's onlineMonitorOracle harness and its test, which joined it first); measured 1101.
-const SCANNED_FILES_FLOOR = 1101
+// 1101 -> 1099 at Phase 98 plan 98-05 (2026-12-18): `sidecar/devEpicCookieSweepRegistration.ts` and `constants/urls.ts` deleted; measured 1099.
+const SCANNED_FILES_FLOOR = 1099
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

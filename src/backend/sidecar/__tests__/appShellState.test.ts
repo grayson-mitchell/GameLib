@@ -26,15 +26,12 @@ describe('createAppShellState', () => {
 
   // Phase 98 (98-05): the held wake-lock ids moved to the Rust shell with `lock` and `unlock` (`app_shell_native.rs`).
 
-  it('claims the boot work and the preload warning once per instance', () => {
+  it('claims the boot work once per instance', () => {
     const a = createAppShellState({ clock: createFakeClock() })
     expect(a.claimFrontendReadyBootWork()).toBe(true)
     expect(a.claimFrontendReadyBootWork()).toBe(false)
-    expect(a.claimWebviewPreloadWarning()).toBe(true)
-    expect(a.claimWebviewPreloadWarning()).toBe(false)
     const b = createAppShellState({ clock: createFakeClock() })
     expect(b.claimFrontendReadyBootWork()).toBe(true)
-    expect(b.claimWebviewPreloadWarning()).toBe(true)
   })
 })
 

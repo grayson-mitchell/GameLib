@@ -1107,8 +1107,11 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  * 254 -> 244 at the merge of main into 97.3 (2026-12-18): main's Phase 93 plans (93-19, 93-21, 93-22) deleted ten own-line
  * `deletedBy` rows from the census files (the update gate's row among them, with bridgeLaunchUpdateGate.ts); measured, the
  * merged tree reads 244.
+ *
+ * 244 -> 243 at Phase 98 plan 98-05 (2026-12-18): the `registerDevEpicCookieSweepFlow` row left `humbleShortcutsShimSchedule.test.ts` with
+ * its file (the dead dev cookie-sweep channel); measured, the tree reads 243.
  */
-const PHASE_97_ROWS_FLOOR = 244
+const PHASE_97_ROWS_FLOOR = 243
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

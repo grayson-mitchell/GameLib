@@ -21,8 +21,7 @@ import {
   logWarning,
   logDebug
 } from 'backend/logger'
-import { basename, dirname, join, normalize } from 'path'
-import { homedir } from 'os'
+import { basename, dirname, join } from 'path'
 import * as fileSize from 'filesize'
 import { showDialogBoxModalAuto, type DialogBoxDeps } from './dialog/dialog'
 import type { SendFrontendMessage } from './host/frontendMessage'
@@ -840,48 +839,6 @@ async function shutdownWine(
   }
 }
 
-/**
- * Expands the variables `echo` used to expand, without a shell: on Windows
- * `%VAR%` (unknown names stay literal, as cmd left them), elsewhere `$VAR`,
- * `${VAR}` (unset expands to '', as sh did) and a leading `~` / `~/`.
- * Nothing else is interpreted, so `$(...)`, backticks, `;`, `&` and `|` stay
- * literal — the input can be a GOG remote-config save location or come from
- * the renderer via the `getShellPath` invoke channel.
- */
-function expandPathVariables(
-  path: string,
-  windows: boolean,
-  env: NodeJS.ProcessEnv,
-  home: string
-): string {
-  if (windows) {
-    const lookup = (name: string) => {
-      const key = Object.keys(env).find(
-        (k) => k.toUpperCase() === name.toUpperCase()
-      )
-      return key === undefined ? undefined : env[key]
-    }
-    return path.replace(
-      /%([^%]+)%/g,
-      (match, name: string) => lookup(name) ?? match
-    )
-  }
-  const expanded = path.replace(
-    /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g,
-    (_match, braced?: string, bare?: string) => env[braced ?? bare ?? ''] ?? ''
-  )
-  return expanded.replace(/^~(?=\/|$)/, home)
-}
-
-// Still returns a Promise: the `getShellPath` invoke channel and save_sync.ts
-// await it, and its old shell-backed body was async.
-const getShellPath = (path: string): Promise<string> =>
-  Promise.resolve(
-    normalize(
-      expandPathVariables(path, isWindows, process.env, homedir()).trim()
-    )
-  )
-
 const RSYNC_PROBE_TIMEOUT_MS = 5_000
 const ROSETTA_PROBE_TIMEOUT_MS = 10_000
 
@@ -1365,7 +1322,6 @@ export {
   detectVCRedist,
   VC_REDIST_PROBE_TIMEOUT_MS,
   shutdownWine,
-  getShellPath,
   getLatestReleases,
   getWineFromProton,
   getFileSize,
@@ -1380,6 +1336,5 @@ export {
 
 // Exported only for testing purpose
 export const testingExportsUtils = {
-  semverGt,
-  expandPathVariables
+  semverGt
 }

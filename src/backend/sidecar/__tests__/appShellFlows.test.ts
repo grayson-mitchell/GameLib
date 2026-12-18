@@ -490,17 +490,7 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
     expect(response?.error).toBeUndefined()
   })
 
-  it('REQ-34.1-05/D-12 getWebviewPreloadPath (invoke) resolves a declared-empty string', async () => {
-    const { input, frames } = boot()
-    writeInvoke(input, 'webview-preload-1', 'getWebviewPreloadPath', [])
-    await flush()
-
-    const response = frames.find((f) => f.id === 'webview-preload-1') as
-      | { ok: boolean; result?: unknown }
-      | undefined
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toBe('')
-  })
+  // Phase 98 Plan 05 (D-10): `getWebviewPreloadPath` is deleted.
 
   // ── send (10) ───────────────────────────────────────────────────────────
 
@@ -835,21 +825,7 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
   // Phase 98 (98-05): `lock` and `unlock` are native `app-shell` sends of the Rust router; the kind-split cases (REQ-35-20) are Rust
   // tests in `app_shell_native.rs`.
 
-  it('REQ-34.1-09/D-13 setTitleBarOverlay (send) logs a D-13-tagged warning naming the channel, never throws', async () => {
-    const { input } = boot()
-    writeSend(input, 'title-bar-overlay-1', 'setTitleBarOverlay', [
-      { color: '#000000' }
-    ])
-    await flush()
-
-    expect(
-      warnSpy.mock.calls.some(
-        ([msg]) =>
-          String(msg).includes('setTitleBarOverlay') &&
-          String(msg).includes('D-13')
-      )
-    ).toBe(true)
-  })
+  // Phase 98 Plan 05 (D-10): `setTitleBarOverlay` is deleted.
 
   // ── frontendReady (send, D-11) — Phase 34.6 Plan 05 (REQ-34.6-04/07/13) ────
 

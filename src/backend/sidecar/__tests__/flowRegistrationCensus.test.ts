@@ -85,9 +85,9 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // `shortcutsFlowRegistration.ts`, installed by `registerProcessShortcut`.
   // Phase 98 Plan 01 (2026-12-18): invoke 6 -> 5, send 14 -> 13 -- `getAppManagementStatus` and `openAppManagementSettings` are native
   // `app-shell` channels of the Rust router.
-  // Phase 98 Plan 05 (2026-12-18): send 13 -> 8 -- `notify`, `lock`, `unlock`, `openWebviewPage` and `relaunchApp` are native `app-shell`
-  // sends of the Rust router.
-  'appShellFlowRegistration.ts': { invoke: 5, send: 8 },
+  // Phase 98 Plan 05 (2026-12-18): send 13 -> 7 -- `notify`, `lock`, `unlock`, `openWebviewPage` and `relaunchApp` are native `app-shell`
+  // sends of the Rust router, and `setTitleBarOverlay` is deleted (D-10); invoke 5 -> 4, `getWebviewPreloadPath` is deleted (D-10).
+  'appShellFlowRegistration.ts': { invoke: 4, send: 7 },
   // Phase 88.1 Plan 10 (D-19): send 2 -> 1 -- `copySystemInfoToClipboard` is a native `info` send.
   // `clipboardFlowRegistration.ts` is deleted (Phase 98 Plan 01, 2026-12-18): its last two channels, `clipboardReadText` and
   // `clipboardWriteText`, are native `app-shell` channels of the Rust router.
@@ -155,7 +155,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 92.1 Plan 04 (D-21): invoke 10 -> 8 -- `getGogdlVersion` and `getGOGLinuxInstallersLangs` are native `gog` channels.
   // Phase 92.1 Plan 09 (D-21): invoke 8 -> 7 -- `syncGOGSaves` is a native `gog` channel.
   // Phase 92.3 Plan 11: invoke 7 -> 6 -- `getDefaultSavePath` is a native `app-shell` channel.
-  'runnerMiscFlowRegistration.ts': { invoke: 5, send: 0 },
+  // Phase 98 Plan 05 (2026-12-18): invoke 5 -> 4 -- `getCometVersion` is deleted (D-10).
+  'runnerMiscFlowRegistration.ts': { invoke: 4, send: 0 },
   // Phase 84 Plan 05 / 84-05 (2026-11-21): invoke 11 -> 10 -- `getLogContent` is served by the Rust
   // native router (`nativeChannels.json`, slice `logger`); its registration is deleted here.
   // Phase 88.1 Plan 10 (D-19): invoke 10 -> 9 -- `getSystemInfo` is a native `info` channel.
@@ -170,7 +171,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // router (`nativeChannels.json`); its registration is deleted here.
   // Phase 98 Plan 05 (2026-12-18): send 10 -> 6 -- `openKofiPage`, `openLoginPage`, `openWinePrefixFAQ` and `openSidInfoPage` are native
   // `app-shell` sends of the Rust router.
-  'shellFilesFlowRegistration.ts': { invoke: 3, send: 6 },
+  // ... and invoke 3 -> 2: `getShellPath` is deleted (D-10).
+  'shellFilesFlowRegistration.ts': { invoke: 2, send: 6 },
   // Quick 261012-ca6 (2026-10-12): invoke 4 -> 6, send 3 -> 1 -- `addShortcut` and
   // `removeShortcut` moved from send to invoke so the renderer can learn the write's outcome.
   // Phase 94 Plan 11: invoke 6 -> 5 -- `shortcutsExists` is the scheduled resolver `resolveShortcutsExists`
@@ -392,10 +394,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  * Lowered 84 -> 82 by Phase 98 Plan 01 (2026-12-18): the family counts 82 after `clipboardReadText`, `clipboardWriteText`, `getMaxCpus`,
  * `getAppManagementStatus` and `openAppManagementSettings` (five registrations, 87 -> 82) went native; the floor is the measured count.
  *
- * Lowered 82 -> 73 by Phase 98 Plan 05 (2026-12-18): `openKofiPage`, `openLoginPage`, `openWinePrefixFAQ`, `openSidInfoPage`, `notify`, `lock`,
- * `unlock`, `openWebviewPage` and `relaunchApp` went native (nine registrations); the floor is the measured count.
+ * Lowered 82 -> 69 by Phase 98 Plan 05 (2026-12-18): `openKofiPage`, `openLoginPage`, `openWinePrefixFAQ`, `openSidInfoPage`, `notify`, `lock`,
+ * `unlock`, `openWebviewPage` and `relaunchApp` went native (nine registrations) and `getWebviewPreloadPath`, `setTitleBarOverlay`,
+ * `devSweepEpicCookieDomain`, `getCometVersion` and `getShellPath` were deleted (D-10). The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 73
+const REGISTRATIONS_FLOOR = 69
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -467,7 +470,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=73 registrations, >=12 modules with at least one)', () => {
+    it('the registration counter finds the family (>=69 registrations, >=12 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send

@@ -2,7 +2,7 @@
  * Curated shell/files/diagnostics channel registration (Phase 34.3 Plans 01
  * and 02, D-14, REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06/REQ-34.3-13).
  *
- * Registers 9 of this slice's 22 channels onto platformApi's `ipcMain`
+ * Registers 8 of this slice's 22 channels onto platformApi's `ipcMain`
  * recorder, importing the REAL `backend/utils.ts` / `backend/utils/filesystem`
  * functions UNCHANGED:
  *
@@ -27,14 +27,13 @@
  *       is added here or in `utils.ts`; the `app.relaunch()` -> `app.quit()` ordering race
  *       is fixed entirely inside `platformApi` by plan 34.3-05 (`main.ts:813`)
  *
- *   invoke (deps.ipc.handle, 3):
+ *   invoke (deps.ipc.handle, 2):
  *     - `checkDiskSpace` -> `utils/filesystem`'s `getDiskInfo`/`isWritable`/
  *       `isAccessibleWithinFlatpakSandbox`, gated by the zod `Path` schema's
  *       `.parse()` — this throw-on-invalid-input IS the ASVS V5 control for
  *       this channel (T-34.3-01); it is preserved unchanged, never swapped
  *       for node's `path.parse` and never wrapped in a try/catch that would
  *       swallow the validation error (`main.ts:668-684`)
- *     - `getShellPath` -> `utils.ts`'s `getShellPath(path)` (`main.ts:1421`)
  *     - `pathExists` -> `graceful-fs`'s `existsSync(path)`, the same module
  *       `main.ts:27` imports it from (`main.ts:1461-1463`)
  *
@@ -86,7 +85,6 @@ import { classifyFolderTarget } from './openPolicy'
 import { assertContainedPath } from './rendererPathGuard'
 import {
   showItemInFolder as showItemInFolderImpl,
-  getShellPath,
   getFileSize,
   clearCache,
   startLegendaryCleanup,
@@ -117,7 +115,7 @@ function logSendFailure(channel: string, error: unknown): void {
 }
 
 /**
- * Registers this module's 9 shell/files/diagnostics channels (3 invoke + 6
+ * Registers this module's 8 shell/files/diagnostics channels (2 invoke + 6
  * send; quick 261115-tk8 deleted five link-opener sends, Phase 72 D-09 deleted
  * `removeFolder`, Phase 83 plan 06 moved `openExternalUrl` to Rust, Phase 98
  * plan 98-05 moved the four fixed-page openers).
@@ -316,7 +314,7 @@ export function registerShellFilesFlows(deps: {
     }).catch((error) => logSendFailure('resetHeroic', error))
   })
 
-  // ── invoke (3): filesystem/diagnostics ────────────────────────────────────
+  // ── invoke (2): filesystem/diagnostics ────────────────────────────────────
 
   deps.ipc.handle(
     'checkDiskSpace',
@@ -342,9 +340,7 @@ export function registerShellFilesFlows(deps: {
     }
   )
 
-  deps.ipc.handle('getShellPath', async (_event: unknown, ...args: unknown[]) =>
-    getShellPath(args[0] as string)
-  )
+  // Phase 98 (98-05, D-10): `getShellPath` is deleted (no renderer caller; the only other user of the expansion was a test).
 
   deps.ipc.handle('pathExists', async (_event: unknown, ...args: unknown[]) =>
     existsSync(args[0] as string)

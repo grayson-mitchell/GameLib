@@ -40,30 +40,20 @@ export const appShellSyncArgs = {
   quit: noArgs,
   // Phase 98 (98-01): `openAppManagementSettings` is a native `app-shell` send of the Rust router (nativeChannels.json).
   abort: z.tuple([nonEmptyString(256)]),
-  changeTrayColor: noArgs,
-  // The renderer reads these from computed CSS, so every value is a string; the handler is a
-  // logged no-op under Tauri.
-  setTitleBarOverlay: z.tuple([
-    z.strictObject({
-      color: z.string().max(256).optional(),
-      symbolColor: z.string().max(256).optional(),
-      height: z.union([z.number(), z.string().max(64)]).optional()
-    })
-  ])
+  changeTrayColor: noArgs
+  // Phase 98 (98-05, D-10): `setTitleBarOverlay` is deleted (a logged no-op with no caller left).
 }
 
 export const appShellAsyncArgs = {
   // Phase 98 (98-01): `getAppManagementStatus` is a native `app-shell` invoke of the Rust router (nativeChannels.json).
   getLatestReleases: noArgs,
   getCurrentChangelog: noArgs,
-  getWebviewPreloadPath: noArgs,
   getLoginBackground: noArgs
 }
 
 interface AppShellAsyncReturns {
   getLatestReleases: Promise<Release[]>
   getCurrentChangelog: Promise<Release | null>
-  getWebviewPreloadPath: string
   // Resolves a `data:` URL for the configured Manage Accounts background, or
   // '' to mean "use the bundled default artwork".
   getLoginBackground: Promise<string>

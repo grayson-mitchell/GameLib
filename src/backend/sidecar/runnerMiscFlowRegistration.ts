@@ -30,10 +30,10 @@
  * 34.5-RESEARCH.md and this plan's own `<interfaces>` block; no send-kind channels in this
  * cluster):
  *
- *   invoke (deps.ipc.handle, 12):
+ *   invoke (deps.ipc.handle, 12, 4 live):
  *     - `getLegendaryVersion`         -> utils/ipc_handler.ts:18 (DONE — plan 34.5-07)
  *     - `getGogdlVersion`             -> native `gog` slice since Phase 92.1 (92.1-04, D-21); no handle here
- *     - `getCometVersion`             -> utils/ipc_handler.ts:20 (DONE — plan 34.5-07; D-04's channel)
+ *     - `getCometVersion`             -> deleted in Phase 98 (98-05, D-10): no caller
  *     - `getNileVersion`              -> native `nile` slice since Phase 92.3 (92.3-15, D-21); no handle here
  *     - `callTool`                    -> tools/ipc_handler.ts:25 (DONE — plan 34.5-12 Task 1)
  *     - `egsSync`                     -> native `legendary` slice since Phase 91.1 (91.1-21, D-22); no handle here
@@ -81,7 +81,7 @@
 
 import { isStore } from 'common/storeCapabilities'
 import type { IpcRegistry } from './ipcRegistry'
-import { getCometVersion, getLegendaryVersion } from '../utils/helperBinaries'
+import { getLegendaryVersion } from '../utils/helperBinaries'
 import type { Runner } from 'common/types'
 import type { Game } from 'common/types/game_manager'
 import type { AppPaths } from '../process/context'
@@ -99,7 +99,7 @@ interface RunnerMiscDeps {
 }
 
 /**
- * Registers this cluster's 5 invoke-kind channels. Called once from `handlers.ts` — this module
+ * Registers this cluster's 4 invoke-kind channels. Called once from `handlers.ts` — this module
  * owns no side effects at import time; the caller decides when registration onto the handler
  * registry happens.
  *
@@ -129,15 +129,7 @@ export function registerRunnerMiscFlows(
   )
   // Phase 92.1 (92.1-04, D-21): `getGogdlVersion` is a native `gog` channel (the Rust `gog_version`, `gogdl --version` run through the
   // crate's runner); this module registers no handle for it (one owner, D-12).
-  // D-04: `comet` is GOG's Galaxy Communication replacement, gated on
-  // `gameInfo.runner === 'gog'` at `launcher.ts:973`.
-  deps.ipc.handle('getCometVersion', () =>
-    getCometVersion({
-      runner: deps.runner,
-      config: deps.config,
-      paths: deps.paths
-    })
-  )
+  // Phase 98 (98-05, D-10): `getCometVersion` is deleted (no renderer caller; its reader left `helperBinaries`).
   // Phase 92.3 (92.3-15, D-21): `getNileVersion` is a native `nile` channel (the Rust `nile_version`, `nile --version` run through the
   // crate's runner); this module registers no handle for it (one owner, D-12).
 

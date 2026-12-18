@@ -39,10 +39,6 @@ const asyncTable: FixtureTable<typeof shellFilesAsyncArgs> = {
     valid: [['/home/user/Games'], ['C:\\Games']],
     invalid: [[], [123]]
   },
-  getShellPath: {
-    valid: [['~/Games/save']],
-    invalid: [[''], []]
-  },
   pathExists: {
     valid: [['/usr/bin/wine'], ['']],
     invalid: [[], [null]]

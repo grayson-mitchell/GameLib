@@ -43,7 +43,6 @@ export const runnerMiscAsyncArgs = {
     })
   ]),
   getLegendaryVersion: noArgs,
-  getCometVersion: noArgs,
   getAchievements: z.tuple([
     nonEmptyString(),
     runnerArg(),
@@ -69,7 +68,6 @@ export const runnerMiscAsyncArgs = {
 interface RunnerMiscAsyncReturns {
   callTool: Promise<void>
   getLegendaryVersion: Promise<string>
-  getCometVersion: Promise<string>
   getAchievements: Promise<GameAchievement[]>
   syncSaves: Promise<string>
   getPlaytimeFromRunner: Promise<number | undefined>

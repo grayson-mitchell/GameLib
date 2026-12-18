@@ -196,8 +196,8 @@ registerRunnerMiscFlows({
 
 // ── Describe 1: Registration kind ──────────────────────────────────────────────────────────────
 
-describe('registration kind — all 5 channels are registered with the correct kind, both directions', () => {
-  const VERSION_CHANNELS = ['getLegendaryVersion', 'getCometVersion']
+describe('registration kind — all 4 channels are registered with the correct kind, both directions', () => {
+  const VERSION_CHANNELS = ['getLegendaryVersion'] // Phase 98 (98-05, D-10): `getCometVersion` is deleted
   // Phase 92.1 Plan 04 (D-21): `getGogdlVersion` is a native `gog` channel, so this module registers it no more.
   // Phase 87 Plans 17 and 18 (D-14): `isRuntimeInstalled` and `downloadRuntime` are native `wine`
   // channels, so this module registers neither.
@@ -256,13 +256,13 @@ describe('registration kind — all 5 channels are registered with the correct k
     }
   )
 
-  it('the module is complete: exactly these 5 channels are handle-kind, and no channel from this module is send-kind', () => {
+  it('the module is complete: exactly these 4 channels are handle-kind, and no channel from this module is send-kind', () => {
     const allSix = [
       ...VERSION_CHANNELS,
       ...SAVES_SYNC_CHANNELS,
       ...LATE_DISCOVERED_CHANNELS
     ]
-    expect(allSix).toHaveLength(5)
+    expect(allSix).toHaveLength(4) // 5 -> 4 at Phase 98 Plan 05: `getCometVersion` is deleted
     for (const channel of allSix) {
       expect(handlerRegistry.has(channel)).toBe(true)
       expect((listenerRegistry.get(channel) ?? []).length).toBe(0)

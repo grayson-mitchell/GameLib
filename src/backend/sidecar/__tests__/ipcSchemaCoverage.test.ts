@@ -185,7 +185,9 @@ describe('IPC schema coverage (D-15)', () => {
     // Phase 98 Plan 05 (2026-12-18): the send floor 40 -> 26; `openKofiPage`, `openLoginPage`, `openWinePrefixFAQ`, `openSidInfoPage`,
     // `openWebviewPage`, `notify`, `lock`, `unlock` and `relaunchApp` went native on the `app-shell` slice (44 -> 35 registered, the same
     // 9-wide scan-miss margin).
-    expect(reg.invoke.size).toBeGreaterThan(72)
+    // Phase 98 Plan 05 (2026-12-18, D-10): the invoke floor 72 -> 68; `getWebviewPreloadPath`, `devSweepEpicCookieDomain`, `getCometVersion` and `getShellPath` are
+    // deleted (75 -> 71 registered).
+    expect(reg.invoke.size).toBeGreaterThan(68)
     expect(reg.send.size).toBeGreaterThan(26)
     expect(reg.push.size).toBeGreaterThan(30)
   })

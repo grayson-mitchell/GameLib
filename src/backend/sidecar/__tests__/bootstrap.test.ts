@@ -54,7 +54,6 @@ import {
 } from '../../testUtils/testServices'
 import { PassThrough } from 'node:stream'
 import * as util_os_processes from '../../utils/os/processes'
-import * as helperBinaries from '../../utils/helperBinaries'
 import { createStoreRegistry } from '../../stores/storeRegistry'
 import { bootFresh } from './helpers/sidecarHarness'
 import { createTestOnlineMonitor } from 'backend/testUtils/testOnlineMonitor'
@@ -162,9 +161,8 @@ describe('sidecar bootstrap (headless boot)', () => {
       expect(() => bootFresh({ services: prebuilt })).not.toThrow()
     })
 
-    it('a boot starts no system-info child and never touches comet (A-CR-1)', async () => {
+    it('a boot starts no system-info child (A-CR-1; the comet probe is deleted, Phase 98 D-10)', async () => {
       const spawnWrapper = jest.spyOn(util_os_processes, 'genericSpawnWrapper')
-      const comet = jest.spyOn(helperBinaries, 'getCometVersion')
       const rejections: unknown[] = []
       const onRejection = (reason: unknown) => rejections.push(reason)
       process.on('unhandledRejection', onRejection)
@@ -177,12 +175,10 @@ describe('sidecar bootstrap (headless boot)', () => {
         await new Promise((resolve) => setImmediate(resolve))
         await new Promise((resolve) => setImmediate(resolve))
         expect(spawnWrapper).not.toHaveBeenCalled()
-        expect(comet).not.toHaveBeenCalled()
         expect(rejections).toEqual([])
       } finally {
         process.off('unhandledRejection', onRejection)
         spawnWrapper.mockRestore()
-        comet.mockRestore()
       }
     })
   })

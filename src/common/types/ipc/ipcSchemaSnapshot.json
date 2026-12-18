@@ -1,6 +1,6 @@
 {
   "generatedBy": "meta/genIpcContract.ts",
-  "channelCount": 237,
+  "channelCount": 232,
   "channels": [
     {
       "channel": "abort",
@@ -455,24 +455,6 @@
       "returns": "boolean"
     },
     {
-      "channel": "devSweepEpicCookieDomain",
-      "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 253
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
-    },
-    {
       "channel": "dialogDisplayed",
       "kind": "send",
       "owner": "sidecar",
@@ -682,17 +664,6 @@
       "owner": "native",
       "args": [],
       "returns": "string[]"
-    },
-    {
-      "channel": "getCometVersion",
-      "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
     },
     {
       "channel": "getCrossoverIndex",
@@ -1268,24 +1239,6 @@
       }
     },
     {
-      "channel": "getShellPath",
-      "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
-    },
-    {
       "channel": "getSignInProbeOutcomes",
       "kind": "invoke",
       "owner": "native",
@@ -1464,17 +1417,6 @@
       "owner": "native",
       "args": [],
       "returns": "UserInfo | null"
-    },
-    {
-      "channel": "getWebviewPreloadPath",
-      "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
     },
     {
       "channel": "getWikiGameInfo",
@@ -3873,44 +3815,6 @@
               "appId",
               "userRoute"
             ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
-    },
-    {
-      "channel": "setTitleBarOverlay",
-      "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "color": {
-                "type": "string",
-                "maxLength": 256
-              },
-              "symbolColor": {
-                "type": "string",
-                "maxLength": 256
-              },
-              "height": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "string",
-                    "maxLength": 64
-                  }
-                ]
-              }
-            },
             "additionalProperties": false
           }
         ],

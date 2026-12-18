@@ -53,7 +53,7 @@ export function scanRegistrations(dir: string): ScannedRegistrations {
   for (const file of files) {
     const src = readFileSync(file, 'utf-8')
     const rel = file.slice(dir.length + 1).replace(/\\/g, '/')
-    // A file-local `const NAME = 'channel'` (devEpicCookieSweepRegistration's, not exported).
+    // A file-local `const NAME = 'channel'` (not exported).
     const local = new Map<string, string>()
     for (const c of src.matchAll(
       /\bconst\s+([A-Z][A-Z0-9_]*)\s*=\s*'([^']+)'/g

@@ -51,7 +51,7 @@ const MODULES: ModuleSpec[] = [
     // Phase 92.3 Plan 11: 7 -> 6. `getDefaultSavePath` is a native `app-shell` channel.
     // Phase 92.3 Plan 15: 6 -> 5. `getNileVersion` is a native `nile` channel.
     path: join(__dirname, '../runnerMiscFlowRegistration.ts'),
-    expectedCount: 5
+    expectedCount: 4 // 5 -> 4 at Phase 98 Plan 05: `getCometVersion` is deleted
   }
 ]
 
@@ -185,8 +185,9 @@ describe('invoke-return-value sweep anti-rot gate (F-34.5-G6-08 / U-34.5-15)', (
   // Phase 92.3 Plan 11: 13 -> 12, `getDefaultSavePath` is a native `app-shell` channel (the `runnerMisc` spec above, 7 -> 6).
   // Phase 92.3 Plan 15: 11 -> 5 (after `getAmazonLoginData`, 12 -> 11), the `runnerAuth` spec above is gone (its five channels are native) and `getNileVersion` is a native `nile`
   // channel (the `runnerMisc` spec above, 6 -> 5): 11 - 5 (the `runnerAuth` spec) - 1 (`getNileVersion`) = 5.
-  it('extracts exactly 5 channels total', () => {
-    expect(allChannels).toHaveLength(5)
+  // Phase 98 Plan 05 (2026-12-18, D-10): 5 -> 4, `getCometVersion` is deleted (no caller).
+  it('extracts exactly 4 channels total', () => {
+    expect(allChannels).toHaveLength(4)
   })
 
   it.each(MODULES)('$name has exactly $expectedCount channels', (spec) => {

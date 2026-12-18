@@ -2,9 +2,7 @@
  * Schemas for channels no `<Domain>` file declares (Phase 67, plan 18; RESEARCH open question 2).
  *
  * These are shell-originated (`health`, `trayResolveRunner`, `shellWindowFocused`,
- * `handleProtocolUrl`, the steam-poll callbacks, `storeMirrorEvent`), and the
- * DEV-ONLY `devSweepEpicCookieDomain` (deliberately not on the preload surface; see
- * devEpicCookieSweepRegistration.ts). They are NOT part of the `ipc/index.ts` umbrella types, so
+ * `handleProtocolUrl`, the steam-poll callbacks, `storeMirrorEvent`). They are NOT part of the `ipc/index.ts` umbrella types, so
  * they never appear on `window.api`. The map names carry no Sync/Async suffix so the census
  * parser (`ipcDomainParse`) does not treat them as a declared domain part.
  *
@@ -545,8 +543,6 @@ const noArgs = z.tuple([])
 
 export const sidecarInternalInvokeArgs = {
   health: noArgs,
-  // DEV-ONLY (unpackaged sidecars); driven from DevTools with ['fortnite.com'].
-  devSweepEpicCookieDomain: z.tuple([nonEmptyString(253)]),
   trayResolveRunner: z.tuple([nonEmptyString(256)]),
   // The `gamelib://` prefix check stays in bootstrap.ts (D-05).
   handleProtocolUrl: z.tuple([nonEmptyString(8192)]),

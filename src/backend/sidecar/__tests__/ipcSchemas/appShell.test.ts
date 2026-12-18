@@ -28,21 +28,12 @@ const syncTable: FixtureTable<typeof appShellSyncArgs> = {
   frontendReady: noArgs,
   quit: noArgs,
   abort: { valid: [['game-1']], invalid: [[], [''], [1]] },
-  changeTrayColor: noArgs,
-  setTitleBarOverlay: {
-    valid: [
-      [{}],
-      [{ color: '#fff', symbolColor: '#000', height: '32px' }],
-      [{ height: 32 }]
-    ],
-    invalid: [[], [{ bogus: 1 }], [{ color: 1 }], ['x']]
-  }
+  changeTrayColor: noArgs
 }
 
 const asyncTable: FixtureTable<typeof appShellAsyncArgs> = {
   getLatestReleases: noArgs,
   getCurrentChangelog: noArgs,
-  getWebviewPreloadPath: noArgs,
   getLoginBackground: noArgs
 }
 

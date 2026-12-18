@@ -26,7 +26,8 @@
  * (`noIntraPhaseRowsLeft`).
  *
  * 98-02 (2026-12-17): the shell phase split into 98, 98.1, 98.2, 98.3, 98.4 and 98.5, so a row dated for the shell names the
- * sub-phase that deletes its last caller; a row left at 98 is deleted by a named 98 plan (`registerDevEpicCookieSweepFlow`, 98-05).
+ * sub-phase that deletes its last caller; a row left at 98 is deleted by a named 98 plan. (`registerDevEpicCookieSweepFlow`, the one
+ * row 98-02 left at 98 for 98-05, was deleted with its file by 98-05.)
  *
  * Discovery, in both directions against the in-scope rows (by file and name): every exported value
  * binding (a function or a const, never a type) under `src/backend/humbleshortcuts/`, every function
@@ -85,7 +86,8 @@ import * as ts from 'typescript'
 // 358 -> 354 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 354.
 // 354 -> 351 at the merge of main into 97.3 (2026-12-18): 97.3-18 deleted the 3 non-test files of testUtils/steamBridgeOracle; measured 351.
 // 351 -> 350 at Phase 98 plan 98-01 (2026-12-18): clipboardFlowRegistration.ts and appshell/appManagement.ts deleted (98-04's onlineMonitorOracle/harness.ts added one first, so the walk read 352); measured 350.
-const BACKEND_FILES_FLOOR = 350
+// 350 -> 348 at Phase 98 plan 98-05 (2026-12-18): `sidecar/devEpicCookieSweepRegistration.ts` and `constants/urls.ts` deleted (the dead dev cookie-sweep channel and the three page URLs that moved to Rust); measured 348.
+const BACKEND_FILES_FLOOR = 348
 const HUMBLESHORTCUTS_DIR = 'src/backend/humbleshortcuts'
 const RESOLVERS_FILE = 'src/backend/sidecar/shortcutsResolvers.ts'
 const CHANNEL_PREFIXES = ['RUST_HUMBLE_', 'RUST_SHORTCUTS_'] as const
@@ -144,7 +146,6 @@ interface ScheduleRow {
 const LOGIN_SEAM_CALLERS: readonly string[] = [
   'src/backend/services/types.ts',
   'src/backend/sidecar/bootstrap.ts',
-  'src/backend/sidecar/devEpicCookieSweepRegistration.ts',
   'src/backend/sidecar/loginSeamRegistration.ts',
   'src/backend/sidecar/oauthLoginCapture.ts',
   'src/backend/sidecar/oauthLoginFlowRegistration.ts',
@@ -181,8 +182,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: ['src/backend/sidecar/handlers.ts'],
     // 92-02 flag F-D (the seam rows below carry the same), resolved at 92.2-01 by a move to 98 (operator decision 2026-12-15, H3):
     // `oauthLoginCapture.ts`, `oauthLoginFlowRegistration.ts` and `runnerAuthFlowRegistration.ts` read the seam, and the store embed
-    // and `devEpicCookieSweepRegistration.ts` (98) do. They outlive nile's `user.ts` (92.3), so the seam's last caller is 98.
-    // 98-02 (2026-12-17): 98 -> 98.4. The login-window seam family (`loginSeamRegistration.ts`, `login/*`, `oauthLoginCapture.ts`, `oauthLoginFlowRegistration.ts`) is the OAuth capture and login seam family (98.4); the store embed (98-07) and the dev cookie sweep (98-05) that also read the seam leave earlier.
+    // do too. They outlive nile's `user.ts` (92.3), so the seam's last caller is 98. (`devEpicCookieSweepRegistration.ts`, the other reader, was deleted by 98-05.)
+    // 98-02 (2026-12-17): 98 -> 98.4. The login-window seam family (`loginSeamRegistration.ts`, `login/*`, `oauthLoginCapture.ts`, `oauthLoginFlowRegistration.ts`) is the OAuth capture and login seam family (98.4); the store embed (98-07) that also reads the seam leaves earlier (the dev cookie sweep, 98-05, already left).
     deletedBy: 98.4
   },
   // The install registration (94-04, D-03): installs the seam into the boot slot and carries the
@@ -218,17 +219,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // 98-02 (2026-12-17): 98 -> 98.4. Same family (`login/*`, 98.4).
     deletedBy: 98.4
   },
-  // The DEV-ONLY Epic cookie-host sweep channel (`devSweepEpicCookieDomain`, D-35-19-15). It imports no Epic TypeScript, so
-  // it survives the Epic TypeScript deletion (91.2-14) and is scheduled here (91.2-29). Its one caller is the sidecar
-  // registration list; it reads the login-window seam, so it goes with the shell cutover in 98, like the seam it reads.
-  {
-    name: 'registerDevEpicCookieSweepFlow',
-    file: 'src/backend/sidecar/devEpicCookieSweepRegistration.ts',
-    shape: 'relocated',
-    callers: ['src/backend/sidecar/handlers.ts'],
-    // 98-02 (2026-12-17): stays 98: deleted by 98-05 with the dead dev cookie-sweep channel.
-    deletedBy: 98
-  },
+  // The DEV-ONLY Epic cookie-host sweep row (`registerDevEpicCookieSweepFlow`) was deleted with its file by 98-05 (D-10).
   // The browser user agent helper (94-04, D-03), moved unchanged. The Epic sign-in flow that read it
   // was deleted in 91.2-14; the login-seam registration reads it until 98 (H3). The Rust user agent port (94-17) is pinned to the vectors in the moved test.
   {

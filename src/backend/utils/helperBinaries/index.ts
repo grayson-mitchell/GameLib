@@ -1,14 +1,9 @@
-import { getCometBin, getLegendaryBin } from 'backend/utils'
+import { getLegendaryBin } from 'backend/utils'
 import { join } from 'path'
-import type { ManagerDeps } from 'backend/services/types'
 import type { AppPaths } from 'backend/process/context'
 import type { GlobalConfigSlice } from 'backend/config'
 import type { ProbeDeps } from '../os/processes'
 
-/** R1 slice: the runner managers the version probes ask. */
-export type VersionProbeDeps = Pick<ManagerDeps, 'libraryManagers'>
-
-const COMET_VERSION_TIMEOUT_MS = 5000
 const LEGENDARY_VERSION_TIMEOUT_MS = 5000
 
 /** What the legendary version probe reads: the binary's location and the runner that runs it (the same slice as comet's). */
@@ -48,29 +43,6 @@ async function getLegendaryVersion(
   return `${version} ${codename}`
 }
 
-async function getCometVersion(
-  deps: ProbeDeps & {
-    config: Pick<GlobalConfigSlice, 'getSettings'>
-    paths: Pick<AppPaths, 'publicDir'>
-  }
-): Promise<string> {
-  const path = getCometBin(deps)
-  // Bounded: a hung comet must not stall the System Information dump.
-  let result
-  try {
-    result = await deps.runner.run(join(path.dir, path.bin), ['--version'], {
-      timeoutMs: COMET_VERSION_TIMEOUT_MS,
-      stdin: ''
-    })
-  } catch {
-    return 'invalid'
-  }
-
-  if (result.timedOut) return 'invalid'
-
-  return result.stdout.trimEnd()
-}
-
 // `getNileVersion` is a native `nile` channel since Phase 92.3 Plan 15 (the Rust `nile_version`, `nile --version` through the crate's runner).
 
-export { getLegendaryVersion, getCometVersion }
+export { getLegendaryVersion }
