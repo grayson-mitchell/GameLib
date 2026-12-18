@@ -11,6 +11,7 @@
 //! - [`game`]: the game page's `getGameInfo` reply shaping (98-10), called by the shell's native handlers; 98-11 and 98-12 add the other game channels.
 
 pub mod connectivity;
+pub mod exe_path;
 pub mod files;
 pub mod game;
 pub mod store_embed;

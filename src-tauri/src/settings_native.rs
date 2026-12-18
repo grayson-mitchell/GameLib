@@ -345,6 +345,19 @@ async fn write_config_over(
     Err(word)
 }
 
+/// `showUpdateSetting` (invoke, slice `settings`): whether the Settings screen offers the update check.
+fn update_setting_shown(_env: &dyn Fn(&str) -> Option<String>) -> bool {
+    false
+}
+
+/// `hasExecutable` over the environment it is handed.
+async fn has_executable_over(
+    _env: Vec<(String, String)>,
+    _args: &[Value],
+) -> Result<Value, String> {
+    Err("hasExecutable:unimplemented".to_string())
+}
+
 /// What a game's settings read asks of the shell beyond the engine context's documents.
 pub(crate) trait SettingsSources: Send + Sync {
     /// Whether this host is macOS, the one host a title can be bottle-eligible on.
@@ -523,9 +536,9 @@ mod tests {
 
     use super::{
         apply_setting_over, apply_write_config_over, boot_facts, boot_settings_with,
-        game_settings_over, or_null, parse_set_setting, request_app_settings_over,
-        run_set_setting_over, settings_barrier, write_config_over, SettingsSources, SteamRead,
-        SETTINGS_BARRIER_JOB,
+        game_settings_over, has_executable_over, or_null, parse_set_setting,
+        request_app_settings_over, run_set_setting_over, settings_barrier, update_setting_shown,
+        write_config_over, SettingsSources, SteamRead, SETTINGS_BARRIER_JOB,
     };
     use crate::native_router::{
         spawn_slice_worker_with, NativeCtx, NativeHost, NativeSendJob, SendPayload, SETTINGS_SLICE,
@@ -1430,6 +1443,48 @@ mod tests {
             assert!(pushes.is_empty());
         }
         assert_eq!(tree(fake.home.root()), before);
+    }
+
+    #[test]
+    fn the_update_setting_is_shown_unless_this_is_a_flatpak() {
+        let shown = |value: Option<&str>| {
+            update_setting_shown(&|key| {
+                (key == "FLATPAK_ID")
+                    .then(|| value.map(str::to_string))
+                    .flatten()
+            })
+        };
+        assert!(shown(None));
+        assert!(shown(Some("")));
+        assert!(!shown(Some("io.github.gamelib")));
+    }
+
+    #[test]
+    fn has_executable_answers_only_whether_one_was_found() {
+        let asked = |env: Vec<(String, String)>, args: &[Value]| {
+            tauri::async_runtime::block_on(has_executable_over(env, args))
+        };
+        // This test binary is an executable file, named absolutely: its path is never answered.
+        let exe = std::env::current_exe().unwrap();
+        assert_eq!(
+            asked(Vec::new(), &[json!(exe.to_str().unwrap())]),
+            Ok(Value::Bool(true))
+        );
+        assert_eq!(
+            asked(Vec::new(), &[json!("gamelib-no-such-executable")]),
+            Ok(Value::Bool(false))
+        );
+        for args in [
+            vec![],
+            vec![json!("")],
+            vec![json!(5)],
+            vec![json!("a".repeat(4097))],
+            vec![json!("wine"), json!("extra")],
+        ] {
+            let error = asked(Vec::new(), &args).expect_err("refused");
+            assert!(error.contains("hasExecutable"), "{error}");
+            assert!(!error.ends_with(":unimplemented"), "{args:?}: {error}");
+        }
     }
 
     #[test]
