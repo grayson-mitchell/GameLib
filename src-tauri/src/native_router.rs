@@ -431,7 +431,17 @@ impl NativeHost for AppNativeHost {
             AppOp::DialogOpen => crate::dialogs::rpc_dialog_open(&args, &self.0),
             AppOp::StoreEmbed(op) => crate::store_embed_native::run_op(op, &args, &self.0),
             AppOp::OpenPath => crate::shell_open::shell_open_path(&self.0, &args),
-            AppOp::TraySetIcon => Err(APP_NOT_READY.to_string()),
+            AppOp::TraySetIcon => {
+                let app = self.0.clone();
+                self.0
+                    .run_on_main_thread(move || {
+                        if crate::tray::rpc_tray_set_icon(&args, &app).is_err() {
+                            shell_eprintln!("[shell] tray_set_icon: the icon update failed");
+                        }
+                    })
+                    .map(|()| Value::Null)
+                    .map_err(|_| "tray_set_icon:not-posted".to_string())
+            }
         }
     }
 }
@@ -743,6 +753,9 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
         }
         ("setSetting", SendPayload::SetSetting(request)) => {
             settings_native::run_set_setting(ctx, request)
+        }
+        ("changeTrayColor", SendPayload::ChangeTrayColor) => {
+            settings_native::run_change_tray_color(ctx)
         }
         (settings_native::SETTINGS_BARRIER_JOB, SendPayload::SettingsBarrier(reply)) => {
             reply.send(Ok(true));
@@ -1526,6 +1539,14 @@ impl NativeRouter {
             SendRoute {
                 slice: SETTINGS_SLICE,
                 validate: settings_native::parse_set_setting,
+            },
+        );
+        // Phase 98.1 (98.1-09): the tray colour, a send of the same slice so it follows the setting it applies.
+        send.insert(
+            "changeTrayColor",
+            SendRoute {
+                slice: SETTINGS_SLICE,
+                validate: settings_native::parse_change_tray_color,
             },
         );
         let mut queues: HashMap<&'static str, SliceQueue> = HashMap::new();

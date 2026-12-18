@@ -1724,10 +1724,10 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     },
     {
       name: 'app-shell-state',
-      // No I/O, no timer, no watcher at construction: the tray timer arms lazily on the boot clock (unref'd).
-      run: (ctx, _io, state) => {
+      // No I/O, no timer, no watcher: a one-shot guard.
+      run: (_ctx, _io, state) => {
         state.shellState = {
-          appShell: createAppShellState({ clock: ctx.clock })
+          appShell: createAppShellState()
         }
       }
     },

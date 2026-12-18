@@ -1,35 +1,16 @@
 /**
- * Instance state of the app-shell registration (66.4-16, D-05; the store-embed seam holder it also covered went with the ten store-embed channels in 98-07):
- * the tray colour timer runs on the injected clock, the wake-lock ids and one-shot guards belong
- * to one instance, and a second instance starts clean.
+ * Instance state of the app-shell registration (66.4-16, D-05): the one-shot guard belongs to one instance, and a second
+ * instance starts clean. The tray colour timer went with `changeTrayColor` (98.1-09, native) and the wake-lock ids with
+ * `lock` and `unlock` (98-05).
  */
 import { createAppShellState } from '../appShellFlowRegistration'
-import { createFakeClock } from '../../testUtils/fakeClock'
 
 describe('createAppShellState', () => {
-  it('re-arming the tray colour timer keeps one clock timer; stop clears it', () => {
-    const clock = createFakeClock()
-    const state = createAppShellState({ clock })
-    const fn = jest.fn()
-    state.armTrayColorTimer(fn, 500)
-    state.armTrayColorTimer(fn, 500)
-    expect(clock.pendingCount()).toBe(1)
-    clock.assertNoKeepAlive()
-    clock.advance(500)
-    expect(fn).toHaveBeenCalledTimes(1)
-
-    state.armTrayColorTimer(fn, 500)
-    state.stop()
-    expect(clock.pendingCount()).toBe(0)
-  })
-
-  // Phase 98 (98-05): the held wake-lock ids moved to the Rust shell with `lock` and `unlock` (`app_shell_native.rs`).
-
   it('claims the boot work once per instance', () => {
-    const a = createAppShellState({ clock: createFakeClock() })
+    const a = createAppShellState()
     expect(a.claimFrontendReadyBootWork()).toBe(true)
     expect(a.claimFrontendReadyBootWork()).toBe(false)
-    const b = createAppShellState({ clock: createFakeClock() })
+    const b = createAppShellState()
     expect(b.claimFrontendReadyBootWork()).toBe(true)
   })
 })

@@ -848,8 +848,7 @@ describe('23-channel census (Phase 34.6 Plan 10, D-01/T-34.6-30; Phase 45 Plan 0
       dialogs: services.host.dialogs,
       appState: services.host.appState,
       appRuntime: services.appRuntime,
-      appShell: createAppShellState({ clock: services.clock }),
-      skipInitialTraySync: true
+      appShell: createAppShellState()
     })
     registerInstallFlows({
       ...createTestServices({

@@ -274,13 +274,9 @@
     {
       "channel": "changeTrayColor",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "checkDiskSpace",

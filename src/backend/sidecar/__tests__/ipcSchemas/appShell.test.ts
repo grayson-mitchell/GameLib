@@ -26,8 +26,7 @@ const syncTable: FixtureTable<typeof appShellSyncArgs> = {
   // their vectors are pinned in `nativeChannels.json`, and so are `dialogDisplayed`'s (98-06).
   frontendReady: noArgs,
   quit: noArgs,
-  abort: { valid: [['game-1']], invalid: [[], [''], [1]] },
-  changeTrayColor: noArgs
+  abort: { valid: [['game-1']], invalid: [[], [''], [1]] }
 }
 
 const asyncTable: FixtureTable<typeof appShellAsyncArgs> = {

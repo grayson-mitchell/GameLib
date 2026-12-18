@@ -14,9 +14,8 @@
 //   4. Read SidecarNotification lines from the sidecar's stdout and re-emit them to the
 //      webview as the `frontend_message` Tauri event (ipcRenderer.on backend→frontend parity).
 //   5. Build a bounded Tauri tray at setup (Phase 34.1 Plan 06, D-11) -- tooltip, left-click
-//      show/focus, and a two-item Show/Quit menu -- and back `changeTrayColor` via the
-//      `tray_set_icon` rustInvoke arm, the ONLY new `dispatch_rust_channel` arm added by the
-//      whole 34.1 slice. Deliberately out of scope: recent-games submenu, About/Reload/Debug,
+//      show/focus, and a two-item Show/Quit menu; `changeTrayColor` swaps its image through
+//      `settings_native` (98.1-09). Deliberately out of scope: recent-games submenu, About/Reload/Debug,
 //      the macOS dock menu, language-driven rebuilds, and honouring `noTrayIcon`/`exitToTray`
 //      (all re-deferred to Phase 35 -- see 34.1-06-PLAN.md and 34.1-PORTED-CHANNELS.md).
 //
@@ -2195,6 +2194,9 @@ fn run_setup(
     seed_tray_recent_games(tray_settings.max_recent_games);
 
     build_tray_icon(app, tray_settings.no_tray_icon);
+    // Phase 98.1 (98.1-09): the tray is built with the resolved Auto glyph; show the stored variant. The engine context and
+    // the settings boot are behind us, and on the main thread the icon is set before this returns.
+    settings_native::boot_tray_sync(app.handle());
 
     // DELIBERATELY RETIRED (Phase 34.4.2 Plan 07, 2026-08-04): a deminiaturize
     // re-raise observer used to be installed here (Phase 34.4.2 Plan 02,

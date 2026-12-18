@@ -99,7 +99,7 @@ const bootServices = createTestServices({
 registerHandlers({
   log: createCaptureLog(),
   services: bootServices,
-  shellState: createTestShellState(bootServices)
+  shellState: createTestShellState()
 })
 
 /**

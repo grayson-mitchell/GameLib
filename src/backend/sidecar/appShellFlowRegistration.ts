@@ -60,14 +60,6 @@
  * was cross-checked against `main.ts`'s own `addHandler`/`addListener` call
  * for that exact channel before being written.
  *
- *   - `changeTrayColor` (Plan 06, D-11) -> reads `trayIconVariant` from
- *     `GlobalConfig` and forwards `{ variant }` to the real Tauri tray via the
- *     `tray_set_icon` rustInvoke arm -- THE SLICE'S ONLY NEW RUST ARM. Mirrors
- *     `tray_icon.ts:51`'s 500ms settle delay and its own module-level timer
- *     (never stacks unbounded timers, T-34.1-23). `registerAppShellFlows()`
- *     also performs one initial, fully-guarded sync so the tray's startup
- *     light-variant default gets corrected without waiting on a user toggle.
- *
  * Deliberately does NOT register:
  *   - The ten D-01 window-chrome channels (`minimizeWindow`/`maximizeWindow`/
  *     `unmaximizeWindow`/`closeWindow`/`isMaximized`/`isMinimized`/
@@ -161,15 +153,7 @@ import type { IpcRegistry } from './ipcRegistry'
 import type { AppState } from '../host/appState'
 import type { AppPaths } from '../process/context'
 import type { HostServices, RequestRustInvoke } from '../host'
-import type { Clock, TimerHandle } from '../process/types'
-import {
-  RUST_STORE_READ_ONLY_NOTICE,
-  RUST_TRAY_SET_ICON
-} from '../../common/types/sidecarTransport'
-import {
-  migrateTrayIconVariant,
-  trayIconWireArgs
-} from '../../common/trayIconVariant'
+import { RUST_STORE_READ_ONLY_NOTICE } from '../../common/types/sidecarTransport'
 import { logSendHandlerReached } from './sendChannelObservable'
 import { announceReadoptedGames } from '../launchrust/funnel'
 
@@ -181,14 +165,9 @@ function logSendFailure(channel: string, error: unknown): void {
 }
 
 /**
- * The app-shell registration's per-boot state (66.4-16, D-05): the one-shot guards, the held
- * wake-lock ids and the tray colour settle timer, owned by one boot instead of this module.
- * Built by the 'app-shell-state' boot step; construction arms nothing.
- *
- * Exit contract: the tray timer runs on the boot clock (unref'd by default, D-04). The
- * wake-lock ids name assertions held by the Rust shell (`wakeLock.start` is a rustInvoke), not
- * a handle in this process, so nothing here can keep the sidecar alive and stdin EOF needs no
- * release (the shell that owns the assertion is the one that closed the pipe).
+ * The app-shell registration's per-boot state (66.4-16, D-05): the one-shot guard, owned by one
+ * boot instead of this module. Built by the 'app-shell-state' boot step; it holds no timer and no
+ * handle, so nothing here can keep the sidecar alive.
  */
 export interface AppShellState {
   /**
@@ -199,53 +178,16 @@ export interface AppShellState {
    * `frontendReady` is allowed to repeat (T-35-107) and does not consult this.
    */
   claimFrontendReadyBootWork(): boolean
-  /**
-   * changeTrayColor's 500ms settle timer (mirrors tray_icon.ts:51): re-arming clears and
-   * reschedules so repeated sends never stack timers (T-34.1-23).
-   */
-  armTrayColorTimer(fn: () => void, ms: number): void
-  /** Clears a pending tray colour timer. */
-  stop(): void
 }
 
-export function createAppShellState(deps: { clock: Clock }): AppShellState {
+export function createAppShellState(): AppShellState {
   let frontendReadyBootWorkDone = false
-  let trayColorTimer: TimerHandle | undefined
   return {
     claimFrontendReadyBootWork() {
       if (frontendReadyBootWorkDone) return false
       frontendReadyBootWorkDone = true
       return true
-    },
-    armTrayColorTimer(fn, ms) {
-      if (trayColorTimer) deps.clock.clear(trayColorTimer)
-      trayColorTimer = deps.clock.setTimeout(fn, ms)
-    },
-    stop() {
-      if (trayColorTimer) deps.clock.clear(trayColorTimer)
-      trayColorTimer = undefined
     }
-  }
-}
-
-/**
- * Read `trayIconVariant` from `GlobalConfig` (migrated from the legacy `darkTrayIcon` boolean
- * when absent) and forward it as `{ variant }` to the real Tauri tray via the
- * `tray_set_icon` rustInvoke arm (Plan 06, D-11; quick 260930-lyk). Fully guarded: a `GlobalConfig` read
- * failure or a rejected `requestRustInvoke` both log and return — a tray sync must never
- * crash the sidecar (the `sidecar-dialog-reject-crashes` precedent).
- */
-function syncTrayIcon(
-  config: Pick<GlobalConfigSlice, 'getSettings'>,
-  requestRustInvoke: RequestRustInvoke
-): void {
-  try {
-    const variant = migrateTrayIconVariant(config.getSettings())
-    requestRustInvoke(RUST_TRAY_SET_ICON, trayIconWireArgs(variant)).catch(
-      (error) => logSendFailure('changeTrayColor', error)
-    )
-  } catch (error) {
-    logSendFailure('changeTrayColor', error)
   }
 }
 
@@ -268,26 +210,19 @@ export interface AppShellFlowDeps
   paths: Pick<AppPaths, 'publicDir'>
   /** This boot's app-shell state instance ('app-shell-state' step, 66.4-16). */
   appShell: AppShellState
-  /** The boot's sidecar -> Rust request leg (tray icon sync, 66.4-15). */
+  /** The boot's sidecar -> Rust request leg (the read-only stores notice, 66.4-15). */
   requestRustInvoke: RequestRustInvoke
   appState: Pick<AppState, 'raiseMainWindowForInAppDialog'>
   /** The boot process runner (66.2); consumers converted by 66.2-11. */
   runner: BootServices['runner']
-  /** Default `false`; handlers.ts sets it under Jest (see the docstring above). */
-  skipInitialTraySync?: boolean
 }
 
 /**
- * Registers the app-shell channels, 4 invoke and 6 send (10; the census total of this file is one higher
+ * Registers the app-shell channels, 4 invoke and 5 send (9; the census total of this file is one higher
  * since Phase 94 plan 22 moved the `processShortcut` hotkey here, see `registerProcessShortcut`). Called once from
  * `handlers.ts` — this
  * module owns no side effects at import time beyond the imports above; the
  * caller decides when registration onto the handler registry happens.
- *
- * `deps.skipInitialTraySync` (sidecar-init-rustinvoke-leak, default `false`): lets
- * `handlers.ts`'s own top-level, import-time-triggered call suppress the one-shot boot-time
- * `tray_set_icon` correction under Jest, without changing this function's behavior for any
- * caller that invokes it directly (see the call site below for the full rationale).
  */
 export function registerAppShellFlows(deps: AppShellFlowDeps): void {
   // ── invoke (4) ─────────────────────────────────────────────────────────
@@ -310,7 +245,7 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
 
   // Phase 98 (98-05, D-10): `getWebviewPreloadPath` (a declared-empty `''` with no caller) is deleted.
 
-  // ── send (7) ─────────────────────────────────────────────────────────
+  // ── send (5) ─────────────────────────────────────────────────────────
 
   deps.ipc.on('changeLanguage', (_event: unknown, ...args: unknown[]) => {
     changeLanguage(deps, args[0] as string).catch((error) =>
@@ -545,57 +480,6 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
       return null
     }
   )
-
-  // D-11: swap the real Tauri tray's icon via the `tray_set_icon` rustInvoke arm.
-  // Mirrors tray_icon.ts:51 exactly -- log immediately (safe: only reachable at
-  // runtime, well after the sidecar has booted and initLogger() has run), then a
-  // 500ms settle delay before the actual sync so a rapid theme-setting change
-  // doesn't race a still-updating `trayIconVariant` value.
-  deps.ipc.on('changeTrayColor', () => {
-    logInfo('Changing Tray icon Color...', LogPrefix.Backend)
-    deps.appShell.armTrayColorTimer(
-      () => syncTrayIcon(deps.config, deps.requestRustInvoke),
-      500
-    )
-  })
-
-  // Initial sync: correct the tray's startup image (main.rs's `.setup()` builds the tray with
-  // the RESOLVED Auto variant) to the user's stored `trayIconVariant` mode. Deferred via `setImmediate` (Rule 3 fix):
-  // `registerAppShellFlows()`
-  // runs synchronously at `handlers.ts`'s top-level `import './handlers'`
-  // (`bootstrap.ts` Step 2), BEFORE `initLogger()` (Step 3) has run -- and
-  // the config slice's first-ever read in this process can itself synchronously
-  // call `logInfo`/`logError` on the config-version-upgrade path (`config.ts:145/
-  // 152`), which would throw before the sidecar ever reaches READY if not deferred.
-  // `syncTrayIcon()`'s own try/catch additionally covers the same third path this
-  // codebase's precedent already documented (a test file that imports `./handlers`
-  // directly, without ever calling `init()`/`initLogger()`).
-  //
-  // Guarded (sidecar-init-rustinvoke-leak, fix/steam-native-install-stability): this call is
-  // UNCONDITIONAL and UNTRACKED (`.catch()` only, never awaited, no drain hook). In
-  // production `registerAppShellFlows()` runs exactly ONCE per process, so there is no
-  // ambiguity about which transport it targets. Under Jest, `handlers.ts` (and therefore
-  // this function) also runs exactly ONCE per test FILE -- Jest resets the module registry
-  // per file, and `handlers.ts`'s own top-level `registerAppShellFlows()` call
-  // (`handlers.ts`) fires unconditionally at import time -- but `bootstrap.test.ts` /
-  // `*Flows.test.ts` call `init()` MANY times per file with FRESH `stream.PassThrough`
-  // pairs. Because `sidecarRpc.ts`'s `outputStream` is a single module-level mutable
-  // rebound by every `startRpcServer()` call, this deferred write used to land on whichever
-  // `it` block happened to be running when the Node "check" phase reached it -- typically
-  // the first test in the file -- injecting an unexpected extra `rustInvoke` frame into that
-  // test's output stream, and (via that test's own assertion throwing before it could settle
-  // ITS OWN pending rustInvoke calls) leaving a real, unref'd `RUST_INVOKE_TIMEOUT_MS` timer
-  // running that later rejected into an arbitrary later suite under `jest --runInBand`.
-  //
-  // `skipInitialTraySync` is opt-in, defaulting to `false` (fire, exactly as before) so a
-  // DIRECT call to `registerAppShellFlows()` -- e.g. `appShellFlows.test.ts`'s own
-  // REQ-34.1-07 `jest.isolateModules` coverage, which proves this exact sync fires with the
-  // right args -- is completely unaffected. Only `handlers.ts`'s own top-level,
-  // import-time-triggered call (the actual leak source, decoupled from any specific `init()`
-  // invocation) passes `true` under Jest.
-  if (!deps.skipInitialTraySync) {
-    setImmediate(() => syncTrayIcon(deps.config, deps.requestRustInvoke))
-  }
 }
 
 /** Narrow dependency slice for `registerProcessShortcut`: the registry, the quit handler and the frontend push. */

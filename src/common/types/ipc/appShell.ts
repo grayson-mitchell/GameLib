@@ -38,9 +38,9 @@ export const appShellSyncArgs = {
   frontendReady: noArgs,
   quit: noArgs,
   // Phase 98 (98-01): `openAppManagementSettings` is a native `app-shell` send of the Rust router (nativeChannels.json).
-  abort: z.tuple([nonEmptyString(256)]),
-  changeTrayColor: noArgs
+  abort: z.tuple([nonEmptyString(256)])
   // Phase 98 (98-05, D-10): `setTitleBarOverlay` is deleted (a logged no-op with no caller left).
+  // Phase 98.1 (98.1-09): `changeTrayColor` is a native `settings` send of the Rust router (nativeChannels.json).
 }
 
 export const appShellAsyncArgs = {

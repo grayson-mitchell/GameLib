@@ -5621,6 +5621,14 @@
         ]
       ]
     },
+    "changeTrayColor": {
+      "kind": "send",
+      "slice": "settings",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], ["dark"]]
+    },
     "requestAppSettings": {
       "kind": "invoke",
       "slice": "settings",

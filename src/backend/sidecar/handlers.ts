@@ -200,8 +200,7 @@ export function registerHandlers(deps: {
     dialogs: deps.services.host.dialogs,
     appState: deps.services.host.appState,
     paths: deps.services.paths,
-    appShell: deps.shellState.appShell,
-    skipInitialTraySync: process.env.JEST_WORKER_ID !== undefined
+    appShell: deps.shellState.appShell
   })
   // Phase 34.2 Plans 04+05: the game-details/settings/override channels — no
   // ordering constraint relative to the other calls above (own

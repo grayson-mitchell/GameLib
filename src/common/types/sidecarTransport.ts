@@ -355,19 +355,6 @@ export const RUST_MAIN_WINDOW_HIDE = 'main_window_hide' as const
 export const RUST_STEAM_WINDOW_RAISE = 'steam_window_raise' as const
 
 /**
- * Rust-side channel name: swap the real Tauri tray's icon (Phase 34.1 Plan 06, D-11; tri-state
- * since quick 260930-lyk). Backs the sidecar's `changeTrayColor` registration
- * (`appShellFlowRegistration.ts`), which reads `trayIconVariant` from `GlobalConfig` (migrated
- * from the legacy `darkTrayIcon`) and forwards it here. Takes a single
- * `{ variant: 'auto' | 'light' | 'dark' }` object arg, built by `trayIconWireArgs` and pinned by
- * `meta/fixtures/tray-set-icon-wire-args.json`; resolves `Value::Null` whether or not
- * a tray currently exists (a missing tray is not an error condition — it may have legitimately
- * failed to build at startup). This is the ONLY new `dispatch_rust_channel` arm added across the
- * entire Phase 34.1 slice (D-01 keeps window chrome renderer-side, with zero new Rust arms).
- */
-export const RUST_TRAY_SET_ICON = 'tray_set_icon' as const
-
-/**
  * Rust-side channel name: take an OS power assertion (Phase 35 Plan 08, D-08, REQ-35-06).
  * Backs `platform/index.ts`'s `powerSaveBlocker.start()`, which until Phase 35 was a logged no-op
  * returning `-1` and holding nothing — so the machine idle-slept mid depot download and
@@ -2057,7 +2044,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_MAIN_WINDOW_RAISE,
   RUST_MAIN_WINDOW_HIDE,
   RUST_STEAM_WINDOW_RAISE,
-  RUST_TRAY_SET_ICON,
   RUST_HUMBLE_LOGIN_OPEN,
   RUST_HUMBLE_LOGIN_COOKIES,
   RUST_HUMBLE_LOGIN_COOKIES_FOR_DOMAIN,

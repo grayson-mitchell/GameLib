@@ -222,7 +222,7 @@ export interface SteamLibraryStateDeps {
 
 /**
  * The sidecar shell's per-boot instances (66.4-16, D-05), built by the 'app-shell-state' boot step:
- * the app-shell flags/timers/wake-lock ids (98-07 deleted the store-embed seam holder with its ten channels; 91.2-28: the TS installed.json watcher is
+ * the app-shell one-shot guard (98-07 deleted the store-embed seam holder with its ten channels; 91.2-28: the TS installed.json watcher is
  * gone, Rust's legendary_watch is the only one). Carried beside `BootServices` (not on it): only 'register-handlers'
  * reads it.
  */

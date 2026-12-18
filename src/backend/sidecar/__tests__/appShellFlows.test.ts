@@ -262,7 +262,6 @@ import {
   RUST_DOWNLOADS_IS_RUNNING,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STORE_READ_ONLY_NOTICE,
-  RUST_TRAY_SET_ICON,
   RUST_INVOKE_CHANNELS
 } from 'common/types/sidecarTransport'
 import { resolveAppInfo } from '../../host/appInfo'
@@ -275,7 +274,6 @@ import { createIpcRegistry } from '../ipcRegistry'
 // The logger instance the statically imported `appShellFlowRegistration` holds: captured at load, before any
 // `freshRegistry()` `jest.resetModules()` gives later `require`s a different one (Phase 94 Plan 22).
 const staticLogger: typeof loggerModuleType = jest.requireActual('../../logger')
-import { createClock } from '../../process/clock'
 import { createStoreRegistry } from 'backend/stores/storeRegistry'
 
 // D-08: one boot per test case in a fresh module registry. A top-level import of a
@@ -356,7 +354,7 @@ function directDeps(stores: unknown = {}, sendFrontendMessage = jest.fn()) {
     quit: { handleExit: jest.fn().mockResolvedValue(undefined) },
     stores: stores as never,
     // A fresh instance per direct registration, as a fresh module registry gave before 66.4-16.
-    appShell: createAppShellState({ clock: createClock() }),
+    appShell: createAppShellState(),
     // The boot's store mirrors (85-11): nothing waiting, so the quit flush resolves at once.
     storeMirrors: { flushStores: jest.fn().mockResolvedValue(undefined) },
     appRuntime
@@ -1261,188 +1259,9 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
         (RUST_INVOKE_CHANNELS as readonly string[]).includes(channel)
       ).toBe(true)
     }
-
-    // Plan 06/D-11: tray_set_icon is the ONE legitimate new arm this slice adds --
-    // this is the one place the permitted set legitimately grew. changeTrayColor's
-    // own 500ms settle delay means it can't cheaply join the live exercise above
-    // without a real wait, so it's asserted statically here and exercised live (via
-    // fake timers) by the 'REQ-34.1-07 changeTrayColor -> tray_set_icon' block below.
-    expect(
-      (RUST_INVOKE_CHANNELS as readonly string[]).includes(RUST_TRAY_SET_ICON)
-    ).toBe(true)
   })
 
-  // ── changeTrayColor -> tray_set_icon (Plan 06, D-11) ────────────────────────
-  //
-  // Fires the registered `changeTrayColor` listener DIRECTLY via `listenerRegistry`
-  // rather than through the RPC/stream pipe `writeSend`/`flush` use elsewhere in this
-  // file -- `registerAppShellFlows()` runs exactly ONCE at this file's module-scope
-  // import (same precedent as the lock/unlock coverage above), so the listener is
-  // already registered before any test body runs; going through the stream layer
-  // would add real-I/O-vs-fake-timer interleaving this suite doesn't need for a
-  // channel with no stream-side effects of its own.
-  describe('REQ-34.1-07 changeTrayColor -> tray_set_icon (Phase 34.1 Plan 06, D-11)', () => {
-    function fireChangeTrayColor(): void {
-      const listeners = listenerRegistry.get('changeTrayColor') ?? []
-      expect(listeners.length).toBeGreaterThan(0)
-      defined(
-        listeners[listeners.length - 1],
-        'last changeTrayColor listener'
-      )(undefined)
-    }
-
-    // The tray settle timer runs on the boot clock (66.4-16), a FakeClock in a test boot.
-    let advance: (ms: number) => void = () => {}
-
-    beforeEach(async () => {
-      // `logInfo()` (called synchronously by the changeTrayColor listener) needs
-      // `heroicLogWriter` assigned, which only happens via bootstrap.ts's real
-      // `initHeadless()` -- i.e. via `boot()`'s `init` call, same as every
-      // other test in this file. Calling it here (discarding the result) makes this
-      // describe block self-sufficient regardless of test execution order or a
-      // `--testNamePattern` filter that skips the file's earlier `boot()`
-      // calls this block would otherwise silently rely on.
-      const booted = boot()
-      // The boot's own steamcm_configure and boot restore (Phase 79) are not tray calls.
-      await flush()
-      mockRequestRustInvoke.mockClear()
-      advance = (ms) => booted.testContext.clock.advance(ms)
-      jest.useFakeTimers()
-    })
-
-    afterEach(() => {
-      jest.useRealTimers()
-    })
-
-    it("REQ-34.1-07 invokes nothing before 500ms have elapsed, then RUST_TRAY_SET_ICON with [{ variant: 'dark' }] after exactly 500ms when trayIconVariant is dark", () => {
-      mockAppSettings({ trayIconVariant: 'dark' })
-
-      fireChangeTrayColor()
-      expect(mockRequestRustInvoke).not.toHaveBeenCalled()
-
-      advance(499)
-      expect(mockRequestRustInvoke).not.toHaveBeenCalled()
-
-      advance(1)
-      expect(mockRequestRustInvoke).toHaveBeenCalledWith(RUST_TRAY_SET_ICON, [
-        { variant: 'dark' }
-      ])
-    })
-
-    it("REQ-34.1-07 invokes RUST_TRAY_SET_ICON with [{ variant: 'light' }] after 500ms when trayIconVariant is light", () => {
-      mockAppSettings({ trayIconVariant: 'light' })
-
-      fireChangeTrayColor()
-      advance(500)
-
-      expect(mockRequestRustInvoke).toHaveBeenCalledWith(RUST_TRAY_SET_ICON, [
-        { variant: 'light' }
-      ])
-    })
-
-    it("REQ-34.1-07 invokes RUST_TRAY_SET_ICON with [{ variant: 'auto' }] when trayIconVariant is absent from settings (absent-to-Auto)", () => {
-      mockAppSettings({})
-
-      fireChangeTrayColor()
-      advance(500)
-
-      expect(mockRequestRustInvoke).toHaveBeenCalledWith(RUST_TRAY_SET_ICON, [
-        { variant: 'auto' }
-      ])
-    })
-
-    it("REQ-34.1-07 a legacy darkTrayIcon: true migrates to [{ variant: 'dark' }]", () => {
-      mockAppSettings({ darkTrayIcon: true })
-
-      fireChangeTrayColor()
-      advance(500)
-
-      expect(mockRequestRustInvoke).toHaveBeenCalledWith(RUST_TRAY_SET_ICON, [
-        { variant: 'dark' }
-      ])
-    })
-
-    it("REQ-34.1-07 a legacy darkTrayIcon: false migrates to [{ variant: 'light' }]", () => {
-      mockAppSettings({ darkTrayIcon: false })
-
-      fireChangeTrayColor()
-      advance(500)
-
-      expect(mockRequestRustInvoke).toHaveBeenCalledWith(RUST_TRAY_SET_ICON, [
-        { variant: 'light' }
-      ])
-    })
-
-    it('REQ-34.1-07 a rejected requestRustInvoke is caught and logged via console.warn, never an unhandled rejection', async () => {
-      mockAppSettings({ trayIconVariant: 'dark' })
-      mockRequestRustInvoke.mockRejectedValueOnce(new Error('rust unreachable'))
-
-      fireChangeTrayColor()
-      advance(500)
-      // Let the rejected promise's .catch() handler actually run (a plain microtask,
-      // independent of the fake timers controlling the 500ms setTimeout above).
-      await Promise.resolve()
-      await Promise.resolve()
-
-      expect(
-        warnSpy.mock.calls.some(([msg]) =>
-          String(msg).includes('changeTrayColor')
-        )
-      ).toBe(true)
-    })
-
-    it('REQ-34.1-07 repeated changeTrayColor sends within the 500ms window collapse to a single invoke (T-34.1-23)', () => {
-      mockAppSettings({ trayIconVariant: 'dark' })
-
-      fireChangeTrayColor()
-      advance(200)
-      fireChangeTrayColor()
-      advance(200)
-      fireChangeTrayColor()
-      advance(500)
-
-      expect(mockRequestRustInvoke).toHaveBeenCalledTimes(1)
-    })
-
-    it('REQ-34.1-07 registerAppShellFlows() performs exactly one initial sync invoke', () => {
-      // Isolated: re-calling the SHARED module's registerAppShellFlows() here would
-      // double-register every OTHER channel's listener too (breaking the lock/unlock/
-      // abort tests elsewhere in this file, whose bodies assume exactly one listener
-      // each). a fresh-registry scope gives a fresh module registry -- a fresh
-      // IPC registry (own listeners), a fresh sidecarRpc mock instance, and a
-      // fresh backend/config mock instance -- so this test's own registration can
-      // never leak into the shared suite state.
-      inFreshRegistry(() => {
-        // Inside a fresh-registry scope: a static import would resolve against the shared registry.
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const isolatedConfigGet = require('backend/config')
-          .createGlobalConfig as jest.Mock
-        isolatedConfigGet.mockReturnValue({
-          getSettings: () => ({ trayIconVariant: 'light' }),
-          setSetting: jest.fn(),
-          set: jest.fn(),
-          flush: jest.fn()
-        })
-        // Inside a fresh-registry scope: a static import would resolve against the shared registry.
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const isolatedRequestRustInvoke = require('../sidecarRpc')
-          .requestRustInvoke as jest.Mock
-        isolatedRequestRustInvoke.mockResolvedValue(undefined)
-
-        // Inside a fresh-registry scope: a static import would resolve against the shared registry.
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const { registerAppShellFlows } = require('../appShellFlowRegistration')
-        registerAppShellFlows(directDeps())
-        jest.runAllTimers()
-
-        expect(isolatedRequestRustInvoke).toHaveBeenCalledTimes(1)
-        expect(isolatedRequestRustInvoke).toHaveBeenCalledWith(
-          RUST_TRAY_SET_ICON,
-          [{ variant: 'light' }]
-        )
-      })
-    })
-  })
+  // 98.1-09: `changeTrayColor` and the boot tray sync are the Rust shell's (`settings_native.rs`).
 
   // ── Total-body guard: a rejected send-handler body must never crash the
   // sidecar process (the sidecar-dialog-reject-crashes precedent) ───────────

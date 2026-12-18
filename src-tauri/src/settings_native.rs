@@ -14,7 +14,8 @@
 //! durable FIFO worker, and a read first waits on [`settings_barrier`], so a change and the read after it are answered
 //! in the order the renderer sent them. `writeConfig` (98.1-17), the install dialogs' save, waits on the same barrier and
 //! is answered only once it is written. The slice's last two (98.1-17), `showUpdateSetting` and `hasExecutable`, read no
-//! settings and wait for nothing.
+//! settings and wait for nothing. `changeTrayColor` (98.1-09) is a send of the same slice, so it applies the tray variant
+//! the `setSetting` before it stored; [`boot_tray_sync`] applies the stored one once at boot.
 
 use std::sync::Arc;
 
@@ -34,7 +35,8 @@ use serde_json::{json, Map, Value};
 use crate::game_native::{app_name_arg, parse_get_game_info};
 use crate::ipc_contract::{SettingsSetArgs, SettingsWriteConfigArgs};
 use crate::native_router::{
-    invalid_args, CheckedReply, NativeCtx, NativeFuture, NativeHost, NativeSendJob, SendPayload,
+    invalid_args, AppNativeHost, AppOp, CheckedReply, NativeCtx, NativeFuture, NativeHost,
+    NativeSendJob, SendPayload,
 };
 use crate::{engine_dispatch, gog_dispatch, legendary_dispatch, shell_log, steambridge_dispatch};
 
@@ -186,26 +188,58 @@ pub(crate) fn parse_set_setting(args: &[Value]) -> Result<SendPayload, &'static 
 }
 
 /// Decodes `changeTrayColor`: no argument.
-pub(crate) fn parse_change_tray_color(_args: &[Value]) -> Result<SendPayload, &'static str> {
-    Err("bad-args")
+pub(crate) fn parse_change_tray_color(args: &[Value]) -> Result<SendPayload, &'static str> {
+    if !args.is_empty() {
+        return Err("too_big");
+    }
+    Ok(SendPayload::ChangeTrayColor)
 }
 
-/// The stored `trayIconVariant`, applied to the tray.
-fn apply_stored_tray_variant(
-    _engine: Option<&EngineCtx>,
-    _facts: &dyn Fn() -> SettingsFacts,
-    _host: &dyn NativeHost,
-) -> Result<(), String> {
-    Ok(())
+/// `changeTrayColor` on the `settings` slice worker: the variant stored by the writes sent before it, applied to the tray.
+pub(crate) fn run_change_tray_color(ctx: &NativeCtx) -> Result<(), String> {
+    apply_stored_tray_variant(
+        engine_dispatch::engine_ctx().map(Arc::as_ref),
+        &boot_facts,
+        ctx.host.as_ref(),
+    )
 }
 
-/// The boot's tray sync over a given context and host.
+/// The boot step (98.1-09), run once from `run_setup` after [`boot_settings`] and after the tray is built: the tray shows
+/// the stored variant. One document read on the main thread; nothing waits and nothing is held past return.
+pub(crate) fn boot_tray_sync(app: &tauri::AppHandle) {
+    boot_tray_sync_over(
+        engine_dispatch::engine_ctx().map(Arc::as_ref),
+        &boot_facts,
+        &AppNativeHost(app.clone()),
+        &shell_log,
+    );
+}
+
+/// [`boot_tray_sync`] over a given context and host.
 fn boot_tray_sync_over(
-    _engine: Option<&EngineCtx>,
-    _facts: &dyn Fn() -> SettingsFacts,
-    _host: &dyn NativeHost,
-    _log: &dyn Fn(&str),
+    engine: Option<&EngineCtx>,
+    facts: &dyn Fn() -> SettingsFacts,
+    host: &dyn NativeHost,
+    log: &dyn Fn(&str),
 ) {
+    if let Err(word) = apply_stored_tray_variant(engine, facts, host) {
+        log(&format!("tray boot sync failed: {word}"));
+    }
+}
+
+/// The stored `trayIconVariant` (migrated from the legacy `darkTrayIcon`, else `auto`), applied to the tray through the
+/// host.
+fn apply_stored_tray_variant(
+    engine: Option<&EngineCtx>,
+    facts: &dyn Fn() -> SettingsFacts,
+    host: &dyn NativeHost,
+) -> Result<(), String> {
+    let engine = engine.ok_or_else(|| "changeTrayColor:not-ready".to_string())?;
+    let variant = global_settings_merged(engine, &facts())
+        .remove("trayIconVariant")
+        .unwrap_or(Value::Null);
+    host.app_call(AppOp::TraySetIcon, vec![json!({ "variant": variant })])
+        .map(|_| ())
 }
 
 /// Waits until every settings write sent before this call has run: a native send is not ordered against a native

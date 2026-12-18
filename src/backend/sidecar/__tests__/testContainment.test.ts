@@ -457,7 +457,7 @@ const IN_SCOPE_SUITES = [
  * text to pin the 'config' boot step order, boots nothing and spawns nothing.
  *
  * `appShellState.test.ts` (Phase 66.4 Plan 16) is structurally contained: it exercises
- * a `createAppShellState()` instance on a fake clock, with no path
+ * `createAppShellState()` instances, with no path
  * module, `homedir()`, filesystem or child process.
  *
  * `engineWineResolvers.test.ts` (Phase 87 Plan 34) is structurally contained: it drives the scheduled

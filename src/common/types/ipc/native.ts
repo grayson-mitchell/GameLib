@@ -730,6 +730,8 @@ export interface NativeSync {
     key: keyof AppSettings
     value?: unknown
   }) => void
+  // Phase 98.1 (98.1-09): apply the stored tray variant, a send of the same slice so it follows the `setSetting` before it.
+  changeTrayColor: () => void
   logError: (message: LogMessage) => void
   logInfo: (message: LogMessage) => void
   showLogFileInFolder: (args: GetLogFileArgs) => void

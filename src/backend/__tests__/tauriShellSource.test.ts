@@ -475,10 +475,12 @@ function dispatchArmName(line: string): string | undefined {
 }
 
 describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-11)', () => {
-  test('REQ-34.1-07 dispatch_rust_channel has exactly one "tray_set_icon" arm', () => {
+  // 98.1-09: the `rustInvoke` arm is gone; the one way to the tray icon is the shell's own `AppOp`.
+  test('REQ-34.1-07 the shell asks for the tray icon at exactly one AppOp::TraySetIcon call site', () => {
     const code = loadMainRsCode()
-    const matches = code.match(/RustInvokeChannel::TraySetIcon\s*=>/g) ?? []
+    const matches = code.match(/app_call\(\s*AppOp::TraySetIcon\b/g) ?? []
     expect(matches.length).toBe(1)
+    expect(code).not.toContain('RustInvokeChannel::TraySetIcon')
   })
 
   test('71-07 rust_dispatch.rs is a flat router: 260 one-line arms and no catch-all arm', () => {
@@ -610,18 +612,13 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // the settings write). Measured 266.
     // 98.1-05 (2026-12-19): 266 -> 267, one arm added (settings_write_config). Measured 267.
     // 98.1-06 (2026-12-19): 267 -> 266, one arm retired (wine_discover_alternatives; its TS shim is gone). Measured 266.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(266)
+    // 98.1-09 (2026-12-19): 266 -> 265, one arm retired (tray_set_icon; the shell applies the tray variant itself). Measured 265.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(265)
     expect(router).not.toContain('_ =>')
   })
 
-  test('REQ-34.1-07 the tray_set_icon arm appears after the rustInvoke:unknown-channel guard (arms are only reachable through RustInvokeChannel::from_name)', () => {
-    const code = loadMainRsCode()
-    const armIdx = code.indexOf('RustInvokeChannel::TraySetIcon =>')
-    const catchAllIdx = code.indexOf('rustInvoke:unknown-channel')
-    expect(armIdx).toBeGreaterThan(-1)
-    expect(catchAllIdx).toBeGreaterThan(-1)
-    expect(catchAllIdx).toBeLessThan(armIdx)
-  })
+  // 98.1-09 (2026-12-19): the test that ordered the tray_set_icon arm after the rustInvoke:unknown-channel guard is retired:
+  // no rustInvoke arm is left to order.
 
   test('REQ-34.1-07 this is the ONLY new dispatch arm across the phase -- no other new match arm exists beyond the pre-34.1-06 set', () => {
     const code = loadMainRsCode()
@@ -1260,7 +1257,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     const newArms = armNames.filter(
       (name) => name && !preExistingArms.includes(name)
     )
-    expect(newArms).toEqual(['tray_set_icon'])
+    // 98.1-09 (2026-12-19): the tray arm was the one new arm of that slice and is retired, so none is beyond the list.
+    expect(newArms).toEqual([])
   })
 })
 

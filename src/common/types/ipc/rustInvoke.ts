@@ -263,7 +263,6 @@ import {
   RUST_STEAMFILES_SHORTCUTS_READ,
   RUST_SHELL_OPEN_PATH,
   RUST_SHELL_SHOW_ITEM_IN_FOLDER,
-  RUST_TRAY_SET_ICON,
   RUST_WAKE_LOCK_START,
   RUST_WAKE_LOCK_STOP,
   RUST_WINDOWS_SHELL_FOLDER_READ,
@@ -741,9 +740,6 @@ export const rustInvokeArgs = {
   [RUST_MAIN_WINDOW_RAISE]: empty,
   [RUST_MAIN_WINDOW_HIDE]: empty,
   [RUST_STEAM_WINDOW_RAISE]: empty,
-  [RUST_TRAY_SET_ICON]: z.tuple([
-    z.object({ variant: z.enum(['auto', 'light', 'dark']) })
-  ]),
   // ---- Login windows (Humble / Epic / GOG)
   [RUST_HUMBLE_LOGIN_OPEN]: z.tuple([
     z.string().meta({ title: 'url' }),

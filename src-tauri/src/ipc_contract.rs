@@ -37,7 +37,6 @@ pub(crate) enum RustInvokeChannel {
     MainWindowRaise,
     MainWindowHide,
     SteamWindowRaise,
-    TraySetIcon,
     HumbleLoginOpen,
     HumbleLoginCookies,
     HumbleLoginCookiesForDomain,
@@ -307,7 +306,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::MainWindowRaise,
         RustInvokeChannel::MainWindowHide,
         RustInvokeChannel::SteamWindowRaise,
-        RustInvokeChannel::TraySetIcon,
         RustInvokeChannel::HumbleLoginOpen,
         RustInvokeChannel::HumbleLoginCookies,
         RustInvokeChannel::HumbleLoginCookiesForDomain,
@@ -577,7 +575,6 @@ impl RustInvokeChannel {
             "main_window_raise" => Some(RustInvokeChannel::MainWindowRaise),
             "main_window_hide" => Some(RustInvokeChannel::MainWindowHide),
             "steam_window_raise" => Some(RustInvokeChannel::SteamWindowRaise),
-            "tray_set_icon" => Some(RustInvokeChannel::TraySetIcon),
             "humble_login_open" => Some(RustInvokeChannel::HumbleLoginOpen),
             "humble_login_cookies" => Some(RustInvokeChannel::HumbleLoginCookies),
             "humble_login_cookies_for_domain" => Some(RustInvokeChannel::HumbleLoginCookiesForDomain),
@@ -849,7 +846,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::MainWindowRaise => "main_window_raise",
             RustInvokeChannel::MainWindowHide => "main_window_hide",
             RustInvokeChannel::SteamWindowRaise => "steam_window_raise",
-            RustInvokeChannel::TraySetIcon => "tray_set_icon",
             RustInvokeChannel::HumbleLoginOpen => "humble_login_open",
             RustInvokeChannel::HumbleLoginCookies => "humble_login_cookies",
             RustInvokeChannel::HumbleLoginCookiesForDomain => "humble_login_cookies_for_domain",
@@ -1502,6 +1498,7 @@ pub(crate) const NATIVE_SEND_CHANNELS: &[&str] = &[
     "addNewApp",
     "cancelDownload",
     "changeGameVersionPinnedStatus",
+    "changeTrayColor",
     "clipboardWriteText",
     "connectivity-changed",
     "copySystemInfoToClipboard",
@@ -1715,28 +1712,6 @@ pub(crate) struct SteamWindowRaiseArgs;
 impl SteamWindowRaiseArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct TraySetIconArgs {
-    pub(crate) variant: TraySetIconArgsVariant,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum TraySetIconArgsVariant {
-    #[serde(rename = "auto")]
-    Auto,
-    #[serde(rename = "light")]
-    Light,
-    #[serde(rename = "dark")]
-    Dark,
-}
-
-impl TraySetIconArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args.first().ok_or_else(|| "tray_set_icon:bad-args".to_string())?;
-        serde_json::from_value(first.clone()).map_err(|_| "tray_set_icon:bad-args".to_string())
     }
 }
 

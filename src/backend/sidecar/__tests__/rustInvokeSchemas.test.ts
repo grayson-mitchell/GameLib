@@ -9,6 +9,7 @@ import { join } from 'path'
 import { z } from 'zod'
 import { defined } from 'backend/testUtils/indexed'
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
+import { TRAY_ICON_VARIANTS } from 'common/trayIconVariant'
 import {
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_CONNECTIVITY_RECHECK,
@@ -235,7 +236,8 @@ describe('rustInvokeArgs', () => {
     // 98.1-05 (2026-12-19): 266 -> 266, settings_set added and gog_presence_setting_changed retired. Measured 266.
     // 98.1-05 (2026-12-19): 266 -> 267, settings_write_config added. Measured 267.
     // 98.1-06 (2026-12-19): 267 -> 266, wine_discover_alternatives retired with its TS shim. Measured 266.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(266)
+    // 98.1-09 (2026-12-19): 266 -> 265, tray_set_icon retired (the shell applies the tray variant itself). Measured 265.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(265)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
@@ -253,12 +255,14 @@ describe('rustInvokeArgs', () => {
     }
   })
 
-  it('parses every tray_set_icon wire fixture', () => {
-    const wire = fixture('tray-set-icon-wire-args.json')
-      .tray_set_icon as Record<string, unknown>
-    for (const payload of Object.values(wire)) {
-      expect(rustInvokeArgs.tray_set_icon.safeParse(payload).success).toBe(true)
-    }
+  // The `rustInvoke` channel is retired (98.1-09); the fixture now pins the args the shell's `AppOp::TraySetIcon` passes.
+  it('keeps the tray wire fixture as one {variant} object per tray variant', () => {
+    const wire = fixture('tray-set-icon-wire-args.json').tray_set_icon
+    expect(wire).toEqual(
+      Object.fromEntries(
+        TRAY_ICON_VARIANTS.map((variant) => [variant, [{ variant }]])
+      )
+    )
   })
 
   it('accepts the Humble server-action session args and rejects drift (debug humble-library-cloudflare-403)', () => {
