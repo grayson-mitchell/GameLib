@@ -9,7 +9,7 @@
 //!
 //! | here | TS |
 //! |---|---|
-//! | [`setup`] | `setup` (default export) |
+//! | [`setup`], [`setup_in_launch`] | `setup` (default export) |
 //! | [`ask_nile_setup_retry`] | `askNileSetupRetry` |
 //! | [`run_nile_windows_post_install`] | `runNileWindowsPostInstall` |
 //! | `run_nile_setup` | `runNileSetup` |
@@ -20,6 +20,8 @@
 //! paused for the whole run. On macOS and Linux the engine step decides: a refused step skips the setup, a used engine runs it
 //! through Wine in the game's own bottle and releases the engine afterwards, and a skipped or legacy step checks Wine first
 //! (`Purpose::Setup`). `install` runs the setup on Windows only; the other hosts reach it from the launch hook (92.2-19).
+//! Inside a launch ([`setup_in_launch`]) it runs on the engine the launch selected: a second engine step there probes the
+//! bottle again and its release drops the launch's selection (G-92.2-2, debug gog-crossover-first-launch-fails-silently).
 //!
 //! **Bus events.** `installAwaitingUser-<app>` (the install stall watchdog's pause) is an install observer call here
 //! (`gamelib_engine::install_observer::awaiting_user`), true before and false after the wait on every path, from a drop guard
@@ -496,12 +498,37 @@ fn text_of(value: Option<&Json>) -> Option<String> {
 }
 
 /// `setup`: handles installing dependencies for games that include PostInstall scripts. Answers how many Windows programs
-/// failed and were not accepted.
+/// failed and were not accepted. Off Windows it runs its own engine step; inside a launch use [`setup_in_launch`].
 pub async fn setup(
     ctx: &NileCtx,
     ports: &SetupPorts,
     app_name: &str,
     installed_path: Option<&str>,
+) -> Result<SetupOutcome, SetupError> {
+    setup_on(ctx, ports, app_name, installed_path, None).await
+}
+
+/// [`setup`] for the launch hook: the PostInstall programs run on `launch_settings`, the settings of the engine the launch
+/// already selected. There is no engine step, no Wine check and no engine end: the selection is the launch's to release. A
+/// second engine step for the same key probes the bottle again and its release drops the launch's selection (G-92.2-2, debug
+/// gog-crossover-first-launch-fails-silently).
+pub async fn setup_in_launch(
+    ctx: &NileCtx,
+    ports: &SetupPorts,
+    app_name: &str,
+    installed_path: Option<&str>,
+    launch_settings: &Value,
+) -> Result<SetupOutcome, SetupError> {
+    setup_on(ctx, ports, app_name, installed_path, Some(launch_settings)).await
+}
+
+/// Both setups. `launch_settings` is the launch's selection when the setup runs inside a launch.
+async fn setup_on(
+    ctx: &NileCtx,
+    ports: &SetupPorts,
+    app_name: &str,
+    installed_path: Option<&str>,
+    launch_settings: Option<&Value>,
 ) -> Result<SetupOutcome, SetupError> {
     let Some(game) = get_game_info(ctx, app_name, false) else {
         // `logError([...])` with no prefix.
@@ -564,6 +591,19 @@ pub async fn setup(
             &base_path,
             &post_install,
             &stored,
+        )
+        .await;
+    }
+
+    if let Some(launch_settings) = launch_settings {
+        return run_nile_setup(
+            ctx,
+            ports,
+            app_name,
+            &title,
+            &base_path,
+            &post_install,
+            launch_settings,
         )
         .await;
     }

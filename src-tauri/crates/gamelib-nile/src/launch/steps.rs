@@ -399,8 +399,15 @@ pub fn log_prefix_updated(ctx: &NileCtx, crossover_bottle: bool) {
 /// gained this game. nile's setup (the redistributables and the Windows post-install programs) is ported by 92.2-18, so this
 /// crate holds the seam and the shell fills it ([`GamelibLaunchSteps::with_prefix_hook`]); a launch with none runs nothing
 /// there, as a launch whose prefix did not change.
+///
+/// `launch_settings` are the settings of the engine this launch selected: the hook's setup runs on them and asks for no engine
+/// of its own (G-92.2-2).
 pub trait PrefixHook: Send + Sync {
-    fn run<'a>(&'a self, app_name: &'a str) -> SeamFuture<'a, Result<(), LaunchError>>;
+    fn run<'a>(
+        &'a self,
+        app_name: &'a str,
+        launch_settings: &'a Value,
+    ) -> SeamFuture<'a, Result<(), LaunchError>>;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -641,7 +648,7 @@ impl LaunchSteps for GamelibLaunchSteps {
                         .is_some_and(|f| f.crossover_bottle.is_some()),
                 );
                 if let Some(hook) = &self.prefix_hook {
-                    hook.run(app_name).await?;
+                    hook.run(app_name, &settings).await?;
                 }
             }
 

@@ -29,7 +29,9 @@ use gamelib_nile::setup::post_install::{
     parse_post_install_result, post_install_action_worked, post_install_powershell_args,
     run_post_install_actions_with_retry, PostInstallAction, PostInstallResult, RetryAnswer,
 };
-use gamelib_nile::setup::{ask_nile_setup_retry, run_nile_windows_post_install, setup};
+use gamelib_nile::setup::{
+    ask_nile_setup_retry, run_nile_windows_post_install, setup, setup_in_launch,
+};
 use gamelib_nile::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
 use serde_json::{json, Value};
 
@@ -689,6 +691,86 @@ async fn golden_setup_replays_every_case_in_one_family_at_the_floor() {
         SETUP_REPLAY_FLOOR
     };
     assert_floor("golden/setup replay", compared, floor);
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The setup inside a launch (G-92.2-2)
+// ---------------------------------------------------------------------------------------------------------
+
+/// `setup_in_launch` over the world of the recorded case `name`, handed the CrossOver 24 overlay of the `use` scenario as the
+/// launch's settings. The Steps double records every engine and Wine-check channel in `rust`, so an empty `rust` is no engine
+/// step, no settings lookup, no Wine check and no engine end. The PostInstall programs are compared with what the recorded
+/// `use` case ran on that overlay.
+async fn run_inside_a_launch(name: &str) {
+    let cases = golden_cases("setup");
+    let case = case_named(&cases, name);
+    let recorded = case_named(&cases, "setup-wine-engine-use--darwin");
+    let launch_settings = scenario("setup-wine-engine-use")
+        .engine
+        .overlay
+        .expect("the use scenario has an overlay");
+
+    let case_scenario = scenario(base_name(name));
+    let world = world(
+        name,
+        case,
+        Script {
+            replies: Vec::new(),
+            answers: Vec::new(),
+            max_workers: None,
+            no_dialogs: false,
+        },
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let spawns = Arc::new(Spawns::new(world.recorder.clone(), Vec::new()));
+    let steps = Arc::new(
+        Steps::new(
+            stored_settings(case),
+            case_scenario.engine,
+            case_scenario.wine_ok,
+        )
+        .on_timeline(world.recorder.clone()),
+    );
+    let ports = ports(steps.clone(), spawns);
+
+    let outcome = setup_in_launch(&world.ctx, &ports, APP, None, &launch_settings)
+        .await
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+    settle(&world.ctx);
+
+    assert_eq!(
+        json!({ "returned": { "blockingFailures": outcome.blocking_failures } }),
+        recorded["result"],
+        "{name}: the outcome"
+    );
+    assert_eq!(
+        *steps.rust.lock().unwrap(),
+        Vec::<Value>::new(),
+        "{name}: no engine step, no Wine check and no engine end"
+    );
+    assert_eq!(
+        world
+            .roots
+            .normalise_value(&Value::Array(steps.wine_commands.lock().unwrap().clone())),
+        recorded["wineCommands"],
+        "{name}: the programs run on the launch's wine"
+    );
+    let log = world.recorder.lines.lock().unwrap().join("\n");
+    assert!(
+        !log.contains("Setup: no usable engine") && !log.contains("Engine: "),
+        "{name}: {log}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_setup_inside_a_launch_asks_no_engine_step_and_releases_no_engine() {
+    run_inside_a_launch("setup-wine-engine-use--darwin").await;
+}
+
+/// The engine the launch selected is the one used: a step that would refuse is never asked.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_setup_inside_a_launch_runs_its_programs_where_an_engine_step_would_refuse() {
+    run_inside_a_launch("setup-wine-engine-refused--darwin").await;
 }
 
 #[test]

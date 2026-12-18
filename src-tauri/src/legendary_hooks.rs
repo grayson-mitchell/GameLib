@@ -307,26 +307,34 @@ pub(crate) fn sideload_hooks() -> Arc<dyn ManagerHooks> {
 }
 
 /// What running nile's setup for an app comes to, as the prefix hook needs it: it ran, or it did not (the category is the
-/// crate's own fixed word, which the hook never shows).
+/// crate's own fixed word, which the hook never shows). `launch_settings` are the launch's selected settings.
 pub(crate) trait NileSetupRun: Send + Sync {
-    fn run<'a>(&'a self, app_name: &'a str) -> SeamFuture<'a, Result<(), ()>>;
+    fn run<'a>(
+        &'a self,
+        app_name: &'a str,
+        launch_settings: &'a Value,
+    ) -> SeamFuture<'a, Result<(), ()>>;
 }
 
 /// Nile's setup over the running shell: the nile context `nile_dispatch` installed (looked up at the call), the production setup
-/// ports over this process's runner host, and the crate's `setup` for the app, run under the shutdown token like every nile op
-/// (`gamelib_nile::guarded`: a registrant for exactly the work, cancelled at exit, never started once shutdown has begun).
+/// ports over this process's runner host, and the crate's `setup_in_launch` for the app, run under the shutdown token like every
+/// nile op (`gamelib_nile::guarded`: a registrant for exactly the work, cancelled at exit, never started once shutdown has begun).
 struct ShellNileSetup;
 
 /// Runs nile's setup for `app_name` over `ctx` (`None`: no nile context installed yet, so nothing starts and it did not run).
 /// Split from [`ShellNileSetup`] so a test can hand it a context of its own.
-async fn run_nile_setup(ctx: Option<&Arc<NileCtx>>, app_name: &str) -> Result<(), ()> {
+async fn run_nile_setup(
+    ctx: Option<&Arc<NileCtx>>,
+    app_name: &str,
+    launch_settings: &Value,
+) -> Result<(), ()> {
     let ctx = ctx.ok_or(())?;
     let host = decoded::<RunnerHost>(launch_dispatch::runner_host());
     let ports = gamelib_nile::setup::SetupPorts::production(ctx, &host);
     gamelib_nile::guarded("nile_hook_prefix_setup", ctx, async {
         // The TS `prepareLaunch` ignored the Windows programs that did not finish (`install` is what withdraws a game for
         // them), so the outcome's count is not read here.
-        gamelib_nile::setup::setup(ctx, &ports, app_name, None)
+        gamelib_nile::setup::setup_in_launch(ctx, &ports, app_name, None, launch_settings)
             .await
             .map(|_| Value::Null)
             .map_err(|failure| failure.category().to_string())
@@ -337,8 +345,14 @@ async fn run_nile_setup(ctx: Option<&Arc<NileCtx>>, app_name: &str) -> Result<()
 }
 
 impl NileSetupRun for ShellNileSetup {
-    fn run<'a>(&'a self, app_name: &'a str) -> SeamFuture<'a, Result<(), ()>> {
-        Box::pin(async move { run_nile_setup(nile_dispatch::nile_ctx(), app_name).await })
+    fn run<'a>(
+        &'a self,
+        app_name: &'a str,
+        launch_settings: &'a Value,
+    ) -> SeamFuture<'a, Result<(), ()>> {
+        Box::pin(async move {
+            run_nile_setup(nile_dispatch::nile_ctx(), app_name, launch_settings).await
+        })
     }
 }
 
@@ -359,10 +373,14 @@ impl NilePrefixHook {
 }
 
 impl PrefixHook for NilePrefixHook {
-    fn run<'a>(&'a self, app_name: &'a str) -> SeamFuture<'a, Result<(), NileLaunchError>> {
+    fn run<'a>(
+        &'a self,
+        app_name: &'a str,
+        launch_settings: &'a Value,
+    ) -> SeamFuture<'a, Result<(), NileLaunchError>> {
         Box::pin(async move {
             self.setup
-                .run(app_name)
+                .run(app_name, launch_settings)
                 .await
                 .map_err(|()| NileLaunchError::new("Error: the nile setup did not finish"))
         })
@@ -968,9 +986,9 @@ mod tests {
         );
     }
 
-    /// Nile's setup, recorded: what the prefix hook asked for, and what it answers.
+    /// Nile's setup, recorded: the app and the launch settings the prefix hook handed it, and what it answers.
     struct RecordingSetup {
-        asked: std::sync::Mutex<Vec<String>>,
+        asked: std::sync::Mutex<Vec<(String, Value)>>,
         answer: Result<(), ()>,
     }
 
@@ -982,27 +1000,45 @@ mod tests {
             })
         }
 
-        fn asked(&self) -> Vec<String> {
+        fn asked(&self) -> Vec<(String, Value)> {
             self.asked.lock().unwrap().clone()
         }
     }
 
     impl NileSetupRun for RecordingSetup {
-        fn run<'a>(&'a self, app_name: &'a str) -> SeamFuture<'a, Result<(), ()>> {
-            self.asked.lock().unwrap().push(app_name.to_string());
+        fn run<'a>(
+            &'a self,
+            app_name: &'a str,
+            launch_settings: &'a Value,
+        ) -> SeamFuture<'a, Result<(), ()>> {
+            self.asked
+                .lock()
+                .unwrap()
+                .push((app_name.to_string(), launch_settings.clone()));
             let answer = self.answer;
             Box::pin(async move { answer })
         }
     }
 
-    /// A launch whose prefix gained the game runs the store's prepare hook with the app name, and the hook runs nile's setup for
-    /// that app, once.
+    /// The launch's selected settings, as the wine prepare hands them to the hook.
+    fn launch_settings() -> Value {
+        serde_json::json!({
+            "wineVersion": { "name": "CrossOver 24", "type": "crossover" },
+            "wineCrossoverBottle": "a-bottle",
+        })
+    }
+
+    /// A launch whose prefix gained the game runs the store's prepare hook with the app name and the launch's settings, and the
+    /// hook runs nile's setup for that app on those settings, unchanged, once.
     #[test]
     fn the_nile_prefix_hook_runs_nile_setup_once_for_the_app() {
         let setup = RecordingSetup::new(Ok(()));
         let hook = NilePrefixHook::new(setup.clone());
-        assert!(ready(hook.run("amzn1.adg.product.0001")).is_ok());
-        assert_eq!(setup.asked(), ["amzn1.adg.product.0001"]);
+        assert!(ready(hook.run("amzn1.adg.product.0001", &launch_settings())).is_ok());
+        assert_eq!(
+            setup.asked(),
+            [("amzn1.adg.product.0001".to_string(), launch_settings())]
+        );
     }
 
     /// A setup that failed is the crate's fixed launch error: no app name, no path, nothing of the setup's own text.
@@ -1010,24 +1046,26 @@ mod tests {
     fn a_failed_nile_setup_surfaces_as_the_fixed_launch_error_with_no_path() {
         let setup = RecordingSetup::new(Err(()));
         let hook = NilePrefixHook::new(setup.clone());
-        let error = ready(hook.run("amzn1.adg.product.0001")).unwrap_err();
+        let error = ready(hook.run("amzn1.adg.product.0001", &launch_settings())).unwrap_err();
         assert_eq!(error.general, "Error: the nile setup did not finish");
         assert_eq!(error.writer, error.general);
         assert!(!error.general.contains('/') && !error.general.contains("amzn1"));
     }
 
-    /// The production setup is the crate's own `setup` over a nile context: with none installed nothing starts and the hook
-    /// fails; over a context, an app the library lacks is the crate's logged skip, which is not a failure.
+    /// The production setup is the crate's own `setup_in_launch` over a nile context: with none installed nothing starts and the
+    /// hook fails; over a context, an app the library lacks is the crate's logged skip, which is not a failure.
     #[test]
     fn the_shell_nile_setup_runs_the_crates_setup_only_over_an_installed_context() {
-        assert!(ready(run_nile_setup(None, "amzn1.adg.product.0001")).is_err());
-        assert!(ready(NilePrefixHook::shell().run("amzn1.adg.product.0001")).is_err());
+        let settings = launch_settings();
+        let app = "amzn1.adg.product.0001";
+        assert!(ready(run_nile_setup(None, app, &settings)).is_err());
+        assert!(ready(NilePrefixHook::shell().run(app, &settings)).is_err());
         let home = gamelib_testutil::FakeHome::new("hooks-nile-setup");
         let ctx = nile_dispatch::tests::bare_ctx(&home);
-        assert!(ready(run_nile_setup(Some(&ctx), "amzn1.adg.product.0001")).is_ok());
+        assert!(ready(run_nile_setup(Some(&ctx), app, &settings)).is_ok());
         // Shutdown has begun: the guarded work is not started, and the hook fails rather than hanging a launch.
         ctx.launch.engine.shutdown.token().cancel();
-        assert!(ready(run_nile_setup(Some(&ctx), "amzn1.adg.product.0001")).is_err());
+        assert!(ready(run_nile_setup(Some(&ctx), app, &settings)).is_err());
     }
 
     /// The wiring the unit above cannot see from outside the crate (the steps hold the hook privately): the nile source builds its
