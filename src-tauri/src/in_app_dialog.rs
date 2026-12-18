@@ -14,6 +14,7 @@ use crate::app_lifecycle::{hidden_by_gamelib, HiddenByGameLib};
 use gamelib_core::emitter::FrontendEmitter;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 /// The frontend channel the renderer's dialog handler listens on.
 const SHOW_DIALOG_CHANNEL: &str = "showDialog";
@@ -130,6 +131,15 @@ fn apply_raise_policy_over(
 /// with the flag set. `raise` is the real window raise, which clears the flag, so the next dialog does not raise again.
 pub(crate) fn apply_raise_policy(policy: RaisePolicy, raise: &dyn Fn()) {
     apply_raise_policy_over(policy, hidden_by_gamelib(), &IN_APP_DIALOG_RAISES, raise);
+}
+
+/// [`apply_raise_policy`] as a stored effect, for a caller that holds its raise as a closure (the Steam bridge head's
+/// `raise_for_in_app_dialog`, built once at install and called by the crate for each dialog it shows).
+pub(crate) fn raise_effect(
+    policy: RaisePolicy,
+    raise: Arc<dyn Fn() + Send + Sync>,
+) -> Box<dyn Fn() + Send + Sync> {
+    Box::new(move || apply_raise_policy(policy, &*raise))
 }
 
 /// Shows `frame`: applies `policy` (raise first, as the TS did), then pushes the `showDialog` frame through `emitter`.
@@ -270,5 +280,26 @@ mod tests {
             &|| panic!("the window is no longer hidden by GameLib"),
         );
         assert_eq!(raise_count(), before + 1);
+        // The stored effect form applies the same rule: it raises (and counts) while GameLib has the window hidden, and never under `Never`.
+        let raised = Arc::new(AtomicU64::new(0));
+        let raise: Arc<dyn Fn() + Send + Sync> = {
+            let raised = Arc::clone(&raised);
+            Arc::new(move || {
+                raised.fetch_add(1, Ordering::SeqCst);
+                hidden_by_gamelib().clear();
+            })
+        };
+        hidden_by_gamelib().mark_hidden();
+        raise_effect(RaisePolicy::Never, Arc::clone(&raise))();
+        assert_eq!(raised.load(Ordering::SeqCst), 0);
+        raise_effect(RaisePolicy::IfHiddenByGameLib, Arc::clone(&raise))();
+        assert_eq!(raised.load(Ordering::SeqCst), 1);
+        assert_eq!(raise_count(), before + 2);
+        raise_effect(RaisePolicy::IfHiddenByGameLib, raise)();
+        assert_eq!(
+            raised.load(Ordering::SeqCst),
+            1,
+            "the window is no longer hidden"
+        );
     }
 }

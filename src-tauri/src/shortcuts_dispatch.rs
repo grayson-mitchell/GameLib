@@ -22,6 +22,7 @@
 //! T-28-04: nothing here formats an argument, a title or a path into a log line or an error.
 
 use super::*;
+use crate::in_app_dialog::{self, DialogFrame, RaisePolicy};
 
 use std::path::{Path, PathBuf};
 
@@ -151,23 +152,25 @@ impl ShortcutsLog for ShellShortcutsLog {
 type NotifySink = Box<dyn Fn(&str, &str) + Send + Sync>;
 type DialogSink = Box<dyn Fn(&str, &str, &str) + Send + Sync>;
 
-/// The `showDialog` frame the renderer's dialog handler takes (`dialog.ts` `showDialogBoxModalAuto`: title,
-/// message, type, no buttons). It carries no ack id: nothing waits on this dialog being shown.
-pub(crate) fn dialog_frame(title: &str, body: &str, kind: &str) -> Vec<Value> {
-    vec![
-        Value::String(title.to_string()),
-        Value::String(body.to_string()),
-        Value::String(kind.to_string()),
-        Value::Null,
-    ]
+/// The dialog sink over `emitter`: one `showDialog` frame from the shared in-app dialog service, never a raise.
+fn dialog_sink(emitter: Arc<dyn FrontendEmitter>) -> DialogSink {
+    Box::new(move |title, body, kind| {
+        in_app_dialog::show(
+            emitter.as_ref(),
+            &DialogFrame::new(title, body, kind),
+            RaisePolicy::Never,
+            &|| {},
+        );
+    })
 }
 
 /// The shell's [`ShortcutsUi`] (D-17): what a shortcut op says to the operator.
 ///
 /// - `notify` is the OS notification through `notification_show::show_notification`, the one delivery
 ///   path `Notification.show()`, the engine and Humble share, with the title and body unchanged.
-/// - `show_dialog` is the [`dialog_frame`] pushed through the shell's [`FrontendEmitter`], so the
-///   renderer's dialog handler is unchanged.
+/// - `show_dialog` is the shared in-app dialog service's frame (title, message, type, no buttons and no ack id: nothing waits on
+///   this dialog being shown) pushed through the shell's [`FrontendEmitter`], so the renderer's dialog handler is unchanged. It
+///   never raises the window: the user just acted in it.
 ///
 /// Nothing here logs a title or a body (a title can carry a game name).
 pub(crate) struct ShellShortcutsUi {
@@ -187,9 +190,7 @@ impl ShellShortcutsUi {
                     shell_log("shortcuts notification could not be shown");
                 }
             }),
-            dialog: Box::new(move |title, body, kind| {
-                emitter.emit("showDialog", dialog_frame(title, body, kind));
-            }),
+            dialog: dialog_sink(emitter),
         }
     }
 
@@ -1123,9 +1124,21 @@ mod tests {
 
     #[test]
     fn a_dialog_is_the_show_dialog_frame_with_no_buttons_and_no_ack_id() {
+        #[derive(Default)]
+        struct Pushes(std::sync::Mutex<Vec<(String, Vec<Value>)>>);
+        impl FrontendEmitter for Pushes {
+            fn emit(&self, channel: &str, args: Vec<Value>) {
+                self.0.lock().unwrap().push((channel.to_string(), args));
+            }
+        }
+        let pushes = Arc::new(Pushes::default());
+        dialog_sink(Arc::clone(&pushes) as Arc<dyn FrontendEmitter>)("T", "B", "ERROR");
         assert_eq!(
-            dialog_frame("T", "B", "ERROR"),
-            vec![json!("T"), json!("B"), json!("ERROR"), Value::Null]
+            pushes.0.lock().unwrap().clone(),
+            vec![(
+                "showDialog".to_string(),
+                vec![json!("T"), json!("B"), json!("ERROR"), Value::Null]
+            )]
         );
     }
 

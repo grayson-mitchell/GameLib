@@ -12,6 +12,7 @@
 //! [`crate::steam_secrets`].
 
 use super::*;
+use crate::in_app_dialog::{self, DialogFrame, RaisePolicy};
 use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::global;
 use gamelib_i18n::Catalog;
@@ -121,8 +122,12 @@ impl SignInSink for ShellSignInSink {
     fn token_notice(&self, notice: TokenNotice) {
         shell_eprintln!("[shell] steamsvc token notice: {}", notice.as_str());
         let catalog = (self.catalog)();
-        self.emitter
-            .emit("showDialog", notice_frame(&catalog, notice));
+        in_app_dialog::show(
+            self.emitter.as_ref(),
+            &notice_frame(&catalog, notice),
+            RaisePolicy::Never,
+            &|| {},
+        );
     }
 }
 
@@ -179,14 +184,14 @@ fn notice_text(notice: TokenNotice) -> NoticeText {
     }
 }
 
-/// The `showDialog` frame of a notice in `catalog`'s language: title, body, `ERROR`, no buttons, as the Login tile's
-/// own "Sign-out incomplete" dialog has it.
-fn notice_frame(catalog: &Catalog, notice: TokenNotice) -> Vec<Value> {
+/// The dialog of a notice in `catalog`'s language: title, body, `ERROR`, no buttons and no ack id, as the Login tile's own
+/// "Sign-out incomplete" dialog has it. The shared in-app dialog service turns it into the `showDialog` frame.
+fn notice_frame(catalog: &Catalog, notice: TokenNotice) -> DialogFrame {
     let text = notice_text(notice);
     let none = serde_json::Map::new();
     let title = catalog.t_unescaped(text.title_key, text.title, &none);
     let body = catalog.t_unescaped(text.body_key, text.body, &none);
-    shortcuts_dispatch::dialog_frame(&title, &body, "ERROR")
+    DialogFrame::new(&title, &body, "ERROR")
 }
 
 /// The 89 owner behind the services' [`OwnerPort`]. It looks the owner up on every call, so a service built
@@ -2892,7 +2897,7 @@ mod tests {
                 notice.as_str()
             );
             assert_eq!(
-                notice_frame(&catalog, notice),
+                notice_frame(&catalog, notice).args(),
                 vec![
                     json!(text.title),
                     json!(text.body),

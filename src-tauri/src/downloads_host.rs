@@ -35,6 +35,7 @@ use gamelib_safety::wire::{Known, Outcome, Request, Target, TargetKind};
 use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
+use crate::in_app_dialog;
 use crate::native_router::on_plain_thread;
 use crate::{
     gog_dispatch, knownfix_dispatch, launch_dispatch, legendary_dispatch, nile_dispatch,
@@ -786,28 +787,22 @@ impl Host for ShellHost {
         if let Some(ui) = &self.launch.engine.ui {
             ui.raise_main_window();
         }
-        let buttons = if dialog.buttons.is_empty() {
-            Value::Null
-        } else {
-            Value::Array(
-                dialog
-                    .buttons
-                    .into_iter()
-                    .map(|button| match button.action {
-                        Some(action) => json!({ "text": button.text, "action": action }),
-                        None => json!({ "text": button.text }),
-                    })
-                    .collect(),
-            )
-        };
-        self.launch.engine.emitter.emit(
-            "showDialog",
-            vec![
-                json!(dialog.title),
-                json!(dialog.message),
-                json!("ERROR"),
-                buttons,
-            ],
+        // The shared in-app dialog service builds the frame. The raise above is this host's own choice (it always brings the window
+        // back, as the TS download manager did), so the service raises nothing.
+        let buttons = dialog
+            .buttons
+            .into_iter()
+            .map(|button| in_app_dialog::DialogButton {
+                text: button.text,
+                action: button.action,
+            })
+            .collect();
+        in_app_dialog::show(
+            self.launch.engine.emitter.as_ref(),
+            &in_app_dialog::DialogFrame::new(&dialog.title, &dialog.message, "ERROR")
+                .with_buttons(buttons),
+            in_app_dialog::RaisePolicy::Never,
+            &|| {},
         );
     }
 

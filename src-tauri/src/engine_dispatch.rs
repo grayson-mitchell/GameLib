@@ -22,6 +22,7 @@
 //! is looked at, and a rejection is a fixed literal that never echoes the caller's value (T-87-26).
 
 use super::*;
+use crate::in_app_dialog::{self, DialogFrame, RaisePolicy};
 
 use std::path::{Path, PathBuf};
 
@@ -160,17 +161,14 @@ impl EngineUi for ShellEngineUi {
     }
 
     fn show_dialog(&self, title: &str, body: &str, kind: &str, ack_id: &str) -> bool {
-        // The TS frame's arguments, in order: title, message, type, buttons (`undefined` there, which
-        // JSON carries as null), ackId.
-        self.emitter.emit(
-            "showDialog",
-            vec![
-                Value::String(title.to_string()),
-                Value::String(body.to_string()),
-                Value::String(kind.to_string()),
-                Value::Null,
-                Value::String(ack_id.to_string()),
-            ],
+        // The TS frame's arguments, in order: title, message, type, buttons (`undefined` there, which JSON carries as null), ackId: the
+        // shared in-app dialog service builds it. The engine's raise choice is its own: the crate calls `raise_main_window` itself before it
+        // asks for a dialog (as the TS engine UI did), so the service raises nothing here.
+        in_app_dialog::show(
+            self.emitter.as_ref(),
+            &DialogFrame::new(title, body, kind).with_ack(ack_id),
+            RaisePolicy::Never,
+            &|| {},
         );
         true
     }

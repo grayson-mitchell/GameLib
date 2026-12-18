@@ -2074,7 +2074,12 @@ fn bridge_head_parts_over(
     let host = Arc::new(HeadNoticeHost::new(HostEffects {
         toast: shell.toast,
         raise_main_window: Box::new(move || raise_main()),
-        raise_for_in_app_dialog: Box::new(move || raise_dialog()),
+        // The shared in-app dialog rule (98-06): the head's dialogs raise the window only when GameLib hid it. This effect raised
+        // unconditionally before, a quirk of the port (the TS `raiseMainWindowForInAppDialog` it came from had the condition).
+        raise_for_in_app_dialog: in_app_dialog::raise_effect(
+            in_app_dialog::RaisePolicy::IfHiddenByGameLib,
+            raise_dialog,
+        ),
         library_title: Box::new(|app_id| {
             use gamelib_steambridge::install::ports::InstallLibrary;
             OwnerInstallLibrary.title(app_id).unwrap_or_default()
@@ -5992,6 +5997,24 @@ mod session_tests {
             killer.shutdown.drain(Duration::ZERO).is_empty(),
             "the call holds no registrant once it answered"
         );
+    }
+
+    /// The head's `raise_for_in_app_dialog` is the shared rule (98-06): a dialog raises the window only when GameLib hid it, not
+    /// unconditionally. The install builds the effect inside `bridge_head_parts_over` (it needs the engine and known-fix contexts),
+    /// so the wiring is pinned in the source and the rule itself is tested in `in_app_dialog`.
+    #[test]
+    fn the_heads_in_app_dialog_raise_follows_the_hidden_by_gamelib_rule() {
+        let source = include_str!("steambridge_dispatch.rs");
+        let start = source
+            .find("fn bridge_head_parts_over(")
+            .expect("bridge_head_parts_over");
+        let body = &source[start..];
+        let end = body.find("\n}\n").expect("the end of the function");
+        let body = &body[..end];
+        assert!(body.contains(
+            "raise_for_in_app_dialog: in_app_dialog::raise_effect(\n            in_app_dialog::RaisePolicy::IfHiddenByGameLib,"
+        ));
+        assert!(!body.contains("raise_for_in_app_dialog: Box::new(move || raise_dialog())"));
     }
 
     fn head_host_with_timer_log() -> (

@@ -420,7 +420,7 @@ pub(crate) fn run_notify(
                         vec![Value::String(title), Value::String(body)],
                     )
                 },
-                |level, line| log_backend(level, line),
+                log_backend,
                 &NOTIFY_AUTH_DENIED_REPORTED,
             );
         })
@@ -1007,7 +1007,7 @@ pub(crate) fn run_dialog_displayed(ack_id: &str) -> Result<(), String> {
         ack_id,
         engine_dispatch::rpc_dialog_displayed,
         steambridge_dispatch::rpc_steambridge_dialog_displayed,
-        |level, line| log_backend(level, line),
+        log_backend,
     );
     Ok(())
 }
@@ -1437,7 +1437,8 @@ mod tests {
 
     #[test]
     fn each_fixed_page_channel_takes_no_argument() {
-        let validators: [(FixedPage, fn(&[Value]) -> Result<SendPayload, &'static str>); 4] = [
+        type Validator = fn(&[Value]) -> Result<SendPayload, &'static str>;
+        let validators: [(FixedPage, Validator); 4] = [
             (FixedPage::EpicLogin, parse_open_login_page),
             (FixedPage::Kofi, parse_open_kofi_page),
             (FixedPage::WinePrefixFaq, parse_open_wine_prefix_faq),
@@ -1704,7 +1705,7 @@ mod tests {
             Ok(json!(
                 "user-notifications;auth=authorized;alert=enabled;style=none"
             )),
-            Err(format!("notification:delivery-failed: boom")),
+            Err("notification:delivery-failed: boom".to_string()),
             Err("notification:authorization-denied".to_string()),
         ] {
             // The function takes neither text, so no line can carry them; the host closure sees only a label or an error.
@@ -2100,7 +2101,10 @@ mod tests {
                 "filters": [{ "name": "Executables", "extensions": ["exe", "bat"] }, { "name": "", "extensions": [] }],
             }),
         ] {
-            assert_eq!(parse_open_dialog(&[options.clone()]), Ok(options));
+            assert_eq!(
+                parse_open_dialog(std::slice::from_ref(&options)),
+                Ok(options)
+            );
         }
     }
 
