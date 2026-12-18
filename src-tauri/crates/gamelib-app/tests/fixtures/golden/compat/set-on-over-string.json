@@ -1,0 +1,30 @@
+{
+  "channel": "setRunsForMe",
+  "args": [
+    {
+      "appName": "x.bad",
+      "runner": "gog",
+      "on": true
+    }
+  ],
+  "seed": {
+    "games": "auto"
+  },
+  "reply": {
+    "x.bad_gog": "user-on"
+  },
+  "after": {
+    "games": {
+      "x.bad_gog": "user-on"
+    }
+  },
+  "pushes": [
+    [
+      "runsForMeChanged",
+      {
+        "x.bad_gog": "user-on"
+      }
+    ]
+  ],
+  "wire": "accepted"
+}

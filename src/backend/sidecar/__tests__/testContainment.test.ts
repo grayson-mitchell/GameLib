@@ -487,6 +487,9 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'bootstrap.test.ts',
   'bootstrapUserReconcile.test.ts',
   'bootstrapWirings.test.ts',
+  // 98.1-10: drives the two runs-for-me handlers over the real store in a `createFakeHomeProfile()` profile per case (every path under
+  // it); its one write outside is the golden family under `src-tauri/.../golden/compat/`, only with GAMELIB_WRITE_COMPAT_GOLDEN=1.
+  'compatMarksOracle.test.ts',
   'configBootOrder.test.ts',
   'devSecretVault.test.ts',
   'dismissedSignInNoticesSetting.test.ts',

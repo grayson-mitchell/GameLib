@@ -1,0 +1,19 @@
+{
+  "channel": "setRunsForMe",
+  "args": [
+    null
+  ],
+  "seed": {
+    "games": [
+      "auto"
+    ]
+  },
+  "reply": {},
+  "after": {
+    "games": [
+      "auto"
+    ]
+  },
+  "pushes": [],
+  "wire": "refused"
+}

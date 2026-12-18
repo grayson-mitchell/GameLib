@@ -1,0 +1,28 @@
+{
+  "channel": "setRunsForMe",
+  "args": [
+    {
+      "appName": "the.game",
+      "runner": "legendary",
+      "on": true
+    }
+  ],
+  "seed": {},
+  "reply": {
+    "the.game_legendary": "user-on"
+  },
+  "after": {
+    "games": {
+      "the.game_legendary": "user-on"
+    }
+  },
+  "pushes": [
+    [
+      "runsForMeChanged",
+      {
+        "the.game_legendary": "user-on"
+      }
+    ]
+  ],
+  "wire": "accepted"
+}

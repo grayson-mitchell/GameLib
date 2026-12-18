@@ -119,6 +119,7 @@ mod app_lifecycle;
 mod app_shell_native;
 mod art_scheme;
 mod clipboard;
+mod compat_native;
 mod connectivity_native;
 mod depot_dispatch;
 mod dialogs;
