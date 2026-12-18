@@ -2899,7 +2899,7 @@ Plans:
   3. Schedule rows dated `deletedBy: 98` carry the sub-phase that actually deletes them, and the schedule tests are green
   4. The app still builds and runs with the sidecar spawned for the families not yet cut over
 
-**Plans:** 11/13 plans executed
+**Plans:** 12/13 plans executed
 
 Plans:
 **Wave 1**
@@ -2932,7 +2932,7 @@ Plans:
 - [x] 98-11-PLAN.md — getExtraInfo, getInstallInfo and getLaunchOptions native
 
 **Wave 10** *(blocked on Wave 9 completion)*
-- [ ] 98-12-PLAN.md — isNative, isGameAvailable, changeInstallPath and changeGameVersionPinnedStatus native; orphaned TS deleted
+- [x] 98-12-PLAN.md — isNative, isGameAvailable, changeInstallPath and changeGameVersionPinnedStatus native; orphaned TS deleted
 
 **Wave 11** *(blocked on Wave 10 completion)*
 - [ ] 98-13-PLAN.md — close: sidecar-served ledger, rustInvoke orphan retirement and census, no row dated 98, decision record
