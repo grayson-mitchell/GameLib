@@ -1919,7 +1919,7 @@ Plans:
   3. The probe pass is a Rust leaf crate (`gamelib-signin`) with every TS vector ported, and the Rust cross-store census exists
   4. Every flagged schedule row (F-L, F-S, F-D, F-U) and every GOG router row is retargeted to its surviving caller's phase (cross-runner channels to 98), each with its reason
 
-**Plans:** 29/29 plans executed
+**Plans:** 29/35 plans executed
 
 Plans:
 **Wave 1**
@@ -1966,6 +1966,17 @@ Gap closure (92.2-HUMAN-UAT, 2026-12-18):
 - [x] 92.2-28-PLAN.md — Run records its error-handler verdict; GOG "didn't start" launch dialog; key in 49 locales (G-92.2-2)
 **Wave 3**
 - [x] 92.2-29-PLAN.md — Amazon "didn't start" launch dialog; combined launch-path test run (G-92.2-2)
+
+Gap closure (92.2-VERIFICATION, 2026-12-19):
+**Wave 1**
+- [ ] 92.2-30-PLAN.md — GOG setup in a launch: only a curable failure takes the bottle mark back, once per session; a quit takes it back (CR-02, WR-27)
+- [ ] 92.2-32-PLAN.md — GOG move and update answer done when only the trailing setup failed, with a warning (WR-28)
+- [ ] 92.2-33-PLAN.md — nile app name ends at the `--` separator, so the capture file and error handler get the app id (WR-29)
+- [ ] 92.2-34-PLAN.md — Engine context reads a catalog that follows the UI language; launch dialogs translated (G-92.2-2, 49 locales)
+**Wave 2**
+- [ ] 92.2-31-PLAN.md — nile setup off Windows judges each PostInstall exit; launch undo bounded like GOG's (WR-27, CR-02)
+**Wave 3**
+- [ ] 92.2-35-PLAN.md — Reproduce library-after-sign-in with the trace on a dev build; fix from evidence and remove the trace, or record a clean stop (G-92.2-5, G-92.2-6b; operator)
 
 ### Phase 92.3: Amazon and sideload cut-over, ManagerHooks deletion and the gate (INSERTED)
 
