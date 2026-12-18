@@ -122,7 +122,6 @@ jest.mock('backend/logger', () => ({
 
 import {
   isGameAvailable,
-  getExtraInfo,
   getGameSettings,
   kill,
   repair,
@@ -195,14 +194,8 @@ describe('backend/gamedetails/dispatch.ts (REQ-34.2-01/REQ-34.2-09)', () => {
   // `src-tauri/crates/gamelib-app/tests/fixtures/golden/game/getGameInfo` and `gamelib-app/tests/golden_game.rs`.
 
   // ── getExtraInfo ────────────────────────────────────────────────────
-  it('REQ-34.2-01 getExtraInfo applies the same legendary fastpath', async () => {
-    managerMocks.legendary.hasGame.mockReturnValue(false)
-
-    const result = await getExtraInfo(dispatchDeps, 'some-app', 'legendary')
-
-    expect(result).toBeNull()
-    expect(managerMocks.legendary.getGame).not.toHaveBeenCalled()
-  })
+  // Phase 98 (98-11): `getExtraInfo` is a native channel served by Rust; its cases are pinned by the goldens under
+  // `src-tauri/crates/gamelib-app/tests/fixtures/golden/game/getExtraInfo` and `gamelib-app/tests/golden_game.rs`.
 
   // ── getGameSettings ─────────────────────────────────────────────────
   it('REQ-34.2-01 getGameSettings returns null and logs when the underlying getSettings() rejects', async () => {

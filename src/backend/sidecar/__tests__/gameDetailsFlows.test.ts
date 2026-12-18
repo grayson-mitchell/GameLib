@@ -426,7 +426,6 @@ async function flush(): Promise<void> {
 }
 
 const ALL_13_CHANNELS: [string, unknown[]][] = [
-  ['getExtraInfo', ['app-1', 'legendary']],
   ['getGameSettings', ['app-1', 'legendary']],
   ['isGameAvailable', [{ appName: 'app-1', runner: 'legendary' }]],
   ['getLaunchOptions', ['app-1', 'legendary']],
@@ -474,21 +473,8 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
   // Phase 98 (98-10): `getGameInfo` is a native `app-shell` channel (Rust `game_native`); its sidecar cases are pinned by the goldens in
   // `gamelib-app/tests/fixtures/golden/game/getGameInfo`.
 
-  it('REQ-34.2-01 getExtraInfo (invoke) resolves the real ExtraInfo from the mocked manager', async () => {
-    const extraInfo = { about: { description: 'A game' } }
-    legendaryManager.getGame.mockReturnValue(
-      makeGameHandle({ getExtraInfo: jest.fn(() => extraInfo) })
-    )
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'ei-1', 'getExtraInfo', ['app-1', 'legendary'])
-    await flush()
-
-    const response = findResponse(frames, 'ei-1')
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toMatchObject(extraInfo)
-    expect(legendaryManager.getGame).toHaveBeenCalledWith('app-1')
-  })
+  // Phase 98 (98-11): `getExtraInfo` is a native `app-shell` channel (Rust `game_native`); its cases are pinned by the goldens in
+  // `gamelib-app/tests/fixtures/golden/game/getExtraInfo`.
 
   it('REQ-34.2-01 getGameSettings (invoke) resolves the real GameSettings from the mocked manager', async () => {
     const settings = { winePrefix: '/wine' }

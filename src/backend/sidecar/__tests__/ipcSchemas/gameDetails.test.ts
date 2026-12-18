@@ -26,7 +26,6 @@ const syncTable: FixtureTable<typeof gameDetailsSyncArgs> = {
 
 const asyncTable: FixtureTable<typeof gameDetailsAsyncArgs> = {
   kill: { valid: [pair], invalid: [['', 'gog'], ['x'], ['x', 'epic'], []] },
-  getExtraInfo: { valid: [pair], invalid: [['x', 'nope'], ['x']] },
   getGameSettings: { valid: [pair], invalid: [['x', 'nope'], []] },
   getInstallInfo: {
     valid: [

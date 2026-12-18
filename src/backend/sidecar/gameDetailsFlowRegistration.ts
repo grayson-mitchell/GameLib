@@ -3,7 +3,7 @@
  * and 05, D-01/D-03/D-04/D-08, REQ-34.2-01/REQ-34.2-03/REQ-34.2-08/
  * REQ-34.2-09/REQ-34.2-10/REQ-34.2-14).
  *
- * Registers the 9 game-details/settings/override channels (8 invoke + 1
+ * Registers the 8 game-details/settings/override channels (7 invoke + 1
  * send) the game-details page and its settings/override affordances depend
  * on, onto platformApi's `ipcMain` recorder, importing the REAL
  * `backend/gamedetails/dispatch.ts` bodies plan 34.2-02 extracted unchanged
@@ -19,7 +19,7 @@
  *       and 5th positional args are build then branch, per
  *       `frontend/helpers/index.ts:88` and `main.ts:844`
  *     - (Phase 98, 98-10) `getGameInfo` is a native `app-shell` channel, served by Rust; its registration here is gone
- *     - `getExtraInfo` -> `gamedetails/dispatch` (`main.ts:832-834`)
+ *     - (Phase 98, 98-11) `getExtraInfo` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - `getGameSettings` -> `gamedetails/dispatch` (`main.ts:836-838`)
  *     - `isGameAvailable` -> `gamedetails/dispatch` (`main.ts:819`) — takes a
  *       single `{appName, runner}` OBJECT argument, not positional args
@@ -96,7 +96,6 @@
 
 import type { IpcRegistry } from './ipcRegistry'
 import {
-  getExtraInfo,
   getGameSettings,
   getInstallInfo,
   isGameAvailable,
@@ -122,7 +121,7 @@ export interface GameDetailsFlowDeps extends GameDetailsDeps {
 }
 
 /**
- * Registers the 9 game-details/settings/override channels (8 invoke + 1
+ * Registers the 8 game-details/settings/override channels (7 invoke + 1
  * send). Called once from `handlers.ts` — this module owns no side effects
  * at import time beyond the imports above; the caller decides when
  * registration onto the handler registry happens.
@@ -133,9 +132,8 @@ export function registerGameDetailsFlows(deps: GameDetailsFlowDeps): void {
   // Phase 98 (98-10): `getGameInfo` is a native `app-shell` channel (the Rust `game_native::get_game_info`, every runner, the metadata
   // overrides attached in process); the sidecar registers no handler for it (one owner).
 
-  deps.ipc.handle('getExtraInfo', async (_event: unknown, ...args: unknown[]) =>
-    getExtraInfo(deps, args[0] as string, args[1] as Runner)
-  )
+  // Phase 98 (98-11): `getExtraInfo` is a native `app-shell` channel (the Rust `game_native::get_extra_info`); the sidecar registers no
+  // handler for it (one owner).
 
   deps.ipc.handle(
     'getGameSettings',

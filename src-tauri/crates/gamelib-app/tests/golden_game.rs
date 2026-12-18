@@ -5,8 +5,9 @@
 //! `shape_game_info` (the Epic fast path, the runner's read or miss stub, the empty check, the override attach and its failure
 //! fallback), and the log lines the read and the attach wrote are held to the recorded ones. The Steam enrichment trigger is checked
 //! on every Steam golden that reads a library entry (`getGameInfo`, `getExtraInfo` and `isGameAvailable`): the recorded run started one
-//! enrichment exactly when `steam_needs_enrichment` says so. 98-11 and 98-12 add the other channels' replays; until then their
-//! goldens are held to the manifest (one golden per case, none dropped) and to their recorded shape.
+//! enrichment exactly when `steam_needs_enrichment` says so. 98-11 adds `getExtraInfo`, `getInstallInfo` and `getLaunchOptions`;
+//! 98-12 adds the other channels' replays, and until then their goldens are held to the manifest (one golden per case, none
+//! dropped) and to their recorded shape.
 //!
 //! A case named in `deltas.json` is a deliberate Rust difference: it is not replayed, and the replay checks the difference holds
 //! instead (the file is optional).
@@ -16,7 +17,9 @@ use std::fs;
 use std::path::PathBuf;
 
 use gamelib_app::game::{
-    info_or_stub, shape_game_info, steam_enrich_failed_line, steam_needs_enrichment, GameLog,
+    extra_info_is_skipped, extra_info_op, extra_info_source, info_or_stub, shape_extra_info,
+    shape_game_info, steam_enrich_failed_line, steam_needs_enrichment, ExtraRead, ExtraSource,
+    GameLog,
 };
 use serde_json::{json, Value};
 
@@ -26,6 +29,9 @@ const CASE_FLOOR: usize = 130;
 
 /// The fewest `getGameInfo` goldens this plan's replay must cover.
 const GAME_INFO_FLOOR: usize = 21;
+
+/// The fewest `getExtraInfo` goldens the replay must cover (98-11).
+const EXTRA_INFO_FLOOR: usize = 15;
 
 const CHANNELS: [&str; 8] = [
     "getGameInfo",
@@ -227,6 +233,136 @@ fn check_steam_enrichment(id: &str, golden: &Value) {
         usize::from(expected),
         "{id}: the enrichment trigger"
     );
+}
+
+/// What the recorder scripted for `op`: the crate's answer or its rejection.
+fn scripted_op(golden: &Value, op: &str) -> Result<Value, String> {
+    let script = &golden["scenario"]["rust"][op];
+    if let Some(error) = script.get("error").and_then(Value::as_str) {
+        return Err(error.to_string());
+    }
+    Ok(script["answer"].clone())
+}
+
+/// The `rustInvoke` calls the recording made, in order, as `(channel, args)`.
+fn recorded_calls(golden: &Value) -> Vec<(String, Value)> {
+    golden["rust"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|call| (text(call, "channel").to_string(), call["args"].clone()))
+        .collect()
+}
+
+/// The reply the recording made: its value, or the text it rejected with.
+fn recorded_reply(golden: &Value) -> Result<Value, String> {
+    match golden["reply"].get("threw").and_then(Value::as_str) {
+        Some(error) => Err(error.to_string()),
+        None => Ok(golden["reply"]["value"].clone()),
+    }
+}
+
+/// Whether the account holds the Epic title: the scenario's `allGames`, held when it lists none.
+fn account_holds(golden: &Value, app: &str) -> bool {
+    golden["scenario"]["legendary"]["allGames"]
+        .as_array()
+        .map_or(true, |all| all.iter().any(|name| name == app))
+}
+
+/// The recorded and the replayed log lines hold the same lines (a background task's place among them is not fixed).
+fn assert_logs(id: &str, golden: &Value, shaped: &[GameLog]) {
+    let mut ours = logs_of(shaped);
+    let mut recorded = golden_logs(golden);
+    ours.sort();
+    recorded.sort();
+    assert_eq!(recorded, ours, "{id}: the log lines");
+}
+
+fn replay_get_extra_info(id: &str, golden: &Value, delta: bool) {
+    let runner = text(golden, "runner");
+    let app = golden["args"][0].as_str().unwrap();
+    let mut expected_calls: Vec<(String, Value)> = vec![];
+
+    if extra_info_is_skipped(runner, account_holds(golden, app)) {
+        assert_eq!(recorded_reply(golden), Ok(Value::Null), "{id}: the reply");
+        assert!(recorded_calls(golden).is_empty(), "{id}: no call");
+        assert_logs(id, golden, &[]);
+        return;
+    }
+    if runner == "steam" {
+        expected_calls.push((
+            "steamsvc_note_auth_trigger".to_string(),
+            json!([{ "trigger": "game-page" }]),
+        ));
+    }
+    let read = match extra_info_source(runner) {
+        ExtraSource::Op => {
+            let (op, args) = extra_info_op(runner, app).unwrap();
+            expected_calls.push((op.to_string(), Value::Array(args)));
+            ExtraRead::Op(scripted_op(golden, op))
+        }
+        ExtraSource::Entry => {
+            let found = seeded_entry(golden, runner, app);
+            if runner == "steam" {
+                let metadata = golden["scenario"]["steam"]["metadata"].get(app).cloned();
+                if found
+                    .as_ref()
+                    .is_some_and(|entry| steam_needs_enrichment(entry, metadata.as_ref()))
+                {
+                    expected_calls
+                        .push(("steamlaunch_enrich".to_string(), json!([{ "appId": app }])));
+                }
+            }
+            ExtraRead::Entry {
+                found,
+                first_steam_miss: true,
+            }
+        }
+        ExtraSource::Nothing => ExtraRead::Nothing,
+    };
+    let shaped = shape_extra_info(runner, app, read);
+
+    assert_eq!(recorded_calls(golden), expected_calls, "{id}: the calls");
+    if delta {
+        // The TypeScript's own reply check refused this answer; the Rust crate answers a typed value that cannot fail it, so the
+        // answer passes through. The difference holds when the recording threw and ours answers.
+        assert!(golden["reply"].get("threw").is_some(), "{id}: delta");
+        assert!(shaped.reply.is_ok(), "{id}: the Rust answer passes");
+    } else {
+        assert_eq!(shaped.reply, recorded_reply(golden), "{id}: the reply");
+    }
+    // The enrichment failure warning is written by a background task, so it is added to ours from the recording.
+    let mut lines = shaped.logs.clone();
+    if let Some(failure) = enrichment_failure(golden, runner, app) {
+        lines.push(steam_enrich_failed_line(app, &failure));
+    }
+    assert_logs(id, golden, &lines);
+}
+
+#[test]
+fn every_get_extra_info_golden_replays() {
+    let deltas = load_deltas();
+    let cases = load_channel("getExtraInfo");
+    assert!(
+        cases.len() >= EXTRA_INFO_FLOOR,
+        "only {} getExtraInfo goldens, the floor is {EXTRA_INFO_FLOOR}",
+        cases.len()
+    );
+    for (id, golden) in &cases {
+        let delta = deltas.contains_key(&format!("getExtraInfo/{id}"));
+        replay_get_extra_info(id, golden, delta);
+    }
+}
+
+#[test]
+fn every_runner_has_a_get_extra_info_golden() {
+    let cases = load_channel("getExtraInfo");
+    for runner in ["legendary", "gog", "nile", "sideload", "steam"] {
+        assert!(
+            cases.iter().any(|(_, g)| g["runner"] == runner),
+            "{runner} has no getExtraInfo golden"
+        );
+    }
 }
 
 #[test]

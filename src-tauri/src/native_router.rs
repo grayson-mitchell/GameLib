@@ -764,6 +764,9 @@ impl NativeRouter {
         // Phase 98 (98-10): the game page's info for every runner, with the metadata overrides attached in process, answered by
         // `game_native` over the runners' libraries and the Steam library owner. The sidecar no longer registers it (one owner).
         invoke.insert("getGameInfo", game_native::get_game_info);
+        // Phase 98 (98-11): the game page's description, requirements and store link, answered by `game_native` over the runners' crates
+        // (Epic, GOG), their libraries (Amazon, Steam) and the canned sideload answer. The sidecar no longer registers it.
+        invoke.insert("getExtraInfo", game_native::get_extra_info);
         invoke.insert("storeEmbedShow", store_embed_native::store_embed_show);
         invoke.insert("storeEmbedClose", store_embed_native::store_embed_close);
         invoke.insert("storeEmbedBack", store_embed_native::store_embed_back);

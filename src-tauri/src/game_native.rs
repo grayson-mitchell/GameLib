@@ -1,5 +1,5 @@
-//! The game page's renderer channels, answered by the Rust native router (Phase 98, 98-10): `getGameInfo` for every runner and, from
-//! the second task, `setGameMetadataOverride`.
+//! The game page's renderer channels, answered by the Rust native router (Phase 98, 98-10, 98-11): `getGameInfo` for every runner,
+//! `setGameMetadataOverride`, and (98-11) `getExtraInfo`, `getInstallInfo` and `getLaunchOptions`.
 //!
 //! The decisions are `gamelib_app::game` (pure, pinned to goldens recorded from the real TypeScript dispatch over the five production
 //! library managers); this file is the courier `src/backend/gamedetails/dispatch.ts` was. Each runner's library is read through the
@@ -20,8 +20,9 @@
 
 use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
 use gamelib_app::game::{
-    finish_game_info, info_or_stub, stage_game_info, steam_enrich_failed_line,
-    steam_needs_enrichment, GameLog, InfoRead, LogLevel, Next, RUNNERS,
+    extra_info_is_skipped, extra_info_op, extra_info_source, finish_game_info, info_or_stub,
+    shape_extra_info, stage_game_info, steam_enrich_failed_line, steam_needs_enrichment, ExtraRead,
+    ExtraSource, GameLog, InfoRead, LogLevel, Next, RUNNERS,
 };
 use gamelib_log::{Level, Prefix};
 use serde_json::{json, Value};
@@ -38,7 +39,7 @@ const APP_NAME_MAX_UTF16: usize = 4096;
 const STEAM_MISS_MEMORY: usize = 10_000;
 
 /// A fixed, category-only answer for a read that cannot start yet (the runner's library is not installed).
-const NOT_READY: &str = "getGameInfo: not ready";
+const NOT_READY: &str = "game page: not ready";
 
 type ReadFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
@@ -62,6 +63,12 @@ pub(crate) trait RunnerReads: Send + Sync {
     fn attach_overrides(&self, info: Value) -> ReadFuture<Result<Value, String>>;
     /// Writes the lines the flow produced.
     fn log(&self, lines: &[GameLog]);
+    /// Epic and GOG: the runner's own extra info for the title (its description, requirements and store link), fetched by the crate.
+    fn extra_info(&self, runner: &'static str, app_name: &str)
+        -> ReadFuture<Result<Value, String>>;
+    /// Notes that a Steam game page opened (the deliberate-trigger label later keyring reads are recorded under). Best effort: a
+    /// failure to note it never fails the answer.
+    fn note_game_page(&self);
 }
 
 /// One validated `getGameInfo` call: the app name and one of the five runner words.
@@ -102,6 +109,25 @@ fn app_name_arg(arg: Option<&Value>) -> Result<String, Rejection> {
     Ok(name.clone())
 }
 
+/// The runner's library entry for the title (`None` for a miss), and whether this is the first Steam miss for the id in this process. A
+/// Steam entry whose art or platforms were never captured starts the background metadata enrichment, which never delays the answer.
+async fn read_entry(
+    reads: &dyn RunnerReads,
+    runner: &'static str,
+    app_name: &str,
+) -> Result<(Option<Value>, bool), String> {
+    let found = reads.library_entry(runner, app_name).await?;
+    if runner == "steam" {
+        if let Some(entry) = &found {
+            if steam_needs_enrichment(entry, reads.steam_metadata(app_name).as_ref()) {
+                reads.start_enrichment(app_name);
+            }
+        }
+    }
+    let first_miss = runner == "steam" && found.is_none() && reads.first_steam_miss(app_name);
+    Ok((found, first_miss))
+}
+
 /// The whole `getGameInfo` flow over `reads`: the Epic fast path, the runner's read (with the Steam enrichment and the once-per-id miss
 /// warning), the empty check and the override attach.
 pub(crate) async fn get_game_info_with(
@@ -115,15 +141,7 @@ pub(crate) async fn get_game_info_with(
         true
     };
     let stage = if has_game {
-        let found = reads.library_entry(runner, app_name).await?;
-        if runner == "steam" {
-            if let Some(entry) = &found {
-                if steam_needs_enrichment(entry, reads.steam_metadata(app_name).as_ref()) {
-                    reads.start_enrichment(app_name);
-                }
-            }
-        }
-        let first_miss = runner == "steam" && found.is_none() && reads.first_steam_miss(app_name);
+        let (found, first_miss) = read_entry(reads, runner, app_name).await?;
         stage_game_info(true, || info_or_stub(runner, app_name, found, first_miss))
     } else {
         stage_game_info(false, || InfoRead {
@@ -150,6 +168,50 @@ pub(crate) fn get_game_info(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFut
         let (app_name, runner) = parse_get_game_info(&args)
             .map_err(|(path, code)| invalid_args("getGameInfo", &[path], &[code]))?;
         get_game_info_with(&ProdReads, runner, &app_name).await
+    })
+}
+
+/// The whole `getExtraInfo` flow over `reads`: the Epic fast path, the Steam game-page note, the runner's read and the shaping. A
+/// rejection is the crate's own fixed text.
+pub(crate) async fn get_extra_info_with(
+    reads: &dyn RunnerReads,
+    runner: &'static str,
+    app_name: &str,
+) -> Result<Value, String> {
+    let has_game = if runner == "legendary" {
+        reads.has_game(app_name).await?
+    } else {
+        true
+    };
+    if extra_info_is_skipped(runner, has_game) {
+        return Ok(Value::Null);
+    }
+    if runner == "steam" {
+        reads.note_game_page();
+    }
+    let read = match extra_info_source(runner) {
+        ExtraSource::Op => ExtraRead::Op(reads.extra_info(runner, app_name).await),
+        ExtraSource::Entry => {
+            let (found, first_steam_miss) = read_entry(reads, runner, app_name).await?;
+            ExtraRead::Entry {
+                found,
+                first_steam_miss,
+            }
+        }
+        ExtraSource::Nothing => ExtraRead::Nothing,
+    };
+    let shaped = shape_extra_info(runner, app_name, read);
+    reads.log(&shaped.logs);
+    shaped.reply
+}
+
+/// `getExtraInfo` (invoke, slice `app-shell`): a game's description, requirements and store link for any runner, or `null` for an Epic
+/// title the account does not hold.
+pub(crate) fn get_extra_info(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let (app_name, runner) = parse_get_game_info(&args)
+            .map_err(|(path, code)| invalid_args("getExtraInfo", &[path], &[code]))?;
+        get_extra_info_with(&ProdReads, runner, &app_name).await
     })
 }
 
@@ -180,6 +242,8 @@ fn prefix_of(word: &str) -> Prefix {
         "Nile" => Prefix::Nile,
         "Steam" => Prefix::Steam,
         "Sideload" => Prefix::Sideload,
+        // The TypeScript wrote some lines with no prefix at all.
+        "" => Prefix::General,
         _ => Prefix::Backend,
     }
 }
@@ -212,6 +276,26 @@ async fn blocking<T: Send + 'static>(
     let answer = tauri::async_runtime::spawn_blocking(work).await;
     drop(registrant);
     answer.map_err(|_| "getGameInfo: the read did not finish".to_string())
+}
+
+/// Runs one runner op (`rpc_legendary_op`, `rpc_gog_op` or `rpc_nile_op`: the same body the `rustInvoke` arm runs) on a plain thread, which
+/// is what those bodies require (they drive the crate's own sync dispatch and refuse a tokio context). Holds a shutdown registrant for
+/// exactly as long as the op runs; the crate keeps its own request timeout.
+async fn run_runner_op(
+    runner: &'static str,
+    op: &'static str,
+    args: Vec<Value>,
+) -> Result<Value, String> {
+    let registrant = gamelib_core::shutdown::global().register("game-runner-op");
+    let answer = on_plain_thread(op, move || match runner {
+        "legendary" => crate::legendary_dispatch::rpc_legendary_op(op, &args),
+        "gog" => crate::gog_dispatch::rpc_gog_op(op, &args),
+        "nile" => crate::nile_dispatch::rpc_nile_op(op, &args),
+        _ => Err([op, ":not-ready"].concat()),
+    })
+    .await;
+    drop(registrant);
+    answer?
 }
 
 /// The real libraries.
@@ -349,6 +433,25 @@ impl RunnerReads for ProdReads {
 
     fn log(&self, lines: &[GameLog]) {
         write_lines(lines);
+    }
+
+    fn extra_info(
+        &self,
+        runner: &'static str,
+        app_name: &str,
+    ) -> ReadFuture<Result<Value, String>> {
+        let call = extra_info_op(runner, app_name);
+        Box::pin(async move {
+            let (op, args) = call.ok_or_else(|| NOT_READY.to_string())?;
+            run_runner_op(runner, op, args).await
+        })
+    }
+
+    fn note_game_page(&self) {
+        // The note only labels later keyring reads; a Steam that is not up yet leaves it unnoted and the page answers all the same.
+        let _ = crate::steamsvc_dispatch::rpc_steamsvc_note_auth_trigger(&[
+            json!({ "trigger": "game-page" }),
+        ]);
     }
 }
 
@@ -511,6 +614,9 @@ mod tests {
         attached: Mutex<Vec<Value>>,
         logged: Mutex<Vec<GameLog>>,
         misses: Mutex<HashSet<String>>,
+        extra: Result<Value, String>,
+        extra_calls: Mutex<Vec<(&'static str, String)>>,
+        notes: AtomicUsize,
     }
 
     impl FakeReads {
@@ -525,6 +631,9 @@ mod tests {
                 attached: Mutex::new(Vec::new()),
                 logged: Mutex::new(Vec::new()),
                 misses: Mutex::new(HashSet::new()),
+                extra: Ok(json!({ "reqs": [] })),
+                extra_calls: Mutex::new(Vec::new()),
+                notes: AtomicUsize::new(0),
             }
         }
     }
@@ -569,6 +678,23 @@ mod tests {
 
         fn log(&self, lines: &[GameLog]) {
             self.logged.lock().unwrap().extend_from_slice(lines);
+        }
+
+        fn extra_info(
+            &self,
+            runner: &'static str,
+            app_name: &str,
+        ) -> ReadFuture<Result<Value, String>> {
+            self.extra_calls
+                .lock()
+                .unwrap()
+                .push((runner, app_name.to_string()));
+            let answer = self.extra.clone();
+            Box::pin(async move { answer })
+        }
+
+        fn note_game_page(&self) {
+            self.notes.fetch_add(1, Ordering::SeqCst);
         }
     }
 
@@ -692,6 +818,87 @@ mod tests {
         }
         assert!(!note_first_miss(&set, "one-more"));
         assert_eq!(set.lock().unwrap().len(), STEAM_MISS_MEMORY);
+    }
+
+    fn extra(reads: &FakeReads, runner: &'static str, app: &str) -> Result<Value, String> {
+        tauri::async_runtime::block_on(get_extra_info_with(reads, runner, app))
+    }
+
+    #[test]
+    fn an_epic_title_the_account_lacks_answers_null_with_no_read() {
+        let reads = FakeReads::new();
+        assert_eq!(extra(&reads, "legendary", "Missing"), Ok(Value::Null));
+        assert!(reads.extra_calls.lock().unwrap().is_empty());
+        assert_eq!(reads.notes.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn epic_and_gog_pass_their_crates_answer_or_rejection_through() {
+        let mut reads = FakeReads::new();
+        reads.account = vec!["Held"];
+        reads.extra = Ok(json!({ "reqs": [{ "title": "Minimum" }] }));
+        assert_eq!(
+            extra(&reads, "legendary", "Held"),
+            Ok(json!({ "reqs": [{ "title": "Minimum" }] }))
+        );
+        assert_eq!(
+            extra(&reads, "gog", "1"),
+            Ok(json!({ "reqs": [{ "title": "Minimum" }] }))
+        );
+        reads.extra = Err("gog_extra_info:timeout".to_string());
+        assert_eq!(
+            extra(&reads, "gog", "1"),
+            Err("gog_extra_info:timeout".to_string())
+        );
+        assert_eq!(
+            reads.extra_calls.lock().unwrap().as_slice(),
+            [
+                ("legendary", "Held".to_string()),
+                ("gog", "1".to_string()),
+                ("gog", "1".to_string())
+            ]
+        );
+        assert_eq!(reads.entry_reads.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_steam_game_page_notes_the_trigger_once_per_call_before_reading() {
+        let mut reads = FakeReads::new();
+        reads.entries = vec![(
+            "220",
+            json!({ "app_name": "220", "art_cover": "https://x.invalid/c.png", "extra": { "reqs": [] } }),
+        )];
+        reads.metadata = Some(json!({ "platformsCaptured": true, "is_windows_native": true }));
+        assert_eq!(extra(&reads, "steam", "220"), Ok(json!({ "reqs": [] })));
+        assert_eq!(reads.notes.load(Ordering::SeqCst), 1);
+        extra(&reads, "steam", "220").unwrap();
+        assert_eq!(reads.notes.load(Ordering::SeqCst), 2);
+        assert!(reads.enrichments.lock().unwrap().is_empty());
+        // The other runners never note it.
+        extra(&reads, "gog", "1").unwrap();
+        extra(&reads, "nile", "a").unwrap();
+        extra(&reads, "sideload", "s").unwrap();
+        assert_eq!(reads.notes.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_steam_extra_info_read_with_no_art_starts_one_enrichment_and_a_miss_logs_once() {
+        let mut reads = FakeReads::new();
+        reads.entries = vec![("220", json!({ "app_name": "220", "art_cover": "" }))];
+        extra(&reads, "steam", "220").unwrap();
+        assert_eq!(reads.enrichments.lock().unwrap().as_slice(), ["220"]);
+        extra(&reads, "steam", "221").unwrap();
+        extra(&reads, "steam", "221").unwrap();
+        assert_eq!(reads.logged.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_sideloaded_title_answers_the_canned_info_with_one_warning_and_reads_nothing() {
+        let reads = FakeReads::new();
+        let reply = extra(&reads, "sideload", "S").unwrap();
+        assert_eq!(reply["storeUrl"], "");
+        assert_eq!(reads.entry_reads.load(Ordering::SeqCst), 0);
+        assert_eq!(reads.logged.lock().unwrap().len(), 1);
     }
 
     #[test]

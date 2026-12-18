@@ -14,6 +14,7 @@ import type {
   DMQueueElement,
   DiskSpaceData,
   DownloadManagerState,
+  ExtraInfo,
   GameInfo,
   GamelibFixStatus,
   InstallParams,
@@ -153,6 +154,9 @@ export interface NativeAsync {
   // answered by the Rust `app-shell` slice over each runner's library (Steam: the library owner, which also starts the background metadata
   // enrichment when the cover art or the platforms were never captured).
   getGameInfo: (appName: string, runner: Runner) => Promise<GameInfo | null>
+  // Phase 98 (98-11): a game's description, requirements and store link for any runner (`null` for an Epic title the account does not
+  // hold; Steam answers its library entry's extra info and notes the game-page sign-in trigger), answered by the Rust `app-shell` slice.
+  getExtraInfo: (appName: string, runner: Runner) => Promise<ExtraInfo | null>
   getLogContent: (args: GetLogFileArgs) => string
   uploadLogFile: (
     name: string,

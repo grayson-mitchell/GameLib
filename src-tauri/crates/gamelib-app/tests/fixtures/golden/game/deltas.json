@@ -1,0 +1,4 @@
+{
+  "getExtraInfo/gog-answer-without-reqs-rejects": "The TypeScript checked the crate's reply with a zod schema and rejected an answer with no reqs; the Rust crate answers a typed extra info, so there is no such answer to refuse and it passes through.",
+  "getExtraInfo/legendary-answer-without-reqs-rejects": "The TypeScript checked the crate's reply with a zod schema and rejected an answer with no reqs; the Rust crate answers a typed extra info, so there is no such answer to refuse and it passes through."
+}

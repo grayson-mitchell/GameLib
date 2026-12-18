@@ -4,8 +4,8 @@
  * golden or a change in the TypeScript fails here.
  *
  * Eight channels: `getGameInfo`, `getExtraInfo`, `getInstallInfo`, `getLaunchOptions`, `isGameAvailable`, `changeInstallPath`,
- * `changeGameVersionPinnedStatus` and `isNative`. 98-10 ports `getGameInfo` (its TypeScript is deleted, so its goldens are FROZEN below);
- * 98-11 and 98-12 port the rest and freeze theirs the same way.
+ * `changeGameVersionPinnedStatus` and `isNative`. 98-10 ports `getGameInfo` and 98-11 `getExtraInfo` (their TypeScript is deleted, so their goldens are FROZEN below);
+ * 98-11 (install and launch options) and 98-12 port the rest and freeze theirs the same way.
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
@@ -112,6 +112,9 @@ const RUNNERS: RunnerWord[] = ['legendary', 'gog', 'nile', 'sideload', 'steam']
 // entry) is deleted, so the recorder can no longer drive it. The goldens recorded from it stay, byte for byte, under
 // `golden/game/getGameInfo`; `gamelib-app/tests/golden_game.rs` replays every one through the Rust shaping. This table is the frozen
 // list of their ids: the manifest check still counts them, and a golden cannot be added, dropped or renamed without this list changing.
+const FROZEN_CHANNELS = ['getGameInfo', 'getExtraInfo'] as const
+type FrozenChannel = (typeof FROZEN_CHANNELS)[number]
+
 const FROZEN_IDS: Partial<Record<GameChannel, readonly string[]>> = {
   getGameInfo: [
     'gog-absent-reads-the-miss-stub',
@@ -135,151 +138,27 @@ const FROZEN_IDS: Partial<Record<GameChannel, readonly string[]>> = {
     'steam-present-attach-fails',
     'steam-present-complete',
     'steam-residue-metadata-starts-enrichment'
+  ],
+  // Phase 98 (98-11): `getExtraInfo` is served by Rust and its TypeScript (`gamedetails/dispatch.ts getExtraInfo`, the registration, the
+  // zod entry) is deleted. Its goldens stay under `golden/game/getExtraInfo`; `golden_game.rs` replays every one.
+  getExtraInfo: [
+    'gog-answer-without-reqs-rejects',
+    'gog-present',
+    'legendary-answer-without-reqs-rejects',
+    'legendary-not-in-account',
+    'legendary-present',
+    'legendary-rust-rejects',
+    'nile-absent',
+    'nile-present-with-description',
+    'nile-present-without-description',
+    'sideload-absent',
+    'sideload-present',
+    'steam-absent',
+    'steam-no-art-starts-enrichment',
+    'steam-present-with-extra',
+    'steam-present-without-extra'
   ]
 }
-
-// ── getExtraInfo ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-const extraCase = (
-  id: string,
-  description: string,
-  runner: RunnerWord,
-  scenario: Scenario
-): GameCase => ({
-  id,
-  description,
-  channel: 'getExtraInfo',
-  runner,
-  args: [APP[runner], runner],
-  scenario
-})
-
-const EXTRA = {
-  reqs: [{ title: 'Minimum', minimum: '1 GB', recommended: '2 GB' }],
-  about: { description: 'About text', shortDescription: 'Short' },
-  storeUrl: 'https://example.invalid/store'
-}
-
-const EXTRA_INFO_CASES: GameCase[] = [
-  extraCase(
-    'legendary-not-in-account',
-    'a title the account does not hold answers null (the fast path)',
-    'legendary',
-    { legendary: { games: [], allGames: [] } }
-  ),
-  extraCase(
-    'legendary-present',
-    "Rust's extra info passes through",
-    'legendary',
-    {
-      legendary: { games: [entry('legendary')] },
-      rust: { legendary_extra_info: { answer: EXTRA } }
-    }
-  ),
-  extraCase(
-    'legendary-answer-without-reqs-rejects',
-    'an answer with no reqs array fails the reply check and rejects',
-    'legendary',
-    {
-      legendary: { games: [entry('legendary')] },
-      rust: { legendary_extra_info: { answer: { about: {} } } }
-    }
-  ),
-  extraCase(
-    'legendary-rust-rejects',
-    "Rust's rejection passes to the renderer",
-    'legendary',
-    {
-      legendary: { games: [entry('legendary')] },
-      rust: { legendary_extra_info: { error: 'legendary_extra_info:timeout' } }
-    }
-  ),
-  extraCase('gog-present', "Rust's extra info passes through", 'gog', {
-    gog: [entry('gog')],
-    rust: { gog_extra_info: { answer: EXTRA } }
-  }),
-  extraCase(
-    'gog-answer-without-reqs-rejects',
-    'an answer with no reqs array rejects',
-    'gog',
-    {
-      gog: [entry('gog')],
-      rust: { gog_extra_info: { answer: null } }
-    }
-  ),
-  extraCase(
-    'nile-present-with-description',
-    "the mirror entry's description and release date",
-    'nile',
-    {
-      nile: [
-        entry('nile', {
-          description: 'A description',
-          extra: { releaseDate: '2020-01-02' }
-        })
-      ]
-    }
-  ),
-  extraCase(
-    'nile-present-without-description',
-    'no description leaves about undefined',
-    'nile',
-    { nile: [entry('nile')] }
-  ),
-  extraCase(
-    'nile-absent',
-    'an absent title reads the miss stub (logs) and answers the empty shape',
-    'nile',
-    { nile: [] }
-  ),
-  extraCase('sideload-present', 'the canned info and one warning', 'sideload', {
-    sideload: [entry('sideload')]
-  }),
-  extraCase(
-    'sideload-absent',
-    'the same canned info for an unknown app',
-    'sideload',
-    { sideload: [] }
-  ),
-  extraCase(
-    'steam-present-with-extra',
-    "the mirror entry's extra info, after the game-page auth note",
-    'steam',
-    {
-      steam: {
-        library: [entry('steam', { extra: EXTRA })],
-        metadata: { [APP.steam]: CAPTURED }
-      }
-    }
-  ),
-  extraCase(
-    'steam-present-without-extra',
-    'no extra on the entry answers the empty default',
-    'steam',
-    {
-      steam: {
-        library: [entry('steam')],
-        metadata: {
-          [APP.steam]: { platformsCaptured: true, is_windows_native: true }
-        }
-      }
-    }
-  ),
-  extraCase(
-    'steam-absent',
-    'a library miss answers the empty default and logs the double-miss warning',
-    'steam',
-    { steam: { library: [] } }
-  ),
-  extraCase(
-    'steam-no-art-starts-enrichment',
-    'reading extra info of an entry with no art starts the enrichment too',
-    'steam',
-    {
-      steam: { library: [entry('steam', { art_cover: '' })] },
-      rust: { steamlaunch_enrich: { answer: 'settled' } }
-    }
-  )
-]
 
 // ── getInstallInfo ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const installCase = (
@@ -933,8 +812,7 @@ const NATIVE_CASES: GameCase[] = [
 ]
 
 /** The recorder's case tables, by channel. */
-const CASES: Record<Exclude<GameChannel, 'getGameInfo'>, GameCase[]> = {
-  getExtraInfo: EXTRA_INFO_CASES,
+const CASES: Record<Exclude<GameChannel, FrozenChannel>, GameCase[]> = {
   getInstallInfo: INSTALL_INFO_CASES,
   getLaunchOptions: LAUNCH_OPTION_CASES,
   isGameAvailable: AVAILABLE_CASES,
@@ -944,15 +822,15 @@ const CASES: Record<Exclude<GameChannel, 'getGameInfo'>, GameCase[]> = {
 }
 
 const LIVE_CHANNELS = GAME_CHANNELS.filter(
-  (channel): channel is Exclude<GameChannel, 'getGameInfo'> =>
-    channel !== 'getGameInfo'
+  (channel): channel is Exclude<GameChannel, FrozenChannel> =>
+    !(FROZEN_CHANNELS as readonly string[]).includes(channel)
 )
 
 const idsByChannel = Object.fromEntries(
   GAME_CHANNELS.map((channel) => [
     channel,
     FROZEN_IDS[channel] ??
-      CASES[channel as Exclude<GameChannel, 'getGameInfo'>].map((c) => c.id)
+      CASES[channel as Exclude<GameChannel, FrozenChannel>].map((c) => c.id)
   ])
 ) as Record<GameChannel, string[]>
 

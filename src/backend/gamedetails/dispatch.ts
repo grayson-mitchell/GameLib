@@ -41,7 +41,6 @@ import type { StatusUpdateDeps } from 'backend/appRuntime'
 import i18next from 'i18next'
 
 import type {
-  ExtraInfo,
   GameSettings,
   InstallInfo,
   InstallPlatform,
@@ -87,20 +86,8 @@ export async function isGameAvailable(
 // Phase 98 (98-10): `getGameInfo` is a native `app-shell` channel, answered by Rust (`game_native.rs`, over `gamelib_app::game`); its TS body
 // is deleted. The goldens recorded from it are `src-tauri/crates/gamelib-app/tests/fixtures/golden/game/getGameInfo`.
 
-export async function getExtraInfo(
-  deps: GameDetailsDeps,
-  appName: string,
-  runner: Runner
-): Promise<ExtraInfo | null> {
-  // Fastpath since we sometimes have to request info for a GOG game as Legendary because we don't know it's a GOG game yet
-  if (
-    isStore(runner, 'legendary') &&
-    !deps.managers.library['legendary'].hasGame(appName)
-  ) {
-    return null
-  }
-  return deps.managers.library[runner].getGame(appName).getExtraInfo()
-}
+// Phase 98 (98-11): `getExtraInfo` is a native `app-shell` channel, answered by Rust (`game_native.rs`, over `gamelib_app::game`); its TS
+// body is deleted. The goldens recorded from it are `src-tauri/crates/gamelib-app/tests/fixtures/golden/game/getExtraInfo`.
 
 export async function getGameSettings(
   deps: GameDetailsDeps,

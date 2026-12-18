@@ -3,7 +3,7 @@
 //!
 //! Pure: no file is read, no call is made and no log is written here. The shell's `game_native.rs` reads each runner's library (the
 //! `RunnerReads` seam), hands the entry to these functions and acts on what they answer, the way `gamelib_app::files` is used by
-//! `files_native.rs`. 98-11 and 98-12 add the other game channels' shaping to this module.
+//! `files_native.rs`. 98-11 adds `getExtraInfo`, `getInstallInfo` and `getLaunchOptions` (below `shape_game_info`); 98-12 adds the rest.
 //!
 //! The shape the TypeScript dispatch had, in order:
 //! 1. Epic only: a title the account does not hold answers `null` before any read (the fast path).
@@ -274,6 +274,139 @@ pub fn steam_enrich_failed_line(app_id: &str, error: &str) -> GameLog {
     )
 }
 
+// ---------------------------------------------------------------------------------------------
+// getExtraInfo (98-11)
+// ---------------------------------------------------------------------------------------------
+
+/// Where a runner's extra info comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExtraSource {
+    /// Epic and GOG: the crate's own `*_extra_info` op (the library entry is not read).
+    Op,
+    /// Amazon and Steam: read off the library's entry for the title.
+    Entry,
+    /// A sideloaded title: nothing is read, the canned answer and one warning.
+    Nothing,
+}
+
+/// Where `runner`'s extra info comes from.
+pub fn extra_info_source(runner: &str) -> ExtraSource {
+    match runner {
+        "legendary" | "gog" => ExtraSource::Op,
+        "nile" | "steam" => ExtraSource::Entry,
+        _ => ExtraSource::Nothing,
+    }
+}
+
+/// The Epic fast path: a title the account does not hold answers `null` before any read (a GOG title is sometimes asked for as
+/// Epic's, because the renderer does not know yet whose it is).
+pub fn extra_info_is_skipped(runner: &str, has_game: bool) -> bool {
+    runner == "legendary" && !has_game
+}
+
+/// The op (and its arguments, host aside) that answers `runner`'s extra info; `None` for a runner that has none.
+pub fn extra_info_op(runner: &str, app_name: &str) -> Option<(&'static str, Vec<Value>)> {
+    match runner {
+        "legendary" => Some(("legendary_extra_info", vec![json!({ "appName": app_name })])),
+        "gog" => Some(("gog_extra_info", vec![json!(app_name)])),
+        _ => None,
+    }
+}
+
+/// What Steam answers for a title whose library entry carries no extra info.
+pub fn steam_default_extra() -> Value {
+    json!({
+        "reqs": [],
+        "about": { "description": "", "shortDescription": "" },
+    })
+}
+
+/// What the extra-info read answered.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ExtraRead {
+    /// [`ExtraSource::Op`]: the crate's answer or its rejection.
+    Op(Result<Value, String>),
+    /// [`ExtraSource::Entry`]: the library's entry (`None` for a miss) and whether this is the first Steam miss for the id.
+    Entry {
+        found: Option<Value>,
+        first_steam_miss: bool,
+    },
+    /// [`ExtraSource::Nothing`].
+    Nothing,
+}
+
+/// The reply of `getExtraInfo` (a rejection is the crate's own text) and every line written for it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExtraShaped {
+    pub reply: Result<Value, String>,
+    pub logs: Vec<GameLog>,
+}
+
+/// Amazon's extra info, read off its library entry: no requirements, the description (when there is one) as both the about texts, and
+/// the release date when the entry has one.
+fn nile_extra(info: &Value) -> Value {
+    let mut extra = serde_json::Map::new();
+    extra.insert("reqs".to_string(), json!([]));
+    if let Some(description) = info
+        .get("description")
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
+    {
+        extra.insert(
+            "about".to_string(),
+            json!({ "description": description, "shortDescription": description }),
+        );
+    }
+    if let Some(date) = info.get("extra").and_then(|extra| extra.get("releaseDate")) {
+        extra.insert("releaseDate".to_string(), date.clone());
+    }
+    Value::Object(extra)
+}
+
+/// What `getExtraInfo` answers once a runner has read: Epic and GOG pass their crate's answer through; Amazon reads its entry (a miss
+/// answers the empty shape and writes the miss lines); Steam answers its entry's extra info, or the empty default; a sideloaded title
+/// answers the canned info with one warning.
+pub fn shape_extra_info(runner: &str, app_name: &str, read: ExtraRead) -> ExtraShaped {
+    match read {
+        ExtraRead::Op(answer) => ExtraShaped {
+            reply: answer,
+            logs: vec![],
+        },
+        ExtraRead::Entry {
+            found,
+            first_steam_miss,
+        } => {
+            let InfoRead { info, logs } = info_or_stub(runner, app_name, found, first_steam_miss);
+            let reply = if runner == "steam" {
+                match info.get("extra") {
+                    Some(extra) if !extra.is_null() => extra.clone(),
+                    _ => steam_default_extra(),
+                }
+            } else {
+                nile_extra(&info)
+            };
+            ExtraShaped {
+                reply: Ok(reply),
+                logs,
+            }
+        }
+        ExtraRead::Nothing => ExtraShaped {
+            reply: Ok(json!({
+                "about": { "description": "", "shortDescription": "" },
+                "reqs": [],
+                "storeUrl": "",
+            })),
+            logs: vec![line(
+                LogLevel::Warning,
+                "",
+                format!(
+                    "getExtraInfo not implemented on Sideload Game Manager. called for ID = {app_name}"
+                ),
+            )],
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -346,6 +479,125 @@ mod tests {
         assert_eq!(info_or_stub("nile", "a", None, true).logs.len(), 3);
         assert_eq!(info_or_stub("gog", "a", None, true).logs.len(), 1);
         assert_eq!(info_or_stub("legendary", "a", None, true).logs.len(), 1);
+    }
+
+    #[test]
+    fn extra_info_comes_from_the_crate_for_epic_and_gog_and_from_the_entry_for_amazon_and_steam() {
+        assert_eq!(extra_info_source("legendary"), ExtraSource::Op);
+        assert_eq!(extra_info_source("gog"), ExtraSource::Op);
+        assert_eq!(extra_info_source("nile"), ExtraSource::Entry);
+        assert_eq!(extra_info_source("steam"), ExtraSource::Entry);
+        assert_eq!(extra_info_source("sideload"), ExtraSource::Nothing);
+        assert!(extra_info_is_skipped("legendary", false));
+        assert!(!extra_info_is_skipped("legendary", true));
+        assert!(!extra_info_is_skipped("gog", false));
+        assert_eq!(
+            extra_info_op("legendary", "a"),
+            Some(("legendary_extra_info", vec![json!({ "appName": "a" })]))
+        );
+        assert_eq!(
+            extra_info_op("gog", "1"),
+            Some(("gog_extra_info", vec![json!("1")]))
+        );
+        assert_eq!(extra_info_op("nile", "a"), None);
+    }
+
+    #[test]
+    fn an_op_answer_and_an_op_rejection_pass_through() {
+        let answer = json!({ "reqs": [] });
+        let shaped = shape_extra_info("gog", "1", ExtraRead::Op(Ok(answer.clone())));
+        assert_eq!(shaped.reply, Ok(answer));
+        let shaped = shape_extra_info("legendary", "a", ExtraRead::Op(Err("boom".to_string())));
+        assert_eq!(shaped.reply, Err("boom".to_string()));
+        assert!(shaped.logs.is_empty());
+    }
+
+    #[test]
+    fn steam_answers_its_entrys_extra_or_the_empty_default() {
+        let entry = |extra: Value| ExtraRead::Entry {
+            found: Some(json!({ "app_name": "220", "extra": extra })),
+            first_steam_miss: true,
+        };
+        let extra = json!({ "reqs": [{ "title": "Minimum" }], "about": {} });
+        assert_eq!(
+            shape_extra_info("steam", "220", entry(extra.clone())).reply,
+            Ok(extra)
+        );
+        assert_eq!(
+            shape_extra_info("steam", "220", entry(Value::Null)).reply,
+            Ok(steam_default_extra())
+        );
+        let bare = ExtraRead::Entry {
+            found: Some(json!({ "app_name": "220" })),
+            first_steam_miss: true,
+        };
+        assert_eq!(
+            shape_extra_info("steam", "220", bare).reply,
+            Ok(steam_default_extra())
+        );
+        let miss = ExtraRead::Entry {
+            found: None,
+            first_steam_miss: true,
+        };
+        let shaped = shape_extra_info("steam", "220", miss);
+        assert_eq!(shaped.reply, Ok(steam_default_extra()));
+        assert_eq!(shaped.logs, vec![steam_miss_line("220")]);
+        let later = ExtraRead::Entry {
+            found: None,
+            first_steam_miss: false,
+        };
+        assert!(shape_extra_info("steam", "220", later).logs.is_empty());
+    }
+
+    #[test]
+    fn amazon_reads_the_description_and_the_release_date_off_its_entry() {
+        let read = |found: Option<Value>| {
+            shape_extra_info(
+                "nile",
+                "amzn1.a",
+                ExtraRead::Entry {
+                    found,
+                    first_steam_miss: true,
+                },
+            )
+        };
+        let full = read(Some(json!({
+            "description": "A description",
+            "extra": { "releaseDate": "2020-01-02" },
+        })));
+        assert_eq!(
+            full.reply,
+            Ok(json!({
+                "reqs": [],
+                "about": { "description": "A description", "shortDescription": "A description" },
+                "releaseDate": "2020-01-02",
+            }))
+        );
+        assert!(full.logs.is_empty());
+        let bare = read(Some(json!({ "title": "t" })));
+        assert_eq!(bare.reply, Ok(json!({ "reqs": [] })));
+        let empty_description = read(Some(json!({ "description": "" })));
+        assert_eq!(empty_description.reply, Ok(json!({ "reqs": [] })));
+        let missed = read(None);
+        assert_eq!(missed.reply, Ok(json!({ "reqs": [] })));
+        assert_eq!(missed.logs.len(), 3);
+    }
+
+    #[test]
+    fn a_sideloaded_title_answers_the_canned_info_and_one_unprefixed_warning() {
+        let shaped = shape_extra_info("sideload", "App", ExtraRead::Nothing);
+        assert_eq!(
+            shaped.reply,
+            Ok(json!({
+                "about": { "description": "", "shortDescription": "" },
+                "reqs": [],
+                "storeUrl": "",
+            }))
+        );
+        assert_eq!(shaped.logs.len(), 1);
+        assert_eq!(shaped.logs[0].prefix, "");
+        assert_eq!(shaped.logs[0].level, LogLevel::Warning);
+        assert!(shaped.logs[0].text.ends_with("called for ID = App"));
     }
 
     #[test]
