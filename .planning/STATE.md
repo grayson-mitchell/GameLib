@@ -6,10 +6,10 @@ current_phase: "98.1"
 current_phase_name: Shell cutover — settings, engine facts and shortcuts
 status: executing
 stopped_at: Completed 98-13-PLAN.md
-last_updated: "2026-12-18T10:20:40.437Z"
+last_updated: "2026-12-18T10:23:49.434Z"
 last_activity: 2026-12-18
-last_activity_desc: Planned phase 98.1 (17 plans)
-state_head: e362a6c2d14efefec666db03c5936806bfd912e5
+last_activity_desc: Phase 98.1 execution started
+state_head: 9ae598ed2ecf9dcbcc0cdd4abb223066249a3a4a
 progress:
   total_phases: 47
   completed_phases: 31
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 98 — Shell cutover
+**Current focus:** Phase 98.1 — Shell cutover — settings, engine facts and shortcuts
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 98.1 (Shell cutover — settings, engine facts and shortcuts) — READY TO EXECUTE
-Plan: 0 of 17
-Status: Ready to execute. Phase 98 executed and verified (not marked complete; RET-01 stays open for 98.1 to 98.5)
-Last activity: 2026-12-18 — Planned phase 98.1 (17 plans)
+Phase: 98.1 (Shell cutover — settings, engine facts and shortcuts) — EXECUTING
+Plan: 1 of 17
+Status: Executing Phase 98.1
+Last activity: 2026-12-18 — Phase 98.1 execution started
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 66%)
