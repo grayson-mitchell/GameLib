@@ -43,10 +43,8 @@ before reporting (the operator needs the network to talk to Claude). Record each
      (`gamelib:box.error.install.stalled`), `gamelib.log` has `install stalled — no progress observed for`, and the
      next item starts. If a stopped gogdl is still listed afterwards, record that as an issue and end it with
      `kill -KILL <pid>`.
-4. **The finished list survives an upgrade** (D-13).
-   - Do: on the previous signed build, have at least two finished entries and one queued item; note both lists. Install
-     the new signed build over it and open it.
-   - Passes: the finished entries and the queue look the same as noted.
+4. **The finished list survives an upgrade** (D-13). Moved to Phase 99 (98 D-12): it needs two signed builds, which the
+   98 gate does not have. See `2026-12-17-phase-99-finished-list-survives-an-upgrade.md`.
 
 ## Also owed live (carried from 93-14 and 93-17)
 
