@@ -157,6 +157,9 @@ pub struct Monitor {
     last_round: u64,
     /// The pending countdown timer, if any.
     retry_timer: Option<u64>,
+    last_timer: u64,
+    /// True while a fresh offline check from the watch is running: ticks that land meanwhile are skipped.
+    watch_in_flight: bool,
 }
 
 impl Monitor {
@@ -172,6 +175,8 @@ impl Monitor {
             round: None,
             last_round: 0,
             retry_timer: None,
+            last_timer: 0,
+            watch_in_flight: false,
         }
     }
 
@@ -222,13 +227,76 @@ impl Monitor {
                 )));
                 self.set_status(ConnectivityStatus::Online, None, &mut out);
             }
-            // The rest of the machine arrives with the full case table (98-04 task 2).
-            Event::RoundFailed { .. }
-            | Event::RetryTick { .. }
-            | Event::WatchTick
-            | Event::FreshCheckDone { .. }
-            | Event::FreshCheckFailed { .. }
-            | Event::Recheck { .. } => {}
+            Event::RoundFailed { round, failures } => {
+                // An aborted round rejects every request with a cancel error, which is the opposite of "the network is
+                // down": a cancelled or replaced round's failure is ignored.
+                if self.round != Some(round) {
+                    return out;
+                }
+                self.round = None;
+                let failures: Vec<String> = failures
+                    .iter()
+                    .map(|f| format!("{}: {} after {}ms", f.host, f.reason, f.elapsed_ms))
+                    .collect();
+                out.push(info(format!(
+                    "Connectivity probe failed on every host ({})",
+                    failures.join("; ")
+                )));
+                let wait = self.time_between_retries;
+                self.time_between_retries += DEFAULT_RETRY_SECONDS;
+                self.retry(wait, &mut out);
+            }
+            Event::RetryTick { timer } => {
+                // Only the countdown the machine armed counts: a timer cancelled by a status move is stale.
+                if self.retry_timer != Some(timer) {
+                    return out;
+                }
+                self.retry_timer = None;
+                self.retry(self.retry_in.saturating_sub(1), &mut out);
+            }
+            Event::WatchTick => {
+                if self.status != ConnectivityStatus::Online || self.watch_in_flight {
+                    return out;
+                }
+                self.watch_in_flight = true;
+                out.push(Effect::StartFreshCheck);
+            }
+            Event::FreshCheckDone { offline } => {
+                if !self.watch_in_flight {
+                    return out;
+                }
+                self.watch_in_flight = false;
+                // The status may have moved while the check ran: only an `online` one is ours to flip.
+                if offline && self.status == ConnectivityStatus::Online {
+                    self.set_status(
+                        ConnectivityStatus::CheckOnline,
+                        Some("periodic check found offline"),
+                        &mut out,
+                    );
+                }
+            }
+            Event::FreshCheckFailed { error } => {
+                if !self.watch_in_flight {
+                    return out;
+                }
+                self.watch_in_flight = false;
+                // Fail open: a broken check must never read as offline.
+                out.push(Effect::Log {
+                    level: LogLevel::Error,
+                    line: format!("Connectivity: periodic check failed: {error}"),
+                });
+            }
+            Event::Recheck { reason, finding } => {
+                // Never set `offline` directly: nothing would ever leave it. Hand the decision back to the probe loop.
+                if self.status != ConnectivityStatus::Online {
+                    return out;
+                }
+                self.set_status(
+                    ConnectivityStatus::CheckOnline,
+                    Some(&format!("fresh check at {reason} found {finding}")),
+                    &mut out,
+                );
+            }
         }
         out
     }
@@ -268,6 +336,32 @@ impl Monitor {
         out.push(Effect::StatusChanged(status));
 
         if status == ConnectivityStatus::CheckOnline {
+            self.ping_sites(out);
+        }
+    }
+
+    /// Runs only while the status is `check-online`: reached from the failure of a round that was not cancelled, or from
+    /// its own timer, and a status move clears both.
+    fn retry(&mut self, seconds: u64, out: &mut Vec<Effect>) {
+        self.retry_in = seconds;
+        // The countdown reaches the renderer.
+        self.publish(out);
+
+        if seconds > 0 {
+            // Still counting down: repeat.
+            if let Some(timer) = self.retry_timer.take() {
+                out.push(Effect::CancelRetryTick { timer });
+            }
+            self.last_timer += 1;
+            let timer = self.last_timer;
+            self.retry_timer = Some(timer);
+            out.push(Effect::ScheduleRetryTick {
+                timer,
+                after_ms: RETRY_TICK_MS,
+            });
+        } else {
+            // Retry the probe.
+            self.retry_timer = None;
             self.ping_sites(out);
         }
     }
@@ -313,6 +407,29 @@ mod tests {
         assert!(!monitor.handle(Event::Start).is_empty());
         assert!(monitor.handle(Event::Start).is_empty());
         assert_eq!(monitor.snapshot().seq, 1);
+    }
+
+    #[test]
+    fn a_stale_timer_or_check_answer_does_nothing() {
+        let mut monitor = Monitor::new("e".to_string());
+        monitor.handle(Event::Start);
+        // No countdown is armed, and no fresh check was asked for.
+        assert!(monitor.handle(Event::RetryTick { timer: 1 }).is_empty());
+        assert!(monitor
+            .handle(Event::FreshCheckDone { offline: true })
+            .is_empty());
+        assert!(monitor
+            .handle(Event::FreshCheckFailed {
+                error: "late".to_string()
+            })
+            .is_empty());
+        assert_eq!(monitor.snapshot().seq, 1);
+    }
+
+    #[test]
+    fn the_probe_urls_are_the_four_the_ts_races() {
+        assert_eq!(PROBE_URLS.len(), 4);
+        assert!(PROBE_URLS.iter().all(|url| url.starts_with("https://")));
     }
 
     #[test]
