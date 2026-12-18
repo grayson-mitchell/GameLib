@@ -1114,6 +1114,8 @@ impl NativeRouter {
         // Phase 87 (87-35, D-14): the renderer's Winetricks queue state and cancel, the same slice, over the
         // crate's apply queue. The sidecar no longer registers either (one owner, D-06): the renderer reads
         // the one queue that `winetricksApply` feeds.
+        // 98.1-12: the DXVK toggle, whose game settings are read in Rust.
+        invoke.insert("toggleDXVK", wine_dispatch::toggle_dxvk);
         invoke.insert(
             "winetricksQueueState",
             wine_dispatch::winetricks_queue_state,

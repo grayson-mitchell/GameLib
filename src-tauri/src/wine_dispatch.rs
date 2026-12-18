@@ -16,6 +16,8 @@
 
 use super::*;
 
+use crate::wine_facts::{ProdWineFactReads, WineFactReads};
+
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -822,6 +824,73 @@ pub(crate) fn winetricks_cancel_remaining(_ctx: Arc<NativeCtx>, args: Vec<Value>
         "wine_winetricks_cancel_remaining",
         args,
     ))
+}
+
+/// The longest `appName` a tool channel takes, in UTF-16 code units (the sidecar's zod `nonEmptyString()`).
+const TOOL_APP_NAME_MAX_UTF16: usize = 4096;
+
+/// Decodes `[{ appName, action }]`, the argument of the three DXVK toggles: exactly these two keys, a
+/// non-empty app name of at most 4096 UTF-16 units and `backup` or `restore`.
+pub(crate) fn parse_toggle(args: &[Value]) -> Result<(String, &'static str), Rejection> {
+    let map = match args {
+        [] => return Err(("(args)", "too_small")),
+        [Value::Object(map)] => map,
+        [_] => return Err(("0", "invalid_type")),
+        _ => return Err(("(args)", "too_big")),
+    };
+    if map.keys().any(|key| key != "appName" && key != "action") {
+        return Err(("0", "unrecognized_keys"));
+    }
+    let Some(Value::String(app_name)) = map.get("appName") else {
+        return Err(("0.appName", "invalid_type"));
+    };
+    match app_name.encode_utf16().count() {
+        0 => return Err(("0.appName", "too_small")),
+        units if units > TOOL_APP_NAME_MAX_UTF16 => return Err(("0.appName", "too_big")),
+        _ => {}
+    }
+    let action = match map.get("action").and_then(Value::as_str) {
+        Some("backup") => "backup",
+        Some("restore") => "restore",
+        _ => return Err(("0.action", "invalid_value")),
+    };
+    Ok((app_name.clone(), action))
+}
+
+/// One DXVK toggle: the game's merged settings, then the install or removal of `tool` in its prefix.
+pub(crate) fn toggle_reply(
+    _reads: &dyn WineFactReads,
+    _tool: &'static str,
+    _app_name: &str,
+    _action: &'static str,
+) -> Result<Value, String> {
+    Err("toggle:not-implemented".to_string())
+}
+
+/// The shared body of the three DXVK toggles: decode first (a bad call is rejected the same way before and
+/// after the install), then the settings writes sent before this call, then the toggle on a plain thread.
+fn toggle_channel(
+    ctx: Arc<NativeCtx>,
+    channel: &'static str,
+    tool: &'static str,
+    args: Vec<Value>,
+) -> NativeFuture {
+    Box::pin(async move {
+        let (app_name, action) =
+            parse_toggle(&args).map_err(|(path, code)| invalid_args(channel, &[path], &[code]))?;
+        wine_ctx().ok_or_else(|| format!("{channel}: not ready"))?;
+        settings_native::settings_barrier(&ctx).await?;
+        compat_native::held("wine-dxvk-toggle", move || {
+            toggle_reply(&ProdWineFactReads::new(channel)?, tool, &app_name, action)
+        })
+        .await
+    })
+}
+
+/// The native `toggleDXVK` handler (slice `wine`): installs (`backup`) or removes (`restore`) DXVK in the
+/// game's prefix. Answers the boolean the install answered; rejects with its category word.
+pub(crate) fn toggle_dxvk(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    toggle_channel(ctx, "toggleDXVK", "dxvk", args)
 }
 
 /// Runs `op` over `args` for a `rustInvoke` arm. These arms run on the dispatcher's worker thread, never

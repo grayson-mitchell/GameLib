@@ -198,6 +198,7 @@ mod terminate_veto;
 mod tray;
 mod wake_lock;
 mod wine_dispatch;
+mod wine_facts;
 use app_lifecycle::*;
 use depot_dispatch::*;
 use dialogs::*;
