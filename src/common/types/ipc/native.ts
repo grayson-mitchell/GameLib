@@ -8,6 +8,7 @@
  */
 import type {
   AntiCheatInfo,
+  AppManagementStatus,
   DMQueueElement,
   DownloadManagerState,
   GameInfo,
@@ -100,6 +101,12 @@ export interface NativeAsync {
   // Phase 98 (98-01): the OS clipboard's text, read by the Rust `app-shell` slice through the app host on the blocking pool. It answers
   // `''` when the clipboard cannot be read and never rejects for a read failure (the sign-in dialog consumes the value directly).
   clipboardReadText: () => string
+  // Phase 98 (98-01): the CPU count Settings offers as the ceiling for the Wine CPU limit (a positive integer), answered by the Rust
+  // `app-shell` slice from the parallelism the OS reports (1 when it cannot say).
+  getMaxCpus: () => number
+  // Phase 98 (98-01): the macOS App Management permission probe (quick 261026-b9r), run by the Rust `app-shell` slice only when asked:
+  // `not-needed` off macOS or with no CrossOver, `denied` for an EPERM probe write, `unknown` for any other write error, else `granted`.
+  getAppManagementStatus: () => Promise<AppManagementStatus>
   getLogContent: (args: GetLogFileArgs) => string
   uploadLogFile: (
     name: string,
@@ -621,6 +628,10 @@ export interface NativeSync {
   logInfo: (message: LogMessage) => void
   showLogFileInFolder: (args: GetLogFileArgs) => void
   openExternalUrl: (url: string) => void
+  // Phase 98 (98-01): the clipboard write and the macOS App Management settings link, sends of the Rust `app-shell` slice. Neither
+  // awaits anything or rejects; a non-string write is dropped, and the settings link opens one fixed URL on macOS and nothing elsewhere.
+  clipboardWriteText: (text: string) => void
+  openAppManagementSettings: () => void
   // Phase 85 (85-17): the renderer's store write, checked and applied by Rust through the StoreHost.
   storeSet: (storeName: string, keyPath: string, value: unknown) => void
   storeDelete: (storeName: string, keyPath: string) => void

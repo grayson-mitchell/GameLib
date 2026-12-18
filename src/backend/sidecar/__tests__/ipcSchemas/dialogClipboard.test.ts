@@ -1,4 +1,3 @@
-import { clipboardSyncArgs } from 'common/types/ipc/clipboard'
 import { dialogAsyncArgs } from 'common/types/ipc/dialog'
 import {
   expectFixtureCoverage,
@@ -34,20 +33,12 @@ const dialogTable: FixtureTable<typeof dialogAsyncArgs> = {
   }
 }
 
-const syncTable: FixtureTable<typeof clipboardSyncArgs> = {
-  clipboardWriteText: {
-    valid: [['ABCDE-FGHIJ-KLMNO'], ['']],
-    invalid: [[], [42], ['x'.repeat(1_000_001)]]
-  }
-}
-
-// `clipboardReadText` is a native `app-shell` channel since Phase 98 (98-01): its vectors are pinned in nativeChannels.json.
+// `clipboardReadText` and `clipboardWriteText` are native `app-shell` channels since Phase 98 (98-01): their vectors are pinned in
+// nativeChannels.json and run by the Rust router's manifest test (`native_manifest_vectors_valid_accept_invalid_reject`).
 
 describe('dialog and clipboard IPC schemas', () => {
   it('has a fixture for every channel', () => {
     expectFixtureCoverage(dialogAsyncArgs, dialogTable)
-    expectFixtureCoverage(clipboardSyncArgs, syncTable)
   })
   runFixtureTable(dialogAsyncArgs, dialogTable)
-  runFixtureTable(clipboardSyncArgs, syncTable)
 })

@@ -75,7 +75,8 @@ const ENTRY_POINTS = [
   // from 'electron' at its own line 1 -- the new edge this extension exists
   // to capture.
   join(REPO_ROOT, 'src/backend/sidecar/shellFilesFlowRegistration.ts'),
-  join(REPO_ROOT, 'src/backend/sidecar/clipboardFlowRegistration.ts'),
+  // Phase 98 Plan 01 (2026-12-18): clipboardFlowRegistration.ts was an entry point here; it is deleted -- the clipboard channels
+  // are native `app-shell` channels of the Rust router.
   // Phase 84 Plan 06 (2026-11-21): loggerFlowRegistration.ts was an entry point here; it and
   // logger/uploader.ts (its electron edge) are deleted -- the uploaded-log channels are native.
   // Phase 34.4 Plan 08 (REQ-34.4-10, D-10): this slice's ported surface.

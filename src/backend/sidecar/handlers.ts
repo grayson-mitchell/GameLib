@@ -21,11 +21,7 @@
  * Plan 06, D-04/D-07/D-10), the curated shell/files/diagnostics channels
  * (`registerShellFilesFlows()`, `shellFilesFlowRegistration.ts` — Phase 34.3
  * Plans 01+02, REQ-34.3-01/-02/-13 — the link/reveal openers plus the
- * filesystem/diagnostics handlers), the curated clipboard
- * channels (`registerClipboardFlows()`, `clipboardFlowRegistration.ts` — Phase
- * 34.3 Plan 06, REQ-34.3-03/-04/-13 — clipboardWriteText/clipboardReadText/
- * copySystemInfoToClipboard, the ONLY consumers of this slice's two new
- * Rust arms), the curated
+ * filesystem/diagnostics handlers; the clipboard channels are native since Phase 98 plan 98-01), the curated
  * in-app store-embed channels (`registerStoreEmbedFlows()`,
  * `storeEmbedFlowRegistration.ts` -- Phase 40 Plan 05, REQ-40-02/REQ-40-05, which also installs
  * the `rustInvoke`-backed `StoreEmbedSeam` implementation via `storeEmbed.set()`). The renderer's
@@ -79,7 +75,6 @@ import {
 import { registerGameDetailsFlows } from './gameDetailsFlowRegistration'
 import { registerEnrichmentFlows } from './enrichmentFlowRegistration'
 import { registerShellFilesFlows } from './shellFilesFlowRegistration'
-import { registerClipboardFlows } from './clipboardFlowRegistration'
 import { registerLoginWindowSeam } from './loginSeamRegistration'
 import { registerOAuthLoginFlows } from './oauthLoginFlowRegistration'
 import { registerEngineWineResolvers } from './engineWineResolvers'
@@ -294,22 +289,8 @@ export function registerHandlers(deps: {
     onlineMonitor: deps.services.onlineMonitor,
     requestRustInvoke: deps.services.host.requestRustInvoke
   })
-  // Phase 34.3 Plan 06 (REQ-34.3-03/-04/-13): the clipboard channels — the ONLY
-  // consumers of this slice's two new dispatch_rust_channel arms
-  // (clipboard_write_text/clipboard_read_text, Plan 03). No ordering constraint
-  // relative to the other calls above (own channel names, no cross-module runtime
-  // dependency at registration time), placed alongside them, before
-  // `registerStoreWriteHandlers()`.
-  registerClipboardFlows({
-    ipc,
-    appState: deps.services.host.appState,
-    requestRustInvoke: deps.services.host.requestRustInvoke,
-    managers: deps.services.managers,
-    runner: deps.services.runner,
-    config: deps.services.config,
-    appInfo: deps.services.appInfo,
-    paths: deps.services.paths
-  })
+  // Phase 98 (98-01): `clipboardWriteText` and `clipboardReadText` are native `app-shell` channels of the Rust router
+  // (nativeChannels.json); the sidecar registers neither, so `clipboardFlowRegistration.ts` is deleted.
   // Phase 84 plan 84-06: the sidecar serves no logger channel. Every renderer logger channel
   // (logError, logInfo, showLogFileInFolder, getLogContent, uploadLogFile, getUploadedLogFiles,
   // deleteUploadedLogFile) is answered by the Rust native router (nativeChannels.json).

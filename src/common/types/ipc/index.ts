@@ -3,7 +3,6 @@ import type {
   AppShellAsync,
   AppShellFrontendMessages
 } from './appShell'
-import type { ClipboardSync } from './clipboard'
 import type { DialogAsync } from './dialog'
 import type { DownloadQueueFrontendMessages } from './downloadQueue'
 import type { EngineAsync, EngineFrontendMessages } from './engine'
@@ -31,7 +30,6 @@ import type { WineToolsAsync, WineToolsFrontendMessages } from './wineTools'
 export type { SteamSyncStatus } from './steam'
 
 export type SyncIPCFunctions = AppShellSync &
-  ClipboardSync &
   GameDetailsSync &
   MainProcessSync &
   NativeSync &

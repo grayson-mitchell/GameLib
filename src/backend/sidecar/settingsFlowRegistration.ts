@@ -30,7 +30,7 @@
  * WRITE side + generic reads (Phase 31 Plan 01, REQ-31-01/REQ-31-02/REQ-31-05/
  * REQ-31-07). Registers `setSetting` (send/listener) + `writeConfig` (invoke)
  * — the write path every Settings toggle and `ThemeSelector` depend on — plus
- * generic reads (`getMaxCpus`, `showUpdateSetting`,
+ * generic reads (`showUpdateSetting`,
  * `hasExecutable`, `isNative`; `getLogContent` moved to the Rust native router in
  * Phase 84 plan 84-05, `getSystemInfo` in Phase 88.1 plan 88.1-10). See the
  * write-path block comment above `registerSettingsFlows()`'s body for the
@@ -53,7 +53,6 @@ import type { SendFrontendMessage } from '../host/frontendMessage'
 import type { GameConfigs } from '../game_config'
 import type { GlobalConfigSlice } from '../config'
 import type { AppInfo } from '../process/context'
-import { cpus } from 'os'
 import { isAbsolute, relative, resolve, sep } from 'path'
 
 import type { IpcRegistry } from './ipcRegistry'
@@ -98,7 +97,7 @@ function isContainedGameConfig(
 }
 
 /**
- * Registers the 8 settings read/write channels (7 invoke + 1 send:
+ * Registers the 7 settings read/write channels (6 invoke + 1 send:
  * `setSetting`). The name "the two settings-read invoke handlers" described
  * this module at Phase 30 plan 06 and was never updated as the write side and
  * the slice-6 diagnostics channels landed. Called once from
@@ -244,8 +243,7 @@ export function registerSettingsFlows(deps: {
   // body verbatim. `getUserInfo`/`readConfig` are deliberately NOT registered
   // here (see the module docstring) and stay marker-rejecting (Invariant B).
 
-  // main.ts:744
-  deps.ipc.handle('getMaxCpus', async () => cpus().length)
+  // Phase 98 (98-01): `getMaxCpus` is a native `app-shell` invoke of the Rust router (the CPU count the OS reports).
 
   // main.ts:755
   deps.ipc.handle('showUpdateSetting', async () => !isFlatpak)

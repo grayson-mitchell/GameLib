@@ -14,7 +14,6 @@ import type {
   GameStatus,
   RecentGame,
   Release,
-  AppManagementStatus,
   WineManagerStatus
 } from '../../types'
 import type { RunsForMeState } from '../../runsForMe'
@@ -48,7 +47,7 @@ export const appShellSyncArgs = {
   quit: noArgs,
   // Scheme allow-list is Phase 72 (T-67-53).
   openWebviewPage: z.tuple([urlArg()]),
-  openAppManagementSettings: noArgs,
+  // Phase 98 (98-01): `openAppManagementSettings` is a native `app-shell` send of the Rust router (nativeChannels.json).
   relaunchApp: noArgs,
   abort: z.tuple([nonEmptyString(256)]),
   changeTrayColor: noArgs,
@@ -64,7 +63,7 @@ export const appShellSyncArgs = {
 }
 
 export const appShellAsyncArgs = {
-  getAppManagementStatus: noArgs,
+  // Phase 98 (98-01): `getAppManagementStatus` is a native `app-shell` invoke of the Rust router (nativeChannels.json).
   getLatestReleases: noArgs,
   getCurrentChangelog: noArgs,
   getWebviewPreloadPath: noArgs,
@@ -72,7 +71,6 @@ export const appShellAsyncArgs = {
 }
 
 interface AppShellAsyncReturns {
-  getAppManagementStatus: Promise<AppManagementStatus>
   getLatestReleases: Promise<Release[]>
   getCurrentChangelog: Promise<Release | null>
   getWebviewPreloadPath: string

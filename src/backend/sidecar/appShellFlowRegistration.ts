@@ -2,17 +2,18 @@
  * Curated app-shell channel registration (Phase 34.1 Plan 04,
  * D-03/D-08/D-09/D-13, REQ-34.1-05/REQ-34.1-09/REQ-34.1-12).
  *
- * Registers the 19 sidecar-routed app-shell channels (6 invoke + 13 send) onto platformApi's
+ * Registers the 18 sidecar-routed app-shell channels (5 invoke + 13 send) onto platformApi's
  * `ipcMain` recorder, importing the REAL `backend/appshell/*` functions
  * extracted by Plan 34.1-02 unchanged (mirrors `installFlowRegistration.ts`'s
  * / `settingsFlowRegistration.ts`'s own objective — prove the real logic runs
  * behind the new transport, not a reimplementation):
  *
- *   invoke (6, `deps.ipc.handle`):
+ *   invoke (5, `deps.ipc.handle`):
  *     - `getLoginBackground` -> `appshell/themes.ts` (the custom-theme and
  *       Custom CSS reads beside it were removed in quick 261031-bst)
- *     - `getAppManagementStatus` (quick 261026-b9r) -> `appshell/appManagement.ts`
- *       create-and-unlink probe inside the CrossOver bundle (macOS only)
+ *     - `getAppManagementStatus` is NOT registered here: since Phase 98 (98-01) the Rust native router
+ *       serves it (`src-tauri/src/app_shell_native.rs`), with `openAppManagementSettings`, `clipboardReadText`,
+ *       `clipboardWriteText` and `getMaxCpus`
  *     - `getHeroicVersion` is NOT registered here: the Rust native router
  *       serves it (`src-tauri/src/native_router.rs`, Phase 83 D-01)
  *     - `getLatestReleases`/`getCurrentChangelog` -> `appshell/releases.ts`
@@ -30,10 +31,8 @@
  *       pre-existing install's `games.recent` is full of entries that do not
  *       carry one, and stranding those is worse than a probe
  *
- *   send (14, `deps.ipc.on`):
- *     - `openAppManagementSettings` (quick 261026-b9r) -> opens ONLY the
- *       fixed Privacy_AppBundles URL (no renderer-supplied URL); `relaunchApp`
- *       -> `deps.appState.relaunch()` then `deps.appState.quit()`, the same pair `resetHeroic` uses
+ *   send (13, `deps.ipc.on`):
+ *     - `relaunchApp` -> `deps.appState.relaunch()` then `deps.appState.quit()`, the same pair `resetHeroic` uses
  *     - `changeLanguage` -> `appshell/language.ts` (`main.ts:526-528`)
  *     - `notify` -> `backend/dialog/dialog`'s `notify()` (`main.ts:538`),
  *       reaching `platformApi.Notification` -> the existing
@@ -147,17 +146,13 @@ import type { Dialogs } from '../host/dialogs'
 import type { AppRuntimeSlice } from 'backend/appRuntime'
 import i18next from 'i18next'
 
-import { isSnap, isCLINoGui, isMac } from '../constants/environment'
+import { isSnap, isCLINoGui } from '../constants/environment'
 import { getLoginBackground } from '../appshell/themes'
 import {
   getLatestReleasesForStartup,
   getCurrentChangelogEntry
 } from '../appshell/releases'
 import { changeLanguage } from '../appshell/language'
-import {
-  getAppManagementStatus,
-  APP_MANAGEMENT_SETTINGS_URL
-} from '../appshell/appManagement'
 import {
   notify,
   showDialogBoxModalAuto,
@@ -374,10 +369,7 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
 
   deps.ipc.handle('getLoginBackground', async () => getLoginBackground(deps))
 
-  // Quick 261026-b9r: the probe only runs when invoked (never at boot).
-  deps.ipc.handle('getAppManagementStatus', async () =>
-    getAppManagementStatus({ requestRustInvoke: deps.requestRustInvoke })
-  )
+  // Phase 98 (98-01): `getAppManagementStatus` is a native `app-shell` invoke of the Rust router (the probe runs only when asked).
 
   deps.ipc.handle('getLatestReleases', async () =>
     getLatestReleasesForStartup(deps)
@@ -451,17 +443,7 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
       .catch((error) => logSendFailure('quit', error))
   })
 
-  // Quick 261026-b9r (T-b9r-02): takes NO argument; only the constant is ever opened.
-  deps.ipc.on('openAppManagementSettings', () => {
-    if (!isMac) return
-    try {
-      void Promise.resolve(
-        deps.openExternal.openExternal(APP_MANAGEMENT_SETTINGS_URL)
-      ).catch((error) => logSendFailure('openAppManagementSettings', error))
-    } catch (error) {
-      logSendFailure('openAppManagementSettings', error)
-    }
-  })
+  // Phase 98 (98-01): `openAppManagementSettings` is a native `app-shell` send of the Rust router (the fixed URL, macOS only).
 
   // Quick 261026-b9r: platformApi owns the relaunch-vs-quit ordering race
   // (platform/index.ts), so use the same pair resetHeroic does.

@@ -83,10 +83,12 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // router (nativeChannels.json), so its sidecar registration is gone. Send count unchanged.
   // Phase 94 Plan 22 (D-27): send 13 -> 14 -- `processShortcut` (ctrl+q/k/j/l) moved here UNCHANGED from the deleted
   // `shortcutsFlowRegistration.ts`, installed by `registerProcessShortcut`.
-  'appShellFlowRegistration.ts': { invoke: 6, send: 14 },
+  // Phase 98 Plan 01 (2026-12-18): invoke 6 -> 5, send 14 -> 13 -- `getAppManagementStatus` and `openAppManagementSettings` are native
+  // `app-shell` channels of the Rust router.
+  'appShellFlowRegistration.ts': { invoke: 5, send: 13 },
   // Phase 88.1 Plan 10 (D-19): send 2 -> 1 -- `copySystemInfoToClipboard` is a native `info` send.
-  // Phase 98 Plan 01 (2026-12-18): invoke 1 -> 0 -- `clipboardReadText` is a native `app-shell` invoke of the Rust router.
-  'clipboardFlowRegistration.ts': { invoke: 0, send: 1 },
+  // `clipboardFlowRegistration.ts` is deleted (Phase 98 Plan 01, 2026-12-18): its last two channels, `clipboardReadText` and
+  // `clipboardWriteText`, are native `app-shell` channels of the Rust router.
   // Phase 61 Plan 13 (2026-11-07): the store-agnostic engine domain (getEngineState, listEngineOptions,
   // getDefaultEngine, getPerGameBottleName, dismissEngineNotice)
   // Phase 87 Plan 28 (D-14): invoke 5 -> 2 -- `getPerGameBottleName`, `listEngineOptions` and
@@ -156,7 +158,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // native router (`nativeChannels.json`, slice `logger`); its registration is deleted here.
   // Phase 88.1 Plan 10 (D-19): invoke 10 -> 9 -- `getSystemInfo` is a native `info` channel.
   // Phase 92.1 Plan 04 (D-21): invoke 9 -> 7 -- `getPrivateBranchPassword` and `setPrivateBranchPassword` are native `gog` channels.
-  'settingsFlowRegistration.ts': { invoke: 7, send: 1 },
+  // Phase 98 Plan 01 (2026-12-18): invoke 7 -> 6 -- `getMaxCpus` is a native `app-shell` invoke of the Rust router.
+  'settingsFlowRegistration.ts': { invoke: 6, send: 1 },
   // Phase 72 Plan 09 (2026-11-08): send 17 -> 16 -- the renderer `removeFolder` channel deleted (D-09).
   // Quick 261115-tk8 (2026-11-15, 6254354b2): send 16 -> 11 -- the dead Heroic-era link channels
   // `openWeblate`, `openSupportPage`, `openDiscordLink`, `openGithubSponsorsPage` and
@@ -381,8 +384,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 97 -> 84 by 92.3-15 (2026-12-17): the family counts 94 after `getAmazonLoginData` and `getNileVersion` (the nile slice) and the
  * five channels of the deleted `runnerAuthFlowRegistration.ts` went native; the floor keeps the 10-wide margin.
+ *
+ * Lowered 84 -> 82 by Phase 98 Plan 01 (2026-12-18): the family counts 82 after `clipboardReadText`, `clipboardWriteText`, `getMaxCpus`,
+ * `getAppManagementStatus` and `openAppManagementSettings` (five registrations, 87 -> 82) went native; the floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 84
+const REGISTRATIONS_FLOOR = 82
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -454,7 +460,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=84 registrations, >=13 modules with at least one)', () => {
+    it('the registration counter finds the family (>=82 registrations, >=12 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send
@@ -469,7 +475,8 @@ describe('sidecar flow-registration census (IN-01)', () => {
       )
       // 15 -> 14 (2026-12-17, Phase 92.3 Plan 15): `runnerAuthFlowRegistration.ts` is deleted.
       // 14 -> 13 (2026-12-17, Phase 93 Plan 17): `downloadQueueFlowRegistration.ts` is deleted.
-      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(13)
+      // 13 -> 12 (2026-12-18, Phase 98 Plan 01): `clipboardFlowRegistration.ts` is deleted.
+      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(12)
     })
 
     it('registerFnDocstring returns real prose for a module known to have one, and null when the block is absent', () => {

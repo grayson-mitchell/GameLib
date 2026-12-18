@@ -219,7 +219,8 @@ describe('66.1 MH-3: registrations take slices', () => {
     // 18 -> 17 (2026-12-10, Phase 91.2 Plan 15): `installedJsonWatcher.ts` is deleted (91.2-14), the one non-`Registration.ts` file in the scan.
     // 17 -> 16 (2026-12-17, Phase 92.3 Plan 15): `runnerAuthFlowRegistration.ts` is deleted (its last five channels are native).
     // 16 -> 15 (2026-12-17, Phase 93 Plan 17): `downloadQueueFlowRegistration.ts` is deleted (its five channels are native).
-    expect(allFiles.length).toBeGreaterThanOrEqual(15)
+    // 15 -> 14 (2026-12-18, Phase 98 Plan 01): `clipboardFlowRegistration.ts` is deleted (both its channels are native).
+    expect(allFiles.length).toBeGreaterThanOrEqual(14)
     const offenders: string[] = []
     for (const { name, source } of sources) {
       for (const { clause, path } of valueImports(source)) {

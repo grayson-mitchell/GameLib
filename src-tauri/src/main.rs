@@ -2603,6 +2603,7 @@ mod tests {
     const SHELL_SOURCE_FILES: &[&str] = &[
         "main.rs",
         "app_lifecycle.rs",
+        "app_shell_native.rs",
         "art_scheme.rs",
         "clipboard.rs",
         "dialogs.rs",
@@ -2699,6 +2700,7 @@ mod tests {
     const SHELL_SOURCE_PARTS: &[&str] = &[
         include_str!("main.rs"),
         include_str!("app_lifecycle.rs"),
+        include_str!("app_shell_native.rs"),
         include_str!("art_scheme.rs"),
         include_str!("clipboard.rs"),
         include_str!("dialogs.rs"),

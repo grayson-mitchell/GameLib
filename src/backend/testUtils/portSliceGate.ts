@@ -49,7 +49,8 @@ export const RUST_FILES_FLOOR = 40
 // 297 -> 288 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
 // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 288.
 // 288 -> 284 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 284.
-export const BACKEND_FILES_FLOOR = 284
+// 284 -> 282 at Phase 98 plan 98-01 (2026-12-18): `sidecar/clipboardFlowRegistration.ts` and `appshell/appManagement.ts` are deleted; measured 282.
+export const BACKEND_FILES_FLOOR = 282
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

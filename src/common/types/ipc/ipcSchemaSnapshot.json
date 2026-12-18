@@ -401,19 +401,16 @@
     {
       "channel": "clipboardWriteText",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "maxLength": 1000000
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "text",
+          "type": "string",
+          "maxLength": 1000000,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "connectivity-changed",
@@ -675,13 +672,9 @@
     {
       "channel": "getAppManagementStatus",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "'granted' | 'denied' | 'unknown' | 'not-needed'"
     },
     {
       "channel": "getAvailableCyberpunkMods",
@@ -1195,13 +1188,9 @@
     {
       "channel": "getMaxCpus",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "number"
     },
     {
       "channel": "getNileVersion",
@@ -2477,13 +2466,9 @@
     {
       "channel": "openAppManagementSettings",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "openDialog",

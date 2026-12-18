@@ -94,7 +94,8 @@ function violations(
 // 291 -> 282 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
 // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 282.
 // 282 -> 278 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 278.
-const BACKEND_FILES_FLOOR = 278
+// 278 -> 276 at Phase 98 plan 98-01 (2026-12-18): clipboardFlowRegistration.ts and appshell/appManagement.ts deleted; measured 276.
+const BACKEND_FILES_FLOOR = 276
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()

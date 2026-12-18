@@ -41,7 +41,6 @@ const syncTable: FixtureTable<typeof appShellSyncArgs> = {
     valid: [['https://example.com/a'], ['file:///tmp/x']],
     invalid: [[], [''], ['not a url'], [1]]
   },
-  openAppManagementSettings: noArgs,
   relaunchApp: noArgs,
   abort: { valid: [['game-1']], invalid: [[], [''], [1]] },
   changeTrayColor: noArgs,
@@ -56,7 +55,6 @@ const syncTable: FixtureTable<typeof appShellSyncArgs> = {
 }
 
 const asyncTable: FixtureTable<typeof appShellAsyncArgs> = {
-  getAppManagementStatus: noArgs,
   getLatestReleases: noArgs,
   getCurrentChangelog: noArgs,
   getWebviewPreloadPath: noArgs,

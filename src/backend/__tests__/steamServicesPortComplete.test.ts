@@ -177,7 +177,9 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 1110.
 // 1110 -> 1106 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 1106.
 // 1106 -> 1103 at the merge of main into 97.3 (2026-12-18): 97.3-18 deleted the 3 non-test files of testUtils/steamBridgeOracle; measured 1103.
-const SCANNED_FILES_FLOOR = 1103
+// 1103 -> 1101 at Phase 98 plan 98-01 (2026-12-18): `clipboardFlowRegistration.ts`, `appManagement.ts` and their two tests leave the walk (net of
+// 98-04's onlineMonitorOracle harness and its test, which joined it first); measured 1101.
+const SCANNED_FILES_FLOOR = 1101
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

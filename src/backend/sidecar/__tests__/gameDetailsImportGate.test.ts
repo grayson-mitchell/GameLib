@@ -70,7 +70,8 @@ function listTsFiles(dir: string): string[] {
 // of safety left under the measure.
 // 92.3-15 (2026-12-17): 41 -> 40. The drop is the deliberate deletion of `runnerAuthFlowRegistration.ts` (measured file, not a scan miss; the scan reads 40).
 // 93-17 (2026-12-17): 40 -> 39. The drop is the deliberate deletion of `downloadQueueFlowRegistration.ts`; the scan reads 39.
-const SIDECAR_FILES_FLOOR = 39
+// 98-01 (2026-12-18): 39 -> 38. The drop is the deliberate deletion of `clipboardFlowRegistration.ts`; the scan reads 38.
+const SIDECAR_FILES_FLOOR = 38
 const GAMEDETAILS_FILES_FLOOR = 2
 
 describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/REQ-34.2-10/REQ-34.2-14)', () => {
@@ -287,8 +288,12 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
   // docstring wording, no other channel, argument, guard or `steamLibrary.has` gate moved. Registered set 10 -> 8. Prior
   // digest:
   // b414452b06be9b2d42896028df30b2e85e65866d0075efff960608c168711515
+  // Phase 98 / 98-01 (2026-12-18): re-pin -- `getMaxCpus` was deleted because the Rust native router serves it (the `app-shell`
+  // slice); the diff is that one registration, the now-unused `cpus` import and docstring wording, no other channel, argument,
+  // guard or `steamLibrary.has` gate moved. Registered set 8 -> 7. Prior digest:
+  // 83be8c4a3a18084ca53ed1496db01712eb95bae360d31ae4a402d800cc8c3948
   const SETTINGS_FLOW_REGISTRATION_SHA256 =
-    '83be8c4a3a18084ca53ed1496db01712eb95bae360d31ae4a402d800cc8c3948'
+    '182c97ff7c194face10bb2cff30e0ecb3ba9e1879cb6bc5376ab6453765259d9'
 
   it('REQ-34.2-10/D-09 Gate 7: settingsFlowRegistration.ts matches its committed sha256 digest', () => {
     const filePath = join(__dirname, '../settingsFlowRegistration.ts')
@@ -306,7 +311,7 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
     expect(digest).toBe(SETTINGS_FLOW_REGISTRATION_SHA256)
   })
 
-  // Semantic pin (Layer 2): the exact eight-channel set, parsed out of the
+  // Semantic pin (Layer 2): the exact seven-channel set, parsed out of the
   // comment-stripped source -- survives a legitimate reformat (which changes
   // the digest but not the channel set) while still catching a rewrite.
   // Mirrors `longRunningChannels.test.ts`'s own exact-set idiom so both
@@ -315,7 +320,6 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
     'requestAppSettings',
     'setSetting',
     'writeConfig',
-    'getMaxCpus',
     'showUpdateSetting',
     'hasExecutable',
     'isNative',
@@ -325,7 +329,7 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
     // Plan 04 (D-21) moved both to the native `gog` slice, so they left.
   ]
 
-  it('REQ-34.2-10/D-09 Gate 7 semantic pin: settingsFlowRegistration.ts registers exactly these eight channels', () => {
+  it('REQ-34.2-10/D-09 Gate 7 semantic pin: settingsFlowRegistration.ts registers exactly these seven channels', () => {
     const filePath = join(__dirname, '../settingsFlowRegistration.ts')
     const stripped = stripComments(readFileSync(filePath, 'utf-8'))
     const channelPattern = /deps\.ipc\.(?:handle|on)\(\s*['"]([^'"]+)['"]/g
@@ -339,7 +343,7 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
     // intentional (a REQ-34.2-10 / D-09 do-not-touch file), state the reason
     // in the commit, then update this list AND the sha256 digest above
     // together, never one without the other.
-    expect(found.size).toBe(8)
+    expect(found.size).toBe(7)
     expect([...found].sort()).toEqual(
       [...EXPECTED_SETTINGS_FLOW_CHANNELS].sort()
     )

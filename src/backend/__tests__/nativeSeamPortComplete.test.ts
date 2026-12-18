@@ -93,7 +93,9 @@ const NATIVE_TYPES = join(ROOT, 'src', 'common', 'types', 'ipc', 'native.ts')
 // 1213 -> 1212 at Phase 93 plan 93-21 (2026-12-17): the TS download queue, its oracle, the store `flows.ts` shims and their tests leave the walk (net of the moved and new files); measured 1212.
 // 1212 -> 1208 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 1208.
 // 1208 -> 1205 at the merge of main into 97.3 (2026-12-18): 97.3-18 deleted the 3 non-test files of testUtils/steamBridgeOracle; measured 1205.
-const SCANNED_FILES_FLOOR = 1205
+// 1205 -> 1204 at Phase 98 plan 98-01 (2026-12-18): `clipboardFlowRegistration.ts`, `appManagement.ts` and their two tests leave the walk (net of 98-04's
+// onlineMonitorOracle harness and its test, which joined it first); measured 1204.
+const SCANNED_FILES_FLOOR = 1204
 
 function walk(dir: string, out: string[], ext: RegExp): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

@@ -112,7 +112,8 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // 291 -> 282 at Phase 93 plan 93-21 (2026-12-17): the plan deleted six production backend files (five of backend/downloadmanager/ and
 // launchrust/knownFixes.ts); measured, and equal to the moduleStateCensus floor.
 // 282 -> 278 at Phase 93 plan 93-22 (2026-12-17): the plan deleted the four progress listener modules; measured 278.
-const DEFAULT_MIN_BACKEND_FILES = 278
+// 278 -> 276 at Phase 98 plan 98-01 (2026-12-18): clipboardFlowRegistration.ts and appshell/appManagement.ts deleted; measured 276.
+const DEFAULT_MIN_BACKEND_FILES = 276
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

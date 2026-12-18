@@ -55,7 +55,6 @@ const syncTable: FixtureTable<typeof settingsSyncArgs> = {
 }
 
 const asyncTable: FixtureTable<typeof settingsAsyncArgs> = {
-  getMaxCpus: { valid: [[]], invalid: [['x']] },
   showUpdateSetting: { valid: [[]], invalid: [[1]] },
   requestAppSettings: { valid: [[]], invalid: [['x']] },
   requestGameSettings: {

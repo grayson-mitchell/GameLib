@@ -47,7 +47,7 @@ export const settingsSyncArgs = {
 }
 
 export const settingsAsyncArgs = {
-  getMaxCpus: noArgs,
+  // Phase 98 (98-01): `getMaxCpus` is a native `app-shell` invoke of the Rust router (nativeChannels.json).
   showUpdateSetting: noArgs,
   requestAppSettings: noArgs,
   requestGameSettings: z.tuple([nonEmptyString()]),
@@ -63,7 +63,6 @@ export const settingsAsyncArgs = {
 }
 
 interface SettingsAsyncReturns {
-  getMaxCpus: number
   showUpdateSetting: boolean
   requestAppSettings: AppSettings
   requestGameSettings: Promise<GameSettings>

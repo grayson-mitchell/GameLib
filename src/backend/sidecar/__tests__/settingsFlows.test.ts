@@ -540,18 +540,8 @@ describe('sidecar settings generic reads (Phase 31 Plan 01)', () => {
     jest.mocked(mockedHasExecutable).mockResolvedValue(true)
   })
 
-  it('getMaxCpus resolves a real number, not the unported marker', async () => {
-    const { input, frames } = boot()
-    writeInvoke(input, 'max-cpus-1', 'getMaxCpus', [])
-    await flush()
-
-    const response = frames.find((frame) => frame.id === 'max-cpus-1') as
-      | { ok: boolean; result?: unknown; error?: string }
-      | undefined
-    expect(response?.ok).toBe(true)
-    expect(response?.error).toBeUndefined()
-    expect(typeof response?.result).toBe('number')
-  })
+  // Phase 98 (98-01): `getMaxCpus` is a native `app-shell` invoke of the Rust router; its parity (a positive integer, 1 when the OS
+  // cannot say) is pinned by `app_shell_native.rs`, and the sidecar registers none (nativeChannelOwnership).
 
   it('showUpdateSetting resolves a real boolean, not the unported marker', async () => {
     const { input, frames } = boot()

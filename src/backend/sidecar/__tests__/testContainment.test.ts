@@ -418,7 +418,8 @@ const IN_SCOPE_SUITES = [
  * `electron-store` mock kit already classified here for
  * `appShellFlows.test.ts`/`shellFilesFlows.test.ts`, calling
  * `registerClipboardFlows()` directly rather than booting the full sidecar
- * via `../bootstrap`'s `init()`.
+ * via `../bootstrap`'s `init()`. Phase 98 plan 98-01 (2026-12-18) deleted it with
+ * `clipboardFlowRegistration.ts`: both clipboard channels are native `app-shell` channels now.
  *
  * `humbleFlows.test.ts` (Phase 34.4 Plan 04) is classified as structurally
  * contained: it uses the identical `electron`/`electron-store` mock kit
@@ -912,7 +913,6 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'bootstrap.test.ts',
   'bootstrapUserReconcile.test.ts',
   'bootstrapWirings.test.ts',
-  'clipboardFlows.test.ts',
   'configBootOrder.test.ts',
   'devSecretVault.test.ts',
   'dismissedSignInNoticesSetting.test.ts',

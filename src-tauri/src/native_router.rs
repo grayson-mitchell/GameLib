@@ -236,6 +236,10 @@ pub(crate) enum SendPayload {
     AddNewApp(Value),
     /// One of the download queue's four controls (93-17); the `downloads` slice worker hands it to the queue actor.
     Downloads(downloads_dispatch::QueueSend),
+    /// `clipboardWriteText` (98-01): the text to write; the `app-shell` slice worker hands it to the host's `AppOp::ClipboardWrite`.
+    ClipboardWrite(String),
+    /// `openAppManagementSettings` (98-01): no argument; the `app-shell` slice worker opens the fixed macOS settings URL (macOS only).
+    OpenAppManagementSettings,
 }
 
 /// Where the store slice worker answers a confirmed write: a one-slot channel the invoke handler
@@ -617,6 +621,12 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
             | "cancelDownload",
             SendPayload::Downloads(send),
         ) => downloads_dispatch::run_send(send),
+        ("clipboardWriteText", SendPayload::ClipboardWrite(text)) => {
+            app_shell_native::run_clipboard_write_text(&ctx.host, text)
+        }
+        ("openAppManagementSettings", SendPayload::OpenAppManagementSettings) => {
+            app_shell_native::run_open_app_management_settings(&ctx.host)
+        }
         (other, _) => Err(format!(
             "no native send handler for {}",
             echo_channel(other)
@@ -641,6 +651,14 @@ impl NativeRouter {
         // Phase 98 (98-01): the renderer's clipboard read, answered by the `app-shell` slice through the host's `AppOp::ClipboardRead`
         // (the clipboard plugin on the blocking pool). The sidecar no longer registers it (one owner).
         invoke.insert("clipboardReadText", app_shell_native::clipboard_read_text);
+        // Phase 98 (98-01): the rest of the app shell's pass-throughs, the same slice: the clipboard write and the macOS App Management
+        // settings link are sends (the renderer fires them and awaits nothing), the CPU count and the App Management probe are
+        // invokes. The sidecar no longer registers any of them (one owner).
+        invoke.insert("getMaxCpus", app_shell_native::get_max_cpus);
+        invoke.insert(
+            "getAppManagementStatus",
+            app_shell_native::get_app_management_status,
+        );
         // Phase 92.3 (92.3-14): this launch's sign-in probe outcomes, a pure getter over the shell's sign-in owner (slice `signin`).
         // The sidecar no longer registers it.
         invoke.insert(
@@ -656,6 +674,20 @@ impl NativeRouter {
             SendRoute {
                 slice: APP_SHELL_SLICE,
                 validate: native_handlers::parse_open_external_url,
+            },
+        );
+        send.insert(
+            "clipboardWriteText",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: app_shell_native::parse_clipboard_write_text,
+            },
+        );
+        send.insert(
+            "openAppManagementSettings",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: app_shell_native::parse_open_app_management_settings,
             },
         );
         send.insert(
@@ -2024,7 +2056,13 @@ mod tests {
 
     /// The app-shell channels the manifest holds besides `openExternalUrl`, `getHeroicVersion` and `getDefaultSavePath` (which older
     /// phases registered): Phase 98's pass-throughs, answered through the host's `app_call` seam.
-    const APP_SHELL_PASSTHROUGH_CHANNELS: &[&str] = &["clipboardReadText"];
+    const APP_SHELL_PASSTHROUGH_CHANNELS: &[&str] = &[
+        "clipboardReadText",
+        "clipboardWriteText",
+        "getMaxCpus",
+        "getAppManagementStatus",
+        "openAppManagementSettings",
+    ];
 
     #[test]
     fn native_manifest_app_shell_passthrough_channels_are_registered_in_the_app_shell_slice() {

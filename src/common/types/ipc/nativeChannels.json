@@ -311,6 +311,45 @@
       "valid": [[]],
       "invalid": [["extra"], [null], [1, 2]]
     },
+    "clipboardWriteText": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "text",
+          "type": "string",
+          "maxLength": 1000000,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [["ABCDE-FGHIJ-KLMNO"], [""], ["ünï ☃ 😀"]],
+      "invalid": [[], [null], [1], [true], [["a"]], ["a", "b"]]
+    },
+    "getMaxCpus": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "number",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "getAppManagementStatus": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "'granted' | 'denied' | 'unknown' | 'not-needed'",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "openAppManagementSettings": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["extra"], [null], ["x", "y"]]
+    },
     "showLogFileInFolder": {
       "kind": "send",
       "slice": "logger",

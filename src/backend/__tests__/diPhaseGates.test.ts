@@ -142,7 +142,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 290 -> 281 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
     // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 281.
     // 281 -> 277 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 277.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 277)
+    // 277 -> 275 at Phase 98 plan 98-01 (2026-12-18): `clipboardFlowRegistration.ts` and `appshell/appManagement.ts` are deleted; measured 275.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 275)
   })
 
   const FORBIDDEN = [
@@ -309,7 +310,8 @@ describe('66.1 end state: no direct child_process', () => {
     // 18 -> 17 (2026-12-09, Phase 91.1 Plan 22): `eosOverlayFlowRegistration.ts` is deleted (all eight EOS overlay channels are native).
     // 17 -> 16 (Phase 92.3 Plan 15): `runnerAuthFlowRegistration.ts` is deleted (its last five channels are native).
     // 16 -> 15 (Phase 93 Plan 17): `downloadQueueFlowRegistration.ts` is deleted (its five channels are native).
-    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 15)
+    // 15 -> 14 at Phase 98 plan 98-01 (2026-12-18): `clipboardFlowRegistration.ts` is deleted; measured 14.
+    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 14)
   })
 
   it('launcher, runner front doors and every registration import no child_process', () => {
@@ -421,7 +423,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 290 -> 281 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
     // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 281.
     // 281 -> 277 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 277.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 277)
+    // 277 -> 275 at Phase 98 plan 98-01 (2026-12-18): `clipboardFlowRegistration.ts` and `appshell/appManagement.ts` are deleted; measured 275.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 275)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {
