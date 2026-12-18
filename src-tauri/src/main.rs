@@ -2016,6 +2016,10 @@ fn run_setup(
     // the host opened. Nothing here spawns a process or waits; an op before this answers not-ready.
     if let Some(paths) = log_paths.as_ref() {
         engine_dispatch::install(app.handle(), std::path::Path::new(&paths.user_data));
+        // Phase 98.1 (98.1-04): the boot's settings writes (the factory defaults of a fresh profile), over the engine context
+        // just built and before anything reads them or the sidecar is spawned. Local document writes only: no process, no
+        // network, no thread.
+        settings_native::boot_settings();
         wine_dispatch::install(info_dispatch::bundled_public_dir(app.handle()));
         // Phase 88 (88-08, D-20): the known-fix context, over the same engine context and the bundled
         // `<public>/fixes` layer. Nothing here reads a file or spawns; a channel before this answers not ready.

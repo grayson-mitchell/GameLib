@@ -32,7 +32,9 @@ use gamelib_store::schema::{schemas, Node};
 use gamelib_store::table::row_for_key;
 use serde_json::{Map, Value};
 
-use crate::config::{global_settings_merged, is_writable_engine_override, SettingsFacts};
+use crate::config::{
+    factory_defaults, global_settings_merged, is_writable_engine_override, SettingsFacts,
+};
 use crate::ctx::EngineCtx;
 
 /// The `version` a settings document carries (`currentGlobalConfigVersion` and
@@ -80,12 +82,26 @@ pub enum WriteRefusal {
     Io,
 }
 
-/// The first `config.json` of a profile (98.1-04).
-pub fn write_fresh_profile(
-    _ctx: &EngineCtx,
-    _facts: &SettingsFacts,
-) -> Result<bool, WriteRefusal> {
-    Ok(false)
+/// The first `config.json` of a profile (98.1-04): the factory defaults as one document write, the
+/// TypeScript's `resetToDefaults` on a missing document. Answers whether it wrote.
+///
+/// Only an absent document is written: one that is there, readable or not, is left alone (T-98.1-09),
+/// and one that cannot even be looked for is a refusal.
+pub fn write_fresh_profile(ctx: &EngineCtx, facts: &SettingsFacts) -> Result<bool, WriteRefusal> {
+    let _writing = lock();
+    let path = ctx.paths.app_folder.join("config.json");
+    if path.try_exists().map_err(|_| WriteRefusal::Io)? {
+        return Ok(false);
+    }
+    let document = open_document(ctx, "settings/global", &path)?;
+    let mut replacement = Obj::new();
+    replacement.insert_js(
+        "defaultSettings",
+        Json::from(Value::Object(factory_defaults(ctx, facts))),
+    );
+    replacement.insert_js("version", Json::Str(DOC_VERSION.to_string()));
+    replace(&document, replacement)?;
+    Ok(true)
 }
 
 /// Sets one setting of the global document (`app_name` `default`) or of a game's.

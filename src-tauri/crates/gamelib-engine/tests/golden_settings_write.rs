@@ -573,10 +573,15 @@ fn a_first_game_load_no_longer_resets_a_game_because_the_boot_wrote_the_global_d
             failures.push(format!("{id}: a game document changed: {games}"));
         }
         if games == case["after"]["games"] {
-            failures.push(format!("{id}: matches the TS golden, so its delta is stale"));
+            failures.push(format!(
+                "{id}: matches the TS golden, so its delta is stale"
+            ));
         }
     }
-    assert!(replayed >= 2, "only {replayed} first-load cases were replayed");
+    assert!(
+        replayed >= 2,
+        "only {replayed} first-load cases were replayed"
+    );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 

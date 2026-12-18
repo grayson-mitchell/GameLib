@@ -4,22 +4,55 @@
 //! Local document writes only: no process, no network, no thread, and nothing is held past return
 //! (T-98.1-08). A failure is one fixed log line and boot goes on.
 
+use std::sync::Arc;
+
 use gamelib_engine::config::SettingsFacts;
 use gamelib_engine::ctx::EngineCtx;
+use gamelib_engine::settings_write::{write_fresh_profile, WriteRefusal};
+
+use crate::{engine_dispatch, legendary_dispatch, shell_log};
 
 /// The boot step. Before `engine_dispatch::install` there is no context to write with.
-pub(crate) fn boot_settings() {}
+pub(crate) fn boot_settings() {
+    boot_settings_with(
+        engine_dispatch::engine_ctx().map(Arc::as_ref),
+        &boot_facts,
+        &shell_log,
+    );
+}
 
-/// The facts the factory defaults are built from.
+/// The facts the factory defaults are built from: the process environment's, and the Steam root the
+/// shell discovers. The sidecar is handed that root as `GAMELIB_STEAM_ROOT_DEFAULT`, so it is what the
+/// TypeScript wrote into `defaultSteamPath` and what it still reads.
 fn boot_facts() -> SettingsFacts {
-    SettingsFacts::default()
+    SettingsFacts {
+        steam_root_default: Some(gamelib_steamfiles::discover::discover_default().path),
+        ..legendary_dispatch::settings_facts(&|key| std::env::var(key).ok())
+    }
 }
 
 fn boot_settings_with(
-    _ctx: Option<&EngineCtx>,
-    _facts: &dyn Fn() -> SettingsFacts,
-    _log: &dyn Fn(&str),
+    ctx: Option<&EngineCtx>,
+    facts: &dyn Fn() -> SettingsFacts,
+    log: &dyn Fn(&str),
 ) {
+    let Some(ctx) = ctx else {
+        log("settings boot: engine context not ready");
+        return;
+    };
+    let facts = facts();
+    report(log, "fresh profile", write_fresh_profile(ctx, &facts));
+}
+
+/// One fixed line per step. Fixed words only: a setting's value can be a secret, and a path names the
+/// operator.
+fn report(log: &dyn Fn(&str), step: &str, outcome: Result<bool, WriteRefusal>) {
+    let word = match outcome {
+        Ok(true) => "written",
+        Ok(false) => "unchanged",
+        Err(_) => "failed",
+    };
+    log(&format!("settings boot: {step} {word}"));
 }
 
 #[cfg(test)]
@@ -42,14 +75,13 @@ mod tests {
     /// A fake profile with a context over it; the settings documents live under its root.
     struct Fake {
         home: FakeHome,
-        ctx: EngineCtx,
     }
 
     impl Fake {
         fn new() -> Fake {
-            let home = FakeHome::new("shell-settings-boot-");
-            let ctx = Fake::context(home.root());
-            Fake { home, ctx }
+            Fake {
+                home: FakeHome::new("shell-settings-boot-"),
+            }
         }
 
         /// A context as one process builds it: its own store host.
@@ -142,7 +174,10 @@ mod tests {
         assert!(!before.is_empty());
         let lines = fake.boot();
         assert_eq!(tree(fake.home.root()), before);
-        assert!(lines.iter().all(|line| line.ends_with(" unchanged")), "{lines:?}");
+        assert!(
+            lines.iter().all(|line| line.ends_with(" unchanged")),
+            "{lines:?}"
+        );
     }
 
     #[test]
