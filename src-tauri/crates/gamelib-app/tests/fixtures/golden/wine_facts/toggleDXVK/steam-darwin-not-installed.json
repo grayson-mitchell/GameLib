@@ -1,0 +1,69 @@
+{
+  "kind": "wine_facts",
+  "channel": "toggleDXVK",
+  "runner": "steam",
+  "host": "darwin",
+  "description": "a title with no library entry and no document",
+  "args": [
+    {
+      "appName": "220",
+      "action": "backup"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_dxvk_install_remove": {
+        "answer": true
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_dxvk_install_remove",
+      "args": [
+        {
+          "settings": {
+            "autoInstallDxvk": true,
+            "autoInstallDxvkNvapi": false,
+            "autoInstallVkd3d": false,
+            "preferSystemLibs": false,
+            "enableEsync": false,
+            "enableMsync": true,
+            "enableFsync": false,
+            "enableWineWayland": false,
+            "enableHDR": false,
+            "enableWoW64": false,
+            "nvidiaPrime": false,
+            "enviromentOptions": [],
+            "wrapperOptions": [],
+            "showFps": false,
+            "useGameMode": false,
+            "battlEyeRuntime": false,
+            "eacRuntime": false,
+            "language": "",
+            "beforeLaunchScriptPath": "",
+            "afterLaunchScriptPath": "",
+            "verboseLogs": true,
+            "advertiseAvxForRosetta": false,
+            "enableQuickSavesMenu": false,
+            "disableUMU": false,
+            "wineVersion": {
+              "bin": "/opt/oracle/wine/bin/wine",
+              "name": "wine",
+              "type": "wine",
+              "wineserver": "/opt/oracle/wine/bin/wineserver"
+            },
+            "wineCrossoverBottle": "GlobalBottle",
+            "winePrefix": "{root}/home/Games/Prefixes/global"
+          },
+          "tool": "dxvk",
+          "action": "backup"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": true
+  },
+  "logs": []
+}

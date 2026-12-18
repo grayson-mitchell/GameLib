@@ -282,13 +282,14 @@ const CASES: WineFactsCase[] = [...toggleCases('toggleDXVK', ['darwin'])]
 
 const recorded: WineFactsGolden[] = []
 
-beforeAll(() => {
+// Per test: the jest config resets mocks between tests.
+beforeEach(() => {
   jest
     .spyOn(compatibilityLayers, 'getDefaultWineBinary')
     .mockImplementation(() => WINE)
 })
 
-afterAll(() => {
+afterEach(() => {
   jest.restoreAllMocks()
 })
 

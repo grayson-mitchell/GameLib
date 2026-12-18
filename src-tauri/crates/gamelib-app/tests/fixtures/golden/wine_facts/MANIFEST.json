@@ -1,0 +1,27 @@
+{
+  "count": 16,
+  "floor": 16,
+  "channels": {
+    "toggleDXVK": 16
+  },
+  "roots": {
+    "userHome": "{root}/home",
+    "appFolder": "{root}/appData/GameLib",
+    "configPath": "{root}/appData/GameLib/config.json",
+    "gamesConfigPath": "{root}/appData/GameLib/GamesConfig",
+    "toolsPath": "{root}/appData/GameLib/tools",
+    "steamRootDefault": "{root}/steam-root"
+  },
+  "defaultWine": {
+    "bin": "/opt/oracle/wine/bin/wine",
+    "name": "wine",
+    "type": "wine",
+    "wineserver": "/opt/oracle/wine/bin/wineserver"
+  },
+  "baseGlobal": {
+    "language": "fr",
+    "enableEsync": false,
+    "winePrefix": "~/Games/Prefixes/global",
+    "wineCrossoverBottle": "GlobalBottle"
+  }
+}
