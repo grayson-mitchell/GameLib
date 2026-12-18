@@ -13,3 +13,15 @@ Found during execution, outside the plan that found them.
   Run EXE) and `runWineCommandForGame` on darwin and linux, except a pending install. Read from the code and
   recorded in `golden/wine_facts/{callTool,runWineCommandForGame}/sideload-*-installed.json`; not checked in
   the running app. Not fixed: 98.1-02 only records.
+- **98.1-03 (likely defect, for 98.1-15):** `shortcutInputs` takes `appName` and `runner` from `getGameInfo()`,
+  not from the renderer's args, so a game no library holds is described wrongly. The Epic, GOG and Amazon
+  sentinels send `appName: ''` (and GOG on Windows then asks `gog_executable` for `''`); the sideload and Steam
+  `{}` sentinel sends no `appName` and no `runner`, which `ShortcutGame` cannot decode, so `addShortcut`,
+  `removeShortcut`, `addToSteam`, `removeFromSteam` and `isAddedToSteam` would be refused as bad args.
+  `shortcutsExists` alone uses the renderer's args. Recorded in `golden/shortcuts/*/*-win32-absent.json`; read
+  from the goldens, not checked in the running app. The Rust builder has both values from the renderer, so
+  98.1-15 should send those and record the difference as a deliberate delta.
+- **98.1-03 (likely defect, for 98.1-15):** a sideloaded game's library entry has no `install.install_path`
+  (same cause as the 98.1-02 item), so its shortcut request carries `executable` and no `installPath`
+  (`golden/shortcuts/addShortcut/sideload-*-installed.json`). Whether that changes the icon the crate picks
+  was not checked.
