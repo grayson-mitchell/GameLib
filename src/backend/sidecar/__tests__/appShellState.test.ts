@@ -1,10 +1,9 @@
 /**
- * Instance state of the app-shell registration and the store-embed seam holder (66.4-16, D-05):
+ * Instance state of the app-shell registration (66.4-16, D-05; the store-embed seam holder it also covered went with the ten store-embed channels in 98-07):
  * the tray colour timer runs on the injected clock, the wake-lock ids and one-shot guards belong
  * to one instance, and a second instance starts clean.
  */
 import { createAppShellState } from '../appShellFlowRegistration'
-import { createStoreEmbedSeam } from '../../store/storeEmbedSeam'
 import { createFakeClock } from '../../testUtils/fakeClock'
 
 describe('createAppShellState', () => {
@@ -32,19 +31,5 @@ describe('createAppShellState', () => {
     expect(a.claimFrontendReadyBootWork()).toBe(false)
     const b = createAppShellState({ clock: createFakeClock() })
     expect(b.claimFrontendReadyBootWork()).toBe(true)
-  })
-})
-
-describe('createStoreEmbedSeam', () => {
-  it('is empty until set, and an instance never sees another instance seam', () => {
-    const a = createStoreEmbedSeam()
-    const b = createStoreEmbedSeam()
-    const seam = {} as never
-    expect(a.get()).toBeNull()
-    a.set(seam)
-    expect(a.get()).toBe(seam)
-    expect(b.get()).toBeNull()
-    a.set(null)
-    expect(a.get()).toBeNull()
   })
 })

@@ -211,14 +211,9 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Debug play-here-other-device (2026-11-30): invoke 7 -> 8 -- steamPlayHere, "Play here" on the Playing-on-another-device dialog.
   // Phase 90.2 (90.2-22, 2026-12-05): invoke 8 -> 7 -- steamAdoptionStatus went native (the `steamlaunch` slice).
   // Phase 90.2 (90.2-22, 2026-12-05): invoke 7 -> 5 -- steamAdoptionRestartNow and steamAdoptionOpenSteam went native.
-  'steamFlowRegistration.ts': { invoke: 5, send: 1 },
-  // Phase 40 Plan 05 (REQ-40-02/REQ-40-05): new module — the 10 in-app store-embed channels
-  // (9 lifecycle/navigation invoke arms, including the takeNavEvents drain implemented by quick
-  // task `260905-e61` for GAP-D; 1 send arm for the fire-and-forget bounds courier, D-18/D-29).
-  // Counts unchanged by that fix: implementing an arm behind an existing channel adds none.
-  // Phase 98 Plan 07 (2026-12-18): invoke 9 -> 0, send 1 -> 0 -- all ten store-embed channels are native `app-shell` channels of the Rust
-  // router. The module only installs the seam until the plan's last task deletes it.
-  'storeEmbedFlowRegistration.ts': { invoke: 0, send: 0 }
+  'steamFlowRegistration.ts': { invoke: 5, send: 1 }
+  // Phase 98 Plan 07 (2026-12-18): the `storeEmbedFlowRegistration.ts` row is gone -- its ten channels (nine invokes and the bounds send,
+  // Phase 40 Plan 05) are native `app-shell` channels of the Rust router, and the module is deleted.
   // Phase 87 Plan 36 (D-23): the `wineToolsFlowRegistration.ts` row is gone -- its last channel (`runWineCommand`)
   // is a scheduled resolver (`engineWineResolvers.ts`), like the rest of the cluster (87-20 to 87-36), so the module
   // registered nothing and was deleted. Its history: 7 invokes at 87-34 (the DXVK toggles resolved), 2 at 87-35
@@ -495,7 +490,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
       // 14 -> 13 (2026-12-17, Phase 93 Plan 17): `downloadQueueFlowRegistration.ts` is deleted.
       // 13 -> 12 (2026-12-18, Phase 98 Plan 01): `clipboardFlowRegistration.ts` is deleted.
       // 12 -> 11 (2026-12-18, Phase 98 Plan 06): `dialogFlowRegistration.ts` is deleted (`openDialog` is native).
-      // 11 -> 10 (2026-12-18, Phase 98 Plan 07): `storeEmbedFlowRegistration.ts` registers nothing (its ten channels are native).
+      // 11 -> 10 (2026-12-18, Phase 98 Plan 07): `storeEmbedFlowRegistration.ts` is deleted (its ten channels are native).
       expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(10)
     })
 

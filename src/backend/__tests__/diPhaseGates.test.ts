@@ -146,7 +146,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 275 -> 273 at Phase 98 plan 98-05 (2026-12-18): devEpicCookieSweepRegistration.ts and constants/urls.ts deleted; measured 273.
     // 273 -> 271 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts` and `utils/openDialog.ts` deleted; measured 271.
     // 271 -> 270 at Phase 98 plan 98-06 (2026-12-18): `dialog/displayAck.ts` deleted; measured 270.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 270)
+    // 270 -> 268 at Phase 98 plan 98-07 (2026-12-18): `sidecar/storeEmbedFlowRegistration.ts` and `store/storeEmbedSeam.ts` deleted (the ten store-embed channels are native `app-shell` channels); measured 268.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 268)
   })
 
   const FORBIDDEN = [
@@ -316,7 +317,8 @@ describe('66.1 end state: no direct child_process', () => {
     // 15 -> 14 at Phase 98 plan 98-01 (2026-12-18): `clipboardFlowRegistration.ts` is deleted; measured 14.
     // 14 -> 13 at Phase 98 plan 98-05 (2026-12-18): registerDevEpicCookieSweepFlow's file is deleted; measured 13.
     // 13 -> 12 at Phase 98 plan 98-06 (2026-12-18): `dialogFlowRegistration.ts` is deleted (`openDialog` is native); measured 12.
-    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 12)
+    // 12 -> 11 at Phase 98 plan 98-07 (2026-12-18): `storeEmbedFlowRegistration.ts` is deleted (its ten channels are native); measured 11.
+    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 11)
   })
 
   it('launcher, runner front doors and every registration import no child_process', () => {
@@ -432,7 +434,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 275 -> 273 at Phase 98 plan 98-05 (2026-12-18): see the 66.1 floor above; measured 273.
     // 273 -> 271 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts` and `utils/openDialog.ts` deleted; measured 271.
     // 271 -> 270 at Phase 98 plan 98-06 (2026-12-18): `dialog/displayAck.ts` deleted; measured 270.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 270)
+    // 270 -> 268 at Phase 98 plan 98-07 (2026-12-18): see the 66.1 floor above; measured 268.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 268)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

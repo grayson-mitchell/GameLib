@@ -26,7 +26,6 @@ import { join } from 'node:path'
 import Backend from 'i18next-fs-backend'
 import i18next from 'i18next'
 import { createAppShellState } from './appShellFlowRegistration'
-import { createStoreEmbedSeam } from '../store/storeEmbedSeam'
 import { removeLegacyZoomData } from './legacyZoomDataCleanup'
 import { releaseOnStdinEof } from './stdinEofRelease'
 import { READY_SENTINEL } from 'common/types/sidecarTransport'
@@ -1787,8 +1786,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       // No I/O, no timer, no watcher at construction: the tray timer arms lazily on the boot clock (unref'd).
       run: (ctx, _io, state) => {
         state.shellState = {
-          appShell: createAppShellState({ clock: ctx.clock }),
-          storeEmbed: createStoreEmbedSeam()
+          appShell: createAppShellState({ clock: ctx.clock })
         }
       }
     },

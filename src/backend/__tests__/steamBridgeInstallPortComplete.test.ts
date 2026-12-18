@@ -651,7 +651,8 @@ const SELF = join(__dirname, 'steamBridgeInstallPortComplete.test.ts')
  * deletion: re-measured 1,299 at the merge of main into phase/95 (2026-12-11), where the Phase 91.2 Epic TypeScript
  * deletion and the Phase 95-96.2 bridge deletions met, so 1,200 by the same rounding.
  */
-const SCANNED_FILES_FLOOR = 1200
+// 1200 -> 1199 at Phase 98 plan 98-07 (2026-12-18): the plan's deletions this walk reads (`storeEmbedFlowRegistration.ts`, `storeEmbedSeam.ts` and their tests; the oracle files it added and removed within the plan net out); measured 1199.
+const SCANNED_FILES_FLOOR = 1199
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

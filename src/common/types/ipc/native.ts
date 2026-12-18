@@ -27,11 +27,12 @@ import type {
   WinetricksQueueState
 } from '../../types'
 import type { OpenDialogOptions } from '../hostTypes'
-import type { StoreEmbedNavReply, StoreEmbedStatusReply } from './storeEmbed'
 import type {
   StoreEmbedBounds,
-  StoreEmbedNavEvent
-} from '../../../backend/store/storeEmbedSeam'
+  StoreEmbedNavEvent,
+  StoreEmbedNavReply,
+  StoreEmbedStatusReply
+} from './storeEmbed'
 import type { EngineNoticeDismissal, EngineOption } from '../engine'
 import type {
   ClaimAnnotation,

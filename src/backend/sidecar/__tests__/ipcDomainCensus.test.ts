@@ -263,8 +263,13 @@ function ownerlessChannels(
  * parse miss): its one channel, `openDialog`, is a native `app-shell` channel (nativeChannels.json), so its registration and its
  * `ipc/dialog.ts` declaration file are gone. The scan reads 11 `*FlowRegistration.ts` files, the same count as the on-disk listing. The
  * declaration total stays 290: `openDialog` moved into native.ts (NativeAsync), net 0.
+ *
+ * Phase 98 Plan 07 (2026-12-18): FILES_FLOOR 11 -> 10. The drop is the deliberate deletion of `storeEmbedFlowRegistration.ts` (a measured file, not a
+ * parse miss): its ten channels are native `app-shell` channels (nativeChannels.json), so its registration and its `ipc/storeEmbed.ts`
+ * declaration file are gone. The scan reads 10 `*FlowRegistration.ts` files, the same count as the on-disk listing. The declaration total
+ * stays 290: `ipc/storeEmbed.ts` declared none (its zod tables were not declarations), net 0.
  */
-const FILES_FLOOR = 11
+const FILES_FLOOR = 10
 
 const DECLARATIONS_FLOOR = 284
 
@@ -295,15 +300,11 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
   it('(a) every channel a FlowRegistration registers is declared in its paired ipc/<domain>.ts', () => {
     const files = registrationFiles()
     assertAtOrAboveFloor('ipcDomainCensus files', files.length, FILES_FLOOR)
-    expect(files.length).toBe(11) // 12 before 98-06 deleted dialogFlowRegistration.ts, 13 before 98-01 deleted clipboardFlowRegistration.ts, 14 before 93-17 deleted downloadQueueFlowRegistration.ts, 15 before 92.3-15 deleted runnerAuthFlowRegistration.ts, 16 before 91.1-22 deleted eosOverlayFlowRegistration.ts, 18 before 94-29 deleted humbleFlowRegistration.ts and humbleLoginFlowRegistration.ts, 22 before 84-06 deleted loggerFlowRegistration.ts, 21 before 87-36 deleted wineToolsFlowRegistration.ts, 20 before 87-53 deleted engineFlowRegistration.ts, 19 before 94-22 deleted shortcutsFlowRegistration.ts
+    expect(files.length).toBe(10) // 11 before 98-07 deleted storeEmbedFlowRegistration.ts, 12 before 98-06 deleted dialogFlowRegistration.ts, 13 before 98-01 deleted clipboardFlowRegistration.ts, 14 before 93-17 deleted downloadQueueFlowRegistration.ts, 15 before 92.3-15 deleted runnerAuthFlowRegistration.ts, 16 before 91.1-22 deleted eosOverlayFlowRegistration.ts, 18 before 94-29 deleted humbleFlowRegistration.ts and humbleLoginFlowRegistration.ts, 22 before 84-06 deleted loggerFlowRegistration.ts, 21 before 87-36 deleted wineToolsFlowRegistration.ts, 20 before 87-53 deleted engineFlowRegistration.ts, 19 before 94-22 deleted shortcutsFlowRegistration.ts
     for (const f of files) {
       const domain = f.replace('FlowRegistration.ts', '')
       const source = readFileSync(join(SIDECAR_DIR, f), 'utf-8')
       const registered = registeredChannels(source, constants)
-      // Phase 98 Plan 07 (2026-12-18): `storeEmbedFlowRegistration.ts` registers nothing once its ten channels are native, and its
-      // `ipc/storeEmbed.ts` declares none; it only installs the seam, and is deleted in the same plan's last task (which removes this line).
-      if (f === 'storeEmbedFlowRegistration.ts' && registered.length === 0)
-        continue
       expect(Object.keys(domains)).toContain(domain)
       expect(registered.length).toBeGreaterThan(0)
       // Shared-transport constants that are not part of the typed IPC contract are exempt

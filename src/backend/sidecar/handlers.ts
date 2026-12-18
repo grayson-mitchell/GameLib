@@ -22,9 +22,7 @@
  * (`registerShellFilesFlows()`, `shellFilesFlowRegistration.ts` — Phase 34.3
  * Plans 01+02, REQ-34.3-01/-02/-13 — the link/reveal openers plus the
  * filesystem/diagnostics handlers; the clipboard channels are native since Phase 98 plan 98-01), the curated
- * in-app store-embed channels (`registerStoreEmbedFlows()`,
- * `storeEmbedFlowRegistration.ts` -- Phase 40 Plan 05, REQ-40-02/REQ-40-05, which also installs
- * the `rustInvoke`-backed `StoreEmbedSeam` implementation via `storeEmbed.set()`). The renderer's
+ * in-app store-embed channels (answered by the Rust `app-shell` slice since Phase 98 plan 98-07). The renderer's
  * store reads (the boot snapshot and the lazy fetch) are answered by the Rust shell from its
  * `StoreHost` (85-16); since 85-21 (D-03) the sidecar keeps no fallback read handler.
  *
@@ -96,7 +94,6 @@ import {
 import { registerNileLibraryChangedListener } from 'backend/storeManagers/nile/mirror/oneWayFrames'
 import { registerShortcutsResolvers } from './shortcutsResolvers'
 import { registerRunnerMiscFlows } from './runnerMiscFlowRegistration'
-import { registerStoreEmbedFlows } from './storeEmbedFlowRegistration'
 import { managerDepsFromServices } from '../services/managerDeps'
 import { isCLINoGui } from '../constants/environment'
 import type { GameCommandSource } from '../services/gameCommandFacts'
@@ -419,15 +416,7 @@ export function registerHandlers(deps: {
     paths: deps.services.paths,
     requestRustInvoke: deps.services.host.requestRustInvoke
   })
-  // Phase 40 Plan 05 (REQ-40-02/REQ-40-05): the in-app store-embed channels, plus installing the
-  // rustInvoke-backed store-embed seam (storeEmbed.set) — no ordering constraint relative to
-  // the other calls above (own channel names, no cross-module runtime dependency at registration
-  // time), placed alongside them, before `registerStoreWriteHandlers()`.
-  registerStoreEmbedFlows({
-    ipc,
-    requestRustInvoke: deps.services.host.requestRustInvoke,
-    storeEmbed: deps.shellState.storeEmbed
-  })
+  // Phase 98 plan 98-07: the in-app store-embed channels (Phase 40 Plan 05) are answered by the Rust `app-shell` slice; nothing registers here.
   // The store layer last: the root's change channel bound to the one renderer push site and the
   // shell's mirror-event answers routed to the root's cells (85-21: the renderer's writes are
   // native Rust channels, so no write handler is registered here).

@@ -53,7 +53,8 @@ export const RUST_FILES_FLOOR = 40
 // 282 -> 280 at Phase 98 plan 98-05 (2026-12-18): `sidecar/devEpicCookieSweepRegistration.ts` and `constants/urls.ts` deleted; measured 280.
 // 280 -> 278 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts` and `utils/openDialog.ts` deleted; measured 278.
 // 278 -> 277 at Phase 98 plan 98-06 (2026-12-18): `dialog/displayAck.ts` deleted; measured 277.
-export const BACKEND_FILES_FLOOR = 277
+// 277 -> 275 at Phase 98 plan 98-07 (2026-12-18): `sidecar/storeEmbedFlowRegistration.ts` and `store/storeEmbedSeam.ts` deleted (the ten store-embed channels are native `app-shell` channels); measured 275.
+export const BACKEND_FILES_FLOOR = 275
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

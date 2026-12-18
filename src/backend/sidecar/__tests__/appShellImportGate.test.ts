@@ -51,7 +51,8 @@ function listTsFiles(dir: string): string[] {
 // 98-01 (2026-12-18): 39 -> 38. The drop is the deliberate deletion of `clipboardFlowRegistration.ts`; the scan reads 38.
 // 98-05 (2026-12-18): 38 -> 37. The drop is the deliberate deletion of `devEpicCookieSweepRegistration.ts`; the scan reads 37.
 // 98-06 (2026-12-18): 37 -> 36. The drop is the deliberate deletion of `dialogFlowRegistration.ts`; the scan reads 36.
-const SIDECAR_FILES_FLOOR = 36
+// 98-07 (2026-12-18): 36 -> 35. The drop is the deliberate deletion of `storeEmbedFlowRegistration.ts`; the scan reads 35.
+const SIDECAR_FILES_FLOOR = 35
 const APPSHELL_FILES_FLOOR = 3
 
 describe('appShellImportGate (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-12)', () => {

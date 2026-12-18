@@ -1,8 +1,8 @@
 import { makeHandlerInvoker, makeListenerCaller } from '../ipc'
 
-// Phase 40 Plan 05 (D-01/D-18/D-21/D-22/D-25/D-29, REQ-40-02/REQ-40-05). All nine bindings
-// below cross to `src/backend/sidecar/storeEmbedFlowRegistration.ts` — kinds must match that
-// file's own kind cross-check table exactly (a mismatch fails 100% silently at runtime).
+// Phase 40 Plan 05 (D-01/D-18/D-21/D-22/D-25/D-29, REQ-40-02/REQ-40-05). All bindings below cross to the Rust native router
+// (Phase 98 plan 98-07): their kinds must match `src/common/types/ipc/nativeChannels.json` exactly (a mismatch fails 100% silently at
+// runtime).
 
 export const storeEmbedOpen = makeHandlerInvoker('storeEmbedOpen')
 export const storeEmbedHide = makeHandlerInvoker('storeEmbedHide')
