@@ -18,6 +18,7 @@
 //! [`NileRunner`]: crate::runner::NileRunner
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -33,6 +34,7 @@ use gamelib_launch::builders::wine_flags::{get_wine_flags_array, WineFlagsError}
 use gamelib_launch::builders::wrappers::{setup_wrapper_env_vars, setup_wrappers, WrapperVariable};
 use gamelib_launch::funnel::log::stringify_log_value;
 use gamelib_launch::prepare::deps::CtxPrepareDeps;
+use gamelib_launch::prepare::installed_games;
 use gamelib_launch::prepare::launch::{prepare_launch, LogEntry, PrepareHost, PrepareLaunchArgs};
 use gamelib_launch::prepare::wine_begin::{prepare_wine_begin, BeginEntry, PrepareWineBeginArgs};
 use gamelib_launch::prepare::wine_finish::{prepare_wine_finish, PrepareWineFinishArgs};
@@ -399,8 +401,38 @@ pub fn log_prefix_updated(ctx: &NileCtx, crossover_bottle: bool) {
 /// gained this game. nile's setup (the redistributables and the Windows post-install programs) is ported by 92.2-18, so this
 /// crate holds the seam and the shell fills it ([`GamelibLaunchSteps::with_prefix_hook`]); a launch with none runs nothing
 /// there, as a launch whose prefix did not change.
+///
+/// `launch_settings` are the settings of the engine this launch selected: the hook's setup runs on them and asks for no engine
+/// of its own (G-92.2-2).
 pub trait PrefixHook: Send + Sync {
-    fn run<'a>(&'a self, app_name: &'a str) -> SeamFuture<'a, Result<(), LaunchError>>;
+    fn run<'a>(
+        &'a self,
+        app_name: &'a str,
+        launch_settings: &'a Value,
+    ) -> SeamFuture<'a, Result<(), LaunchError>>;
+}
+
+/// Runs the store's prepare hook; a hook that fails takes the game back out of the folder the launch marked. The folder's
+/// `installed_games` was written by `prepare_wine_begin` before the hook ran, and a mark outliving a failed setup makes every
+/// later launch skip it (G-92.2-2). The answer is the hook's error either way.
+async fn run_prefix_hook(
+    log_sink: &dyn LaunchLogSink,
+    hook: &dyn PrefixHook,
+    app_name: &str,
+    launch_settings: &Value,
+    updated_folder: Option<&Path>,
+) -> Result<(), LaunchError> {
+    let ran = hook.run(app_name, launch_settings).await;
+    if ran.is_err()
+        && updated_folder.is_some_and(|folder| installed_games::remove(folder, app_name).is_err())
+    {
+        log_sink.general(
+            Prefix::Nile,
+            Level::Warning,
+            &format!("Could not take {app_name} back out of the bottle after its setup failed"),
+        );
+    }
+    ran
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -641,7 +673,14 @@ impl LaunchSteps for GamelibLaunchSteps {
                         .is_some_and(|f| f.crossover_bottle.is_some()),
                 );
                 if let Some(hook) = &self.prefix_hook {
-                    hook.run(app_name).await?;
+                    run_prefix_hook(
+                        ctx.launch.log_sink.as_ref(),
+                        hook.as_ref(),
+                        app_name,
+                        &settings,
+                        begin.updated_folder.as_ref().map(|f| Path::new(&f.path)),
+                    )
+                    .await?;
                 }
             }
 
@@ -817,5 +856,114 @@ impl LaunchSteps for GamelibLaunchSteps {
             )
             .await
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const APP: &str = "amzn1.adg.product.0001";
+    const HOOK_ERROR: &str = "Error: the nile setup did not finish";
+    const MARKED: &str = r#"["amzn1.adg.product.0001","amzn1.adg.product.0002"]"#;
+
+    /// A hook that answers what it was built with.
+    struct Answering(Result<(), &'static str>);
+
+    impl PrefixHook for Answering {
+        fn run<'a>(
+            &'a self,
+            _app_name: &'a str,
+            _launch_settings: &'a Value,
+        ) -> SeamFuture<'a, Result<(), LaunchError>> {
+            Box::pin(async move { self.0.map_err(LaunchError::new) })
+        }
+    }
+
+    /// A sink that keeps the general log's lines.
+    #[derive(Default)]
+    struct Lines(Mutex<Vec<String>>);
+
+    impl LaunchLogSink for Lines {
+        fn stamp(&self) -> (u64, i32) {
+            (0, 0)
+        }
+        fn submit(&self, _batches: Vec<TargetBatch>) {}
+        fn general(&self, _prefix: Prefix, _level: Level, msg: &str) {
+            self.0.lock().unwrap().push(msg.to_string());
+        }
+    }
+
+    impl Lines {
+        fn all(&self) -> Vec<String> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    fn marked_folder() -> tempfile::TempDir {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("installed_games"), MARKED).unwrap();
+        folder
+    }
+
+    fn listed(folder: &tempfile::TempDir) -> String {
+        std::fs::read_to_string(folder.path().join("installed_games")).unwrap()
+    }
+
+    async fn run(
+        lines: &Lines,
+        answer: Result<(), &'static str>,
+        folder: Option<&Path>,
+    ) -> Result<(), LaunchError> {
+        run_prefix_hook(lines, &Answering(answer), APP, &json!({}), folder).await
+    }
+
+    #[tokio::test]
+    async fn a_hook_that_fails_takes_the_game_back_out_of_the_marked_folder() {
+        let folder = marked_folder();
+        let lines = Lines::default();
+        let error = run(&lines, Err(HOOK_ERROR), Some(folder.path()))
+            .await
+            .unwrap_err();
+        assert_eq!(error.general, HOOK_ERROR);
+        assert_eq!(listed(&folder), r#"["amzn1.adg.product.0002"]"#);
+        assert!(lines.all().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_hook_that_succeeds_leaves_the_mark() {
+        let folder = marked_folder();
+        let lines = Lines::default();
+        assert!(run(&lines, Ok(()), Some(folder.path())).await.is_ok());
+        assert_eq!(listed(&folder), MARKED);
+    }
+
+    #[tokio::test]
+    async fn a_launch_with_no_updated_folder_writes_nothing() {
+        let folder = marked_folder();
+        let lines = Lines::default();
+        let error = run(&lines, Err(HOOK_ERROR), None).await.unwrap_err();
+        assert_eq!(error.general, HOOK_ERROR);
+        assert_eq!(listed(&folder), MARKED);
+        assert!(lines.all().is_empty());
+    }
+
+    /// The mark cannot be taken back (a directory stands where the file does): the answer is still the hook's error, and the
+    /// one line logged names the app and no path.
+    #[tokio::test]
+    async fn a_mark_that_cannot_be_taken_back_still_answers_the_hooks_error() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::create_dir(folder.path().join("installed_games")).unwrap();
+        let lines = Lines::default();
+        let error = run(&lines, Err(HOOK_ERROR), Some(folder.path()))
+            .await
+            .unwrap_err();
+        assert_eq!(error.general, HOOK_ERROR);
+        assert_eq!(
+            lines.all(),
+            [format!(
+                "Could not take {APP} back out of the bottle after its setup failed"
+            )]
+        );
     }
 }
