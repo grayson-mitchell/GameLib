@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 98
 current_phase_name: Shell cutover
 status: executing
-stopped_at: Completed 98-04-PLAN.md
-last_updated: "2026-12-18T00:46:38.004Z"
+stopped_at: Completed 98-01-PLAN.md
+last_updated: "2026-12-18T01:21:40.196Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 98 execution started
-state_head: 63bbc969fe326a18921f180933dec22ba7aeb187
+state_head: 42ceb680fe13c8249fbe1b3b05c1df2f1c46c8bc
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 931
-  completed_plans: 914
+  completed_plans: 915
   percent: 66
 ---
 
@@ -1028,6 +1028,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98 P02 | 55 min | 3 tasks | 9 files |
 | Phase 98 P03 | 20 min | 3 tasks | 8 files |
 | Phase 98 P04 | 7 min | 2 tasks | 36 files |
+| Phase 98 P01 | 35min | 3 tasks | 54 files |
 
 ## Accumulated Context
 
@@ -2475,6 +2476,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98]: 98-03: router Game classes are 98.4 (protocol.ts and the quit handler read getGame().getGameInfo()), Epic and GOG library routers 98.5 (mirror frames), stop/repair and the bridge, bottle and lease rows 98.3; the Steam session shim object waits for the quit handler's releaseForShutdown (98.4); 11 rows stay 98 for 98-06, 98-10, 98-11, 98-12
 - [Phase 98]: 98-04: connectivity lives in gamelib-app as a pure Event/Effect machine; the shell arms the 15 s watch and one-second countdown itself, and the machine issues the round and timer ids that events echo back
 - [Phase 98]: 98-04: the TS backoff resets only on a status other than check-online, so a renderer check-online echo keeps the wait (recorded as goldens); an unknown renderer status string is refused by the closed enum (delta renderer-unknown-status-string)
+- [Phase 98]: 98-01: native app-shell handlers reach the app only through NativeHost::app_call(AppOp), a closed enum of existing rpc bodies; a host call runs off the main thread (spawn_blocking for the clipboard, a plain thread for the engine-backed App Management probe)
+- [Phase 98]: 98-01: walk floors are now 350 (non-test src/backend), 276 (census walk and DEFAULT_MIN_BACKEND_FILES); cargo fmt --all --check fails at HEAD on generated and unrelated files, so plans check their own Rust files with rustfmt --check (deferred-items.md)
 
 ### Pending Todos
 
@@ -2939,8 +2942,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-18T00:46:11.237Z
-Stopped at: Completed 98-04-PLAN.md
+Last session: 2026-12-18T01:21:13.865Z
+Stopped at: Completed 98-01-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
