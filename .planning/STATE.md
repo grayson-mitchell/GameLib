@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 98
 current_phase_name: Shell cutover
 status: executing
-stopped_at: Completed 98-06-PLAN.md
-last_updated: "2026-12-18T02:35:47.520Z"
+stopped_at: Completed 98-07-PLAN.md
+last_updated: "2026-12-18T03:18:22.169Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 98 execution started
-state_head: 072d55a2a5bfdee7b62af408db713ee9c8251dd3
+state_head: 6cd980fef39e43792a946baf96c942fc3c1e1982
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 931
-  completed_plans: 917
+  completed_plans: 918
   percent: 66
 ---
 
@@ -77,9 +77,9 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98 (Shell cutover) — EXECUTING
-Plan: 6 of 13
+Plan: 7 of 13
 Status: Executing Phase 98
-Last activity: 2026-12-18 — Completed 98-06-PLAN.md
+Last activity: 2026-12-18 — Completed 98-07-PLAN.md
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 66%)
@@ -1031,6 +1031,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98 P01 | 35min | 3 tasks | 54 files |
 | Phase 98 P05 | 5h | 3 tasks | 67 files |
 | Phase 98 P06 | 60min | 3 tasks | 70 files |
+| Phase 98 P07 | 3h | 3 tasks | 115 files |
 
 ## Accumulated Context
 
@@ -2488,6 +2489,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98]: 98-06: openDialog keeps the sidecar's required single options object (the plan text said optional)
 - [Phase 98]: 98-06: Engine and download-manager dialogs keep their own unconditional raise (service called with RaisePolicy::Never); only the Steam bridge head's raise became IfHiddenByGameLib
 - [Phase 98]: 98-06: The hidden-by-GameLib flag is set only when the hide worked and cleared at the start of every raise
+- [Phase 98]: 98-07: StoreEmbedOp is an alias of gamelib_app::store_embed::Channel, the ten store-embed channels are served by Rust and pinned by 58 goldens recorded from the TS before it was deleted; the ten RUST_STORE_EMBED_* shell arms and constants stay for 98-13
 
 ### Pending Todos
 
@@ -2952,8 +2954,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-18T02:35:19.375Z
-Stopped at: Completed 98-06-PLAN.md
+Last session: 2026-12-18T03:17:54.870Z
+Stopped at: Completed 98-07-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
