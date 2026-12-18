@@ -232,6 +232,7 @@
     "src/frontend/screens/Library/components/InstallModal/crossoverInstallRisk.ts",
     "src/frontend/screens/Library/components/InstallModal/diskSpaceLabels.ts",
     "src/frontend/screens/Library/components/InstallModal/index.tsx",
+    "src/frontend/screens/Library/components/InstallModal/settingsSaveFailed.ts",
     "src/frontend/screens/Library/components/InstallModal/steamBridgeRouteLine.ts",
     "src/frontend/screens/Library/components/InstallModal/steamEligibilityProbe.ts",
     "src/frontend/screens/Library/components/InstallModal/steamPlatformRow.ts",
