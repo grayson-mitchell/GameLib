@@ -1,0 +1,80 @@
+{
+  "family": "bottle_game_settings",
+  "case": "bottle_game_settings--engine-override-wins",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "launcherArgs": "--global",
+      "showFps": true,
+      "showMangohud": false,
+      "language": "en",
+      "verboseLogs": false,
+      "targetExe": "",
+      "enviromentOptions": [
+        {
+          "key": "GLOBAL",
+          "value": "1"
+        }
+      ],
+      "wrapperOptions": [],
+      "winePrefix": "/global/prefix",
+      "wineCrossoverBottle": "GameLibSteam",
+      "wineVersion": {
+        "bin": "/crossover/bin/wine",
+        "name": "CrossOver (Steam bottle runtime)",
+        "type": "crossover"
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "read",
+      "input": {
+        "description": "the generic key wins over the older one",
+        "appId": "1245620",
+        "titleEntry": {
+          "engineOverride": "crossover",
+          "steamEngineOverride": "legacy:Wine"
+        }
+      },
+      "result": {
+        "launcherArgs": "--global",
+        "showFps": true,
+        "showMangohud": false,
+        "language": "en",
+        "verboseLogs": false,
+        "targetExe": "",
+        "enviromentOptions": [
+          {
+            "key": "GLOBAL",
+            "value": "1"
+          }
+        ],
+        "wrapperOptions": [],
+        "winePrefix": "/global/prefix",
+        "wineCrossoverBottle": "GameLibSteam",
+        "wineVersion": {
+          "bin": "/crossover/bin/wine",
+          "name": "CrossOver (Steam bottle runtime)",
+          "type": "crossover"
+        },
+        "engineOverride": "crossover",
+        "steamEngineOverride": "crossover"
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

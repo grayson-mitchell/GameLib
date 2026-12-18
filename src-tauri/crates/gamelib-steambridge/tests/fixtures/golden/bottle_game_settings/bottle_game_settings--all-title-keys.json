@@ -1,0 +1,115 @@
+{
+  "family": "bottle_game_settings",
+  "case": "bottle_game_settings--all-title-keys",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "launcherArgs": "--global",
+      "showFps": true,
+      "showMangohud": false,
+      "language": "en",
+      "verboseLogs": false,
+      "targetExe": "",
+      "enviromentOptions": [
+        {
+          "key": "GLOBAL",
+          "value": "1"
+        }
+      ],
+      "wrapperOptions": [],
+      "winePrefix": "/global/prefix",
+      "wineCrossoverBottle": "GameLibSteam",
+      "wineVersion": {
+        "bin": "/crossover/bin/wine",
+        "name": "CrossOver (Steam bottle runtime)",
+        "type": "crossover"
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "read",
+      "input": {
+        "description": "every title key is taken",
+        "appId": "1245620",
+        "titleEntry": {
+          "launcherArgs": "-title",
+          "targetExe": "game.exe",
+          "enviromentOptions": [
+            {
+              "key": "TITLE",
+              "value": "2"
+            }
+          ],
+          "wrapperOptions": [
+            {
+              "exe": "mangohud",
+              "args": ""
+            }
+          ],
+          "beforeLaunchScriptPath": "/before.sh",
+          "afterLaunchScriptPath": "/after.sh",
+          "language": "de",
+          "verboseLogs": true,
+          "showFps": false,
+          "showMangohud": true,
+          "lastUsedLaunchOption": {
+            "type": "basic",
+            "name": "Play",
+            "parameters": ""
+          },
+          "launchWithoutSteam": true
+        }
+      },
+      "result": {
+        "launcherArgs": "-title",
+        "showFps": false,
+        "showMangohud": true,
+        "language": "de",
+        "verboseLogs": true,
+        "targetExe": "game.exe",
+        "enviromentOptions": [
+          {
+            "key": "TITLE",
+            "value": "2"
+          }
+        ],
+        "wrapperOptions": [
+          {
+            "exe": "mangohud",
+            "args": ""
+          }
+        ],
+        "winePrefix": "/global/prefix",
+        "wineCrossoverBottle": "GameLibSteam",
+        "wineVersion": {
+          "bin": "/crossover/bin/wine",
+          "name": "CrossOver (Steam bottle runtime)",
+          "type": "crossover"
+        },
+        "beforeLaunchScriptPath": "/before.sh",
+        "afterLaunchScriptPath": "/after.sh",
+        "lastUsedLaunchOption": {
+          "type": "basic",
+          "name": "Play",
+          "parameters": ""
+        },
+        "launchWithoutSteam": true
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

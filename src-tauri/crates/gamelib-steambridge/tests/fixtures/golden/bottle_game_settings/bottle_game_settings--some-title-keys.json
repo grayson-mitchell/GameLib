@@ -1,0 +1,88 @@
+{
+  "family": "bottle_game_settings",
+  "case": "bottle_game_settings--some-title-keys",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "launcherArgs": "--global",
+      "showFps": true,
+      "showMangohud": false,
+      "language": "en",
+      "verboseLogs": false,
+      "targetExe": "",
+      "enviromentOptions": [
+        {
+          "key": "GLOBAL",
+          "value": "1"
+        }
+      ],
+      "wrapperOptions": [],
+      "winePrefix": "/global/prefix",
+      "wineCrossoverBottle": "GameLibSteam",
+      "wineVersion": {
+        "bin": "/crossover/bin/wine",
+        "name": "CrossOver (Steam bottle runtime)",
+        "type": "crossover"
+      }
+    },
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "read",
+      "input": {
+        "description": "title keys win; a key off the list, bottle-shaped ones included, is not taken",
+        "appId": "1245620",
+        "titleEntry": {
+          "launcherArgs": "-windowed",
+          "showFps": false,
+          "wrapperOptions": [],
+          "language": "",
+          "winePrefix": "/stale/prefix",
+          "wineCrossoverBottle": "StaleBottle",
+          "wineVersion": {
+            "bin": "/stale/wine",
+            "name": "Stale",
+            "type": "wine"
+          },
+          "enableEsync": false
+        }
+      },
+      "result": {
+        "launcherArgs": "-windowed",
+        "showFps": false,
+        "showMangohud": false,
+        "language": "",
+        "verboseLogs": false,
+        "targetExe": "",
+        "enviromentOptions": [
+          {
+            "key": "GLOBAL",
+            "value": "1"
+          }
+        ],
+        "wrapperOptions": [],
+        "winePrefix": "/global/prefix",
+        "wineCrossoverBottle": "GameLibSteam",
+        "wineVersion": {
+          "bin": "/crossover/bin/wine",
+          "name": "CrossOver (Steam bottle runtime)",
+          "type": "crossover"
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}
