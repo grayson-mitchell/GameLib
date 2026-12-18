@@ -1,0 +1,137 @@
+{
+  "case": "global-disable-gog-presence-mirror",
+  "description": "setSetting disableGOGPresence with a settings mirror",
+  "platform": "mac",
+  "defaultWine": {
+    "bin": "/opt/oracle/wine/bin/wine",
+    "name": "wine",
+    "type": "wine",
+    "wineserver": "/opt/oracle/wine/bin/wineserver"
+  },
+  "before": {
+    "config": {
+      "defaultSettings": {
+        "language": "fr",
+        "enableEsync": false,
+        "maxWorkers": 4,
+        "winePrefix": "~/Games/Prefixes/global",
+        "unknownOracleKey": "kept"
+      },
+      "version": "v2"
+    },
+    "storeConfig": {
+      "settings": {
+        "language": "es",
+        "mirrorOnlyKey": "kept"
+      },
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 1
+        }
+      }
+    },
+    "games": {}
+  },
+  "calls": [
+    {
+      "op": "setSetting",
+      "appName": "default",
+      "key": "disableGOGPresence",
+      "value": true
+    }
+  ],
+  "after": {
+    "config": {
+      "defaultSettings": {
+        "notifyHumbleExpirations": true,
+        "shareDetectedFixes": false,
+        "checkUpdatesInterval": 10,
+        "enableUpdates": false,
+        "addDesktopShortcuts": false,
+        "addStartMenuShortcuts": false,
+        "autoInstallDxvk": true,
+        "autoInstallVkd3d": false,
+        "autoInstallDxvkNvapi": false,
+        "addSteamShortcuts": false,
+        "preferSystemLibs": false,
+        "checkForUpdatesOnStartup": true,
+        "autoUpdateGames": true,
+        "customWinePaths": [],
+        "defaultInstallPath": "<HOME>/Games/GameLib",
+        "focusRow": null,
+        "dismissedSignInNotices": [],
+        "trayIconVariant": "auto",
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam",
+        "loginBackgroundPath": "",
+        "defaultWinePrefix": "<HOME>/Games/GameLib/Prefixes",
+        "hideChangelogsOnStartup": false,
+        "language": "fr",
+        "maxWorkers": 4,
+        "minimizeOnLaunch": false,
+        "nvidiaPrime": false,
+        "enviromentOptions": [],
+        "wrapperOptions": [],
+        "showFps": false,
+        "useGameMode": false,
+        "wineCrossoverBottle": "GameLib",
+        "winePrefix": "<HOME>/Games/Prefixes/global",
+        "wineVersion": {
+          "bin": "/opt/oracle/wine/bin/wine",
+          "name": "wine",
+          "type": "wine",
+          "wineserver": "/opt/oracle/wine/bin/wineserver"
+        },
+        "enableEsync": false,
+        "enableFsync": false,
+        "enableMsync": true,
+        "enableWineWayland": false,
+        "enableHDR": false,
+        "enableWoW64": false,
+        "eacRuntime": false,
+        "gamepadRepeatDelay": 50,
+        "gamepadInitialRepeatDelay": 300,
+        "battlEyeRuntime": false,
+        "framelessWindow": false,
+        "hideWindowOnProtocolLaunch": true,
+        "beforeLaunchScriptPath": "",
+        "afterLaunchScriptPath": "",
+        "disableUMU": false,
+        "verboseLogs": true,
+        "downloadProtonToSteam": false,
+        "enableSteamNativeInstall": true,
+        "steamExperimentalInstallApp": false,
+        "advertiseAvxForRosetta": false,
+        "noTrayIcon": false,
+        "showValveProton": false,
+        "steamGridDbApiKey": "",
+        "disableGOGPresence": true,
+        "unknownOracleKey": "kept"
+      },
+      "version": "v2"
+    },
+    "storeConfig": {
+      "settings": {
+        "language": "es",
+        "mirrorOnlyKey": "kept",
+        "disableGOGPresence": true
+      },
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 1
+        }
+      }
+    },
+    "games": {}
+  },
+  "events": [
+    {
+      "key": "disableGOGPresence",
+      "oldValue": false,
+      "newValue": true
+    }
+  ],
+  "writes": [
+    "store/config",
+    "settings/global"
+  ]
+}
