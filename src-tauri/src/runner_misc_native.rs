@@ -240,11 +240,11 @@ fn sync_output(op: &str, answer: Value) -> Result<Value, String> {
 /// syncs, and every other runner has no save sync and answers `""`.
 fn sync_reply(ops: &dyn RunnerOps, request: &SyncRequest) -> Result<Value, String> {
     if request.runner == RunnerName::Legendary && ops.epic_offline()? {
-        crate::shell_log("syncSaves: Epic is offline, no save sync");
+        crate::shell_log("WARN syncSaves: Epic is offline, no save sync");
         return Ok(json!(EPIC_OFFLINE));
     }
     if !ops.online() {
-        crate::shell_log("syncSaves: the app is offline, no save sync");
+        crate::shell_log("WARN syncSaves: the app is offline, no save sync");
         return Ok(json!(APP_OFFLINE));
     }
     match request.runner {
