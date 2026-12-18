@@ -37,6 +37,7 @@ use gamelib_engine::dxvk::{DxvkInstaller, DxvkRequest};
 use gamelib_engine::fallback::prune::{spawn_engine_sweep, ENGINE_SWEEP_BOUND};
 use gamelib_engine::fetch::ReqwestFetch;
 use gamelib_engine::sinks::EngineUi;
+use gamelib_i18n::LiveCatalog;
 use gamelib_proc::spec::SpecProcRunner;
 use gamelib_store::host::StoreHost;
 use gamelib_wine::ctx::WineCtx;
@@ -303,6 +304,7 @@ pub(crate) fn build_ctx(
     emitter: Arc<dyn FrontendEmitter>,
     ui: Arc<dyn EngineUi>,
     shutdown: Shutdown,
+    _i18n: LiveCatalog,
 ) -> EngineCtx {
     let clock = Arc::new(SystemClock);
     let emitter: Arc<dyn FrontendEmitter> = Arc::new(AfterStoreChanges {
@@ -467,6 +469,7 @@ pub(crate) fn install(app: &AppHandle, user_data: &Path) {
         emitter,
         ui,
         gamelib_core::shutdown::global().clone(),
+        LiveCatalog::default(),
     );
     // Shared, so the launch deadline and the process watch can reach the context when they fire (87-51).
     let ctx = ctx.share();
@@ -771,6 +774,7 @@ engine_op_arms! {
 mod tests {
     use super::*;
     use gamelib_engine::dxvk::{DxvkAction, DxvkSource, DxvkTool};
+    use gamelib_i18n::Catalog;
     use gamelib_wine::tools::{WineCall, WineFuture};
 
     /// Keeps the channels pushed through it.
@@ -848,7 +852,39 @@ mod tests {
             Arc::clone(&emitter),
             Arc::new(ShellEngineUi::silent(emitter)),
             Shutdown::new(),
+            LiveCatalog::default(),
         )
+    }
+
+    #[test]
+    fn a_built_context_renders_the_launch_dialog_in_the_users_language() {
+        // G-92.2-2: `build_ctx` chained no catalog, so every Rust dialog answered its English default.
+        let emitter: Arc<dyn FrontendEmitter> = Arc::new(Pushes::default());
+        let ctx = build_ctx(
+            Arc::new(StoreHost::new()),
+            Path::new("/fake/userData"),
+            PathBuf::from("/fake/home"),
+            PathBuf::from("/fake/tmp"),
+            Arc::clone(&emitter),
+            Arc::new(ShellEngineUi::silent(emitter)),
+            Shutdown::new(),
+            LiveCatalog::following(shipped_locales(), || Some("fr".to_owned())),
+        );
+        let key = "gamelib:box.error.launch.didNotStart";
+        let default = "{{title}} didn't start. Check the launch log (Settings > Logs).";
+        let mut params = serde_json::Map::new();
+        params.insert("title".to_owned(), Value::String("Hades".to_owned()));
+
+        let text = ctx.i18n.t(key, default, &params);
+
+        let french = Catalog::load(&shipped_locales(), "fr").t(key, default, &params);
+        assert_eq!(text, french);
+        assert!(text.starts_with("Hades ne s'est pas lancé"), "{text}");
+        assert_ne!(text, Catalog::default().t(key, default, &params));
+    }
+
+    fn shipped_locales() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/locales")
     }
 
     #[test]
@@ -875,6 +911,7 @@ mod tests {
             Arc::new(Pushes::default()),
             Arc::new(ShellEngineUi::silent(Arc::new(Pushes::default()))),
             Shutdown::new(),
+            LiveCatalog::default(),
         );
         let stale = home
             .root()
@@ -1153,6 +1190,7 @@ mod tests {
             Arc::clone(&emitter),
             Arc::new(recording_ui(emitter, &seen)),
             Shutdown::new(),
+            LiveCatalog::default(),
         );
         let ui = ctx.ui.as_ref().expect("the context has a ui");
         ui.notify("t", "b");
@@ -1182,6 +1220,7 @@ mod tests {
             Arc::clone(&emitter),
             Arc::new(recording_ui(emitter, &seen)),
             Shutdown::new(),
+            LiveCatalog::default(),
         );
         let notice = Notice {
             key: "gog:1",
@@ -1259,6 +1298,7 @@ mod tests {
             Arc::clone(&emitter),
             Arc::new(ShellEngineUi::silent(emitter)),
             Shutdown::new(),
+            LiveCatalog::default(),
         )
         .with_log(Arc::new(log));
 
@@ -1465,6 +1505,7 @@ mod tests {
             Arc::clone(&emitter),
             Arc::new(ShellEngineUi::silent(emitter)),
             Shutdown::new(),
+            LiveCatalog::default(),
         ))
     }
 
@@ -1594,6 +1635,7 @@ mod tests {
             Arc::clone(&emitter),
             Arc::new(ShellEngineUi::silent(emitter)),
             Shutdown::new(),
+            LiveCatalog::default(),
         )
         .with_default_wine(default_wine_hook(Arc::new(move || path.clone())))
         .with_crossover_bin_dir(Arc::new(|| Box::pin(async { None })));
@@ -2118,6 +2160,7 @@ mod tests {
             Arc::clone(&emitter),
             Arc::new(ShellEngineUi::silent(emitter)),
             gamelib_core::shutdown::Shutdown::new(),
+            LiveCatalog::default(),
         )
         .with_log(Arc::new(log));
         // The machine running the test may have CrossOver in /Applications: look nowhere.
