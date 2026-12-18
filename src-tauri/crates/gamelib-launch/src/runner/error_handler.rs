@@ -8,12 +8,82 @@
 //! fail-safe, T-88.2-13): nothing is ever uninstalled without a click on "Yes".
 //!
 //! [`error_handler`] is what `call_runner` calls fire and forget (see [`handle_in_background`]).
+//!
+//! `call_runner` also keeps [`HandlerVerdict::of`] each text it hands on, so the launch that started the run
+//! knows whether the user has heard about it ([`did_not_start_dialog_due`], G-92.2-2).
 
 use serde_json::{Map, Value};
 
 use crate::ctx::LaunchCtx;
 use crate::prepare::dialogs;
 use crate::runner::RunnerName;
+
+/// What [`error_handler`] does with a text, weakest first, so `max` keeps the strongest of a run's texts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum HandlerVerdict {
+    /// Nothing to say about it.
+    Nothing,
+    /// A failure known to be never worth a dialog.
+    Ignored,
+    /// A dialog, or the force-uninstall question.
+    Shown,
+}
+
+impl HandlerVerdict {
+    /// The verdict of `error` for a run of `app_name`: the branch [`error_handler`] takes for it.
+    pub fn of(error: &str, app_name: &str) -> HandlerVerdict {
+        match branch_of(error, app_name) {
+            Branch::Empty | Branch::Other => HandlerVerdict::Nothing,
+            Branch::Ignored => HandlerVerdict::Ignored,
+            Branch::ForceUninstall | Branch::LegendaryError | Branch::Credentials => {
+                HandlerVerdict::Shown
+            }
+        }
+    }
+}
+
+/// The branch [`error_handler`] takes for a text, read by it and by [`HandlerVerdict::of`] so the two cannot
+/// drift.
+enum Branch {
+    Empty,
+    /// The ignore list, and a Legendary `MemoryError` traceback.
+    Ignored,
+    ForceUninstall,
+    LegendaryError,
+    Credentials,
+    Other,
+}
+
+/// The TS order: the first rule that matches decides.
+fn branch_of(error: &str, app_name: &str) -> Branch {
+    if error.is_empty() {
+        Branch::Empty
+    } else if IGNORE.iter().any(|ignored| error.contains(ignored)) {
+        Branch::Ignored
+    } else if error.contains("appears to be deleted") && !app_name.is_empty() {
+        Branch::ForceUninstall
+    } else if is_legendary_py_error(error) {
+        if error.contains("MemoryError: ") {
+            Branch::Ignored
+        } else {
+            Branch::LegendaryError
+        }
+    } else if error.contains("No saved credentials") {
+        Branch::Credentials
+    } else {
+        Branch::Other
+    }
+}
+
+/// The bound inside which a run that ended with an error is taken as never having started: the same 15 s as
+/// `DIRECT_LAUNCH_EARLY_EXIT_MS` of a direct Steam launch.
+pub const LAUNCH_EARLY_FAILURE_MS: u64 = 15_000;
+
+/// Whether a launch whose run ended with an error after `elapsed_ms` says the game did not start: only inside
+/// [`LAUNCH_EARLY_FAILURE_MS`], and only when the run's handler found nothing in its output.
+pub fn did_not_start_dialog_due(verdict: HandlerVerdict, elapsed_ms: u64) -> bool {
+    verdict == HandlerVerdict::Nothing && elapsed_ms < LAUNCH_EARLY_FAILURE_MS
+}
 
 /// The index of the "Yes" button, the one destructive answer.
 const YES: usize = 1;
@@ -104,40 +174,36 @@ pub async fn error_handler(ctx: &LaunchCtx, error: &str, app_name: &str, runner:
     } else {
         runner.as_str()
     };
-    if error.is_empty() || IGNORE.iter().any(|ignored| error.contains(ignored)) {
-        return;
-    }
-    if error.contains("appears to be deleted") && !app_name.is_empty() {
-        ask_force_uninstall(ctx, runner, app_name).await;
-        return;
-    }
     let i18n = &ctx.engine.i18n;
-    if is_legendary_py_error(error) {
-        if error.contains("MemoryError: ") {
-            return;
+    match branch_of(error, app_name) {
+        Branch::Empty | Branch::Ignored | Branch::Other => {}
+        Branch::ForceUninstall => {
+            ask_force_uninstall(ctx, runner, app_name).await;
         }
-        let mut params = Map::new();
-        params.insert("error".to_string(), Value::String(error.to_string()));
-        params.insert("newline".to_string(), Value::String("\n".to_string()));
-        // The escaping `t` is deliberate: the renderer's MessageBoxModal shows this ERROR frame, and its decodeHTML
-        // turns the entities back into text, so escape then decode shows the error exactly. `t_unescaped` would let
-        // that decode rewrite an error holding `&amp;` or a query string such as `&region=`. Pinned by the
-        // `*-with-markup` goldens and MessageBoxModal/__tests__/errorFrameDecode.test.tsx (quick 261204-5ky).
-        let message = i18n.t(
-            "box.error.legendary.generic",
-            "An error has occurred! Try to Logout and Login on your Epic account. {{newline}}  {{error}}",
-            &params,
-        );
-        show_error_modal(ctx, plat, &message);
-        return;
-    }
-    if error.contains("No saved credentials") {
-        let message = i18n.t(
-            "box.error.credentials.message",
-            "Your Crendentials have expired, Logout and Login Again!",
-            &Map::new(),
-        );
-        show_error_modal(ctx, plat, &message);
+        Branch::LegendaryError => {
+            let mut params = Map::new();
+            params.insert("error".to_string(), Value::String(error.to_string()));
+            params.insert("newline".to_string(), Value::String("\n".to_string()));
+            // The escaping `t` is deliberate: the renderer's MessageBoxModal shows this ERROR frame, and its
+            // decodeHTML turns the entities back into text, so escape then decode shows the error exactly.
+            // `t_unescaped` would let that decode rewrite an error holding `&amp;` or a query string such as
+            // `&region=`. Pinned by the `*-with-markup` goldens and
+            // MessageBoxModal/__tests__/errorFrameDecode.test.tsx (quick 261204-5ky).
+            let message = i18n.t(
+                "box.error.legendary.generic",
+                "An error has occurred! Try to Logout and Login on your Epic account. {{newline}}  {{error}}",
+                &params,
+            );
+            show_error_modal(ctx, plat, &message);
+        }
+        Branch::Credentials => {
+            let message = i18n.t(
+                "box.error.credentials.message",
+                "Your Crendentials have expired, Logout and Login Again!",
+                &Map::new(),
+            );
+            show_error_modal(ctx, plat, &message);
+        }
     }
 }
 
@@ -163,7 +229,21 @@ pub fn handle_in_background(ctx: &LaunchCtx, error: &str, app_name: &str, runner
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use gamelib_core::clock::SystemClock;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
+    use gamelib_engine::testing::{RecordingUi, UiEvent};
+    use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
+    use gamelib_info::http::ReqwestHttp;
+    use gamelib_knownfix::ctx::KnownFixCtx;
+    use gamelib_store::host::StoreHost;
+    use gamelib_testutil::FakeHome;
+    use gamelib_wine::ctx::WineCtx;
+
     use super::*;
+    use crate::prepare::dialogs::testing::ScriptedDialogs;
 
     #[test]
     fn the_legendary_rule_is_the_js_regex_with_dot_stopping_at_a_line_end() {
@@ -181,5 +261,124 @@ mod tests {
         ] {
             assert_eq!(is_legendary_py_error(text), want, "{text:?}");
         }
+    }
+
+    /// Every branch of [`error_handler`]: the text, the app name it is judged for and the verdict.
+    const VERDICTS: [(&str, &str, HandlerVerdict); 10] = [
+        (
+            "Game folder appears to be deleted",
+            "app",
+            HandlerVerdict::Shown,
+        ),
+        (
+            "File \"legendary/cli.py\", line 1, in main",
+            "app",
+            HandlerVerdict::Shown,
+        ),
+        ("No saved credentials", "app", HandlerVerdict::Shown),
+        (
+            "IndexError: list index out of range",
+            "app",
+            HandlerVerdict::Ignored,
+        ),
+        (
+            "RequestsDependencyWarning: urllib3",
+            "app",
+            HandlerVerdict::Ignored,
+        ),
+        (
+            "File \"legendary/cli.py\"\nMemoryError: ",
+            "app",
+            HandlerVerdict::Ignored,
+        ),
+        ("", "app", HandlerVerdict::Nothing),
+        (
+            "Game folder appears to be deleted",
+            "",
+            HandlerVerdict::Nothing,
+        ),
+        ("Process exited with code 1", "app", HandlerVerdict::Nothing),
+        ("wine: could not load", "app", HandlerVerdict::Nothing),
+    ];
+
+    /// A context whose UI records and whose questions are answered "No".
+    fn ctx_over(home: &FakeHome, ui: Arc<RecordingUi>, dialogs: Arc<ScriptedDialogs>) -> LaunchCtx {
+        let root = home.root().to_path_buf();
+        let app_folder = root.join("app");
+        let engine = Arc::new(
+            EngineCtx::new(
+                Arc::new(StoreHost::new()),
+                Arc::new(SystemClock),
+                Platform::Linux,
+                EnginePaths {
+                    tools_path: app_folder.join("tools"),
+                    user_data: app_folder.clone(),
+                    app_folder: app_folder.clone(),
+                    user_home: root.clone(),
+                    temp: root.join("tmp"),
+                },
+                Shutdown::new(),
+            )
+            .with_ui(ui),
+        );
+        let knownfix = Arc::new(KnownFixCtx::new(
+            engine.clone(),
+            None,
+            "https://relay.test",
+            "0",
+        ));
+        let wine = Arc::new(WineCtx::new(engine.clone(), app_folder.join("tools")));
+        let info = Arc::new(InfoCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            InfoPlatform::Linux,
+            InfoPaths {
+                app_folder: app_folder.clone(),
+                user_data: app_folder,
+                temp: root.join("tmp"),
+                public_dir: None,
+            },
+            "0".to_string(),
+            Shutdown::new(),
+            Arc::new(ReqwestHttp::new()),
+        ));
+        LaunchCtx::new(engine, knownfix, wine, info).with_dialogs(dialogs)
+    }
+
+    #[tokio::test]
+    async fn the_verdict_is_shown_exactly_when_the_handler_shows_something() {
+        for (text, app_name, want) in VERDICTS {
+            assert_eq!(HandlerVerdict::of(text, app_name), want, "{text:?}");
+            let home = FakeHome::new("launch-handler-verdict-");
+            let ui = Arc::new(RecordingUi::new());
+            let dialogs = Arc::new(ScriptedDialogs::new(vec![Some(0)]));
+            let ctx = ctx_over(&home, ui.clone(), dialogs.clone());
+            error_handler(&ctx, text, app_name, RunnerName::Gog).await;
+            let modal = ui
+                .events()
+                .iter()
+                .any(|event| matches!(event, UiEvent::ShowDialog { .. }));
+            assert_eq!(
+                modal || !dialogs.asked().is_empty(),
+                want == HandlerVerdict::Shown,
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_verdict_is_never_weaker_than_one_it_is_merged_with() {
+        assert!(HandlerVerdict::Shown > HandlerVerdict::Ignored);
+        assert!(HandlerVerdict::Ignored > HandlerVerdict::Nothing);
+    }
+
+    #[test]
+    fn the_did_not_start_dialog_is_due_only_for_nothing_inside_the_bound() {
+        assert_eq!(LAUNCH_EARLY_FAILURE_MS, 15_000);
+        assert!(did_not_start_dialog_due(HandlerVerdict::Nothing, 0));
+        assert!(did_not_start_dialog_due(HandlerVerdict::Nothing, 14_999));
+        assert!(!did_not_start_dialog_due(HandlerVerdict::Nothing, 15_000));
+        assert!(!did_not_start_dialog_due(HandlerVerdict::Shown, 0));
+        assert!(!did_not_start_dialog_due(HandlerVerdict::Ignored, 0));
     }
 }

@@ -21,8 +21,10 @@ use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::call_runner::{
-    call_runner, run_abort, ExecResult, RunnerCallArgs, RunnerHost, RunnerProps, SpawnClassArg,
+    call_runner, run_abort, take_handler_verdict, ExecResult, RunnerCallArgs, RunnerHost,
+    RunnerProps, SpawnClassArg,
 };
+use gamelib_launch::runner::error_handler::HandlerVerdict;
 use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink, WINDOW_BYTES};
 use gamelib_launch::runner::{RunnerErrors, RunnerName};
 use gamelib_log::{Level, Prefix, TargetBatch};
@@ -409,4 +411,60 @@ async fn a_program_that_does_not_exist_is_a_spawn_error_not_a_hang() {
     let error = result.error.expect("an error");
     assert!(error.starts_with("spawn "), "{error}");
     assert_eq!(result.stderr, error);
+}
+
+// What the error handler did with a failed run's output is kept for the launch that started it, under the abort
+// id the call names: the result itself carries none of that output (G-92.2-2, 92.2-28).
+#[tokio::test]
+async fn a_failed_run_keeps_its_handler_verdict_under_the_abort_id() {
+    let rig = Rig::new("runner-real-verdict-");
+    for (text, want) in [
+        ("No saved credentials", HandlerVerdict::Shown),
+        (
+            "IndexError: list index out of range",
+            HandlerVerdict::Ignored,
+        ),
+        ("wine: could not load", HandlerVerdict::Nothing),
+    ] {
+        let result = rig
+            .run(
+                rig.args(&format!("echo '{text}'; exit 1"), "realapp", false),
+                null_sink(),
+            )
+            .await;
+        assert_eq!(result.stdout, "", "{result:?}");
+        assert_eq!(result.stderr, "Process exited with code 1", "{result:?}");
+        assert_eq!(take_handler_verdict(&rig.ctx, "realapp"), want, "{text}");
+    }
+}
+
+#[tokio::test]
+async fn a_run_that_skips_the_error_handler_keeps_no_verdict() {
+    let rig = Rig::new("runner-real-verdict-skip-");
+    let mut args = rig.args("echo 'No saved credentials'; exit 1", "realapp", false);
+    args.skip_error_handler = true;
+    rig.run(args, null_sink()).await;
+    assert_eq!(
+        take_handler_verdict(&rig.ctx, "realapp"),
+        HandlerVerdict::Nothing
+    );
+}
+
+// The argv can name another app than the call's abort id (a nile `--` tail, Cyberpunk with mods), so the
+// verdict is keyed by the id. The shell takes the extra parts as `$0..$2`.
+#[tokio::test]
+async fn the_verdict_is_keyed_by_the_abort_id_not_the_app_the_argv_names() {
+    let rig = Rig::new("runner-real-verdict-key-");
+    let mut args = rig.args("echo 'No saved credentials'; exit 1", "realapp", false);
+    args.command_parts
+        .extend(["launch".into(), "/games/path".into(), "otherapp".into()]);
+    rig.run(args, null_sink()).await;
+    assert_eq!(
+        take_handler_verdict(&rig.ctx, "otherapp"),
+        HandlerVerdict::Nothing
+    );
+    assert_eq!(
+        take_handler_verdict(&rig.ctx, "realapp"),
+        HandlerVerdict::Shown
+    );
 }
