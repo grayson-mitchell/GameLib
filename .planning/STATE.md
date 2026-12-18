@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.1"
 current_phase_name: Shell cutover — settings, engine facts and shortcuts
 status: executing
-stopped_at: Completed 98.1-11-PLAN.md
-last_updated: "2026-12-18T17:56:11.134Z"
+stopped_at: Completed 98.1-12-PLAN.md
+last_updated: "2026-12-18T18:29:40.266Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 98.1 execution started
-state_head: 2a090eba57293cdfadbde03d358f7963e970ced6
+state_head: 508ed2cc8ad8bd9316cf42a0dc7a707c7042056e
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 948
-  completed_plans: 936
+  completed_plans: 937
   percent: 66
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.1 (Shell cutover — settings, engine facts and shortcuts) — EXECUTING
-Plan: 13 of 17
+Plan: 14 of 17
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 98.1 execution started
 
@@ -1044,6 +1044,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.1 P09 | 35min | 2 tasks | 58 files |
 | Phase 98.1 P10 | 35min | 2 tasks | 89 files |
 | Phase 98.1 P11 | 75min | 2 tasks | 121 files |
+| Phase 98.1 P12 | 29min | 2 tasks | 33 files |
 
 ## Accumulated Context
 
@@ -2525,6 +2526,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.1]: 98.1-10: a malformed setRunsForMe answers the current map and writes nothing; the old wire refused it at the zod check before the handler
 - [Phase 98.1]: 98.1-11: getLegendaryVersion, syncSaves, getAchievements and getPlaytimeFromRunner are native (runner_misc_native.rs); 98.1-12 can reuse its RunnerOps settings and online reads
 - [Phase 98.1]: 98.1-11: a Steam save sync answers an empty string (named delta) and syncSaves left LONG_RUNNING_CHANNELS
+- [Phase 98.1]: 98.1-12: tool_target and WineFactReads are synchronous and run on a plain thread, because the rpc op bodies use dispatch_sync
+- [Phase 98.1]: 98.1-12: a wine facts recorder channel that goes native leaves the recorder; its goldens and manifest entry stay frozen (count and floor remain 460, recorder CASE_FLOOR 181)
 
 ### Pending Todos
 
@@ -2990,8 +2993,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-18T17:55:42.530Z
-Stopped at: Completed 98.1-11-PLAN.md
+Last session: 2026-12-18T18:29:04.555Z
+Stopped at: Completed 98.1-12-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
