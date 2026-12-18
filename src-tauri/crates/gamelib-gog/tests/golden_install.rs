@@ -2671,3 +2671,44 @@ async fn a_move_whose_setup_fails_still_answers_done_and_warns() {
         assert_eq!(setup_failure_lines(&world), expected);
     }
 }
+
+/// An update whose files and record were written answers done when the setup that follows fails, after the same `done` status
+/// and library push a clean update sends (`gog-update-setup-failure-is-a-warning`, WR-28).
+#[tokio::test(start_paused = true)]
+async fn an_update_whose_setup_fails_still_answers_done_and_warns() {
+    let name = "update--darwin--capture-title";
+    let mut golden = windows_build_with_setup(name);
+    // The record is a Windows build, so the update asks the CDN for the Windows builds.
+    for exchange in golden["http"].as_array_mut().unwrap() {
+        let url = exchange["request"]["url"].as_str().unwrap();
+        exchange["request"]["url"] = json!(url.replace("/os/osx/", "/os/windows/"));
+    }
+    let world = build_world(name, &golden).unwrap();
+    let prefix = tempfile::tempdir().unwrap();
+    let (ports, _) = bottled_ports(&world, prefix.path(), &[""]);
+
+    let status = update(&world.ctx, &world.host(), world.app, None, &ports).await;
+
+    assert_eq!(status, Ok(Status::done()));
+    let frames = world.recorder.frames.lock().unwrap().clone();
+    let last: Vec<(&str, Option<&str>)> = frames
+        .iter()
+        .skip(frames.len().saturating_sub(2))
+        .map(|(channel, args)| (channel.as_str(), args[0]["status"].as_str()))
+        .collect();
+    assert_eq!(
+        last,
+        vec![
+            ("gameStatusUpdate", Some("done")),
+            ("pushGameToLibrary", None)
+        ]
+    );
+    assert_eq!(
+        setup_failure_lines(&world),
+        vec![(
+            "warning".to_string(),
+            "Gog".to_string(),
+            "Failed to run setup instructions on update: step".to_string(),
+        )]
+    );
+}
