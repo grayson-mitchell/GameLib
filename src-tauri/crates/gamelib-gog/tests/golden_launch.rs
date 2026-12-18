@@ -19,7 +19,8 @@
 #[allow(dead_code)]
 mod launch_golden;
 
-use std::sync::atomic::Ordering;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use gamelib_engine::launch::step::{SelectArgs, SelectReply};
@@ -31,8 +32,10 @@ use gamelib_gog::launch::{
     steps::{prefix_updated_hook, LaunchError},
     LaunchArguments, LaunchRequest,
 };
+use gamelib_gog::library::overlay::refresh_installed;
 use gamelib_gog::runner::SeamFuture;
 use gamelib_gog::setup::{SetupSteps, StepFailed, WineCommand};
+use gamelib_gog::stores::{store, GogStore};
 use gamelib_gog::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
 use gamelib_launch::prepare::installed_games;
 use gamelib_launch::runner::call_runner::note_handler_verdict;
@@ -749,8 +752,12 @@ async fn a_setup_inside_a_launch_asks_no_engine_step_and_releases_no_engine() {
     }
 }
 
-/// A setup that only checks its prefix: it runs on the launch's settings, so the engine side is never asked.
-struct HookSetup;
+/// A setup that only checks its prefix: it runs on the launch's settings, so the engine side is never asked. A setup checks
+/// its prefix once, so `runs` counts the setups.
+#[derive(Default)]
+struct HookSetup {
+    runs: AtomicUsize,
+}
 
 impl SetupSteps for HookSetup {
     fn game_settings(&self, _app_name: &str) -> Value {
@@ -777,6 +784,7 @@ impl SetupSteps for HookSetup {
         &'a self,
         _settings: &'a Value,
     ) -> SeamFuture<'a, Result<(), StepFailed>> {
+        self.runs.fetch_add(1, Ordering::SeqCst);
         Box::pin(async { Ok(()) })
     }
 
@@ -820,7 +828,7 @@ async fn run_hook(broken: bool, listed: &str) -> (Result<(), LaunchError>, Strin
 
     let answer = prefix_updated_hook(
         &world.ctx,
-        &HookSetup,
+        &HookSetup::default(),
         &NoSpawn,
         false,
         &world.app,
@@ -866,6 +874,122 @@ async fn a_mark_that_cannot_be_taken_back_is_logged_and_the_setup_error_is_answe
             .any(|log| log["prefix"] == "Gog" && log["text"] == json!(line)),
         "{logs:?}"
     );
+}
+
+/// One world of the setup case and its bottle folder, for a test that plays the game more than once.
+struct HookWorld {
+    world: World,
+    folder: PathBuf,
+}
+
+/// A v2 manifest with nothing to run.
+const EMPTY_MANIFEST: &str = r#"{"version":2,"dependencies":[]}"#;
+
+impl HookWorld {
+    fn new(manifest: &str) -> HookWorld {
+        let (id, golden) = case_named("setup--darwin--prefix-updated");
+        let world = build_world(&id, &golden, Sentinels::default(), None).unwrap();
+        let folder = world.roots.root.join("bottle");
+        let this = HookWorld { world, folder };
+        this.set_manifest(manifest);
+        this
+    }
+
+    fn set_manifest(&self, manifest: &str) {
+        let path = self.world.ctx.paths.manifests_dir.join(&self.world.app);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, manifest).unwrap();
+    }
+
+    /// The record `gogdl import` leaves when it answers no `installedLanguage`.
+    fn remove_the_install_language(&self) {
+        let installed = store(&self.world.ctx, GogStore::Installed).unwrap();
+        let mut list = installed.get("installed").unwrap().to_value();
+        list[0].as_object_mut().unwrap().remove("language").unwrap();
+        installed.set("installed", list.into()).unwrap();
+        refresh_installed(&self.world.ctx);
+    }
+
+    /// The mark the wine prepare writes before it runs the hook: `true` when the game is new to the folder.
+    fn mark(&self) -> bool {
+        installed_games::update(&self.folder, &self.world.app).unwrap()
+    }
+
+    async fn hook(&self, steps: &HookSetup) -> Result<(), LaunchError> {
+        prefix_updated_hook(
+            &self.world.ctx,
+            steps,
+            &NoSpawn,
+            false,
+            &self.world.app,
+            &json!({}),
+            Some(&self.folder),
+        )
+        .await
+    }
+
+    /// One Play, as the wine prepare does it: mark, then the hook only when the mark was new. `None` when no setup ran
+    /// and the launch went straight to the game.
+    async fn play(&self, steps: &HookSetup) -> Option<Result<(), LaunchError>> {
+        if !self.mark() {
+            return None;
+        }
+        Some(self.hook(steps).await)
+    }
+
+    fn listed(&self) -> bool {
+        std::fs::read_to_string(self.folder.join(installed_games::FILE_NAME))
+            .unwrap()
+            .contains(&self.world.app)
+    }
+
+    /// The general log's warnings that say the game launches without its setup.
+    fn launched_without_setup(&self) -> Vec<String> {
+        self.world
+            .recorded
+            .logs
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|log| log["level"] == "warning" && log["prefix"] == "Gog")
+            .filter_map(|log| log["text"].as_str().map(str::to_string))
+            .filter(|text| text.contains("launching without it"))
+            .collect()
+    }
+}
+
+/// Two Plays of a game whose setup cannot finish: both reach the game, and the setup runs on the first only.
+async fn plays_twice_and_sets_up_once(game: &HookWorld, category: &str) {
+    let steps = HookSetup::default();
+
+    assert_eq!(game.play(&steps).await, Some(Ok(())), "Play 1");
+    assert!(game.listed(), "the mark is kept");
+    assert_eq!(
+        game.launched_without_setup(),
+        [format!(
+            "Setup for {} cannot finish ({category}); launching without it",
+            game.world.app
+        )]
+    );
+
+    assert_eq!(game.play(&steps).await, None, "Play 2 runs no setup");
+    assert_eq!(steps.runs.load(Ordering::SeqCst), 1);
+}
+
+/// G-92.2-2, CR-02: an install record with no language fails the setup the same way on every Play, so the game launches
+/// without it, on the first Play.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_game_with_no_install_language_launches_on_the_first_play() {
+    let game = HookWorld::new(EMPTY_MANIFEST);
+    game.remove_the_install_language();
+    plays_twice_and_sets_up_once(&game, "language").await;
+}
+
+/// The same for a manifest of a shape the walk refuses.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_game_with_a_refused_manifest_launches_on_the_first_play() {
+    let game = HookWorld::new(r#"{"version":1}"#);
+    plays_twice_and_sets_up_once(&game, "manifest").await;
 }
 
 /// The vacuous-pass guard: the manifest counts the files on disk and the floor is the one 92-10 recorded.
