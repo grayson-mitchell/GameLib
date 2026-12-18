@@ -124,6 +124,7 @@ mod depot_dispatch;
 mod dialogs;
 mod engine_dispatch;
 mod engine_log;
+mod files_native;
 mod downloads_dispatch;
 mod downloads_handoff;
 mod downloads_host;
@@ -2597,6 +2598,7 @@ mod tests {
         "downloads_steam.rs",
         "engine_dispatch.rs",
         "engine_log.rs",
+        "files_native.rs",
         "gog_dispatch.rs",
         "gog_native.rs",
         "humble_action_transport.rs",
@@ -2696,6 +2698,7 @@ mod tests {
         include_str!("downloads_steam.rs"),
         include_str!("engine_dispatch.rs"),
         include_str!("engine_log.rs"),
+        include_str!("files_native.rs"),
         include_str!("gog_dispatch.rs"),
         include_str!("gog_native.rs"),
         include_str!("humble_action_transport.rs"),

@@ -327,47 +327,8 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
     expect(frames.find((f) => f.kind === 'openExternal')).toBeUndefined()
   })
 
-  // ── REQ-34.3-01: showConfigFileInFolder — the two-branch body, reaching
-  // shell.openPath -> RUST_SHELL_OPEN_PATH (configPath/gamesConfigPath are
-  // filesystem paths, not http URLs,
-  // branch, not openExternal) ───────────────────────────────────────────────
-
-  it("REQ-34.3-01 showConfigFileInFolder('default') reveals configPath", async () => {
-    const { input } = boot()
-    writeSend(input, 'config-default-1', 'showConfigFileInFolder', ['default'])
-    await flush()
-
-    expect(mockRequestRustInvoke).toHaveBeenCalledWith(
-      RUST_SHELL_SHOW_ITEM_IN_FOLDER,
-      [configPath]
-    )
-  })
-
-  it('REQ-34.3-01 showConfigFileInFolder(appName) reveals GamesConfig/<appName>.json', async () => {
-    const { input } = boot()
-    writeSend(input, 'config-app-1', 'showConfigFileInFolder', ['my-test-app'])
-    await flush()
-
-    const expectedPath = join(gamesConfigPath, 'my-test-app.json')
-    expect(mockRequestRustInvoke).toHaveBeenCalledWith(
-      RUST_SHELL_SHOW_ITEM_IN_FOLDER,
-      [expectedPath]
-    )
-    expect(mockRequestRustInvoke).not.toHaveBeenCalledWith(
-      RUST_SHELL_OPEN_PATH,
-      expect.anything()
-    )
-  })
-
-  it('showConfigFileInFolder rejects a traversing appName', async () => {
-    const { input } = boot()
-    // The boot's own steamcm_configure and boot restore (Phase 79) are not handler calls.
-    await flush()
-    mockRequestRustInvoke.mockClear()
-    writeSend(input, 'config-app-2', 'showConfigFileInFolder', ['../evil'])
-    await flush()
-    expect(mockRequestRustInvoke).not.toHaveBeenCalled()
-  })
+  // Phase 98 (98-08): `showConfigFileInFolder` is a native `app-shell` send of the Rust router; its two-branch body and its containment
+  // refusals are `gamelib_app::files::contained_path` (goldens) and `files_native` (Rust tests).
 
   // ── REQ-34.3-01: showItemInFolder — SYNCHRONOUS body, guarded by
   // existsSync (utils.ts:478-489); reaches shell.showItemInFolder ->
@@ -917,7 +878,6 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
 
   const CHANNEL_KINDS: Record<string, 'send' | 'invoke'> = {
     openFolder: 'send',
-    showConfigFileInFolder: 'send',
     showItemInFolder: 'send',
     clearCache: 'send',
     clearAchievementCache: 'send',
@@ -926,7 +886,7 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
     pathExists: 'invoke'
   }
 
-  it("REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06 send-vs-handle contract: every one of this module's 8 channels is registered with the kind that matches main.ts", () => {
+  it("REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06 send-vs-handle contract: every one of this module's 7 channels is registered with the kind that matches main.ts", () => {
     boot()
 
     // Phase 72 D-09: the renderer removeFolder channel is gone.
@@ -953,7 +913,10 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
       expect(listenerRegistry.get(moved)?.length ?? 0).toBe(0)
       expect(handlerRegistry.has(moved)).toBe(false)
     }
-    expect(Object.keys(CHANNEL_KINDS)).toHaveLength(8) // 9 -> 8 at Phase 98 Plan 05: `getShellPath` is deleted
+    // Phase 98 (98-08): `showConfigFileInFolder` is a native `app-shell` send of the Rust router.
+    expect(listenerRegistry.get('showConfigFileInFolder')?.length ?? 0).toBe(0)
+    expect(handlerRegistry.has('showConfigFileInFolder')).toBe(false)
+    expect(Object.keys(CHANNEL_KINDS)).toHaveLength(7) // 9 -> 8 at Phase 98 Plan 05: `getShellPath` is deleted; 8 -> 7 at 98-08
 
     for (const [channel, kind] of Object.entries(CHANNEL_KINDS)) {
       if (kind === 'send') {
@@ -969,7 +932,7 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
   // ── Zero-new-Rust-arms guard — every requestRustInvoke channel this
   // plan's flows use is a member of the existing RUST_INVOKE_CHANNELS set ────
 
-  it("REQ-34.3-01 zero new Rust arms: showConfigFileInFolder's/showItemInFolder's requestRustInvoke channels are members of the existing RUST_INVOKE_CHANNELS set", async () => {
+  it("REQ-34.3-01 zero new Rust arms: showItemInFolder's requestRustInvoke channel are members of the existing RUST_INVOKE_CHANNELS set", async () => {
     const { input } = boot()
     const tempFile = join(
       tmpdir(),
@@ -977,7 +940,6 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
     )
     writeFileSync(tempFile, 'x')
 
-    writeSend(input, 'zero-arms-config', 'showConfigFileInFolder', ['default'])
     writeSend(input, 'zero-arms-item', 'showItemInFolder', [tempFile])
     await flush()
 

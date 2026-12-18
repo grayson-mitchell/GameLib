@@ -14,7 +14,6 @@ export const shellFilesSyncArgs = {
   openFolder: z.tuple([nonEmptyString()]),
   // Phase 98 (98-05): `openLoginPage`, `openKofiPage`, `openWinePrefixFAQ` and `openSidInfoPage` are native `app-shell` sends of the
   // Rust router (nativeChannels.json).
-  showConfigFileInFolder: z.tuple([nonEmptyString()]),
   clearCache: z.tuple([optionalArg(z.boolean()), optionalArg(z.boolean())]),
   clearAchievementCache: z.tuple([nonEmptyString()]),
   resetHeroic: noArgs,

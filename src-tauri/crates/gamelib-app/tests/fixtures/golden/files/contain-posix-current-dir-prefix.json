@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "./x.json is inside",
+  "flavour": "posix",
+  "root": "/Users/u/Library/Application Support/GameLib/GamesConfig",
+  "candidate": "./x.json",
+  "result": {
+    "ok": "/Users/u/Library/Application Support/GameLib/GamesConfig/x.json"
+  }
+}

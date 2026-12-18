@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "unicode stays in one segment",
+  "flavour": "posix",
+  "root": "/Users/u/Library/Application Support/GameLib/GamesConfig",
+  "candidate": "Ünï☃ 😀.json",
+  "result": {
+    "ok": "/Users/u/Library/Application Support/GameLib/GamesConfig/Ünï☃ 😀.json"
+  }
+}

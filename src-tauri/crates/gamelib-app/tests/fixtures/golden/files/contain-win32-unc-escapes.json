@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "//server/share/x.json is a UNC root, outside",
+  "flavour": "win32",
+  "root": "C:\\Users\\u\\AppData\\Roaming\\GameLib\\GamesConfig",
+  "candidate": "//server/share/x.json",
+  "result": {
+    "refused": "escapes"
+  }
+}

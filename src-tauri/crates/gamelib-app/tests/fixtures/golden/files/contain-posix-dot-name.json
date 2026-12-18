@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "a lone dot resolves to the root itself",
+  "flavour": "posix",
+  "root": "/Users/u/Library/Application Support/GameLib/GamesConfig",
+  "candidate": ".",
+  "result": {
+    "ok": "/Users/u/Library/Application Support/GameLib/GamesConfig"
+  }
+}

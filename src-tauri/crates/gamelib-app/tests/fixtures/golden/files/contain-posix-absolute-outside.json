@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "/etc/passwd is outside",
+  "flavour": "posix",
+  "root": "/Users/u/Library/Application Support/GameLib/GamesConfig",
+  "candidate": "/etc/passwd",
+  "result": {
+    "refused": "escapes"
+  }
+}

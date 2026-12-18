@@ -491,6 +491,22 @@
         ]
       ]
     },
+    "showConfigFileInFolder": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [["default"], ["Fortnite"], ["../x"]],
+      "invalid": [[], [""], [42], [null], ["a", "b"]]
+    },
     "storeEmbedHide": {
       "kind": "invoke",
       "slice": "app-shell",

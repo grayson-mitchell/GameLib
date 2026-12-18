@@ -7,6 +7,8 @@
 //!
 //! - [`connectivity`]: the online monitor's state machine (98-04), wired into the shell by 98-09.
 //! - [`store_embed`]: the in-app store embed's arg repacking and reply shaping (98-07), called by the shell's native handlers.
+//! - [`files`]: path containment, the folder-open classification and the disk-space reply (98-08), called by the shell's native handlers.
 
 pub mod connectivity;
+pub mod files;
 pub mod store_embed;

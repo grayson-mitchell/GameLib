@@ -1631,6 +1631,7 @@ pub(crate) const NATIVE_SEND_CHANNELS: &[&str] = &[
     "relaunchApp",
     "removeFromDMQueue",
     "resumeCurrentDownload",
+    "showConfigFileInFolder",
     "showLogFileInFolder",
     "storeDelete",
     "storeEmbedSetBounds",

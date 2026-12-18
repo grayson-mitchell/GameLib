@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "a:b is a drive-relative name on drive A",
+  "flavour": "win32",
+  "root": "C:\\Users\\u\\AppData\\Roaming\\GameLib\\GamesConfig",
+  "candidate": "a:b",
+  "result": {
+    "refused": "escapes"
+  }
+}

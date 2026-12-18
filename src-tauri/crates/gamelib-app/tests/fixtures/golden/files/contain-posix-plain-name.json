@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "a plain app name resolves under the root",
+  "flavour": "posix",
+  "root": "/Users/u/Library/Application Support/GameLib/GamesConfig",
+  "candidate": "Game.json",
+  "result": {
+    "ok": "/Users/u/Library/Application Support/GameLib/GamesConfig/Game.json"
+  }
+}

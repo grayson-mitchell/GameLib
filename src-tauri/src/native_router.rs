@@ -20,6 +20,7 @@
 use crate::app_shell_native;
 use crate::downloads_dispatch;
 use crate::engine_dispatch;
+use crate::files_native;
 use crate::gog_native;
 use crate::humble_dispatch;
 use crate::info_dispatch;
@@ -258,6 +259,9 @@ pub(crate) enum SendPayload {
     /// `storeEmbedSetBounds` (98-07): the embed's rect, already checked and repacked into the one wire object the embed's bounds entry
     /// point reads; the `app-shell` slice worker hands it to the host's `AppOp::StoreEmbed`.
     StoreEmbedSetBounds(Vec<Value>),
+    /// The files family's reveal sends (98-08): `showConfigFileInFolder`, already length-checked; the `app-shell` slice worker resolves
+    /// the target and reveals it through the host.
+    Files(files_native::FilesSend),
 }
 
 /// Where the store slice worker answers a confirmed write: a one-slot channel the invoke handler
@@ -683,6 +687,7 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
         ("storeEmbedSetBounds", SendPayload::StoreEmbedSetBounds(wire)) => {
             store_embed_native::run_set_bounds(&ctx.host, wire)
         }
+        ("showConfigFileInFolder", SendPayload::Files(send)) => files_native::run_send(ctx, send),
         ("relaunchApp", SendPayload::Relaunch) => {
             app_shell_native::run_relaunch_app(&ctx.host, crate::app_lifecycle::relaunch_latch())
         }
@@ -850,6 +855,14 @@ impl NativeRouter {
             SendRoute {
                 slice: APP_SHELL_SLICE,
                 validate: store_embed_native::parse_set_bounds,
+            },
+        );
+        // Phase 98 (98-08): the files family's reveal and open sends. The sidecar no longer registers them (one owner).
+        send.insert(
+            "showConfigFileInFolder",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: files_native::parse_show_config_file,
             },
         );
         send.insert(

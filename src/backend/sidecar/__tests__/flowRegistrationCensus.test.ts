@@ -173,7 +173,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 98 Plan 05 (2026-12-18): send 10 -> 6 -- `openKofiPage`, `openLoginPage`, `openWinePrefixFAQ` and `openSidInfoPage` are native
   // `app-shell` sends of the Rust router.
   // ... and invoke 3 -> 2: `getShellPath` is deleted (D-10).
-  'shellFilesFlowRegistration.ts': { invoke: 2, send: 6 },
+  // Phase 98 Plan 08 (2026-12-18): send 6 -> 5 -- `showConfigFileInFolder` is a native `app-shell` send of the Rust router.
+  'shellFilesFlowRegistration.ts': { invoke: 2, send: 5 },
   // Quick 261012-ca6 (2026-10-12): invoke 4 -> 6, send 3 -> 1 -- `addShortcut` and
   // `removeShortcut` moved from send to invoke so the renderer can learn the write's outcome.
   // Phase 94 Plan 11: invoke 6 -> 5 -- `shortcutsExists` is the scheduled resolver `resolveShortcutsExists`
@@ -400,8 +401,10 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 67 -> 57 by Phase 98 Plan 07 (2026-12-18): the ten store-embed channels (nine invokes and the bounds send) went native. The
  * floor is the measured count.
+ *
+ * Lowered 57 -> 56 by Phase 98 Plan 08 (2026-12-18): `showConfigFileInFolder` went native. The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 57
+const REGISTRATIONS_FLOOR = 56
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -473,7 +476,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=57 registrations, >=10 modules with at least one)', () => {
+    it('the registration counter finds the family (>=56 registrations, >=10 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send

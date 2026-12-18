@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "..hidden is a name, not a \"..\" segment",
+  "flavour": "win32",
+  "root": "C:\\Users\\u\\AppData\\Roaming\\GameLib\\GamesConfig",
+  "candidate": "..hidden.json",
+  "result": {
+    "ok": "C:\\Users\\u\\AppData\\Roaming\\GameLib\\GamesConfig\\..hidden.json"
+  }
+}

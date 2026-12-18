@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "a space is an ordinary character",
+  "flavour": "posix",
+  "root": "/Users/u/Library/Application Support/GameLib/GamesConfig",
+  "candidate": "My Game.json",
+  "result": {
+    "ok": "/Users/u/Library/Application Support/GameLib/GamesConfig/My Game.json"
+  }
+}

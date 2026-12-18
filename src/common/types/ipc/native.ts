@@ -683,6 +683,9 @@ export interface NativeSync {
   unlock: () => void
   // Phase 98 (98-05): restarts the app (the Rust `rpc_app_relaunch`); an exit requested while the relaunch is in flight is dropped.
   relaunchApp: () => void
+  // Phase 98 (98-08): reveals a game's config file in the OS file manager (`'default'` for the app's own config.json), a send of the Rust
+  // `app-shell` slice. It never opens the file; a name that resolves outside the GamesConfig folder reveals nothing.
+  showConfigFileInFolder: (appName: string) => void
   // Phase 98 (98-07): the store embed's rect, fired on every ResizeObserver tick (a send: an invoke would pile up a pending promise per
   // tick). The Rust `app-shell` slice carries it unchanged to the embed; a rect that is not four finite numbers is refused.
   storeEmbedSetBounds: (bounds: StoreEmbedBounds) => void

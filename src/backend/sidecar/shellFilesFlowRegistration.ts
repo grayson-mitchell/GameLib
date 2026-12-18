@@ -2,15 +2,12 @@
  * Curated shell/files/diagnostics channel registration (Phase 34.3 Plans 01
  * and 02, D-14, REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06/REQ-34.3-13).
  *
- * Registers 8 of this slice's 22 channels onto platformApi's `ipcMain`
+ * Registers 7 of this slice's 22 channels onto platformApi's `ipcMain`
  * recorder, importing the REAL `backend/utils.ts` / `backend/utils/filesystem`
  * functions UNCHANGED:
  *
- *   send (deps.ipc.on, 6; `removeFolder` deleted in Phase 72 D-09; `openSupportPage`/`openWeblate`/`openDiscordLink`/`openGithubSponsorsPage`/`openWikiLink` deleted in quick 261115-tk8; `openExternalUrl` moved to the Rust native router in Phase 83 plan 06 and `openLoginPage`/`openKofiPage`/`openWinePrefixFAQ`/`openSidInfoPage` in Phase 98 plan 98-05, see `nativeChannels.json`):
+ *   send (deps.ipc.on, 5; `removeFolder` deleted in Phase 72 D-09; `openSupportPage`/`openWeblate`/`openDiscordLink`/`openGithubSponsorsPage`/`openWikiLink` deleted in quick 261115-tk8; `openExternalUrl` moved to the Rust native router in Phase 83 plan 06 and `openLoginPage`/`openKofiPage`/`openWinePrefixFAQ`/`openSidInfoPage` in Phase 98 plan 98-05, and `showConfigFileInFolder` in Phase 98 plan 98-08, see `nativeChannels.json`):
  *     - `openFolder` -> `classifyFolderTarget`: open a directory, reveal a file or bundle (Phase 72 D-07/D-08)
- *     - `showConfigFileInFolder` -> inline two-branch body: `args[0] === 'default'`
- *       -> reveal `configPath`, else -> reveal the contained
- *       `gamesConfigPath/${appName}.json` (Phase 72 D-08; never opened)
  *     - `showItemInFolder` -> `utils.ts`'s `showItemInFolder(item)`, a
  *       SYNCHRONOUS function, not a promise (`main.ts:1106`)
  *     - `clearCache` -> `utils.ts`'s `clearCache(undefined)` (88.1-18: the version-change flag no longer reaches it; the pci.ids name caches it spared are Rust's now and `clearCache` does not empty them)
@@ -82,7 +79,6 @@ import type { AppState } from '../host/appState'
 import type { OpenExternal } from '../host/openExternal'
 import type { IpcRegistry } from './ipcRegistry'
 import { classifyFolderTarget } from './openPolicy'
-import { assertContainedPath } from './rendererPathGuard'
 import {
   showItemInFolder as showItemInFolderImpl,
   getFileSize,
@@ -115,7 +111,7 @@ function logSendFailure(channel: string, error: unknown): void {
 }
 
 /**
- * Registers this module's 8 shell/files/diagnostics channels (2 invoke + 6
+ * Registers this module's 7 shell/files/diagnostics channels (2 invoke + 5
  * send; quick 261115-tk8 deleted five link-opener sends, Phase 72 D-09 deleted
  * `removeFolder`, Phase 83 plan 06 moved `openExternalUrl` to Rust, Phase 98
  * plan 98-05 moved the four fixed-page openers).
@@ -179,28 +175,8 @@ export function registerShellFilesFlows(deps: {
   // Phase 98 (98-05): `openLoginPage`, `openKofiPage`, `openWinePrefixFAQ` and `openSidInfoPage` are native `app-shell` sends of the Rust
   // router (nativeChannels.json).
 
-  // ── send (1): showConfigFileInFolder — reproduces main.ts:755-760's exact
-  // two-branch body ─────────────────────────────────────────────────────────
-
-  deps.ipc.on(
-    'showConfigFileInFolder',
-    (_event: unknown, ...args: unknown[]) => {
-      try {
-        const appName = args[0]
-        const target =
-          appName === 'default'
-            ? deps.paths.configPath
-            : assertContainedPath(
-                deps.paths.gamesConfigPath,
-                `${String(appName)}.json`,
-                'showConfigFileInFolder'
-              )
-        deps.openExternal.showItemInFolder(target)
-      } catch (error) {
-        logSendFailure('showConfigFileInFolder', error)
-      }
-    }
-  )
+  // Phase 98 (98-08): `showConfigFileInFolder` is a native `app-shell` send of the Rust router (nativeChannels.json); its containment
+  // is `gamelib_app::files::contained_path`, pinned to goldens recorded from `assertContainedPath`.
 
   // ── send (1): showItemInFolder — SYNCHRONOUS body (main.ts:1106), wrapped
   // in a plain try/catch rather than a promise `.catch()` ───────────────────

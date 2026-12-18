@@ -15,10 +15,6 @@ const syncTable: FixtureTable<typeof shellFilesSyncArgs> = {
     valid: [['/home/user/Games/Prefix']],
     invalid: [[''], [undefined]]
   },
-  showConfigFileInFolder: {
-    valid: [['Fortnite']],
-    invalid: [[''], [42]]
-  },
   clearCache: {
     valid: [[true], [false, true], [], [null, null]],
     invalid: [['yes'], [true, true, true]]

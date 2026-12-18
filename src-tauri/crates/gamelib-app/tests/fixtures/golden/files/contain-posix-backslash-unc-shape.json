@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "backslashes become slashes, so a UNC-shaped name is the absolute path //server/share/x on a posix host, outside the root",
+  "flavour": "posix",
+  "root": "/Users/u/Library/Application Support/GameLib/GamesConfig",
+  "candidate": "\\\\server\\share\\x",
+  "result": {
+    "refused": "escapes"
+  }
+}
