@@ -19,7 +19,7 @@
  * The writers these goldens record are deleted by 98.1-04 to 98.1-06, which remove the recorder cases
  * that drove them. The goldens stay.
  */
-import { existsSync, readdirSync, readFileSync, rmSync } from 'fs'
+import { existsSync, readdirSync, readFileSync } from 'fs'
 import { join, relative, sep } from 'path'
 import { createGlobalConfig } from 'backend/config'
 import {
@@ -28,9 +28,8 @@ import {
 } from 'backend/constants/others'
 import * as environment from 'backend/constants/environment'
 import { createGameConfigs } from 'backend/game_config'
-import { resyncSettingsMirror } from 'backend/settingsMirrorResync'
 import { registerSettingsFlows } from 'backend/sidecar/settingsFlowRegistration'
-import { dropSettingsDoc, writeSettingsDoc } from 'backend/stores/settingsDocs'
+import { writeSettingsDoc } from 'backend/stores/settingsDocs'
 import type { StoreFrame } from 'backend/stores/storeFrames'
 import { createStores } from 'backend/stores/createStores'
 import { createStoreRegistry } from 'backend/stores/storeRegistry'
@@ -115,12 +114,6 @@ type SettingsCall =
   | { op: 'setSetting'; appName: string; key: string; value?: unknown }
   /** `utils.ts` `writeConfig`, the install dialogs' write. */
   | { op: 'writeConfig'; appName: string; config: Record<string, unknown> }
-  /** Building the global config over a profile with no `config.json`. */
-  | { op: 'freshProfile' }
-  /** A game's first load while there is no `config.json`. */
-  | { op: 'firstGameLoad'; appName: string }
-  /** The boot's `store/config.json` settings mirror resync. */
-  | { op: 'resyncMirror' }
   /** The launch funnel's `wine_settings_write` hook. */
   | {
       op: 'wineSettingsWrite'
@@ -140,8 +133,6 @@ export interface SettingsWriteCase {
   mirror?: Json
   /** The game's own entry under `<app>` in `GamesConfig/<app>.json`, by app name. */
   gameDocs?: Record<string, Json>
-  /** The mirror was resynced once already before the recorded calls. */
-  presynced?: boolean
   /** `setSetting` and `writeConfig` go through the renderer's channel handlers, guards included. */
   guarded?: boolean
   calls: SettingsCall[]
@@ -292,16 +283,6 @@ interface Writers {
   seams: RecorderSeams
 }
 
-function resync({ globalConfig, kvs }: Writers): void {
-  resyncSettingsMirror({
-    config: globalConfig,
-    configStore: kvs.configStore,
-    logError: (_message, error) => {
-      throw error
-    }
-  })
-}
-
 type Channel = (event: unknown, payload: unknown) => unknown
 
 /**
@@ -355,15 +336,6 @@ async function runCall(writers: Writers, call: SettingsCall): Promise<void> {
         structuredClone(call.config)
       )
       return
-    case 'freshProfile':
-      // Building the global config, which the runner has done, is the write.
-      return
-    case 'firstGameLoad':
-      gameConfigs.get(call.appName)
-      return
-    case 'resyncMirror':
-      resync(writers)
-      return
     case 'wineSettingsWrite': {
       const { appName, global, game } = call
       await writers.seams.wineSettingsWrite(
@@ -401,9 +373,6 @@ export async function runSettingsWriteCase(
       const events: unknown[] = []
       const thrown: string[] = []
       const { root, kvs } = openStores(paths.appFolder, frames)
-      // A fresh profile's write happens while the global config is built.
-      const fresh = c.calls.some((call) => call.op === 'freshProfile')
-      let before = fresh ? readDocuments(profile) : undefined
       const globalConfig = createGlobalConfig({
         requestRustInvoke: jest.fn(),
         root,
@@ -417,16 +386,8 @@ export async function runSettingsWriteCase(
       })
       const writers = { profile, root, kvs, globalConfig, gameConfigs, seams }
 
-      if (c.presynced) resync(writers)
-      if (c.calls.some((call) => call.op === 'firstGameLoad')) {
-        // The global config holds its settings in memory; the document is gone from under it.
-        rmSync(paths.configPath)
-        dropSettingsDoc(root, paths.configPath)
-      }
-      if (before === undefined) {
-        before = readDocuments(profile)
-        frames.length = 0
-      }
+      const before = readDocuments(profile)
+      frames.length = 0
 
       for (const call of c.calls) {
         try {

@@ -4,7 +4,6 @@ import { logInfo, logWarning, LogPrefix } from 'backend/logger'
 import { isStoreKey } from './stores/storeFrames'
 import {
   readSettingsDoc,
-  settingsDocExists,
   writeSettingsDoc,
   type SettingsDocRoot
 } from './stores/settingsDocs'
@@ -104,13 +103,11 @@ abstract class GameConfig {
 
   /**
    * Load the config file, upgrade if needed.
+   *
+   * Nothing is written here. The global document is the shell's to create: it writes a fresh
+   * profile's at boot, before the sidecar starts (98.1-04), so no game is reset on a first load.
    */
   protected load() {
-    // Config file doesn't exist, make one. A global document written but not yet applied by the
-    // shell exists (85-15).
-    if (!settingsDocExists(this.docs, this.paths.configPath)) {
-      this.resetToDefaults()
-    }
     // Synchronous: an async load left `this.config` undefined for a tick, so a
     // `setSetting` that was a title's first `GameConfig.get` threw (G17).
     this.config = this.readSettings()

@@ -151,6 +151,21 @@ describe('GameConfig first write (G17)', () => {
     })
   })
 
+  it('a first load with no global document resets no game: the shell writes that document at boot (98.1-04)', () => {
+    rmSync(join(dir, 'config.json'), { force: true })
+    const path = join(games, 'p981first.json')
+    const held = JSON.stringify({
+      p981first: { targetExe: 'a.exe' },
+      version: 'v0',
+      explicit: true
+    })
+    writeFileSync(path, held)
+
+    expect(gameConfigs.get('p981first').config.targetExe).toBe('a.exe')
+    expect(readFileSync(path, 'utf-8')).toBe(held)
+    expect(existsSync(join(dir, 'config.json'))).toBe(false)
+  })
+
   it('gameConfigs.get for a missing game config no longer creates a file as a side effect (68-05, RESEARCH A5)', () => {
     writeFileSync(join(dir, 'config.json'), '{}')
     gameConfigs.get('p68missing')

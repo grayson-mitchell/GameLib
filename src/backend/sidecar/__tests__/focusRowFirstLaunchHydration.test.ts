@@ -269,6 +269,18 @@ describe('CR-01: legacy libraryTopSection reaches the renderer focusRow on first
     }
   })
 
+  it('a launch over no config.json writes none and answers the factory defaults (98.1-04: the shell writes it at boot)', async () => {
+    const first = launch()
+
+    const settings = (await first.requestAppSettings()) as {
+      focusRow: unknown
+      language: string
+    }
+    expect(settings.focusRow).toBeNull()
+    expect(settings.language).toBe('en')
+    expect(existsSync(first.configPath)).toBe(false)
+  })
+
   it('control: the renderer seed alone, off the legacy mirror, is null and asks for the migrated value (the pre-fix outcome)', () => {
     writeLegacyProfile(paths, { libraryTopSection: 'recently_played' })
     const first = launch()

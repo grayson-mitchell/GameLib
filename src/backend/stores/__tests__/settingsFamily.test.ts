@@ -5,10 +5,10 @@
  * writer (no flag and no conf owner since 85-21, D-03): the renderer's settings mirror
  * `store/config.json` (configStore, a store-flavour file: `set` frames), the global document
  * `config.json` and every per-game `GamesConfig/<app>.json` (whole-document `replace` frames,
- * settingsDocs.ts). This suite covers GlobalConfig on the seam, the D-22 first boot, the D-15/D-20 resync
- * through the configStore mirror, and the two direct per-game readers (engine, Steam title). The
- * Rust half (boot migration of older documents with backups, the boot bound, the document keys) is
- * `cargo test --bin gamelib-shell store_boot`.
+ * settingsDocs.ts). This suite covers GlobalConfig on the seam and the two direct per-game readers
+ * (engine, Steam title). The Rust half (boot migration of older documents with backups, the boot bound,
+ * the document keys) is `cargo test --bin gamelib-shell store_boot`; the boot's fresh-profile write and
+ * settings mirror resync are Rust's too (98.1-04, `cargo test --bin gamelib-shell settings_native`).
  */
 import {
   existsSync,
@@ -23,7 +23,6 @@ import { join } from 'path'
 import tableFile from 'common/types/ipc/storeTable.json'
 import { createTestAppPaths } from 'backend/testUtils/testAppPaths'
 import { createGlobalConfig } from '../../config'
-import { resyncSettingsMirror } from '../../settingsMirrorResync'
 import { readStoredTitleConfig } from '../../storeManagers/steam/titleSettings'
 import { createStores } from '../createStores'
 import { writeSettingsDoc } from '../settingsDocs'
@@ -115,42 +114,16 @@ describe(`the settings family (${SETTINGS_ROWS.length} settings rows)`, () => {
 })
 
 describe('GlobalConfig on the settings-document seam', () => {
-  it('D-22: a fresh profile sends one replace frame for settings/global and getSettings is served from memory before any ack', () => {
+  it('a fresh profile sends no frame and getSettings answers the factory defaults (98.1-04)', () => {
     const { frames, config } = build({ silent: true })
     expect(existsSync(configPath())).toBe(false)
 
     const global = config()
 
-    expect(frames).toHaveLength(1)
-    const [frame] = frames as [StoreFrame]
-    expect([frame.store, frame.op]).toEqual(['settings/global', 'replace'])
-    const doc = JSON.parse(frame.valueJson as string) as {
-      defaultSettings: Record<string, unknown>
-      version: string
-    }
-    expect(doc.version).toBe('v2')
-    expect(Object.keys(doc)).toEqual(['defaultSettings', 'version'])
-    // Nothing answered the frame and nothing is on disk; the defaults come from memory.
+    // The shell writes a fresh profile's config.json at boot; the TS only reads.
+    expect(global.getSettings()).toEqual(global.getFactoryDefaults())
+    expect(frames).toEqual([])
     expect(existsSync(configPath())).toBe(false)
-    const settings = global.getSettings()
-    expect(settings).toEqual(global.getFactoryDefaults())
-    expect(doc.defaultSettings).toEqual(
-      JSON.parse(JSON.stringify(global.getFactoryDefaults()))
-    )
-    expect(frames).toHaveLength(1)
-  })
-
-  it('D-22: the first-boot write lands as the shell writes it, and a second boot reads it back', () => {
-    const first = build()
-    first.config()
-    const text = readFileSync(configPath(), 'utf8')
-    expect(text.startsWith('{\n  "defaultSettings": {\n')).toBe(true)
-    expect(text.endsWith('\n')).toBe(false)
-
-    const second = build({ silent: true })
-    const settings = second.config().getSettings()
-    expect(settings.language).toBe('en')
-    expect(second.frames).toEqual([])
   })
 
   it('an existing config.json is read through readSettingsDoc; a setSetting flush is one replace with the whole document', () => {
@@ -178,50 +151,6 @@ describe('GlobalConfig on the settings-document seam', () => {
       JSON.parse(readFileSync(configPath(), 'utf8')).defaultSettings
     ).toEqual({ language: 'de', maxWorkers: 3 })
     expect(global.getSettings().maxWorkers).toBe(8)
-  })
-})
-
-describe('D-15 / D-20: the config.json-wins resync runs in TS through the configStore mirror', () => {
-  it('writes store/config `settings` as one set frame with config.json winning and mirror-only keys kept', () => {
-    seedGlobal({ language: 'de' })
-    mkdirSync(join(userData, 'store'), { recursive: true })
-    writeFileSync(
-      join(userData, 'store', 'config.json'),
-      JSON.stringify(
-        {
-          settings: { language: 'en', mirrorOnly: true },
-          __internal__: { gamelib: { schemaVersion: 1 } }
-        },
-        undefined,
-        '\t'
-      )
-    )
-    const { frames, config, stores } = build()
-    const global = config()
-    resyncSettingsMirror({
-      config: global,
-      configStore: stores.kvs.configStore,
-      logError: jest.fn()
-    })
-    expect(frames.map((f) => [f.store, f.op, f.key])).toEqual([
-      ['store/config', 'set', 'settings']
-    ])
-    const mirror = stores.kvs.configStore.get_nodefault(
-      'settings'
-    ) as unknown as Record<string, unknown>
-    expect(mirror.language).toBe('de')
-    expect(mirror.mirrorOnly).toBe(true)
-    expect(
-      JSON.parse(readFileSync(join(userData, 'store', 'config.json'), 'utf8'))
-        .settings.language
-    ).toBe('de')
-    // A second resync over an equal mirror writes nothing.
-    resyncSettingsMirror({
-      config: global,
-      configStore: stores.kvs.configStore,
-      logError: jest.fn()
-    })
-    expect(frames).toHaveLength(1)
   })
 })
 

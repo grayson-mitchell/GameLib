@@ -1,8 +1,9 @@
 /**
  * Boot-order gate for the 'config' step (D-66.3-03). Boots nothing and mocks nothing: it reads
  * BOOT_STEP_NAMES from source text. The config-version upgrade can log synchronously and throws
- * while the log writer is unset, so 'config' must follow 'logger' and 'stores' (it resyncs the
- * settings mirror store) and precede 'command-runner' and 'i18n'.
+ * while the log writer is unset, so 'config' must follow 'logger' and 'stores' (it reads the
+ * settings documents through the store root the 'stores' step builds) and precede 'command-runner'
+ * and 'i18n'. The step writes nothing: the boot's settings writes are the shell's (98.1-04).
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'

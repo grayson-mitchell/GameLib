@@ -129,7 +129,6 @@ import {
 } from '../logger'
 import { createGlobalConfig } from '../config'
 import { createGameConfigs } from '../game_config'
-import { resyncSettingsMirror } from '../settingsMirrorResync'
 import { resolveAppInfo } from '../host/appInfo'
 import { isPackagedSidecar } from './isPackagedSidecar'
 import { prepareAppFolder } from './appFolderStep'
@@ -345,14 +344,6 @@ function requireShellState(state: BootState): ShellState {
 function requireRpc(state: BootState): SidecarRpc {
   if (!state.rpc) throw new Error('sidecar-rpc step has not run')
   return state.rpc
-}
-
-function requireStores(
-  state: BootState
-): NonNullable<BootState['services']['stores']> {
-  const { stores } = state.services
-  if (!stores) throw new Error('stores step has not run')
-  return stores
 }
 
 function requireStoreRoot(state: BootState): StoreRoot {
@@ -1074,7 +1065,9 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         // `initOnlineMonitor()`'s placement comment below).
         // configBootOrder.test.ts pins it.
         // createGlobalConfig() reads config.json the shell migrated at boot (85-15; the shell owns
-        // the settings family, no flag since 85-21); the per-game registry holds its cache
+        // the settings family, no flag since 85-21) and writes nothing here: the shell also writes a
+        // fresh profile's config.json and brings the store/config.json settings mirror in line with it
+        // before this process starts (98.1-04). The per-game registry holds its cache
         // in its closure and reads global defaults through the config built here. Both read and
         // write the settings documents through the store root's mirror (settingsDocs.ts).
         const config =
@@ -1088,13 +1081,6 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
               requireAppRuntime(state).events.emit('settingChanged', change)
           })
         state.services.config = config
-        // config.json wins over the store/config.json mirror (mirror-only keys kept); synchronous
-        // and guarded so it can never fail boot. The 'stores' step runs before this one.
-        resyncSettingsMirror({
-          config,
-          configStore: requireStores(state).kvs.configStore,
-          logError: (msg, err) => logError([msg, err], LogPrefix.Backend)
-        })
         state.services.gameConfigs =
           prebuilt.gameConfigs ??
           createGameConfigs({

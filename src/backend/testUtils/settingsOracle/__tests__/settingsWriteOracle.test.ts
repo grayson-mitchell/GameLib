@@ -14,8 +14,24 @@ import {
 import { answerFunnelHook } from 'backend/launchrust/funnelHooks'
 import * as compatibilityLayers from 'backend/utils/compatibility_layers'
 
-/** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
+/** The count of goldens in this family; lowering the committed MANIFEST alone cannot weaken the guard. */
 const CASE_FLOOR = 34
+
+/**
+ * The boot's cases, recorded before 98.1-04 deleted the writers they drove. Their goldens stay, and the
+ * Rust replay (`golden_settings_write.rs`) is their one reader. They are still counted here, so the
+ * manifest check covers the whole folder and write mode cannot drop them.
+ */
+const RUST_REPLAY_ONLY = [
+  'fresh-mac',
+  'fresh-linux',
+  'fresh-windows',
+  'first-load-no-game-document',
+  'first-load-existing-game-document',
+  'resync-mirror-absent',
+  'resync-mirror-stale',
+  'resync-mirror-equal'
+]
 
 const STORED_GLOBAL = {
   language: 'fr',
@@ -159,57 +175,6 @@ function configCases(): SettingsWriteCase[] {
   ]
 }
 
-/** The boot's writes: a fresh profile, a first game load, the mirror resync. */
-function bootCases(): SettingsWriteCase[] {
-  const fresh = (platform: SettingsWriteCase['platform']) => ({
-    id: `fresh-${platform}`,
-    description: `the first config.json of a ${platform} profile`,
-    platform,
-    calls: [{ op: 'freshProfile' as const }]
-  })
-  const firstLoad = { platform: 'mac' as const, globalDoc: STORED_GLOBAL }
-  const resynced = {
-    platform: 'mac' as const,
-    globalDoc: STORED_GLOBAL,
-    calls: [{ op: 'resyncMirror' as const }]
-  }
-  return [
-    fresh('mac'),
-    fresh('linux'),
-    fresh('windows'),
-    {
-      ...firstLoad,
-      id: 'first-load-no-game-document',
-      description: 'a first game load with no global and no game document',
-      calls: [{ op: 'firstGameLoad', appName: APP }]
-    },
-    {
-      ...firstLoad,
-      id: 'first-load-existing-game-document',
-      description: 'a first game load with no global document over a game one',
-      gameDocs: { [APP]: { showFps: true, language: 'de' } },
-      calls: [{ op: 'firstGameLoad', appName: APP }]
-    },
-    {
-      ...resynced,
-      id: 'resync-mirror-absent',
-      description: 'mirror resync with no mirror'
-    },
-    {
-      ...resynced,
-      id: 'resync-mirror-stale',
-      description: 'mirror resync over a drifted mirror',
-      mirror: STORED_MIRROR
-    },
-    {
-      ...resynced,
-      id: 'resync-mirror-equal',
-      description: 'mirror resync over a mirror that already agrees',
-      presynced: true
-    }
-  ]
-}
-
 /** The launch funnel's `wine_settings_write`. */
 function hookCases(): SettingsWriteCase[] {
   const hook = (
@@ -307,7 +272,6 @@ const CASES: SettingsWriteCase[] = [
   ...globalCases(),
   ...gameCases(),
   ...configCases(),
-  ...bootCases(),
   ...hookCases(),
   ...refuseCases()
 ]
@@ -330,7 +294,7 @@ describe('settings write oracle (98.1-01)', () => {
   })
 
   it('has the vacuous-pass guards', () => {
-    const ids = CASES.map((c) => c.id)
+    const ids = [...CASES.map((c) => c.id), ...RUST_REPLAY_ONLY]
     syncSettingsManifest(ids, CASE_FLOOR)
     assertSettingsManifest(ids, CASE_FLOOR)
   })

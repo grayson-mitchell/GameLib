@@ -12,7 +12,6 @@ import { migrateTrayIconVariant } from 'common/trayIconVariant'
 
 import {
   readSettingsDoc,
-  settingsDocExists,
   writeSettingsDoc,
   type SettingsDocRoot
 } from './stores/settingsDocs'
@@ -169,16 +168,11 @@ abstract class GlobalConfig {
   /**
    * Load the config file, upgrade if needed.
    *
-   * D-22: on a fresh profile the factory defaults are written as one ordinary document write (a
-   * `replace` frame when the shell owns config.json) and `this.config` already holds them, so the
-   * `getSettings()` below, and every later one, is served from memory: nothing reads the file back
-   * while the shell may not have applied the write yet.
+   * Nothing is written here: the shell writes a fresh profile's config.json at boot, before the
+   * sidecar starts (98.1-04, `settings_write::write_fresh_profile`). With no document to read (a
+   * unit test, or a boot write that failed), `getSettings()` answers the factory defaults.
    */
   protected load() {
-    // Config file doesn't exist, make one.
-    if (!settingsDocExists(this.docs, this.deps.paths.configPath)) {
-      this.resetToDefaults()
-    }
     this.config = this.getSettings()
   }
 }
