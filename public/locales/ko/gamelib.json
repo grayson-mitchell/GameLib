@@ -20,6 +20,7 @@
                 "stalled_other": "{{count}}분 동안 다운로드 진행 상황이 없어 설치가 중지되었습니다"
             },
             "launch": {
+                "didNotStart": "{{title}}을(를) 시작하지 못했습니다. 실행 로그를 확인하세요(설정 > 로그).",
                 "epic": {
                     "credentials": "Epic Games 로그인이 만료되어 {{title}}을(를) 시작하지 못했습니다. Epic Games에서 로그아웃한 뒤 다시 로그인하고 플레이를 누르세요.",
                     "loginFailed": "GameLib이 Epic Games에 로그인하지 못해 {{title}}을(를) 시작하지 못했습니다. 인터넷 연결을 확인하거나 Epic Games에서 로그아웃한 뒤 다시 로그인하세요. 이 게임을 오프라인으로 실행할 수 있다면 게임 설정에서 '게임 오프라인으로 실행'을 켜세요.",

@@ -22,6 +22,7 @@
                 "stalled_other": "Žádný postup stahování po dobu {{count}} minut — instalace byla zastavena"
             },
             "launch": {
+                "didNotStart": "{{title}} se nespustila. Zkontrolujte protokol spuštění (Nastavení > Protokol).",
                 "epic": {
                     "credentials": "Platnost vašeho přihlášení k Epic Games vypršela, proto se {{title}} nespustila. Odhlaste se z Epic Games, znovu se přihlaste a pak stiskněte Hrát.",
                     "loginFailed": "GameLib se nemohl přihlásit k Epic Games, proto se {{title}} nespustila. Zkontrolujte připojení k internetu nebo se odhlaste z Epic Games a znovu přihlaste. Pokud tato hra umí běžet offline, zapněte v jejím nastavení „Spustit hru offline“.",

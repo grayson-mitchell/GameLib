@@ -20,6 +20,7 @@
                 "stalled_other": "{{count}} daqiqadan beri yuklab olish jarayoni yo‘q — o‘rnatish to‘xtatildi"
             },
             "launch": {
+                "didNotStart": "{{title}} ishga tushmadi. Ishga tushirish jurnalini tekshiring (Sozlamalar > Jurnal).",
                 "epic": {
                     "credentials": "Epic Games'ga kirish muddati tugadi, shuning uchun {{title}} ishga tushmadi. Epic Games'dan chiqing, qayta kiring va keyin O'ynash tugmasini bosing.",
                     "loginFailed": "GameLib Epic Games'ga kira olmadi, shuning uchun {{title}} ishga tushmadi. Internet aloqangizni tekshiring yoki Epic Games'dan chiqib, qayta kiring. Agar bu o'yin oflayn ishlay olsa, uning sozlamalarida «O'yinni oflayn rejimda ishga tushiring» ni yoqing.",

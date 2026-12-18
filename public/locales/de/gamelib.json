@@ -564,6 +564,7 @@
                 "stalled_other": "Seit {{count}} Minuten kein Download-Fortschritt — die Installation wurde gestoppt"
             },
             "launch": {
+                "didNotStart": "{{title}} wurde nicht gestartet. Sieh im Startprotokoll nach (Einstellungen > Log).",
                 "epic": {
                     "credentials": "Deine Epic-Games-Anmeldung ist abgelaufen, deshalb wurde {{title}} nicht gestartet. Melde dich bei Epic Games ab, melde dich erneut an und klicke dann auf Spielen.",
                     "loginFailed": "GameLib konnte sich nicht bei Epic Games anmelden, deshalb wurde {{title}} nicht gestartet. Prüfe deine Internetverbindung oder melde dich bei Epic Games ab und wieder an. Wenn dieses Spiel offline laufen kann, aktiviere in seinen Einstellungen „Spiel offline ausführen“.",

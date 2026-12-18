@@ -21,6 +21,7 @@
                 "stalled_other": "Sem progresso no download há {{count}} minutos — a instalação foi interrompida"
             },
             "launch": {
+                "didNotStart": "{{title}} não iniciou. Verifique o log de inicialização (Configurações > Log).",
                 "epic": {
                     "credentials": "Seu login na Epic Games expirou, por isso {{title}} não iniciou. Saia da Epic Games, entre novamente e depois pressione Jogar.",
                     "loginFailed": "O GameLib não conseguiu entrar na Epic Games, por isso {{title}} não iniciou. Verifique sua conexão com a internet, ou saia da Epic Games e entre novamente. Se este jogo puder rodar offline, ative «Iniciar o jogo offline» nas configurações dele.",

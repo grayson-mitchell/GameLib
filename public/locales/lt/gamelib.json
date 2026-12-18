@@ -22,6 +22,7 @@
                 "stalled_other": "Nėra atsisiuntimo pažangos {{count}} minučių — diegimas sustabdytas"
             },
             "launch": {
+                "didNotStart": "{{title}} nebuvo paleistas. Patikrinkite paleidimo žurnalą (Nustatymai > Žurnalas).",
                 "epic": {
                     "credentials": "Jūsų prisijungimo prie Epic Games galiojimas baigėsi, todėl {{title}} nebuvo paleistas. Atsijunkite nuo Epic Games, prisijunkite iš naujo ir paspauskite Žaisti.",
                     "loginFailed": "GameLib nepavyko prisijungti prie Epic Games, todėl {{title}} nebuvo paleistas. Patikrinkite interneto ryšį arba atsijunkite nuo Epic Games ir prisijunkite iš naujo. Jei šis žaidimas gali veikti neprisijungus, jo nustatymuose įjunkite „Paleisti žaidimą kaip neprisijungus“.",

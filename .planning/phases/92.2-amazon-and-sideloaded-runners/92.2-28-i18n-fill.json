@@ -1,0 +1,242 @@
+[
+  {
+    "locale": "ar",
+    "key": "box.error.launch.didNotStart",
+    "value": "لم تبدأ {{title}}. تحقق من سجل التشغيل (الإعدادات > السجل)."
+  },
+  {
+    "locale": "az",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} başlamadı. İşəsalma jurnalını yoxlayın (Parametrlər > Giriş)."
+  },
+  {
+    "locale": "be",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} не запусцілася. Праверце журнал запуску (Налады > Журнал)."
+  },
+  {
+    "locale": "bg",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} не стартира. Проверете дневника за стартиране (Настройки > Журнал)."
+  },
+  {
+    "locale": "br",
+    "key": "box.error.launch.didNotStart",
+    "value": "N'eo ket deuet {{title}} da gregiñ. Gwiriit marilh al lañsañ (Arventennoù > Marilhoù)."
+  },
+  {
+    "locale": "bs",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} se nije pokrenula. Provjerite zapisnik pokretanja (Postavke > Prijavite se)."
+  },
+  {
+    "locale": "ca",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} no s'ha iniciat. Comproveu el registre d'inici (Configuració > Registre)."
+  },
+  {
+    "locale": "cs",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} se nespustila. Zkontrolujte protokol spuštění (Nastavení > Protokol)."
+  },
+  {
+    "locale": "da",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} startede ikke. Tjek startloggen (Indstillinger > Log)."
+  },
+  {
+    "locale": "de",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} wurde nicht gestartet. Sieh im Startprotokoll nach (Einstellungen > Log)."
+  },
+  {
+    "locale": "el",
+    "key": "box.error.launch.didNotStart",
+    "value": "Το {{title}} δεν ξεκίνησε. Ελέγξτε το αρχείο καταγραφής εκκίνησης (Ρυθμίσεις > Αρχεία καταγραφής)."
+  },
+  {
+    "locale": "es",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} no se ha iniciado. Revisa el registro de inicio (Ajustes > Registro)."
+  },
+  {
+    "locale": "et",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} ei käivitunud. Vaata käivituslogi (Seaded > Logi)."
+  },
+  {
+    "locale": "eu",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} ez da abiatu. Begiratu abiaraztearen erregistroa (Ezarpenak > Erregistroa)."
+  },
+  {
+    "locale": "fa",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} اجرا نشد. گزارش اجرا را بررسی کنید (تنظیمات > Log)."
+  },
+  {
+    "locale": "fi",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} ei käynnistynyt. Tarkista käynnistysloki (Asetukset > Loki)."
+  },
+  {
+    "locale": "fr",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} ne s'est pas lancé. Consultez le journal de lancement (Options > Rapport d'événements)."
+  },
+  {
+    "locale": "ga",
+    "key": "box.error.launch.didNotStart",
+    "value": "Níor tosaigh {{title}}. Seiceáil an logáil lainseála (Socruithe > Logáil)."
+  },
+  {
+    "locale": "gl",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} non se iniciou. Comproba o rexistro de inicio (Preferencias > Rexistro)."
+  },
+  {
+    "locale": "he",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} לא הופעל. בדקו את לוג ההפעלה (הגדרות > לוג)."
+  },
+  {
+    "locale": "hr",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} se nije pokrenula. Provjerite zapisnik pokretanja (Postavke > Log)."
+  },
+  {
+    "locale": "hu",
+    "key": "box.error.launch.didNotStart",
+    "value": "A(z) {{title}} nem indult el. Ellenőrizd az indítási naplót (Beállítások > Napló)."
+  },
+  {
+    "locale": "id",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} tidak dimulai. Periksa log peluncuran (Pengaturan > Log)."
+  },
+  {
+    "locale": "it",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} non si è avviato. Controlla il log di avvio (Impostazioni > Log)."
+  },
+  {
+    "locale": "ja",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}}を起動できませんでした。起動ログを確認してください（設定 > ログ）。"
+  },
+  {
+    "locale": "ka",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} ვერ გაიშვა. შეამოწმეთ გაშვების ჟურნალი (პარამეტრები > ჟურნალი)."
+  },
+  {
+    "locale": "ko",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}}을(를) 시작하지 못했습니다. 실행 로그를 확인하세요(설정 > 로그)."
+  },
+  {
+    "locale": "lt",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} nebuvo paleistas. Patikrinkite paleidimo žurnalą (Nustatymai > Žurnalas)."
+  },
+  {
+    "locale": "ml",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} ആരംഭിച്ചില്ല. ലോഞ്ച് ലോഗ് പരിശോധിക്കുക (ക്രമീകരണങ്ങള് > Log)."
+  },
+  {
+    "locale": "nb_NO",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} startet ikke. Sjekk oppstartsloggen (Innstillinger > Logg)."
+  },
+  {
+    "locale": "nl",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} is niet gestart. Controleer het opstartlogboek (Instellingen > Logboek)."
+  },
+  {
+    "locale": "pl",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} nie została uruchomiona. Sprawdź log uruchamiania (Ustawienia > Log)."
+  },
+  {
+    "locale": "pt",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} não arrancou. Consulte o registo de arranque (Definições > Registo de Eventos)."
+  },
+  {
+    "locale": "pt_BR",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} não iniciou. Verifique o log de inicialização (Configurações > Log)."
+  },
+  {
+    "locale": "ro",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} nu a pornit. Verificați jurnalul de lansare (Setări > Buturuga)."
+  },
+  {
+    "locale": "ru",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} не запустилась. Проверьте журнал запуска (Настройки > Журнал)."
+  },
+  {
+    "locale": "sk",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} sa nespustila. Skontrolujte záznam spustenia (Nastavenie > Log)."
+  },
+  {
+    "locale": "sl",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} se ni zagnala. Preverite dnevnik zagona (Nastavitve > Dnevnik)."
+  },
+  {
+    "locale": "sr",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} се није покренула. Проверите дневник покретања (Подешавања > Пријава)."
+  },
+  {
+    "locale": "sv",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} startade inte. Kontrollera startloggen (Inställningar > Logg)."
+  },
+  {
+    "locale": "ta",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} தொடங்கவில்லை. துவக்கப் பதிவைப் பார்க்கவும் (அமைப்புகள் > Log)."
+  },
+  {
+    "locale": "th",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} ไม่เริ่มทำงาน ตรวจสอบบันทึกการเปิดเกม (การตั้งค่า > บันทึก)"
+  },
+  {
+    "locale": "tr",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} başlamadı. Başlatma günlüğünü kontrol edin (Ayarlar > Günlük)."
+  },
+  {
+    "locale": "uk",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} не запустилася. Перевірте журнал запуску (Налаштування > Журнал)."
+  },
+  {
+    "locale": "uz",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} ishga tushmadi. Ishga tushirish jurnalini tekshiring (Sozlamalar > Jurnal)."
+  },
+  {
+    "locale": "vi",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} không khởi động. Hãy kiểm tra nhật ký khởi động (Cài Đặt > Nhật Ký)."
+  },
+  {
+    "locale": "zh_Hans",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} 未能启动。请查看启动日志（设置 > 日志）。"
+  },
+  {
+    "locale": "zh_Hant",
+    "key": "box.error.launch.didNotStart",
+    "value": "{{title}} 未能啟動。請查看啟動日誌（設定 > 日誌）。"
+  }
+]

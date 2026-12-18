@@ -21,6 +21,7 @@
                 "stalled_other": "Sin progreso de descarga durante {{count}} minutos — la instalación se detuvo"
             },
             "launch": {
+                "didNotStart": "{{title}} no se ha iniciado. Revisa el registro de inicio (Ajustes > Registro).",
                 "epic": {
                     "credentials": "Tu inicio de sesión en Epic Games ha caducado, por eso {{title}} no se ha iniciado. Cierra sesión en Epic Games, vuelve a iniciarla y pulsa Jugar.",
                     "loginFailed": "GameLib no pudo iniciar sesión en Epic Games, por eso {{title}} no se ha iniciado. Comprueba tu conexión a internet, o cierra sesión en Epic Games y vuelve a iniciarla. Si este juego puede ejecutarse sin conexión, activa «Ejecutar juego sin conexión» en sus ajustes.",

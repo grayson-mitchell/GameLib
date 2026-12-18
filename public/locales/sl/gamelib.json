@@ -22,6 +22,7 @@
                 "stalled_other": "Brez napredka prenosa {{count}} minut — namestitev je bila ustavljena"
             },
             "launch": {
+                "didNotStart": "{{title}} se ni zagnala. Preverite dnevnik zagona (Nastavitve > Dnevnik).",
                 "epic": {
                     "credentials": "Vaša prijava v Epic Games je potekla, zato se {{title}} ni zagnala. Odjavite se iz Epic Games, znova se prijavite in nato pritisnite Igraj.",
                     "loginFailed": "GameLib se ni mogel prijaviti v Epic Games, zato se {{title}} ni zagnala. Preverite internetno povezavo ali se odjavite iz Epic Games in znova prijavite. Če ta igra lahko deluje brez povezave, v njenih nastavitvah vklopite »Zaženi igro brez povezave«.",

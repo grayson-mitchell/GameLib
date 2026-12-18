@@ -20,6 +20,7 @@
                 "stalled_other": "Tidak ada progres unduhan selama {{count}} menit — instalasi dihentikan"
             },
             "launch": {
+                "didNotStart": "{{title}} tidak dimulai. Periksa log peluncuran (Pengaturan > Log).",
                 "epic": {
                     "credentials": "Login Epic Games Anda sudah kedaluwarsa, jadi {{title}} tidak dimulai. Keluar dari Epic Games, masuk lagi, lalu tekan Mainkan.",
                     "loginFailed": "GameLib tidak dapat masuk ke Epic Games, jadi {{title}} tidak dimulai. Periksa koneksi internet Anda, atau keluar dari Epic Games lalu masuk lagi. Jika game ini bisa berjalan secara luring, aktifkan Jalankan Game Secara Luring di pengaturannya.",

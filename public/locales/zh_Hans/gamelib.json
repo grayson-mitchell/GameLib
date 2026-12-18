@@ -20,6 +20,7 @@
                 "stalled_other": "{{count}} 分钟内没有下载进度 — 安装已停止"
             },
             "launch": {
+                "didNotStart": "{{title}} 未能启动。请查看启动日志（设置 > 日志）。",
                 "epic": {
                     "credentials": "你的 Epic Games 登录已过期，因此 {{title}} 未能启动。请退出 Epic Games，重新登录，然后点击“开始游戏”。",
                     "loginFailed": "GameLib 无法登录 Epic Games，因此 {{title}} 未能启动。请检查你的网络连接，或退出 Epic Games 后重新登录。如果这款游戏可以离线运行，请在其设置中开启“离线运行游戏”。",
