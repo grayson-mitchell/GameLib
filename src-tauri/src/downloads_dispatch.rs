@@ -10,16 +10,16 @@
 use std::future::Future;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use gamelib_core::shutdown::Shutdown;
 use gamelib_downloads::actor::spawn_actor;
 use gamelib_downloads::handle::{Command, DownloadsHandle, QueueState};
-use gamelib_downloads::ports::{CatalogSource, Clock, DownloadsCtx};
+use gamelib_downloads::ports::{Clock, DownloadsCtx};
 use gamelib_downloads::store::{DownloadStore, ROW_KEY};
 use gamelib_engine::install_observer::InstallObserver;
-use gamelib_i18n::Catalog;
+use gamelib_i18n::LiveCatalog;
 use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
@@ -98,15 +98,20 @@ pub(crate) fn install(app: &tauri::AppHandle, user_data: &Path) -> bool {
         return false;
     };
     let (app_root, asset_dir) = crate::steampoll_dispatch::app_root_and_asset_dir(app);
-    let catalog = catalog_source(app_root.join(asset_dir).join("locales"), || {
-        gamelib_steampoll::profile::SidecarProfile::current().and_then(|profile| profile.language())
-    });
+    // In the language of the moment at each notice (93 review WR-06).
+    let catalog = Arc::new(LiveCatalog::following(
+        app_root.join(asset_dir).join("locales"),
+        || {
+            gamelib_steampoll::profile::SidecarProfile::current()
+                .and_then(|profile| profile.language())
+        },
+    ));
     let ctx = DownloadsCtx {
         runner: Arc::new(ShellRunner::new()),
         host: Arc::new(host),
         emitter: Arc::new(emitter),
         clock: Arc::new(SystemClock),
-        catalog,
+        catalog: Arc::new(move || catalog.current()),
         shutdown: gamelib_core::shutdown::global().clone(),
     };
     // `spawn_actor` spawns on the current tokio runtime, and setup runs outside one.
@@ -124,27 +129,6 @@ pub(crate) fn install(app: &tauri::AppHandle, user_data: &Path) -> bool {
         crate::gog_dispatch::release_held_redist(handle);
     }
     true
-}
-
-/// The queue's catalogue source: the catalogue in the language `language` answers at each call (`en` for none), loaded from
-/// `locales_dir` and reloaded only when that language has changed.
-fn catalog_source(
-    locales_dir: std::path::PathBuf,
-    language: impl Fn() -> Option<String> + Send + Sync + 'static,
-) -> CatalogSource {
-    let cache: Mutex<Option<(String, Arc<Catalog>)>> = Mutex::new(None);
-    Arc::new(move || {
-        let language = language().unwrap_or_else(|| "en".to_owned());
-        let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((cached, catalog)) = cache.as_ref() {
-            if *cached == language {
-                return Arc::clone(catalog);
-            }
-        }
-        let catalog = Arc::new(Catalog::load(&locales_dir, &language));
-        *cache = Some((language, Arc::clone(&catalog)));
-        catalog
-    })
 }
 
 /// Waits `delay`, then asks the actor to resume the persisted queue. An exit that begins first ends it with nothing sent.
@@ -601,41 +585,6 @@ mod tests {
         let (handle, ends) = DownloadsHandle::channel(capacity, QueueSnapshot::default());
         assert!(slot.set(handle).is_ok());
         (slot, ends)
-    }
-
-    /// The queue's notices are in the language of the moment, as the TypeScript's were (93 review WR-06).
-    #[test]
-    fn the_queues_catalog_follows_a_language_changed_while_running() {
-        let locales = Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/locales");
-        let german: Value = serde_json::from_str(
-            &std::fs::read_to_string(locales.join("de/translation.json")).unwrap(),
-        )
-        .unwrap();
-        let german = german["notify"]["install"]["paused"].as_str().unwrap();
-        assert_ne!(german, "Installation Paused");
-
-        let language: Arc<Mutex<Option<String>>> = Arc::default();
-        let setting = Arc::clone(&language);
-        let catalog = catalog_source(locales, move || setting.lock().unwrap().clone());
-        let finished = || {
-            catalog().t_unescaped(
-                "notify.install.paused",
-                "the default",
-                &serde_json::Map::new(),
-            )
-        };
-
-        assert_eq!(finished(), "Installation Paused");
-        let first = catalog();
-        assert!(
-            Arc::ptr_eq(&first, &catalog()),
-            "loaded again for no change"
-        );
-
-        *language.lock().unwrap() = Some("de".to_owned());
-        assert_eq!(finished(), german);
-        *language.lock().unwrap() = Some("en".to_owned());
-        assert_eq!(finished(), "Installation Paused");
     }
 
     fn drain(ends: &mut ActorEnds) -> Vec<Command> {

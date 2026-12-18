@@ -707,7 +707,10 @@ async fn replay(case: &Value) -> Replay {
     ctx.ui = Some(Arc::new(TraceUi {
         trace: trace.clone(),
     }));
-    ctx.i18n = Arc::new(gamelib_i18n::Catalog::load(&locales_dir(), "en"));
+    ctx.i18n = gamelib_i18n::LiveCatalog::fixed(Arc::new(gamelib_i18n::Catalog::load(
+        &locales_dir(),
+        "en",
+    )));
     std::fs::create_dir_all(profile.root().join("tmp")).unwrap();
     let new_locator = || {
         CrossoverLocator::with_system_applications(

@@ -9,7 +9,7 @@ use gamelib_core::clock::Clock;
 use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::process::{BoxFuture, SpecRunner};
 use gamelib_core::shutdown::Shutdown;
-use gamelib_i18n::Catalog;
+use gamelib_i18n::{Catalog, LiveCatalog};
 use gamelib_proc::spec::SpecProcRunner;
 use gamelib_store::host::StoreHost;
 use serde::{Deserialize, Serialize};
@@ -178,9 +178,9 @@ pub struct EngineCtx {
     pub ui: Option<Arc<dyn EngineUi>>,
     /// The engine's log. `None` headless.
     pub log: Option<Arc<dyn EngineLog>>,
-    /// The translation catalog the notice texts resolve through. Empty until the shell loads one, so
-    /// every lookup answers its inline default.
-    pub i18n: Arc<Catalog>,
+    /// The catalog the notice and dialog texts resolve through. A fixed empty one until the shell
+    /// hands its own, so a headless context answers each inline default.
+    pub i18n: LiveCatalog,
     /// DXVK, DXVK-NVAPI and vkd3d installs (D-25 (a)): `gamelib-wine` implements it and the shell
     /// injects it, so this crate never depends on that one. [`NoDxvk`] until then.
     pub dxvk: Arc<dyn DxvkInstaller>,
@@ -262,7 +262,7 @@ impl EngineCtx {
             emitter: Arc::new(NullEmitter),
             ui: None,
             log: None,
-            i18n: Arc::new(Catalog::default()),
+            i18n: LiveCatalog::default(),
             dxvk: Arc::new(NoDxvk),
             app_version: DEFAULT_APP_VERSION.to_string(),
             default_wine: Arc::new(|| None),
@@ -318,7 +318,14 @@ impl EngineCtx {
         self
     }
 
+    /// One loaded catalog, in one language.
     pub fn with_i18n(mut self, i18n: Arc<Catalog>) -> EngineCtx {
+        self.i18n = LiveCatalog::fixed(i18n);
+        self
+    }
+
+    /// The catalog the texts follow, such as the shell's over the user's UI language.
+    pub fn with_i18n_source(mut self, i18n: LiveCatalog) -> EngineCtx {
         self.i18n = i18n;
         self
     }

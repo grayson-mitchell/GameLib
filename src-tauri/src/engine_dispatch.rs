@@ -296,6 +296,10 @@ impl FrontendEmitter for AfterStoreChanges {
 
 /// Builds the context from its parts. Split from [`install`] so a unit test can build one without an
 /// `AppHandle`. Nothing here spawns, connects or waits.
+///
+/// `i18n` is the catalog every notice and dialog of the context resolves through. Without it the app
+/// showed the English default of each one, although the 49 locale files carry the translations
+/// (G-92.2-2).
 pub(crate) fn build_ctx(
     host: Arc<StoreHost>,
     user_data: &Path,
@@ -304,7 +308,7 @@ pub(crate) fn build_ctx(
     emitter: Arc<dyn FrontendEmitter>,
     ui: Arc<dyn EngineUi>,
     shutdown: Shutdown,
-    _i18n: LiveCatalog,
+    i18n: LiveCatalog,
 ) -> EngineCtx {
     let clock = Arc::new(SystemClock);
     let emitter: Arc<dyn FrontendEmitter> = Arc::new(AfterStoreChanges {
@@ -334,6 +338,7 @@ pub(crate) fn build_ctx(
     .with_emitter(emitter)
     .with_ui(ui)
     .with_log(Arc::new(engine_log))
+    .with_i18n_source(i18n)
     .with_app_version(native_handlers::app_version())
     .with_dxvk(Arc::new(ShellDxvk::new()))
     .with_default_wine(default_wine_hook(Arc::new(|| std::env::var("PATH").ok())))
@@ -461,6 +466,11 @@ pub(crate) fn install(app: &AppHandle, user_data: &Path) {
     let emitter: Arc<dyn FrontendEmitter> =
         Arc::new(steampoll_dispatch::TauriFrontendEmitter(app.clone()));
     let ui = Arc::new(ShellEngineUi::for_app(app, Arc::clone(&emitter)));
+    // The download queue's catalogue source: the shipped locales, in the profile's language.
+    let (app_root, asset_dir) = steampoll_dispatch::app_root_and_asset_dir(app);
+    let i18n = LiveCatalog::following(app_root.join(asset_dir).join("locales"), || {
+        gamelib_steampoll::profile::SidecarProfile::current().and_then(|profile| profile.language())
+    });
     let ctx = build_ctx(
         Arc::clone(store_boot::host()),
         user_data,
@@ -469,7 +479,7 @@ pub(crate) fn install(app: &AppHandle, user_data: &Path) {
         emitter,
         ui,
         gamelib_core::shutdown::global().clone(),
-        LiveCatalog::default(),
+        i18n,
     );
     // Shared, so the launch deadline and the process watch can reach the context when they fire (87-51).
     let ctx = ctx.share();

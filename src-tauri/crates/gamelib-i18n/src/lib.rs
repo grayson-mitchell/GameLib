@@ -27,11 +27,14 @@
 //!
 //! Not ported: `{{name, format}}` formatters, `$t()` nesting, plural contexts and ordinals; nothing
 //! rendered in Rust uses them. [`Catalog::t`] never applies a plural suffix.
+//!
+//! A [`Catalog`] is one language, loaded once. A long-lived context holds a [`LiveCatalog`] instead,
+//! which asks for the language at each text, so a language change applies to the next one.
 
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde_json::{Map, Value};
 
@@ -201,34 +204,69 @@ impl Catalog {
     }
 }
 
-/// A catalog that follows a language source.
-#[derive(Default)]
-pub struct LiveCatalog;
+/// Where a [`LiveCatalog`] gets the catalog of the moment.
+type CatalogOfTheMoment = Box<dyn Fn() -> Arc<Catalog> + Send + Sync>;
+
+/// A catalog asked for at each text, so a holder that outlives a language change renders the next
+/// text in the new language. [`Default`] is the empty catalog: every text is its inline default.
+pub struct LiveCatalog {
+    source: CatalogOfTheMoment,
+}
+
+impl Default for LiveCatalog {
+    fn default() -> Self {
+        LiveCatalog::fixed(Arc::new(Catalog::default()))
+    }
+}
 
 impl LiveCatalog {
-    pub fn fixed(_catalog: Arc<Catalog>) -> LiveCatalog {
-        LiveCatalog
+    /// Always `catalog`.
+    pub fn fixed(catalog: Arc<Catalog>) -> LiveCatalog {
+        LiveCatalog {
+            source: Box::new(move || Arc::clone(&catalog)),
+        }
     }
 
+    /// The catalog in the language `language` answers at each call (`en` for none), loaded from
+    /// `locales_dir` and reloaded only when that language has changed. Nothing is read until the
+    /// first call.
     pub fn following(
-        _locales_dir: PathBuf,
-        _language: impl Fn() -> Option<String> + Send + Sync + 'static,
+        locales_dir: PathBuf,
+        language: impl Fn() -> Option<String> + Send + Sync + 'static,
     ) -> LiveCatalog {
-        LiveCatalog
+        let cache: Mutex<Option<(String, Arc<Catalog>)>> = Mutex::new(None);
+        LiveCatalog {
+            source: Box::new(move || {
+                let language = language().unwrap_or_else(|| FALLBACK.to_owned());
+                let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some((cached, catalog)) = cache.as_ref() {
+                    if *cached == language {
+                        return Arc::clone(catalog);
+                    }
+                }
+                let catalog = Arc::new(Catalog::load(&locales_dir, &language));
+                *cache = Some((language, Arc::clone(&catalog)));
+                catalog
+            }),
+        }
     }
 
+    /// The catalog of the moment, for a caller that needs several texts in one language.
     pub fn current(&self) -> Arc<Catalog> {
-        Arc::new(Catalog::default())
+        (self.source)()
     }
 
+    /// [`Catalog::t`] on the current catalog.
     pub fn t(&self, key: &str, default: &str, params: &Map<String, Value>) -> String {
         self.current().t(key, default, params)
     }
 
+    /// [`Catalog::t_unescaped`] on the current catalog.
     pub fn t_unescaped(&self, key: &str, default: &str, params: &Map<String, Value>) -> String {
         self.current().t_unescaped(key, default, params)
     }
 
+    /// [`Catalog::t_count`] on the current catalog.
     pub fn t_count(
         &self,
         key: &str,
@@ -239,6 +277,7 @@ impl LiveCatalog {
         self.current().t_count(key, default, count, params)
     }
 
+    /// [`Catalog::language`] of the current catalog.
     pub fn language(&self) -> &'static str {
         self.current().language()
     }
@@ -304,8 +343,6 @@ fn interpolate(template: &str, params: &Map<String, Value>, escape_values: bool)
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
-
     use super::*;
 
     fn params(pairs: &[(&str, &str)]) -> Map<String, Value> {
