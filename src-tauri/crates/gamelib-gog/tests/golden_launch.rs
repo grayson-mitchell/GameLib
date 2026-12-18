@@ -753,10 +753,11 @@ async fn a_setup_inside_a_launch_asks_no_engine_step_and_releases_no_engine() {
 }
 
 /// A setup that only checks its prefix: it runs on the launch's settings, so the engine side is never asked. A setup checks
-/// its prefix once, so `runs` counts the setups.
+/// its prefix once, so `runs` counts the setups. With `hangs`, that check never answers.
 #[derive(Default)]
 struct HookSetup {
     runs: AtomicUsize,
+    hangs: bool,
 }
 
 impl SetupSteps for HookSetup {
@@ -785,6 +786,9 @@ impl SetupSteps for HookSetup {
         _settings: &'a Value,
     ) -> SeamFuture<'a, Result<(), StepFailed>> {
         self.runs.fetch_add(1, Ordering::SeqCst);
+        if self.hangs {
+            return Box::pin(std::future::pending());
+        }
         Box::pin(async { Ok(()) })
     }
 
@@ -898,7 +902,17 @@ impl HookWorld {
     fn set_manifest(&self, manifest: &str) {
         let path = self.world.ctx.paths.manifests_dir.join(&self.world.app);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        if path.is_dir() {
+            std::fs::remove_dir(&path).unwrap();
+        }
         std::fs::write(path, manifest).unwrap();
+    }
+
+    /// A manifest that is there and cannot be read: a failure a retry can cure.
+    fn make_the_manifest_unreadable(&self) {
+        let path = self.world.ctx.paths.manifests_dir.join(&self.world.app);
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(path).unwrap();
     }
 
     /// The record `gogdl import` leaves when it answers no `installedLanguage`.
@@ -990,6 +1004,104 @@ async fn a_game_with_no_install_language_launches_on_the_first_play() {
 async fn a_game_with_a_refused_manifest_launches_on_the_first_play() {
     let game = HookWorld::new(r#"{"version":1}"#);
     plays_twice_and_sets_up_once(&game, "manifest").await;
+}
+
+/// The category line of the launch a Play failed with.
+fn failure(answer: Option<Result<(), LaunchError>>) -> String {
+    answer
+        .expect("a setup ran")
+        .expect_err("the launch was to fail")
+        .general
+}
+
+/// CR-02: a failure a retry can cure fails the launch once. The next one keeps the mark and launches without the setup.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_curable_setup_failure_fails_one_play_then_launches_without_the_setup() {
+    let game = HookWorld::new(EMPTY_MANIFEST);
+    game.make_the_manifest_unreadable();
+    let steps = HookSetup::default();
+
+    assert_eq!(failure(game.play(&steps).await), "Error: read", "Play 1");
+    assert!(!game.listed(), "the mark is taken back");
+
+    assert_eq!(game.play(&steps).await, Some(Ok(())), "Play 2");
+    assert!(game.listed(), "the mark is kept");
+    assert_eq!(
+        game.launched_without_setup(),
+        [format!(
+            "Setup for {} failed again (read); launching without it",
+            game.world.app
+        )]
+    );
+
+    assert_eq!(game.play(&steps).await, None, "Play 3 runs no setup");
+    assert_eq!(steps.runs.load(Ordering::SeqCst), 2);
+}
+
+/// A setup that succeeds forgets the earlier failure: a later one is a first failure again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_success_forgets_the_earlier_failure() {
+    let game = HookWorld::new(EMPTY_MANIFEST);
+    game.make_the_manifest_unreadable();
+    let steps = HookSetup::default();
+    assert_eq!(failure(game.play(&steps).await), "Error: read");
+
+    game.set_manifest(EMPTY_MANIFEST);
+    assert_eq!(game.play(&steps).await, Some(Ok(())));
+    assert!(game.listed());
+
+    // The bottle forgot the game (it was made again), and the setup fails once more.
+    installed_games::remove(&game.folder, &game.world.app).unwrap();
+    game.make_the_manifest_unreadable();
+    assert_eq!(failure(game.play(&steps).await), "Error: read");
+    assert!(!game.listed());
+}
+
+/// WR-27: the funnel drops the launch future when GameLib quits. A setup cut short that way leaves no mark.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_launch_dropped_during_its_setup_takes_the_game_back_out() {
+    let game = HookWorld::new(EMPTY_MANIFEST);
+    let steps = HookSetup {
+        hangs: true,
+        ..HookSetup::default()
+    };
+    assert!(game.mark());
+
+    let waited = tokio::time::timeout(Duration::from_millis(50), game.hook(&steps)).await;
+
+    assert!(waited.is_err(), "the setup was to hang");
+    assert_eq!(steps.runs.load(Ordering::SeqCst), 1);
+    assert!(!game.listed());
+}
+
+/// WR-27: a setup that returns once shutdown has begun may have been cut short, so the mark is taken back even when this
+/// game already failed once, and the setup's answer passes through.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_setup_that_fails_after_shutdown_began_takes_the_mark_back_without_the_bound() {
+    let game = HookWorld::new(EMPTY_MANIFEST);
+    game.make_the_manifest_unreadable();
+    let steps = HookSetup::default();
+    assert_eq!(failure(game.play(&steps).await), "Error: read");
+
+    game.world.ctx.shutdown().token().cancel();
+
+    assert_eq!(failure(game.play(&steps).await), "Error: read", "Play 2");
+    assert!(!game.listed());
+    assert_eq!(game.launched_without_setup(), Vec::<String>::new());
+}
+
+/// The same for a setup that answers Ok: GOG's `run_wine_command` drops the command's result, so a step the quit cut
+/// short can look like it worked.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_setup_that_succeeds_after_shutdown_began_leaves_no_mark() {
+    let game = HookWorld::new(EMPTY_MANIFEST);
+    let steps = HookSetup::default();
+    game.world.ctx.shutdown().token().cancel();
+
+    assert_eq!(game.play(&steps).await, Some(Ok(())));
+
+    assert_eq!(steps.runs.load(Ordering::SeqCst), 1);
+    assert!(!game.listed());
 }
 
 /// The vacuous-pass guard: the manifest counts the files on disk and the floor is the one 92-10 recorded.
