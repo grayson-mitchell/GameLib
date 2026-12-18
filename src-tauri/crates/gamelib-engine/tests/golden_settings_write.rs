@@ -10,6 +10,9 @@
 //! every `game-` and `config-` case is named in `deltas.json`, must still differ from the TS golden, and is
 //! held to the stated set-keys shape instead. A delta that no longer differs fails.
 //!
+//! A `refuse-` case is a call the renderer's guards in the TS dropped. The writer answers a refusal and
+//! leaves every document byte for byte. The one the TS wrote part of is a named delta.
+//!
 //! The `fresh-`, `first-load-`, `resync-` and `hook-` cases are the boot's and the launch funnel's writes:
 //! 98.1-04 and 98.1-08 replay them. Here they are only read and counted.
 //!
@@ -28,15 +31,15 @@ use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::config::SettingsFacts;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform, WineInstallationView};
-use gamelib_engine::settings_write::{set_setting, write_game_config};
+use gamelib_engine::settings_write::{set_setting, write_game_config, WriteRefusal};
 use gamelib_store::host::StoreHost;
 use serde_json::{json, Map, Value};
 
 /// `golden/settings_write` holds at least this many cases; a later edit may raise it, never lower it.
-const CASE_FLOOR: usize = 26;
+const CASE_FLOOR: usize = 34;
 
 /// The families this file replays, and those a later plan replays.
-const REPLAYED: [&str; 3] = ["global-", "game-", "config-"];
+const REPLAYED: [&str; 4] = ["global-", "game-", "config-", "refuse-"];
 const RECORDED_ONLY: [&str; 4] = ["fresh-", "first-load-", "resync-", "hook-"];
 
 fn golden_dir() -> PathBuf {
@@ -417,6 +420,72 @@ fn a_per_game_write_config_merges_the_payload_into_the_stored_entry() {
         failures.extend(check_set_keys(&id, &case, &replay, &deltas));
     }
     assert!(replayed >= 3, "only {replayed} config cases were replayed");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The bytes of every file under `dir`, by path.
+fn tree(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut out = BTreeMap::new();
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            out.extend(tree(&path));
+        } else {
+            out.insert(path.clone(), std::fs::read(&path).unwrap());
+        }
+    }
+    out
+}
+
+/// The answer of one recorded call: the refusal, or `None` when the writer accepted it.
+fn refusal_of(replay: &Replay, call: &Value) -> Option<WriteRefusal> {
+    let app = call["appName"].as_str().unwrap();
+    if call["op"] == "writeConfig" {
+        let payload = call["config"].as_object().unwrap();
+        write_game_config(&replay.ctx, &replay.facts, app, payload).err()
+    } else {
+        let key = call["key"].as_str().unwrap();
+        set_setting(&replay.ctx, &replay.facts, app, key, call.get("value")).err()
+    }
+}
+
+#[test]
+fn a_call_the_ts_guards_dropped_is_refused_and_writes_nothing() {
+    let deltas = deltas();
+    let mut replayed = 0;
+    let mut failures = Vec::new();
+    for (id, case) in cases() {
+        if !id.starts_with("refuse-") {
+            continue;
+        }
+        replayed += 1;
+        let replay = Replay::new(&case);
+        let before = tree(replay.profile.root());
+        for call in case["calls"].as_array().unwrap() {
+            let app = call["appName"].as_str().unwrap();
+            let want = if gamelib_store::host::plain_segment(app) {
+                WriteRefusal::BadEngineOverride
+            } else {
+                WriteRefusal::BadAppName
+            };
+            let got = refusal_of(&replay, call);
+            if got != Some(want) {
+                failures.push(format!("{id}: want {want:?}, answered {got:?}"));
+            }
+        }
+        if tree(replay.profile.root()) != before {
+            failures.push(format!("{id}: a refused call changed a file"));
+        }
+        // The TS either wrote nothing, or its write is a named delta.
+        let ts_wrote = case["after"] != case["before"];
+        if ts_wrote != deltas.contains_key(&id) {
+            failures.push(format!(
+                "{id}: the TS wrote: {ts_wrote}, a delta names it: {}",
+                deltas.contains_key(&id)
+            ));
+        }
+    }
+    assert!(replayed >= 8, "only {replayed} refuse cases were replayed");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 

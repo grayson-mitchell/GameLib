@@ -295,7 +295,9 @@ fn in_stored_order(stored: Option<&Obj>, values: &Map<String, Value>) -> Obj {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
+    use std::collections::BTreeMap;
+    use std::path::{Path, PathBuf};
+    use std::sync::{Arc, Barrier};
 
     use gamelib_core::clock::SystemClock;
     use gamelib_core::shutdown::Shutdown;
@@ -357,6 +359,11 @@ mod tests {
             write_game_config(&self.ctx, &self.facts, app, &config)
         }
 
+        fn global_document(&self) -> Value {
+            let path = self.home.root().join("app").join("config.json");
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+        }
+
         fn path(&self, app: &str) -> std::path::PathBuf {
             self.home
                 .root()
@@ -371,6 +378,223 @@ mod tests {
                 .ok()
                 .map(|bytes| serde_json::from_slice(&bytes).unwrap())
                 .unwrap_or(Value::Null)
+        }
+    }
+
+    /// The bytes of every file under the profile, by path.
+    fn tree(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+        let mut out = BTreeMap::new();
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                out.extend(tree(&path));
+            } else {
+                out.insert(path.clone(), std::fs::read(&path).unwrap());
+            }
+        }
+        out
+    }
+
+    /// A profile holding one global write and one game write.
+    fn seeded() -> Fake {
+        let fake = Fake::new();
+        fake.set("default", "language", json!("fr")).unwrap();
+        fake.set(APP, "showFps", json!(true)).unwrap();
+        fake
+    }
+
+    #[test]
+    fn an_app_name_that_is_not_one_plain_segment_is_refused() {
+        let fake = seeded();
+        let before = tree(fake.home.root());
+        for app in ["..", "a..b", "x/y", "../config", "", "version"] {
+            assert_eq!(
+                fake.set(app, "language", json!("de")),
+                Err(WriteRefusal::BadAppName),
+                "{app:?}"
+            );
+            assert_eq!(
+                fake.write_config(app, json!({ "language": "de" })),
+                Err(WriteRefusal::BadAppName),
+                "{app:?}"
+            );
+            assert_eq!(
+                fake.write_config(app, json!({})),
+                Err(WriteRefusal::BadAppName),
+                "{app:?}"
+            );
+        }
+        assert_eq!(tree(fake.home.root()), before);
+    }
+
+    #[test]
+    fn a_refused_key_or_value_writes_nothing() {
+        let fake = seeded();
+        let before = tree(fake.home.root());
+        let refused = [
+            (APP, "noSuchKey", json!("x"), WriteRefusal::UnknownKey),
+            ("default", "noSuchKey", json!("x"), WriteRefusal::UnknownKey),
+            // A global-only key is not a game's.
+            (
+                APP,
+                "steamGridDbApiKey",
+                json!("x"),
+                WriteRefusal::UnknownKey,
+            ),
+            (APP, "showFps", json!("yes"), WriteRefusal::BadValue),
+            ("default", "maxWorkers", json!("4"), WriteRefusal::BadValue),
+            (
+                APP,
+                "wrapperOptions",
+                json!([{ "exe": "a" }]),
+                WriteRefusal::BadValue,
+            ),
+            (
+                APP,
+                "engineOverride",
+                json!("/bin/wine"),
+                WriteRefusal::BadEngineOverride,
+            ),
+            (
+                APP,
+                "engineOverride",
+                json!(7),
+                WriteRefusal::BadEngineOverride,
+            ),
+            (APP, "showFps", Value::Null, WriteRefusal::NotOptional),
+            (
+                "default",
+                "language",
+                Value::Null,
+                WriteRefusal::NotOptional,
+            ),
+        ];
+        for (app, key, value, want) in refused {
+            assert_eq!(
+                fake.set(app, key, value.clone()),
+                Err(want),
+                "{key} {value}"
+            );
+        }
+        assert_eq!(fake.unset(APP, "showFps"), Err(WriteRefusal::NotOptional));
+        // One refused member refuses the whole payload.
+        for (payload, want) in [
+            (
+                json!({ "language": "de", "noSuchKey": 1 }),
+                WriteRefusal::UnknownKey,
+            ),
+            (
+                json!({ "language": "de", "showFps": "yes" }),
+                WriteRefusal::BadValue,
+            ),
+            (
+                json!({ "language": "de", "engineOverride": "bogus" }),
+                WriteRefusal::BadEngineOverride,
+            ),
+            (
+                json!({ "language": "de", "showFps": null }),
+                WriteRefusal::NotOptional,
+            ),
+        ] {
+            assert_eq!(
+                fake.write_config(APP, payload.clone()),
+                Err(want),
+                "{payload}"
+            );
+        }
+        assert_eq!(tree(fake.home.root()), before);
+    }
+
+    #[test]
+    fn null_or_absent_removes_an_optional_key() {
+        let fake = seeded();
+        fake.set(APP, "engineOverride", json!("crossover")).unwrap();
+        fake.set(APP, "engineOverride", Value::Null).unwrap();
+        let only_show_fps = json!({ APP: { "showFps": true }, "version": "v2" });
+        assert_eq!(fake.document(APP), only_show_fps);
+        fake.set(APP, "maxSharpness", json!(3)).unwrap();
+        fake.unset(APP, "maxSharpness").unwrap();
+        assert_eq!(fake.document(APP), only_show_fps);
+        fake.set(APP, "otherOptions", json!("-x")).unwrap();
+        let written = fake.write_config(APP, json!({ "otherOptions": null }));
+        assert_eq!(written, Ok(Some(vec!["otherOptions".to_string()])));
+        assert_eq!(fake.document(APP), only_show_fps);
+    }
+
+    #[test]
+    fn a_nullable_setting_stores_its_null() {
+        let fake = seeded();
+        fake.set("default", "focusRow", Value::Null).unwrap();
+        let config = fake.global_document();
+        assert_eq!(config["defaultSettings"]["focusRow"], Value::Null);
+        assert!(config["defaultSettings"]
+            .as_object()
+            .unwrap()
+            .contains_key("focusRow"));
+    }
+
+    #[test]
+    fn a_document_from_a_newer_version_refuses_the_write() {
+        let fake = seeded();
+        let newer = r#"{"app-a":{"showFps":true},"version":"v99"}"#;
+        std::fs::write(fake.path("app-z"), newer).unwrap();
+        assert_eq!(
+            fake.set("app-z", "language", json!("de")),
+            Err(WriteRefusal::Io)
+        );
+        assert_eq!(std::fs::read_to_string(fake.path("app-z")).unwrap(), newer);
+    }
+
+    #[test]
+    fn adjacency_a_write_touches_one_key_of_one_game() {
+        let fake = seeded();
+        fake.set("app-b", "showFps", json!(false)).unwrap();
+        fake.set("app-b", "language", json!("it")).unwrap();
+        let other = std::fs::read(fake.path("app-b")).unwrap();
+        let global = fake.global_document();
+        fake.set(APP, "language", json!("de")).unwrap();
+        assert_eq!(std::fs::read(fake.path("app-b")).unwrap(), other);
+        assert_eq!(fake.global_document(), global);
+        assert_eq!(
+            fake.document(APP),
+            json!({ APP: { "showFps": true, "language": "de" }, "version": "v2" })
+        );
+    }
+
+    #[test]
+    fn idempotency_a_second_identical_write_changes_no_byte() {
+        let fake = seeded();
+        fake.set("default", "maxWorkers", json!(2)).unwrap();
+        fake.set(APP, "language", json!("de")).unwrap();
+        let config = json!({ "winePrefix": "/p" });
+        fake.write_config(APP, config.clone()).unwrap();
+        let before = tree(fake.home.root());
+        fake.set("default", "maxWorkers", json!(2)).unwrap();
+        fake.set(APP, "language", json!("de")).unwrap();
+        fake.write_config(APP, config).unwrap();
+        assert_eq!(tree(fake.home.root()), before);
+    }
+
+    #[test]
+    fn concurrency_two_writers_of_one_game_lose_no_update() {
+        let fake = Fake::new();
+        for round in 0..40 {
+            let app = format!("game-{round}");
+            let start = Barrier::new(2);
+            std::thread::scope(|scope| {
+                for (key, value) in [("showFps", json!(true)), ("language", json!("de"))] {
+                    let (fake, app, start) = (&fake, &app, &start);
+                    scope.spawn(move || {
+                        start.wait();
+                        fake.set(app, key, value).unwrap();
+                    });
+                }
+            });
+            assert_eq!(
+                fake.document(&app),
+                json!({ app.as_str(): { "showFps": true, "language": "de" }, "version": "v2" }),
+                "round {round}"
+            );
         }
     }
 

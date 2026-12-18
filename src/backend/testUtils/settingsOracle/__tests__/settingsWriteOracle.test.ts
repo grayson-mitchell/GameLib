@@ -12,7 +12,7 @@ import {
 } from '../harness'
 
 /** The count of cases this file records; lowering the committed MANIFEST alone cannot weaken the guard. */
-const CASE_FLOOR = 26
+const CASE_FLOOR = 34
 
 const STORED_GLOBAL = {
   language: 'fr',
@@ -235,12 +235,78 @@ function hookCases(): SettingsWriteCase[] {
   ]
 }
 
+/** What the renderer's channel guards refuse, through the real `registerSettingsFlows`. */
+function refuseCases(): SettingsWriteCase[] {
+  const refuse = (
+    id: string,
+    description: string,
+    call: SettingsWriteCase['calls'][number]
+  ): SettingsWriteCase => ({
+    id: `refuse-${id}`,
+    description,
+    platform: 'mac',
+    globalDoc: STORED_GLOBAL,
+    gameDocs: { [APP]: { showFps: true } },
+    guarded: true,
+    calls: [call]
+  })
+  const set = (appName: string, key: string, value: unknown) =>
+    ({ op: 'setSetting', appName, key, value }) as const
+  return [
+    refuse(
+      'app-name-dot-dot',
+      'setSetting of the app name ..',
+      set('..', 'showFps', false)
+    ),
+    refuse(
+      'app-name-dot-dot-run',
+      'setSetting of an app name holding ..',
+      set('a..b', 'showFps', false)
+    ),
+    refuse(
+      'app-name-slash',
+      'setSetting of an app name holding a slash',
+      set('x/y', 'showFps', false)
+    ),
+    refuse(
+      'app-name-parent-path',
+      'setSetting of an app name that reaches the global document',
+      set('../config', 'language', 'de')
+    ),
+    refuse('write-config-app-name', 'writeConfig of a parent path app name', {
+      op: 'writeConfig',
+      appName: '../config',
+      config: { language: 'de' }
+    }),
+    refuse(
+      'engine-override-game',
+      'setSetting of an engine id outside the grammar',
+      set(APP, 'engineOverride', '/opt/oracle/evil/wine')
+    ),
+    refuse(
+      'engine-override-global',
+      'setSetting of a global engine id outside the grammar',
+      set('default', 'engineOverride', 'wine-manager:gptk')
+    ),
+    refuse(
+      'engine-override-write-config',
+      'writeConfig carrying an engine id outside the grammar',
+      {
+        op: 'writeConfig',
+        appName: APP,
+        config: { engineOverride: 'bogus', language: 'de' }
+      }
+    )
+  ]
+}
+
 const CASES: SettingsWriteCase[] = [
   ...globalCases(),
   ...gameCases(),
   ...configCases(),
   ...bootCases(),
-  ...hookCases()
+  ...hookCases(),
+  ...refuseCases()
 ]
 
 describe('settings write oracle (98.1-01)', () => {

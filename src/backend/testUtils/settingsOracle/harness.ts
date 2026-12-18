@@ -33,6 +33,7 @@ import {
   type FunnelHookDeps
 } from 'backend/launchrust/funnelHooks'
 import { resyncSettingsMirror } from 'backend/settingsMirrorResync'
+import { registerSettingsFlows } from 'backend/sidecar/settingsFlowRegistration'
 import { dropSettingsDoc, writeSettingsDoc } from 'backend/stores/settingsDocs'
 import type { StoreFrame } from 'backend/stores/storeFrames'
 import { createStoreRegistry } from 'backend/stores/storeRegistry'
@@ -145,6 +146,8 @@ export interface SettingsWriteCase {
   gameDocs?: Record<string, Json>
   /** The mirror was resynced once already before the recorded calls. */
   presynced?: boolean
+  /** `setSetting` and `writeConfig` go through the renderer's channel handlers, guards included. */
+  guarded?: boolean
   calls: SettingsCall[]
 }
 
@@ -293,6 +296,36 @@ function resync({ globalConfig, kvs }: Writers): void {
   })
 }
 
+type Channel = (event: unknown, payload: unknown) => unknown
+
+/**
+ * One `setSetting` or `writeConfig` through the channel `registerSettingsFlows` registers for it, so the
+ * app name and engine id guards in front of the writers run too.
+ */
+async function runGuardedCall(
+  writers: Writers,
+  call: SettingsCall
+): Promise<void> {
+  const { profile, kvs, globalConfig, gameConfigs } = writers
+  const channels = new Map<string, Channel>()
+  const register = (name: string, listener: Channel) => {
+    channels.set(name, listener)
+  }
+  registerSettingsFlows({
+    ipc: { handle: register, on: register },
+    stores: { kvs },
+    config: globalConfig,
+    gameConfigs,
+    paths: profile.paths,
+    sendFrontendMessage: jest.fn()
+  } as unknown as Parameters<typeof registerSettingsFlows>[0])
+  if (call.op !== 'setSetting' && call.op !== 'writeConfig') {
+    throw new Error(`${call.op} has no renderer channel`)
+  }
+  const { op, ...payload } = structuredClone(call)
+  await channels.get(op)?.({}, payload)
+}
+
 async function runCall(writers: Writers, call: SettingsCall): Promise<void> {
   const { kvs, globalConfig, gameConfigs } = writers
   switch (call.op) {
@@ -390,7 +423,7 @@ export async function runSettingsWriteCase(
 
       for (const call of c.calls) {
         try {
-          await runCall(writers, call)
+          await (c.guarded ? runGuardedCall : runCall)(writers, call)
         } catch (error) {
           thrown.push(error instanceof Error ? error.message : String(error))
         }
