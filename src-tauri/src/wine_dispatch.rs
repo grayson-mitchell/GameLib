@@ -1132,6 +1132,34 @@ pub(crate) fn rpc_wine_valid(args: &[Value]) -> Result<Value, String> {
     rpc_wine_op(wine_ctx(), "wine_valid", &wine_valid_args(&wine))
 }
 
+// ── A wine command (`runWineCommand`, `runWineCommandForGame`) ───────────────────────────────────────
+
+/// Decodes the one argument of `runWineCommand`.
+pub(crate) fn parse_run_command(_args: &[Value]) -> Result<(), Rejection> {
+    Err(("(args)", "not_implemented"))
+}
+
+/// Decodes the one argument of `runWineCommandForGame`.
+pub(crate) fn parse_run_for_game(_args: &[Value]) -> Result<(), Rejection> {
+    Err(("(args)", "not_implemented"))
+}
+
+/// `runWineCommand`: the command, the global settings filling what its `gameSettings` leave out.
+pub(crate) fn run_command_reply(
+    _reads: &dyn WineFactReads,
+    _command: &Value,
+) -> Result<Value, String> {
+    Err("run_command_reply: not implemented".to_string())
+}
+
+/// `runWineCommandForGame`: one wine command on a game, in the game's own bottle.
+pub(crate) fn run_for_game_reply(
+    _reads: &dyn WineFactReads,
+    _call: &Value,
+) -> Result<Value, String> {
+    Err("run_for_game_reply: not implemented".to_string())
+}
+
 /// The host facts the crate may not read for `wine_run_command`: this process's environment (the merge
 /// base of a wine command's environment and the `PATH` the umu lookup scans) and the Darwin release. The
 /// sidecar is this shell's child, so its environment is this one's. A variable that is not UTF-8 is left

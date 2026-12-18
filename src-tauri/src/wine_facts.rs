@@ -27,6 +27,8 @@ use serde_json::{json, Map, Value};
 /// The Rust wine ops the channels end in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WineOp {
+    RunCommand,
+    RunCommandForGame,
     DxvkInstallRemove,
     WinetricksApply,
     WinetricksAvailable,
@@ -38,6 +40,8 @@ impl WineOp {
     #[cfg(test)]
     pub(crate) fn name(self) -> &'static str {
         match self {
+            WineOp::RunCommand => "wine_run_command",
+            WineOp::RunCommandForGame => "wine_run_command_for_game",
             WineOp::DxvkInstallRemove => "wine_dxvk_install_remove",
             WineOp::WinetricksApply => "wine_winetricks_apply",
             WineOp::WinetricksAvailable => "wine_winetricks_available",
@@ -56,6 +60,8 @@ pub(crate) trait WineFactReads {
     fn game_settings(&self, app_name: &str) -> Result<Map<String, Value>, String>;
     /// The runner's library entry for the title, `None` for one it lacks.
     fn library_entry(&self, runner: &'static str, app_name: &str) -> Result<Option<Value>, String>;
+    /// A Steam title's cached metadata (`steam_metadata`), which says whether it is native.
+    fn steam_metadata(&self, app_id: &str) -> Option<Value>;
     /// A Steam title's stored bridge verdict (`steam_metadata`'s `bridge`), `None` for one never scanned.
     fn bridge_verdict(&self, app_id: &str) -> Option<BridgeVerdict>;
     /// The `engine_state_get` op.
@@ -118,6 +124,10 @@ impl WineFactReads for ProdWineFactReads {
 
     fn library_entry(&self, runner: &'static str, app_name: &str) -> Result<Option<Value>, String> {
         tauri::async_runtime::block_on(ProdReads.library_entry(runner, app_name))
+    }
+
+    fn steam_metadata(&self, app_id: &str) -> Option<Value> {
+        ProdReads.steam_metadata(app_id)
     }
 
     fn bridge_verdict(&self, app_id: &str) -> Option<BridgeVerdict> {
@@ -198,6 +208,8 @@ impl WineFactReads for ProdWineFactReads {
 
     fn wine_op(&self, op: WineOp, args: &[Value]) -> Result<Value, String> {
         match op {
+            WineOp::RunCommand => wine_dispatch::rpc_wine_run_command(args),
+            WineOp::RunCommandForGame => wine_dispatch::rpc_wine_run_command_for_game(args),
             WineOp::DxvkInstallRemove => wine_dispatch::rpc_wine_dxvk_install_remove(args),
             WineOp::WinetricksApply => wine_dispatch::rpc_wine_winetricks_apply(args),
             WineOp::WinetricksAvailable => wine_dispatch::rpc_wine_winetricks_available(args),
@@ -391,6 +403,19 @@ pub(crate) fn steam_tool_settings(
         return not_own;
     }
     Ok(Ok(settings))
+}
+
+// ── A wine command on a game ─────────────────────────────────────────────────────────────────────────
+
+/// What a wine command on a game needs beyond the command itself (`gatherGameCommandFacts`).
+pub(crate) fn game_command_facts(
+    _reads: &dyn WineFactReads,
+    _runner: &str,
+    _app_name: &str,
+    _pending_install: bool,
+    _tool: bool,
+) -> Result<Value, String> {
+    Err("game_command_facts: not implemented".to_string())
 }
 
 // ── The engine state request ─────────────────────────────────────────────────────────────────────────
@@ -688,6 +713,10 @@ mod tests {
                 .flatten()
                 .find(|entry| entry["app_name"] == app_name)
                 .cloned())
+        }
+
+        fn steam_metadata(&self, app_id: &str) -> Option<Value> {
+            self.scenario["steam"]["metadata"].get(app_id).cloned()
         }
 
         fn bridge_verdict(&self, app_id: &str) -> Option<BridgeVerdict> {
@@ -997,6 +1026,129 @@ mod tests {
                 .filter(|path| !path.starts_with(world.home.root().join("temp")))
                 .collect();
             assert!(changed.is_empty(), "{id}: changed {changed:?}");
+        }
+    }
+
+    // ── A wine command on a game ─────────────────────────────────────────────────────────────────────
+
+    #[test]
+    fn every_run_wine_command_golden_replays() {
+        for (id, golden) in &goldens("runWineCommand") {
+            let world = World::new(golden);
+            let args = golden["args"].as_array().unwrap();
+            let decoded = wine_dispatch::parse_run_command(args);
+            // The decode takes one object; the sidecar's schema refused the rest before the handler ran.
+            assert_eq!(
+                decoded.is_ok(),
+                args.first().is_some_and(Value::is_object),
+                "{id}: {decoded:?}"
+            );
+            // No argument at all was a TypeError in the handler: nothing to replay.
+            let Some(payload) = args.first() else {
+                continue;
+            };
+            let payload = map_strings(payload, &|text| {
+                text.replace("{root}", &world.home.root().to_string_lossy())
+            });
+            let reply = wine_dispatch::run_command_reply(&world, &payload);
+            assert_replays(id, golden, &world, reply);
+        }
+    }
+
+    /// The goldens of an installed sideload title whose entry carries no `install_path`: the TypeScript refused
+    /// them (no wine tool ran), Rust runs them from the executable's folder (98.1-13, `deferred-items.md`).
+    const SIDELOAD_FROM_EXECUTABLE: [&str; 3] = [
+        "runWineCommandForGame/sideload-darwin-installed",
+        "runWineCommandForGame/sideload-darwin-no-install-path",
+        "runWineCommandForGame/sideload-linux-installed",
+    ];
+
+    fn tool_settings_script() -> Value {
+        json!({ "answer": { "kind": "engine", "key": "sideload:sideloadapp1",
+            "settings": { "wineCrossoverBottle": "EngineBottle" } } })
+    }
+
+    #[test]
+    fn every_run_wine_command_for_game_golden_replays() {
+        let mut derived = 0;
+        for (id, golden) in &goldens("runWineCommandForGame") {
+            let mut world = World::new(golden);
+            let args = golden["args"].as_array().unwrap();
+            let decoded = wine_dispatch::parse_run_for_game(args);
+            // Not one object, or a runner no game has: refused by the decode, as by the sidecar's schema.
+            if !args.first().is_some_and(Value::is_object) || args[0]["runner"] == "humble" {
+                assert!(decoded.is_err(), "{id}: {decoded:?}");
+                continue;
+            }
+            // `protonVerb` and `startFolder` are no keys of the call. The handler ignored them; so does the
+            // builder, and the decode refuses them first.
+            if id.ends_with("renderer-wait-and-verb") {
+                assert_eq!(decoded.unwrap_err(), ("0", "unrecognized_keys"), "{id}");
+            } else {
+                assert_eq!(decoded, Ok(()), "{id}");
+            }
+            if !SIDELOAD_FROM_EXECUTABLE.contains(&id.as_str()) {
+                let reply = wine_dispatch::run_for_game_reply(&world, &args[0]);
+                assert_replays(id, golden, &world, reply);
+                continue;
+            }
+            derived += 1;
+            let recorded = &golden["effects"][0]["args"][0];
+            assert_eq!(recorded["unavailable"], "refused", "{id}");
+            if world.scenario["rust"]["engine_resolve_tool_settings"].is_null() {
+                world.scenario["rust"]["engine_resolve_tool_settings"] = tool_settings_script();
+            }
+            let settings = world.scenario["rust"]["engine_resolve_tool_settings"]["answer"]
+                ["settings"]
+                .clone();
+            let reply = wine_dispatch::run_for_game_reply(&world, &args[0]);
+            let (calls, reply) = world.outcome(reply);
+            assert_eq!(reply, golden["reply"], "{id}");
+            assert_eq!(calls[0]["rust"], "engine_resolve_tool_settings", "{id}");
+            let sent = &calls[1]["args"][0];
+            assert_eq!(sent["installPath"], "{root}/games/sideload", "{id}");
+            assert!(sent.get("unavailable").is_none(), "{id}");
+            let settings = map_strings(&settings, &|text| {
+                text.replace(&*world.home.root().to_string_lossy(), "{root}")
+            });
+            assert_eq!(sent["settings"], settings, "{id}");
+        }
+        assert_eq!(derived, SIDELOAD_FROM_EXECUTABLE.len());
+    }
+
+    /// A sideload entry records an executable and no install path, so its folder is the install path. Without an
+    /// absolute executable there is none, and nothing is resolved (no bottle is made for a command Rust refuses).
+    #[test]
+    fn a_sideload_title_runs_from_its_executables_folder_or_not_at_all() {
+        for (executable, expected) in [
+            (Some("/games/quail/game.exe"), Some("/games/quail")),
+            (Some("game.exe"), None),
+            (Some(""), None),
+            (None, None),
+        ] {
+            let mut install = json!({ "platform": "Windows" });
+            if let Some(executable) = executable {
+                install["executable"] = json!(executable);
+            }
+            let world = World::new(&json!({
+                "host": "linux",
+                "scenario": {
+                    "sideload": [{ "app_name": "quail", "runner": "sideload", "install": install }],
+                    "rust": { "engine_resolve_tool_settings": tool_settings_script() }
+                }
+            }));
+            let facts = game_command_facts(&world, "sideload", "quail", false, true).unwrap();
+            assert_eq!(facts["installPath"].as_str(), expected, "{executable:?}");
+            assert_eq!(
+                facts["unavailable"].as_str(),
+                expected.is_none().then_some("refused"),
+                "{executable:?}"
+            );
+            assert_eq!(
+                world.calls.lock().unwrap().len(),
+                usize::from(expected.is_some()),
+                "{executable:?}"
+            );
         }
     }
 }
