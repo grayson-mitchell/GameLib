@@ -287,6 +287,9 @@ pub(crate) enum SendPayload {
     /// `changeTrayColor` (98.1-09): no argument; the `settings` slice worker applies the stored tray variant through the
     /// host's `AppOp::TraySetIcon`, after the writes sent before it.
     ChangeTrayColor,
+    /// `changeLanguage` (98.1-09): the language, already length-checked; the `settings` slice worker stores it through the
+    /// one settings writer and then empties the Epic game info cache.
+    ChangeLanguage(String),
 }
 
 /// Where the store slice worker answers a confirmed write: a one-slot channel the invoke handler
@@ -2138,6 +2141,7 @@ mod tests {
         assert_eq!(
             settings,
             [
+                "changeLanguage",
                 "changeTrayColor",
                 "getGameSettings",
                 "hasExecutable",

@@ -242,6 +242,21 @@ fn apply_stored_tray_variant(
         .map(|_| ())
 }
 
+/// Decodes `changeLanguage`'s one argument.
+pub(crate) fn parse_change_language(_args: &[Value]) -> Result<SendPayload, &'static str> {
+    Err("bad-args")
+}
+
+/// The language change over a given context, with the cache clear as a seam.
+fn change_language_over(
+    _engine: Option<&EngineCtx>,
+    _facts: &dyn Fn() -> SettingsFacts,
+    _language: &str,
+    _clear_game_info: &dyn Fn() -> Result<(), String>,
+    _log: &dyn Fn(&str),
+) {
+}
+
 /// Waits until every settings write sent before this call has run: a native send is not ordered against a native
 /// invoke, so every settings read queues one no-op behind the writes on the `settings` slice and awaits it. With no
 /// slice queue (a bare test context) there is nothing to wait for. The wait ends with the worker: the slice is durable,
@@ -636,10 +651,10 @@ mod tests {
 
     use super::{
         apply_setting_over, apply_stored_tray_variant, apply_write_config_over, boot_facts,
-        boot_settings_with, boot_tray_sync_over, game_settings_over, has_executable_over, or_null,
-        parse_change_tray_color, parse_set_setting, request_app_settings_over,
-        run_set_setting_over, settings_barrier, update_setting_shown, write_config_over,
-        SettingsSources, SteamRead, SETTINGS_BARRIER_JOB,
+        boot_settings_with, boot_tray_sync_over, change_language_over, game_settings_over,
+        has_executable_over, or_null, parse_change_language, parse_change_tray_color,
+        parse_set_setting, request_app_settings_over, run_set_setting_over, settings_barrier,
+        update_setting_shown, write_config_over, SettingsSources, SteamRead, SETTINGS_BARRIER_JOB,
     };
     use crate::native_router::{
         spawn_slice_worker_with, AppOp, NativeCtx, NativeHost, NativeSendJob, SendPayload,
@@ -1067,6 +1082,17 @@ mod tests {
                 SendPayload::ChangeTrayColor => {
                     apply_stored_tray_variant(Some(&engine), &SettingsFacts::default, host.as_ref())
                 }
+                SendPayload::ChangeLanguage(language) => {
+                    std::thread::sleep(delay);
+                    change_language_over(
+                        Some(&engine),
+                        &SettingsFacts::default,
+                        &language,
+                        &|| Ok(()),
+                        &|line| panic!("a change over a context logs nothing: {line}"),
+                    );
+                    Ok(())
+                }
                 SendPayload::SettingsBarrier(reply) => {
                     reply.send(Ok(true));
                     Ok(())
@@ -1195,6 +1221,126 @@ mod tests {
         for args in [vec![json!("dark")], vec![Value::Null]] {
             assert_eq!(parse_change_tray_color(&args), Err("too_big"), "{args:?}");
         }
+    }
+
+    /// The stored global language, or nothing.
+    fn stored_language(fake: &Fake) -> Value {
+        parsed(&fake.config())["defaultSettings"]["language"].clone()
+    }
+
+    /// One language change over this profile: the language stored when the cache was cleared (one entry per clear) and
+    /// the lines logged.
+    fn change_language(
+        fake: &Fake,
+        language: &str,
+        clear: Result<(), String>,
+    ) -> (Vec<Value>, Vec<String>) {
+        let at_clear = Mutex::new(Vec::new());
+        let lines = Mutex::new(Vec::new());
+        change_language_over(
+            Some(&Fake::context(fake.home.root())),
+            &SettingsFacts::default,
+            language,
+            &|| {
+                at_clear.lock().unwrap().push(stored_language(fake));
+                clear.clone()
+            },
+            &|line| lines.lock().unwrap().push(line.to_string()),
+        );
+        (at_clear.into_inner().unwrap(), lines.into_inner().unwrap())
+    }
+
+    #[test]
+    fn a_language_change_is_stored_before_the_game_info_cache_is_cleared() {
+        let fake = Fake::new();
+        fake.boot();
+        let (at_clear, lines) = change_language(&fake, "de", Ok(()));
+        assert_eq!(at_clear, [json!("de")]);
+        assert!(lines.is_empty(), "{lines:?}");
+        assert_eq!(stored_language(&fake), "de");
+        assert_eq!(parsed(&fake.mirror())["settings"]["language"], "de");
+    }
+
+    #[test]
+    fn a_failed_cache_clear_logs_one_line_and_keeps_the_saved_language() {
+        let fake = Fake::new();
+        fake.boot();
+        let (at_clear, lines) = change_language(&fake, "de", Err("/Users/someone".to_string()));
+        assert_eq!(at_clear.len(), 1);
+        assert_eq!(
+            lines,
+            ["changeLanguage: the Epic game info cache was not cleared"]
+        );
+        assert_eq!(stored_language(&fake), "de");
+    }
+
+    #[test]
+    fn a_language_that_cannot_be_saved_logs_one_line_and_the_cache_is_still_cleared() {
+        let cleared = Mutex::new(0);
+        let lines = Mutex::new(Vec::new());
+        change_language_over(
+            None,
+            &SettingsFacts::default,
+            "de",
+            &|| {
+                *cleared.lock().unwrap() += 1;
+                Ok(())
+            },
+            &|line| lines.lock().unwrap().push(line.to_string()),
+        );
+        assert_eq!(*cleared.lock().unwrap(), 1);
+        assert_eq!(
+            lines.into_inner().unwrap(),
+            ["changeLanguage: the language setting was not saved"]
+        );
+    }
+
+    #[test]
+    fn a_language_send_is_refused_unless_it_is_one_short_string() {
+        let long = "x".repeat(35);
+        for language in ["de", "pt_BR", long.as_str()] {
+            assert_eq!(
+                parse_change_language(&[json!(language)]),
+                Ok(SendPayload::ChangeLanguage(language.to_string()))
+            );
+        }
+        for (args, code) in [
+            (vec![], "bad-args"),
+            (vec![json!("de"), json!("fr")], "bad-args"),
+            (vec![json!("")], "too_small"),
+            (vec![json!("x".repeat(36))], "too_big"),
+            (vec![json!(1)], "invalid_type"),
+            (vec![Value::Null], "invalid_type"),
+        ] {
+            assert_eq!(parse_change_language(&args), Err(code), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn a_read_sent_after_a_language_change_answers_the_new_language() {
+        let fake = Fake::new();
+        fake.boot();
+        let engine = Arc::new(Fake::context(fake.home.root()));
+        let ctx = slow_settings_ctx(Arc::clone(&engine), Duration::from_millis(100));
+        send(
+            &ctx,
+            json!({"appName": "default", "key": "language", "value": "fr"}),
+        );
+        ctx.settings_queue
+            .get()
+            .unwrap()
+            .enqueue(NativeSendJob {
+                channel: "changeLanguage",
+                payload: parse_change_language(&[json!("de")]).expect("a valid send"),
+            })
+            .unwrap();
+        let read = tauri::async_runtime::block_on(request_app_settings_over(
+            &ctx,
+            Some(engine),
+            SettingsFacts::default,
+        ))
+        .expect("the read answers");
+        assert_eq!(read["language"], "de");
     }
 
     #[test]
