@@ -15,10 +15,12 @@
 use crate::native_router::{invalid_args, NativeCtx, NativeFuture, SendPayload};
 use gamelib_app::connectivity::{
     ConnectivityPush, ConnectivityStatus, Effect, Event, LogLevel, Monitor, ProbeFailure,
-    PROBE_URLS, SOURCE_RENDERER,
+    OFFLINE_WATCH_INTERVAL_MS, PROBE_URLS, SOURCE_RENDERER,
 };
 use gamelib_core::shutdown::Shutdown;
 use gamelib_log::{Level, Prefix};
+use gamelib_steambridge::head::connectivity::check_with_shutdown;
+use gamelib_steambridge::head::prod::ProdConnectivity;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::future::Future;
@@ -43,10 +45,20 @@ const MIRROR_FRAME: &str = "connectivityMirror";
 /// One request of a probe round: the HTTP status it answered, or the reason word it failed with.
 pub(crate) type ProbeFuture = Pin<Box<dyn Future<Output = Result<u16, String>> + Send>>;
 
-/// What the owner reaches the network through: one HEAD request. The owner holds the bound and the race.
+/// The fresh offline check's answer: `Ok(offline)`, or `Err` for a check that broke (read as "not offline", logged).
+pub(crate) type FreshFuture = Pin<Box<dyn Future<Output = Result<bool, String>> + Send>>;
+
+/// What the owner reaches the network through: one HEAD request for the probe round, and the DNS check the offline watch runs.
+/// The owner holds the bound and the race.
 pub(crate) trait ProbePort: Send + Sync + 'static {
     fn head(&self, url: &str) -> ProbeFuture;
+    /// The offline watch's fresh check (`gamelib_steambridge` `check_with_shutdown`, reason `periodic watch`): whether the machine looks
+    /// offline right now. Holds its own shutdown registrant and ends on the token.
+    fn fresh_check(&self, reason: &str, shutdown: &Shutdown) -> FreshFuture;
 }
+
+/// The reason the offline watch's fresh check logs (`Connectivity: fresh check (periodic watch) -> ...`), the TypeScript's word.
+const WATCH_REASON: &str = "periodic watch";
 
 /// What the owner tells the rest of the shell, so the effects are testable without an `AppHandle`.
 pub(crate) trait Sinks: Send + Sync + 'static {
@@ -169,9 +181,33 @@ impl ConnectivityOwner {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Starts the monitor: the first status is `check-online` and the first round decides. Returns at once.
+    /// Starts the monitor: the first status is `check-online` and the first round decides, and the offline watch begins its beat (the first
+    /// one a full interval from now). Returns at once.
     pub(crate) fn start(self: &Arc<Self>) {
         self.handle(Event::Start);
+        let this = Arc::clone(self);
+        let token = self.shutdown.token();
+        let period = Duration::from_millis(OFFLINE_WATCH_INTERVAL_MS);
+        self.runtime.spawn(async move {
+            let mut beat = tokio::time::interval_at(Instant::now() + period, period);
+            // A beat the runtime missed is not made up: the machine ignores a tick while a check is still running anyway.
+            beat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                tokio::select! {
+                    _ = token.cancelled() => return,
+                    _ = beat.tick() => this.handle(Event::WatchTick),
+                }
+            }
+        });
+    }
+
+    /// A fresh check from outside (the TypeScript `connectivityNow` found the machine offline while the monitor said online): the machine
+    /// hands the decision back to the probe loop, and ignores it unless the status is `online`.
+    pub(crate) fn recheck(self: &Arc<Self>, reason: &str, finding: &str) {
+        self.handle(Event::Recheck {
+            reason: reason.to_string(),
+            finding: finding.to_string(),
+        });
     }
 
     /// What `get-connectivity-status` answers: the last push.
@@ -243,8 +279,27 @@ impl ConnectivityOwner {
                     task.abort();
                 }
             }
-            // The offline watch arms the fresh check in 98-09 task 2; until then nothing sends WatchTick or Recheck.
-            Effect::StartFreshCheck => {}
+            Effect::StartFreshCheck => {
+                // The check runs in its own task so a panic inside it is seen here as a failed check, never a watch that stays in flight.
+                let this = Arc::clone(self);
+                let token = self.shutdown.token();
+                self.runtime.spawn(async move {
+                    let check = this.runtime.spawn({
+                        let port = Arc::clone(&this.probe);
+                        let shutdown = this.shutdown.clone();
+                        async move { port.fresh_check(WATCH_REASON, &shutdown).await }
+                    });
+                    let event = tokio::select! {
+                        _ = token.cancelled() => return,
+                        joined = check => match joined {
+                            Ok(Ok(offline)) => Event::FreshCheckDone { offline },
+                            Ok(Err(error)) => Event::FreshCheckFailed { error },
+                            Err(error) => Event::FreshCheckFailed { error: error.to_string() },
+                        },
+                    };
+                    this.handle(event);
+                });
+            }
             Effect::StatusChanged(status) => self.sinks.status_changed(status),
             Effect::Log { level, line } => self.sinks.log(level, &line),
         }
@@ -289,17 +344,33 @@ pub(crate) fn owner() -> Option<&'static Arc<ConnectivityOwner>> {
 /// Redirects are not followed (a redirect is an answer), and a request that answers with any status counts.
 struct ReqwestProbe {
     client: OnceLock<Result<reqwest::Client, String>>,
+    /// The fresh check's ports: the interfaces, the DNS lookups and the engine context's online flag.
+    fresh: Arc<ProdConnectivity>,
 }
 
 impl ReqwestProbe {
     fn new() -> ReqwestProbe {
         ReqwestProbe {
             client: OnceLock::new(),
+            fresh: Arc::new(ProdConnectivity::new(|| {
+                crate::engine_dispatch::engine_ctx().cloned()
+            })),
         }
     }
 }
 
 impl ProbePort for ReqwestProbe {
+    fn fresh_check(&self, reason: &str, shutdown: &Shutdown) -> FreshFuture {
+        let port = Arc::clone(&self.fresh);
+        let reason = reason.to_string();
+        let shutdown = shutdown.clone();
+        Box::pin(async move {
+            Ok(check_with_shutdown(&*port, &reason, &shutdown)
+                .await
+                .offline)
+        })
+    }
+
     fn head(&self, url: &str) -> ProbeFuture {
         let client = self
             .client
@@ -457,6 +528,29 @@ pub(crate) fn get_connectivity_status(_ctx: Arc<NativeCtx>, args: Vec<Value>) ->
     })
 }
 
+/// The longest a `connectivity_recheck` argument may be: the two words the TypeScript sends are a launch reason (`launch <appId>`) and a source
+/// name (`dns-failed`), both short.
+const RECHECK_ARG_MAX: usize = 128;
+
+/// `RUST_CONNECTIVITY_RECHECK`: `[reason, finding]`, two bounded strings, from the sidecar's `connectivityNow` through the mirror's
+/// `recheckConnectivity`. Feeds [`Event::Recheck`]; the machine ignores it unless the status is `online`. Answers `null`.
+pub(crate) fn rpc_connectivity_recheck(args: &[Value]) -> Result<Value, String> {
+    let (reason, finding) = match args {
+        [Value::String(reason), Value::String(finding)]
+            if !reason.is_empty()
+                && reason.len() <= RECHECK_ARG_MAX
+                && !finding.is_empty()
+                && finding.len() <= RECHECK_ARG_MAX =>
+        {
+            (reason, finding)
+        }
+        _ => return Err("connectivity_recheck:bad-args".to_string()),
+    };
+    let owner = owner().ok_or_else(|| "connectivity_recheck:not-ready".to_string())?;
+    owner.recheck(reason, finding);
+    Ok(Value::Null)
+}
+
 /// `RUST_CONNECTIVITY_STATUS`: the sidecar mirror's boot seed, the same snapshot. Takes no argument.
 pub(crate) fn rpc_connectivity_status(args: &[Value]) -> Result<Value, String> {
     if !args.is_empty() {
@@ -480,10 +574,21 @@ mod tests {
         Hang,
     }
 
+    /// What the scripted fresh check answers.
+    #[derive(Clone)]
+    enum Fresh {
+        Offline(bool),
+        Broken(&'static str),
+        Slow(u64),
+        Panics,
+    }
+
     /// A probe port that answers every URL from a script and counts the requests it was handed.
     struct Scripted {
         script: Mutex<Script>,
         requests: AtomicUsize,
+        fresh: Mutex<Fresh>,
+        fresh_reasons: Mutex<Vec<String>>,
     }
 
     impl Scripted {
@@ -491,7 +596,17 @@ mod tests {
             Arc::new(Scripted {
                 script: Mutex::new(script),
                 requests: AtomicUsize::new(0),
+                fresh: Mutex::new(Fresh::Offline(false)),
+                fresh_reasons: Mutex::new(Vec::new()),
             })
+        }
+
+        fn set_fresh(&self, fresh: Fresh) {
+            *self.fresh.lock().unwrap() = fresh;
+        }
+
+        fn fresh_checks(&self) -> usize {
+            self.fresh_reasons.lock().unwrap().len()
         }
 
         fn set(&self, script: Script) {
@@ -500,6 +615,25 @@ mod tests {
     }
 
     impl ProbePort for Scripted {
+        fn fresh_check(&self, reason: &str, shutdown: &Shutdown) -> FreshFuture {
+            self.fresh_reasons.lock().unwrap().push(reason.to_string());
+            let answer = self.fresh.lock().unwrap().clone();
+            // The real check holds a registrant while it runs; the scripted one does too, so a test sees what a check in flight holds.
+            let registrant = shutdown.register("steambridge-connectivity");
+            Box::pin(async move {
+                let _held = registrant;
+                match answer {
+                    Fresh::Offline(offline) => Ok(offline),
+                    Fresh::Broken(error) => Err(error.to_string()),
+                    Fresh::Slow(ms) => {
+                        tokio::time::sleep(Duration::from_millis(ms)).await;
+                        Ok(true)
+                    }
+                    Fresh::Panics => panic!("the check broke"),
+                }
+            })
+        }
+
         fn head(&self, _url: &str) -> ProbeFuture {
             self.requests.fetch_add(1, Ordering::SeqCst);
             let script = self.script.lock().unwrap().clone();
@@ -817,6 +951,206 @@ mod tests {
             rig.owner.snapshot().retry_in,
             5,
             "no tick fires after the token"
+        );
+    }
+
+    fn statuses(rig: &Rig) -> Vec<String> {
+        rig.rec
+            .pushes()
+            .iter()
+            .map(|p| p["status"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_the_watch_checks_an_online_status_every_fifteen_seconds() {
+        let rig = rig(Script::Answer(200));
+        rig.owner.start();
+        settle().await;
+        assert_eq!(statuses(&rig), vec!["check-online", "online"]);
+        advance(14_999).await;
+        assert_eq!(
+            rig.port.fresh_checks(),
+            0,
+            "the first beat is a full interval away"
+        );
+        advance(1).await;
+        assert_eq!(rig.port.fresh_checks(), 1);
+        advance(15_000).await;
+        assert_eq!(rig.port.fresh_checks(), 2);
+        assert_eq!(
+            *rig.port.fresh_reasons.lock().unwrap(),
+            vec!["periodic watch", "periodic watch"]
+        );
+        // An online answer changes nothing.
+        assert_eq!(statuses(&rig), vec!["check-online", "online"]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_a_watch_that_finds_offline_hands_the_status_back_to_the_probe_loop(
+    ) {
+        let rig = rig(Script::Answer(200));
+        rig.owner.start();
+        settle().await;
+        rig.port.set_fresh(Fresh::Offline(true));
+        // The next round must not answer, so the flip stays visible.
+        rig.port.set(Script::Hang);
+        advance(15_000).await;
+        assert_eq!(
+            statuses(&rig),
+            vec!["check-online", "online", "check-online"]
+        );
+        assert!(rig
+            .rec
+            .logs()
+            .contains(&"Connectivity: check-online (periodic check found offline)".to_string()));
+        // The status is no longer online, so the beat checks nothing more.
+        advance(30_000).await;
+        assert_eq!(rig.port.fresh_checks(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_a_beat_while_a_check_runs_starts_no_second_one() {
+        let rig = rig(Script::Answer(200));
+        rig.owner.start();
+        settle().await;
+        rig.port.set_fresh(Fresh::Slow(20_000));
+        rig.port.set(Script::Hang);
+        advance(15_000).await;
+        assert_eq!(rig.port.fresh_checks(), 1);
+        // The beat at 30 s lands while the 20 s check (started at 15 s) is still running.
+        advance(15_000).await;
+        assert_eq!(
+            rig.port.fresh_checks(),
+            1,
+            "the machine ignores a beat in flight"
+        );
+        advance(5_000).await;
+        assert_eq!(
+            statuses(&rig).last().unwrap(),
+            "check-online",
+            "the slow check's answer lands"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_the_watch_checks_nothing_while_the_status_is_not_online() {
+        let rig = rig(Script::Hang);
+        rig.owner.start();
+        settle().await;
+        advance(60_000).await;
+        assert_eq!(rig.port.fresh_checks(), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_a_broken_check_fails_open_and_the_watch_goes_on() {
+        let rig = rig(Script::Answer(200));
+        rig.owner.start();
+        settle().await;
+        rig.port.set_fresh(Fresh::Broken("resolver gone"));
+        advance(15_000).await;
+        assert_eq!(
+            statuses(&rig),
+            vec!["check-online", "online"],
+            "a broken check never reads as offline"
+        );
+        assert!(rig
+            .rec
+            .logs()
+            .contains(&"Connectivity: periodic check failed: resolver gone".to_string()));
+        advance(15_000).await;
+        assert_eq!(rig.port.fresh_checks(), 2, "the next beat checks again");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_a_check_that_panics_counts_as_failed_and_the_watch_goes_on() {
+        let rig = rig(Script::Answer(200));
+        rig.owner.start();
+        settle().await;
+        rig.port.set_fresh(Fresh::Panics);
+        advance(15_000).await;
+        assert_eq!(statuses(&rig), vec!["check-online", "online"]);
+        assert!(rig
+            .rec
+            .logs()
+            .iter()
+            .any(|l| l.starts_with("Connectivity: periodic check failed:")));
+        advance(15_000).await;
+        assert_eq!(
+            rig.port.fresh_checks(),
+            2,
+            "a panicked check does not leave the watch in flight"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_shutdown_stops_the_watch() {
+        let rig = rig(Script::Answer(200));
+        rig.owner.start();
+        settle().await;
+        rig.shutdown.token().cancel();
+        advance(60_000).await;
+        assert_eq!(rig.port.fresh_checks(), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_a_recheck_moves_an_online_status_back_to_check_online() {
+        let rig = rig(Script::Answer(200));
+        rig.owner.start();
+        settle().await;
+        rig.port.set(Script::Hang);
+        rig.owner.recheck("launch 730", "dns-failed");
+        settle().await;
+        assert_eq!(
+            statuses(&rig),
+            vec!["check-online", "online", "check-online"]
+        );
+        assert!(rig.rec.logs().contains(
+            &"Connectivity: check-online (fresh check at launch 730 found dns-failed)".to_string()
+        ));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_a_recheck_is_ignored_unless_the_status_is_online() {
+        let rig = rig(Script::Hang);
+        rig.owner.start();
+        settle().await;
+        rig.owner.recheck("launch 730", "dns-failed");
+        settle().await;
+        assert_eq!(statuses(&rig), vec!["check-online"]);
+        // Offline is not moved either: nothing would ever leave it but the probe loop.
+        rig.owner
+            .set_status_from_renderer(ConnectivityStatus::Offline);
+        settle().await;
+        rig.owner.recheck("launch 730", "dns-failed");
+        settle().await;
+        assert_eq!(statuses(&rig), vec!["check-online", "offline"]);
+    }
+
+    #[test]
+    fn connectivity_native_the_recheck_arm_takes_two_bounded_strings() {
+        let long = "x".repeat(RECHECK_ARG_MAX + 1);
+        for bad in [
+            vec![],
+            vec![json!("launch 1")],
+            vec![json!("launch 1"), json!("dns-failed"), json!("extra")],
+            vec![json!("launch 1"), json!(3)],
+            vec![json!(null), json!("dns-failed")],
+            vec![json!(""), json!("dns-failed")],
+            vec![json!("launch 1"), json!("")],
+            vec![json!(long), json!("dns-failed")],
+            vec![json!("launch 1"), json!(long)],
+        ] {
+            assert_eq!(
+                rpc_connectivity_recheck(&bad),
+                Err("connectivity_recheck:bad-args".to_string()),
+                "{bad:?}"
+            );
+        }
+        // Well formed, but no owner is installed in this binary's other tests.
+        assert_eq!(
+            rpc_connectivity_recheck(&[json!("launch 1"), json!("dns-failed")]),
+            Err("connectivity_recheck:not-ready".to_string())
         );
     }
 

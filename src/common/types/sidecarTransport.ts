@@ -1300,6 +1300,14 @@ export const RUST_ENGINE_SET_ONLINE = 'engine_set_online' as const
 export const RUST_CONNECTIVITY_STATUS = 'connectivity_status' as const
 
 /**
+ * Phase 98 (98-09): a fresh offline finding handed to the Rust connectivity owner. `connectivity_recheck` takes `[reason, finding]`, two
+ * words of 1 to 128 bytes (`launch <appId>` and `dns-failed`, say), and resolves `null`. Rust moves an `online` status back to
+ * `check-online` so the probe loop decides, and ignores the call at any other status. Bounded. Its one caller is `online_monitor.ts`'s
+ * `recheckConnectivity`, fired by `connectivityNow.ts`. Deleted with the mirror in Phase 98.5.
+ */
+export const RUST_CONNECTIVITY_RECHECK = 'connectivity_recheck' as const
+
+/**
  * Phase 87 (SVC-02, 87-42): the bottle, ledger and selection ops the Steam bridge and the still-TS engine decision
  * reach through the shims in `enginewine/bottles.ts` (every one a typed call over one object argument, which the
  * crate decodes strictly; D-03, D-15). `engine_bottle_prepare` makes a bottle's engine the requested one: it may
@@ -2431,6 +2439,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_WINE_TOOL_CALL,
   RUST_ENGINE_SET_ONLINE,
   RUST_CONNECTIVITY_STATUS,
+  RUST_CONNECTIVITY_RECHECK,
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,

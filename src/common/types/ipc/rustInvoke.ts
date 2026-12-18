@@ -146,6 +146,7 @@ import {
   RUST_WINE_TOOL_CALL,
   RUST_ENGINE_SET_ONLINE,
   RUST_CONNECTIVITY_STATUS,
+  RUST_CONNECTIVITY_RECHECK,
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
@@ -422,6 +423,11 @@ const steaminstallIds = z
   .refine((v) => v.length <= STEAMINSTALL_LIST_MAX, 'too many ids')
 // Phase 90.2 (90.2-20): the Steam launch ops. An appId is a u32 in ASCII digits, refined here and re-decoded by the crate (`gamelib_steamlaunch::ops::decode`, T-90.2-44), so
 // a refusal names no value.
+// Phase 98 (98-09): one word of a connectivity recheck (`launch <appId>`, `dns-failed`): 1 to 128 bytes, refined here (the JSON-schema generator takes no
+// length keyword) and decoded again by the shell, which refuses an empty or overlong one without naming it.
+const connectivityWord = z
+  .string()
+  .refine((v) => v.length >= 1 && v.length <= 128, 'a word of 1 to 128 bytes')
 const steamlaunchAppId = z
   .string()
   .refine(
@@ -1762,6 +1768,11 @@ export const rustInvokeArgs = {
   ]),
   // Phase 98 (98-09): the sidecar connectivity mirror's boot seed: no argument, answers the Rust connectivity owner's last push.
   [RUST_CONNECTIVITY_STATUS]: empty,
+  // Phase 98 (98-09): a fresh offline finding for the Rust connectivity owner: `[reason, finding]`, two words of 1 to 128 bytes (Rust decodes them again).
+  [RUST_CONNECTIVITY_RECHECK]: z.tuple([
+    connectivityWord.meta({ title: 'reason' }),
+    connectivityWord.meta({ title: 'finding' })
+  ]),
   // Phase 87 (SVC-02, 87-42): the bottle, ledger and selection ops. Each takes one object, opaque here and decoded
   // strictly by the crate (every request struct denies unknown fields; the paths, names and keys it is handed are
   // checked there, T-87-82).

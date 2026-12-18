@@ -14,7 +14,10 @@
 import { defined } from './helpers/defined'
 import { createOnlineMonitor, type OnlineMonitor } from '../online_monitor'
 import { createIpcRegistry } from '../sidecar/ipcRegistry'
-import { RUST_CONNECTIVITY_STATUS } from 'common/types/sidecarTransport'
+import {
+  RUST_CONNECTIVITY_RECHECK,
+  RUST_CONNECTIVITY_STATUS
+} from 'common/types/sidecarTransport'
 
 type Push = {
   status: string
@@ -239,6 +242,60 @@ describe('onConnectivityChange / runOnceWhenOnline', () => {
       [expect.stringContaining("'online'"), expect.any(Error)],
       'Connection'
     )
+  })
+})
+
+describe('recheckConnectivity', () => {
+  it('forwards a fresh offline finding to Rust as [reason, finding] when the mirror says online', async () => {
+    const monitor = loadMonitor(push({ status: 'online', seq: 2 }))
+    monitor.start()
+    await flush()
+    requestRustInvoke.mockClear()
+
+    monitor.recheckConnectivity('launch 730', 'dns-failed')
+
+    expect(requestRustInvoke).toHaveBeenCalledTimes(1)
+    expect(requestRustInvoke).toHaveBeenCalledWith(RUST_CONNECTIVITY_RECHECK, [
+      'launch 730',
+      'dns-failed'
+    ])
+  })
+
+  it('sends nothing when the mirror is not online: Rust would ignore it', async () => {
+    const monitor = loadMonitor(push({ status: 'offline', seq: 2 }))
+    monitor.start()
+    await flush()
+    requestRustInvoke.mockClear()
+
+    monitor.recheckConnectivity('launch 730', 'dns-failed')
+
+    expect(requestRustInvoke).not.toHaveBeenCalled()
+  })
+
+  it('leaves the status to the next frame: the call changes nothing locally', async () => {
+    const monitor = loadMonitor(push({ status: 'online', seq: 2 }))
+    monitor.start()
+    await flush()
+
+    monitor.recheckConnectivity('launch 730', 'dns-failed')
+
+    expect(monitor.getConnectivityStatus()).toBe('online')
+  })
+
+  it('logs a failed delivery once, however many fail, and never throws', async () => {
+    const monitor = loadMonitor(push({ status: 'online', seq: 2 }))
+    monitor.start()
+    await flush()
+    mockLogError.mockClear()
+    requestRustInvoke.mockRejectedValue(new Error('shell not ready'))
+
+    expect(() => {
+      monitor.recheckConnectivity('launch 1', 'dns-failed')
+      monitor.recheckConnectivity('launch 2', 'dns-failed')
+    }).not.toThrow()
+    await flush()
+
+    expect(mockLogError).toHaveBeenCalledTimes(1)
   })
 })
 

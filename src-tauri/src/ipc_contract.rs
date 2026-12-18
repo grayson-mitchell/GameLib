@@ -198,6 +198,7 @@ pub(crate) enum RustInvokeChannel {
     WineToolCall,
     EngineSetOnline,
     ConnectivityStatus,
+    ConnectivityRecheck,
     EngineBottlePrepare,
     EngineBottleKillWineserver,
     EngineBottleRemoveBridge,
@@ -500,6 +501,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::WineToolCall,
         RustInvokeChannel::EngineSetOnline,
         RustInvokeChannel::ConnectivityStatus,
+        RustInvokeChannel::ConnectivityRecheck,
         RustInvokeChannel::EngineBottlePrepare,
         RustInvokeChannel::EngineBottleKillWineserver,
         RustInvokeChannel::EngineBottleRemoveBridge,
@@ -802,6 +804,7 @@ impl RustInvokeChannel {
             "wine_tool_call" => Some(RustInvokeChannel::WineToolCall),
             "engine_set_online" => Some(RustInvokeChannel::EngineSetOnline),
             "connectivity_status" => Some(RustInvokeChannel::ConnectivityStatus),
+            "connectivity_recheck" => Some(RustInvokeChannel::ConnectivityRecheck),
             "engine_bottle_prepare" => Some(RustInvokeChannel::EngineBottlePrepare),
             "engine_bottle_kill_wineserver" => Some(RustInvokeChannel::EngineBottleKillWineserver),
             "engine_bottle_remove_bridge" => Some(RustInvokeChannel::EngineBottleRemoveBridge),
@@ -1106,6 +1109,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::WineToolCall => "wine_tool_call",
             RustInvokeChannel::EngineSetOnline => "engine_set_online",
             RustInvokeChannel::ConnectivityStatus => "connectivity_status",
+            RustInvokeChannel::ConnectivityRecheck => "connectivity_recheck",
             RustInvokeChannel::EngineBottlePrepare => "engine_bottle_prepare",
             RustInvokeChannel::EngineBottleKillWineserver => "engine_bottle_kill_wineserver",
             RustInvokeChannel::EngineBottleRemoveBridge => "engine_bottle_remove_bridge",
@@ -4991,6 +4995,20 @@ pub(crate) struct ConnectivityStatusArgs;
 impl ConnectivityStatusArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct ConnectivityRecheckArgs {
+    pub(crate) reason: String,
+    pub(crate) finding: String,
+}
+
+impl ConnectivityRecheckArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let reason = serde_json::from_value(args.first().ok_or_else(|| "connectivity_recheck:bad-args".to_string())?.clone()).map_err(|_| "connectivity_recheck:bad-args".to_string())?;
+        let finding = serde_json::from_value(args.get(1).ok_or_else(|| "connectivity_recheck:bad-args".to_string())?.clone()).map_err(|_| "connectivity_recheck:bad-args".to_string())?;
+        Ok(Self { reason, finding })
     }
 }
 

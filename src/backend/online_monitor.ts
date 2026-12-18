@@ -1,6 +1,9 @@
 import type { ConnectivityStatus } from 'common/types'
 import { sidecarInternalSendArgs } from 'common/types/ipc/sidecarInternal'
-import { RUST_CONNECTIVITY_STATUS } from 'common/types/sidecarTransport'
+import {
+  RUST_CONNECTIVITY_RECHECK,
+  RUST_CONNECTIVITY_STATUS
+} from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 import type { IpcRegistry } from 'backend/sidecar/ipcRegistry'
 import { logError, LogPrefix } from './logger'
@@ -24,7 +27,7 @@ import EventEmitter from 'node:events'
 export interface OnlineMonitorDeps {
   /** Where the `connectivityMirror` frames arrive. */
   ipc: Pick<IpcRegistry, 'on'>
-  /** The sidecar -> Rust request leg: the boot seed, and (task 2) the recheck. */
+  /** The sidecar -> Rust request leg: the boot seed and the recheck. */
   rust: RustInvokeDeps
 }
 
@@ -58,6 +61,7 @@ export function createOnlineMonitor(deps: OnlineMonitorDeps): OnlineMonitor {
   let status: ConnectivityStatus = 'check-online'
   let epoch: string | undefined
   let seq = 0
+  let recheckFailureLogged = false
   const connectivityEmitter = new EventEmitter()
 
   /** Applies one push when it is newer than what the mirror holds. */
@@ -138,9 +142,21 @@ export function createOnlineMonitor(deps: OnlineMonitorDeps): OnlineMonitor {
 
     getConnectivityStatus: () => status,
 
-    // 98-09 task 2 forwards a fresh offline finding to Rust; until then it has nowhere to go.
-    recheckConnectivity() {
-      return undefined
+    // A fresh check found the machine offline while the mirror says online: hand it to Rust, which owns the probe loop and moves its status
+    // back to 'check-online'. Fire and forget; Rust ignores it at any status but online, and the mirror skips the call then too, so a
+    // recheck of an offline machine costs no round trip. A failed call is logged once, then dropped: the next frame sets the status.
+    recheckConnectivity(reason, finding) {
+      if (!isOnline()) return
+      void deps.rust
+        .requestRustInvoke(RUST_CONNECTIVITY_RECHECK, [reason, finding])
+        .catch((error: unknown) => {
+          if (recheckFailureLogged) return
+          recheckFailureLogged = true
+          logError(
+            ['Connectivity mirror: the recheck was not delivered:', error],
+            LogPrefix.Connection
+          )
+        })
     }
   }
 }

@@ -12,6 +12,7 @@ import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
   RUST_ENGINE_SET_ONLINE,
+  RUST_CONNECTIVITY_RECHECK,
   RUST_CONNECTIVITY_STATUS,
   RUST_HUMBLE_ACTION_CLOSE,
   RUST_HUMBLE_ACTION_OPEN,
@@ -228,8 +229,9 @@ describe('rustInvokeArgs', () => {
     // 93-08 (2026-12-17): 293 -> 297, downloads_enqueue, downloads_info, downloads_is_running and downloads_mark_quitting.
     // 93-14 (2026-12-17): 297 -> 298, downloads_run_settled (the bridge hand-off's answer, deleted in Phase 98).
     // Merge of main into 97.3 (2026-12-18): 298 -> 297, the union with the 97.3 security fix that retired steambridge_bottle_stop.
-    // 98-09 (2026-12-18): 297 -> 298, connectivity_status (the sidecar connectivity mirror's boot seed).
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(298)
+    // 98-09 (2026-12-18): 297 -> 298, connectivity_status (the sidecar connectivity mirror's boot seed); 298 -> 299, connectivity_recheck
+    // (the mirror's fresh offline finding for the Rust owner).
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(299)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {
@@ -2230,6 +2232,25 @@ describe('rustInvokeArgs', () => {
   })
 
   // 98-09: the sidecar connectivity mirror's boot seed takes no argument at all.
+  it('connectivity_recheck takes two words of 1 to 128 bytes', () => {
+    const schema = rustInvokeArgs[RUST_CONNECTIVITY_RECHECK]
+    expect(schema.safeParse(['launch 730', 'dns-failed']).success).toBe(true)
+    expect(schema.safeParse(['x'.repeat(128), 'y'.repeat(128)]).success).toBe(
+      true
+    )
+    expect(schema.safeParse([]).success).toBe(false)
+    expect(schema.safeParse(['launch 730']).success).toBe(false)
+    expect(schema.safeParse(['launch 730', 'dns-failed', 'x']).success).toBe(
+      false
+    )
+    expect(schema.safeParse(['', 'dns-failed']).success).toBe(false)
+    expect(schema.safeParse(['launch 730', '']).success).toBe(false)
+    expect(schema.safeParse(['x'.repeat(129), 'dns-failed']).success).toBe(
+      false
+    )
+    expect(schema.safeParse(['launch 730', 3]).success).toBe(false)
+  })
+
   it('connectivity_status takes no argument', () => {
     const schema = rustInvokeArgs[RUST_CONNECTIVITY_STATUS]
     expect(schema.safeParse([]).success).toBe(true)
