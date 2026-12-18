@@ -387,6 +387,16 @@ describe('SideloadDialog', () => {
         }
       ]
     ])
+    // The one-off run still gets the full settings; nothing stores them.
+    expect(windowApi.runWineCommand).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameSettings: {
+          ...mergedSettings,
+          winePrefix: '/prefixes/game',
+          wineVersion: wine
+        }
+      })
+    )
   })
 
   test('running an installer with an engine choice saves only the engine keys', async () => {
@@ -397,6 +407,7 @@ describe('SideloadDialog', () => {
       [{ appName: 'game', config: engineConfig }]
     ])
     expect(windowApi.runWineCommandForGame).toHaveBeenCalledTimes(1)
+    expect(mockGetGameSettings).not.toHaveBeenCalled()
   })
 })
 

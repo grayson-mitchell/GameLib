@@ -328,10 +328,9 @@ export default function InstallOverlay({
     }
     try {
       if (!isWin && wineVersion) {
-        const gameSettings = await window.api.requestGameSettings(game.app_name)
         await writeConfig({
           appName: game.app_name,
-          config: { ...gameSettings, wineVersion }
+          config: { wineVersion }
         })
       }
       void install({

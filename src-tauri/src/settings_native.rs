@@ -1406,6 +1406,34 @@ mod tests {
         );
     }
 
+    /// D-981-01 end to end: what the download dialog sends is all that joins the keys already set.
+    #[test]
+    fn an_install_dialogs_save_adds_only_the_keys_it_sends() {
+        let fake = Fake::new();
+        fake.boot();
+        set(
+            &fake,
+            json!({"appName": "app-a", "key": "showFps", "value": true}),
+        )
+        .0
+        .unwrap();
+        let wine = json!({"bin": "/w/wine64", "name": "Wine", "type": "wine"});
+        let config =
+            json!({"winePrefix": "/p", "wineVersion": wine, "wineCrossoverBottle": "bottle"});
+        let (answer, pushes) = save(&fake, &[json!({"appName": "app-a", "config": config})]);
+        assert_eq!(answer, Ok(Value::Null));
+        assert!(pushes.is_empty());
+        assert_eq!(
+            game(&fake, "app-a")["app-a"],
+            json!({
+                "showFps": true,
+                "winePrefix": "/p",
+                "wineVersion": wine,
+                "wineCrossoverBottle": "bottle"
+            })
+        );
+    }
+
     #[test]
     fn an_empty_config_save_writes_nothing() {
         let fake = Fake::new();

@@ -232,21 +232,15 @@ export default function SideloadDialog({
     })
 
     if (engineOverride) {
-      const gameSettings = await getGameSettings(app_name, 'sideload')
-      if (gameSettings) {
-        await writeConfig({
+      await writeConfig({
+        appName: app_name,
+        config: await engineInstallConfig({
+          runner: 'sideload',
           appName: app_name,
-          config: {
-            ...gameSettings,
-            ...(await engineInstallConfig({
-              runner: 'sideload',
-              appName: app_name,
-              engineOverride,
-              getBottleName: (a) => window.api.getPerGameBottleName(a)
-            }))
-          }
+          engineOverride,
+          getBottleName: (a) => window.api.getPerGameBottleName(a)
         })
-      }
+      })
     }
     setAddingApp(false)
     return backdropClick()
@@ -264,10 +258,6 @@ export default function SideloadDialog({
       exeToRun = path
       try {
         setRunningSetup(true)
-        const gameSettings = await getGameSettings(app_name, 'sideload')
-        if (!gameSettings) {
-          return
-        }
         const engineConfig = engineOverride
           ? await engineInstallConfig({
               runner: 'sideload',
@@ -278,9 +268,7 @@ export default function SideloadDialog({
           : null
         await writeConfig({
           appName: app_name,
-          config: engineConfig
-            ? { ...gameSettings, ...engineConfig }
-            : { ...gameSettings, winePrefix, wineVersion }
+          config: engineConfig ?? { winePrefix, wineVersion }
         })
         if (engineConfig) {
           // CR-04: the backend resolves the game's own bottle (creating it) from the config just
@@ -293,6 +281,10 @@ export default function SideloadDialog({
             pendingInstall: true
           })
         } else {
+          const gameSettings = await getGameSettings(app_name, 'sideload')
+          if (!gameSettings) {
+            return
+          }
           await window.api.runWineCommand({
             commandParts: [exeToRun],
             wait: true,

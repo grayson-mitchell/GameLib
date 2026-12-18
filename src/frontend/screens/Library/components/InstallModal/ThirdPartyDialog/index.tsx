@@ -77,28 +77,23 @@ export default function ThirdPartyDialog({
   const anticheatInfo = hasAnticheatInfo(gameInfo)
 
   const proceedInstall = useCallback(async () => {
-    // Write Default game config with prefix on linux
+    // Save only what this dialog chose: every other setting keeps following
+    // the global value (D-981-01).
     if (!isWin) {
-      const gameSettings = await window.api.requestGameSettings(appName)
-
       if (engineOverride) {
         await writeConfig({
           appName,
-          config: {
-            ...gameSettings,
-            ...(await engineInstallConfig({
-              runner,
-              appName,
-              engineOverride,
-              getBottleName: (a) => window.api.getPerGameBottleName(a)
-            }))
-          }
+          config: await engineInstallConfig({
+            runner,
+            appName,
+            engineOverride,
+            getBottleName: (a) => window.api.getPerGameBottleName(a)
+          })
         })
       } else if (wineVersion) {
         await writeConfig({
           appName,
           config: {
-            ...gameSettings,
             winePrefix,
             wineVersion,
             wineCrossoverBottle: crossoverBottle
