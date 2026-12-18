@@ -24,8 +24,10 @@ use gamelib_steambridge::head::prod::ProdConnectivity;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::future::Future;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{mpsc, Arc, Mutex, MutexGuard, OnceLock};
+use std::thread;
 use std::time::Duration;
 use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::Instant;
@@ -408,9 +410,76 @@ fn engine_word(status: ConnectivityStatus) -> &'static str {
     }
 }
 
+/// The engine edge's work for one status: sets the engine's online flag (which also drives the download queue's pause and resume and the
+/// GOG online legs). A failure is logged as a fixed line; the engine keeps its last value, which the next change corrects (T-87-75).
+fn set_engine_online(status: ConnectivityStatus) {
+    let word = json!({ "status": engine_word(status) });
+    if crate::engine_dispatch::rpc_engine_set_online(&[word]).is_err() {
+        gamelib_log::log(
+            Prefix::Connection,
+            Level::Warning,
+            "Connectivity: the engine's online flag could not be set",
+        );
+    }
+}
+
+/// The ordered hand-off from the owner's tasks to the engine's online flag (CR-01).
+///
+/// `rpc_engine_set_online` drives `gamelib_engine::dispatch_sync`, which answers `engine_set_online:wrong-thread` and does nothing when a
+/// tokio runtime context is current. Every probe-driven status change reaches [`Sinks::status_changed`] from a task on the runtime, so the
+/// call cannot run there. One dedicated plain `std` thread owns it instead: the sink sends each status down an `mpsc` channel (a single
+/// consumer keeps the changes in the order the owner made them) and returns at once, so the owner's lock is never held across the engine
+/// call.
+///
+/// **Rust shutdown contract.** The thread holds a `gamelib_core::shutdown::global()` registrant (`connectivity-engine-edge`) for exactly
+/// the one item it is applying, so exit waits for an edge in flight and never for an idle thread. An item dequeued after the token is
+/// cancelled is dropped: the engine is shutting down. The work per item is the engine's local flag plus two in-process hooks, no wait.
+struct EngineEdge {
+    tx: Option<mpsc::Sender<ConnectivityStatus>>,
+}
+
+impl EngineEdge {
+    /// Starts the thread; `apply` runs once per status, in order, on that thread. A thread that cannot start leaves an edge that logs and
+    /// drops each status (the next change corrects the flag).
+    fn start(
+        shutdown: Shutdown,
+        apply: impl Fn(ConnectivityStatus) + Send + 'static,
+    ) -> EngineEdge {
+        let (tx, rx) = mpsc::channel::<ConnectivityStatus>();
+        let spawned = thread::Builder::new()
+            .name("connectivity-engine-edge".to_string())
+            .spawn(move || {
+                let token = shutdown.token();
+                while let Ok(status) = rx.recv() {
+                    if token.is_cancelled() {
+                        continue;
+                    }
+                    let _held = shutdown.register("connectivity-engine-edge");
+                    // A panic in the edge ends this item, not the thread: the next change still reaches the engine.
+                    let _ = catch_unwind(AssertUnwindSafe(|| apply(status)));
+                }
+            });
+        EngineEdge {
+            tx: spawned.is_ok().then_some(tx),
+        }
+    }
+
+    fn send(&self, status: ConnectivityStatus) {
+        let sent = matches!(&self.tx, Some(tx) if tx.send(status).is_ok());
+        if !sent {
+            gamelib_log::log(
+                Prefix::Connection,
+                Level::Warning,
+                "Connectivity: the engine's online flag could not be set",
+            );
+        }
+    }
+}
+
 /// The production sinks: the renderer through the shell's emitter, the sidecar through its frame writer, and the in-process listeners.
 struct ShellSinks {
     emitter: Arc<dyn gamelib_core::emitter::FrontendEmitter>,
+    edge: EngineEdge,
 }
 
 impl Sinks for ShellSinks {
@@ -423,18 +492,10 @@ impl Sinks for ShellSinks {
     }
 
     fn status_changed(&self, status: ConnectivityStatus) {
-        // The sign-in owner starts a pass on a non-online to online edge (92.3-14); the engine flag drives the download queue's pause and
-        // resume and the GOG online legs (`rpc_engine_set_online`). Both are in process now: no sidecar frame is sniffed.
+        // The sign-in owner starts a pass on a non-online to online edge (92.3-14); it is in process and takes no engine call, so it stays
+        // inline. The engine flag (the download queue's pause and resume, the GOG online legs) goes to the edge thread (CR-01).
         crate::signin_dispatch::observe_connectivity(status.as_str());
-        let word = json!({ "status": engine_word(status) });
-        if crate::engine_dispatch::rpc_engine_set_online(&[word]).is_err() {
-            // Fixed line: the engine keeps its last value, which the next change corrects (T-87-75).
-            gamelib_log::log(
-                Prefix::Connection,
-                Level::Warning,
-                "Connectivity: the engine's online flag could not be set",
-            );
-        }
+        self.edge.send(status);
     }
 
     fn log(&self, level: LogLevel, line: &str) {
@@ -458,6 +519,7 @@ pub(crate) fn start_connectivity(app: &tauri::AppHandle) {
     };
     let sinks = Arc::new(ShellSinks {
         emitter: Arc::new(crate::steampoll_dispatch::TauriFrontendEmitter(app.clone())),
+        edge: EngineEdge::start(gamelib_core::shutdown::global().clone(), set_engine_online),
     });
     let runtime = tauri::async_runtime::handle().inner().clone();
     let owner = ConnectivityOwner::new(
@@ -1161,6 +1223,141 @@ mod tests {
         assert_eq!(engine_word(ConnectivityStatus::CheckOnline), "unknown");
         assert_eq!(engine_word(ConnectivityStatus::Online), "online");
         assert_eq!(engine_word(ConnectivityStatus::Offline), "offline");
+    }
+
+    /// Collects what the edge thread was handed and whether a tokio runtime context was current when it ran (CR-01).
+    #[derive(Default)]
+    struct EdgeLog {
+        seen: Mutex<Vec<(ConnectivityStatus, bool)>>,
+    }
+
+    impl EdgeLog {
+        fn apply(&self, status: ConnectivityStatus) {
+            let in_runtime = tokio::runtime::Handle::try_current().is_ok();
+            self.seen.lock().unwrap().push((status, in_runtime));
+        }
+
+        fn seen(&self) -> Vec<(ConnectivityStatus, bool)> {
+            self.seen.lock().unwrap().clone()
+        }
+    }
+
+    struct NullEmitter;
+    impl gamelib_core::emitter::FrontendEmitter for NullEmitter {
+        fn emit(&self, _channel: &str, _args: Vec<Value>) {}
+    }
+
+    /// The real `ShellSinks`, with the edge's engine call replaced by a recorder (the only seam: the hand-off is production code).
+    fn shell_sinks_over(log: &Arc<EdgeLog>, shutdown: &Shutdown) -> Arc<ShellSinks> {
+        let log = Arc::clone(log);
+        Arc::new(ShellSinks {
+            emitter: Arc::new(NullEmitter),
+            edge: EngineEdge::start(shutdown.clone(), move |status| log.apply(status)),
+        })
+    }
+
+    async fn wait_for_edge(log: &EdgeLog, count: usize) {
+        for _ in 0..500 {
+            if log.seen().len() >= count {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!(
+            "the edge thread did not apply {count} statuses: {:?}",
+            log.seen()
+        );
+    }
+
+    #[tokio::test]
+    async fn connectivity_native_engine_edge_runs_off_the_runtime_for_a_probe_driven_change() {
+        // CR-01: the first round answers inside a spawned task on the runtime, so `status_changed(Online)` is reached from there. The engine
+        // call (`dispatch_sync` refuses `wrong-thread` under a runtime context) must run on the edge's plain thread.
+        let log = Arc::new(EdgeLog::default());
+        let shutdown = Shutdown::new();
+        let sinks = shell_sinks_over(&log, &shutdown);
+        let owner = ConnectivityOwner::new(
+            "epoch-test".to_string(),
+            Scripted::new(Script::Answer(200)),
+            sinks,
+            shutdown.clone(),
+            tokio::runtime::Handle::current(),
+        );
+        owner.start();
+        wait_for_edge(&log, 2).await;
+        assert_eq!(
+            log.seen(),
+            vec![
+                (ConnectivityStatus::CheckOnline, false),
+                (ConnectivityStatus::Online, false)
+            ],
+            "every engine edge ran with no runtime context, in the owner's order"
+        );
+    }
+
+    #[tokio::test]
+    async fn connectivity_native_engine_edge_keeps_the_order_of_changes_from_a_task() {
+        let log = Arc::new(EdgeLog::default());
+        let shutdown = Shutdown::new();
+        let sinks = shell_sinks_over(&log, &shutdown);
+        let sent = [
+            ConnectivityStatus::Offline,
+            ConnectivityStatus::CheckOnline,
+            ConnectivityStatus::Online,
+            ConnectivityStatus::Offline,
+        ];
+        tokio::spawn(async move {
+            for status in sent {
+                sinks.status_changed(status);
+            }
+        })
+        .await
+        .unwrap();
+        wait_for_edge(&log, sent.len()).await;
+        let statuses: Vec<_> = log.seen().into_iter().map(|(s, _)| s).collect();
+        assert_eq!(statuses, sent.to_vec());
+    }
+
+    #[tokio::test]
+    async fn connectivity_native_engine_edge_holds_a_registrant_only_while_applying_and_drops_after_cancel(
+    ) {
+        let shutdown = Shutdown::new();
+        let (entered_tx, entered_rx) = mpsc::channel::<()>();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let release_rx = Mutex::new(release_rx);
+        let applied = Arc::new(Mutex::new(Vec::new()));
+        let edge = {
+            let applied = Arc::clone(&applied);
+            let entered_tx = Mutex::new(entered_tx);
+            EngineEdge::start(shutdown.clone(), move |status| {
+                applied.lock().unwrap().push(status);
+                entered_tx.lock().unwrap().send(()).unwrap();
+                release_rx.lock().unwrap().recv().unwrap();
+            })
+        };
+        edge.send(ConnectivityStatus::Online);
+        tokio::task::spawn_blocking(move || {
+            entered_rx.recv_timeout(Duration::from_secs(5)).unwrap()
+        })
+        .await
+        .unwrap();
+        // One item in flight: exit would wait for it, and name it when it overran.
+        assert_eq!(
+            shutdown.drain(Duration::from_millis(50)),
+            vec!["connectivity-engine-edge"]
+        );
+        release_tx.send(()).unwrap();
+        // Idle again: nothing held. Then cancel, and a later status is dropped, not applied.
+        for _ in 0..200 {
+            if shutdown.drain(Duration::from_millis(10)).is_empty() {
+                break;
+            }
+        }
+        assert!(shutdown.drain(Duration::from_millis(10)).is_empty());
+        shutdown.token().cancel();
+        edge.send(ConnectivityStatus::Offline);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(*applied.lock().unwrap(), vec![ConnectivityStatus::Online]);
     }
 
     struct NoHost;
