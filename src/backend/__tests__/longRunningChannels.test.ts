@@ -59,13 +59,8 @@ const EXPECTED_LONG_RUNNING_CHANNELS = [
   // (gog/library.ts:624) and can re-enter itself on a retry (legendary/library.ts:260) --
   // either can plausibly exceed the 60s INVOKE_TIMEOUT bound on a cold cache or slow CDN.
   'getInstallInfo',
-  // Phase 35 plan 07 (folded todo `2026-08-24-opendialog-is-missing-from-long-running-channels`,
-  // threat T-35-30): an OS-native file/folder picker is open for exactly as long as the person
-  // in front of it deliberates and carries no internal deadline at all. Added on a MEASUREMENT
-  // per this list's own precedent (`35-AB-RETEST.md` item 3): a 65s picker session on the Tauri
-  // leg produced `response for unknown/timed-out id=4465 (dropped)` and no backend work, while
-  // the same wait under Electron reached rsync.
-  'openDialog',
+  // Phase 35 plan 07 listed `openDialog` here (an OS picker has no internal deadline); Phase 98 (98-06) removed it: the Rust native
+  // router answers it, and a native invoke has no sidecar transport bound.
   // Todo `2026-10-05-long-running-wine-and-sync-channels-hit-the-60s-invoke-timeout`: each of
   // these awaits a child process or a network transfer with no wall-clock ceiling of its own --
   // a Wine installer run with `wait: true`, the winetricks GUI until the user closes it, a

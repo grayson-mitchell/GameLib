@@ -51,7 +51,8 @@ export const RUST_FILES_FLOOR = 40
 // 288 -> 284 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 284.
 // 284 -> 282 at Phase 98 plan 98-01 (2026-12-18): `sidecar/clipboardFlowRegistration.ts` and `appshell/appManagement.ts` are deleted; measured 282.
 // 282 -> 280 at Phase 98 plan 98-05 (2026-12-18): `sidecar/devEpicCookieSweepRegistration.ts` and `constants/urls.ts` deleted; measured 280.
-export const BACKEND_FILES_FLOOR = 280
+// 280 -> 278 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts` and `utils/openDialog.ts` deleted; measured 278.
+export const BACKEND_FILES_FLOOR = 278
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

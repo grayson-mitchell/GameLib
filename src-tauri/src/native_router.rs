@@ -335,6 +335,9 @@ pub(crate) enum AppOp {
     Notify,
     /// `app_lifecycle::rpc_app_relaunch` (98-05): no args; restarts the app and never returns when it works.
     Relaunch,
+    /// `dialogs::rpc_dialog_open` (98-06): one options object; shows the OS open dialog and answers the picked path, or null when
+    /// the person cancelled. It blocks until they choose, so it runs on the blocking pool.
+    DialogOpen,
 }
 
 /// The real host: the opener plugin through the app handle.
@@ -376,6 +379,7 @@ impl NativeHost for AppNativeHost {
             )
             .map(Value::String),
             AppOp::Relaunch => crate::app_lifecycle::rpc_app_relaunch(&self.0),
+            AppOp::DialogOpen => crate::dialogs::rpc_dialog_open(&args, &self.0),
         }
     }
 }
@@ -693,6 +697,9 @@ impl NativeRouter {
             "getAppManagementStatus",
             app_shell_native::get_app_management_status,
         );
+        // Phase 98 (98-06): the renderer's open-file dialog, shown by the host's `AppOp::DialogOpen` on the blocking pool. A native invoke
+        // has no transport bound, so it needs no `LONG_RUNNING_CHANNELS` entry. The sidecar no longer registers it (one owner).
+        invoke.insert("openDialog", app_shell_native::open_dialog);
         // Phase 92.3 (92.3-14): this launch's sign-in probe outcomes, a pure getter over the shell's sign-in owner (slice `signin`).
         // The sidecar no longer registers it.
         invoke.insert(
@@ -2160,6 +2167,7 @@ mod tests {
         "clipboardWriteText",
         "getMaxCpus",
         "getAppManagementStatus",
+        "openDialog",
         "openAppManagementSettings",
         "openKofiPage",
         "openLoginPage",

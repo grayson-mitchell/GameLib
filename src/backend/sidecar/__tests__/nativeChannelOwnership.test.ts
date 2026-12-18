@@ -90,7 +90,8 @@ const RENDERER_CHANNELS_FLOOR = 231
 // 354 -> 351 at the merge of main into 97.3 (2026-12-18): 97.3-18 deleted the 3 non-test files of testUtils/steamBridgeOracle; measured 351.
 // 351 -> 350 at Phase 98 plan 98-01 (2026-12-18): clipboardFlowRegistration.ts and appshell/appManagement.ts deleted (98-04's onlineMonitorOracle/harness.ts added one first, so the walk read 352); measured 350.
 // 350 -> 348 at Phase 98 plan 98-05 (2026-12-18): `sidecar/devEpicCookieSweepRegistration.ts` and `constants/urls.ts` deleted (the dead dev cookie-sweep channel and the three page URLs that moved to Rust); measured 348.
-const BACKEND_FILES_FLOOR = 348
+// 348 -> 346 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts` and `utils/openDialog.ts` deleted (`openDialog` is a native `app-shell` channel); measured 346.
+const BACKEND_FILES_FLOOR = 346
 
 /**
  * RENDERER_CHANNELS names that no static registration matches, each with the route that serves it.
@@ -115,11 +116,8 @@ const MULTI_REGISTRATION: Record<string, { files: string[]; reason: string }> =
       reason:
         'language.ts only quotes the old main.ts addListener in its header; the live ipc.on is in appShellFlowRegistration.ts'
     },
-    openDialog: {
-      files: ['sidecar/dialogFlowRegistration.ts', 'utils/openDialog.ts'],
-      reason:
-        'utils/openDialog.ts only quotes the old main.ts addHandler in its header; the live registration is dialogFlowRegistration.ts'
-    },
+    // 98-06: `openDialog` left this ledger. It is a native `app-shell` channel; `sidecar/dialogFlowRegistration.ts` and
+    // `utils/openDialog.ts` (the shared handler body that only quoted the old main.ts addHandler) are deleted.
     // 90-15: steam/user.ts's comment no longer quotes addListener(logoutSteam) or addListener(quit), so the
     // `logoutSteam` entry (its live ipc.on went native) and steam/user.ts's share of `quit` are gone.
     quit: {

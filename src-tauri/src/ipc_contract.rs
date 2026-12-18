@@ -1557,6 +1557,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "login",
     "logoutAmazon",
     "logoutLegendary",
+    "openDialog",
     "persistBottleWineVersion",
     "readConfig",
     "redeemSteamKey",

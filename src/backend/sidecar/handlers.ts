@@ -66,7 +66,6 @@ import { registerSteamFlows } from './steamFlowRegistration'
 import { registerSteamAuthFlows } from './steamAuthFlowRegistration'
 import { registerInstallFlows } from './installFlowRegistration'
 import { registerSettingsFlows } from './settingsFlowRegistration'
-import { registerDialogFlows } from './dialogFlowRegistration'
 import {
   registerAppShellFlows,
   registerProcessShortcut
@@ -188,10 +187,8 @@ export function registerHandlers(deps: {
   })
   // Phase 98 (98-05, D-10): the dev-only `devSweepEpicCookieDomain` channel and its registration are gone (unreachable from the
   // renderer, and the Rust cookie-clear arm it drove is still the logout path's).
-  // WR-02: without this, plan 30-03's native picker chain was unreachable — `openDialog`
-  // is the only backend channel that reaches `dialog.showOpenDialog`, and its sole other
-  // caller (`main.ts`) is not in the sidecar's import graph.
-  registerDialogFlows({ ipc, dialogs: deps.services.host.dialogs })
+  // Phase 98 (98-06): `openDialog` is answered by the Rust native router (the `app-shell` slice's `AppOp::DialogOpen`); the sidecar
+  // registers no dialog channel.
   // Phase 34.1 Plan 04: the app-shell channels — no ordering constraint
   // relative to the other calls above (own channel names, no cross-module
   // runtime dependency at registration time), placed alongside them, before

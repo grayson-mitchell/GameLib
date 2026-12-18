@@ -2393,84 +2393,15 @@
     {
       "channel": "openDialog",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "title": {
-                "type": "string",
-                "maxLength": 1024
-              },
-              "defaultPath": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "buttonLabel": {
-                "type": "string",
-                "maxLength": 1024
-              },
-              "filters": {
-                "maxItems": 64,
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "name": {
-                      "type": "string",
-                      "maxLength": 1024
-                    },
-                    "extensions": {
-                      "maxItems": 256,
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "maxLength": 256
-                      }
-                    }
-                  },
-                  "required": [
-                    "name",
-                    "extensions"
-                  ],
-                  "additionalProperties": false
-                }
-              },
-              "properties": {
-                "maxItems": 16,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "enum": [
-                    "openFile",
-                    "openDirectory",
-                    "multiSelections",
-                    "showHiddenFiles",
-                    "createDirectory",
-                    "promptToCreate",
-                    "noResolveAliases",
-                    "treatPackageAsDirectory",
-                    "dontAddToRecent"
-                  ]
-                }
-              },
-              "message": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "securityScopedBookmarks": {
-                "type": "boolean"
-              }
-            },
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "options",
+          "type": "{ title?, defaultPath?, buttonLabel?, filters?: { name, extensions }[], properties?: DialogProperty[], message?, securityScopedBookmarks? }",
+          "strict": true
+        }
+      ],
+      "returns": "string | false"
     },
     {
       "channel": "openExternalUrl",

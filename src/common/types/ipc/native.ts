@@ -26,6 +26,7 @@ import type {
   WineVersionInfo,
   WinetricksQueueState
 } from '../../types'
+import type { OpenDialogOptions } from '../hostTypes'
 import type { EngineNoticeDismissal, EngineOption } from '../engine'
 import type {
   ClaimAnnotation,
@@ -107,6 +108,10 @@ export interface NativeAsync {
   // Phase 98 (98-01): the macOS App Management permission probe (quick 261026-b9r), run by the Rust `app-shell` slice only when asked:
   // `not-needed` off macOS or with no CrossOver, `denied` for an EPERM probe write, `unknown` for any other write error, else `granted`.
   getAppManagementStatus: () => Promise<AppManagementStatus>
+  // Phase 98 (98-06): the OS open dialog (a file or a folder by `properties`), shown by the Rust `app-shell` slice on the blocking pool and
+  // answering the first chosen path, or `false` when cancelled, empty or failed. A native invoke has no transport bound, so a picker left
+  // open for minutes is not dropped.
+  openDialog: (options: OpenDialogOptions) => Promise<string | false>
   getLogContent: (args: GetLogFileArgs) => string
   uploadLogFile: (
     name: string,

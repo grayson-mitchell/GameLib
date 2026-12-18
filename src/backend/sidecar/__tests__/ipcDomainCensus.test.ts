@@ -258,8 +258,13 @@ function ownerlessChannels(
  * so its registration and its `ipc/clipboard.ts` declaration file are gone. The scan reads 12 `*FlowRegistration.ts` files, the same count as
  * the on-disk listing. The declaration total stays 294: the five channels this plan moved (those two, `getMaxCpus`, `getAppManagementStatus`
  * and `openAppManagementSettings`) moved into native.ts, net 0.
+ *
+ * Phase 98 Plan 06 (2026-12-18): FILES_FLOOR 12 -> 11. The drop is the deliberate deletion of `dialogFlowRegistration.ts` (a measured file, not a
+ * parse miss): its one channel, `openDialog`, is a native `app-shell` channel (nativeChannels.json), so its registration and its
+ * `ipc/dialog.ts` declaration file are gone. The scan reads 11 `*FlowRegistration.ts` files, the same count as the on-disk listing. The
+ * declaration total stays 290: `openDialog` moved into native.ts (NativeAsync), net 0.
  */
-const FILES_FLOOR = 12
+const FILES_FLOOR = 11
 
 const DECLARATIONS_FLOOR = 284
 
@@ -290,7 +295,7 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
   it('(a) every channel a FlowRegistration registers is declared in its paired ipc/<domain>.ts', () => {
     const files = registrationFiles()
     assertAtOrAboveFloor('ipcDomainCensus files', files.length, FILES_FLOOR)
-    expect(files.length).toBe(12) // 13 before 98-01 deleted clipboardFlowRegistration.ts, 14 before 93-17 deleted downloadQueueFlowRegistration.ts, 15 before 92.3-15 deleted runnerAuthFlowRegistration.ts, 16 before 91.1-22 deleted eosOverlayFlowRegistration.ts, 18 before 94-29 deleted humbleFlowRegistration.ts and humbleLoginFlowRegistration.ts, 22 before 84-06 deleted loggerFlowRegistration.ts, 21 before 87-36 deleted wineToolsFlowRegistration.ts, 20 before 87-53 deleted engineFlowRegistration.ts, 19 before 94-22 deleted shortcutsFlowRegistration.ts
+    expect(files.length).toBe(11) // 12 before 98-06 deleted dialogFlowRegistration.ts, 13 before 98-01 deleted clipboardFlowRegistration.ts, 14 before 93-17 deleted downloadQueueFlowRegistration.ts, 15 before 92.3-15 deleted runnerAuthFlowRegistration.ts, 16 before 91.1-22 deleted eosOverlayFlowRegistration.ts, 18 before 94-29 deleted humbleFlowRegistration.ts and humbleLoginFlowRegistration.ts, 22 before 84-06 deleted loggerFlowRegistration.ts, 21 before 87-36 deleted wineToolsFlowRegistration.ts, 20 before 87-53 deleted engineFlowRegistration.ts, 19 before 94-22 deleted shortcutsFlowRegistration.ts
     for (const f of files) {
       const domain = f.replace('FlowRegistration.ts', '')
       expect(Object.keys(domains)).toContain(domain)

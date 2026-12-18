@@ -221,7 +221,8 @@ describe('66.1 MH-3: registrations take slices', () => {
     // 16 -> 15 (2026-12-17, Phase 93 Plan 17): `downloadQueueFlowRegistration.ts` is deleted (its five channels are native).
     // 15 -> 14 (2026-12-18, Phase 98 Plan 01): `clipboardFlowRegistration.ts` is deleted (both its channels are native).
     // 14 -> 13 (2026-12-18, Phase 98 Plan 05): `devEpicCookieSweepRegistration.ts` is deleted (the dev-only channel had no caller).
-    expect(allFiles.length).toBeGreaterThanOrEqual(13)
+    // 13 -> 12 (2026-12-18, Phase 98 Plan 06): `dialogFlowRegistration.ts` is deleted (`openDialog` is native).
+    expect(allFiles.length).toBeGreaterThanOrEqual(12)
     const offenders: string[] = []
     for (const { name, source } of sources) {
       for (const { clause, path } of valueImports(source)) {

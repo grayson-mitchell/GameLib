@@ -3,7 +3,6 @@ import type {
   AppShellAsync,
   AppShellFrontendMessages
 } from './appShell'
-import type { DialogAsync } from './dialog'
 import type { DownloadQueueFrontendMessages } from './downloadQueue'
 import type { EngineAsync, EngineFrontendMessages } from './engine'
 import type { EnrichmentAsync } from './enrichment'
@@ -40,7 +39,6 @@ export type SyncIPCFunctions = AppShellSync &
   WindowSync
 
 export type AsyncIPCFunctions = AppShellAsync &
-  DialogAsync &
   EngineAsync &
   EnrichmentAsync &
   GameDetailsAsync &

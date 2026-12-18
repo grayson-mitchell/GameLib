@@ -36,6 +36,7 @@ const CLIPBOARD_READ_TEXT_NOTE: &str = "clipboardReadText answered on the native
 
 const GET_MAX_CPUS_NOTE: &str = "getMaxCpus answered on the native path";
 const GET_APP_MANAGEMENT_STATUS_NOTE: &str = "getAppManagementStatus answered on the native path";
+const OPEN_DIALOG_NOTE: &str = "openDialog answered on the native path";
 
 /// Whether each channel has logged its note line in this process.
 static CLIPBOARD_READ_TEXT_NOTED: AtomicBool = AtomicBool::new(false);
@@ -45,6 +46,7 @@ static OPEN_WINE_PREFIX_FAQ_NOTED: AtomicBool = AtomicBool::new(false);
 static OPEN_SID_INFO_PAGE_NOTED: AtomicBool = AtomicBool::new(false);
 static GET_MAX_CPUS_NOTED: AtomicBool = AtomicBool::new(false);
 static GET_APP_MANAGEMENT_STATUS_NOTED: AtomicBool = AtomicBool::new(false);
+static OPEN_DIALOG_NOTED: AtomicBool = AtomicBool::new(false);
 
 /// The longest `clipboardWriteText` argument, in UTF-16 code units. The sidecar's zod `.max(1_000_000)` counted string length,
 /// which is UTF-16 code units, so the cap is measured the same way here (a DoS bound; an empty string is a valid write).
@@ -719,6 +721,224 @@ pub(crate) fn get_app_management_status(_ctx: Arc<NativeCtx>, args: Vec<Value>) 
             GET_APP_MANAGEMENT_STATUS_NOTE,
         );
         Ok(Value::String(status.word().to_string()))
+    })
+}
+
+/// The keys of the one options object `openDialog` takes, and the longest each text may be, in UTF-16 code units (the sidecar's zod
+/// `z.strictObject` counted string length): the renderer's `OpenDialogOptions`, nothing more.
+const OPEN_DIALOG_KEYS: [&str; 7] = [
+    "title",
+    "defaultPath",
+    "buttonLabel",
+    "filters",
+    "properties",
+    "message",
+    "securityScopedBookmarks",
+];
+const OPEN_DIALOG_TITLE_MAX_UTF16: usize = 1024;
+const OPEN_DIALOG_DEFAULT_PATH_MAX_UTF16: usize = 4096;
+const OPEN_DIALOG_BUTTON_LABEL_MAX_UTF16: usize = 1024;
+const OPEN_DIALOG_MESSAGE_MAX_UTF16: usize = 4096;
+const OPEN_DIALOG_FILTERS_MAX: usize = 64;
+const OPEN_DIALOG_FILTER_NAME_MAX_UTF16: usize = 1024;
+const OPEN_DIALOG_EXTENSIONS_MAX: usize = 256;
+const OPEN_DIALOG_EXTENSION_MAX_UTF16: usize = 256;
+const OPEN_DIALOG_PROPERTIES_MAX: usize = 16;
+/// The values `properties` may hold (Electron's `OpenDialogOptions.properties`).
+const OPEN_DIALOG_PROPERTIES: [&str; 9] = [
+    "openFile",
+    "openDirectory",
+    "multiSelections",
+    "showHiddenFiles",
+    "createDirectory",
+    "promptToCreate",
+    "noResolveAliases",
+    "treatPackageAsDirectory",
+    "dontAddToRecent",
+];
+
+/// One failed check of the `openDialog` options: the zod-style path of the argument and the code. Never the value (T-98-14).
+type OpenDialogRefusal = (String, &'static str);
+
+fn open_dialog_text(
+    value: &Value,
+    path: String,
+    max_utf16: usize,
+) -> Result<(), OpenDialogRefusal> {
+    match value {
+        Value::String(text) if text.encode_utf16().count() <= max_utf16 => Ok(()),
+        Value::String(_) => Err((path, "too_big")),
+        _ => Err((path, "invalid_type")),
+    }
+}
+
+fn open_dialog_list<'a>(
+    value: &'a Value,
+    path: &str,
+    max_items: usize,
+) -> Result<&'a Vec<Value>, OpenDialogRefusal> {
+    match value {
+        Value::Array(items) if items.len() <= max_items => Ok(items),
+        Value::Array(_) => Err((path.to_string(), "too_big")),
+        _ => Err((path.to_string(), "invalid_type")),
+    }
+}
+
+fn check_open_dialog_filters(filters: &Value) -> Result<(), OpenDialogRefusal> {
+    for (index, filter) in open_dialog_list(filters, "0.filters", OPEN_DIALOG_FILTERS_MAX)?
+        .iter()
+        .enumerate()
+    {
+        let here = format!("0.filters.{index}");
+        let Value::Object(filter) = filter else {
+            return Err((here, "invalid_type"));
+        };
+        if filter
+            .keys()
+            .any(|key| key != "name" && key != "extensions")
+        {
+            return Err((here, "unrecognized_keys"));
+        }
+        let Some(name) = filter.get("name") else {
+            return Err((format!("{here}.name"), "invalid_type"));
+        };
+        open_dialog_text(
+            name,
+            format!("{here}.name"),
+            OPEN_DIALOG_FILTER_NAME_MAX_UTF16,
+        )?;
+        let Some(extensions) = filter.get("extensions") else {
+            return Err((format!("{here}.extensions"), "invalid_type"));
+        };
+        let extensions_path = format!("{here}.extensions");
+        for (at, extension) in
+            open_dialog_list(extensions, &extensions_path, OPEN_DIALOG_EXTENSIONS_MAX)?
+                .iter()
+                .enumerate()
+        {
+            open_dialog_text(
+                extension,
+                format!("{extensions_path}.{at}"),
+                OPEN_DIALOG_EXTENSION_MAX_UTF16,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn check_open_dialog_properties(properties: &Value) -> Result<(), OpenDialogRefusal> {
+    for (index, property) in
+        open_dialog_list(properties, "0.properties", OPEN_DIALOG_PROPERTIES_MAX)?
+            .iter()
+            .enumerate()
+    {
+        let here = format!("0.properties.{index}");
+        match property {
+            Value::String(word) if OPEN_DIALOG_PROPERTIES.contains(&word.as_str()) => {}
+            Value::String(_) => return Err((here, "invalid_value")),
+            _ => return Err((here, "invalid_type")),
+        }
+    }
+    Ok(())
+}
+
+/// Checks the options object of an `openDialog` call as the sidecar's strict zod schema did: only the seven known keys, each text at
+/// most its cap, at most 64 filters (each exactly a name and a list of at most 256 extensions) and at most 16 known `properties`.
+fn check_open_dialog_options(
+    options: &serde_json::Map<String, Value>,
+) -> Result<(), OpenDialogRefusal> {
+    if options
+        .keys()
+        .any(|key| !OPEN_DIALOG_KEYS.contains(&key.as_str()))
+    {
+        return Err(("0".to_string(), "unrecognized_keys"));
+    }
+    for (key, max) in [
+        ("title", OPEN_DIALOG_TITLE_MAX_UTF16),
+        ("defaultPath", OPEN_DIALOG_DEFAULT_PATH_MAX_UTF16),
+        ("buttonLabel", OPEN_DIALOG_BUTTON_LABEL_MAX_UTF16),
+        ("message", OPEN_DIALOG_MESSAGE_MAX_UTF16),
+    ] {
+        if let Some(value) = options.get(key) {
+            open_dialog_text(value, format!("0.{key}"), max)?;
+        }
+    }
+    if let Some(filters) = options.get("filters") {
+        check_open_dialog_filters(filters)?;
+    }
+    if let Some(properties) = options.get("properties") {
+        check_open_dialog_properties(properties)?;
+    }
+    if let Some(bookmarks) = options.get("securityScopedBookmarks") {
+        if !bookmarks.is_boolean() {
+            return Err(("0.securityScopedBookmarks".to_string(), "invalid_type"));
+        }
+    }
+    Ok(())
+}
+
+/// Validates the args of an `openDialog` call: exactly one options object (as the sidecar's one-element `z.tuple` required). The
+/// answer is the object itself, ready for the host's picker. A refusal is the fixed invalid-args marker naming the argument's path and
+/// the zod code, never the value (T-98-14).
+fn parse_open_dialog(args: &[Value]) -> Result<Value, String> {
+    let channel = "openDialog";
+    let [options] = args else {
+        return Err(if args.len() > 1 {
+            invalid_args(channel, &["(args)"], &["too_big"])
+        } else {
+            invalid_args(channel, &["0"], &["invalid_type"])
+        });
+    };
+    let Value::Object(map) = options else {
+        return Err(invalid_args(channel, &["0"], &["invalid_type"]));
+    };
+    check_open_dialog_options(map)
+        .map_err(|(path, code)| invalid_args(channel, &[path.as_str()], &[code]))?;
+    Ok(options.clone())
+}
+
+/// What `openDialog` answers for the host's reply: the first chosen path, or `false` for a cancel, an empty answer, a failed picker and
+/// any answer that is not a path. The renderer reads the value directly (`path || return`), so a failure never rejects (as
+/// `openDialogCallback` over `showOpenDialog`, which turned every failure into a cancel).
+fn open_dialog_answer_of(reply: Result<Result<Value, String>, String>) -> Value {
+    let first_path = |text: &Value| match text {
+        Value::String(path) if !path.is_empty() => Some(path.clone()),
+        _ => None,
+    };
+    match reply {
+        Ok(Ok(Value::Array(paths))) => paths.first().and_then(first_path).map(Value::String),
+        Ok(Ok(answer)) => first_path(&answer).map(Value::String),
+        _ => None,
+    }
+    .unwrap_or(Value::Bool(false))
+}
+
+/// The body of `openDialog` over a given host: validate, then show the host's picker on the blocking pool (a modal OS panel must not
+/// block the router's runtime). The picker holds no shutdown registrant: it stays open for as long as the person deliberates, and an
+/// exit must not wait on them.
+async fn open_dialog_over(host: Arc<dyn NativeHost>, args: Vec<Value>) -> Result<Value, String> {
+    let options = parse_open_dialog(&args)?;
+    let reply = tauri::async_runtime::spawn_blocking(move || {
+        host.app_call(AppOp::DialogOpen, vec![options])
+    })
+    .await
+    .map_err(|e| e.to_string());
+    if matches!(reply, Ok(Err(_)) | Err(_)) {
+        log_backend(Level::Warning, "openDialog: the picker failed");
+    }
+    Ok(open_dialog_answer_of(reply))
+}
+
+/// `openDialog` (invoke, slice `app-shell`): the OS open dialog, answering the first chosen path or `false`. Not a long-running
+/// sidecar channel any more: a native invoke has no transport bound, so a picker left open for minutes is not dropped.
+pub(crate) fn open_dialog(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    let host = Arc::clone(&ctx.host);
+    Box::pin(async move {
+        let answer = open_dialog_over(host, args).await;
+        if answer.is_ok() {
+            note_first_answer(&OPEN_DIALOG_NOTED, OPEN_DIALOG_NOTE);
+        }
+        answer
     })
 }
 
@@ -1725,5 +1945,153 @@ mod tests {
         ] {
             assert!(parse_relaunch_app(&args).is_err(), "{args:?}");
         }
+    }
+
+    // ---- openDialog ----
+
+    fn dialog_with(host: &Arc<FakeApp>, args: Vec<Value>) -> Result<Value, String> {
+        let host: Arc<dyn NativeHost> = host.clone();
+        tauri::async_runtime::block_on(open_dialog_over(host, args))
+    }
+
+    #[test]
+    fn open_dialog_answers_the_picked_path_and_hands_the_host_the_options_untouched() {
+        let options = json!({
+            "title": "Move install",
+            "defaultPath": "/home/user/Games",
+            "properties": ["openDirectory"],
+            "filters": [{ "name": "Executables", "extensions": ["exe", "bat"] }],
+        });
+        let host = FakeApp::answering(Ok(json!("/home/user/Games/new")));
+        assert_eq!(
+            dialog_with(&host, vec![options.clone()]),
+            Ok(json!("/home/user/Games/new"))
+        );
+        assert_eq!(host.calls(), vec![(AppOp::DialogOpen, vec![options])]);
+    }
+
+    #[test]
+    fn open_dialog_answers_false_for_a_cancel() {
+        let host = FakeApp::answering(Ok(Value::Null));
+        assert_eq!(dialog_with(&host, vec![json!({})]), Ok(json!(false)));
+    }
+
+    #[test]
+    fn open_dialog_answers_false_for_an_empty_answer() {
+        for reply in [
+            json!(""),
+            json!([]),
+            json!([""]),
+            json!(7),
+            json!({ "a": 1 }),
+        ] {
+            let host = FakeApp::answering(Ok(reply.clone()));
+            assert_eq!(
+                dialog_with(&host, vec![json!({})]),
+                Ok(json!(false)),
+                "{reply}"
+            );
+        }
+    }
+
+    #[test]
+    fn open_dialog_answers_the_first_of_several_paths() {
+        let host = FakeApp::answering(Ok(json!(["/a/one", "/a/two"])));
+        assert_eq!(dialog_with(&host, vec![json!({})]), Ok(json!("/a/one")));
+    }
+
+    #[test]
+    fn open_dialog_answers_false_when_the_picker_fails_and_never_rejects() {
+        let host = FakeApp::answering(Err("dialog_open:bad-args".to_string()));
+        assert_eq!(dialog_with(&host, vec![json!({})]), Ok(json!(false)));
+        // The default `app_call` of a host that cannot reach the app.
+        struct NoApp;
+        impl NativeHost for NoApp {
+            fn open_url(&self, _url: String) {}
+            fn reveal_path(&self, _path: String) {}
+        }
+        let host: Arc<dyn NativeHost> = Arc::new(NoApp);
+        assert_eq!(
+            tauri::async_runtime::block_on(open_dialog_over(host, vec![json!({})])),
+            Ok(json!(false))
+        );
+    }
+
+    #[test]
+    fn open_dialog_accepts_every_option_the_sidecar_schema_allowed() {
+        for options in [
+            json!({}),
+            json!({
+                "title": "t", "defaultPath": "/x", "buttonLabel": "Choose", "message": "m",
+                "securityScopedBookmarks": true,
+                "properties": ["openFile", "openDirectory", "multiSelections", "showHiddenFiles",
+                    "createDirectory", "promptToCreate", "noResolveAliases",
+                    "treatPackageAsDirectory", "dontAddToRecent"],
+                "filters": [{ "name": "Executables", "extensions": ["exe", "bat"] }, { "name": "", "extensions": [] }],
+            }),
+        ] {
+            assert_eq!(parse_open_dialog(&[options.clone()]), Ok(options));
+        }
+    }
+
+    #[test]
+    fn open_dialog_refuses_what_the_sidecar_schema_refused_and_never_asks_the_host() {
+        let too_many_filters: Vec<Value> = (0..65)
+            .map(|_| json!({ "name": "n", "extensions": [] }))
+            .collect();
+        let too_many_properties = vec![json!("openFile"); 17];
+        let too_many_extensions = vec![json!("e"); 257];
+        for args in [
+            vec![],
+            vec![Value::Null],
+            vec![json!("x")],
+            vec![json!([])],
+            vec![json!({}), json!({})],
+            vec![json!({ "title": "x", "smuggled": true })],
+            vec![json!({ "title": 1 })],
+            vec![json!({ "title": "t".repeat(1025) })],
+            vec![json!({ "defaultPath": "p".repeat(4097) })],
+            vec![json!({ "buttonLabel": "b".repeat(1025) })],
+            vec![json!({ "message": "m".repeat(4097) })],
+            vec![json!({ "securityScopedBookmarks": "yes" })],
+            vec![json!({ "properties": ["openEverything"] })],
+            vec![json!({ "properties": [1] })],
+            vec![json!({ "properties": "openFile" })],
+            vec![json!({ "properties": too_many_properties })],
+            vec![json!({ "filters": [{ "name": "x", "extensions": ["a"], "extra": 1 }] })],
+            vec![json!({ "filters": [{ "name": "x" }] })],
+            vec![json!({ "filters": [{ "extensions": [] }] })],
+            vec![json!({ "filters": [{ "name": 1, "extensions": [] }] })],
+            vec![json!({ "filters": [{ "name": "x", "extensions": [1] }] })],
+            vec![json!({ "filters": [{ "name": "x", "extensions": too_many_extensions }] })],
+            vec![json!({ "filters": ["x"] })],
+            vec![json!({ "filters": too_many_filters })],
+        ] {
+            let host = FakeApp::answering(Ok(json!("/secret/chosen")));
+            let err = dialog_with(&host, args.clone()).unwrap_err();
+            assert!(err.starts_with(IPC_INVALID_ARGS_MARKER), "{args:?}: {err}");
+            assert!(err.contains("openDialog"), "{err}");
+            assert!(host.calls().is_empty(), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn open_dialog_counts_a_character_outside_the_bmp_twice_as_the_zod_length_did() {
+        let at_cap = "a".repeat(OPEN_DIALOG_TITLE_MAX_UTF16);
+        assert!(parse_open_dialog(&[json!({ "title": at_cap })]).is_ok());
+        let wide = "\u{1F600}".repeat(OPEN_DIALOG_TITLE_MAX_UTF16 / 2 + 1);
+        assert!(parse_open_dialog(&[json!({ "title": wide })]).is_err());
+    }
+
+    #[test]
+    fn an_open_dialog_refusal_names_the_path_and_never_the_value() {
+        let secret = "SENTINEL-dialog-path-9f2e";
+        let err =
+            parse_open_dialog(&[json!({ "defaultPath": 5, "title": secret, "extra": secret })])
+                .unwrap_err();
+        assert!(!err.contains(secret), "{err}");
+        let err = parse_open_dialog(&[json!({ "properties": [secret] })]).unwrap_err();
+        assert!(!err.contains(secret), "{err}");
+        assert!(err.contains("invalid_value"), "{err}");
     }
 }

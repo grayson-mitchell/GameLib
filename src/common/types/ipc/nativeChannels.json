@@ -342,6 +342,44 @@
       "valid": [[]],
       "invalid": [["extra"], [null], [1, 2]]
     },
+    "openDialog": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "options",
+          "type": "{ title?, defaultPath?, buttonLabel?, filters?: { name, extensions }[], properties?: DialogProperty[], message?, securityScopedBookmarks? }",
+          "strict": true
+        }
+      ],
+      "returns": "string | false",
+      "valid": [
+        [
+          {
+            "buttonLabel": "Choose",
+            "properties": ["openDirectory"],
+            "title": "Move install",
+            "defaultPath": "/home/user/Games"
+          }
+        ],
+        [
+          {
+            "properties": ["openFile"],
+            "filters": [{ "name": "Executables", "extensions": ["exe", "bat"] }]
+          }
+        ],
+        [{}]
+      ],
+      "invalid": [
+        [{ "title": "x", "smuggled": true }],
+        [{ "properties": ["openEverything"] }],
+        [{ "filters": [{ "name": "x", "extensions": ["a"], "extra": 1 }] }],
+        [],
+        [null],
+        ["x"],
+        [{}, {}]
+      ]
+    },
     "openAppManagementSettings": {
       "kind": "send",
       "slice": "app-shell",

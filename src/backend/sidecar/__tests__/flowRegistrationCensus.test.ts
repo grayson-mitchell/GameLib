@@ -98,7 +98,7 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 87 Plan 49 (D-14): invoke 2 -> 1 -- `dismissEngineNotice` is a native `engine` channel too.
   // Phase 87 Plan 52 (D-23): invoke 1 -> 0 -- `getEngineState` is a scheduled resolver (`engineWineResolvers.ts`), so the
   // module registered nothing; 87-53 deleted it (as 87-36 did the wine tools module).
-  'dialogFlowRegistration.ts': { invoke: 1, send: 0 },
+  // `dialogFlowRegistration.ts` is deleted (Phase 98 Plan 06, D-10): `openDialog` is a native `app-shell` channel.
   // `downloadQueueFlowRegistration.ts` is deleted (Phase 93 Plan 17, D-10): its five channels are native `downloads` channels.
   // Quick 261027-ch9 (2026-10-27): invoke 14 -> 15 -- getGamelibFixStatus
   // Quick 261029-mkz (2026-10-29): invoke 15 -> 17 -- getRunsForMeMap, setRunsForMe
@@ -234,7 +234,6 @@ const NO_COUNT_CLAIM = new Set([
   // 19, so the registration function's docstring states its own 19 (6 invoke + 13 send) in words that are not a
   // file-wide total, and the file's census total is the EXPECTED row above.
   'appShellFlowRegistration.ts',
-  'dialogFlowRegistration.ts',
   'steamAuthFlowRegistration.ts',
   'steamFlowRegistration.ts'
   // 66.4-19 (D-66.4-01): runnerAuth/shortcuts/wineTools lost their `let registered` latch, so
@@ -397,8 +396,10 @@ function callSiteComments(): { call: string; comment: string }[] {
  * Lowered 82 -> 69 by Phase 98 Plan 05 (2026-12-18): `openKofiPage`, `openLoginPage`, `openWinePrefixFAQ`, `openSidInfoPage`, `notify`, `lock`,
  * `unlock`, `openWebviewPage` and `relaunchApp` went native (nine registrations) and `getWebviewPreloadPath`, `setTitleBarOverlay`,
  * `devSweepEpicCookieDomain`, `getCometVersion` and `getShellPath` were deleted (D-10). The floor is the measured count.
+ *
+ * Lowered 69 -> 68 by Phase 98 Plan 06 (2026-12-18): `openDialog` went native (`dialogFlowRegistration.ts` is deleted). The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 69
+const REGISTRATIONS_FLOOR = 68
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -470,7 +471,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=69 registrations, >=12 modules with at least one)', () => {
+    it('the registration counter finds the family (>=68 registrations, >=11 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send
@@ -486,7 +487,8 @@ describe('sidecar flow-registration census (IN-01)', () => {
       // 15 -> 14 (2026-12-17, Phase 92.3 Plan 15): `runnerAuthFlowRegistration.ts` is deleted.
       // 14 -> 13 (2026-12-17, Phase 93 Plan 17): `downloadQueueFlowRegistration.ts` is deleted.
       // 13 -> 12 (2026-12-18, Phase 98 Plan 01): `clipboardFlowRegistration.ts` is deleted.
-      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(12)
+      // 12 -> 11 (2026-12-18, Phase 98 Plan 06): `dialogFlowRegistration.ts` is deleted (`openDialog` is native).
+      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(11)
     })
 
     it('registerFnDocstring returns real prose for a module known to have one, and null when the block is absent', () => {
