@@ -116,14 +116,7 @@ jest.mock('backend/logger', () => ({
   LogPrefix: { Backend: 'Backend' }
 }))
 
-import {
-  isGameAvailable,
-  getGameSettings,
-  kill,
-  repair,
-  changeInstallPath,
-  changeGameVersionPinnedStatus
-} from '../dispatch'
+import { getGameSettings, kill, repair } from '../dispatch'
 import { createAbortRegistry } from '../../utils/aborthandler/aborthandler'
 
 describe('backend/gamedetails/dispatch.ts (REQ-34.2-01/REQ-34.2-09)', () => {
@@ -134,20 +127,8 @@ describe('backend/gamedetails/dispatch.ts (REQ-34.2-01/REQ-34.2-09)', () => {
   })
 
   // ── isGameAvailable ─────────────────────────────────────────────────
-  it('REQ-34.2-01 isGameAvailable forwards to the runner-pinned getGame().isGameAvailable()', async () => {
-    const gameDouble = makeGameDouble({
-      isGameAvailable: jest.fn().mockResolvedValue(true)
-    })
-    managerMocks.steam.getGame.mockReturnValue(gameDouble)
-
-    const result = await isGameAvailable(dispatchDeps, {
-      appName: '440',
-      runner: 'steam'
-    })
-
-    expect(result).toBe(true)
-    expect(managerMocks.steam.getGame).toHaveBeenCalledWith('440')
-  })
+  // Phase 98 (98-12): `isGameAvailable` is a native `app-shell` channel served by Rust; its cases are pinned by the goldens under
+  // `src-tauri/crates/gamelib-app/tests/fixtures/golden/game/isGameAvailable` and `gamelib-app/tests/golden_game.rs`.
 
   // ── getGameInfo ─────────────────────────────────────────────────────
   // Phase 98 (98-10): `getGameInfo` is a native channel served by Rust; its cases are pinned by the goldens under
@@ -472,34 +453,15 @@ describe('backend/gamedetails/dispatch.ts (REQ-34.2-01/REQ-34.2-09)', () => {
   })
 
   // ── changeInstallPath ───────────────────────────────────────────────
-  it('REQ-34.2-01 changeInstallPath forwards {appName, path} to changeGameInstallPath and logs', async () => {
-    managerMocks.steam.changeGameInstallPath.mockResolvedValue(undefined)
-
-    await changeInstallPath(dispatchDeps, {
-      appName: '440',
-      path: '/new/path',
-      runner: 'steam'
-    })
-
-    expect(managerMocks.steam.changeGameInstallPath).toHaveBeenCalledWith(
-      '440',
-      '/new/path'
-    )
-    expect(logInfoMock).toHaveBeenCalled()
-  })
+  // Phase 98 (98-12): `changeInstallPath` is a native `app-shell` channel served by Rust; its cases are pinned by the goldens under
+  // `src-tauri/crates/gamelib-app/tests/fixtures/golden/game/changeInstallPath` and `gamelib-app/tests/golden_game.rs`.
 
   // Phase 98 (98-11): `getLaunchOptions` is a native `app-shell` channel; its translated-Default tests moved to Rust (`game_native` and the
   // `gamelib-i18n` `gamepage` test).
 
   // ── changeGameVersionPinnedStatus ───────────────────────────────────
-  it('REQ-34.2-01 changeGameVersionPinnedStatus forwards to the runner-pinned changeVersionPinnedStatus', () => {
-    changeGameVersionPinnedStatus(dispatchDeps, '440', 'steam', true)
-
-    expect(managerMocks.steam.changeVersionPinnedStatus).toHaveBeenCalledWith(
-      '440',
-      true
-    )
-  })
+  // Phase 98 (98-12): `changeGameVersionPinnedStatus` is a native `app-shell` send served by Rust; its cases are pinned by the goldens under
+  // `src-tauri/crates/gamelib-app/tests/fixtures/golden/game/changeGameVersionPinnedStatus` and `gamelib-app/tests/golden_game.rs`.
 
   // `readConfig` is a native `legendary` channel since 91.2-06 (gap 3): no dispatch body, no LegendaryUser import here.
 

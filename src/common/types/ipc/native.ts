@@ -22,6 +22,7 @@ import type {
   InstallPlatform,
   KnowFixesInfo,
   LaunchOption,
+  MoveGameArgs,
   Runner,
   RuntimeName,
   SyncDirection,
@@ -177,6 +178,15 @@ export interface NativeAsync {
   // Windows; sideload: a browser game anywhere, anything on Windows, a Mac or Linux build on its own host, nothing with no platform; GOG:
   // Windows, `osx` on a Mac, `linux` on Linux).
   isNative: (game: { appName: string; runner: Runner }) => Promise<boolean>
+  // Phase 98 (98-12): whether a game is installed with its files on disk, answered by the Rust `app-shell` slice: GOG, Epic, Amazon and Steam
+  // need an install path that exists; a sideloaded game is available when it is a browser game, otherwise when its executable exists.
+  isGameAvailable: (game: {
+    appName: string
+    runner: Runner
+  }) => Promise<boolean>
+  // Phase 98 (98-12): records a game's new install path, answered by the Rust `app-shell` slice. Epic and Amazon record it through their crate;
+  // GOG, sideload and Steam change nothing and log that. A rejection is the crate's own fixed text.
+  changeInstallPath: (move: MoveGameArgs) => Promise<void>
   getLogContent: (args: GetLogFileArgs) => string
   uploadLogFile: (
     name: string,
@@ -737,6 +747,13 @@ export interface NativeSync {
   // Phase 98 (98-10): writes a game's metadata override (`title`, `art_cover`, `art_square`; an empty string clears a field and no field
   // clears the entry) and pushes `metadataChanged` with the whole override map, a send of the Rust `app-shell` slice. A failed write logs one
   // fixed line and pushes nothing.
+  // Phase 98 (98-12): a game's version-pinned flag, a send of the Rust `app-shell` slice: GOG and Amazon set it through their crate, Epic and
+  // sideload log that they have no pinning, Steam does nothing. A failure is one logged warning; the send never rejects.
+  changeGameVersionPinnedStatus: (
+    appName: string,
+    runner: Runner,
+    status: boolean
+  ) => void
   setGameMetadataOverride: (override: {
     appName: string
     title?: string

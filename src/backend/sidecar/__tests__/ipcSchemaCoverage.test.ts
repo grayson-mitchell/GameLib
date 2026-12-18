@@ -194,8 +194,11 @@ describe('IPC schema coverage (D-15)', () => {
     // registered, `getGameInfo` of 98-10 counted, the same 3-wide scan-miss margin).
     // Phase 98 Plan 11 (2026-12-18): the invoke floor 52 -> 51; `getLaunchOptions` went native on the `app-shell` slice (55 -> 54 registered, the same
     // 3-wide scan-miss margin).
-    expect(reg.invoke.size).toBeGreaterThan(51)
-    expect(reg.send.size).toBeGreaterThan(26)
+    // Phase 98 Plan 12 (2026-12-18): the invoke floor 51 -> 48; `isNative`, `isGameAvailable` and `changeInstallPath` went native on the `app-shell`
+    // slice (54 -> 51 registered, the same 3-wide scan-miss margin). `changeGameVersionPinnedStatus` went native as a send, so the send floor
+    // 26 -> 25 (27 -> 26 registered, the same 1-wide margin).
+    expect(reg.invoke.size).toBeGreaterThan(48)
+    expect(reg.send.size).toBeGreaterThan(25)
     expect(reg.push.size).toBeGreaterThan(30)
   })
 })

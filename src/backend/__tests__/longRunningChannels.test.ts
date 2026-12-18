@@ -75,9 +75,8 @@ const EXPECTED_LONG_RUNNING_CHANNELS = [
   // Phase 100 CR-02 (plan 100-11): the sidecar's moveInstall handler awaits the whole
   // getGame(appName).moveInstall(path) copy, so a large move outlives the 60s bound.
   'moveInstall',
-  // Phase 100 CR-02: changeInstallPath awaits the store's changeGameInstallPath (Legendary runs
-  // the runner's `move --skip-move`); steamRemoveAllCopies deletes every recorded install root.
-  'changeInstallPath',
+  // Phase 100 CR-02: steamRemoveAllCopies deletes every recorded install root. (`changeInstallPath` left at Phase 98 plan 98-12: it is a
+  // native `app-shell` invoke, so no sidecar bound applies to it.)
   'steamRemoveAllCopies',
   // Phase 88.2 plan 18 (D-26): the Rust-to-sidecar manager-hook channel. 88.2 sends game_title and
   // force_uninstall; 88.3's funnel `launch` hook spans a whole play session, so no bound is right.
@@ -494,8 +493,8 @@ describe('REQ-34.2-12 main.rs LONG_RUNNING_CHANNELS exemption list (D-10)', () =
     expect(extractLongRunningChannels()).toContain('moveInstall')
   })
 
-  test("Phase 100 CR-02 changeInstallPath is a member — it awaits the store runner's install-record rewrite", () => {
-    expect(extractLongRunningChannels()).toContain('changeInstallPath')
+  test('Phase 98 (98-12) changeInstallPath is NOT a member — it is a native app-shell invoke, not a sidecar invoke', () => {
+    expect(extractLongRunningChannels()).not.toContain('changeInstallPath')
   })
 
   test('Phase 100 CR-02 steamRemoveAllCopies is a member — it deletes every recorded Steam install root in turn', () => {

@@ -270,6 +270,9 @@ pub(crate) enum SendPayload {
     /// `setGameMetadataOverride` (98-10): the app name and the override fields, already length-checked; the `app-shell` slice worker writes them
     /// through the in-process `info_overrides_set` and pushes `metadataChanged` with the whole map.
     GameMetadataOverride(game_native::MetadataOverrideWrite),
+    /// `changeGameVersionPinnedStatus` (98-12): the app name, the runner word and the flag, already checked; the `app-shell` slice worker sets
+    /// it through the runner's crate in process (GOG and Amazon), or says the runner has no pinning.
+    GamePinned(game_native::PinnedWrite),
 }
 
 /// Where the store slice worker answers a confirmed write: a one-slot channel the invoke handler
@@ -709,6 +712,9 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
         ("setGameMetadataOverride", SendPayload::GameMetadataOverride(write)) => {
             game_native::run_set_game_metadata_override(ctx, &write)
         }
+        ("changeGameVersionPinnedStatus", SendPayload::GamePinned(write)) => {
+            game_native::run_change_pinned_status(&write)
+        }
         ("relaunchApp", SendPayload::Relaunch) => {
             app_shell_native::run_relaunch_app(&ctx.host, crate::app_lifecycle::relaunch_latch())
         }
@@ -773,9 +779,12 @@ impl NativeRouter {
         // Phase 98 (98-11): the launch-option picker's list, answered by `game_native` (Epic and GOG read it in their crate), with a basic
         // Default named in the user's language in front of a non-empty list that has none.
         invoke.insert("getLaunchOptions", game_native::get_launch_options);
-        // Phase 98 (98-12): whether a game runs as it is on this host (Steam from its metadata, the others from their install platform),
-        // answered by `game_native`. The sidecar no longer registers it (one owner).
+        // Phase 98 (98-12): whether a game runs as it is on this host (Steam from its metadata, the others from their install platform), whether
+        // it is installed with its files on disk, and the install path change (Epic and Amazon record it through their crate), answered by
+        // `game_native`. `changeInstallPath` left `LONG_RUNNING_CHANNELS` with its sidecar handler.
         invoke.insert("isNative", game_native::is_native);
+        invoke.insert("isGameAvailable", game_native::is_game_available);
+        invoke.insert("changeInstallPath", game_native::change_install_path);
         invoke.insert("storeEmbedShow", store_embed_native::store_embed_show);
         invoke.insert("storeEmbedClose", store_embed_native::store_embed_close);
         invoke.insert("storeEmbedBack", store_embed_native::store_embed_back);
@@ -932,6 +941,15 @@ impl NativeRouter {
             SendRoute {
                 slice: APP_SHELL_SLICE,
                 validate: game_native::parse_set_game_metadata_override,
+            },
+        );
+        // Phase 98 (98-12): the version-pinned flag, set through the GOG and Amazon crates in process. The sidecar no longer registers it
+        // (one owner).
+        send.insert(
+            "changeGameVersionPinnedStatus",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: game_native::parse_change_pinned_status,
             },
         );
         // Phase 98 (98-09): the renderer's two connectivity sends, handed to the Rust connectivity owner. The sidecar no longer registers

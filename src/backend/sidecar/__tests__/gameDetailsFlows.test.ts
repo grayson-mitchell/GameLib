@@ -233,7 +233,6 @@ jest.mock('../../utils/aborthandler/aborthandler', () => {
 
 // ── Imports (after mocks) ────────────────────────────────────────────────────
 import { createTestStoreRoot } from '../../testUtils/testStoreRoot'
-import { createTestHostServices } from '../../testUtils/testHostServices'
 import type { BootServices } from '../../services/types'
 
 // Per case (reset in freshRegistry): the boot is handed this root so the stores a case seeds
@@ -243,7 +242,6 @@ import {
   answerPollStatus,
   bootFresh,
   writeInvoke,
-  writeSend,
   findResponse,
   handlerRegistry,
   listenerRegistry
@@ -420,12 +418,11 @@ async function flush(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve))
 }
 
-const ALL_13_CHANNELS: [string, unknown[]][] = [
+const ALL_SIDECAR_CHANNELS: [string, unknown[]][] = [
   ['getGameSettings', ['app-1', 'legendary']],
-  ['isGameAvailable', [{ appName: 'app-1', runner: 'legendary' }]],
   ['kill', ['app-1', 'legendary']],
-  ['repair', ['app-1', 'legendary']],
-  ['changeInstallPath', [{ appName: 'app-1', path: '/x', runner: 'legendary' }]]
+  ['repair', ['app-1', 'legendary']]
+  // Phase 98 Plan 12: `isGameAvailable` and `changeInstallPath` are native `app-shell` channels, so the sidecar registers neither.
   // Phase 92.1 Plan 09 (D-21): `getAvailableCyberpunkMods` and `setCyberpunkModConfig` are native `gog` channels, so the sidecar
   // registers neither and they are not in this list.
 ]
@@ -483,25 +480,6 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
     const response = findResponse(frames, 'gs-1')
     expect(response?.ok).toBe(true)
     expect(response?.result).toMatchObject(settings)
-  })
-
-  it('REQ-34.2-01 isGameAvailable (invoke) receives its single {appName, runner} OBJECT argument intact', async () => {
-    steamManager.getGame.mockReturnValue(
-      makeGameHandle({ isGameAvailable: jest.fn(() => Promise.resolve(true)) })
-    )
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'ga-1', 'isGameAvailable', [
-      { appName: 'app-object-arg', runner: 'steam' }
-    ])
-    await flush()
-
-    const response = findResponse(frames, 'ga-1')
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toBe(true)
-    // Proves the object was NOT unwrapped into positional args — appName
-    // arrived intact as a single field of the object, not args[0]/args[1].
-    expect(steamManager.getGame).toHaveBeenCalledWith('app-object-arg')
   })
 
   it('REQ-34.2-01 kill (invoke) calls callAbortController BEFORE .stop() — call-order proof', async () => {
@@ -662,22 +640,6 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
     )
   })
 
-  it('REQ-34.2-01 changeInstallPath (invoke) receives its single {appName, path, runner} OBJECT argument intact', async () => {
-    steamManager.changeGameInstallPath.mockResolvedValue(undefined)
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'cip-1', 'changeInstallPath', [
-      { appName: 'app-object-arg-2', path: '/new/path', runner: 'steam' }
-    ])
-    await flush()
-
-    expect(findResponse(frames, 'cip-1')?.ok).toBe(true)
-    expect(steamManager.changeGameInstallPath).toHaveBeenCalledWith(
-      'app-object-arg-2',
-      '/new/path'
-    )
-  })
-
   // ── REQ-34.2-09: the four pinned-manager channels ──────────────────────────
 
   // Phase 91.1 Plan 21 (D-22): `getGameOverride` and `getGameSdl` are native `legendary` channels, answered by the shell, so
@@ -788,21 +750,24 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
     expect(response?.error).toContain(UNPORTED_CHANNEL_MARKER)
   })
 
-  it('REQ-34.2-14 none of the 13 sidecar-owned ported channels return UNPORTED_CHANNEL_MARKER', async () => {
+  it('REQ-34.2-14 none of the 3 sidecar-owned ported channels return UNPORTED_CHANNEL_MARKER', async () => {
     const { input, frames } = boot()
-    ALL_13_CHANNELS.forEach(([channel, args], index) => {
+    ALL_SIDECAR_CHANNELS.forEach(([channel, args], index) => {
       writeInvoke(input, `all15-${index}`, channel, args)
     })
     await flush()
 
-    for (let index = 0; index < ALL_13_CHANNELS.length; index++) {
-      const [channel] = defined(ALL_13_CHANNELS[index], 'ALL_13_CHANNELS entry')
+    for (let index = 0; index < ALL_SIDECAR_CHANNELS.length; index++) {
+      const [channel] = defined(
+        ALL_SIDECAR_CHANNELS[index],
+        'ALL_SIDECAR_CHANNELS entry'
+      )
       const response = findResponse(frames, `all15-${index}`)
       expect(response).toBeDefined()
       expect(String(response?.error ?? '')).not.toContain(
         UNPORTED_CHANNEL_MARKER
       )
-      // Every one of the 13 must have actually been dispatched (present in
+      // Every one of the 3 must have actually been dispatched (present in
       // the handler registry), not merely "didn't error" by coincidence.
       expect(handlerRegistry.has(channel)).toBe(true)
     }
@@ -855,61 +820,21 @@ describe('send-kind channels (REQ-34.2-08/REQ-34.2-01/REQ-34.2-09)', () => {
   // Phase 98 (98-10): `setGameMetadataOverride` is a native `app-shell` send (Rust `game_native`: the in-process override write, then the
   // `metadataChanged` push); the round-trip, push and delete cases moved to its Rust tests.
 
-  // ── REQ-34.2-01: changeGameVersionPinnedStatus's 3 positional args ───────
-
-  it('REQ-34.2-01 changeGameVersionPinnedStatus (send) unwraps its 3 positional args in order — status=true', async () => {
-    const { input } = boot()
-    writeSend(input, 'cgvps-true-1', 'changeGameVersionPinnedStatus', [
-      'X',
-      'gog',
-      true
-    ])
-    await flush()
-
-    expect(gogManager.changeVersionPinnedStatus).toHaveBeenCalledWith('X', true)
-  })
-
-  it('REQ-34.2-01 changeGameVersionPinnedStatus (send) unwraps its 3 positional args in order — status=false', async () => {
-    const { input } = boot()
-    writeSend(input, 'cgvps-false-1', 'changeGameVersionPinnedStatus', [
-      'X',
-      'gog',
-      false
-    ])
-    await flush()
-
-    expect(gogManager.changeVersionPinnedStatus).toHaveBeenCalledWith(
-      'X',
-      false
-    )
-  })
-
   // ── Kind gate ──────────────────────────────────────────────────────────
 
-  it('REQ-34.2-01 kind gate: changeGameVersionPinnedStatus is registered exactly once as a listener, never as a handler, and addNewApp and setGameMetadataOverride are registered nowhere (native since 92.3-11 and 98-10)', async () => {
+  it('REQ-34.2-01 kind gate: isGameAvailable, changeInstallPath, changeGameVersionPinnedStatus, addNewApp and setGameMetadataOverride are registered nowhere (native since 98-12, 92.3-11 and 98-10)', async () => {
     boot()
     await flush()
 
-    expect(listenerRegistry.get('changeGameVersionPinnedStatus')?.length).toBe(
-      1
-    )
-    expect(handlerRegistry.get('changeGameVersionPinnedStatus')).toBeUndefined()
-    for (const channel of ['addNewApp', 'setGameMetadataOverride']) {
+    for (const channel of [
+      'isGameAvailable',
+      'changeInstallPath',
+      'changeGameVersionPinnedStatus',
+      'addNewApp',
+      'setGameMetadataOverride'
+    ]) {
       expect(listenerRegistry.get(channel)).toBeUndefined()
       expect(handlerRegistry.get(channel)).toBeUndefined()
     }
-  })
-
-  // ── Idempotency ────────────────────────────────────────────────────────
-
-  it('REQ-34.2-01 registration: one boot registers the one remaining send channel exactly once', async () => {
-    boot()
-    await flush()
-
-    // registerGameDetailsFlows() runs once at handlers.ts module scope —
-    // this pins that assumption directly against the runtime registry.
-    expect(listenerRegistry.get('changeGameVersionPinnedStatus')?.length).toBe(
-      1
-    )
   })
 })

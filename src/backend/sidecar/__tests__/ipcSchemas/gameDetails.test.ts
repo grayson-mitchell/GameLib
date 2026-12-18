@@ -12,42 +12,14 @@ import {
 
 const pair = ['Fortnite', 'legendary']
 
-const syncTable: FixtureTable<typeof gameDetailsSyncArgs> = {
-  changeGameVersionPinnedStatus: {
-    valid: [['Fortnite', 'legendary', true]],
-    invalid: [
-      ['Fortnite', 'legendary'],
-      ['', 'legendary', true],
-      ['Fortnite', 'epic', true],
-      ['Fortnite', 'legendary', 'yes']
-    ]
-  }
-}
+// Phase 98 (98-12): `changeGameVersionPinnedStatus`, `changeInstallPath` and `isGameAvailable` are native `app-shell` channels; their vectors are in
+// `nativeChannels.json` and the Rust validators are tested against them.
+const syncTable: FixtureTable<typeof gameDetailsSyncArgs> = {}
 
 const asyncTable: FixtureTable<typeof gameDetailsAsyncArgs> = {
   kill: { valid: [pair], invalid: [['', 'gog'], ['x'], ['x', 'epic'], []] },
   getGameSettings: { valid: [pair], invalid: [['x', 'nope'], []] },
-  repair: { valid: [pair], invalid: [['x'], ['', 'gog']] },
-  changeInstallPath: {
-    valid: [
-      [{ appName: 'a', path: '/Games/a', runner: 'gog' }],
-      [{ appName: 'a', path: 'C:\\Games\\a', runner: 'gog' }]
-    ],
-    invalid: [
-      [{ appName: 'a', path: 'relative/p', runner: 'gog' }],
-      [{ appName: 'a', path: '', runner: 'gog' }],
-      [{ appName: 'a', path: '/p', runner: 'epic' }],
-      [{ appName: 'a', path: '/p', runner: 'gog', extra: 1 }]
-    ]
-  },
-  isGameAvailable: {
-    valid: [[{ appName: 'a', runner: 'steam' }]],
-    invalid: [
-      [{ appName: 'a' }],
-      [{ appName: 'a', runner: 'steam', extra: 1 }],
-      ['a', 'steam']
-    ]
-  }
+  repair: { valid: [pair], invalid: [['x'], ['', 'gog']] }
   // Phase 92.1 (92.1-09, D-21): `getAvailableCyberpunkMods` and `setCyberpunkModConfig` are native `gog` channels; their vectors are in
   // `nativeChannels.json`.
 }

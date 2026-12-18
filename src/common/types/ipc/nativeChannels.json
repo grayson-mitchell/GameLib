@@ -674,6 +674,118 @@
         ["abc", "gog", "extra"]
       ]
     },
+    "isGameAvailable": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "game",
+          "type": "{ appName: string (1..4096 UTF-16 units), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam' }",
+          "strict": true
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        [{ "appName": "1207658930", "runner": "gog" }],
+        [{ "appName": "abc", "runner": "legendary" }],
+        [{ "appName": "abc", "runner": "nile" }],
+        [{ "appName": "abc", "runner": "sideload" }],
+        [{ "appName": "220", "runner": "steam" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["abc"],
+        [{ "appName": "abc" }],
+        [{ "runner": "gog" }],
+        [{ "appName": "", "runner": "gog" }],
+        [{ "appName": 1, "runner": "gog" }],
+        [{ "appName": "abc", "runner": "epic" }],
+        [{ "appName": "abc", "runner": "gog", "extra": 1 }],
+        [{ "appName": "abc", "runner": "gog" }, "extra"]
+      ]
+    },
+    "changeInstallPath": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "move",
+          "type": "{ appName: string (1..4096 UTF-16 units), path: absolute path string (1..4096 UTF-16 units, no NUL), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam' }",
+          "strict": true
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [{ "appName": "abc", "path": "/games/abc", "runner": "legendary" }],
+        [{ "appName": "abc", "path": "C:\\Games\\abc", "runner": "nile" }],
+        [{ "appName": "1207658930", "path": "/games/gog", "runner": "gog" }],
+        [{ "appName": "abc", "path": "/games/abc", "runner": "sideload" }],
+        [{ "appName": "220", "path": "/games/steam", "runner": "steam" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["abc"],
+        [{ "appName": "abc", "runner": "gog" }],
+        [{ "appName": "abc", "path": "/games/abc" }],
+        [{ "path": "/games/abc", "runner": "gog" }],
+        [{ "appName": "", "path": "/games/abc", "runner": "gog" }],
+        [{ "appName": "abc", "path": "", "runner": "gog" }],
+        [{ "appName": "abc", "path": "relative/abc", "runner": "gog" }],
+        [{ "appName": "abc", "path": "/games/a\u0000bc", "runner": "gog" }],
+        [{ "appName": "abc", "path": 1, "runner": "gog" }],
+        [{ "appName": "abc", "path": "/games/abc", "runner": "epic" }],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "extra": 1
+          }
+        ],
+        [{ "appName": "abc", "path": "/games/abc", "runner": "gog" }, "extra"]
+      ]
+    },
+    "changeGameVersionPinnedStatus": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        },
+        { "name": "status", "type": "boolean" }
+      ],
+      "returns": "void",
+      "valid": [
+        ["1207658930", "gog", true],
+        ["abc", "nile", false],
+        ["abc", "legendary", true],
+        ["abc", "sideload", false],
+        ["220", "steam", true]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["abc", "gog"],
+        ["", "gog", true],
+        [1, "gog", true],
+        ["abc", "epic", true],
+        ["abc", 1, true],
+        ["abc", "gog", "yes"],
+        ["abc", "gog", 1],
+        ["abc", "gog", true, "extra"]
+      ]
+    },
     "isNative": {
       "kind": "invoke",
       "slice": "app-shell",

@@ -3,7 +3,7 @@
  * and 05, D-01/D-03/D-04/D-08, REQ-34.2-01/REQ-34.2-03/REQ-34.2-08/
  * REQ-34.2-09/REQ-34.2-10/REQ-34.2-14).
  *
- * Registers the 6 game-details/settings/override channels (5 invoke + 1
+ * Registers the 3 game-details channels (3 invoke + 0
  * send) the game-details page and its settings/override affordances depend
  * on, onto platformApi's `ipcMain` recorder, importing the REAL
  * `backend/gamedetails/dispatch.ts` bodies plan 34.2-02 extracted unchanged
@@ -12,19 +12,17 @@
  * objective — prove the real logic runs behind the new transport, not a
  * reimplementation, so the Electron and Tauri builds cannot drift apart):
  *
- *   invoke (11, `ipcMain.handle`):
+ *   invoke (3, `ipcMain.handle`):
  *     - (Phase 98, 98-11) `getInstallInfo` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - (Phase 98, 98-10) `getGameInfo` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - (Phase 98, 98-11) `getExtraInfo` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - `getGameSettings` -> `gamedetails/dispatch` (`main.ts:836-838`)
- *     - `isGameAvailable` -> `gamedetails/dispatch` (`main.ts:819`) — takes a
- *       single `{appName, runner}` OBJECT argument, not positional args
+ *     - (Phase 98, 98-12) `isGameAvailable` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - (Phase 98, 98-11) `getLaunchOptions` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - `kill` -> `gamedetails/dispatch` (`main.ts:1247`)
  *     - `repair` -> `gamedetails/dispatch` (`main.ts:1110`) — INVOKE despite
  *       feeling fire-and-forget
- *     - `changeInstallPath` -> `gamedetails/dispatch` (`main.ts:1249`) —
- *       takes a single `{appName, path, runner}` OBJECT argument
+ *     - (Phase 98, 98-12) `changeInstallPath` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - (Phase 91.2, 91.2-06) `readConfig` is a native `legendary` channel, served by Rust
  *     - (Phase 91.1, 91.1-21) `getGameOverride` is a native `legendary` channel, served by Rust
  *     - (Phase 91.1, 91.1-21) `getGameSdl` is a native `legendary` channel, served by Rust
@@ -32,11 +30,9 @@
  *     - (Phase 86, 86-10) `getGameMetadataOverride` and `getAllGameOverrides` are
  *       native `info` channels, served by Rust from the StoreHost.
  *
- *   send (2, `ipcMain.on`, Plan 05):
+ *   send (0, `ipcMain.on`, Plan 05):
  *     - (Phase 98, 98-10) `setGameMetadataOverride` is a native `app-shell` send, served by Rust; its registration here is gone
- *     - `changeGameVersionPinnedStatus` -> `gamedetails/dispatch`
- *       (`main.ts:1524-1526`) — takes THREE POSITIONAL arguments (`appName`,
- *       `runner`, `status`), unlike the other two send channels here
+ *     - (Phase 98, 98-12) `changeGameVersionPinnedStatus` is a native `app-shell` send, served by Rust; its registration here is gone
  *     - (Phase 92.3, 92.3-11) `addNewApp` is a native `sideload` send, served by Rust; its registration here is gone.
  *
  * A `send` channel registered with `ipcMain.handle` (or the reverse) fails
@@ -91,23 +87,9 @@
  */
 
 import type { IpcRegistry } from './ipcRegistry'
-import {
-  getGameSettings,
-  isGameAvailable,
-  kill,
-  repair,
-  changeInstallPath,
-  changeGameVersionPinnedStatus
-} from '../gamedetails/dispatch'
+import { getGameSettings, kill, repair } from '../gamedetails/dispatch'
 import type { GameDetailsDeps } from '../gamedetails/dispatch'
-import type { MoveGameArgs, Runner } from 'common/types'
-
-function logSendFailure(channel: string, error: unknown): void {
-  console.warn(
-    `[gameDetailsFlowRegistration] ${channel} failed:`,
-    error instanceof Error ? error.message : String(error)
-  )
-}
+import type { Runner } from 'common/types'
 
 /** The game-details slice plus the registry the channels are written into. */
 export interface GameDetailsFlowDeps extends GameDetailsDeps {
@@ -115,13 +97,12 @@ export interface GameDetailsFlowDeps extends GameDetailsDeps {
 }
 
 /**
- * Registers the 6 game-details/settings/override channels (5 invoke + 1
- * send). Called once from `handlers.ts` — this module owns no side effects
+ * Registers the 3 game-details channels (3 invoke + 0 send). Called once from `handlers.ts` — this module owns no side effects
  * at import time beyond the imports above; the caller decides when
  * registration onto the handler registry happens.
  */
 export function registerGameDetailsFlows(deps: GameDetailsFlowDeps): void {
-  // ── invoke (11) ───────────────────────────────────────────────────────
+  // ── invoke (3) ────────────────────────────────────────────────────────
 
   // Phase 98 (98-10): `getGameInfo` is a native `app-shell` channel (the Rust `game_native::get_game_info`, every runner, the metadata
   // overrides attached in process); the sidecar registers no handler for it (one owner).
@@ -138,12 +119,8 @@ export function registerGameDetailsFlows(deps: GameDetailsFlowDeps): void {
   // Phase 98 (98-11): `getInstallInfo` is a native `app-shell` channel (the Rust `game_native::get_install_info`; the read runs in the crates
   // off the router's worker); the sidecar registers no handler for it (one owner).
 
-  // Single {appName, runner} OBJECT argument, not positional args.
-  deps.ipc.handle(
-    'isGameAvailable',
-    async (_event: unknown, ...args: unknown[]) =>
-      isGameAvailable(deps, args[0] as { appName: string; runner: Runner })
-  )
+  // Phase 98 (98-12): `isGameAvailable` is a native `app-shell` channel (the Rust `game_native::is_game_available`: the existence check runs
+  // on the blocking pool); the sidecar registers no handler for it (one owner).
 
   // Phase 98 (98-11): `getLaunchOptions` is a native `app-shell` channel (the Rust `game_native::get_launch_options`, with the basic Default
   // named in the user's language); the sidecar registers no handler for it (one owner).
@@ -157,12 +134,8 @@ export function registerGameDetailsFlows(deps: GameDetailsFlowDeps): void {
     repair(deps, args[0] as string, args[1] as Runner)
   )
 
-  // Single {appName, path, runner} OBJECT argument, not positional args.
-  deps.ipc.handle(
-    'changeInstallPath',
-    async (_event: unknown, ...args: unknown[]) =>
-      changeInstallPath(deps, args[0] as MoveGameArgs)
-  )
+  // Phase 98 (98-12): `changeInstallPath` is a native `app-shell` channel (the Rust `game_native::change_install_path`: Epic and Amazon record
+  // the path through their crates in process); the sidecar registers no handler for it (one owner).
 
   // Phase 91.2 (91.2-06, gap 3): `readConfig` is a native `legendary` channel (the crate's `legendary_refresh` then
   // `legendary_games_list`, or the signed-in account's display name); the sidecar registers no handler for it (one owner, D-12).
@@ -178,26 +151,11 @@ export function registerGameDetailsFlows(deps: GameDetailsFlowDeps): void {
   // channels served by Rust from the StoreHost, so they are no longer registered here and each has
   // exactly one owner.
 
-  // ── send (1) ──────────────────────────────────────────────────────────
+  // ── send (0) ──────────────────────────────────────────────────────────
 
   // Phase 98 (98-10): `setGameMetadataOverride` is a native `app-shell` send (the Rust `game_native`: the in-process override write, then
   // the `metadataChanged` push); the sidecar registers no listener for it (one owner).
 
-  // THREE positional arguments (appName, runner, status) — not an object,
-  // unlike the other two send channels above.
-  deps.ipc.on(
-    'changeGameVersionPinnedStatus',
-    (_event: unknown, ...args: unknown[]) => {
-      try {
-        changeGameVersionPinnedStatus(
-          deps,
-          args[0] as string,
-          args[1] as Runner,
-          args[2] as boolean
-        )
-      } catch (error) {
-        logSendFailure('changeGameVersionPinnedStatus', error)
-      }
-    }
-  )
+  // Phase 98 (98-12): `changeGameVersionPinnedStatus` is a native `app-shell` send (the Rust `game_native`: GOG and Amazon set the flag through
+  // their crate in process); the sidecar registers no listener for it (one owner).
 }

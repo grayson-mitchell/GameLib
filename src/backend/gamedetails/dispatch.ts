@@ -40,7 +40,7 @@
 import type { StatusUpdateDeps } from 'backend/appRuntime'
 import i18next from 'i18next'
 
-import type { GameSettings, MoveGameArgs, Runner } from 'common/types'
+import type { GameSettings, Runner } from 'common/types'
 import { storeCapabilities } from 'common/storeCapabilities'
 
 import type { Stores, StoreManagers, ManagerDeps } from '../services/types'
@@ -65,16 +65,8 @@ export interface GameDetailsDeps extends NotifyDeps, StatusUpdateDeps {
   }
 }
 
-export async function isGameAvailable(
-  deps: GameDetailsDeps,
-  args: {
-    appName: string
-    runner: Runner
-  }
-): Promise<boolean> {
-  const { appName, runner } = args
-  return deps.managers.library[runner].getGame(appName).isGameAvailable()
-}
+// Phase 98 (98-12): `isGameAvailable` is a native `app-shell` channel, answered by Rust (`game_native.rs`, over `gamelib_app::game`); its TS body
+// is deleted. The goldens recorded from it are `src-tauri/crates/gamelib-app/tests/fixtures/golden/game/isGameAvailable`.
 
 // Phase 98 (98-10): `getGameInfo` is a native `app-shell` channel, answered by Rust (`game_native.rs`, over `gamelib_app::game`); its TS body
 // is deleted. The goldens recorded from it are `src-tauri/crates/gamelib-app/tests/fixtures/golden/game/getGameInfo`.
@@ -236,33 +228,14 @@ export async function repair(
   })
 }
 
-// D-01 declaration rider: SteamLibrary.changeGameInstallPath is an
-// underscore-arg no-op (library.ts:790) -- an upstream Electron-side stub,
-// not a regression introduced here.
-export async function changeInstallPath(
-  deps: GameDetailsDeps,
-  args: MoveGameArgs
-): Promise<void> {
-  const { appName, path, runner } = args
-  await deps.managers.library[runner].changeGameInstallPath(appName, path)
-  logInfo(
-    `Finished changing install path of ${appName} to ${path}.`,
-    LogPrefix.Backend
-  )
-}
+// Phase 98 (98-12): `changeInstallPath` is a native `app-shell` channel, answered by Rust (`game_native.rs`: Epic and Amazon record the path through
+// their crates in process); its TS body is deleted. The goldens recorded from it are
+// `src-tauri/crates/gamelib-app/tests/fixtures/golden/game/changeInstallPath`.
 
 // Phase 98 (98-11): `getLaunchOptions` is a native `app-shell` channel, answered by Rust (`game_native.rs`, over `gamelib_app::game`, with
 // the basic Default named by the user's language from `gamelib-i18n`); its TS body is deleted. The goldens recorded from it are
 // `src-tauri/crates/gamelib-app/tests/fixtures/golden/game/getLaunchOptions`.
 
-// D-01 declaration rider: SteamLibrary.changeVersionPinnedStatus is an
-// underscore-arg no-op (library.ts:797) -- an upstream Electron-side stub,
-// not a regression introduced here.
-export function changeGameVersionPinnedStatus(
-  deps: GameDetailsDeps,
-  appName: string,
-  runner: Runner,
-  status: boolean
-): void {
-  deps.managers.library[runner].changeVersionPinnedStatus(appName, status)
-}
+// Phase 98 (98-12): `changeGameVersionPinnedStatus` is a native `app-shell` send, answered by Rust (`game_native.rs`: GOG and Amazon set the flag
+// through their crates in process); its TS body is deleted. The goldens recorded from it are
+// `src-tauri/crates/gamelib-app/tests/fixtures/golden/game/changeGameVersionPinnedStatus`.

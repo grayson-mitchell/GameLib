@@ -1,5 +1,6 @@
 //! The game page's renderer channels, answered by the Rust native router (Phase 98, 98-10, 98-11, 98-12): `getGameInfo` for every runner,
-//! `setGameMetadataOverride`, (98-11) `getExtraInfo`, `getInstallInfo` and `getLaunchOptions`, and (98-12) `isNative`.
+//! `setGameMetadataOverride`, (98-11) `getExtraInfo`, `getInstallInfo` and `getLaunchOptions`, and (98-12) `isNative`, `isGameAvailable`,
+//! `changeInstallPath` and the `changeGameVersionPinnedStatus` send.
 //!
 //! The decisions are `gamelib_app::game` (pure, pinned to goldens recorded from the real TypeScript dispatch over the five production
 //! library managers); this file is the courier `src/backend/gamedetails/dispatch.ts` was. Each runner's library is read through the
@@ -20,12 +21,14 @@
 
 use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
 use gamelib_app::game::{
-    extra_info_is_skipped, extra_info_op, extra_info_source, finish_game_info, info_or_stub,
-    install_info_op, is_native as host_is_native, launch_options_op, native_needs_read,
-    read_install_platform, shape_extra_info, shape_install_info, shape_launch_options,
-    stage_game_info, steam_enrich_failed_line, steam_needs_enrichment, ExtraRead, ExtraSource,
-    GameLog, HostOs, InfoRead, LogLevel, Next, DEFAULT_LAUNCH_NAME, DEFAULT_LAUNCH_NAME_KEY,
-    INSTALL_PLATFORMS, RUNNERS,
+    change_install_path_op, extra_info_is_skipped, extra_info_op, extra_info_source,
+    finish_availability, finish_game_info, info_or_stub, install_info_op,
+    is_native as host_is_native, launch_options_op, native_needs_read, pinned_status_op,
+    read_install_platform, shape_change_install_path, shape_extra_info, shape_install_info,
+    shape_launch_options, shape_pinned_status, stage_availability, stage_game_info,
+    steam_enrich_failed_line, steam_needs_enrichment, ExtraRead, ExtraSource, GameLog, HostOs,
+    InfoRead, LogLevel, Next, DEFAULT_LAUNCH_NAME, DEFAULT_LAUNCH_NAME_KEY, INSTALL_PLATFORMS,
+    RUNNERS,
 };
 use gamelib_i18n::Catalog;
 use gamelib_log::{Level, Prefix};
@@ -86,6 +89,15 @@ pub(crate) trait RunnerReads: Send + Sync {
     /// Notes that a Steam game page opened (the deliberate-trigger label later keyring reads are recorded under). Best effort: a
     /// failure to note it never fails the answer.
     fn note_game_page(&self);
+    /// Whether `path` exists on disk (a library entry's install path or a sideloaded game's executable), checked on the blocking pool.
+    fn path_exists(&self, path: &str) -> ReadFuture<Result<bool, String>>;
+    /// Epic and Amazon: records `path` as the game's install path through the runner's crate, in process. Never asked for another runner.
+    fn change_install_path(
+        &self,
+        runner: &'static str,
+        app_name: &str,
+        path: &str,
+    ) -> ReadFuture<Result<Value, String>>;
 }
 
 /// One validated `getGameInfo` call: the app name and one of the five runner words.
@@ -360,7 +372,7 @@ pub(crate) fn get_extra_info(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFu
 }
 
 // ---------------------------------------------------------------------------------------------
-// isNative (98-12)
+// isNative, isGameAvailable and changeInstallPath (98-12)
 // ---------------------------------------------------------------------------------------------
 
 /// The one object argument of these channels: exactly one argument, a plain object.
@@ -406,6 +418,59 @@ pub(crate) fn parse_game_object(args: &[Value]) -> Result<GameInfoArgs, Rejectio
     Ok((object_app_name(map)?, object_runner(map)?))
 }
 
+/// One validated `changeInstallPath` call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PathChange {
+    pub(crate) app_name: String,
+    pub(crate) path: String,
+    pub(crate) runner: &'static str,
+}
+
+/// The longest new install path the renderer may send, in UTF-16 code units (the sidecar's `absolutePathArg`).
+const PATH_MAX_UTF16: usize = 4096;
+
+/// Whether `path` is shaped like an absolute path on any host: a leading `/`, a drive letter and a separator, or a UNC `\\` prefix.
+fn looks_absolute(path: &str) -> bool {
+    let mut chars = path.chars();
+    match (chars.next(), chars.next(), chars.next()) {
+        (Some('/'), _, _) => true,
+        (Some('\\'), Some('\\'), _) => true,
+        (Some(drive), Some(':'), Some('/' | '\\')) => drive.is_ascii_alphabetic(),
+        _ => false,
+    }
+}
+
+/// Decodes `[{ appName, path, runner }]`, the sidecar's strict object: the path is shape-only (1 to 4096 UTF-16 units, no NUL, absolute);
+/// containment stays with the crate that records it.
+pub(crate) fn parse_change_install_path(args: &[Value]) -> Result<PathChange, Rejection> {
+    let map = one_object(args)?;
+    if map
+        .keys()
+        .any(|key| !["appName", "path", "runner"].contains(&key.as_str()))
+    {
+        return Err(("0", "unrecognized_keys"));
+    }
+    let app_name = object_app_name(map)?;
+    let path = match map.get("path") {
+        Some(Value::String(path)) => path,
+        _ => return Err(("0.path", "invalid_type")),
+    };
+    match path.encode_utf16().count() {
+        0 => return Err(("0.path", "too_small")),
+        units if units > PATH_MAX_UTF16 => return Err(("0.path", "too_big")),
+        _ => {}
+    }
+    if path.contains('\0') || !looks_absolute(path) {
+        return Err(("0.path", "custom"));
+    }
+    let runner = object_runner(map)?;
+    Ok(PathChange {
+        app_name,
+        path: path.clone(),
+        runner,
+    })
+}
+
 /// The whole `isNative` flow over `reads` on `os`: Steam asks its metadata (`gamelib_steamlaunch::route::is_native`; a title with no entry
 /// is native); the other four read the install platform when their rule decides by it (a miss logs the runner's own lines) and answer.
 pub(crate) async fn is_native_with(
@@ -439,6 +504,64 @@ pub(crate) fn is_native(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture 
         is_native_with(&ProdReads, runner, &app_name, HostOs::current())
             .await
             .map(Value::Bool)
+    })
+}
+
+/// The whole `isGameAvailable` flow over `reads`: the runner's read (a Steam entry with art or platforms never captured starts the
+/// background enrichment; an Amazon or Steam miss writes the runner's lines), then the existence check of the install path (or a sideloaded
+/// game's executable) on the blocking pool.
+pub(crate) async fn is_game_available_with(
+    reads: &dyn RunnerReads,
+    runner: &'static str,
+    app_name: &str,
+) -> Result<bool, String> {
+    let (found, first_miss) = read_entry(reads, runner, app_name).await?;
+    let stage = stage_availability(runner, app_name, found, first_miss);
+    reads.log(&stage.logs);
+    match &stage.check {
+        gamelib_app::game::Availability::PathExists(path) => reads.path_exists(path).await,
+        known => Ok(finish_availability(known, |_| false)),
+    }
+}
+
+/// `isGameAvailable` (invoke, slice `app-shell`): whether a game is installed and its files are on disk.
+pub(crate) fn is_game_available(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let (app_name, runner) = parse_game_object(&args)
+            .map_err(|(path, code)| invalid_args("isGameAvailable", &[path], &[code]))?;
+        is_game_available_with(&ProdReads, runner, &app_name)
+            .await
+            .map(Value::Bool)
+    })
+}
+
+/// The whole `changeInstallPath` flow over `reads`: Epic and Amazon record the path through their crate, the other runners change nothing and
+/// say so. A rejection is the crate's own fixed text.
+pub(crate) async fn change_install_path_with(
+    reads: &dyn RunnerReads,
+    change: &PathChange,
+) -> Result<Value, String> {
+    let answer = if change_install_path_op(change.runner, &change.app_name, &change.path).is_some()
+    {
+        Some(
+            reads
+                .change_install_path(change.runner, &change.app_name, &change.path)
+                .await,
+        )
+    } else {
+        None
+    };
+    let shaped = shape_change_install_path(change.runner, answer);
+    reads.log(&shaped.logs);
+    shaped.reply
+}
+
+/// `changeInstallPath` (invoke, slice `app-shell`): records a game's new install path (Epic and Amazon only).
+pub(crate) fn change_install_path(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let change = parse_change_install_path(&args)
+            .map_err(|(path, code)| invalid_args("changeInstallPath", &[path], &[code]))?;
+        change_install_path_with(&ProdReads, &change).await
     })
 }
 
@@ -761,6 +884,26 @@ impl RunnerReads for ProdReads {
             json!({ "trigger": "game-page" }),
         ]);
     }
+
+    fn path_exists(&self, path: &str) -> ReadFuture<Result<bool, String>> {
+        let path = path.to_string();
+        Box::pin(async move {
+            blocking("game-available-exists", move || Path::new(&path).exists()).await
+        })
+    }
+
+    fn change_install_path(
+        &self,
+        runner: &'static str,
+        app_name: &str,
+        path: &str,
+    ) -> ReadFuture<Result<Value, String>> {
+        let call = change_install_path_op(runner, app_name, path);
+        Box::pin(async move {
+            let (op, args) = call.ok_or_else(|| NOT_READY.to_string())?;
+            run_runner_op(runner, op, args).await
+        })
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -905,6 +1048,85 @@ pub(crate) fn run_set_game_metadata_override(
     Ok(())
 }
 
+// ---------------------------------------------------------------------------------------------
+// changeGameVersionPinnedStatus (98-12)
+// ---------------------------------------------------------------------------------------------
+
+/// One validated `changeGameVersionPinnedStatus`: the app name, one of the five runner words and the flag.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PinnedWrite {
+    app_name: String,
+    runner: &'static str,
+    status: bool,
+}
+
+/// Decodes `[appName, runner, status]`: a non-empty app name of at most 4096 UTF-16 units, one of the five runner words and a boolean.
+pub(crate) fn parse_change_pinned_status(
+    args: &[Value],
+) -> Result<crate::native_router::SendPayload, &'static str> {
+    if args.len() != 3 {
+        return Err("bad-args");
+    }
+    let (app_name, runner) = parse_get_game_info(&args[..2]).map_err(|(_, code)| code)?;
+    let Value::Bool(status) = args[2] else {
+        return Err("invalid_type");
+    };
+    Ok(crate::native_router::SendPayload::GamePinned(PinnedWrite {
+        app_name,
+        runner,
+        status,
+    }))
+}
+
+/// What the pin write does outside the decisions: production is the in-process GOG and Amazon ops.
+pub(crate) trait PinOps {
+    /// Runs the runner's op on the slice worker (a plain thread, so the crates' sync dispatch is legal).
+    fn run(
+        &self,
+        runner: &'static str,
+        op: &'static str,
+        args: Vec<Value>,
+    ) -> Result<Value, String>;
+    /// Writes the lines the flow produced.
+    fn log(&self, lines: &[GameLog]);
+}
+
+/// Sets the version-pinned flag: GOG and Amazon through their crate, Epic and sideload say they have no pinning, Steam does nothing. A
+/// failure is one warning and never an error (a send has nobody to tell).
+pub(crate) fn set_pinned_status(ops: &dyn PinOps, write: &PinnedWrite) {
+    let answer = pinned_status_op(write.runner, &write.app_name, write.status)
+        .map(|(op, args)| ops.run(write.runner, op, args));
+    ops.log(&shape_pinned_status(write.runner, &write.app_name, answer));
+}
+
+struct ProdPinOps;
+
+impl PinOps for ProdPinOps {
+    fn run(
+        &self,
+        runner: &'static str,
+        op: &'static str,
+        args: Vec<Value>,
+    ) -> Result<Value, String> {
+        match runner {
+            "gog" => crate::gog_dispatch::rpc_gog_op(op, &args),
+            "nile" => crate::nile_dispatch::rpc_nile_op(op, &args),
+            _ => Err([op, ":not-ready"].concat()),
+        }
+    }
+
+    fn log(&self, lines: &[GameLog]) {
+        write_lines(lines);
+    }
+}
+
+/// Runs one validated `changeGameVersionPinnedStatus` on the `app-shell` slice worker, holding a shutdown registrant while the op runs.
+pub(crate) fn run_change_pinned_status(write: &PinnedWrite) -> Result<(), String> {
+    let _held = gamelib_core::shutdown::global().register("game-pinned-status");
+    set_pinned_status(&ProdPinOps, write);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -931,6 +1153,10 @@ mod tests {
         launch_calls: Mutex<Vec<(&'static str, String)>>,
         launch_name: String,
         name_reads: AtomicUsize,
+        existing: Vec<String>,
+        path_checks: Mutex<Vec<String>>,
+        change: Result<Value, String>,
+        change_calls: Mutex<Vec<(&'static str, String, String)>>,
     }
 
     impl FakeReads {
@@ -954,6 +1180,10 @@ mod tests {
                 launch_calls: Mutex::new(Vec::new()),
                 launch_name: "Standard".to_string(),
                 name_reads: AtomicUsize::new(0),
+                existing: Vec::new(),
+                path_checks: Mutex::new(Vec::new()),
+                change: Ok(Value::Null),
+                change_calls: Mutex::new(Vec::new()),
             }
         }
     }
@@ -1040,6 +1270,27 @@ mod tests {
 
         fn note_game_page(&self) {
             self.notes.fetch_add(1, Ordering::SeqCst);
+        }
+
+        fn path_exists(&self, path: &str) -> ReadFuture<Result<bool, String>> {
+            self.path_checks.lock().unwrap().push(path.to_string());
+            let found = self.existing.iter().any(|existing| existing == path);
+            Box::pin(async move { Ok(found) })
+        }
+
+        fn change_install_path(
+            &self,
+            runner: &'static str,
+            app_name: &str,
+            path: &str,
+        ) -> ReadFuture<Result<Value, String>> {
+            self.change_calls.lock().unwrap().push((
+                runner,
+                app_name.to_string(),
+                path.to_string(),
+            ));
+            let answer = self.change.clone();
+            Box::pin(async move { answer })
         }
     }
 
@@ -1641,7 +1892,7 @@ mod tests {
         assert!(parse_set_game_metadata_override(&[json!({ "appName": "a" }), json!(1)]).is_err());
     }
 
-    // ── isNative (98-12) ──────────────────────────────────────────────────────────────────────────────
+    // ── isNative, isGameAvailable, changeInstallPath, changeGameVersionPinnedStatus (98-12) ──────────────────────────
 
     fn golden_dir(channel: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1817,5 +2068,363 @@ mod tests {
         assert!(
             parse_game_object(&[json!({ "appName": "x".repeat(4096), "runner": "steam" })]).is_ok()
         );
+    }
+
+    fn available(reads: &FakeReads, runner: &'static str, app: &str) -> Result<bool, String> {
+        tauri::async_runtime::block_on(is_game_available_with(reads, runner, app))
+    }
+
+    #[test]
+    fn every_is_game_available_golden_replays_through_the_flow() {
+        let cases = goldens("isGameAvailable");
+        assert!(
+            cases.len() >= 26,
+            "only {} isGameAvailable goldens",
+            cases.len()
+        );
+        for (id, golden) in &cases {
+            let runner = runner_of(golden);
+            let app = leak(golden["args"][0]["appName"].as_str().unwrap());
+            let mut reads = FakeReads::new();
+            if let Some(entry) = seeded(golden, runner, app) {
+                reads.entries = vec![(app, entry)];
+            }
+            reads.metadata = golden["scenario"]["steam"]["metadata"].get(app).cloned();
+            reads.existing = golden["scenario"]["tree"]
+                .as_array()
+                .map(|tree| {
+                    tree.iter()
+                        .map(|entry| format!("{{root}}/{}", entry["path"].as_str().unwrap()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let answer = available(&reads, runner, app);
+            assert_eq!(
+                answer,
+                Ok(golden["reply"]["value"].as_bool().unwrap()),
+                "{id}"
+            );
+            // The enrichment failure line is a background task's, scripted to succeed in every availability golden.
+            assert_eq!(
+                lines_of(&reads.logged.lock().unwrap()),
+                recorded_lines(golden),
+                "{id}: logs"
+            );
+            let started = golden["rust"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|call| call["channel"] == "steamlaunch_enrich")
+                .count();
+            assert_eq!(
+                reads.enrichments.lock().unwrap().len(),
+                started,
+                "{id}: enrichment"
+            );
+        }
+    }
+
+    #[test]
+    fn availability_checks_the_disk_only_for_an_installed_game_with_a_path() {
+        let mut reads = FakeReads::new();
+        reads.entries = vec![
+            (
+                "done",
+                json!({ "is_installed": true, "install": { "install_path": "/g" } }),
+            ),
+            (
+                "none",
+                json!({ "is_installed": false, "install": { "install_path": "/g" } }),
+            ),
+            ("bare", json!({ "is_installed": true, "install": {} })),
+        ];
+        reads.existing = vec!["/g".to_string()];
+        assert_eq!(available(&reads, "gog", "done"), Ok(true));
+        assert_eq!(available(&reads, "gog", "none"), Ok(false));
+        assert_eq!(available(&reads, "gog", "bare"), Ok(false));
+        assert_eq!(available(&reads, "gog", "missing"), Ok(false));
+        assert_eq!(reads.path_checks.lock().unwrap().as_slice(), ["/g"]);
+    }
+
+    #[test]
+    fn a_sideloaded_browser_game_is_available_without_a_disk_check_and_the_executable_decides_otherwise(
+    ) {
+        let mut reads = FakeReads::new();
+        reads.entries = vec![
+            (
+                "web",
+                json!({ "install": { "platform": "Browser", "executable": "/nope" } }),
+            ),
+            (
+                "app",
+                json!({ "install": { "executable": "/run.sh", "install_path": "/ignored" } }),
+            ),
+        ];
+        reads.existing = vec!["/run.sh".to_string()];
+        assert_eq!(available(&reads, "sideload", "web"), Ok(true));
+        assert_eq!(available(&reads, "sideload", "app"), Ok(true));
+        assert_eq!(reads.path_checks.lock().unwrap().as_slice(), ["/run.sh"]);
+    }
+
+    #[test]
+    fn the_production_existence_check_reads_the_real_disk() {
+        let dir = std::env::temp_dir().join(format!("gamelib-98-12-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let there = dir.join("run.sh");
+        std::fs::write(&there, b"#!/bin/sh\n").unwrap();
+        let reads = ProdReads;
+        let check = |path: &Path| {
+            tauri::async_runtime::block_on(reads.path_exists(&path.to_string_lossy()))
+        };
+        assert_eq!(check(&there), Ok(true));
+        assert_eq!(check(&dir), Ok(true));
+        assert_eq!(check(&dir.join("gone")), Ok(false));
+        assert_eq!(check(Path::new("")), Ok(false));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn change(runner: &'static str, path: &str) -> PathChange {
+        PathChange {
+            app_name: "app".to_string(),
+            path: path.to_string(),
+            runner,
+        }
+    }
+
+    #[test]
+    fn every_change_install_path_golden_makes_the_recorded_call_through_the_flow() {
+        for (id, golden) in goldens("changeInstallPath") {
+            let runner = runner_of(&golden);
+            let args = &golden["args"][0];
+            let request = change(runner, args["path"].as_str().unwrap());
+            let request = PathChange {
+                app_name: args["appName"].as_str().unwrap().to_string(),
+                ..request
+            };
+            let mut reads = FakeReads::new();
+            reads.change = match golden["scenario"]["rust"]
+                .as_object()
+                .and_then(|rust| rust.values().next())
+            {
+                Some(script) if script.get("error").is_some() => {
+                    Err(script["error"].as_str().unwrap().to_string())
+                }
+                _ => Ok(Value::Null),
+            };
+            let answer = tauri::async_runtime::block_on(change_install_path_with(&reads, &request));
+            let expected = golden["reply"]["threw"]
+                .as_str()
+                .map_or_else(|| Ok(Value::Null), |error| Err(error.to_string()));
+            assert_eq!(answer, expected, "{id}");
+            let calls = reads.change_calls.lock().unwrap();
+            assert_eq!(
+                calls.len(),
+                golden["rust"].as_array().unwrap().len(),
+                "{id}: calls"
+            );
+            let logged = reads.logged.lock().unwrap();
+            assert!(
+                logged.iter().all(|l| !l.text.contains(&request.path) && !l.text.contains(&request.app_name)),
+                "{id}: no line names the app or the path"
+            );
+        }
+    }
+
+    #[test]
+    fn epic_and_amazon_record_the_path_once_and_the_others_call_nothing() {
+        let reads = FakeReads::new();
+        for runner in ["legendary", "nile"] {
+            let answer = tauri::async_runtime::block_on(change_install_path_with(
+                &reads,
+                &change(runner, "/new"),
+            ));
+            assert_eq!(answer, Ok(Value::Null));
+        }
+        assert_eq!(
+            reads.change_calls.lock().unwrap().as_slice(),
+            [
+                ("legendary", "app".to_string(), "/new".to_string()),
+                ("nile", "app".to_string(), "/new".to_string())
+            ]
+        );
+        for runner in ["gog", "sideload", "steam"] {
+            let answer = tauri::async_runtime::block_on(change_install_path_with(
+                &reads,
+                &change(runner, "/new"),
+            ));
+            assert_eq!(answer, Ok(Value::Null));
+        }
+        assert_eq!(reads.change_calls.lock().unwrap().len(), 2);
+        assert_eq!(reads.logged.lock().unwrap().len(), 5);
+    }
+
+    #[test]
+    fn a_path_change_the_crate_refuses_rejects_with_the_crates_text_and_logs_nothing() {
+        let mut reads = FakeReads::new();
+        reads.change = Err("legendary_change_install_path:failed".to_string());
+        let answer = tauri::async_runtime::block_on(change_install_path_with(
+            &reads,
+            &change("legendary", "/new"),
+        ));
+        assert_eq!(
+            answer,
+            Err("legendary_change_install_path:failed".to_string())
+        );
+        assert!(reads.logged.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_install_path_decoder_is_the_strict_object_the_sidecar_checked() {
+        let ok = |path: &str| {
+            parse_change_install_path(&[
+                json!({ "appName": "a", "path": path, "runner": "legendary" }),
+            ])
+        };
+        assert!(ok("/games/x").is_ok());
+        assert!(ok("C:\\Games\\x").is_ok());
+        assert!(ok("c:/Games/x").is_ok());
+        assert!(ok("\\\\server\\share").is_ok());
+        assert!(ok(&format!("/{}", "x".repeat(4095))).is_ok());
+        assert_eq!(ok("").unwrap_err(), ("0.path", "too_small"));
+        assert_eq!(
+            ok(&format!("/{}", "x".repeat(4096))).unwrap_err(),
+            ("0.path", "too_big")
+        );
+        assert_eq!(ok("relative/x").unwrap_err(), ("0.path", "custom"));
+        assert_eq!(ok("C:x").unwrap_err(), ("0.path", "custom"));
+        assert_eq!(ok("/a\0b").unwrap_err(), ("0.path", "custom"));
+        let err = |v: Value| parse_change_install_path(&[v]).unwrap_err();
+        assert_eq!(
+            err(json!({ "appName": "a", "runner": "gog" })),
+            ("0.path", "invalid_type")
+        );
+        assert_eq!(
+            err(json!({ "appName": "a", "path": 1, "runner": "gog" })),
+            ("0.path", "invalid_type")
+        );
+        assert_eq!(
+            err(json!({ "path": "/x", "runner": "gog" })),
+            ("0.appName", "invalid_type")
+        );
+        assert_eq!(
+            err(json!({ "appName": "a", "path": "/x" })),
+            ("0.runner", "invalid_type")
+        );
+        assert_eq!(
+            err(json!({ "appName": "a", "path": "/x", "runner": "gog", "extra": 1 })),
+            ("0", "unrecognized_keys")
+        );
+        assert_eq!(
+            parse_change_install_path(&[]).unwrap_err(),
+            ("(args)", "too_small")
+        );
+    }
+
+    /// A scripted pin: records the op it was asked to run and the lines written.
+    struct FakePin {
+        answer: Result<Value, String>,
+        runs: Mutex<Vec<(&'static str, &'static str, Vec<Value>)>>,
+        logged: Mutex<Vec<GameLog>>,
+    }
+
+    impl FakePin {
+        fn new(answer: Result<Value, String>) -> FakePin {
+            FakePin {
+                answer,
+                runs: Mutex::new(Vec::new()),
+                logged: Mutex::new(Vec::new()),
+            }
+        }
+    }
+
+    impl PinOps for FakePin {
+        fn run(
+            &self,
+            runner: &'static str,
+            op: &'static str,
+            args: Vec<Value>,
+        ) -> Result<Value, String> {
+            self.runs.lock().unwrap().push((runner, op, args));
+            self.answer.clone()
+        }
+
+        fn log(&self, lines: &[GameLog]) {
+            self.logged.lock().unwrap().extend_from_slice(lines);
+        }
+    }
+
+    fn pin_of(args: &[Value]) -> PinnedWrite {
+        match parse_change_pinned_status(args) {
+            Ok(crate::native_router::SendPayload::GamePinned(write)) => write,
+            other => panic!("not a valid pin: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn every_pinned_status_golden_makes_the_recorded_call_through_the_flow() {
+        for (id, golden) in goldens("changeGameVersionPinnedStatus") {
+            let write = pin_of(golden["args"].as_array().unwrap());
+            let rejected = golden["scenario"]["rust"]
+                .as_object()
+                .and_then(|rust| rust.values().next())
+                .and_then(|script| script.get("error"))
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            let ops = FakePin::new(rejected.map_or(Ok(Value::Null), Err));
+            set_pinned_status(&ops, &write);
+            let runs = ops.runs.lock().unwrap();
+            let expected = golden["rust"].as_array().unwrap();
+            assert_eq!(runs.len(), expected.len(), "{id}: calls");
+            for (run, recorded) in runs.iter().zip(expected) {
+                assert_eq!(run.1, recorded["channel"].as_str().unwrap(), "{id}");
+                assert_eq!(Value::Array(run.2.clone()), recorded["args"], "{id}");
+            }
+            assert_eq!(
+                lines_of(&ops.logged.lock().unwrap()),
+                recorded_lines(&golden),
+                "{id}: logs"
+            );
+        }
+    }
+
+    #[test]
+    fn a_pin_the_crate_refuses_is_one_warning_and_never_an_error() {
+        let ops = FakePin::new(Err("gog_change_pinned_status:failed".to_string()));
+        set_pinned_status(&ops, &pin_of(&[json!("1"), json!("gog"), json!(true)]));
+        assert_eq!(ops.logged.lock().unwrap().len(), 1);
+        assert_eq!(ops.logged.lock().unwrap()[0].level, LogLevel::Warning);
+    }
+
+    #[test]
+    fn epic_sideload_and_steam_call_no_pin_op() {
+        for runner in ["legendary", "sideload", "steam"] {
+            let ops = FakePin::new(Ok(Value::Null));
+            set_pinned_status(&ops, &pin_of(&[json!("a"), json!(runner), json!(false)]));
+            assert!(ops.runs.lock().unwrap().is_empty(), "{runner}");
+        }
+    }
+
+    #[test]
+    fn the_pin_decoder_takes_three_positional_arguments() {
+        let ok = pin_of(&[json!("a"), json!("nile"), json!(false)]);
+        assert_eq!(ok.runner, "nile");
+        assert!(!ok.status);
+        let err = |args: &[Value]| parse_change_pinned_status(args).unwrap_err();
+        assert_eq!(err(&[]), "bad-args");
+        assert_eq!(err(&[json!("a"), json!("gog")]), "bad-args");
+        assert_eq!(
+            err(&[json!("a"), json!("gog"), json!(true), json!(1)]),
+            "bad-args"
+        );
+        assert_eq!(err(&[json!(""), json!("gog"), json!(true)]), "too_small");
+        assert_eq!(
+            err(&[json!("a"), json!("epic"), json!(true)]),
+            "invalid_value"
+        );
+        assert_eq!(
+            err(&[json!("a"), json!("gog"), json!("yes")]),
+            "invalid_type"
+        );
+        assert_eq!(err(&[json!("a"), json!("gog"), json!(1)]), "invalid_type");
     }
 }

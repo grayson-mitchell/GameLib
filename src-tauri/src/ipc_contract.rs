@@ -1485,6 +1485,7 @@ pub(crate) fn is_renderer_channel(name: &str) -> bool {
 pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "authAmazon",
     "authGOG",
+    "changeInstallPath",
     "checkDiskSpace",
     "checkSteamInstalled",
     "clipboardReadText",
@@ -1561,6 +1562,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "installEosOverlay",
     "installWineVersion",
     "isEosOverlayEnabled",
+    "isGameAvailable",
     "isLoggedIn",
     "isNative",
     "isRuntimeInstalled",
@@ -1625,6 +1627,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
 pub(crate) const NATIVE_SEND_CHANNELS: &[&str] = &[
     "addNewApp",
     "cancelDownload",
+    "changeGameVersionPinnedStatus",
     "clipboardWriteText",
     "connectivity-changed",
     "copySystemInfoToClipboard",
