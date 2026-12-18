@@ -21,7 +21,6 @@ pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
     ("getEngineState", "98.1"),
     ("getLegendaryVersion", "98.1"),
     ("getPlaytimeFromRunner", "98.1"),
-    ("getRunsForMeMap", "98.1"),
     ("isAddedToSteam", "98.1"),
     ("removeFromSteam", "98.1"),
     ("removeShortcut", "98.1"),

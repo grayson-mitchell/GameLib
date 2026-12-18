@@ -9,7 +9,6 @@ import {
 const noArgs = { valid: [[]], invalid: [['x']] }
 
 const table: FixtureTable<typeof enrichmentAsyncArgs> = {
-  getRunsForMeMap: noArgs,
   setRunsForMe: {
     valid: [[{ appName: 'a', runner: 'gog', on: true }]],
     invalid: [
@@ -23,9 +22,9 @@ const table: FixtureTable<typeof enrichmentAsyncArgs> = {
 }
 
 describe('enrichment channel schemas', () => {
-  it('has a fixture for every key (3 total)', () => {
+  it('has a fixture for every key (2 total)', () => {
     expectFixtureCoverage(enrichmentAsyncArgs, table)
-    expect(Object.keys(enrichmentAsyncArgs).length).toBe(3)
+    expect(Object.keys(enrichmentAsyncArgs).length).toBe(2)
   })
   runFixtureTable(enrichmentAsyncArgs, table)
 

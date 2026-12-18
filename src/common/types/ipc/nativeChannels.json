@@ -295,6 +295,14 @@
       ],
       "invalid": [[], [""], [1, {}], ["s", "not-an-object"], ["s", {}, "extra"]]
     },
+    "getRunsForMeMap": {
+      "kind": "invoke",
+      "slice": "info",
+      "args": [],
+      "returns": "Record<string, RunsForMeState>",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [{}], [1, 2]]
+    },
     "getHeroicVersion": {
       "kind": "invoke",
       "slice": "app-shell",

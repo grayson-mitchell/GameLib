@@ -440,19 +440,22 @@ describe('sidecar enrichment flows (Phase 34.2 Plan 06)', () => {
     expect(handlerRegistry.has('getGamelibFixStatus')).toBe(false)
   })
 
-  // ── quick 261029-mkz: Runs for me override ─────────────────────────────────
-  describe('quick 261029-mkz setRunsForMe / getRunsForMeMap (invoke)', () => {
-    it('round-trips a user-on through the real store', async () => {
+  // ── quick 261029-mkz: Runs for me override. Phase 98.1 (98.1-10): `getRunsForMeMap` is a native channel
+  // served by Rust, so this suite reads the record off `setRunsForMe`'s own reply. ────────────────────────
+  describe('quick 261029-mkz setRunsForMe (invoke)', () => {
+    it('Phase 98.1 getRunsForMeMap is a native channel: the sidecar no longer registers it', () => {
+      boot()
+      expect(handlerRegistry.has('getRunsForMeMap')).toBe(false)
+    })
+
+    it('writes a user-on through the real store', async () => {
       const { input, frames } = boot()
       writeInvoke(input, 'rfm-1', 'setRunsForMe', [
         { appName: 'rfm.game', runner: 'steam', on: true }
       ])
       await flush()
-      writeInvoke(input, 'rfm-2', 'getRunsForMeMap', [])
-      await flush()
 
-      expect(findResponse(frames, 'rfm-1')?.ok).toBe(true)
-      const response = findResponse(frames, 'rfm-2')
+      const response = findResponse(frames, 'rfm-1')
       expect(response?.ok).toBe(true)
       expect(response?.result).toEqual({ 'rfm.game_steam': 'user-on' })
     })
@@ -467,10 +470,13 @@ describe('sidecar enrichment flows (Phase 34.2 Plan 06)', () => {
       const { input, frames } = boot()
       writeInvoke(input, 'rfm-bad', 'setRunsForMe', [payload])
       await flush()
-      writeInvoke(input, 'rfm-get', 'getRunsForMeMap', [])
+      writeInvoke(input, 'rfm-good', 'setRunsForMe', [
+        { appName: 'rfm.after', runner: 'gog', on: false }
+      ])
       await flush()
 
-      const response = findResponse(frames, 'rfm-get')
+      expect(findResponse(frames, 'rfm-bad')?.ok).toBe(false)
+      const response = findResponse(frames, 'rfm-good')
       expect(response?.ok).toBe(true)
       const map = response?.result as Record<string, string>
       expect(Object.keys(map)).not.toContain('x.bad_gog')

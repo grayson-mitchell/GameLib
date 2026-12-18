@@ -18,6 +18,7 @@
 //! `bootErrorSurface` never paints a native rejection as a fatal boot error.
 
 use crate::app_shell_native;
+use crate::compat_native;
 use crate::connectivity_native;
 use crate::downloads_dispatch;
 use crate::engine_dispatch;
@@ -809,6 +810,9 @@ impl NativeRouter {
         // Phase 98 (98-08): the files family's existence check, answered by `files_native` on the blocking pool. The sidecar no longer
         // registers it (one owner).
         invoke.insert("pathExists", files_native::path_exists);
+        // Phase 98.1 (98.1-10): the compatibility marks, answered by `compat_native` over `gamelib-launch`'s runs-for-me record. The
+        // sidecar no longer registers it (one owner).
+        invoke.insert("getRunsForMeMap", compat_native::get_runs_for_me_map);
         // Phase 98 (98-09): the renderer's connectivity pull, the last push the Rust connectivity owner made. The sidecar no longer
         // registers it (one owner).
         invoke.insert(

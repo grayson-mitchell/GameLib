@@ -250,7 +250,7 @@ const ENRICHMENT_CHANNELS = [
   // Quick 261027-ch9 (a2385f6bf): +1 invoke, the 15th enrichment channel; Phase 88 Plan 08 (D-19):
   // `getGamelibFixStatus` left this list -- it is a native `knownfix` channel.
   // Quick 261029-mkz (d601ff705): +2 invoke, the 16th/17th enrichment channels
-  'getRunsForMeMap',
+  // Phase 98.1 Plan 10: `getRunsForMeMap` left this list -- it is a native channel.
   'setRunsForMe'
   // Phase 47-12: +2 invoke, the 18th/19th enrichment channels (optional ITAD user key); Phase 86 Plan
   // 16 (D-17): `itad.getKeyStatus` and `itad.setApiKey` left this list -- they are native `info` channels.
@@ -561,7 +561,8 @@ describe('completeness — all 66 channels are registered with the right kind, a
     // Phase 92.3 Plan 11: `getDefaultSavePath` is a native `app-shell` channel too -- 16-1=15.
     // Phase 92.3 Plan 15: `getAmazonLoginData` is a native `nile` channel too -- 15-1=14.
     // Phase 98 Plan 05 (2026-12-18, D-10): `getCometVersion` is deleted -- 8-1=7.
-    expect(handleChannels.length).toBe(7)
+    // Phase 98.1 Plan 10 (2026-12-19): `getRunsForMeMap` is a native channel -- 7-1=6.
+    expect(handleChannels.length).toBe(6)
     // Phase 92.1 Plan 13 (D-21): `logoutGOG`, the one listen-kind channel, is a native `gog` send too -- 1-1=0.
     expect(listenChannels.length).toBe(0)
   })
@@ -628,8 +629,9 @@ describe('completeness — all 66 channels are registered with the right kind, a
     // Phase 92.3 Plan 15 (D-21): 15 - 1 (`getAmazonLoginData`) = 14; registerRunnerAuthFlows 6 -> 5.
     // Phase 92.3 Plan 15 (D-21): 14 - 5 (the deleted `runnerAuth` module) - 1 (`getNileVersion`) = 8; registerRunnerMiscFlows 6 -> 5.
     // Phase 98 Plan 05 (2026-12-18, D-10): 8 - 1 (`getCometVersion`, deleted) = 7; registerRunnerMiscFlows 5 -> 4.
-    expect(counts).toEqual([4, 3])
-    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(7)
+    // Phase 98.1 Plan 10 (2026-12-19): 7 - 1 (`getRunsForMeMap`, native) = 6; registerEnrichmentFlows 3 -> 2.
+    expect(counts).toEqual([4, 2])
+    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(6)
   })
 
   afterAll(() => {

@@ -6,6 +6,7 @@
  * The keys below must equal the manifest's channels by kind (`ipcDomainCensus` test (e)): invoke
  * channels in `NativeAsync`, send channels in `NativeSync`.
  */
+import type { RunsForMeState } from '../../runsForMe'
 import type {
   AntiCheatInfo,
   AppManagementStatus,
@@ -114,6 +115,9 @@ interface SteamGridQuery {
 }
 
 export interface NativeAsync {
+  // Phase 98.1 (98.1-10): the "Runs for me" marks, read by the Rust router from the `store/runs-for-me` record; a stored value that
+  // is not one of the three states is left out.
+  getRunsForMeMap: () => Record<string, RunsForMeState>
   // Phase 98.1 (98.1-07): the global settings, answered by the Rust `settings` slice after every `setSetting` sent before the call.
   requestAppSettings: () => Promise<AppSettings>
   requestGameSettings: (appName: string) => Promise<GameSettings>

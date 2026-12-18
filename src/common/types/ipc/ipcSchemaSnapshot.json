@@ -1162,13 +1162,9 @@
     {
       "channel": "getRunsForMeMap",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "Record<string, RunsForMeState>"
     },
     {
       "channel": "getSignInProbeOutcomes",

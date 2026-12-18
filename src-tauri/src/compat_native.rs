@@ -1,14 +1,75 @@
 //! The compatibility-mark channels (Phase 98.1, 98.1-10): the "Runs for me" record.
 //!
 //! The replies are pinned by goldens recorded from the TypeScript handlers
-//! (`crates/gamelib-app/tests/fixtures/golden/compat/`).
+//! (`crates/gamelib-app/tests/fixtures/golden/compat/`). The record itself (its store, its three states and the
+//! `runsForMeChanged` push) is `gamelib-launch`'s `funnel::playtime`, which the game launch writes too.
+//!
+//! **Rust shutdown contract.** Nothing here spawns a process or starts a timer. A channel's work runs on a plain
+//! thread ([`on_plain_thread`]) holding a `gamelib_core::shutdown::global()` `Registrant` for exactly that long.
 
-use gamelib_launch::funnel::playtime::RunsForMeIo;
-use serde_json::Value;
+use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
+use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::funnel::playtime::{
+    runs_for_me_map, CtxRunsForMe, RunsForMeIo, RunsForMeState,
+};
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// The renderer reply shape of the record: `{ <appName>_<runner>: state }`.
+fn map_reply(map: &BTreeMap<String, RunsForMeState>) -> Value {
+    let mut out = Map::new();
+    for (key, state) in map {
+        out.insert(key.clone(), Value::from(state.as_str()));
+    }
+    Value::Object(out)
+}
 
 /// `getRunsForMeMap`: the persisted map with every value outside the three states dropped.
-fn runs_for_me_reply(_io: &dyn RunsForMeIo) -> Result<Value, String> {
-    Err("getRunsForMeMap: not implemented".to_string())
+fn runs_for_me_reply(io: &dyn RunsForMeIo) -> Result<Value, String> {
+    let games = io
+        .read_games()
+        .map_err(|why| format!("getRunsForMeMap: {why}"))?;
+    Ok(map_reply(&runs_for_me_map(&games)))
+}
+
+/// The installed launch context, which owns the record's store and the renderer emitter.
+fn launch_context(channel: &str) -> Result<Arc<LaunchCtx>, String> {
+    crate::launch_dispatch::launch_ctx()
+        .cloned()
+        .ok_or_else(|| format!("{channel}:not-ready"))
+}
+
+/// Runs `work` on a plain thread, holding a shutdown registrant for exactly as long as it runs.
+async fn held<T: Send + 'static>(
+    name: &'static str,
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let registrant = gamelib_core::shutdown::global().register(name);
+    let answer = on_plain_thread(name, work).await;
+    drop(registrant);
+    answer?
+}
+
+/// The refusal of a channel that takes no argument and got one.
+fn no_args(channel: &str, args: &[Value]) -> Result<(), String> {
+    if args.is_empty() {
+        Ok(())
+    } else {
+        Err(invalid_args(channel, &["(args)"], &["too_big"]))
+    }
+}
+
+/// `getRunsForMeMap` (invoke): the "Runs for me" marks.
+pub(crate) fn get_runs_for_me_map(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        no_args("getRunsForMeMap", &args)?;
+        let launch = launch_context("getRunsForMeMap")?;
+        held("compat-runs-for-me-read", move || {
+            runs_for_me_reply(&CtxRunsForMe::new(&launch))
+        })
+        .await
+    })
 }
 
 #[cfg(test)]
@@ -100,11 +161,7 @@ mod tests {
         assert!(cases.len() >= GET_CASES, "{} cases", cases.len());
         for (id, golden) in cases {
             let io = FakeIo::seeded(&golden["seed"]);
-            assert_eq!(
-                runs_for_me_reply(&io),
-                Ok(golden["reply"].clone()),
-                "{id}"
-            );
+            assert_eq!(runs_for_me_reply(&io), Ok(golden["reply"].clone()), "{id}");
             assert_eq!(io.doc(), golden["after"], "{id}: the store");
             assert_eq!(io.pushes(), golden["pushes"], "{id}: the pushes");
         }

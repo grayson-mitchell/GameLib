@@ -132,7 +132,7 @@ const RUNS_FOR_ME_RUNNERS: readonly string[] = Object.freeze([
 ] as const)
 
 /**
- * Registers the 3 enrichment channels. Called once from `handlers.ts`
+ * Registers the 2 enrichment channels. Called once from `handlers.ts`
  * — this module owns no side effects at import time beyond the imports
  * above; the caller decides when registration onto the handler registry
  * happens.
@@ -154,10 +154,11 @@ export function registerEnrichmentFlows(deps: EnrichmentFlowDeps): void {
   // Phase 88 (88-08, D-19): `getGamelibFixStatus` (quick 261027-ch9, the game page's GameLib row) is a native
   // `knownfix` channel served by Rust (`knownfix_status`), so it is no longer registered here and has one owner.
 
+  // Phase 98.1 (98.1-10): `getRunsForMeMap` is a native channel served by Rust (`compat_native.rs`,
+  // `nativeChannels.json`), so it is no longer registered here and has one owner.
+
   // Quick 261029-mkz: per-game "Runs for me" override. Untrusted payload:
   // validated before any write (T-mkz-01).
-  deps.ipc.handle('getRunsForMeMap', async () => getRunsForMeMap(deps))
-
   deps.ipc.handle(
     'setRunsForMe',
     async (_event: unknown, ...args: unknown[]) => {

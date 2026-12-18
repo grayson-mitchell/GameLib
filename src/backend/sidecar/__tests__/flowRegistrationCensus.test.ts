@@ -116,7 +116,7 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 88 Plan 08 (D-19): invoke 6 -> 4 -- `getKnownFixes` and `getGamelibFixStatus` are native
   // `knownfix` channels.
   // Phase 92.1 Plan 04 (D-21): invoke 4 -> 3 -- `getGogDiscounts` is a native `gog` channel.
-  'enrichmentFlowRegistration.ts': { invoke: 3, send: 0 },
+  'enrichmentFlowRegistration.ts': { invoke: 2, send: 0 },
   // Phase 34.6 Plan 08 (2026-08-24): new module — the 8 EOS overlay channels ported
   // byte-equivalently from eos_overlay/ipc_handler.ts (all invoke-kind, D-09).
   // Phase 91.1 Plan 22 (D-22): `eosOverlayFlowRegistration.ts` (invoke 8) is deleted -- all eight EOS overlay channels are native
@@ -443,8 +443,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 36 -> 34 by Phase 98.1 Plan 09 (2026-12-19): `changeTrayColor` and `changeLanguage` (app-shell send 6 -> 4) went
  * native. The floor is the measured count.
+ *
+ * Lowered 34 -> 33 by Phase 98.1 Plan 10 (2026-12-19): `getRunsForMeMap` (enrichment invoke 3 -> 2) went native. The floor is the
+ * measured count.
  */
-const REGISTRATIONS_FLOOR = 34
+const REGISTRATIONS_FLOOR = 33
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -516,7 +519,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=34 registrations, >=9 modules with at least one)', () => {
+    it('the registration counter finds the family (>=33 registrations, >=9 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send
