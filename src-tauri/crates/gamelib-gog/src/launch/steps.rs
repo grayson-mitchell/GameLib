@@ -25,7 +25,7 @@ use gamelib_launch::builders::wine_flags::{get_wine_flags_array, WineFlagsError}
 use gamelib_launch::builders::wrappers::{setup_wrapper_env_vars, setup_wrappers, WrapperVariable};
 use gamelib_launch::funnel::log::stringify_log_value;
 use gamelib_launch::prepare::deps::CtxPrepareDeps;
-use gamelib_launch::prepare::installed_games;
+use gamelib_launch::prepare::installed_games::PendingMark;
 use gamelib_launch::prepare::launch::{prepare_launch, LogEntry, PrepareHost, PrepareLaunchArgs};
 use gamelib_launch::prepare::wine_begin::{prepare_wine_begin, BeginEntry, PrepareWineBeginArgs};
 use gamelib_launch::prepare::wine_finish::{prepare_wine_finish, PrepareWineFinishArgs};
@@ -48,7 +48,9 @@ use crate::elevation::{ElevatedSpawn, SpawnAsyncElevation};
 use crate::game::send_game_status;
 use crate::library::reads::game_info_or_stub;
 use crate::runner::SeamFuture;
-use crate::setup::{setup_in_launch, GamelibSetupSteps, SetupGameInfo, SetupRequest, SetupSteps};
+use crate::setup::{
+    setup_in_launch, GamelibSetupSteps, SetupError, SetupGameInfo, SetupRequest, SetupSteps,
+};
 
 /// A launcher step that failed: what the TS threw. `general` is the line for `gamelib.log`, which names no path; `writer`
 /// is the text the game's own launch log gets, which may.
@@ -388,8 +390,21 @@ pub fn log_prefix_updated(ctx: &GogCtx, crossover_bottle: bool) {
 ///
 /// It runs on `launch_settings`, the engine overlay this launch selected ([`setup_in_launch`], G-92.2-2).
 /// `updated_folder` is the prefix or bottle whose `installed_games` just gained the game: `prepare_wine_begin` marked it
-/// before this ran, and a mark that outlived a failed setup would make every later launch skip the setup, so a failure
-/// takes the game back out.
+/// before this ran, and a mark that outlives a failed setup makes every later launch skip the setup. What the setup did
+/// decides the mark ([`PendingMark`]) and the launch (CR-02, WR-27):
+///
+/// - The setup succeeded: the mark is kept, an earlier failure is forgotten and the launch continues.
+/// - It failed with an error no retry can cure ([`SetupError::retry_can_cure`]): the mark is kept, one warning names the
+///   category and the launch continues to the game.
+/// - It failed with an error a retry can cure, the first time this session for this game and folder: the mark is taken back
+///   and the launch fails with `Error: <category>`.
+/// - The same, when that game and folder already failed this session: the mark is kept, the failure is forgotten, one
+///   warning names the category and the launch continues to the game.
+/// - This future was dropped mid-setup (GameLib quits): the mark is taken back on drop.
+/// - The setup returned after shutdown began, whatever it answered: the mark is taken back, [`GogCtx::failed_setups`] is
+///   neither read nor written and the answer passes through. The drop is not the only way a quit reaches this hook: GOG's
+///   production `run_wine_command` drops the command's result, so a step the quit cut short can answer `Ok`, and a cut-short
+///   prefix check answers `Step`.
 pub async fn prefix_updated_hook(
     ctx: &GogCtx,
     steps: &dyn SetupSteps,
@@ -407,18 +422,68 @@ pub async fn prefix_updated_hook(
         install_redist: true,
         windows_paths,
     };
-    if let Err(error) = setup_in_launch(ctx, steps, elevated, request, launch_settings).await {
-        if updated_folder.is_some_and(|folder| installed_games::remove(folder, app_name).is_err()) {
-            ctx.launch.log_sink.general(
-                Prefix::Gog,
-                Level::Warning,
-                &format!("Could not take {app_name} back out of the bottle after its setup failed"),
-            );
+    let mark = PendingMark::new(updated_folder, app_name);
+    let outcome = setup_in_launch(ctx, steps, elevated, request, launch_settings).await;
+    let failed = |error: SetupError| LaunchError::new(format!("Error: {}", error.category()));
+    if ctx.shutdown().token().is_cancelled() {
+        take_the_mark_back(ctx, mark, app_name);
+        outcome.map_err(failed)?;
+    } else {
+        match outcome {
+            Ok(_) => {
+                mark.keep();
+                if let Some(folder) = updated_folder {
+                    ctx.failed_setups().forget(folder, app_name);
+                }
+            }
+            Err(error) if !error.retry_can_cure() => {
+                mark.keep();
+                warn(
+                    ctx,
+                    &format!(
+                        "Setup for {app_name} cannot finish ({}); launching without it",
+                        error.category()
+                    ),
+                );
+            }
+            Err(error) => match updated_folder {
+                Some(folder) if ctx.failed_setups().failed_before(folder, app_name) => {
+                    ctx.failed_setups().forget(folder, app_name);
+                    mark.keep();
+                    warn(
+                        ctx,
+                        &format!(
+                            "Setup for {app_name} failed again ({}); launching without it",
+                            error.category()
+                        ),
+                    );
+                }
+                _ => {
+                    take_the_mark_back(ctx, mark, app_name);
+                    return Err(failed(error));
+                }
+            },
         }
-        return Err(LaunchError::new(format!("Error: {}", error.category())));
     }
     send_game_status(ctx, app_name, "launching");
     Ok(())
+}
+
+/// Takes the game back out of the bottle after its setup failed. A file that cannot be rewritten is one line with no
+/// path.
+fn take_the_mark_back(ctx: &GogCtx, mark: PendingMark<'_>, app_name: &str) {
+    if mark.take_back().is_err() {
+        warn(
+            ctx,
+            &format!("Could not take {app_name} back out of the bottle after its setup failed"),
+        );
+    }
+}
+
+fn warn(ctx: &GogCtx, line: &str) {
+    ctx.launch
+        .log_sink
+        .general(Prefix::Gog, Level::Warning, line);
 }
 
 // ---------------------------------------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 //! What every GOG op is handed: the launch context (and through it the engine, wine, known-fix and information
-//! contexts), the on-disk layout of gogdl's config directory, the platform, the port slots and the four state
+//! contexts), the on-disk layout of gogdl's config directory, the platform, the port slots and the five state
 //! cells. The crate reads no environment variable and no profile path of its own: the shell or the CLI hands the
 //! roots in, and building a context spawns nothing and waits on nothing (D-17).
 //!
@@ -16,6 +16,7 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::sinks::EngineUi;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::prepare::dialogs::LaunchDialogs;
+use gamelib_launch::prepare::installed_games::FailedSetups;
 
 use crate::auth::AuthState;
 use crate::http::Http;
@@ -78,7 +79,8 @@ impl GogPaths {
 pub type KnownInstalls = Option<Vec<gamelib_launch::move_install::Known>>;
 
 /// The shell (or the CLI) builds one `GogCtx` and every op takes `&GogCtx`. A clone shares the launch context, the
-/// port slots and the four state cells (one library per boot, like the TS runtime state).
+/// port slots and the five state cells: the sign-in state, the library (one per boot, like the TS runtime state), its mirror,
+/// presence and the setups that failed this session.
 #[derive(Clone)]
 pub struct GogCtx {
     /// The one launch context: runner calls through it share its abort table and shutdown token.
@@ -100,6 +102,7 @@ pub struct GogCtx {
     library: Arc<LibraryState>,
     mirror: Arc<MirrorState>,
     presence: Arc<PresenceState>,
+    failed_setups: Arc<FailedSetups>,
 }
 
 impl GogCtx {
@@ -117,6 +120,7 @@ impl GogCtx {
             library: Arc::default(),
             mirror: Arc::default(),
             presence: Arc::default(),
+            failed_setups: Arc::default(),
         }
     }
 
@@ -192,6 +196,11 @@ impl GogCtx {
     /// The in-memory library state.
     pub fn library(&self) -> &LibraryState {
         &self.library
+    }
+
+    /// The setups that failed this session: what bounds a launch's retry of one.
+    pub fn failed_setups(&self) -> &FailedSetups {
+        &self.failed_setups
     }
 
     /// The library mirror's state.
