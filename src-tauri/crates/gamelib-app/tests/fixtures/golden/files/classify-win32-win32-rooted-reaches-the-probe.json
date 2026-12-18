@@ -1,0 +1,9 @@
+{
+  "kind": "classify_folder_target",
+  "description": "a rooted path with no drive is absolute on Windows",
+  "flavour": "win32",
+  "path": "/Games",
+  "tree": [],
+  "unixOnly": false,
+  "outcome": "missing"
+}

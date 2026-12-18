@@ -137,6 +137,9 @@ export interface NativeAsync {
   storeEmbedForward: () => Promise<StoreEmbedNavReply>
   storeEmbedReload: () => Promise<StoreEmbedNavReply>
   storeEmbedNavigate: (url: string) => Promise<StoreEmbedNavReply>
+  // Phase 98 (98-08): whether a path exists, answered by the Rust `app-shell` slice. The empty string and a path no filesystem can name
+  // answer `false`; a non-string or an over-long path is refused.
+  pathExists: (path: string) => Promise<boolean>
   getLogContent: (args: GetLogFileArgs) => string
   uploadLogFile: (
     name: string,
@@ -683,6 +686,12 @@ export interface NativeSync {
   unlock: () => void
   // Phase 98 (98-05): restarts the app (the Rust `rpc_app_relaunch`); an exit requested while the relaunch is in flight is dropped.
   relaunchApp: () => void
+  // Phase 98 (98-08): opens an existing directory that is not a launchable bundle, and reveals any other existing path (a file, an
+  // executable, a bundle) without running it, a send of the Rust `app-shell` slice. A malformed, URL-shaped, UNC or missing path is
+  // refused with a fixed log line; the send never rejects.
+  openFolder: (path: string) => void
+  // Phase 98 (98-08): reveals an existing path in the OS file manager; a path that does not exist does nothing.
+  showItemInFolder: (path: string) => void
   // Phase 98 (98-08): reveals a game's config file in the OS file manager (`'default'` for the app's own config.json), a send of the Rust
   // `app-shell` slice. It never opens the file; a name that resolves outside the GamesConfig folder reveals nothing.
   showConfigFileInFolder: (appName: string) => void

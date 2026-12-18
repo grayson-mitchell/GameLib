@@ -1,0 +1,14 @@
+{
+  "kind": "classify_folder_target",
+  "description": "a directory named .app has no extension, so it is opened",
+  "flavour": "posix",
+  "path": "{root}/.app",
+  "tree": [
+    {
+      "path": ".app",
+      "type": "dir"
+    }
+  ],
+  "unixOnly": false,
+  "outcome": "open"
+}

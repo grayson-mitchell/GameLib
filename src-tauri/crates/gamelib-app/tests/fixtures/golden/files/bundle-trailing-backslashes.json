@@ -1,0 +1,6 @@
+{
+  "kind": "is_launchable_bundle",
+  "description": "trailing backslashes are dropped",
+  "name": "C:\\x\\Game.app\\\\",
+  "bundle": true
+}

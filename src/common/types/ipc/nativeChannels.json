@@ -491,6 +491,22 @@
         ]
       ]
     },
+    "openFolder": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "path",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [["/home/user/Games/Prefix"], ["relative/dir"], ["file:///etc"]],
+      "invalid": [[], [""], [42], [null], ["/a", "/b"]]
+    },
     "showConfigFileInFolder": {
       "kind": "send",
       "slice": "app-shell",
@@ -506,6 +522,37 @@
       "returns": "void",
       "valid": [["default"], ["Fortnite"], ["../x"]],
       "invalid": [[], [""], [42], [null], ["a", "b"]]
+    },
+    "showItemInFolder": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "path",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [["/home/user/.config/wine/proton"], ["relative/x"]],
+      "invalid": [[], [""], [{}], [null], ["/a", "/b"]]
+    },
+    "pathExists": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "path",
+          "type": "string",
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "boolean",
+      "valid": [["/usr/bin/wine"], [""]],
+      "invalid": [[], [null], [123], ["/a", "/b"]]
     },
     "storeEmbedHide": {
       "kind": "invoke",

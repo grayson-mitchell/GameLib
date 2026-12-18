@@ -1,0 +1,6 @@
+{
+  "kind": "is_launchable_bundle",
+  "description": "an installer package",
+  "name": "/x/Setup.pkg",
+  "bundle": true
+}

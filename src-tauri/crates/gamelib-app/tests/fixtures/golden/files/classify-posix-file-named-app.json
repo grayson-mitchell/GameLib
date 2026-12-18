@@ -1,0 +1,14 @@
+{
+  "kind": "classify_folder_target",
+  "description": "a file named like a bundle is revealed",
+  "flavour": "posix",
+  "path": "{root}/a.app",
+  "tree": [
+    {
+      "path": "a.app",
+      "type": "file"
+    }
+  ],
+  "unixOnly": false,
+  "outcome": "reveal"
+}

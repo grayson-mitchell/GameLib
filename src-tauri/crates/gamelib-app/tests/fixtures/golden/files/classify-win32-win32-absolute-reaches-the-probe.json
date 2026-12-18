@@ -1,0 +1,9 @@
+{
+  "kind": "classify_folder_target",
+  "description": "a drive path is a plausible shape; this host has no such path",
+  "flavour": "win32",
+  "path": "C:\\Games\\x",
+  "tree": [],
+  "unixOnly": false,
+  "outcome": "missing"
+}

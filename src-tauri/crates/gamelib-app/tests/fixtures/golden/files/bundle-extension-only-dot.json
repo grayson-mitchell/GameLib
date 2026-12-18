@@ -1,0 +1,6 @@
+{
+  "kind": "is_launchable_bundle",
+  "description": "a trailing dot is an empty extension",
+  "name": "/x/Game.",
+  "bundle": false
+}

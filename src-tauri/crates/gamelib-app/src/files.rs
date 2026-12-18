@@ -213,3 +213,114 @@ pub fn containment_reply(result: &Result<String, Refusal>) -> Value {
         Err(refusal) => json!({ "refused": refusal.kind() }),
     }
 }
+
+/// The extensions of the directories the OS treats as launchable or installable bundles: revealed, never opened. The shell's own
+/// `shell_open.rs` list is held equal to this one by a test in the shell, so the two cannot drift.
+pub const BUNDLE_EXTENSIONS: &[&str] = &[
+    "app",
+    "prefpane",
+    "saver",
+    "workflow",
+    "action",
+    "plugin",
+    "bundle",
+    "framework",
+    "component",
+    "kext",
+    "mdimporter",
+    "qlgenerator",
+    "xpc",
+    "appex",
+    "wdgt",
+    "pkg",
+    "mpkg",
+];
+
+/// `isLaunchableBundle`: true when the last path segment (trailing separators dropped, either separator) has an extension, past a
+/// leading dot, that names a launchable bundle (ASCII case-insensitive).
+pub fn is_launchable_bundle(path: &str) -> bool {
+    let trimmed = path.trim_end_matches(['/', '\\']);
+    let base = trimmed.rsplit(['/', '\\']).next().unwrap_or("");
+    let Some(dot) = base.rfind('.') else {
+        return false;
+    };
+    if dot == 0 {
+        return false;
+    }
+    let extension = base[dot + 1..].to_lowercase();
+    BUNDLE_EXTENSIONS.contains(&extension.as_str())
+}
+
+/// What the shell does with a renderer-supplied folder target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderMode {
+    /// An existing directory that is not a launchable bundle: the OS opens it.
+    Open,
+    /// Any other existing path (a file, an executable, a bundle): the OS file manager reveals it, never runs it.
+    Reveal,
+}
+
+/// The filesystem facts `classify_folder_target` needs, injected so the decision replays without a disk.
+pub trait FolderProbe {
+    /// The real path of `path` and whether it is a directory, or `None` when it cannot be resolved or read.
+    fn resolve_dir(&self, path: &str) -> Option<(String, bool)>;
+}
+
+/// `isAbsolute` of the flavour, after backslashes became `/`: a leading `/`, or on Windows a drive letter, `:` and a separator.
+fn is_absolute_normalised(normalised: &str, flavour: Flavour) -> bool {
+    if normalised.starts_with('/') {
+        return true;
+    }
+    let bytes = normalised.as_bytes();
+    flavour == Flavour::Win32
+        && bytes.len() > 2
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && bytes[2] == b'/'
+}
+
+/// `assertPlausibleAbsolutePath` plus the URL and UNC checks of `classifyFolderTarget`: no NUL, not blank, absolute once backslashes
+/// are slashes, no `..` segment, and no `://` anywhere or `\\` or `//` prefix.
+fn plausible_folder_shape(path: &str, flavour: Flavour) -> bool {
+    if path.contains('\0') || path.trim().is_empty() {
+        return false;
+    }
+    let normalised = path.replace('\\', "/");
+    if !is_absolute_normalised(&normalised, flavour) {
+        return false;
+    }
+    if normalised.split('/').any(|segment| segment == "..") {
+        return false;
+    }
+    !(path.contains("://") || path.starts_with("\\\\") || path.starts_with("//"))
+}
+
+/// `classifyFolderTarget`: a malformed shape is [`Refusal::Shape`], a path the probe cannot resolve is [`Refusal::Missing`], an existing
+/// directory that is not a launchable bundle is [`FolderMode::Open`] and anything else existing is [`FolderMode::Reveal`]. The bundle
+/// test runs on the REAL path, so a symlink to a bundle is revealed.
+pub fn classify_folder_target(
+    path: &str,
+    flavour: Flavour,
+    probe: &dyn FolderProbe,
+) -> Result<FolderMode, Refusal> {
+    if !plausible_folder_shape(path, flavour) {
+        return Err(Refusal::Shape);
+    }
+    let Some((real, is_dir)) = probe.resolve_dir(path) else {
+        return Err(Refusal::Missing);
+    };
+    if is_dir && !is_launchable_bundle(&real) {
+        Ok(FolderMode::Open)
+    } else {
+        Ok(FolderMode::Reveal)
+    }
+}
+
+/// The goldens' reply for a classification: `"open"`, `"reveal"` or the refusal's category.
+pub fn classification_reply(result: &Result<FolderMode, Refusal>) -> Value {
+    match result {
+        Ok(FolderMode::Open) => json!("open"),
+        Ok(FolderMode::Reveal) => json!("reveal"),
+        Err(refusal) => json!(refusal.kind()),
+    }
+}

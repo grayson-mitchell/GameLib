@@ -11,10 +11,6 @@ import {
 const noArgs = { valid: [[]], invalid: [['unexpected']] }
 
 const syncTable: FixtureTable<typeof shellFilesSyncArgs> = {
-  openFolder: {
-    valid: [['/home/user/Games/Prefix']],
-    invalid: [[''], [undefined]]
-  },
   clearCache: {
     valid: [[true], [false, true], [], [null, null]],
     invalid: [['yes'], [true, true, true]]
@@ -23,21 +19,13 @@ const syncTable: FixtureTable<typeof shellFilesSyncArgs> = {
     valid: [['1245620']],
     invalid: [[''], [null]]
   },
-  resetHeroic: noArgs,
-  showItemInFolder: {
-    valid: [['/home/user/.config/wine/proton']],
-    invalid: [[''], [{}]]
-  }
+  resetHeroic: noArgs
 }
 
 const asyncTable: FixtureTable<typeof shellFilesAsyncArgs> = {
   checkDiskSpace: {
     valid: [['/home/user/Games'], ['C:\\Games']],
     invalid: [[], [123]]
-  },
-  pathExists: {
-    valid: [['/usr/bin/wine'], ['']],
-    invalid: [[], [null]]
   }
 }
 

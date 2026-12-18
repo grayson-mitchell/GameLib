@@ -10,10 +10,13 @@
 //!
 //! T-98-21/T-98-22: a renderer-supplied path or name is never echoed. A refusal is a fixed line naming the channel and the category.
 
-use crate::native_router::{NativeCtx, SendPayload};
-use gamelib_app::files::{contained_path, Flavour};
+use crate::native_router::{invalid_args, AppOp, NativeCtx, NativeFuture, SendPayload};
+use gamelib_app::files::{
+    classify_folder_target, contained_path, Flavour, FolderMode, FolderProbe,
+};
 use gamelib_core::paths::{join, Platform};
 use serde_json::Value;
+use std::path::Path;
 use std::sync::Arc;
 
 /// The longest path or name argument, in UTF-16 code units (the sidecar's zod `nonEmptyString()` default).
@@ -22,8 +25,12 @@ const ARG_MAX_UTF16: usize = 4096;
 /// The send a renderer fired on one of the files family's reveal or open channels, validated and ready for its slice worker.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum FilesSend {
+    /// `openFolder`: an absolute path to open (a real directory) or reveal (anything else).
+    OpenFolder(String),
     /// `showConfigFileInFolder`: `"default"` or a game's app name.
     ShowConfigFile(String),
+    /// `showItemInFolder`: an absolute path to reveal when it exists.
+    ShowItem(String),
 }
 
 /// The flavour of path rules a platform uses.
@@ -50,6 +57,16 @@ fn one_string(args: &[Value]) -> Result<String, &'static str> {
     Ok(text.clone())
 }
 
+/// Validate the args of an `openFolder` send: one non-empty string.
+pub(crate) fn parse_open_folder(args: &[Value]) -> Result<SendPayload, &'static str> {
+    one_string(args).map(|path| SendPayload::Files(FilesSend::OpenFolder(path)))
+}
+
+/// Validate the args of a `showItemInFolder` send: one non-empty string.
+pub(crate) fn parse_show_item(args: &[Value]) -> Result<SendPayload, &'static str> {
+    one_string(args).map(|path| SendPayload::Files(FilesSend::ShowItem(path)))
+}
+
 /// Validate the args of a `showConfigFileInFolder` send: one non-empty string.
 pub(crate) fn parse_show_config_file(args: &[Value]) -> Result<SendPayload, &'static str> {
     one_string(args).map(|name| SendPayload::Files(FilesSend::ShowConfigFile(name)))
@@ -73,11 +90,83 @@ fn show_config_file(ctx: &NativeCtx, name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The path rules of the running shell: the platform the log paths were resolved for, else the build's own.
+fn host_flavour(ctx: &NativeCtx) -> Flavour {
+    match &ctx.log_paths {
+        Some(paths) => flavour_of(paths.platform),
+        None if cfg!(windows) => Flavour::Win32,
+        None => Flavour::Posix,
+    }
+}
+
+/// The real filesystem, as `classifyFolderTarget` read it: the real path (symlinks resolved), then whether that is a directory.
+struct RealProbe;
+
+impl FolderProbe for RealProbe {
+    fn resolve_dir(&self, path: &str) -> Option<(String, bool)> {
+        let real = std::fs::canonicalize(path).ok()?;
+        let is_dir = std::fs::metadata(&real).ok()?.is_dir();
+        Some((real.to_string_lossy().into_owned(), is_dir))
+    }
+}
+
+/// `openFolder` (send job, slice `app-shell`): opens an existing directory that is not a launchable bundle and reveals anything else
+/// that exists. A malformed, URL-shaped, UNC or missing path is refused with one fixed line naming the category, never the path.
+fn open_folder(ctx: &NativeCtx, path: &str) -> Result<(), String> {
+    match classify_folder_target(path, host_flavour(ctx), &RealProbe) {
+        Ok(FolderMode::Open) => ctx
+            .host
+            .app_call(AppOp::OpenPath, vec![Value::String(path.to_string())])
+            .map(|_| ())
+            // The opener's own error text can carry the path.
+            .map_err(|_| "openFolder: the open failed".to_string()),
+        Ok(FolderMode::Reveal) => {
+            ctx.host.reveal_path(path.to_string());
+            Ok(())
+        }
+        Err(refusal) => Err(format!("openFolder: refused ({})", refusal.kind())),
+    }
+}
+
+/// `showItemInFolder` (send job, slice `app-shell`): reveals the path only when it exists, as `utils.ts` did.
+fn show_item(ctx: &NativeCtx, path: &str) -> Result<(), String> {
+    if Path::new(path).exists() {
+        ctx.host.reveal_path(path.to_string());
+    }
+    Ok(())
+}
+
 /// Runs one validated files send on its slice worker.
 pub(crate) fn run_send(ctx: &Arc<NativeCtx>, send: FilesSend) -> Result<(), String> {
     match send {
+        FilesSend::OpenFolder(path) => open_folder(ctx, &path),
         FilesSend::ShowConfigFile(name) => show_config_file(ctx, &name),
+        FilesSend::ShowItem(path) => show_item(ctx, &path),
     }
+}
+
+/// The one string argument of an invoke: a string of at most 4096 UTF-16 units (the empty string is valid). A refusal names the
+/// argument's path and the zod code, never the value.
+fn path_arg(channel: &str, args: &[Value]) -> Result<String, String> {
+    match args {
+        [Value::String(text)] if text.encode_utf16().count() <= ARG_MAX_UTF16 => Ok(text.clone()),
+        [Value::String(_)] => Err(invalid_args(channel, &["0"], &["too_big"])),
+        [_] => Err(invalid_args(channel, &["0"], &["invalid_type"])),
+        [] => Err(invalid_args(channel, &["0"], &["invalid_type"])),
+        _ => Err(invalid_args(channel, &["(args)"], &["too_big"])),
+    }
+}
+
+/// `pathExists` (invoke, slice `app-shell`): whether the path exists. The empty string and a path no filesystem can name answer
+/// `false`; the check runs on the blocking pool.
+pub(crate) fn path_exists(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let path = path_arg("pathExists", &args)?;
+        let exists = tauri::async_runtime::spawn_blocking(move || Path::new(&path).exists())
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(Value::Bool(exists))
+    })
 }
 
 #[cfg(test)]
@@ -87,9 +176,21 @@ mod tests {
     use serde_json::json;
     use std::sync::Mutex;
 
-    /// A host that records each reveal.
+    /// A host that records each reveal and each app call, and answers a scripted app-call outcome.
     struct FakeHost {
         revealed: Mutex<Vec<String>>,
+        app_calls: Mutex<Vec<(AppOp, Vec<Value>)>>,
+        open_outcome: Result<Value, String>,
+    }
+
+    impl FakeHost {
+        fn new() -> Arc<FakeHost> {
+            Arc::new(FakeHost {
+                revealed: Mutex::new(Vec::new()),
+                app_calls: Mutex::new(Vec::new()),
+                open_outcome: Ok(Value::Null),
+            })
+        }
     }
 
     impl NativeHost for FakeHost {
@@ -98,12 +199,40 @@ mod tests {
         fn reveal_path(&self, path: String) {
             self.revealed.lock().unwrap().push(path);
         }
+
+        fn app_call(&self, op: AppOp, args: Vec<Value>) -> Result<Value, String> {
+            self.app_calls.lock().unwrap().push((op, args));
+            self.open_outcome.clone()
+        }
+    }
+
+    /// A temporary directory removed on drop.
+    struct TempDir(std::path::PathBuf);
+
+    impl TempDir {
+        fn new(label: &str) -> TempDir {
+            let dir = std::env::temp_dir().join(format!(
+                "gamelib-files-native-{}-{label}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            TempDir(dir)
+        }
+
+        fn path(&self, name: &str) -> String {
+            self.0.join(name).to_string_lossy().into_owned()
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
     }
 
     fn ctx_over(platform: Platform, user_data: &str) -> (Arc<NativeCtx>, Arc<FakeHost>) {
-        let host = Arc::new(FakeHost {
-            revealed: Mutex::new(Vec::new()),
-        });
+        let host = FakeHost::new();
         let dyn_host: Arc<dyn NativeHost> = host.clone();
         let ctx = NativeCtx::for_tests(
             dyn_host,
@@ -169,9 +298,7 @@ mod tests {
 
     #[test]
     fn a_shell_with_no_user_data_folder_reveals_nothing() {
-        let host = Arc::new(FakeHost {
-            revealed: Mutex::new(Vec::new()),
-        });
+        let host = FakeHost::new();
         let dyn_host: Arc<dyn NativeHost> = host.clone();
         let ctx = Arc::new(NativeCtx::for_tests(dyn_host, None));
         assert!(run_send(&ctx, FilesSend::ShowConfigFile("default".to_string())).is_err());
@@ -188,5 +315,137 @@ mod tests {
         assert!(parse_show_config_file(&[json!("a"), json!("b")]).is_err());
         assert!(parse_show_config_file(&[json!("x".repeat(4097))]).is_err());
         assert!(parse_show_config_file(&[json!("x".repeat(4096))]).is_ok());
+    }
+
+    fn app_calls(host: &FakeHost) -> Vec<(AppOp, Vec<Value>)> {
+        host.app_calls.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn open_folder_on_a_directory_asks_the_host_to_open_it() {
+        let tree = TempDir::new("open-dir");
+        std::fs::create_dir_all(tree.path("plain")).unwrap();
+        let (ctx, host) = ctx_over(Platform::current(), "/home/u/.config/GameLib");
+        assert_eq!(
+            run_send(&ctx, FilesSend::OpenFolder(tree.path("plain"))),
+            Ok(())
+        );
+        assert_eq!(
+            app_calls(&host),
+            [(AppOp::OpenPath, vec![json!(tree.path("plain"))])]
+        );
+        assert!(revealed(&host).is_empty());
+    }
+
+    #[test]
+    fn open_folder_on_a_file_or_a_bundle_reveals_it_and_opens_nothing() {
+        let tree = TempDir::new("open-reveal");
+        std::fs::write(tree.path("a.txt"), "x").unwrap();
+        std::fs::create_dir_all(tree.path("Game.app")).unwrap();
+        let (ctx, host) = ctx_over(Platform::current(), "/home/u/.config/GameLib");
+        for name in ["a.txt", "Game.app"] {
+            assert_eq!(
+                run_send(&ctx, FilesSend::OpenFolder(tree.path(name))),
+                Ok(())
+            );
+        }
+        assert_eq!(revealed(&host), [tree.path("a.txt"), tree.path("Game.app")]);
+        assert!(app_calls(&host).is_empty());
+    }
+
+    #[test]
+    fn open_folder_refuses_a_bad_path_with_a_fixed_line_and_touches_nothing() {
+        let tree = TempDir::new("open-refused");
+        let (ctx, host) = ctx_over(Platform::current(), "/home/u/.config/GameLib");
+        for (path, line) in [
+            ("relative/dir".to_string(), "openFolder: refused (shape)"),
+            ("file:///etc".to_string(), "openFolder: refused (shape)"),
+            ("//server/share".to_string(), "openFolder: refused (shape)"),
+            (tree.path("missing"), "openFolder: refused (missing)"),
+        ] {
+            let refused = run_send(&ctx, FilesSend::OpenFolder(path.clone()))
+                .expect_err("a bad path is refused");
+            assert_eq!(refused, line);
+            assert!(!refused.contains(&path), "the refusal echoes the path");
+        }
+        assert!(revealed(&host).is_empty());
+        assert!(app_calls(&host).is_empty());
+    }
+
+    #[test]
+    fn open_folder_whose_open_fails_logs_a_fixed_line_without_the_openers_text() {
+        let tree = TempDir::new("open-fails");
+        std::fs::create_dir_all(tree.path("plain")).unwrap();
+        let host = Arc::new(FakeHost {
+            revealed: Mutex::new(Vec::new()),
+            app_calls: Mutex::new(Vec::new()),
+            open_outcome: Err(format!("opener failed on {}", tree.path("plain"))),
+        });
+        let dyn_host: Arc<dyn NativeHost> = host.clone();
+        let ctx = Arc::new(NativeCtx::for_tests(dyn_host, None));
+        let failed =
+            run_send(&ctx, FilesSend::OpenFolder(tree.path("plain"))).expect_err("the open failed");
+        assert_eq!(failed, "openFolder: the open failed");
+    }
+
+    #[test]
+    fn show_item_reveals_only_a_path_that_exists() {
+        let tree = TempDir::new("show-item");
+        std::fs::write(tree.path("a.txt"), "x").unwrap();
+        let (ctx, host) = ctx_over(Platform::current(), "/home/u/.config/GameLib");
+        assert_eq!(
+            run_send(&ctx, FilesSend::ShowItem(tree.path("a.txt"))),
+            Ok(())
+        );
+        assert_eq!(
+            run_send(&ctx, FilesSend::ShowItem(tree.path("nope"))),
+            Ok(())
+        );
+        assert_eq!(revealed(&host), [tree.path("a.txt")]);
+    }
+
+    #[test]
+    fn path_exists_answers_a_boolean_and_refuses_a_bad_shape() {
+        let tree = TempDir::new("path-exists");
+        std::fs::write(tree.path("a.txt"), "x").unwrap();
+        let (ctx, _host) = ctx_over(Platform::current(), "/home/u/.config/GameLib");
+        let ask = |args: Vec<Value>| tauri::async_runtime::block_on(path_exists(ctx.clone(), args));
+        assert_eq!(ask(vec![json!(tree.path("a.txt"))]), Ok(json!(true)));
+        assert_eq!(ask(vec![json!(tree.path("nope"))]), Ok(json!(false)));
+        assert_eq!(ask(vec![json!("")]), Ok(json!(false)));
+        assert_eq!(ask(vec![json!("a\u{0}b")]), Ok(json!(false)));
+        for bad in [
+            vec![],
+            vec![json!(1)],
+            vec![json!(null)],
+            vec![json!("a"), json!("b")],
+            vec![json!("x".repeat(4097))],
+        ] {
+            let refused = ask(bad).expect_err("a bad shape is refused");
+            assert!(refused.starts_with(crate::ipc_contract::IPC_INVALID_ARGS_MARKER));
+        }
+    }
+
+    #[test]
+    fn the_bundle_list_is_the_one_the_shells_open_policy_holds() {
+        assert_eq!(
+            crate::shell_open::OPEN_PATH_BUNDLE_EXTENSIONS,
+            gamelib_app::files::BUNDLE_EXTENSIONS
+        );
+    }
+
+    #[test]
+    fn classify_refuses_every_folder_shape_the_open_policy_fixture_rejects() {
+        const FIXTURE: &str = include_str!("../../src/common/__fixtures__/openPolicyCases.json");
+        let fixture: Value = serde_json::from_str(FIXTURE).expect("the fixture parses");
+        let cases = fixture["folderShapeCases"].as_array().unwrap();
+        assert!(!cases.is_empty());
+        for case in cases {
+            let input = case["input"].as_str().unwrap();
+            assert!(
+                classify_folder_target(input, Flavour::Posix, &RealProbe).is_err(),
+                "a folder-shape case was classified: {input:?}"
+            );
+        }
     }
 }

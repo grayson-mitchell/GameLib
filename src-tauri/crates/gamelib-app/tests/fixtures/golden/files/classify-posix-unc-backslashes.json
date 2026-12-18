@@ -1,0 +1,9 @@
+{
+  "kind": "classify_folder_target",
+  "description": "a backslash UNC path is refused as a bad shape",
+  "flavour": "posix",
+  "path": "\\\\server\\share",
+  "tree": [],
+  "unixOnly": false,
+  "outcome": "shape"
+}

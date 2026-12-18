@@ -1,0 +1,19 @@
+{
+  "kind": "classify_folder_target",
+  "description": "a symlink to a directory is opened",
+  "flavour": "posix",
+  "path": "{root}/link",
+  "tree": [
+    {
+      "path": "real",
+      "type": "dir"
+    },
+    {
+      "path": "link",
+      "type": "symlink",
+      "target": "real"
+    }
+  ],
+  "unixOnly": true,
+  "outcome": "open"
+}

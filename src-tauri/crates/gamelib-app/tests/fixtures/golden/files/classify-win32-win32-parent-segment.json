@@ -1,0 +1,9 @@
+{
+  "kind": "classify_folder_target",
+  "description": "a \"..\" segment is refused as a bad shape",
+  "flavour": "win32",
+  "path": "C:\\a\\..\\b",
+  "tree": [],
+  "unixOnly": false,
+  "outcome": "shape"
+}

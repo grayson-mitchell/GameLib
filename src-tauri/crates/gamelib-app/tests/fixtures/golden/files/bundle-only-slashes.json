@@ -1,0 +1,6 @@
+{
+  "kind": "is_launchable_bundle",
+  "description": "a name of separators only is not a bundle",
+  "name": "///",
+  "bundle": false
+}

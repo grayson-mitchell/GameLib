@@ -353,6 +353,9 @@ pub(crate) enum AppOp {
     /// `gamelib_app::store_embed::repack` built. It reaches the webview and the main window, so it runs on the blocking pool (an
     /// invoke) or the slice worker (the bounds send). The op is the channel itself: the closed set is `Channel::ALL`.
     StoreEmbed(StoreEmbedOp),
+    /// `shell_open::shell_open_path` (98-08): one string arg, the path of an existing non-bundle directory; the OS opener opens it. The
+    /// shell's own open policy re-checks it (Rust is authoritative). It may block on the OS, so callers run it on the slice worker.
+    OpenPath,
 }
 
 /// The ten store-embed entry points an [`AppOp::StoreEmbed`] may name (the pure crate's own closed channel set).
@@ -399,6 +402,7 @@ impl NativeHost for AppNativeHost {
             AppOp::Relaunch => crate::app_lifecycle::rpc_app_relaunch(&self.0),
             AppOp::DialogOpen => crate::dialogs::rpc_dialog_open(&args, &self.0),
             AppOp::StoreEmbed(op) => crate::store_embed_native::run_op(op, &args, &self.0),
+            AppOp::OpenPath => crate::shell_open::shell_open_path(&self.0, &args),
         }
     }
 }
@@ -687,7 +691,9 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
         ("storeEmbedSetBounds", SendPayload::StoreEmbedSetBounds(wire)) => {
             store_embed_native::run_set_bounds(&ctx.host, wire)
         }
-        ("showConfigFileInFolder", SendPayload::Files(send)) => files_native::run_send(ctx, send),
+        ("openFolder" | "showConfigFileInFolder" | "showItemInFolder", SendPayload::Files(send)) => {
+            files_native::run_send(ctx, send)
+        }
         ("relaunchApp", SendPayload::Relaunch) => {
             app_shell_native::run_relaunch_app(&ctx.host, crate::app_lifecycle::relaunch_latch())
         }
@@ -730,6 +736,9 @@ impl NativeRouter {
         // `AppOp::StoreEmbed` on the blocking pool. The sidecar no longer registers them (one owner).
         invoke.insert("storeEmbedOpen", store_embed_native::store_embed_open);
         invoke.insert("storeEmbedHide", store_embed_native::store_embed_hide);
+        // Phase 98 (98-08): the files family's existence check, answered by `files_native` on the blocking pool. The sidecar no longer
+        // registers it (one owner).
+        invoke.insert("pathExists", files_native::path_exists);
         invoke.insert("storeEmbedShow", store_embed_native::store_embed_show);
         invoke.insert("storeEmbedClose", store_embed_native::store_embed_close);
         invoke.insert("storeEmbedBack", store_embed_native::store_embed_back);
@@ -859,10 +868,24 @@ impl NativeRouter {
         );
         // Phase 98 (98-08): the files family's reveal and open sends. The sidecar no longer registers them (one owner).
         send.insert(
+            "openFolder",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: files_native::parse_open_folder,
+            },
+        );
+        send.insert(
             "showConfigFileInFolder",
             SendRoute {
                 slice: APP_SHELL_SLICE,
                 validate: files_native::parse_show_config_file,
+            },
+        );
+        send.insert(
+            "showItemInFolder",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: files_native::parse_show_item,
             },
         );
         send.insert(

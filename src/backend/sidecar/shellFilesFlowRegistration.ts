@@ -2,14 +2,11 @@
  * Curated shell/files/diagnostics channel registration (Phase 34.3 Plans 01
  * and 02, D-14, REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06/REQ-34.3-13).
  *
- * Registers 7 of this slice's 22 channels onto platformApi's `ipcMain`
+ * Registers 4 of this slice's 22 channels onto platformApi's `ipcMain`
  * recorder, importing the REAL `backend/utils.ts` / `backend/utils/filesystem`
  * functions UNCHANGED:
  *
- *   send (deps.ipc.on, 5; `removeFolder` deleted in Phase 72 D-09; `openSupportPage`/`openWeblate`/`openDiscordLink`/`openGithubSponsorsPage`/`openWikiLink` deleted in quick 261115-tk8; `openExternalUrl` moved to the Rust native router in Phase 83 plan 06 and `openLoginPage`/`openKofiPage`/`openWinePrefixFAQ`/`openSidInfoPage` in Phase 98 plan 98-05, and `showConfigFileInFolder` in Phase 98 plan 98-08, see `nativeChannels.json`):
- *     - `openFolder` -> `classifyFolderTarget`: open a directory, reveal a file or bundle (Phase 72 D-07/D-08)
- *     - `showItemInFolder` -> `utils.ts`'s `showItemInFolder(item)`, a
- *       SYNCHRONOUS function, not a promise (`main.ts:1106`)
+ *   send (deps.ipc.on, 3; `removeFolder` deleted in Phase 72 D-09; `openSupportPage`/`openWeblate`/`openDiscordLink`/`openGithubSponsorsPage`/`openWikiLink` deleted in quick 261115-tk8; `openExternalUrl` moved to the Rust native router in Phase 83 plan 06 and `openLoginPage`/`openKofiPage`/`openWinePrefixFAQ`/`openSidInfoPage` in Phase 98 plan 98-05, and `openFolder`/`showConfigFileInFolder`/`showItemInFolder` in Phase 98 plan 98-08, see `nativeChannels.json`):
  *     - `clearCache` -> `utils.ts`'s `clearCache(undefined)` (88.1-18: the version-change flag no longer reaches it; the pci.ids name caches it spared are Rust's now and `clearCache` does not empty them)
  *       + `pushFrontendMessage('refreshLibrary')` + (only when `args[0]` is
  *       truthy) `showDialogBoxModalAuto` called with NO `event` property
@@ -24,15 +21,13 @@
  *       is added here or in `utils.ts`; the `app.relaunch()` -> `app.quit()` ordering race
  *       is fixed entirely inside `platformApi` by plan 34.3-05 (`main.ts:813`)
  *
- *   invoke (deps.ipc.handle, 2):
+ *   invoke (deps.ipc.handle, 1; `pathExists` moved to the Rust native router in Phase 98 plan 98-08):
  *     - `checkDiskSpace` -> `utils/filesystem`'s `getDiskInfo`/`isWritable`/
  *       `isAccessibleWithinFlatpakSandbox`, gated by the zod `Path` schema's
  *       `.parse()` — this throw-on-invalid-input IS the ASVS V5 control for
  *       this channel (T-34.3-01); it is preserved unchanged, never swapped
  *       for node's `path.parse` and never wrapped in a try/catch that would
  *       swallow the validation error (`main.ts:668-684`)
- *     - `pathExists` -> `graceful-fs`'s `existsSync(path)`, the same module
- *       `main.ts:27` imports it from (`main.ts:1461-1463`)
  *
  * A `send` channel registered with `deps.ipc.handle` (or the reverse) fails
  * 100% SILENTLY at runtime — no reject, no timeout, no console line (Phase 31
@@ -76,11 +71,8 @@
  */
 
 import type { AppState } from '../host/appState'
-import type { OpenExternal } from '../host/openExternal'
 import type { IpcRegistry } from './ipcRegistry'
-import { classifyFolderTarget } from './openPolicy'
 import {
-  showItemInFolder as showItemInFolderImpl,
   getFileSize,
   clearCache,
   startLegendaryCleanup,
@@ -93,7 +85,6 @@ import {
   isAccessibleWithinFlatpakSandbox
 } from '../utils/filesystem'
 import { Path } from '../schemas'
-import { existsSync } from 'graceful-fs'
 import { showDialogBoxModalAuto } from '../dialog/dialog'
 import type { HostServices } from '../host'
 import { logInfo, LogPrefix } from '../logger'
@@ -111,10 +102,11 @@ function logSendFailure(channel: string, error: unknown): void {
 }
 
 /**
- * Registers this module's 7 shell/files/diagnostics channels (2 invoke + 5
+ * Registers this module's 4 shell/files/diagnostics channels (1 invoke + 3
  * send; quick 261115-tk8 deleted five link-opener sends, Phase 72 D-09 deleted
  * `removeFolder`, Phase 83 plan 06 moved `openExternalUrl` to Rust, Phase 98
- * plan 98-05 moved the four fixed-page openers).
+ * plan 98-05 moved the four fixed-page openers, plan 98-08 moved `openFolder`,
+ * `showConfigFileInFolder`, `showItemInFolder` and `pathExists`).
  * Called once from `handlers.ts` — this module owns no side effects at
  * import time beyond the imports above; the caller decides when
  * registration onto the handler registry happens.
@@ -127,7 +119,6 @@ export function registerShellFilesFlows(deps: {
   runner: BootServices['runner']
   dialogs: ClearCacheDeps['dialogs']
   appState: ClearCacheDeps['appState'] & Pick<AppState, 'relaunch' | 'quit'>
-  openExternal: Pick<OpenExternal, 'openPath' | 'showItemInFolder'>
   /** This boot's backend -> frontend push (66.4-15). */
   pushFrontendMessage: HostServices['pushFrontendMessage']
   sendFrontendMessage: HostServices['sendFrontendMessage']
@@ -160,34 +151,14 @@ export function registerShellFilesFlows(deps: {
 }): void {
   // ── send (6) ────
 
-  deps.ipc.on('openFolder', (_event: unknown, ...args: unknown[]) => {
-    void (async () => {
-      const target = args[0] as string
-      const mode = await classifyFolderTarget(target, 'openFolder')
-      if (mode === 'open') {
-        await deps.openExternal.openPath(target)
-      } else {
-        deps.openExternal.showItemInFolder(target)
-      }
-    })().catch((error) => logSendFailure('openFolder', error))
-  })
-
   // Phase 98 (98-05): `openLoginPage`, `openKofiPage`, `openWinePrefixFAQ` and `openSidInfoPage` are native `app-shell` sends of the Rust
   // router (nativeChannels.json).
 
   // Phase 98 (98-08): `showConfigFileInFolder` is a native `app-shell` send of the Rust router (nativeChannels.json); its containment
   // is `gamelib_app::files::contained_path`, pinned to goldens recorded from `assertContainedPath`.
 
-  // ── send (1): showItemInFolder — SYNCHRONOUS body (main.ts:1106), wrapped
-  // in a plain try/catch rather than a promise `.catch()` ───────────────────
-
-  deps.ipc.on('showItemInFolder', (_event: unknown, ...args: unknown[]) => {
-    try {
-      showItemInFolderImpl(deps, args[0] as string)
-    } catch (error) {
-      logSendFailure('showItemInFolder', error)
-    }
-  })
+  // Phase 98 (98-08): `openFolder` and `showItemInFolder` are native `app-shell` sends of the Rust router (nativeChannels.json); the open
+  // policy is `gamelib_app::files::classify_folder_target`, pinned to goldens recorded from `classifyFolderTarget`.
 
   // ── send (1): clearCache — reproduces main.ts:787-803's exact body. The
   // dialog is called with NO `event` property: sidecar `send` listeners
@@ -317,8 +288,4 @@ export function registerShellFilesFlows(deps: {
   )
 
   // Phase 98 (98-05, D-10): `getShellPath` is deleted (no renderer caller; the only other user of the expansion was a test).
-
-  deps.ipc.handle('pathExists', async (_event: unknown, ...args: unknown[]) =>
-    existsSync(args[0] as string)
-  )
 }

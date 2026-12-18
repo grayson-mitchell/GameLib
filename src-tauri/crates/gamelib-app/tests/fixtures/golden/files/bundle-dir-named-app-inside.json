@@ -1,0 +1,6 @@
+{
+  "kind": "is_launchable_bundle",
+  "description": "only the last segment counts",
+  "name": "/x/Game.app/Contents",
+  "bundle": false
+}

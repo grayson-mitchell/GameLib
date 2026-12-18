@@ -173,14 +173,11 @@ import {
   listenerRegistry
 } from './helpers/sidecarHarness'
 import {
-  RUST_SHELL_OPEN_PATH,
-  RUST_SHELL_SHOW_ITEM_IN_FOLDER,
   RUST_APP_RELAUNCH,
   RUST_LEGENDARY_CLEANUP,
   RUST_GOG_ACHIEVEMENTS_CLEAR,
   RUST_GOG_CLEAR_CACHE,
-  RUST_LEGENDARY_CLEAR_CACHE,
-  RUST_INVOKE_CHANNELS
+  RUST_LEGENDARY_CLEAR_CACHE
 } from 'common/types/sidecarTransport'
 import { createContainedHomeAppPaths } from 'backend/testUtils/testAppPaths'
 import { fakeSafetyRustInvoke } from 'backend/testUtils/fakeSafetyRust'
@@ -232,11 +229,6 @@ function mockAppSettings(partial: Record<string, unknown>) {
 }
 
 /** Waits a couple of microtask/macrotask turns for async invoke handlers to resolve. */
-// openFolder awaits real fs calls (threadpool), which outlast three setImmediate turns.
-async function flushFs(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 150))
-}
-
 async function flush(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve))
   await new Promise((resolve) => setImmediate(resolve))
@@ -284,74 +276,8 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
   // Phase 98 (98-05): the four fixed-page openers (`openLoginPage`, `openKofiPage`, `openWinePrefixFAQ`, `openSidInfoPage`) are native
   // `app-shell` sends of the Rust router; their URLs are pinned in `app_shell_native.rs`.
 
-  // ── REQ-34.3-01: openFolder — forward args[0] verbatim (`openExternalUrl` is native since
-  // Phase 83 plan 06: the Rust router's tests cover its validation) ──
-
-  it('openFolder (send) opens an existing directory via shell.openPath', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'gamelib-open-folder-'))
-    const { input } = boot()
-    writeSend(input, 'open-folder-1', 'openFolder', [dir])
-    await flushFs()
-    expect(mockRequestRustInvoke).toHaveBeenCalledWith(RUST_SHELL_OPEN_PATH, [
-      dir
-    ])
-    rmSync(dir, { recursive: true, force: true })
-  })
-
-  it('openFolder (send) reveals an existing file instead of opening it', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'gamelib-open-folder-'))
-    const file = join(dir, 'a.txt')
-    writeFileSync(file, 'x')
-    const { input } = boot()
-    writeSend(input, 'open-folder-2', 'openFolder', [file])
-    await flushFs()
-    expect(mockRequestRustInvoke).toHaveBeenCalledWith(
-      RUST_SHELL_SHOW_ITEM_IN_FOLDER,
-      [file]
-    )
-    expect(mockRequestRustInvoke).not.toHaveBeenCalledWith(
-      RUST_SHELL_OPEN_PATH,
-      expect.anything()
-    )
-    rmSync(dir, { recursive: true, force: true })
-  })
-
-  it('openFolder (send) rejects a relative path with no platform call', async () => {
-    const { input, frames } = boot()
-    // The boot's own steamcm_configure and boot restore (Phase 79) are not handler calls.
-    await flush()
-    mockRequestRustInvoke.mockClear()
-    writeSend(input, 'open-folder-3', 'openFolder', ['relative/dir'])
-    await flushFs()
-    expect(mockRequestRustInvoke).not.toHaveBeenCalled()
-    expect(frames.find((f) => f.kind === 'openExternal')).toBeUndefined()
-  })
-
-  // Phase 98 (98-08): `showConfigFileInFolder` is a native `app-shell` send of the Rust router; its two-branch body and its containment
-  // refusals are `gamelib_app::files::contained_path` (goldens) and `files_native` (Rust tests).
-
-  // ── REQ-34.3-01: showItemInFolder — SYNCHRONOUS body, guarded by
-  // existsSync (utils.ts:478-489); reaches shell.showItemInFolder ->
-  // RUST_SHELL_SHOW_ITEM_IN_FOLDER for a path that actually exists ──────────
-
-  it('REQ-34.3-01 showItemInFolder (send) reaches shell.showItemInFolder -> RUST_SHELL_SHOW_ITEM_IN_FOLDER for an existing path', async () => {
-    const tempFile = join(
-      tmpdir(),
-      `gamelib-shellfilesflows-test-item-${process.pid}.txt`
-    )
-    writeFileSync(tempFile, 'x')
-
-    const { input } = boot()
-    writeSend(input, 'show-item-1', 'showItemInFolder', [tempFile])
-    await flush()
-
-    expect(mockRequestRustInvoke).toHaveBeenCalledWith(
-      RUST_SHELL_SHOW_ITEM_IN_FOLDER,
-      [tempFile]
-    )
-
-    rmSync(tempFile, { force: true })
-  })
+  // Phase 98 (98-08): `openFolder` and `showItemInFolder` are native `app-shell` sends of the Rust router; the open policy and the
+  // reveal-only-if-it-exists rule are `gamelib_app::files` (goldens) and `files_native` (Rust tests).
 
   // ── REQ-34.3-02: checkDiskSpace ────────────────────────────────────────────
 
@@ -435,41 +361,7 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
     expect(response?.error).toBeDefined()
   })
 
-  // ── REQ-34.3-02: pathExists ────────────────────────────────────────────────
-
-  it('REQ-34.3-02 pathExists (invoke) resolves true for an existing file', async () => {
-    const tempFile = join(
-      tmpdir(),
-      `gamelib-shellfilesflows-test-exists-${process.pid}.txt`
-    )
-    writeFileSync(tempFile, 'x')
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'exists-1', 'pathExists', [tempFile])
-    await flush()
-
-    const response = frames.find((f) => f.id === 'exists-1') as
-      | { ok: boolean; result?: unknown }
-      | undefined
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toBe(true)
-
-    rmSync(tempFile, { force: true })
-  })
-
-  it('REQ-34.3-02 pathExists (invoke) resolves false for a non-existent path', async () => {
-    const { input, frames } = boot()
-    writeInvoke(input, 'exists-2', 'pathExists', [
-      join(tmpdir(), `gamelib-shellfilesflows-does-not-exist-${process.pid}`)
-    ])
-    await flush()
-
-    const response = frames.find((f) => f.id === 'exists-2') as
-      | { ok: boolean; result?: unknown }
-      | undefined
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toBe(false)
-  })
+  // Phase 98 (98-08): `pathExists` is a native `app-shell` invoke of the Rust router (`files_native::path_exists`).
 
   // Phase 98 Plan 05 (D-10): `getShellPath` is deleted.
 
@@ -877,16 +769,13 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
   // — derived from a literal table, not from the module under test ──────────
 
   const CHANNEL_KINDS: Record<string, 'send' | 'invoke'> = {
-    openFolder: 'send',
-    showItemInFolder: 'send',
     clearCache: 'send',
     clearAchievementCache: 'send',
     resetHeroic: 'send',
-    checkDiskSpace: 'invoke',
-    pathExists: 'invoke'
+    checkDiskSpace: 'invoke'
   }
 
-  it("REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06 send-vs-handle contract: every one of this module's 7 channels is registered with the kind that matches main.ts", () => {
+  it("REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06 send-vs-handle contract: every one of this module's 4 channels is registered with the kind that matches main.ts", () => {
     boot()
 
     // Phase 72 D-09: the renderer removeFolder channel is gone.
@@ -913,10 +802,17 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
       expect(listenerRegistry.get(moved)?.length ?? 0).toBe(0)
       expect(handlerRegistry.has(moved)).toBe(false)
     }
-    // Phase 98 (98-08): `showConfigFileInFolder` is a native `app-shell` send of the Rust router.
-    expect(listenerRegistry.get('showConfigFileInFolder')?.length ?? 0).toBe(0)
-    expect(handlerRegistry.has('showConfigFileInFolder')).toBe(false)
-    expect(Object.keys(CHANNEL_KINDS)).toHaveLength(7) // 9 -> 8 at Phase 98 Plan 05: `getShellPath` is deleted; 8 -> 7 at 98-08
+    // Phase 98 (98-08): the files family's reveal and open sends and `pathExists` are native `app-shell` channels of the Rust router.
+    for (const moved of [
+      'openFolder',
+      'showConfigFileInFolder',
+      'showItemInFolder',
+      'pathExists'
+    ]) {
+      expect(listenerRegistry.get(moved)?.length ?? 0).toBe(0)
+      expect(handlerRegistry.has(moved)).toBe(false)
+    }
+    expect(Object.keys(CHANNEL_KINDS)).toHaveLength(4) // 9 -> 8 at Phase 98 Plan 05: `getShellPath` is deleted; 8 -> 4 at 98-08
 
     for (const [channel, kind] of Object.entries(CHANNEL_KINDS)) {
       if (kind === 'send') {
@@ -927,29 +823,5 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
         expect(listenerRegistry.get(channel)?.length ?? 0).toBe(0)
       }
     }
-  })
-
-  // ── Zero-new-Rust-arms guard — every requestRustInvoke channel this
-  // plan's flows use is a member of the existing RUST_INVOKE_CHANNELS set ────
-
-  it("REQ-34.3-01 zero new Rust arms: showItemInFolder's requestRustInvoke channel are members of the existing RUST_INVOKE_CHANNELS set", async () => {
-    const { input } = boot()
-    const tempFile = join(
-      tmpdir(),
-      `gamelib-shellfilesflows-test-zeronewarms-${process.pid}.txt`
-    )
-    writeFileSync(tempFile, 'x')
-
-    writeSend(input, 'zero-arms-item', 'showItemInFolder', [tempFile])
-    await flush()
-
-    expect(mockRequestRustInvoke.mock.calls.length).toBeGreaterThan(0)
-    for (const [channel] of mockRequestRustInvoke.mock.calls) {
-      expect(
-        (RUST_INVOKE_CHANNELS as readonly string[]).includes(channel)
-      ).toBe(true)
-    }
-
-    rmSync(tempFile, { force: true })
   })
 })

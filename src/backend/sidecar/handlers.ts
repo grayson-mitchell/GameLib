@@ -264,7 +264,6 @@ export function registerHandlers(deps: {
     runner: deps.services.runner,
     dialogs: deps.services.host.dialogs,
     appState: deps.services.host.appState,
-    openExternal: deps.services.host.openExternal,
     pushFrontendMessage: deps.services.host.pushFrontendMessage,
     sendFrontendMessage: deps.services.host.sendFrontendMessage,
     paths: deps.services.paths,

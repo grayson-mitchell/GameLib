@@ -1,0 +1,9 @@
+{
+  "kind": "classify_folder_target",
+  "description": "an absolute path with a leading single slash reaches the probe",
+  "flavour": "posix",
+  "path": "/definitely/not/here-gamelib-oracle",
+  "tree": [],
+  "unixOnly": false,
+  "outcome": "missing"
+}

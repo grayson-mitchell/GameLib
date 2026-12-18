@@ -28,7 +28,6 @@ import type { SendFrontendMessage } from './host/frontendMessage'
 import type { GlobalConfigSlice } from './config'
 import type { GameConfigs } from './game_config'
 import type { Dialogs } from './host/dialogs'
-import type { OpenExternal } from './host/openExternal'
 import type { AppState } from './host/appState'
 import type { AppPaths } from './process/context'
 import { killBottleWineServerWith } from './enginewine/bottles'
@@ -351,22 +350,6 @@ async function resetHeroic(
     deps.appState.quit()
   }, 1000)
   timer.unref?.()
-}
-
-function showItemInFolder(
-  deps: { openExternal: Pick<OpenExternal, 'showItemInFolder'> },
-  item: string
-) {
-  if (existsSync(item)) {
-    try {
-      deps.openExternal.showItemInFolder(item)
-    } catch (error) {
-      logError(
-        ['Failed to show item in folder with:', error],
-        LogPrefix.Backend
-      )
-    }
-  }
 }
 
 function splitPathAndName(fullPath: string): { dir: string; bin: string } {
@@ -1307,7 +1290,6 @@ export const writeConfig = (
 
 export {
   getCurrentChangelog,
-  showItemInFolder,
   removeSpecialcharacters,
   clearCache,
   clearAchievementCache,
