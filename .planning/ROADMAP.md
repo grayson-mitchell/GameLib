@@ -2948,7 +2948,7 @@ Plans:
   2. Engine/Wine facts that TS assembles before calling Rust today are assembled in Rust
   3. Shortcut channels are served by Rust and their TS handlers are deleted
 
-**Plans:** 11/17 plans executed
+**Plans:** 12/17 plans executed
 
 Plans:
 **Wave 1** (parallel)
@@ -2981,7 +2981,7 @@ Plans:
 - [x] 98.1-10-PLAN.md — compatibility marks (runs-for-me, CrossOver index) native; TS modules deleted
 
 **Wave 10**
-- [ ] 98.1-11-PLAN.md — runner misc (playtime, achievements, syncSaves, legendary version) native
+- [x] 98.1-11-PLAN.md — runner misc (playtime, achievements, syncSaves, legendary version) native
 
 **Wave 11**
 - [ ] 98.1-12-PLAN.md — Wine toggles and Winetricks channels native over a Rust fact-read seam
