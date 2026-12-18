@@ -27,6 +27,7 @@ pub mod runner;
 pub mod stores;
 #[cfg(feature = "testing")]
 pub mod testing;
+pub mod version;
 pub mod watch;
 
 use ctx::LegendaryCtx;
@@ -76,6 +77,7 @@ pub const OPS: &[&str] = &[
 /// Ops reachable only from the CLI, tests and the shell's native channels (the shell calls these in-process, so none has a `rustInvoke`
 /// channel): `legendary_default_save_path` joined them in 92.3-11, when `getDefaultSavePath` went native, and `legendary_login` and
 /// `legendary_logout` in 92.3-15, when `login` and `logoutLegendary` did.
+/// `legendary_version` joined them in 98.1-11, when `getLegendaryVersion` went native.
 /// Keep sorted, and disjoint from [`OPS`].
 pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_default_save_path",
@@ -93,6 +95,7 @@ pub const CLI_ONLY_OPS: &[&str] = &[
     "legendary_login",
     "legendary_logout",
     "legendary_user_info",
+    "legendary_version",
 ];
 
 /// The ops whose arguments end in the runner host (`RunnerHost`): the shell appends it for its app channels and the
@@ -126,6 +129,7 @@ pub const RUNNER_HOST_OPS: &[&str] = &[
     "legendary_sync_saves",
     "legendary_uninstall",
     "legendary_update",
+    "legendary_version",
 ];
 
 /// Ops that exist only for the dispatch-contract tests (`testing` feature). Never part of a release list.
@@ -200,6 +204,13 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
             let a = decode_one::<UserInfoArgs>(op, args)?;
             Ok(auth::user_info::get_user_info(ctx, &a.os_user)
                 .map_or(Value::Null, |info| info.to_value()))
+        }
+        // `getLegendaryVersion`: `legendary --version` under one bound for the whole probe. Arguments `[host]`. Answers
+        // `<version> <codename>`, or `"invalid"` when the run could not start, failed, ran past the bound or printed
+        // something else. It logs nothing of its own and never the output.
+        "legendary_version" => {
+            let (host,) = decode::<(RunnerHost,)>(op, args)?;
+            Ok(Value::String(version::version(ctx, &host).await))
         }
         // `LegendaryLibraryManager.init`: `loadGamesInAccount`, then `refreshInstalled`, then the Mac arch sweep
         // (`library::mac_arch_sweep`, a no-op until the shell installs a probe, and on any host but a Mac). Arguments

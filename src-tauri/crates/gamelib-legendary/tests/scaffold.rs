@@ -132,7 +132,8 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
             "legendary_game_sdl",
             "legendary_login",
             "legendary_logout",
-            "legendary_user_info"
+            "legendary_user_info",
+            "legendary_version"
         ]
     );
 }
@@ -149,7 +150,8 @@ fn runner_host_ops_are_sorted_listed_ops_with_the_expected_members() {
             "{op} is not an op"
         );
     }
-    assert_eq!(RUNNER_HOST_OPS.len(), 26);
+    // 98.1-11 (2026-12-19): 26 -> 27, `legendary_version`.
+    assert_eq!(RUNNER_HOST_OPS.len(), 27);
     for op in [
         "legendary_move_install",
         "legendary_eos_enable",
