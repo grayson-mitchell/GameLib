@@ -25,7 +25,7 @@ use gamelib_launch::builders::wine_flags::{get_wine_flags_array, WineFlagsError}
 use gamelib_launch::builders::wrappers::{setup_wrapper_env_vars, setup_wrappers, WrapperVariable};
 use gamelib_launch::funnel::log::stringify_log_value;
 use gamelib_launch::prepare::deps::CtxPrepareDeps;
-use gamelib_launch::prepare::installed_games;
+use gamelib_launch::prepare::installed_games::PendingMark;
 use gamelib_launch::prepare::launch::{prepare_launch, LogEntry, PrepareHost, PrepareLaunchArgs};
 use gamelib_launch::prepare::wine_begin::{prepare_wine_begin, BeginEntry, PrepareWineBeginArgs};
 use gamelib_launch::prepare::wine_finish::{prepare_wine_finish, PrepareWineFinishArgs};
@@ -388,8 +388,16 @@ pub fn log_prefix_updated(ctx: &GogCtx, crossover_bottle: bool) {
 ///
 /// It runs on `launch_settings`, the engine overlay this launch selected ([`setup_in_launch`], G-92.2-2).
 /// `updated_folder` is the prefix or bottle whose `installed_games` just gained the game: `prepare_wine_begin` marked it
-/// before this ran, and a mark that outlived a failed setup would make every later launch skip the setup, so a failure
-/// takes the game back out.
+/// before this ran, and a mark that outlives a failed setup makes every later launch skip the setup. What the setup did
+/// decides the mark ([`PendingMark`]) and the launch (CR-02, WR-27):
+///
+/// - The setup succeeded: the mark is kept and the launch continues.
+/// - It failed with an error no retry can cure ([`SetupError::retry_can_cure`]): the mark is kept, one warning names the
+///   category and the launch continues to the game.
+/// - It failed with an error a retry can cure: the mark is taken back and the launch fails with `Error: <category>`.
+/// - This future was dropped mid-setup (GameLib quits): the mark is taken back on drop.
+///
+/// [`SetupError::retry_can_cure`]: crate::setup::SetupError::retry_can_cure
 pub async fn prefix_updated_hook(
     ctx: &GogCtx,
     steps: &dyn SetupSteps,
@@ -407,18 +415,43 @@ pub async fn prefix_updated_hook(
         install_redist: true,
         windows_paths,
     };
-    if let Err(error) = setup_in_launch(ctx, steps, elevated, request, launch_settings).await {
-        if updated_folder.is_some_and(|folder| installed_games::remove(folder, app_name).is_err()) {
-            ctx.launch.log_sink.general(
-                Prefix::Gog,
-                Level::Warning,
-                &format!("Could not take {app_name} back out of the bottle after its setup failed"),
+    let mark = PendingMark::new(updated_folder, app_name);
+    match setup_in_launch(ctx, steps, elevated, request, launch_settings).await {
+        Ok(_) => mark.keep(),
+        Err(error) if !error.retry_can_cure() => {
+            mark.keep();
+            warn(
+                ctx,
+                &format!(
+                    "Setup for {app_name} cannot finish ({}); launching without it",
+                    error.category()
+                ),
             );
         }
-        return Err(LaunchError::new(format!("Error: {}", error.category())));
+        Err(error) => {
+            take_the_mark_back(ctx, mark, app_name);
+            return Err(LaunchError::new(format!("Error: {}", error.category())));
+        }
     }
     send_game_status(ctx, app_name, "launching");
     Ok(())
+}
+
+/// Takes the game back out of the bottle after its setup failed. A file that cannot be rewritten is one line with no
+/// path.
+fn take_the_mark_back(ctx: &GogCtx, mark: PendingMark<'_>, app_name: &str) {
+    if mark.take_back().is_err() {
+        warn(
+            ctx,
+            &format!("Could not take {app_name} back out of the bottle after its setup failed"),
+        );
+    }
+}
+
+fn warn(ctx: &GogCtx, line: &str) {
+    ctx.launch
+        .log_sink
+        .general(Prefix::Gog, Level::Warning, line);
 }
 
 // ---------------------------------------------------------------------------------------------------------

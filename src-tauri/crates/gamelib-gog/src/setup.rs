@@ -127,6 +127,27 @@ impl SetupError {
             SetupError::Step => "step",
         }
     }
+
+    /// Whether a later Play of the same install could get past this error. A launch fails only for an error it could
+    /// (CR-02).
+    pub fn retry_can_cure(self) -> bool {
+        match self {
+            // A Wine or engine step (an empty `winepath` answer) can work next time.
+            SetupError::Step => true,
+            // The manifest file could not be read this time.
+            SetupError::Read => true,
+            // The permission prompt was declined or did not start (Windows only, where no mark is written).
+            SetupError::Elevation(_) => true,
+            // The install record holds the same language next time.
+            SetupError::Language => false,
+            // The manifest on disk has the same shape next time.
+            SetupError::Manifest => false,
+            // The redistributable's arguments are the same next time.
+            SetupError::Redist => false,
+            // The manifest queues the same empty command next time.
+            SetupError::EmptyCommand => false,
+        }
+    }
 }
 
 impl std::fmt::Display for SetupError {
