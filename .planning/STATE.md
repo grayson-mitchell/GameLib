@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 98
 current_phase_name: Shell cutover
 status: executing
-stopped_at: Phase 98 context gathered
-last_updated: "2026-12-17T23:45:33.928Z"
+stopped_at: Completed 98-02-PLAN.md
+last_updated: "2026-12-18T00:08:24.269Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 98 execution started
-state_head: cd96e12963698003f9229c12b7c9179799ae74be
+state_head: 10afe918e9cc38752d0dcff9c8a8d4338844153e
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 931
-  completed_plans: 911
+  completed_plans: 912
   percent: 66
 ---
 
@@ -1025,6 +1025,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 92.2 P20 | one session | 3 tasks | 13 files |
 | Phase 97.3 P18 | 38 min | 3 tasks | 26 files |
 | Phase 97.3 P19 | 61min | 2 tasks | 22 files |
+| Phase 98 P02 | 55 min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -2468,6 +2469,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97.3]: 97.3-18: lint errors and 11 darwin clippy warnings inherited from main (92.3) left unfixed and no ceiling raised; logged in the phase deferred-items.md
 - [Phase 97.3]: battery_head for the live gate is 6fa711666e; only the named known-noise tests failed on it
 - [Phase 97.3]: 97.3-19 ran pnpm test with a scratch lsof wrapper: an unscoped lsof never returns on this machine while processes are wedged (deferred-items.md)
+- [Phase 98]: 98-02: schedule rows are dated by the function that reaches them; the router stop() (kill channel) is 98.3, quit-handler wiring 98.4, generic boot wiring and mirrors 98.5; three rows stay 98 (98-05, 98-06, 98-09)
 
 ### Pending Todos
 
@@ -2932,9 +2934,9 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-17T10:13:36.724Z
-Stopped at: Phase 98 context gathered
-Resume file: .planning/phases/98-shell-cutover/98-CONTEXT.md
+Last session: 2026-12-18T00:07:26.023Z
+Stopped at: Completed 98-02-PLAN.md
+Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
 
