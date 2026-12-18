@@ -2948,7 +2948,7 @@ Plans:
   2. Engine/Wine facts that TS assembles before calling Rust today are assembled in Rust
   3. Shortcut channels are served by Rust and their TS handlers are deleted
 
-**Plans:** 8/17 plans executed
+**Plans:** 9/17 plans executed
 
 Plans:
 **Wave 1** (parallel)
@@ -2972,7 +2972,7 @@ Plans:
 - [x] 98.1-17-PLAN.md — writeConfig (replies after the write), showUpdateSetting and hasExecutable native; TS settings registration deleted (split from 98.1-07)
 
 **Wave 7**
-- [ ] 98.1-08-PLAN.md — D-981-01 end to end: install dialogs send set keys only, launch-hook Wine write in Rust, reader census
+- [x] 98.1-08-PLAN.md — D-981-01 end to end: install dialogs send set keys only, launch-hook Wine write in Rust, reader census
 
 **Wave 8**
 - [ ] 98.1-09-PLAN.md — changeTrayColor and changeLanguage native; the 500 ms tray timer and settings_set retired
