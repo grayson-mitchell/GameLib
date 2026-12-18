@@ -1244,6 +1244,8 @@ const LIFECYCLE_DELTAS: &[(&str, &[&str])] = &[
     ),
     // No recorded case reaches the arm; `an_import_without_install_info_answers_an_error_and_records_nothing` holds it.
     ("gog-import-without-install-info-answers-an-error", &[]),
+    // No recorded case reaches the arm; `a_move_whose_setup_fails_still_answers_done_and_warns` holds it.
+    ("gog-move-setup-failure-is-a-warning", &[]),
 ];
 
 /// The markers of the timeline that the TS caller owns after a lifecycle op.
