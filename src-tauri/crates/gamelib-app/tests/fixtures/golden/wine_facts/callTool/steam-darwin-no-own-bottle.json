@@ -1,0 +1,84 @@
+{
+  "kind": "wine_facts",
+  "channel": "callTool",
+  "runner": "steam",
+  "host": "darwin",
+  "description": "a Steam title without its own bridge bottle",
+  "args": [
+    {
+      "tool": "winecfg",
+      "appName": "220",
+      "runner": "steam"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_tool_call": {
+        "answer": null
+      },
+      "gog_check_offline_installer": {
+        "answer": null
+      }
+    },
+    "steam": {
+      "library": [
+        {
+          "app_name": "220",
+          "runner": "steam",
+          "title": "Oracle steam",
+          "folder_name": "Oracle steam",
+          "art_cover": "art",
+          "is_installed": true,
+          "install": {
+            "platform": "Windows",
+            "install_path": "{root}/games/steam"
+          }
+        }
+      ],
+      "metadata": {
+        "220": {
+          "platformsCaptured": true,
+          "is_windows_native": true,
+          "is_mac_native": false
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_tool_call",
+      "args": [
+        {
+          "runner": "steam",
+          "appName": "220",
+          "unavailable": "steam",
+          "steamEligible": false,
+          "isNative": false,
+          "tool": "winecfg"
+        }
+      ]
+    },
+    {
+      "push": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "220",
+          "runner": "steam",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "event": "gameStatusUpdate",
+      "payload": {
+        "appName": "220",
+        "runner": "steam",
+        "status": "done"
+      }
+    }
+  ],
+  "reply": {
+    "value": null
+  },
+  "logs": []
+}

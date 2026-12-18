@@ -1,0 +1,29 @@
+{
+  "kind": "wine_facts",
+  "channel": "callTool",
+  "runner": "humble",
+  "host": "darwin",
+  "description": "a word no runner is",
+  "args": [
+    {
+      "tool": "winecfg",
+      "appName": "some-app",
+      "runner": "humble"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_tool_call": {
+        "answer": null
+      },
+      "gog_check_offline_installer": {
+        "answer": null
+      }
+    }
+  },
+  "effects": [],
+  "reply": {
+    "threw": "TypeError"
+  },
+  "logs": []
+}

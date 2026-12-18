@@ -1,0 +1,54 @@
+{
+  "kind": "wine_facts",
+  "channel": "getEngineState",
+  "runner": "legendary",
+  "host": "darwin",
+  "description": "a title the library does not hold",
+  "args": [
+    {
+      "runner": "legendary",
+      "appName": "Quail"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "engine_state_get": {
+        "answer": {
+          "engine": "crossover",
+          "preflight": "ok"
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "engine_state_get",
+      "args": [
+        {
+          "identity": {
+            "runner": "legendary",
+            "appName": "Quail"
+          }
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "engine": "crossover",
+      "preflight": "ok"
+    }
+  },
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Could not get game info for Quail, returning empty object. Something is probably gonna go wrong soon"
+    },
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "Could not get game info for Quail, returning empty object. Something is probably gonna go wrong soon"
+    }
+  ]
+}

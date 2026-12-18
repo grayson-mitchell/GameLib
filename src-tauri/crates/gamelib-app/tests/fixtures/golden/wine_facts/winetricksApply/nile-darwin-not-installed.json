@@ -1,0 +1,127 @@
+{
+  "kind": "wine_facts",
+  "channel": "winetricksApply",
+  "runner": "nile",
+  "host": "darwin",
+  "description": "a title the library does not hold",
+  "args": [
+    "nile",
+    "amzn1.adg.product.abc123",
+    [
+      "vcrun2019"
+    ]
+  ],
+  "scenario": {
+    "rust": {
+      "wine_winetricks_apply": {
+        "answer": {
+          "state": "queued"
+        }
+      },
+      "engine_resolve_tool_settings": {
+        "answer": {
+          "kind": "engine",
+          "key": "nile:amzn1.adg.product.abc123",
+          "settings": {
+            "winePrefix": "{root}/engine/prefix",
+            "wineCrossoverBottle": "EngineBottle",
+            "wineVersion": {
+              "bin": "/opt/oracle/engine/wine",
+              "name": "engine wine",
+              "type": "wine"
+            }
+          }
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "engine_resolve_tool_settings",
+      "args": [
+        {
+          "runner": "nile",
+          "appName": "",
+          "stored": {
+            "autoInstallDxvk": true,
+            "autoInstallDxvkNvapi": false,
+            "autoInstallVkd3d": false,
+            "preferSystemLibs": false,
+            "enableEsync": false,
+            "enableMsync": true,
+            "enableFsync": false,
+            "enableWineWayland": false,
+            "enableHDR": false,
+            "enableWoW64": false,
+            "nvidiaPrime": false,
+            "enviromentOptions": [],
+            "wrapperOptions": [],
+            "showFps": false,
+            "useGameMode": false,
+            "battlEyeRuntime": false,
+            "eacRuntime": false,
+            "language": "",
+            "beforeLaunchScriptPath": "",
+            "afterLaunchScriptPath": "",
+            "verboseLogs": true,
+            "advertiseAvxForRosetta": false,
+            "enableQuickSavesMenu": false,
+            "disableUMU": false,
+            "wineVersion": {
+              "bin": "/opt/oracle/wine/bin/wine",
+              "name": "wine",
+              "type": "wine",
+              "wineserver": "/opt/oracle/wine/bin/wineserver"
+            },
+            "wineCrossoverBottle": "GlobalBottle",
+            "winePrefix": "{root}/home/Games/Prefixes/global"
+          },
+          "ensureBottle": true
+        }
+      ]
+    },
+    {
+      "rust": "wine_winetricks_apply",
+      "args": [
+        {
+          "runner": "nile",
+          "appName": "amzn1.adg.product.abc123",
+          "settings": {
+            "winePrefix": "{root}/engine/prefix",
+            "wineCrossoverBottle": "EngineBottle",
+            "wineVersion": {
+              "bin": "/opt/oracle/engine/wine",
+              "name": "engine wine",
+              "type": "wine"
+            }
+          }
+        },
+        [
+          "vcrun2019"
+        ]
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "state": "queued"
+    }
+  },
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Nile",
+      "text": "Loading amzn1.adg.product.abc123 from metadata files"
+    },
+    {
+      "level": "error",
+      "prefix": "Nile",
+      "text": "Could not find game with id amzn1.adg.product.abc123 in user's library"
+    },
+    {
+      "level": "error",
+      "prefix": "Nile",
+      "text": "Could not get game info for amzn1.adg.product.abc123, returning empty object. Something is probably gonna go wrong soon"
+    }
+  ]
+}

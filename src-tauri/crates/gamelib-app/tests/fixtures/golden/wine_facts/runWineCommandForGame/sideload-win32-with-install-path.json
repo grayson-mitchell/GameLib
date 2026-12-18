@@ -1,0 +1,103 @@
+{
+  "kind": "wine_facts",
+  "channel": "runWineCommandForGame",
+  "runner": "sideload",
+  "host": "win32",
+  "description": "a sideload entry that carries an install path",
+  "args": [
+    {
+      "appName": "sideloadapp1",
+      "runner": "sideload",
+      "commandParts": [
+        "reg",
+        "query",
+        "HKCU"
+      ]
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_run_command_for_game": {
+        "answer": {
+          "stdout": "out",
+          "stderr": ""
+        }
+      },
+      "engine_resolve_tool_settings": {
+        "answer": {
+          "kind": "engine",
+          "key": "sideload:sideloadapp1",
+          "settings": {
+            "winePrefix": "{root}/engine/prefix",
+            "wineCrossoverBottle": "EngineBottle",
+            "wineVersion": {
+              "bin": "/opt/oracle/engine/wine",
+              "name": "engine wine",
+              "type": "wine"
+            }
+          }
+        }
+      }
+    },
+    "sideload": [
+      {
+        "app_name": "sideloadapp1",
+        "runner": "sideload",
+        "title": "Oracle sideload",
+        "folder_name": "{root}/games/sideload",
+        "art_cover": "art",
+        "is_installed": true,
+        "install": {
+          "platform": "Windows",
+          "install_path": "{root}/games/sideload"
+        }
+      }
+    ],
+    "games": {
+      "sideloadapp1": {
+        "winePrefix": "~/Games/Prefixes/title",
+        "wineCrossoverBottle": "TitleBottle",
+        "wineVersion": {
+          "bin": "/opt/oracle/title/wine",
+          "name": "title wine",
+          "type": "crossover"
+        },
+        "enviromentOptions": [
+          {
+            "key": "ORACLE",
+            "value": "1"
+          }
+        ]
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_run_command_for_game",
+      "args": [
+        {
+          "runner": "sideload",
+          "appName": "sideloadapp1",
+          "unavailable": "windows",
+          "steamEligible": true,
+          "isNative": false,
+          "pendingInstall": false,
+          "commandParts": [
+            "reg",
+            "query",
+            "HKCU"
+          ],
+          "wait": false,
+          "protonVerb": "runinprefix"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "stdout": "out",
+      "stderr": ""
+    }
+  },
+  "logs": []
+}

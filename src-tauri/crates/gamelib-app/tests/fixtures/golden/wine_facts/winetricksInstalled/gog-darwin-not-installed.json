@@ -1,0 +1,116 @@
+{
+  "kind": "wine_facts",
+  "channel": "winetricksInstalled",
+  "runner": "gog",
+  "host": "darwin",
+  "description": "a title the library does not hold",
+  "args": [
+    "gog",
+    "1207658930"
+  ],
+  "scenario": {
+    "rust": {
+      "wine_winetricks_installed": {
+        "answer": [
+          "vcrun2019"
+        ]
+      },
+      "engine_resolve_tool_settings": {
+        "answer": {
+          "kind": "engine",
+          "key": "gog:1207658930",
+          "settings": {
+            "winePrefix": "{root}/engine/prefix",
+            "wineCrossoverBottle": "EngineBottle",
+            "wineVersion": {
+              "bin": "/opt/oracle/engine/wine",
+              "name": "engine wine",
+              "type": "wine"
+            }
+          }
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "engine_resolve_tool_settings",
+      "args": [
+        {
+          "runner": "gog",
+          "appName": "",
+          "stored": {
+            "autoInstallDxvk": true,
+            "autoInstallDxvkNvapi": false,
+            "autoInstallVkd3d": false,
+            "preferSystemLibs": false,
+            "enableEsync": false,
+            "enableMsync": true,
+            "enableFsync": false,
+            "enableWineWayland": false,
+            "enableHDR": false,
+            "enableWoW64": false,
+            "nvidiaPrime": false,
+            "enviromentOptions": [],
+            "wrapperOptions": [],
+            "showFps": false,
+            "useGameMode": false,
+            "battlEyeRuntime": false,
+            "eacRuntime": false,
+            "language": "",
+            "beforeLaunchScriptPath": "",
+            "afterLaunchScriptPath": "",
+            "verboseLogs": true,
+            "advertiseAvxForRosetta": false,
+            "enableQuickSavesMenu": false,
+            "disableUMU": false,
+            "wineVersion": {
+              "bin": "/opt/oracle/wine/bin/wine",
+              "name": "wine",
+              "type": "wine",
+              "wineserver": "/opt/oracle/wine/bin/wineserver"
+            },
+            "wineCrossoverBottle": "GlobalBottle",
+            "winePrefix": "{root}/home/Games/Prefixes/global"
+          },
+          "ensureBottle": false
+        }
+      ]
+    },
+    {
+      "rust": "wine_winetricks_installed",
+      "args": [
+        {
+          "runner": "gog",
+          "appName": "1207658930",
+          "settings": {
+            "winePrefix": "{root}/engine/prefix",
+            "wineCrossoverBottle": "EngineBottle",
+            "wineVersion": {
+              "bin": "/opt/oracle/engine/wine",
+              "name": "engine wine",
+              "type": "wine"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": [
+      "vcrun2019"
+    ]
+  },
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Could not get game info for 1207658930, returning empty object. Something is probably gonna go wrong soon"
+    },
+    {
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Could not get game info for 1207658930, returning empty object. Something is probably gonna go wrong soon"
+    }
+  ]
+}

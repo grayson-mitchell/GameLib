@@ -1,0 +1,68 @@
+{
+  "kind": "wine_facts",
+  "channel": "runWineCommandForGame",
+  "runner": "gog",
+  "host": "darwin",
+  "description": "a title the library does not hold",
+  "args": [
+    {
+      "appName": "1207658930",
+      "runner": "gog",
+      "commandParts": [
+        "reg",
+        "query",
+        "HKCU"
+      ]
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_run_command_for_game": {
+        "answer": {
+          "stdout": "out",
+          "stderr": ""
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_run_command_for_game",
+      "args": [
+        {
+          "runner": "gog",
+          "appName": "1207658930",
+          "unavailable": "refused",
+          "steamEligible": true,
+          "isNative": false,
+          "pendingInstall": false,
+          "commandParts": [
+            "reg",
+            "query",
+            "HKCU"
+          ],
+          "wait": false,
+          "protonVerb": "runinprefix"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "stdout": "out",
+      "stderr": ""
+    }
+  },
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Could not get game info for 1207658930, returning empty object. Something is probably gonna go wrong soon"
+    },
+    {
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Could not get game info for 1207658930, returning empty object. Something is probably gonna go wrong soon"
+    }
+  ]
+}

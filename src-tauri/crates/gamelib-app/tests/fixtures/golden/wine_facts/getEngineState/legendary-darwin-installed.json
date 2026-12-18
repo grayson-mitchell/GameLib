@@ -1,0 +1,57 @@
+{
+  "kind": "wine_facts",
+  "channel": "getEngineState",
+  "runner": "legendary",
+  "host": "darwin",
+  "description": "an installed title with a Windows build",
+  "args": [
+    {
+      "runner": "legendary",
+      "appName": "Quail"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "engine_state_get": {
+        "answer": {
+          "engine": "crossover",
+          "preflight": "ok"
+        }
+      }
+    },
+    "legendary": [
+      {
+        "app_name": "Quail",
+        "runner": "legendary",
+        "title": "Oracle legendary",
+        "folder_name": "Oracle legendary",
+        "art_cover": "art",
+        "is_installed": true,
+        "install": {
+          "platform": "Windows",
+          "install_path": "{root}/games/legendary"
+        }
+      }
+    ]
+  },
+  "effects": [
+    {
+      "rust": "engine_state_get",
+      "args": [
+        {
+          "identity": {
+            "runner": "legendary",
+            "appName": "Quail"
+          }
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "engine": "crossover",
+      "preflight": "ok"
+    }
+  },
+  "logs": []
+}

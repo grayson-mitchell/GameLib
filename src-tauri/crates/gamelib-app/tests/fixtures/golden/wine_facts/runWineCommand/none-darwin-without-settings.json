@@ -1,0 +1,49 @@
+{
+  "kind": "wine_facts",
+  "channel": "runWineCommand",
+  "runner": "none",
+  "host": "darwin",
+  "description": "a command with no gameSettings goes through as it came",
+  "args": [
+    {
+      "commandParts": [
+        "reg",
+        "query",
+        "HKCU"
+      ],
+      "protonVerb": "run"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_run_command": {
+        "answer": {
+          "stdout": "out",
+          "stderr": ""
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_run_command",
+      "args": [
+        {
+          "commandParts": [
+            "reg",
+            "query",
+            "HKCU"
+          ],
+          "protonVerb": "run"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "stdout": "out",
+      "stderr": ""
+    }
+  },
+  "logs": []
+}

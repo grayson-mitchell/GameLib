@@ -3,9 +3,8 @@
  *
  * An oracle test drives the REAL TypeScript behind the ten engine/Wine channels and records what it did as a golden under
  * `src-tauri/crates/gamelib-app/tests/fixtures/golden/wine_facts/<channel>/<runner>-<host>-<case>.json`: the real
- * `registerEngineWineResolvers`, its deps built as `sidecar/handlers.ts` builds them (`engineSourceFrom`,
- * `gatherGameCommandFacts`, `resolveWinetricksTarget`, `steamEngineStateFacts`), the real global and per-game configs and
- * the five production library managers `createStoreManagers` builds. Nothing in that chain is replaced: only what it reads
+ * `registerEngineWineResolvers`, its deps built as `sidecar/handlers.ts` builds them, the real global and per-game configs
+ * and the five production library managers `createStoreManagers` builds. Nothing in that chain is replaced: only what it reads
  * from outside is scripted (the settings documents and a temp filesystem tree, the Rust-fed mirrors and stores, the
  * `requestRustInvoke` answers, the default Wine installation and the host OS flags). The Rust fact gatherer (98.1-12 to
  * 98.1-14) is held to these values.
@@ -15,6 +14,9 @@
  *
  * Every case runs in its own temp root; a golden names it `{root}` (and the repo `{repo}`), with forward slashes, so no
  * golden carries a path of the recording machine.
+ *
+ * The test registers the resolvers ([`RegisterResolvers`]): the resolvers file and the fact builders are scheduled shims
+ * whose importers are a census (`engineWineShimSchedule`), and a helper under `testUtils/` is not one of them.
  */
 import {
   existsSync,
@@ -37,9 +39,6 @@ import {
 } from 'backend/constants/others'
 import { createStoreManagers } from 'backend/storeManagers'
 import { createIpcRegistry } from 'backend/sidecar/ipcRegistry'
-import { registerEngineWineResolvers } from 'backend/sidecar/engineWineResolvers'
-import { resolveWinetricksTarget } from 'backend/services/winetricksTarget'
-import { gatherGameCommandFacts } from 'backend/services/gameCommandFacts'
 import { createTestServices } from 'backend/testUtils/testServices'
 import { createTestSteamSession } from 'backend/testUtils/testSteamSession'
 import { createTestStoreRoot } from 'backend/testUtils/testStoreRoot'
@@ -178,6 +177,12 @@ export interface WineFactsGolden {
   logs: LogLine[]
 }
 
+/** Registers the ten resolvers on `ipc` over `services`, as `handlers.ts` does. */
+export type RegisterResolvers = (
+  ipc: ReturnType<typeof createIpcRegistry>,
+  services: BootServices
+) => void
+
 const flush = (): Promise<void> => new Promise((r) => setImmediate(r))
 
 const jsonClone = <T>(value: T): T =>
@@ -263,8 +268,8 @@ function seedDisk(scenario: Scenario, paths: AppPaths): void {
 }
 
 /**
- * The production managers and the ten resolvers over the scripted inputs. Every Rust call, push and bus event is added to
- * `effects`.
+ * The production managers, and the services the resolvers are registered over, on the scripted inputs. Every Rust call,
+ * push and bus event is added to `effects`.
  */
 function buildWorld(scenario: Scenario, root: string, effects: Effect[]) {
   const paths = pathsUnder(root)
@@ -378,56 +383,15 @@ function buildWorld(scenario: Scenario, root: string, effects: Effect[]) {
     }
   }
 
-  // The services `handlers.ts` hands the registration, with its `toolSlices` / `engineSourceFrom` slice.
   const services: BootServices = {
     ...fakes,
     managers,
     host: { ...fakes.host, sendFrontendMessage, requestRustInvoke }
   }
-  const engineSource = {
-    libraryManagers: services.managers.library,
-    config: services.config,
-    gameConfigs: services.gameConfigs,
-    appInfo: services.appInfo,
-    dialogs: services.host.dialogs,
-    sendFrontendMessage: services.host.sendFrontendMessage,
-    appState: services.host.appState,
-    notifications: services.host.notifications,
-    onlineMonitor: services.onlineMonitor,
-    requestRustInvoke: services.host.requestRustInvoke,
-    storeRoot: services.storeRoot,
-    paths: services.paths,
-    aborts: services.aborts,
-    appRuntime: services.appRuntime,
-    steamBottle: services.steamBottle,
-    steamLaunchRuntime: services.steamLaunchRuntime
-  }
-  const ipc = createIpcRegistry()
-  registerEngineWineResolvers({
-    ipc,
-    gameConfigs: services.gameConfigs,
-    config: services.config,
-    managers: services.managers,
-    sendFrontendMessage: services.host.sendFrontendMessage,
-    appRuntime: services.appRuntime,
-    requestRustInvoke: services.host.requestRustInvoke,
-    winetricksTarget: (runner, appName, opts) =>
-      resolveWinetricksTarget(engineSource, runner, appName, opts),
-    gameCommandFacts: (runner, appName, opts) =>
-      gatherGameCommandFacts(engineSource, runner, appName, opts),
-    steamEngineStateFacts: async (appId) => {
-      const { steamEngineStateFacts } =
-        await import('backend/storeManagers/steam/engine/steamEngineDeps')
-      return steamEngineStateFacts(
-        { stores: services.stores, paths: services.paths },
-        appId
-      )
-    }
-  })
   services.appRuntime.events.on('gameStatusUpdate', (payload: unknown) => {
     effects.push({ event: 'gameStatusUpdate', payload: jsonClone(payload) })
   })
-  return { managers, ipc }
+  return services
 }
 
 /** The five production library managers a case runs over, built from nothing: for the "no fake manager" test. */
@@ -471,7 +435,8 @@ function injectHost(host: HostOs, root: string): Array<() => void> {
 
 /** Runs one case through the real registration and records the reply, every effect and the log lines. */
 export async function runWineFactsCase(
-  testCase: WineFactsCase
+  testCase: WineFactsCase,
+  register: RegisterResolvers
 ): Promise<WineFactsGolden> {
   const root = mkdtempSync(join(tmpdir(), 'gamelib-wine-facts-'))
   const effects: Effect[] = []
@@ -496,7 +461,13 @@ export async function runWineFactsCase(
       restores.push(() => spy.mockRestore())
     }
 
-    const { ipc } = buildWorld(withRoot(testCase.scenario, root), root, effects)
+    const services = buildWorld(
+      withRoot(testCase.scenario, root),
+      root,
+      effects
+    )
+    const ipc = createIpcRegistry()
+    register(ipc, services)
     const handler = ipc.getHandler(testCase.channel)
     if (!handler) throw new Error(`no registration for ${testCase.channel}`)
 

@@ -1,0 +1,33 @@
+{
+  "kind": "wine_facts",
+  "channel": "runWineCommandForGame",
+  "runner": "humble",
+  "host": "darwin",
+  "description": "a word no runner is",
+  "args": [
+    {
+      "appName": "some-app",
+      "runner": "humble",
+      "commandParts": [
+        "reg",
+        "query",
+        "HKCU"
+      ]
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_run_command_for_game": {
+        "answer": {
+          "stdout": "out",
+          "stderr": ""
+        }
+      }
+    }
+  },
+  "effects": [],
+  "reply": {
+    "threw": "TypeError"
+  },
+  "logs": []
+}

@@ -1,0 +1,43 @@
+{
+  "kind": "wine_facts",
+  "channel": "getEngineState",
+  "runner": "sideload",
+  "host": "darwin",
+  "description": "a title the library does not hold",
+  "args": [
+    {
+      "runner": "sideload",
+      "appName": "sideloadapp1"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "engine_state_get": {
+        "answer": {
+          "engine": "crossover",
+          "preflight": "ok"
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "engine_state_get",
+      "args": [
+        {
+          "identity": {
+            "runner": "sideload",
+            "appName": "sideloadapp1"
+          }
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "engine": "crossover",
+      "preflight": "ok"
+    }
+  },
+  "logs": []
+}

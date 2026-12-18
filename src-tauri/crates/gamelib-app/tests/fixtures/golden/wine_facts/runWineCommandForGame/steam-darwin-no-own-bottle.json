@@ -1,0 +1,80 @@
+{
+  "kind": "wine_facts",
+  "channel": "runWineCommandForGame",
+  "runner": "steam",
+  "host": "darwin",
+  "description": "no bridge bottle holds the title",
+  "args": [
+    {
+      "appName": "220",
+      "runner": "steam",
+      "commandParts": [
+        "reg",
+        "query",
+        "HKCU"
+      ]
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_run_command_for_game": {
+        "answer": {
+          "stdout": "out",
+          "stderr": ""
+        }
+      }
+    },
+    "steam": {
+      "library": [
+        {
+          "app_name": "220",
+          "runner": "steam",
+          "title": "Oracle steam",
+          "folder_name": "Oracle steam",
+          "art_cover": "art",
+          "is_installed": true,
+          "install": {
+            "platform": "Windows",
+            "install_path": "{root}/games/steam"
+          }
+        }
+      ],
+      "metadata": {
+        "220": {
+          "platformsCaptured": true,
+          "is_windows_native": true,
+          "is_mac_native": false
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_run_command_for_game",
+      "args": [
+        {
+          "runner": "steam",
+          "appName": "220",
+          "unavailable": "steam",
+          "steamEligible": false,
+          "isNative": false,
+          "pendingInstall": false,
+          "commandParts": [
+            "reg",
+            "query",
+            "HKCU"
+          ],
+          "wait": false,
+          "protonVerb": "runinprefix"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "stdout": "out",
+      "stderr": ""
+    }
+  },
+  "logs": []
+}

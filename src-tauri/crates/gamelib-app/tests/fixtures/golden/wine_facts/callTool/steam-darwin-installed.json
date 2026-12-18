@@ -1,0 +1,141 @@
+{
+  "kind": "wine_facts",
+  "channel": "callTool",
+  "runner": "steam",
+  "host": "darwin",
+  "description": "an installed title with a Windows build",
+  "args": [
+    {
+      "tool": "winecfg",
+      "appName": "220",
+      "runner": "steam"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_tool_call": {
+        "answer": null
+      },
+      "gog_check_offline_installer": {
+        "answer": null
+      },
+      "steambridge_bridge_bottle_settings": {
+        "answer": {
+          "live": true,
+          "settings": {
+            "wineCrossoverBottle": "GameLibSteamBridge-220",
+            "wineVersion": {
+              "bin": "/opt/oracle/crossover/wine",
+              "name": "CrossOver",
+              "type": "crossover"
+            }
+          }
+        }
+      }
+    },
+    "steam": {
+      "library": [
+        {
+          "app_name": "220",
+          "runner": "steam",
+          "title": "Oracle steam",
+          "folder_name": "Oracle steam",
+          "art_cover": "art",
+          "is_installed": true,
+          "install": {
+            "platform": "Windows",
+            "install_path": "{root}/games/steam"
+          }
+        }
+      ],
+      "metadata": {
+        "220": {
+          "platformsCaptured": true,
+          "is_windows_native": true,
+          "is_mac_native": false
+        }
+      }
+    },
+    "games": {
+      "220": {
+        "winePrefix": "~/Games/Prefixes/title",
+        "wineCrossoverBottle": "TitleBottle",
+        "wineVersion": {
+          "bin": "/opt/oracle/title/wine",
+          "name": "title wine",
+          "type": "crossover"
+        },
+        "enviromentOptions": [
+          {
+            "key": "ORACLE",
+            "value": "1"
+          }
+        ]
+      }
+    },
+    "tree": [
+      {
+        "path": "{root}/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-220/cxbottle.conf",
+        "type": "file"
+      },
+      {
+        "path": "{root}/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-220/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_220.acf",
+        "type": "file"
+      }
+    ]
+  },
+  "effects": [
+    {
+      "rust": "steambridge_bridge_bottle_settings",
+      "args": [
+        {
+          "appId": "220"
+        }
+      ]
+    },
+    {
+      "rust": "wine_tool_call",
+      "args": [
+        {
+          "runner": "steam",
+          "appName": "220",
+          "settings": {
+            "wineCrossoverBottle": "GameLibSteamBridge-220",
+            "wineVersion": {
+              "bin": "/opt/oracle/crossover/wine",
+              "name": "CrossOver",
+              "type": "crossover"
+            }
+          },
+          "steamEligible": true,
+          "isNative": false,
+          "folderName": "Oracle steam",
+          "installPath": "{root}/games/steam",
+          "tool": "winecfg"
+        }
+      ]
+    },
+    {
+      "push": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "220",
+          "runner": "steam",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "event": "gameStatusUpdate",
+      "payload": {
+        "appName": "220",
+        "runner": "steam",
+        "status": "done"
+      }
+    }
+  ],
+  "reply": {
+    "value": null
+  },
+  "logs": []
+}

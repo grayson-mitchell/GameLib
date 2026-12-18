@@ -1,0 +1,128 @@
+{
+  "kind": "wine_facts",
+  "channel": "callTool",
+  "runner": "legendary",
+  "host": "darwin",
+  "description": "the title's bottle does not exist yet",
+  "args": [
+    {
+      "tool": "winecfg",
+      "appName": "Quail",
+      "runner": "legendary"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_tool_call": {
+        "answer": null
+      },
+      "gog_check_offline_installer": {
+        "answer": null
+      },
+      "engine_resolve_tool_settings": {
+        "answer": {
+          "kind": "unavailable",
+          "reason": "bottle-not-created"
+        }
+      }
+    },
+    "legendary": [
+      {
+        "app_name": "Quail",
+        "runner": "legendary",
+        "title": "Oracle legendary",
+        "folder_name": "Oracle legendary",
+        "art_cover": "art",
+        "is_installed": true,
+        "install": {
+          "platform": "Windows",
+          "install_path": "{root}/games/legendary"
+        }
+      }
+    ]
+  },
+  "effects": [
+    {
+      "rust": "engine_resolve_tool_settings",
+      "args": [
+        {
+          "runner": "legendary",
+          "appName": "Quail",
+          "platform": "Windows",
+          "stored": {
+            "autoInstallDxvk": true,
+            "autoInstallDxvkNvapi": false,
+            "autoInstallVkd3d": false,
+            "preferSystemLibs": false,
+            "enableEsync": false,
+            "enableMsync": true,
+            "enableFsync": false,
+            "enableWineWayland": false,
+            "enableHDR": false,
+            "enableWoW64": false,
+            "nvidiaPrime": false,
+            "enviromentOptions": [],
+            "wrapperOptions": [],
+            "showFps": false,
+            "useGameMode": false,
+            "battlEyeRuntime": false,
+            "eacRuntime": false,
+            "language": "",
+            "beforeLaunchScriptPath": "",
+            "afterLaunchScriptPath": "",
+            "verboseLogs": true,
+            "advertiseAvxForRosetta": false,
+            "enableQuickSavesMenu": false,
+            "disableUMU": false,
+            "wineVersion": {
+              "bin": "/opt/oracle/wine/bin/wine",
+              "name": "wine",
+              "type": "wine",
+              "wineserver": "/opt/oracle/wine/bin/wineserver"
+            },
+            "wineCrossoverBottle": "GlobalBottle",
+            "winePrefix": "{root}/home/Games/Prefixes/global"
+          },
+          "ensureBottle": true
+        }
+      ]
+    },
+    {
+      "rust": "wine_tool_call",
+      "args": [
+        {
+          "runner": "legendary",
+          "appName": "Quail",
+          "unavailable": "bottle-not-created",
+          "steamEligible": true,
+          "isNative": false,
+          "folderName": "Oracle legendary",
+          "installPath": "{root}/games/legendary",
+          "tool": "winecfg"
+        }
+      ]
+    },
+    {
+      "push": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "Quail",
+          "runner": "legendary",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "event": "gameStatusUpdate",
+      "payload": {
+        "appName": "Quail",
+        "runner": "legendary",
+        "status": "done"
+      }
+    }
+  ],
+  "reply": {
+    "value": null
+  },
+  "logs": []
+}

@@ -1,0 +1,55 @@
+{
+  "kind": "wine_facts",
+  "channel": "getEngineState",
+  "runner": "sideload",
+  "host": "win32",
+  "description": "a browser game",
+  "args": [
+    {
+      "runner": "sideload",
+      "appName": "sideloadapp1"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "engine_state_get": {
+        "answer": {
+          "engine": "crossover",
+          "preflight": "ok"
+        }
+      }
+    },
+    "sideload": [
+      {
+        "app_name": "sideloadapp1",
+        "runner": "sideload",
+        "title": "Oracle sideload",
+        "folder_name": "{root}/games/sideload",
+        "art_cover": "art",
+        "is_installed": true,
+        "install": {
+          "executable": "{root}/games/sideload/game.exe",
+          "platform": "Browser",
+          "is_dlc": false
+        }
+      }
+    ]
+  },
+  "effects": [
+    {
+      "rust": "engine_state_get",
+      "args": [
+        {
+          "identity": null
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "engine": "crossover",
+      "preflight": "ok"
+    }
+  },
+  "logs": []
+}

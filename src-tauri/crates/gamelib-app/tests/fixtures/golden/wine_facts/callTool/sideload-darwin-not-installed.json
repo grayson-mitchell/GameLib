@@ -1,0 +1,61 @@
+{
+  "kind": "wine_facts",
+  "channel": "callTool",
+  "runner": "sideload",
+  "host": "darwin",
+  "description": "a title the library does not hold",
+  "args": [
+    {
+      "tool": "winecfg",
+      "appName": "sideloadapp1",
+      "runner": "sideload"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_tool_call": {
+        "answer": null
+      },
+      "gog_check_offline_installer": {
+        "answer": null
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_tool_call",
+      "args": [
+        {
+          "runner": "sideload",
+          "appName": "sideloadapp1",
+          "unavailable": "refused",
+          "steamEligible": true,
+          "isNative": false,
+          "tool": "winecfg"
+        }
+      ]
+    },
+    {
+      "push": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "sideloadapp1",
+          "runner": "sideload",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "event": "gameStatusUpdate",
+      "payload": {
+        "appName": "sideloadapp1",
+        "runner": "sideload",
+        "status": "done"
+      }
+    }
+  ],
+  "reply": {
+    "value": null
+  },
+  "logs": []
+}

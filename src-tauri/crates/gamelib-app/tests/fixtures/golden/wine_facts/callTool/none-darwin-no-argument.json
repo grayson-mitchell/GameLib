@@ -1,0 +1,20 @@
+{
+  "kind": "wine_facts",
+  "channel": "callTool",
+  "runner": "none",
+  "host": "darwin",
+  "description": "no argument at all",
+  "args": [],
+  "scenario": {
+    "rust": {
+      "wine_tool_call": {
+        "answer": null
+      }
+    }
+  },
+  "effects": [],
+  "reply": {
+    "threw": "TypeError"
+  },
+  "logs": []
+}

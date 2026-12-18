@@ -1,8 +1,17 @@
 {
-  "count": 16,
-  "floor": 16,
+  "count": 460,
+  "floor": 460,
   "channels": {
-    "toggleDXVK": 16
+    "toggleDXVK": 47,
+    "toggleDXVKNVAPI": 47,
+    "toggleVKD3D": 47,
+    "winetricksApply": 46,
+    "winetricksAvailable": 46,
+    "winetricksInstalled": 46,
+    "getEngineState": 60,
+    "runWineCommand": 9,
+    "runWineCommandForGame": 74,
+    "callTool": 38
   },
   "roots": {
     "userHome": "{root}/home",

@@ -1,0 +1,47 @@
+{
+  "kind": "wine_facts",
+  "channel": "getEngineState",
+  "runner": "gog",
+  "host": "darwin",
+  "description": "a library entry with no install record, so the native test throws",
+  "args": [
+    {
+      "runner": "gog",
+      "appName": "1207658930"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "engine_state_get": {
+        "answer": {
+          "engine": "crossover",
+          "preflight": "ok"
+        }
+      }
+    },
+    "gog": [
+      {
+        "app_name": "1207658930",
+        "runner": "gog",
+        "title": "Oracle gog"
+      }
+    ]
+  },
+  "effects": [
+    {
+      "rust": "engine_state_get",
+      "args": [
+        {
+          "identity": null
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "engine": "crossover",
+      "preflight": "ok"
+    }
+  },
+  "logs": []
+}

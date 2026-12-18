@@ -1,0 +1,56 @@
+{
+  "kind": "wine_facts",
+  "channel": "getEngineState",
+  "runner": "nile",
+  "host": "win32",
+  "description": "a title the library does not hold",
+  "args": [
+    {
+      "runner": "nile",
+      "appName": "amzn1.adg.product.abc123"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "engine_state_get": {
+        "answer": {
+          "engine": "crossover",
+          "preflight": "ok"
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "engine_state_get",
+      "args": [
+        {
+          "identity": null
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "engine": "crossover",
+      "preflight": "ok"
+    }
+  },
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Nile",
+      "text": "Loading amzn1.adg.product.abc123 from metadata files"
+    },
+    {
+      "level": "error",
+      "prefix": "Nile",
+      "text": "Could not find game with id amzn1.adg.product.abc123 in user's library"
+    },
+    {
+      "level": "error",
+      "prefix": "Nile",
+      "text": "Could not get game info for amzn1.adg.product.abc123, returning empty object. Something is probably gonna go wrong soon"
+    }
+  ]
+}

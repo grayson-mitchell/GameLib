@@ -1,0 +1,68 @@
+{
+  "kind": "wine_facts",
+  "channel": "toggleDXVKNVAPI",
+  "runner": "gog",
+  "host": "linux",
+  "description": "a title with no library entry and no document",
+  "args": [
+    {
+      "appName": "1207658930",
+      "action": "backup"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_dxvk_install_remove": {
+        "answer": true
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_dxvk_install_remove",
+      "args": [
+        {
+          "settings": {
+            "autoInstallDxvk": true,
+            "autoInstallDxvkNvapi": true,
+            "autoInstallVkd3d": true,
+            "preferSystemLibs": false,
+            "enableEsync": false,
+            "enableMsync": false,
+            "enableFsync": true,
+            "enableWineWayland": false,
+            "enableHDR": false,
+            "enableWoW64": false,
+            "nvidiaPrime": false,
+            "enviromentOptions": [],
+            "wrapperOptions": [],
+            "showFps": false,
+            "useGameMode": false,
+            "battlEyeRuntime": true,
+            "eacRuntime": true,
+            "language": "",
+            "beforeLaunchScriptPath": "",
+            "afterLaunchScriptPath": "",
+            "verboseLogs": true,
+            "advertiseAvxForRosetta": false,
+            "enableQuickSavesMenu": false,
+            "disableUMU": false,
+            "wineVersion": {
+              "bin": "/opt/oracle/wine/bin/wine",
+              "name": "wine",
+              "type": "wine",
+              "wineserver": "/opt/oracle/wine/bin/wineserver"
+            },
+            "winePrefix": "{root}/home/Games/Prefixes/global"
+          },
+          "tool": "dxvk-nvapi",
+          "action": "backup"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": true
+  },
+  "logs": []
+}

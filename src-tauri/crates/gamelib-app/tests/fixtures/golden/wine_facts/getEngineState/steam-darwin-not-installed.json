@@ -1,0 +1,51 @@
+{
+  "kind": "wine_facts",
+  "channel": "getEngineState",
+  "runner": "steam",
+  "host": "darwin",
+  "description": "a title the library does not hold",
+  "args": [
+    {
+      "runner": "steam",
+      "appName": "220"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "engine_state_get": {
+        "answer": {
+          "engine": "crossover",
+          "preflight": "ok"
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "engine_state_get",
+      "args": [
+        {
+          "identity": {
+            "runner": "steam",
+            "appName": "220"
+          },
+          "facts": {
+            "bottle": null,
+            "overrideEligible": false,
+            "overlayEligible": true,
+            "wineToolsEligible": false,
+            "prefixKind": "bottle",
+            "perGameBottleName": "GameLibSteamBridge-220"
+          }
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "engine": "crossover",
+      "preflight": "ok"
+    }
+  },
+  "logs": []
+}

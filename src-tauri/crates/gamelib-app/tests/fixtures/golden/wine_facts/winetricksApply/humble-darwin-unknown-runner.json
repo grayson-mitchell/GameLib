@@ -1,0 +1,50 @@
+{
+  "kind": "wine_facts",
+  "channel": "winetricksApply",
+  "runner": "humble",
+  "host": "darwin",
+  "description": "a word no runner is",
+  "args": [
+    "humble",
+    "some-app",
+    [
+      "vcrun2019"
+    ]
+  ],
+  "scenario": {
+    "rust": {
+      "wine_winetricks_apply": {
+        "answer": {
+          "state": "queued"
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_winetricks_apply",
+      "args": [
+        {
+          "runner": "humble",
+          "appName": "some-app",
+          "unavailable": "no-engine"
+        },
+        [
+          "vcrun2019"
+        ]
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "state": "queued"
+    }
+  },
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Winetricks",
+      "text": "Winetricks target for humble some-app could not be resolved: TypeError"
+    }
+  ]
+}

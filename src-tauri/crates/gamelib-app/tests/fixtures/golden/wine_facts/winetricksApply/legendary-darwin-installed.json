@@ -1,32 +1,55 @@
 {
   "kind": "wine_facts",
-  "channel": "toggleDXVK",
-  "runner": "nile",
+  "channel": "winetricksApply",
+  "runner": "legendary",
   "host": "darwin",
-  "description": "a native title",
+  "description": "an installed title with a Windows build",
   "args": [
-    {
-      "appName": "amzn1.adg.product.abc123",
-      "action": "backup"
-    }
+    "legendary",
+    "Quail",
+    [
+      "vcrun2019"
+    ]
   ],
   "scenario": {
-    "nile": [
+    "rust": {
+      "wine_winetricks_apply": {
+        "answer": {
+          "state": "queued"
+        }
+      },
+      "engine_resolve_tool_settings": {
+        "answer": {
+          "kind": "engine",
+          "key": "legendary:Quail",
+          "settings": {
+            "winePrefix": "{root}/engine/prefix",
+            "wineCrossoverBottle": "EngineBottle",
+            "wineVersion": {
+              "bin": "/opt/oracle/engine/wine",
+              "name": "engine wine",
+              "type": "wine"
+            }
+          }
+        }
+      }
+    },
+    "legendary": [
       {
-        "app_name": "amzn1.adg.product.abc123",
-        "runner": "nile",
-        "title": "Oracle nile",
-        "folder_name": "Oracle nile",
+        "app_name": "Quail",
+        "runner": "legendary",
+        "title": "Oracle legendary",
+        "folder_name": "Oracle legendary",
         "art_cover": "art",
         "is_installed": true,
         "install": {
           "platform": "Windows",
-          "install_path": "{root}/games/nile"
+          "install_path": "{root}/games/legendary"
         }
       }
     ],
     "games": {
-      "amzn1.adg.product.abc123": {
+      "Quail": {
         "winePrefix": "~/Games/Prefixes/title",
         "wineCrossoverBottle": "TitleBottle",
         "wineVersion": {
@@ -41,19 +64,17 @@
           }
         ]
       }
-    },
-    "rust": {
-      "wine_dxvk_install_remove": {
-        "answer": true
-      }
     }
   },
   "effects": [
     {
-      "rust": "wine_dxvk_install_remove",
+      "rust": "engine_resolve_tool_settings",
       "args": [
         {
-          "settings": {
+          "runner": "legendary",
+          "appName": "Quail",
+          "platform": "Windows",
+          "stored": {
             "autoInstallDxvk": true,
             "autoInstallDxvkNvapi": false,
             "autoInstallVkd3d": false,
@@ -90,14 +111,36 @@
             "wineCrossoverBottle": "TitleBottle",
             "winePrefix": "{root}/home/Games/Prefixes/title"
           },
-          "tool": "dxvk",
-          "action": "backup"
+          "ensureBottle": true
         }
+      ]
+    },
+    {
+      "rust": "wine_winetricks_apply",
+      "args": [
+        {
+          "runner": "legendary",
+          "appName": "Quail",
+          "settings": {
+            "winePrefix": "{root}/engine/prefix",
+            "wineCrossoverBottle": "EngineBottle",
+            "wineVersion": {
+              "bin": "/opt/oracle/engine/wine",
+              "name": "engine wine",
+              "type": "wine"
+            }
+          }
+        },
+        [
+          "vcrun2019"
+        ]
       ]
     }
   ],
   "reply": {
-    "value": true
+    "value": {
+      "state": "queued"
+    }
   },
   "logs": []
 }
