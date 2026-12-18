@@ -31,8 +31,6 @@ const noArgs = z.tuple([])
 export const appShellSyncArgs = {
   // The ctrl+q/k/j/l hotkey. Moved here from the shortcuts domain with its handler (Phase 94 Plan 22, D-27).
   processShortcut: z.tuple([nonEmptyString(1024)]),
-  // BCP-47-ish tag; the handler maps it onto a shipped language.
-  changeLanguage: z.tuple([nonEmptyString(35)]),
   // Phase 98 (98-05): `notify`, `lock`, `unlock`, `openWebviewPage` and `relaunchApp` are native `app-shell` sends of the Rust router
   // (nativeChannels.json); so is `dialogDisplayed` (98-06).
   frontendReady: noArgs,
@@ -40,7 +38,8 @@ export const appShellSyncArgs = {
   // Phase 98 (98-01): `openAppManagementSettings` is a native `app-shell` send of the Rust router (nativeChannels.json).
   abort: z.tuple([nonEmptyString(256)])
   // Phase 98 (98-05, D-10): `setTitleBarOverlay` is deleted (a logged no-op with no caller left).
-  // Phase 98.1 (98.1-09): `changeTrayColor` is a native `settings` send of the Rust router (nativeChannels.json).
+  // Phase 98.1 (98.1-09): `changeLanguage` and `changeTrayColor` are native `settings` sends of the Rust router
+  // (nativeChannels.json).
 }
 
 export const appShellAsyncArgs = {

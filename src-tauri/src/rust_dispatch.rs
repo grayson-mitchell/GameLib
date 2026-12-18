@@ -466,7 +466,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::WindowsShellFolderRead => {
             shortcuts_dispatch::rpc_windows_shell_folder_read(args)
         }
-        RustInvokeChannel::SettingsSet => settings_native::apply_setting(args),
         RustInvokeChannel::SettingsWriteConfig => settings_native::apply_write_config(args),
     }
 }

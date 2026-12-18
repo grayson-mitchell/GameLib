@@ -35,8 +35,7 @@
  *   - `backend/config` (`GlobalConfig.get`) — mirrors `settingsFlows.test.ts`'s
  *     own strategy: a plain `{ getSettings, setSetting, set, flush }` stub
  *     avoids GlobalConfigV0's own on-disk read/write path.
- *   - `i18next` — `changeLanguage()`'s real call target; mirrors
- *     `appshellModules.test.ts`'s own `__esModule` default-shape mock.
+ *   - `i18next` — the Snap warning's translator, a `t` that answers the default value.
  *   - `backend/utils/aborthandler/aborthandler` (`callAbortController`) — a
  *     narrow jest.fn() boundary mock so `abort`'s wiring can be asserted
  *     directly, mirroring `backend/storeManagers`'s boundary role in
@@ -50,7 +49,7 @@
  * — in particular `backend/logger` is intentionally NOT mocked (mirrors
  * `installFlows.test.ts`/`settingsFlows.test.ts`; `bootstrap.ts`'s own
  * `initHeadless()` sets up real, tmp-dir-redirected file logging safely,
- * satisfying `changeLanguage`'s `logInfo()` call without the
+ * satisfying the handlers' `logInfo()` calls without the
  * `heroicLogWriter`-unset workaround `appshellModules.test.ts`'s DIRECT-call
  * unit test needed — this suite always goes through the real `init`).
  *
@@ -141,7 +140,7 @@ jest.mock('backend/constants/environment', () => ({
 }))
 
 // ── backend/config mock — avoid a real on-disk config.json write while
-// still exercising the real handler bodies (themes/releases/changeLanguage) ─
+// still exercising the real handler bodies (themes/releases) ─
 jest.mock('backend/config', () => {
   // The factory the boot's 'config' step would call; its return value is the settings object
   // each test points it at.
@@ -149,12 +148,10 @@ jest.mock('backend/config', () => {
   return { createGlobalConfig }
 })
 
-// ── i18next mock (changeLanguage's real call target) — mirrors
-// appshellModules.test.ts's own __esModule default shape ───────────────────
+// ── i18next mock (the Snap warning's translator) ───────────────────────────
 jest.mock('i18next', () => ({
   __esModule: true,
   default: {
-    changeLanguage: jest.fn().mockResolvedValue(undefined),
     // CR-02 (35-REVIEW.md, plan 35-21): the Snap-warning dialog (frontendReady, isSnap
     // branch) calls `i18next.t(key, defaultValueOrOptions)` three times to build its
     // title/message/checkboxLabel. No earlier test in this file ever reached that branch,
@@ -247,7 +244,6 @@ import {
   writeSend
 } from './helpers/sidecarHarness'
 import type { createGlobalConfig as createGlobalConfigType } from 'backend/config'
-import type i18nextType from 'i18next'
 import type { AppRuntime } from '../../appRuntime'
 import type { RequestRustInvoke } from '../../host'
 import type { IpcRegistry } from '../ipcRegistry'
@@ -257,8 +253,6 @@ import {
   RUST_APP_EXIT,
   RUST_DIALOG_MESSAGE,
   RUST_LAUNCH_READOPTED_ANNOUNCE,
-  RUST_LEGENDARY_CLEAR_CACHE,
-  RUST_SETTINGS_SET,
   RUST_DOWNLOADS_IS_RUNNING,
   RUST_STEAMBRIDGE_HELPER_HOSTING,
   RUST_STORE_READ_ONLY_NOTICE,
@@ -282,18 +276,15 @@ import { createStoreRegistry } from 'backend/stores/storeRegistry'
 // each case, and boot() is bootFresh({ reuseRegistry: true }) so the reset is not
 // repeated after the mocks are configured.
 let createGlobalConfig: typeof createGlobalConfigType
-let i18next: typeof i18nextType
 // The boot's app runtime of the current case, built in the same fresh registry as the boot (its
 // event bus and frontend-ready flag are the ones the registrations use).
 let appRuntime: AppRuntime
-let backendEvents: AppRuntime['events']
 let requestRustInvoke: RequestRustInvoke
 let loggerModule: typeof loggerModuleType
 let gamesConfigPath: string
 let handleProtocol: typeof protocolModule.handleProtocol
 
 let mockedGlobalConfigGet: jest.Mock
-let mockedI18nextChangeLanguage: jest.Mock
 let mockRequestRustInvoke: jest.Mock
 let mockedHandleProtocol: jest.Mock
 
@@ -302,9 +293,7 @@ function freshRegistry(): void {
   /* eslint-disable @typescript-eslint/no-require-imports */
   require('../bootstrap')
   createGlobalConfig = require('backend/config').createGlobalConfig
-  i18next = require('i18next').default
   appRuntime = require('../../testUtils/testAppRuntime').createTestAppRuntime()
-  backendEvents = appRuntime.events
   requestRustInvoke = require('../sidecarRpc').requestRustInvoke
   loggerModule = require('../../logger')
   const protocol = require('../../protocol')
@@ -315,7 +304,6 @@ function freshRegistry(): void {
   /* eslint-enable @typescript-eslint/no-require-imports */
 
   mockedGlobalConfigGet = createGlobalConfig as jest.Mock
-  mockedI18nextChangeLanguage = i18next.changeLanguage as jest.Mock
   mockRequestRustInvoke = requestRustInvoke as jest.Mock
   mockedHandleProtocol = handleProtocol as jest.Mock
 }
@@ -438,7 +426,6 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
       checkForUpdatesOnStartup: false,
       language: 'en'
     })
-    mockedI18nextChangeLanguage.mockClear().mockResolvedValue(undefined)
     mockedCallAbortController.mockClear()
     mockedCallAllAbortControllers.mockClear()
     // 96-17: the quit dialog's bridged-session question is Rust's `steambridge_helper_hosting`; nothing hosts a game here.
@@ -491,32 +478,7 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
 
   // ── send (10) ───────────────────────────────────────────────────────────
 
-  it('REQ-34.1-05 changeLanguage (send) reaches i18next.changeLanguage, clears the Epic game info cache through Rust, persists the setting, and emits languageChanged', async () => {
-    const { setSetting } = mockAppSettings({})
-    const emitSpy = jest.spyOn(backendEvents, 'emit')
-
-    const { input } = boot()
-    writeSend(input, 'change-lang-1', 'changeLanguage', ['fr'])
-    await flush()
-
-    expect(mockedI18nextChangeLanguage).toHaveBeenCalledWith('fr')
-    expect(mockRequestRustInvoke).toHaveBeenCalledWith(
-      RUST_LEGENDARY_CLEAR_CACHE,
-      ['gameinfo']
-    )
-    expect(mockRequestRustInvoke).toHaveBeenCalledWith(RUST_SETTINGS_SET, [
-      { appName: 'default', key: 'language', value: 'fr' }
-    ])
-    expect(setSetting).not.toHaveBeenCalled()
-    expect(emitSpy).toHaveBeenCalledWith('languageChanged')
-
-    emitSpy.mockRestore()
-  })
-
-  // Phase 98 (98-05): `notify` is a native `app-shell` send of the Rust router (cases in `app_shell_native.rs`).
-
-  // Phase 98 (98-06): `dialogDisplayed` is a native `app-shell` send of the Rust router; the engine and head routing cases are in
-  // `app_shell_native.rs`.
+  // 98.1-09: `changeLanguage` is a native `settings` send of the Rust router (`settings_native.rs`).
 
   it('REQ-34.1-05 quit (send) reaches handleExit() -> app.exit() -> the existing app_exit rustInvoke arm', async () => {
     const { input } = boot()
@@ -630,9 +592,8 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
         'dialog options'
       )
 
-      // This suite's `i18next` mock exposes ONLY `changeLanguage` -- calling `t()` on it
-      // throws, which is a faithful stand-in for the real uninitialized instance (whose
-      // `t(key, fallback)` returns `undefined`, the fallback argument NOT saving it).
+      // The real uninitialized i18next instance's `t(key, fallback)` returns `undefined`, the
+      // fallback argument NOT saving it.
       // Either way the labels previously crossed the wire as JSON `null` and `main.rs`'s
       // `.unwrap_or("")` rendered a blank message with two blank buttons -- on a dialog
       // whose non-cancel branch kills in-flight downloads.
@@ -1262,90 +1223,6 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
   })
 
   // 98.1-09: `changeTrayColor` and the boot tray sync are the Rust shell's (`settings_native.rs`).
-
-  // ── Total-body guard: a rejected send-handler body must never crash the
-  // sidecar process (the sidecar-dialog-reject-crashes precedent) ───────────
-
-  // CHANGED TEST CONTRACT (CR-01, Phase 34.1 code review). This test previously
-  // asserted that a failing `i18next.changeLanguage` produced a
-  // `[appShellFlowRegistration] changeLanguage failed:` console.warn -- i.e. it PINNED
-  // the bug: the rejection escaped `appshell/language.ts` and aborted `gameInfoStore
-  // .clear()` / `setSetting('language', ...)` / `emit('languageChanged')`, so under the
-  // sidecar (where i18next is NEVER init'd -- see language.ts's own CR-01 comment) the
-  // user's language choice silently never persisted. The contract is now the opposite:
-  // an i18next failure is CONTAINED inside `changeLanguage` and the persist path still
-  // runs. The surviving requirement -- "a send-handler body must never crash the
-  // sidecar" -- is still asserted below via the post-failure health check.
-  it('REQ-34.1-05/CR-01 changeLanguage (send): a REJECTED i18next.changeLanguage still persists the setting, clears the cache and emits languageChanged', async () => {
-    const { setSetting } = mockAppSettings({})
-    mockedI18nextChangeLanguage.mockRejectedValueOnce(new Error('boom'))
-    const emitSpy = jest.spyOn(backendEvents, 'emit')
-
-    const { input, frames } = boot()
-    writeSend(input, 'change-lang-fail-1', 'changeLanguage', ['de'])
-    await flush()
-
-    expect(mockRequestRustInvoke).toHaveBeenCalledWith(
-      RUST_LEGENDARY_CLEAR_CACHE,
-      ['gameinfo']
-    )
-    expect(mockRequestRustInvoke).toHaveBeenCalledWith(RUST_SETTINGS_SET, [
-      { appName: 'default', key: 'language', value: 'de' }
-    ])
-    expect(setSetting).not.toHaveBeenCalled()
-    expect(emitSpy).toHaveBeenCalledWith('languageChanged')
-
-    writeInvoke(input, 'health-after-change-lang-fail', 'health', [])
-    await flush()
-    const healthResponse = frames.find(
-      (f) => f.id === 'health-after-change-lang-fail'
-    )
-    expect(healthResponse).toMatchObject({
-      id: 'health-after-change-lang-fail',
-      ok: true,
-      result: 'ok'
-    })
-
-    emitSpy.mockRestore()
-  })
-
-  // CR-01 regression guard, and the shape the suite's `i18next` mock otherwise hides:
-  // the REAL uninitialized i18next 22.5.1 does not reject, it throws SYNCHRONOUSLY
-  // (`TypeError: Cannot read properties of undefined (reading 'toResolveHierarchy')`,
-  // verified against the installed package). A `try { await ... }` catches both, but
-  // only this variant proves the sync path -- a fix that merely appended `.catch()` to
-  // the call expression would pass the rejection test above and still fail here.
-  it('REQ-34.1-05/CR-01 changeLanguage (send): a SYNCHRONOUSLY THROWING i18next.changeLanguage (the real uninitialized-instance shape) still persists the setting', async () => {
-    const { setSetting } = mockAppSettings({})
-    mockedI18nextChangeLanguage.mockImplementationOnce(() => {
-      throw new TypeError(
-        "Cannot read properties of undefined (reading 'toResolveHierarchy')"
-      )
-    })
-    const emitSpy = jest.spyOn(backendEvents, 'emit')
-
-    const { input, frames } = boot()
-    writeSend(input, 'change-lang-throw-1', 'changeLanguage', ['pt'])
-    await flush()
-
-    expect(mockRequestRustInvoke).toHaveBeenCalledWith(
-      RUST_LEGENDARY_CLEAR_CACHE,
-      ['gameinfo']
-    )
-    expect(mockRequestRustInvoke).toHaveBeenCalledWith(RUST_SETTINGS_SET, [
-      { appName: 'default', key: 'language', value: 'pt' }
-    ])
-    expect(setSetting).not.toHaveBeenCalled()
-    expect(emitSpy).toHaveBeenCalledWith('languageChanged')
-
-    writeInvoke(input, 'health-after-change-lang-throw', 'health', [])
-    await flush()
-    expect(
-      frames.find((f) => f.id === 'health-after-change-lang-throw')
-    ).toMatchObject({ ok: true, result: 'ok' })
-
-    emitSpy.mockRestore()
-  })
 
   // ── fs-seeding cleanup guard (not a functional assertion — keeps the
   // themes-dir seeding helper's imports honest against accidental

@@ -62,7 +62,8 @@ export const RUST_FILES_FLOOR = 40
 // 267 -> 266 at Phase 98.1 plan 98.1-06 (2026-12-19): `enginewine/wineDiscovery.ts` deleted (its one caller, `getAlternativeWine`
 // in `config.ts`, is gone); measured 266.
 // 266 -> 265 at Phase 98.1 plan 98.1-17 (2026-12-19): `sidecar/settingsFlowRegistration.ts` deleted (every settings channel is native); measured 265.
-export const BACKEND_FILES_FLOOR = 265
+// 265 -> 264 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); measured 264.
+export const BACKEND_FILES_FLOOR = 264
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

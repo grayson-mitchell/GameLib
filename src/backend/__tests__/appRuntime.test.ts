@@ -31,10 +31,10 @@ describe('createAppRuntime', () => {
     const a = createTestAppRuntime()
     const b = createTestAppRuntime()
     const onB = jest.fn()
-    b.events.on('languageChanged', onB)
-    a.events.emit('languageChanged')
+    b.events.on('recentGamesChanged', onB)
+    a.events.emit('recentGamesChanged', [])
     expect(onB).not.toHaveBeenCalled()
-    b.events.emit('languageChanged')
+    b.events.emit('recentGamesChanged', [])
     expect(onB).toHaveBeenCalledTimes(1)
   })
 

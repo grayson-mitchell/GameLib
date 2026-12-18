@@ -18,10 +18,6 @@ const syncTable: FixtureTable<typeof appShellSyncArgs> = {
     valid: [['ctrl+r'], ['ctrl+shift+i']],
     invalid: [[''], [5], []]
   },
-  changeLanguage: {
-    valid: [['en'], ['pt_BR']],
-    invalid: [[], [''], [1], ['x'.repeat(36)]]
-  },
   // Phase 98 (98-05): `notify`, `lock`, `unlock`, `openWebviewPage` and `relaunchApp` are native `app-shell` sends of the Rust router;
   // their vectors are pinned in `nativeChannels.json`, and so are `dialogDisplayed`'s (98-06).
   frontendReady: noArgs,

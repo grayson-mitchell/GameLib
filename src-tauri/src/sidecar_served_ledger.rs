@@ -16,7 +16,6 @@ pub(crate) const SIDECAR_SERVED: &[(&str, &str)] = &[
     ("addShortcut", "98.1"),
     ("addToSteam", "98.1"),
     ("callTool", "98.1"),
-    ("changeLanguage", "98.1"),
     ("getAchievements", "98.1"),
     ("getCrossoverIndex", "98.1"),
     ("getEngineState", "98.1"),

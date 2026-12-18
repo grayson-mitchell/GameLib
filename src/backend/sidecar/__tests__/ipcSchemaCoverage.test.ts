@@ -202,10 +202,10 @@ describe('IPC schema coverage (D-15)', () => {
     // The same plan's `setSetting` went native as a send: the send floor 25 -> 24 (26 -> 25 registered, the same 1-wide margin).
     // Phase 98.1 Plan 17 (2026-12-19): the invoke floor 45 -> 42; `writeConfig`, `showUpdateSetting` and `hasExecutable` went native on the
     // `settings` slice (48 -> 45 registered, the same 3-wide scan-miss margin).
-    // Phase 98.1 Plan 09 (2026-12-19): the send floor 24 -> 23; `changeTrayColor` went native (25 -> 24 registered, the same 1-wide
-    // margin).
+    // Phase 98.1 Plan 09 (2026-12-19): the send floor 24 -> 22; `changeTrayColor` and `changeLanguage` went native (25 -> 23
+    // registered, the same 1-wide margin).
     expect(reg.invoke.size).toBeGreaterThan(42)
-    expect(reg.send.size).toBeGreaterThan(23)
+    expect(reg.send.size).toBeGreaterThan(22)
     expect(reg.push.size).toBeGreaterThan(30)
   })
 })

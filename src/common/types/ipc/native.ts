@@ -732,6 +732,8 @@ export interface NativeSync {
   }) => void
   // Phase 98.1 (98.1-09): apply the stored tray variant, a send of the same slice so it follows the `setSetting` before it.
   changeTrayColor: () => void
+  // Phase 98.1 (98.1-09): store the language and empty the Epic game info cache, a send of the same slice.
+  changeLanguage: (language: string) => void
   logError: (message: LogMessage) => void
   logInfo: (message: LogMessage) => void
   showLogFileInFolder: (args: GetLogFileArgs) => void

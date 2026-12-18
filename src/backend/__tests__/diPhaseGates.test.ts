@@ -154,7 +154,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 261 -> 260 at Phase 98.1 plan 98.1-05 (2026-12-19): `sidecar/gameSettingWrite.ts` deleted (`setSetting` writes through the Rust writer); measured 260.
     // 260 -> 259 at Phase 98.1 plan 98.1-06 (2026-12-19): `enginewine/wineDiscovery.ts` deleted; measured 259.
     // 259 -> 258 at Phase 98.1 plan 98.1-17 (2026-12-19): `sidecar/settingsFlowRegistration.ts` deleted (every settings channel is native); measured 258.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 258)
+    // 258 -> 257 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); measured 257.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 257)
   })
 
   const FORBIDDEN = [
@@ -450,7 +451,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 261 -> 260 at Phase 98.1 plan 98.1-05 (2026-12-19): `sidecar/gameSettingWrite.ts` deleted (`setSetting` writes through the Rust writer); measured 260.
     // 260 -> 259 at Phase 98.1 plan 98.1-06 (2026-12-19): `enginewine/wineDiscovery.ts` deleted; measured 259.
     // 259 -> 258 at Phase 98.1 plan 98.1-17 (2026-12-19): `sidecar/settingsFlowRegistration.ts` deleted (every settings channel is native); measured 258.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 258)
+    // 258 -> 257 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); measured 257.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 257)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

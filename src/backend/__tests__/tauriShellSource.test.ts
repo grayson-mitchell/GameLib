@@ -613,7 +613,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 98.1-05 (2026-12-19): 266 -> 267, one arm added (settings_write_config). Measured 267.
     // 98.1-06 (2026-12-19): 267 -> 266, one arm retired (wine_discover_alternatives; its TS shim is gone). Measured 266.
     // 98.1-09 (2026-12-19): 266 -> 265, one arm retired (tray_set_icon; the shell applies the tray variant itself). Measured 265.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(265)
+    // 98.1-09 (2026-12-19): 265 -> 264, one arm retired (settings_set; `setSetting` and `changeLanguage` are native). Measured 264.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(264)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1165,7 +1166,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'legendary_refresh_installed',
       'legendary_get_install_info',
       'legendary_list_updateable',
-      // Phase 91.2 plan 10: the Epic cache clear and `legendary cleanup` (`legendaryrust/cacheShims.ts`, called by `utils.ts` and `appshell/language.ts`). PROVEN: `legendary_dispatch::tests` drives the clear arm (the closed scope, the stores emptied, no host) and the cleanup arm (the host appended, the logout's abort id, the fixed bad-args), and the crate's `cache_ops.rs` drives both ops over the stand-in binary.
+      // Phase 91.2 plan 10: the Epic cache clear and `legendary cleanup` (`legendaryrust/cacheShims.ts`, called by `utils.ts`; the language change's own clear is in process since 98.1-09). PROVEN: `legendary_dispatch::tests` drives the clear arm (the closed scope, the stores emptied, no host) and the cleanup arm (the host appended, the logout's abort id, the fixed bad-args), and the crate's `cache_ops.rs` drives both ops over the stand-in binary.
       'legendary_clear_cache',
       'legendary_cleanup',
       // Phase 92.1 plan 01: the twelve GOG library channels the 92.1 router reaches over `rustInvoke` (`gog_dispatch::rpc_gog_op`). PROVEN: `gog_dispatch::tests` drives the not-ready and fixed bad-args answers of every one, the runner host append, `disableLogs` from the stored setting, the mirror wait before a library-changing reply and the READY resend; `gogChannelParity.test.ts` holds the constants, tuples, arms and the crate's `ops` equal both ways.

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { SAFETY_TARGET_KINDS } from '../safety'
 import { steamGameInfoSchema } from './gameInfoSchema'
-import { appSettingsSchema, settingKey } from './settingsSchema'
+import { appSettingsSchema } from './settingsSchema'
 import {
   RUST_APP_EXIT,
   RUST_APP_HIDE,
@@ -266,7 +266,6 @@ import {
   RUST_WAKE_LOCK_START,
   RUST_WAKE_LOCK_STOP,
   RUST_WINDOWS_SHELL_FOLDER_READ,
-  RUST_SETTINGS_SET,
   RUST_SETTINGS_WRITE_CONFIG,
   type RustInvokeChannel
 } from '../sidecarTransport'
@@ -2249,19 +2248,6 @@ export const rustInvokeArgs = {
   [RUST_DOWNLOADS_RUN_SETTLED]: z.tuple([downloadsRunSettledRequest]),
   // Phase 98.1 (98.1-05): the settings write. The writer re-checks the app name, the key and the value (T-98.1-10); `value`
   // is opaque here because each key has its own type.
-  [RUST_SETTINGS_SET]: z.tuple([
-    z
-      .object({
-        // No length bound here (the generator has none): the writer refuses the empty name.
-        appName: z.string(),
-        key: settingKey,
-        value: z
-          .unknown()
-          .meta({ title: 'value', 'x-rust-value': true })
-          .optional()
-      })
-      .strict()
-  ]),
   // `config` is opaque to the shell's decode: the writer checks each key against its own type and refuses the whole
   // object on one bad member.
   [RUST_SETTINGS_WRITE_CONFIG]: z.tuple([

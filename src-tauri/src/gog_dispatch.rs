@@ -527,7 +527,7 @@ const PRESENCE_CHANGE_BOUND: Duration = Duration::from_secs(30);
 /// The one fixed line for a presence change that failed or was cut by its bound or an exit.
 const PRESENCE_CHANGE_FAILED: &str = "gog presence: the setting change did not finish";
 
-/// The global `disableGOGPresence` setting changed (98.1-05): the `settings_set` arm calls this. Switched
+/// The global `disableGOGPresence` setting changed (98.1-05): `settings_native::apply_setting` calls this. Switched
 /// off for good deletes the status, switched on again posts it (`presence::setting_changed`, through the
 /// crate's own op). That is a network request, so it runs on the shell's runtime and the settings write is
 /// answered without waiting for it. Before [`install`] there is nothing to run.

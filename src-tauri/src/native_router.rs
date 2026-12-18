@@ -757,6 +757,9 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
         ("setSetting", SendPayload::SetSetting(request)) => {
             settings_native::run_set_setting(ctx, request)
         }
+        ("changeLanguage", SendPayload::ChangeLanguage(language)) => {
+            settings_native::run_change_language(&language)
+        }
         ("changeTrayColor", SendPayload::ChangeTrayColor) => {
             settings_native::run_change_tray_color(ctx)
         }
@@ -1550,6 +1553,14 @@ impl NativeRouter {
             SendRoute {
                 slice: SETTINGS_SLICE,
                 validate: settings_native::parse_change_tray_color,
+            },
+        );
+        // The language change (98.1-09), ordered with the settings reads behind it.
+        send.insert(
+            "changeLanguage",
+            SendRoute {
+                slice: SETTINGS_SLICE,
+                validate: settings_native::parse_change_language,
             },
         );
         let mut queues: HashMap<&'static str, SliceQueue> = HashMap::new();

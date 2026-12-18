@@ -29,11 +29,12 @@
  *       pre-existing install's `games.recent` is full of entries that do not
  *       carry one, and stranding those is worse than a probe
  *
- *   send (6, `deps.ipc.on`):
+ *   send (4, `deps.ipc.on`):
  *     - `relaunchApp`, `notify`, `lock`, `unlock` and `openWebviewPage` are NOT registered here: since Phase 98 (98-05) the Rust
  *       native router serves them (`src-tauri/src/app_shell_native.rs`), with `openLoginPage`, `openKofiPage`,
  *       `openWinePrefixFAQ` and `openSidInfoPage`
- *     - `changeLanguage` -> `appshell/language.ts` (`main.ts:526-528`)
+ *     - `changeLanguage` and `changeTrayColor` are NOT registered here: since 98.1-09 the Rust native router serves them
+ *       (`src-tauri/src/settings_native.rs`)
  *     - `dialogDisplayed` is NOT registered here: since Phase 98 (98-06) the Rust native router answers it in process (an `engine:` ack to
  *       the engine's handler, a `head:` ack to the Steam bridge's, any other dropped)
  *     - `quit` -> `backend/utils`'s `handleExit()` (`main.ts:680`), reaching
@@ -133,7 +134,6 @@ import {
   getLatestReleasesForStartup,
   getCurrentChangelogEntry
 } from '../appshell/releases'
-import { changeLanguage } from '../appshell/language'
 import { showDialogBoxModalAuto, type DialogBoxDeps } from '../dialog/dialog'
 import { detectVCRedist } from '../utils'
 import type { AbortRegistry } from '../utils/aborthandler/aborthandler'
@@ -218,7 +218,7 @@ export interface AppShellFlowDeps
 }
 
 /**
- * Registers the app-shell channels, 4 invoke and 5 send (9; the census total of this file is one higher
+ * Registers the app-shell channels, 4 invoke and 4 send (8; the census total of this file is one higher
  * since Phase 94 plan 22 moved the `processShortcut` hotkey here, see `registerProcessShortcut`). Called once from
  * `handlers.ts` — this
  * module owns no side effects at import time beyond the imports above; the
@@ -245,13 +245,7 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
 
   // Phase 98 (98-05, D-10): `getWebviewPreloadPath` (a declared-empty `''` with no caller) is deleted.
 
-  // ── send (5) ─────────────────────────────────────────────────────────
-
-  deps.ipc.on('changeLanguage', (_event: unknown, ...args: unknown[]) => {
-    changeLanguage(deps, args[0] as string).catch((error) =>
-      logSendFailure('changeLanguage', error)
-    )
-  })
+  // ── send (4) ─────────────────────────────────────────────────────────
 
   // Phase 98 (98-05): `notify` is a native `app-shell` send of the Rust router (nativeChannels.json).
 

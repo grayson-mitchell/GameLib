@@ -5621,6 +5621,29 @@
         ]
       ]
     },
+    "changeLanguage": {
+      "kind": "send",
+      "slice": "settings",
+      "args": [
+        {
+          "name": "language",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 35,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [["en"], ["pt_BR"], ["zh_Hans"]],
+      "invalid": [
+        [],
+        [""],
+        [1],
+        [null],
+        ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
+        ["en", "fr"]
+      ]
+    },
     "changeTrayColor": {
       "kind": "send",
       "slice": "settings",

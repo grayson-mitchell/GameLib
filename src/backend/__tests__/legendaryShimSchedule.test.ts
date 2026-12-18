@@ -72,7 +72,8 @@ import { dirname, join } from 'path'
 // 340 -> 339 at Phase 98 plan 98-09 (2026-12-18): `enginewine/engineOnline.ts` deleted (`setEngineOnline`; the Rust connectivity owner sets the engine's online flag itself); measured 339.
 // 339 -> 338 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` and `info/gameOverrides.ts` deleted (`getGameInfo` and `setGameMetadataOverride` are native `app-shell` channels) and the oracle `testUtils/gameDetailsOracle/harness.ts` added; measured 338.
 // 338 -> 337 at Phase 98 plan 98-12 (2026-12-18): `testUtils/gameDetailsOracle/harness.ts` and its test deleted (every game channel is native; the goldens stay in the gamelib-app crate); measured 337.
-const BACKEND_FILES_FLOOR = 337
+// 337 -> 336 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); measured 336.
+const BACKEND_FILES_FLOOR = 336
 const LEGENDARYRUST_DIR = 'src/backend/legendaryrust'
 const CHANNEL_PREFIXES = ['RUST_LEGENDARY_'] as const
 const AUTH_FILE = `${LEGENDARYRUST_DIR}/auth.ts`
@@ -165,25 +166,24 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: AUTH_CALLERS,
     deletedBy: 99
   },
-  // 91.2-10, gap 2: the Epic half of `clearCache` (the version change and the Settings "clear cache" button, `utils.ts`) and the
-  // language change's game-info clear (`appshell/language.ts`). 98-03: `clearCache` (utils.ts) is 98.2, the language change 98.1, so 98.2.
+  // 91.2-10, gap 2: the Epic half of `clearCache` (the version change and the Settings "clear cache" button, `utils.ts`). 98-03:
+  // `clearCache` (utils.ts) is 98.2. The language change's game-info clear is the shell's own since 98.1-09.
   {
     name: 'legendaryClearCache',
     file: CACHE_FILE,
     shape: 'shim',
     channel: 'RUST_LEGENDARY_CLEAR_CACHE',
-    callers: ['src/backend/utils.ts', 'src/backend/appshell/language.ts'],
+    callers: ['src/backend/utils.ts'],
     deletedBy: 98.2
   },
-  // 91.2-10, gap 2: `startLegendaryCleanup`'s `legendary cleanup`, the one call `utils.ts` makes. The caller check is per file, so
-  // the row lists both importers of `cacheShims.ts` (the language change imports the other shim). 98-03: `startLegendaryCleanup` is
+  // 91.2-10, gap 2: `startLegendaryCleanup`'s `legendary cleanup`, the one call `utils.ts` makes. 98-03: `startLegendaryCleanup` is
   // run by the `clearCache` handler, so 98.2.
   {
     name: 'legendaryCleanup',
     file: CACHE_FILE,
     shape: 'shim',
     channel: 'RUST_LEGENDARY_CLEANUP',
-    callers: ['src/backend/utils.ts', 'src/backend/appshell/language.ts'],
+    callers: ['src/backend/utils.ts'],
     deletedBy: 98.2
   },
   // 91.1-17, D-23: the sidecar mirror's boot pull of Rust's Epic library (the Rust `mirror::snapshot`), raced against a 5 s bound

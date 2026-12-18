@@ -237,7 +237,8 @@ describe('rustInvokeArgs', () => {
     // 98.1-05 (2026-12-19): 266 -> 267, settings_write_config added. Measured 267.
     // 98.1-06 (2026-12-19): 267 -> 266, wine_discover_alternatives retired with its TS shim. Measured 266.
     // 98.1-09 (2026-12-19): 266 -> 265, tray_set_icon retired (the shell applies the tray variant itself). Measured 265.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(265)
+    // 98.1-09 (2026-12-19): 265 -> 264, settings_set retired with its last TS caller. Measured 264.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(264)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {

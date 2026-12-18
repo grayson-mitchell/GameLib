@@ -2009,15 +2009,7 @@ export const RUST_HUMBLE_RECOMPUTE_OWNERSHIP =
   'humble_recompute_ownership' as const
 
 /**
- * Phase 98.1 (98.1-05): the one settings writer (`gamelib_engine::settings_write`), for the sidecar's `setSetting`.
- * One object `{ appName, key, value? }` (`appName` `default` is the global settings); answers `true`. A write that did
- * not happen is an error that names the refusal and never the value. An absent `value` removes an optional setting; a
- * `null` one is stored where the setting is nullable.
- */
-export const RUST_SETTINGS_SET = 'settings_set' as const
-
-/**
- * Phase 98.1 (98.1-05): the same writer's write of several of one game's settings, for the install dialogs, the
+ * Phase 98.1 (98.1-05): the one settings writer's (`gamelib_engine::settings_write`) write of several of one game's settings, for the install dialogs, the
  * import and the launch hook. One object `{ appName, config }`; there is no global form. The keys are merged into
  * what the game has stored; answers `true`. One refused key refuses the whole `config`, and the error names the
  * refusal and never a value.
@@ -2293,7 +2285,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_SHORTCUTS_STEAM_REMOVE,
   RUST_SHORTCUTS_STEAM_IS_ADDED,
   RUST_WINDOWS_SHELL_FOLDER_READ,
-  RUST_SETTINGS_SET,
   RUST_SETTINGS_WRITE_CONFIG
 ] as const
 

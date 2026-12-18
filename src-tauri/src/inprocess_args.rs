@@ -3,8 +3,8 @@
 //! Each struct below was generated into `ipc_contract.rs` from the channel's strict zod tuple while the sidecar could still
 //! send the channel. The sidecar no longer can (the constant, schema and shell arm are gone, so a compromised sidecar cannot
 //! reach the op), but the native handlers (`store_embed_native`, `game_native`, `app_shell_native`, `connectivity_native`,
-//! `native_router`, the runner dispatchers' decode tables, the sideload recents seam and, for `tray_set_icon` since 98.1-09,
-//! `tray`) still call the same ops in process
+//! `native_router`, the runner dispatchers' decode tables, the sideload recents seam and, since 98.1-09, `tray` for
+//! `tray_set_icon` and `settings_native` for `settings_set`) still call the same ops in process
 //! and keep their decode. The bodies are the generated ones, unchanged, so the refusals and their fixed texts are exactly
 //! what they were. Nothing here is generated: a change is a hand edit, and a struct goes when its last in-process caller does.
 //!
@@ -539,5 +539,217 @@ impl TraySetIconArgs {
             .first()
             .ok_or_else(|| "tray_set_icon:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "tray_set_icon:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SettingsSetArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    pub(crate) key: SettingsSetArgsKey,
+    #[serde(default)]
+    pub(crate) value: Option<Value>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SettingsSetArgsKey {
+    #[serde(rename = "autoInstallDxvk")]
+    AutoInstallDxvk,
+    #[serde(rename = "autoInstallVkd3d")]
+    AutoInstallVkd3d,
+    #[serde(rename = "autoInstallDxvkNvapi")]
+    AutoInstallDxvkNvapi,
+    #[serde(rename = "autoSyncSaves")]
+    AutoSyncSaves,
+    #[serde(rename = "battlEyeRuntime")]
+    BattlEyeRuntime,
+    #[serde(rename = "DXVKFpsCap")]
+    DXVKFpsCap,
+    #[serde(rename = "eacRuntime")]
+    EacRuntime,
+    #[serde(rename = "enableDXVKFpsLimit")]
+    EnableDXVKFpsLimit,
+    #[serde(rename = "enableEsync")]
+    EnableEsync,
+    #[serde(rename = "enableFSR")]
+    EnableFSR,
+    #[serde(rename = "enableMsync")]
+    EnableMsync,
+    #[serde(rename = "enableFsync")]
+    EnableFsync,
+    #[serde(rename = "enableWineWayland")]
+    EnableWineWayland,
+    #[serde(rename = "enableHDR")]
+    EnableHDR,
+    #[serde(rename = "enableWoW64")]
+    EnableWoW64,
+    #[serde(rename = "gamescope")]
+    Gamescope,
+    #[serde(rename = "enviromentOptions")]
+    EnviromentOptions,
+    #[serde(rename = "ignoreGameUpdates")]
+    IgnoreGameUpdates,
+    #[serde(rename = "language")]
+    Language,
+    #[serde(rename = "launcherArgs")]
+    LauncherArgs,
+    #[serde(rename = "lastUsedLaunchOption")]
+    LastUsedLaunchOption,
+    #[serde(rename = "maxSharpness")]
+    MaxSharpness,
+    #[serde(rename = "nvidiaPrime")]
+    NvidiaPrime,
+    #[serde(rename = "offlineMode")]
+    OfflineMode,
+    #[serde(rename = "otherOptions")]
+    OtherOptions,
+    #[serde(rename = "preferSystemLibs")]
+    PreferSystemLibs,
+    #[serde(rename = "showFps")]
+    ShowFps,
+    #[serde(rename = "showMangohud")]
+    ShowMangohud,
+    #[serde(rename = "targetExe")]
+    TargetExe,
+    #[serde(rename = "useGameMode")]
+    UseGameMode,
+    #[serde(rename = "wineCrossoverBottle")]
+    WineCrossoverBottle,
+    #[serde(rename = "steamEngineOverride")]
+    SteamEngineOverride,
+    #[serde(rename = "engineOverride")]
+    EngineOverride,
+    #[serde(rename = "steamOverlayOverride")]
+    SteamOverlayOverride,
+    #[serde(rename = "launchWithoutSteam")]
+    LaunchWithoutSteam,
+    #[serde(rename = "winePrefix")]
+    WinePrefix,
+    #[serde(rename = "wineVersion")]
+    WineVersion,
+    #[serde(rename = "wrapperOptions")]
+    WrapperOptions,
+    #[serde(rename = "savesPath")]
+    SavesPath,
+    #[serde(rename = "gogSaves")]
+    GogSaves,
+    #[serde(rename = "beforeLaunchScriptPath")]
+    BeforeLaunchScriptPath,
+    #[serde(rename = "afterLaunchScriptPath")]
+    AfterLaunchScriptPath,
+    #[serde(rename = "disableUMU")]
+    DisableUMU,
+    #[serde(rename = "verboseLogs")]
+    VerboseLogs,
+    #[serde(rename = "advertiseAvxForRosetta")]
+    AdvertiseAvxForRosetta,
+    #[serde(rename = "enableQuickSavesMenu")]
+    EnableQuickSavesMenu,
+    #[serde(rename = "notifyHumbleExpirations")]
+    NotifyHumbleExpirations,
+    #[serde(rename = "shareDetectedFixes")]
+    ShareDetectedFixes,
+    #[serde(rename = "addDesktopShortcuts")]
+    AddDesktopShortcuts,
+    #[serde(rename = "addStartMenuShortcuts")]
+    AddStartMenuShortcuts,
+    #[serde(rename = "addSteamShortcuts")]
+    AddSteamShortcuts,
+    #[serde(rename = "altGogdlBin")]
+    AltGogdlBin,
+    #[serde(rename = "altCometBin")]
+    AltCometBin,
+    #[serde(rename = "altLegendaryBin")]
+    AltLegendaryBin,
+    #[serde(rename = "altNileBin")]
+    AltNileBin,
+    #[serde(rename = "autoUpdateGames")]
+    AutoUpdateGames,
+    #[serde(rename = "checkForUpdatesOnStartup")]
+    CheckForUpdatesOnStartup,
+    #[serde(rename = "checkUpdatesInterval")]
+    CheckUpdatesInterval,
+    #[serde(rename = "customWinePaths")]
+    CustomWinePaths,
+    #[serde(rename = "trayIconVariant")]
+    TrayIconVariant,
+    #[serde(rename = "defaultInstallPath")]
+    DefaultInstallPath,
+    #[serde(rename = "defaultSteamPath")]
+    DefaultSteamPath,
+    #[serde(rename = "loginBackgroundPath")]
+    LoginBackgroundPath,
+    #[serde(rename = "sharedWinePrefix")]
+    SharedWinePrefix,
+    #[serde(rename = "defaultWinePrefix")]
+    DefaultWinePrefix,
+    #[serde(rename = "defaultWinePrefixDir")]
+    DefaultWinePrefixDir,
+    #[serde(rename = "disableController")]
+    DisableController,
+    #[serde(rename = "disablePlaytimeSync")]
+    DisablePlaytimeSync,
+    #[serde(rename = "disableLogs")]
+    DisableLogs,
+    #[serde(rename = "disableAnimations")]
+    DisableAnimations,
+    #[serde(rename = "disableGOGPresence")]
+    DisableGOGPresence,
+    #[serde(rename = "downloadNoHttps")]
+    DownloadNoHttps,
+    #[serde(rename = "downloadProtonToSteam")]
+    DownloadProtonToSteam,
+    #[serde(rename = "enableSteamNativeInstall")]
+    EnableSteamNativeInstall,
+    #[serde(rename = "enableSteamNativeDelete")]
+    EnableSteamNativeDelete,
+    #[serde(rename = "steamExperimentalInstallApp")]
+    SteamExperimentalInstallApp,
+    #[serde(rename = "egsLinkedPath")]
+    EgsLinkedPath,
+    #[serde(rename = "enableUpdates")]
+    EnableUpdates,
+    #[serde(rename = "exitToTray")]
+    ExitToTray,
+    #[serde(rename = "gamepadRepeatDelay")]
+    GamepadRepeatDelay,
+    #[serde(rename = "gamepadInitialRepeatDelay")]
+    GamepadInitialRepeatDelay,
+    #[serde(rename = "noTrayIcon")]
+    NoTrayIcon,
+    #[serde(rename = "experimentalFeatures")]
+    ExperimentalFeatures,
+    #[serde(rename = "framelessWindow")]
+    FramelessWindow,
+    #[serde(rename = "focusRow")]
+    FocusRow,
+    #[serde(rename = "dismissedSignInNotices")]
+    DismissedSignInNotices,
+    #[serde(rename = "hideChangelogsOnStartup")]
+    HideChangelogsOnStartup,
+    #[serde(rename = "hideWindowOnProtocolLaunch")]
+    HideWindowOnProtocolLaunch,
+    #[serde(rename = "maxWorkers")]
+    MaxWorkers,
+    #[serde(rename = "minimizeOnLaunch")]
+    MinimizeOnLaunch,
+    #[serde(rename = "startInConsoleMode")]
+    StartInConsoleMode,
+    #[serde(rename = "startInTray")]
+    StartInTray,
+    #[serde(rename = "allowInstallationBrokenAnticheat")]
+    AllowInstallationBrokenAnticheat,
+    #[serde(rename = "showValveProton")]
+    ShowValveProton,
+    #[serde(rename = "steamGridDbApiKey")]
+    SteamGridDbApiKey,
+}
+
+impl SettingsSetArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "settings_set:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "settings_set:bad-args".to_string())
     }
 }

@@ -5,8 +5,8 @@
 //! settings. Local document writes only: no process, no network, no thread, and nothing is held past
 //! return (T-98.1-08). A failure is one fixed log line and boot goes on.
 //!
-//! The sidecar's (98.1-05): [`apply_setting`], the `settings_set` arm, and [`apply_write_config`], the
-//! `settings_write_config` arm. The write is the engine crate's one writer; what a change also has to do
+//! The sidecar's (98.1-05): [`apply_write_config`], the `settings_write_config` arm (its `settings_set` arm was retired
+//! by 98.1-09). The write is the engine crate's one writer; what a change also has to do
 //! (the GOG presence status) is started here. A refused write answers an error that names the refusal
 //! only, never a value or an app name (T-98.1-12).
 //!
@@ -16,6 +16,10 @@
 //! is answered only once it is written. The slice's last two (98.1-17), `showUpdateSetting` and `hasExecutable`, read no
 //! settings and wait for nothing. `changeTrayColor` (98.1-09) is a send of the same slice, so it applies the tray variant
 //! the `setSetting` before it stored; [`boot_tray_sync`] applies the stored one once at boot.
+//!
+//! `changeLanguage` (98.1-09) is the slice's other send: it stores `language` through the writer, then empties the Epic
+//! game info cache. The sidecar is not told, so the strings its TypeScript still produces (98.2 to 98.4 code) keep the old
+//! language until the next launch; they go when 98.2 to 98.4 delete that code.
 
 use std::sync::Arc;
 
@@ -33,7 +37,8 @@ use gamelib_steamlaunch::route::is_bottle_eligible;
 use serde_json::{json, Map, Value};
 
 use crate::game_native::{app_name_arg, parse_get_game_info};
-use crate::ipc_contract::{SettingsSetArgs, SettingsWriteConfigArgs};
+use crate::inprocess_args::SettingsSetArgs;
+use crate::ipc_contract::SettingsWriteConfigArgs;
 use crate::native_router::{
     invalid_args, AppNativeHost, AppOp, CheckedReply, NativeCtx, NativeFuture, NativeHost,
     NativeSendJob, SendPayload,
@@ -45,6 +50,9 @@ pub(crate) const SETTINGS_BARRIER_JOB: &str = "settings:barrier";
 
 /// The longest app name the renderer may send, in UTF-16 code units.
 const APP_NAME_MAX_UTF16: usize = 4096;
+
+/// The longest language tag the renderer may send, in UTF-16 code units.
+const LANGUAGE_MAX_UTF16: usize = 35;
 
 /// The boot step. Before `engine_dispatch::install` there is no context to write with.
 pub(crate) fn boot_settings() {
@@ -81,19 +89,9 @@ fn boot_settings_with(
     report(log, "mirror resync", resync_settings_mirror(ctx, &facts));
 }
 
-/// The `settings_set` arm (98.1-05): one `setSetting`, `[{appName, key, value?}]`, `appName` `default`
-/// being the global settings. Answers `true`; a write that did not happen is an error.
-pub(crate) fn apply_setting(args: &[Value]) -> Result<Value, String> {
-    apply_setting_over(
-        engine_dispatch::engine_ctx().map(Arc::as_ref),
-        &boot_facts,
-        args,
-        &gog_dispatch::on_presence_setting_changed,
-    )
-}
-
-/// [`apply_setting`] over a given context, with the presence change as a seam.
-fn apply_setting_over(
+/// One `setSetting`, `[{appName, key, value?}]`, `appName` `default` being the global settings, over a given context, with
+/// the presence change as a seam. Answers `true`; a write that did not happen is an error.
+fn apply_setting(
     ctx: Option<&EngineCtx>,
     facts: &dyn Fn() -> SettingsFacts,
     args: &[Value],
@@ -242,19 +240,59 @@ fn apply_stored_tray_variant(
         .map(|_| ())
 }
 
-/// Decodes `changeLanguage`'s one argument.
-pub(crate) fn parse_change_language(_args: &[Value]) -> Result<SendPayload, &'static str> {
-    Err("bad-args")
+/// Decodes `changeLanguage`'s one argument: a non-empty string of at most 35 UTF-16 units. Which values are stored is
+/// the writer's to say, and the value never names a path.
+pub(crate) fn parse_change_language(args: &[Value]) -> Result<SendPayload, &'static str> {
+    let [argument] = args else {
+        return Err("bad-args");
+    };
+    let Value::String(language) = argument else {
+        return Err("invalid_type");
+    };
+    if language.is_empty() {
+        return Err("too_small");
+    }
+    if language.encode_utf16().count() > LANGUAGE_MAX_UTF16 {
+        return Err("too_big");
+    }
+    Ok(SendPayload::ChangeLanguage(language.clone()))
 }
 
-/// The language change over a given context, with the cache clear as a seam.
+/// `changeLanguage` on the `settings` slice worker: the language is stored, then the Epic game info cache is emptied so it
+/// is fetched again in the new language. With no Legendary context there is no cache to empty.
+pub(crate) fn run_change_language(language: &str) -> Result<(), String> {
+    change_language_over(
+        engine_dispatch::engine_ctx().map(Arc::as_ref),
+        &boot_facts,
+        language,
+        &|| match legendary_dispatch::legendary_ctx() {
+            Some(legendary) => gamelib_legendary::library::clear_cache(legendary, "gameinfo"),
+            None => Ok(()),
+        },
+        &shell_log,
+    );
+    Ok(())
+}
+
+/// [`run_change_language`] over a given context, with the cache clear as a seam. The write comes first, so a failed clear
+/// never loses the choice, and a failed write does not stop the clear. Each failure is one fixed line.
 fn change_language_over(
-    _engine: Option<&EngineCtx>,
-    _facts: &dyn Fn() -> SettingsFacts,
-    _language: &str,
-    _clear_game_info: &dyn Fn() -> Result<(), String>,
-    _log: &dyn Fn(&str),
+    engine: Option<&EngineCtx>,
+    facts: &dyn Fn() -> SettingsFacts,
+    language: &str,
+    clear_game_info: &dyn Fn() -> Result<(), String>,
+    log: &dyn Fn(&str),
 ) {
+    let value = Value::String(language.to_string());
+    let saved = engine.is_some_and(|engine| {
+        set_setting(engine, &facts(), "default", "language", Some(&value)).is_ok()
+    });
+    if !saved {
+        log("changeLanguage: the language setting was not saved");
+    }
+    if clear_game_info().is_err() {
+        log("changeLanguage: the Epic game info cache was not cleared");
+    }
 }
 
 /// Waits until every settings write sent before this call has run: a native send is not ordered against a native
@@ -305,7 +343,7 @@ fn run_set_setting_over(
             .to_string()
     };
     let (app_name, key) = (member("appName"), member("key"));
-    let Err(refusal) = apply_setting_over(ctx, facts, &[request], presence_changed) else {
+    let Err(refusal) = apply_setting(ctx, facts, &[request], presence_changed) else {
         return Ok(());
     };
     if app_name != "default" {
@@ -644,18 +682,20 @@ mod tests {
     use gamelib_engine::config::SettingsFacts;
     use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
     use gamelib_store::host::StoreHost;
+    use gamelib_store::schema::{schemas, Node};
     use gamelib_testutil::FakeHome;
     use serde_json::{json, Value};
 
     use gamelib_core::emitter::FrontendEmitter;
 
     use super::{
-        apply_setting_over, apply_stored_tray_variant, apply_write_config_over, boot_facts,
+        apply_setting, apply_stored_tray_variant, apply_write_config_over, boot_facts,
         boot_settings_with, boot_tray_sync_over, change_language_over, game_settings_over,
         has_executable_over, or_null, parse_change_language, parse_change_tray_color,
         parse_set_setting, request_app_settings_over, run_set_setting_over, settings_barrier,
         update_setting_shown, write_config_over, SettingsSources, SteamRead, SETTINGS_BARRIER_JOB,
     };
+    use crate::inprocess_args::SettingsSetArgs;
     use crate::native_router::{
         spawn_slice_worker_with, AppOp, NativeCtx, NativeHost, NativeSendJob, SendPayload,
         SETTINGS_SLICE,
@@ -832,10 +872,9 @@ mod tests {
     fn set(fake: &Fake, args: Value) -> (Result<Value, String>, Vec<bool>) {
         let ctx = Fake::context(fake.home.root());
         let asked = Mutex::new(Vec::new());
-        let answer =
-            apply_setting_over(Some(&ctx), &SettingsFacts::default, &[args], &|disabled| {
-                asked.lock().unwrap().push(disabled)
-            });
+        let answer = apply_setting(Some(&ctx), &SettingsFacts::default, &[args], &|disabled| {
+            asked.lock().unwrap().push(disabled)
+        });
         (answer, asked.into_inner().unwrap())
     }
 
@@ -937,7 +976,7 @@ mod tests {
         }
         assert_eq!(tree(fake.home.root()), before);
         assert_eq!(
-            apply_setting_over(
+            apply_setting(
                 None,
                 &SettingsFacts::default,
                 &[json!({"appName": "default", "key": "language", "value": "de"})],
@@ -1341,6 +1380,22 @@ mod tests {
         ))
         .expect("the read answers");
         assert_eq!(read["language"], "de");
+    }
+
+    /// The `setSetting` decode's key list is hand-kept since 98.1-09 (`inprocess_args.rs`): every key the writer stores
+    /// must be in it, or a setting added to the schema is silently refused.
+    #[test]
+    fn the_set_decode_knows_every_key_the_writer_stores() {
+        for shape in [&schemas().settings_global, &schemas().settings_game] {
+            let Node::Object { members, .. } = shape else {
+                panic!("a settings shape is an object");
+            };
+            assert!(!members.is_empty());
+            for key in members.keys() {
+                let request = json!({"appName": "default", "key": key});
+                assert!(SettingsSetArgs::from_args(&[request]).is_ok(), "{key}");
+            }
+        }
     }
 
     #[test]

@@ -42,7 +42,6 @@
 import { createTestStoreRoot } from '../../testUtils/testStoreRoot'
 import { migrateFocusRowSelection } from 'common/focusRowMigration'
 import { fakeSettingsSet } from 'backend/testUtils/fakeSettingsSet'
-import { RUST_SETTINGS_SET } from 'common/types/sidecarTransport'
 import {
   existsSync,
   mkdirSync,
@@ -119,7 +118,7 @@ function launch(): Launch {
     const settingsSet = fakeSettingsSet({ configPath, mirrorPath })
     const requestAppSettings = async () => config.getSettings()
     const setSetting: Launch['setSetting'] = async (payload) => {
-      await settingsSet(RUST_SETTINGS_SET, [payload as never])
+      settingsSet(payload)
       await written()
     }
 

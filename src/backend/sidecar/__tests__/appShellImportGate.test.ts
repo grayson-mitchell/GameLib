@@ -55,7 +55,8 @@ function listTsFiles(dir: string): string[] {
 // 35 -> 34 at Phase 98.1 plan 98.1-05 (2026-12-19): `sidecar/gameSettingWrite.ts` deleted (`setSetting` writes through the Rust writer); the scan reads 34.
 // 34 -> 33 at Phase 98.1 plan 98.1-17 (2026-12-19): `sidecar/settingsFlowRegistration.ts` deleted (every settings channel is native); the scan reads 33.
 const SIDECAR_FILES_FLOOR = 33
-const APPSHELL_FILES_FLOOR = 3
+// 3 -> 2 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); the scan reads 2.
+const APPSHELL_FILES_FLOOR = 2
 
 describe('appShellImportGate (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-12)', () => {
   // ── Gate 1: no file directly under src/backend/sidecar/ imports the real

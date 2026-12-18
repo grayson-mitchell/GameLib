@@ -88,8 +88,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 98 Plan 05 (2026-12-18): send 13 -> 7 -- `notify`, `lock`, `unlock`, `openWebviewPage` and `relaunchApp` are native `app-shell`
   // sends of the Rust router, and `setTitleBarOverlay` is deleted (D-10); invoke 5 -> 4, `getWebviewPreloadPath` is deleted (D-10).
   // Phase 98 Plan 06 (2026-12-18): send 7 -> 6 -- `dialogDisplayed` is a native `app-shell` send of the Rust router.
-  // Phase 98.1 Plan 09 (2026-12-19): send 6 -> 5 -- `changeTrayColor` is a native `settings` send.
-  'appShellFlowRegistration.ts': { invoke: 4, send: 5 },
+  // Phase 98.1 Plan 09 (2026-12-19): send 6 -> 4 -- `changeTrayColor` and `changeLanguage` are native `settings` sends.
+  'appShellFlowRegistration.ts': { invoke: 4, send: 4 },
   // Phase 88.1 Plan 10 (D-19): send 2 -> 1 -- `copySystemInfoToClipboard` is a native `info` send.
   // `clipboardFlowRegistration.ts` is deleted (Phase 98 Plan 01, 2026-12-18): its last two channels, `clipboardReadText` and
   // `clipboardWriteText`, are native `app-shell` channels of the Rust router.
@@ -441,10 +441,10 @@ function callSiteComments(): { call: string; comment: string }[] {
  * Lowered 38 -> 36 by Phase 98.1 Plan 17 / 98.1-17 (2026-12-19): `showUpdateSetting` and `hasExecutable` went native and
  * `settingsFlowRegistration.ts` is deleted. The floor is the measured count.
  *
- * Lowered 36 -> 35 by Phase 98.1 Plan 09 (2026-12-19): `changeTrayColor` (app-shell send 6 -> 5) went native. The floor is the
- * measured count.
+ * Lowered 36 -> 34 by Phase 98.1 Plan 09 (2026-12-19): `changeTrayColor` and `changeLanguage` (app-shell send 6 -> 4) went
+ * native. The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 35
+const REGISTRATIONS_FLOOR = 34
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -516,7 +516,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=35 registrations, >=9 modules with at least one)', () => {
+    it('the registration counter finds the family (>=34 registrations, >=9 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send
