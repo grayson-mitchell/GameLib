@@ -3,7 +3,7 @@ status: partial
 phase: 93-download-manager
 source: [93-VERIFICATION.md]
 started: 2026-12-17T07:49:25Z
-updated: 2026-12-17T18:12:18.154Z
+updated: 2026-12-18T07:02:58Z
 ---
 
 ## Current Test
@@ -28,7 +28,7 @@ result: pass — gogdl frozen at 23:34:23, stall trip at 23:42:21 (480s), next q
 expected: the finished list and the queued items are intact after upgrading a signed build
 result: blocked
 blocked_by: release-build
-reason: "User: defer. Needs two signed builds; deferred to the Phase 98 gate."
+reason: "User: defer. Needs two signed builds; deferred to the Phase 98 gate. Checked 2026-12-18: signed 0.15.5 and 0.15.6 exist but neither contains gamelib-downloads, so 0.15.6 can serve as the pre-93 build; no signed build with Phase 93 exists yet."
 
 ### 5. Basic flows and bridge updates
 expected: install and pause/resume work; a bridge 'Update now' runs the queued update; a bridge auto-update that finishes during play does not close the game
@@ -46,7 +46,7 @@ reason: "Install half passed: user cancelled Alan Wake with Delete Files at 23:4
 expected: after main is pushed, the rust-test legs pass on macOS, Linux and Windows
 result: blocked — no green three-OS run to judge; the download-manager tests themselves pass on Windows (CI) and macOS (local)
 blocked_by: third-party
-reason: "Rust test run 50041248806 on 7434834053, run twice. Ubuntu: runner hit 'No space left on device' both times, no test result. macOS: job never acquired a hosted runner both times. Windows: gamelib-downloads 113/0 on attempt 1; job red on steambridge tests, 6 shell tests in Steam/Legendary code and the clippy ratchet (4 warnings in phase-93 files, see G-93-2). Local macOS at d8007ef6f1: cargo test -p gamelib-downloads 113 passed, 0 failed. Linux unverified."
+reason: "Rust test run 50041248806 on 7434834053, run twice. Ubuntu: runner hit 'No space left on device' both times, no test result. macOS: job never acquired a hosted runner both times. Windows: gamelib-downloads 113/0 on attempt 1; job red on steambridge tests, 6 shell tests in Steam/Legendary code and the clippy ratchet (4 warnings in phase-93 files, see G-93-2). Local macOS at d8007ef6f1: cargo test -p gamelib-downloads 113 passed, 0 failed. Linux unverified. Run 50218803095 on 71691cdaaa (2026-12-18): all three legs red. Ubuntu: no space left again. macOS: 2 launch replay tests and 1 shell steamlaunch test fail. Windows: 36 steambridge and 2 drm setup tests, 3 shell tests and the clippy ratchet fail; the multi-crate step also timed out. No failure seen in a download-manager file."
 
 ### 8. Accept the 93-04 narrowing
 expected: developer accepts that a resumed GOG run can report a lower percent than where it paused (18.96% after 23.48% on the real recording); override text is in 93-VERIFICATION.md
