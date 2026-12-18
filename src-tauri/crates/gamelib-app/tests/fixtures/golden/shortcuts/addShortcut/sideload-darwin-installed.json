@@ -1,0 +1,82 @@
+{
+  "kind": "shortcuts",
+  "channel": "addShortcut",
+  "runner": "sideload",
+  "host": "darwin",
+  "description": "an installed game",
+  "args": [
+    "sideloadapp1",
+    "sideload"
+  ],
+  "scenario": {
+    "rust": {
+      "gog_executable": {
+        "answer": "{root}/games/gog/bin/store.exe"
+      },
+      "gog_product_api": {
+        "answer": {
+          "status": 200,
+          "data": {
+            "images": {
+              "icon": "//images.gog.test/i.png"
+            }
+          }
+        }
+      },
+      "shortcuts_add": {
+        "answer": {
+          "written": [],
+          "failed": [],
+          "refused": [],
+          "existsAfter": true
+        }
+      }
+    },
+    "sideload": [
+      {
+        "app_name": "sideloadapp1",
+        "runner": "sideload",
+        "title": "Oracle sideload",
+        "folder_name": "{root}/games/sideload",
+        "art_square": "https://art.test/square.jpg",
+        "art_cover": "https://art.test/cover.jpg",
+        "is_installed": true,
+        "install": {
+          "executable": "{root}/games/sideload/game.exe",
+          "platform": "Windows",
+          "is_dlc": false
+        }
+      }
+    ]
+  },
+  "effects": [
+    {
+      "rust": "shortcuts_add",
+      "args": [
+        {
+          "game": {
+            "appName": "sideloadapp1",
+            "runner": "sideload",
+            "title": "Oracle sideload",
+            "isDlc": false,
+            "artSquare": "https://art.test/square.jpg",
+            "artCover": "https://art.test/cover.jpg",
+            "executable": "{root}/games/sideload/game.exe",
+            "canAddSteamShortcut": true
+          },
+          "settings": {
+            "addDesktopShortcuts": true,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": false,
+            "defaultSteamPath": "{root}/steam"
+          },
+          "notify": true
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": true
+  },
+  "logs": []
+}

@@ -1,0 +1,91 @@
+{
+  "kind": "shortcuts",
+  "channel": "addShortcut",
+  "runner": "gog",
+  "host": "win32",
+  "description": "an installed game",
+  "args": [
+    "1207658930",
+    "gog"
+  ],
+  "scenario": {
+    "rust": {
+      "gog_executable": {
+        "answer": "{root}/games/gog/bin/store.exe"
+      },
+      "gog_product_api": {
+        "answer": {
+          "status": 200,
+          "data": {
+            "images": {
+              "icon": "//images.gog.test/i.png"
+            }
+          }
+        }
+      },
+      "shortcuts_add": {
+        "answer": {
+          "written": [],
+          "failed": [],
+          "refused": [],
+          "existsAfter": true
+        }
+      }
+    },
+    "gog": [
+      {
+        "app_name": "1207658930",
+        "runner": "gog",
+        "title": "Oracle gog",
+        "folder_name": "Oracle gog",
+        "art_square": "https://art.test/square.jpg",
+        "art_cover": "https://art.test/cover.jpg",
+        "is_installed": true,
+        "install": {
+          "platform": "Windows",
+          "executable": "bin/game.exe",
+          "is_dlc": false,
+          "install_path": "{root}/games/gog"
+        }
+      }
+    ]
+  },
+  "effects": [
+    {
+      "rust": "gog_executable",
+      "args": [
+        "1207658930"
+      ]
+    },
+    {
+      "rust": "shortcuts_add",
+      "args": [
+        {
+          "game": {
+            "appName": "1207658930",
+            "runner": "gog",
+            "title": "Oracle gog",
+            "isDlc": false,
+            "artSquare": "https://art.test/square.jpg",
+            "artCover": "https://art.test/cover.jpg",
+            "installPath": "{root}/games/gog",
+            "executable": "bin/game.exe",
+            "canAddSteamShortcut": true,
+            "gogExecutable": "{root}/games/gog/bin/store.exe"
+          },
+          "settings": {
+            "addDesktopShortcuts": true,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": false,
+            "defaultSteamPath": "{root}/steam"
+          },
+          "notify": true
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": true
+  },
+  "logs": []
+}

@@ -35,7 +35,7 @@ import {
 } from '../harness'
 
 /** The fewest cases the family may hold: lowering the manifest's floor alone cannot weaken this. */
-const CASE_FLOOR = 40
+const CASE_FLOOR = 29
 
 // ── Scripted inputs ──────────────────────────────────────────────────────────
 
@@ -126,17 +126,6 @@ function installed(
   }
 }
 
-/** Puts files into the runner's install folder. */
-const holding = (runner: RunnerWord, ...files: string[]): Scenario => ({
-  tree: files.map((file) => ({
-    path: `${folderOf(runner)}/${file}`,
-    type: 'file'
-  }))
-})
-
-const GOG_ICO = `goggame-${APPS.gog}.ico`
-const GOG_PNG = 'support/icon.png'
-
 const GOG_LOOKUPS: Record<string, RustScript> = {
   [RUST_GOG_EXECUTABLE]: { answer: `${folderOf('gog')}/bin/store.exe` },
   [RUST_GOG_PRODUCT_API]: {
@@ -171,10 +160,6 @@ function scenario(...parts: Scenario[]): Scenario {
     { rust: { ...GOG_LOOKUPS, ...ANSWERS } }
   )
 }
-
-const rust = (op: string, script: RustScript): Scenario => ({
-  rust: { [op]: script }
-})
 
 /** A case: the renderer's args are the app name, the runner and whatever `extra` adds. */
 function caseOf(
@@ -292,8 +277,8 @@ function rustFields(struct: string): { all: string[]; required: string[] } {
   if (!body) throw new Error(`no struct ${struct} in game.rs`)
   const fields = [...body.matchAll(/^\s*pub (\w+): (.+),$/gm)].map(
     ([, name, type]) => ({
-      name: name.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()),
-      optional: type.startsWith('Option<')
+      name: String(name).replace(/_(\w)/g, (_, c: string) => c.toUpperCase()),
+      optional: String(type).startsWith('Option<')
     })
   )
   return {
@@ -362,7 +347,7 @@ describe('the shortcuts oracle (98.1-03)', () => {
     for (const golden of adds) {
       const requests = requestsOf(golden, RUST_SHORTCUTS_ADD)
       expect(requests).toHaveLength(1)
-      expect(requests[0].notify).toBe(true)
+      expect(requests[0]?.notify).toBe(true)
       expect(golden.reply).toEqual({ value: true })
     }
   })

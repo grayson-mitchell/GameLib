@@ -1,0 +1,20 @@
+{
+  "count": 29,
+  "floor": 29,
+  "channels": {
+    "addShortcut": 29
+  },
+  "roots": {
+    "userHome": "{root}/home",
+    "appFolder": "{root}/appData/GameLib",
+    "configPath": "{root}/appData/GameLib/config.json",
+    "steamRootDefault": "{root}/steam-root"
+  },
+  "baseGlobal": {
+    "language": "en",
+    "addDesktopShortcuts": true,
+    "addStartMenuShortcuts": false,
+    "addSteamShortcuts": false,
+    "defaultSteamPath": "{root}/steam"
+  }
+}
