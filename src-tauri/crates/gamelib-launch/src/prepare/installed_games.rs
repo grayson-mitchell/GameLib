@@ -5,8 +5,10 @@
 //! The folder is the settings' prefix, or the bottle folder the CrossOver probe named, exactly as the TS used it;
 //! the file name is fixed and the content is a serialised array, never an interpolated string (T-88.1-28).
 
+use std::collections::HashSet;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value;
 
@@ -105,6 +107,33 @@ impl Drop for PendingMark<'_> {
             // Best effort: nothing is left to hear an error. One small synchronous rewrite, which fits the exit budget.
             let _ = self.undo();
         }
+    }
+}
+
+/// The setups that failed this session with an error a retry can cure, by folder and app. It bounds such a failure inside a
+/// launch to one retry: the first takes the mark back and fails the launch, the next keeps it and the game launches without
+/// the setup (CR-02). It is in memory on purpose, so nothing new is written into the user's bottle.
+#[derive(Default)]
+pub struct FailedSetups {
+    failed: Mutex<HashSet<(PathBuf, String)>>,
+}
+
+impl FailedSetups {
+    /// Records this failure and answers whether one was already recorded for `app_name` in `folder`.
+    pub fn failed_before(&self, folder: &Path, app_name: &str) -> bool {
+        !self
+            .lock()
+            .insert((folder.to_path_buf(), app_name.to_string()))
+    }
+
+    /// Forgets the failure of `app_name` in `folder`, so the next one is a first failure again.
+    pub fn forget(&self, folder: &Path, app_name: &str) {
+        self.lock()
+            .remove(&(folder.to_path_buf(), app_name.to_string()));
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashSet<(PathBuf, String)>> {
+        self.failed.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -254,6 +283,28 @@ mod tests {
             .unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
         assert_eq!(read(root.path()), b"not json");
+    }
+
+    #[test]
+    fn the_second_failure_of_a_game_in_a_folder_has_failed_before_until_it_is_forgotten() {
+        let table = FailedSetups::default();
+        let folder = Path::new("/bottle");
+        assert!(!table.failed_before(folder, "a"));
+        assert!(table.failed_before(folder, "a"));
+
+        table.forget(folder, "a");
+        assert!(!table.failed_before(folder, "a"));
+    }
+
+    #[test]
+    fn another_game_or_another_folder_has_its_own_failures() {
+        let table = FailedSetups::default();
+        assert!(!table.failed_before(Path::new("/bottle"), "a"));
+        assert!(!table.failed_before(Path::new("/bottle"), "b"));
+        assert!(!table.failed_before(Path::new("/other"), "a"));
+
+        table.forget(Path::new("/other"), "a");
+        assert!(table.failed_before(Path::new("/bottle"), "a"));
     }
 
     #[test]

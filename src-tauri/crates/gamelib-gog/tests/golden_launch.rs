@@ -55,7 +55,7 @@ const LAUNCH_FLOOR: usize = 56;
 /// The tracer case: the native mac launch.
 const TRACER: &str = "launch--darwin--native";
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 9] = [
+const DELTAS: [&str; 10] = [
     "gog-redmod-logs-to-the-game-log-under-gog",
     "gog-comet-stopped-on-every-launch-outcome",
     "gog-comet-redacts-tokens-across-chunks",
@@ -65,6 +65,7 @@ const DELTAS: [&str; 9] = [
     "gog-launch-runner-rejection-text-is-fixed",
     "gog-launch-setup-runs-on-the-launch-engine",
     "gog-launch-failure-says-the-game-did-not-start",
+    "gog-launch-setup-failure-launches-or-retries-once",
 ];
 
 // ---------------------------------------------------------------------------------------------------------
@@ -886,8 +887,9 @@ struct HookWorld {
     folder: PathBuf,
 }
 
-/// A v2 manifest with nothing to run.
-const EMPTY_MANIFEST: &str = r#"{"version":2,"dependencies":[]}"#;
+/// A v2 manifest with nothing to run: its setup succeeds. A test of a success also checks that no line says the game
+/// launched without it, which is what a refused manifest would answer `Ok` with.
+const EMPTY_MANIFEST: &str = r#"{"version":2,"products":[],"dependencies":[]}"#;
 
 impl HookWorld {
     fn new(manifest: &str) -> HookWorld {
@@ -949,6 +951,15 @@ impl HookWorld {
             return None;
         }
         Some(self.hook(steps).await)
+    }
+
+    /// Whether the session's table holds a failure for this game and folder. Asking records one, so this is a test's last
+    /// question.
+    fn failed_before(&self) -> bool {
+        self.world
+            .ctx
+            .failed_setups()
+            .failed_before(&self.folder, &self.world.app)
     }
 
     fn listed(&self) -> bool {
@@ -1049,6 +1060,7 @@ async fn a_success_forgets_the_earlier_failure() {
     game.set_manifest(EMPTY_MANIFEST);
     assert_eq!(game.play(&steps).await, Some(Ok(())));
     assert!(game.listed());
+    assert_eq!(game.launched_without_setup(), Vec::<String>::new());
 
     // The bottle forgot the game (it was made again), and the setup fails once more.
     installed_games::remove(&game.folder, &game.world.app).unwrap();
@@ -1088,6 +1100,23 @@ async fn a_setup_that_fails_after_shutdown_began_takes_the_mark_back_without_the
     assert_eq!(failure(game.play(&steps).await), "Error: read", "Play 2");
     assert!(!game.listed());
     assert_eq!(game.launched_without_setup(), Vec::<String>::new());
+    // The table was not written: Play 1's failure is still there.
+    assert!(game.failed_before());
+}
+
+/// A failure that arrives during shutdown is not recorded either.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failure_during_shutdown_is_not_recorded() {
+    let game = HookWorld::new(EMPTY_MANIFEST);
+    game.make_the_manifest_unreadable();
+    game.world.ctx.shutdown().token().cancel();
+
+    assert_eq!(
+        failure(game.play(&HookSetup::default()).await),
+        "Error: read"
+    );
+
+    assert!(!game.failed_before());
 }
 
 /// The same for a setup that answers Ok: GOG's `run_wine_command` drops the command's result, so a step the quit cut
@@ -1102,6 +1131,7 @@ async fn a_setup_that_succeeds_after_shutdown_began_leaves_no_mark() {
 
     assert_eq!(steps.runs.load(Ordering::SeqCst), 1);
     assert!(!game.listed());
+    assert_eq!(game.launched_without_setup(), Vec::<String>::new());
 }
 
 /// The vacuous-pass guard: the manifest counts the files on disk and the floor is the one 92-10 recorded.
