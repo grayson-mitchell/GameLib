@@ -110,11 +110,15 @@ registerStoreEmbedFlows({
   storeEmbed: createStoreEmbedSeam()
 })
 
-// ── Test 1: kind correctness ───────────────────────────────────────────────────────────────────
-describe('kind correctness — the 9 invoke channels and 1 send channel are registered with the correct kind, both directions', () => {
-  const HANDLE_CHANNELS = [
+// ── Test 1: no registration (98-07) ────────────────────────────────────────────────────────────
+// Phase 98 (98-07): all ten store-embed channels are answered by the Rust native router, so this module registers none of them. The kind
+// correctness and no-handler-rejects blocks that were here are held by the goldens
+// (`src-tauri/crates/gamelib-app/tests/golden_store_embed.rs`) and the manifest vectors, over the same cases.
+describe('the sidecar registers no store-embed channel of either kind (98-07: one owner, the Rust native router)', () => {
+  it.each([
     'storeEmbedOpen',
-    // Phase 98 (98-07): 'storeEmbedHide' is answered by the Rust native router; the sidecar registers no handler for it.
+    'storeEmbedSetBounds',
+    'storeEmbedHide',
     'storeEmbedShow',
     'storeEmbedClose',
     'storeEmbedTakeNavEvents',
@@ -122,29 +126,10 @@ describe('kind correctness — the 9 invoke channels and 1 send channel are regi
     'storeEmbedForward',
     'storeEmbedReload',
     'storeEmbedNavigate'
-  ]
-  const SEND_CHANNELS = ['storeEmbedSetBounds']
-
-  it.each(HANDLE_CHANNELS)(
-    'T-40-05-02 %s is registered as ipcMain.handle, and NOT as ipcMain.on',
-    (channel) => {
-      expect(handlerRegistry.has(channel)).toBe(true)
-      expect((listenerRegistry.get(channel) ?? []).length).toBe(0)
-    }
-  )
-
-  it('storeEmbedHide has no sidecar registration of either kind (98-07: one owner, the Rust native router)', () => {
-    expect(handlerRegistry.has('storeEmbedHide')).toBe(false)
-    expect((listenerRegistry.get('storeEmbedHide') ?? []).length).toBe(0)
+  ])('%s has neither a handle nor an on registration', (channel) => {
+    expect(handlerRegistry.has(channel)).toBe(false)
+    expect((listenerRegistry.get(channel) ?? []).length).toBe(0)
   })
-
-  it.each(SEND_CHANNELS)(
-    'T-40-05-02 %s is registered as ipcMain.on, and NOT as ipcMain.handle',
-    (channel) => {
-      expect((listenerRegistry.get(channel) ?? []).length).toBe(1)
-      expect(handlerRegistry.has(channel)).toBe(false)
-    }
-  )
 })
 
 // ── Test 2: malformed-response-throws (≥3 bad shapes per method, 5 live-Rust-arm methods) ──────
@@ -371,90 +356,6 @@ describe('malformed-response-throws — every live-Rust-arm method throws on a m
       requestRustInvoke('not_a_real_channel' as never, [] as never)
     ).rejects.toThrow(/channel not allowed/)
     expect(frames).toHaveLength(0)
-  })
-})
-
-// ── Test 3: no-handler-rejects ──────────────────────────────────────────────────────────────────
-describe('no-handler-rejects — a rejecting requestRustInvoke surfaces as a resolved safe default, never a rejection (T-40-05-03)', () => {
-  it('storeEmbedOpen: the registered ipcMain.handle arm resolves { status: "error" } rather than rejecting', async () => {
-    const { input, frames } = startTransport()
-
-    const handler = handlerRegistry.get('storeEmbedOpen')
-    expect(handler).toBeDefined()
-
-    const resultPromise = handler?.(
-      {},
-      'https://store.steampowered.com',
-      SAMPLE_BOUNDS,
-      'steam'
-    ) as Promise<unknown>
-    await flush()
-    const frame = frames.find((f) => f.channel === RUST_STORE_EMBED_OPEN)
-    expect(frame).toBeDefined()
-
-    input.write(
-      `${JSON.stringify({
-        id: frame?.id,
-        ok: false,
-        error: 'store_embed_open:timeout'
-      })}\n`
-    )
-
-    const result = (await resultPromise) as { status: string; error?: string }
-    expect(result.status).toBe('error')
-    expect(result.error).toMatch(/timeout/)
-  })
-
-  // GAP-D lineage: until quick task `260905-e61` this test read
-  // `resolves.toEqual([])` on the declared-unimplemented throw -- green, and green BECAUSE the
-  // defect was present. The PROPERTY it was protecting (the arm never rejects) is real and is
-  // kept; only its driver changes, from an unconditional throw to a rejecting transport.
-  it('storeEmbedTakeNavEvents: the registered ipcMain.handle arm resolves [] rather than rejecting, when the Rust arm errors', async () => {
-    const { input, frames } = startTransport()
-
-    const handler = handlerRegistry.get('storeEmbedTakeNavEvents')
-    expect(handler).toBeDefined()
-
-    const resultPromise = handler?.({}) as Promise<unknown>
-    await flush()
-    const frame = frames.find(
-      (f) => f.channel === RUST_STORE_EMBED_TAKE_NAV_EVENTS
-    )
-    expect(frame).toBeDefined()
-
-    input.write(
-      `${JSON.stringify({
-        id: frame?.id,
-        ok: false,
-        error: 'store_embed_take_nav_events:history-registry-poisoned'
-      })}\n`
-    )
-
-    await expect(resultPromise).resolves.toEqual([])
-  })
-
-  it('storeEmbedBack: the registered ipcMain.handle arm resolves { status: "error" } rather than rejecting (Phase 40 Plan 07 safeNavState)', async () => {
-    const { input, frames } = startTransport()
-
-    const handler = handlerRegistry.get('storeEmbedBack')
-    expect(handler).toBeDefined()
-
-    const resultPromise = handler?.({}) as Promise<unknown>
-    await flush()
-    const frame = frames.find((f) => f.channel === RUST_STORE_EMBED_BACK)
-    expect(frame).toBeDefined()
-
-    input.write(
-      `${JSON.stringify({
-        id: frame?.id,
-        ok: false,
-        error: 'store_embed_back:no-back-entry'
-      })}\n`
-    )
-
-    const result = (await resultPromise) as { status: string; error?: string }
-    expect(result.status).toBe('error')
-    expect(result.error).toMatch(/no-back-entry/)
   })
 })
 
@@ -1097,22 +998,6 @@ describe('nav-methods-reach-their-rust-channel — all five navigation methods r
       await expect(promise).rejects.toThrow(/loadTimedOut must be a boolean/)
     }
   )
-
-  it("storeEmbedBack: the registered arm resolves { status: 'ok', navState } for a flagged Epic reply (finding 2)", async () => {
-    const { input, frames } = startTransport()
-    const resultPromise = handlerRegistry.get('storeEmbedBack')?.(
-      {}
-    ) as Promise<unknown>
-    await flush()
-    const frame = frames.find((f) => f.channel === RUST_STORE_EMBED_BACK)
-    input.write(
-      `${JSON.stringify({ id: frame?.id, ok: true, result: EPIC_FLAGGED_NAV_STATE })}\n`
-    )
-    await expect(resultPromise).resolves.toEqual({
-      status: 'ok',
-      navState: EPIC_FLAGGED_NAV_STATE
-    })
-  })
 
   it('store_embed_navigate: forwards the url argument on the wire, unchanged', async () => {
     const { input, frames } = startTransport()

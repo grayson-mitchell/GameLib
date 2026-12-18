@@ -4171,35 +4171,23 @@
     {
       "channel": "storeEmbedBack",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ status: 'ok', navState } | { status: 'error', error }"
     },
     {
       "channel": "storeEmbedClose",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ status: 'ok' | 'error', error? }"
     },
     {
       "channel": "storeEmbedForward",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ status: 'ok', navState } | { status: 'error', error }"
     },
     {
       "channel": "storeEmbedHide",
@@ -4211,150 +4199,87 @@
     {
       "channel": "storeEmbedNavigate",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "maxLength": 8192
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "url",
+          "type": "string",
+          "maxLength": 8192,
+          "maxLengthUnit": "utf16",
+          "format": "url"
+        }
+      ],
+      "returns": "{ status: 'ok', navState } | { status: 'error', error }"
     },
     {
       "channel": "storeEmbedOpen",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "maxLength": 8192
-          },
-          {
-            "type": "object",
-            "properties": {
-              "x": {
-                "type": "number"
-              },
-              "y": {
-                "type": "number"
-              },
-              "w": {
-                "type": "number",
-                "minimum": 0
-              },
-              "h": {
-                "type": "number",
-                "minimum": 0
-              }
-            },
-            "required": [
-              "x",
-              "y",
-              "w",
-              "h"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          },
-          {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 8192
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 3,
-        "maxItems": 4
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "url",
+          "type": "string",
+          "maxLength": 8192,
+          "maxLengthUnit": "utf16",
+          "format": "url"
+        },
+        {
+          "name": "bounds",
+          "type": "{ x: number, y: number, w: number (>= 0), h: number (>= 0) }",
+          "strict": true
+        },
+        {
+          "name": "storeKey",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "homeUrl",
+          "type": "string",
+          "maxLength": 8192,
+          "maxLengthUnit": "utf16",
+          "format": "url",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "{ status: 'ok' | 'error', error? }"
     },
     {
       "channel": "storeEmbedReload",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ status: 'ok', navState } | { status: 'error', error }"
     },
     {
       "channel": "storeEmbedSetBounds",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "x": {
-                "type": "number"
-              },
-              "y": {
-                "type": "number"
-              },
-              "w": {
-                "type": "number",
-                "minimum": 0
-              },
-              "h": {
-                "type": "number",
-                "minimum": 0
-              }
-            },
-            "required": [
-              "x",
-              "y",
-              "w",
-              "h"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "bounds",
+          "type": "{ x: number, y: number, w: number (>= 0), h: number (>= 0) }",
+          "strict": true
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "storeEmbedShow",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ status: 'ok' | 'error', error? }"
     },
     {
       "channel": "storeEmbedTakeNavEvents",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "StoreEmbedNavEvent[]"
     },
     {
       "channel": "storeNew",

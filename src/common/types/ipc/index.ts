@@ -21,7 +21,6 @@ import type { ShellFilesSync, ShellFilesAsync } from './shellFiles'
 import type { ShortcutsAsync } from './shortcuts'
 import type { SteamAsync, SteamFrontendMessages } from './steam'
 import type { SteamAuthAsync } from './steamAuth'
-import type { StoreEmbedSync, StoreEmbedAsync } from './storeEmbed'
 import type { TestStubsSync, TestStubsAsync } from './testStubs'
 import type { WindowSync, WindowAsync } from './window'
 import type { WineToolsAsync, WineToolsFrontendMessages } from './wineTools'
@@ -34,7 +33,6 @@ export type SyncIPCFunctions = AppShellSync &
   NativeSync &
   SettingsSync &
   ShellFilesSync &
-  StoreEmbedSync &
   TestStubsSync &
   WindowSync
 
@@ -52,7 +50,6 @@ export type AsyncIPCFunctions = AppShellAsync &
   ShortcutsAsync &
   SteamAsync &
   SteamAuthAsync &
-  StoreEmbedAsync &
   TestStubsAsync &
   WindowAsync &
   WineToolsAsync

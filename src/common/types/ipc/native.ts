@@ -27,7 +27,11 @@ import type {
   WinetricksQueueState
 } from '../../types'
 import type { OpenDialogOptions } from '../hostTypes'
-import type { StoreEmbedStatusReply } from './storeEmbed'
+import type { StoreEmbedNavReply, StoreEmbedStatusReply } from './storeEmbed'
+import type {
+  StoreEmbedBounds,
+  StoreEmbedNavEvent
+} from '../../../backend/store/storeEmbedSeam'
 import type { EngineNoticeDismissal, EngineOption } from '../engine'
 import type {
   ClaimAnnotation,
@@ -116,6 +120,22 @@ export interface NativeAsync {
   // Phase 98 (98-07): hides the in-app store embed without destroying it (its history survives). Answered by the Rust `app-shell` slice
   // over the embed's own entry point: `{ status: 'ok' }`, or `{ status: 'error', error }` carrying the embed's own error string.
   storeEmbedHide: () => Promise<StoreEmbedStatusReply>
+  // Phase 98 (98-07): the rest of the in-app store embed's invokes, the same slice. `storeEmbedOpen` opens (or re-points) the embed at a rect
+  // for a store key (`homeUrl` seeds the history beneath a first open); show and close take no argument; the four navigation calls answer the
+  // resulting nav state beside the status (the page-caused ones arrive through `storeEmbedTakeNavEvents`, which answers `[]` on any failure).
+  storeEmbedOpen: (
+    url: string,
+    bounds: StoreEmbedBounds,
+    storeKey: string,
+    homeUrl?: string | null
+  ) => Promise<StoreEmbedStatusReply>
+  storeEmbedShow: () => Promise<StoreEmbedStatusReply>
+  storeEmbedClose: () => Promise<StoreEmbedStatusReply>
+  storeEmbedTakeNavEvents: () => Promise<StoreEmbedNavEvent[]>
+  storeEmbedBack: () => Promise<StoreEmbedNavReply>
+  storeEmbedForward: () => Promise<StoreEmbedNavReply>
+  storeEmbedReload: () => Promise<StoreEmbedNavReply>
+  storeEmbedNavigate: (url: string) => Promise<StoreEmbedNavReply>
   getLogContent: (args: GetLogFileArgs) => string
   uploadLogFile: (
     name: string,
@@ -662,6 +682,9 @@ export interface NativeSync {
   unlock: () => void
   // Phase 98 (98-05): restarts the app (the Rust `rpc_app_relaunch`); an exit requested while the relaunch is in flight is dropped.
   relaunchApp: () => void
+  // Phase 98 (98-07): the store embed's rect, fired on every ResizeObserver tick (a send: an invoke would pile up a pending promise per
+  // tick). The Rust `app-shell` slice carries it unchanged to the embed; a rect that is not four finite numbers is refused.
+  storeEmbedSetBounds: (bounds: StoreEmbedBounds) => void
   // Phase 98 (98-06): the renderer's "this in-app dialog is on screen" echo of the ack id a Rust `showDialog` frame carried, routed in
   // process by the Rust `app-shell` slice: an `engine:` id to the engine's handler, a `head:` id to the Steam bridge's, any other id dropped.
   dialogDisplayed: (ackId: string) => void

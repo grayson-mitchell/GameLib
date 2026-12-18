@@ -11,7 +11,7 @@
  * Channel kinds (cross-checked against `src/preload/api/storeEmbed.ts` — a send-versus-handle
  * mismatch fails 100% SILENTLY at runtime, no reject, no timeout, no console line):
  *
- *   invoke (deps.ipc.handle, 8; `storeEmbedHide` moved to the Rust native router in 98-07):
+ *   invoke (all nine moved to the Rust native router in 98-07; the list is the history of what this file registered):
  *     - `storeEmbedOpen`           -> `createRustStoreEmbedSeam().open()`
  *     - `storeEmbedShow`           -> `createRustStoreEmbedSeam().show()`
  *     - `storeEmbedClose`          -> `createRustStoreEmbedSeam().close()`
@@ -82,18 +82,6 @@ import {
   type StoreEmbedBounds,
   type StoreEmbedNavEvent
 } from '../store/storeEmbedSeam'
-import { logWarning, LogPrefix } from '../logger'
-
-/** Routes this module's send-arm failures to the shared file logger (mirrors `humbleLoginFlowRegistration.ts`'s `logSendFailure`). */
-function logSendFailure(channel: string, error: unknown): void {
-  logWarning(
-    [
-      `[storeEmbedFlowRegistration] ${channel} failed:`,
-      error instanceof Error ? error.message : String(error)
-    ],
-    LogPrefix.Backend
-  )
-}
 
 /**
  * Coerces a `requestRustInvoke` result into `StoreEmbedNavEvent` with a per-field type check
@@ -377,56 +365,7 @@ export function createRustStoreEmbedSeam(
 }
 
 /**
- * Shared handle-arm wrapper: resolves `{ status: 'ok' }` on success, `{ status: 'error', error }`
- * on any throw -- never rejects (fail-safe discipline, T-40-05-03).
- *
- * Uses `console.warn`, NOT the file logger, mirroring `humbleLoginFlowRegistration.ts`'s own
- * `deps.ipc.handle` catch bodies (its `logSendFailure`/`logWarning` helper is reserved for
- * `deps.ipc.on` send arms only, which have no return-value channel to report a failure through).
- * `logWarning` calls `heroicLogWriter.logWarning(...)`, and `heroicLogWriter` is not constructed
- * until `bootstrap.ts`'s `initLogger()` runs -- calling it earlier (or in a Jest suite that never
- * boots the sidecar) throws `TypeError: Cannot read properties of undefined`, which would turn a
- * benign handle-arm failure into a SECOND, unrelated crash.
- */
-async function safeStatus(
-  label: string,
-  action: () => Promise<void>
-): Promise<{ status: 'ok' | 'error'; error?: string }> {
-  try {
-    await action()
-    return { status: 'ok' }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    console.warn(`[storeEmbedFlowRegistration] ${label} failed:`, message)
-    return { status: 'error', error: message }
-  }
-}
-
-/**
- * The navigation-arm analog of `safeStatus()` (Phase 40 Plan 07): resolves
- * `{ status: 'ok', navState }` on success rather than discarding the seam method's return value
- * -- the caller (plan `40-08`'s host) needs the pushed navigation state, not just a
- * success/failure signal. Never rejects, matching `safeStatus()`'s fail-safe discipline.
- */
-async function safeNavState(
-  label: string,
-  action: () => Promise<StoreEmbedNavEvent>
-): Promise<
-  | { status: 'ok'; navState: StoreEmbedNavEvent }
-  | { status: 'error'; error: string }
-> {
-  try {
-    const navState = await action()
-    return { status: 'ok', navState }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    console.warn(`[storeEmbedFlowRegistration] ${label} failed:`, message)
-    return { status: 'error', error: message }
-  }
-}
-
-/**
- * Registers this module's 9 channels (8 invoke, 1 send) and installs the `rustInvoke`-backed
+ * Registers this module's 0 channels (0 invoke, 0 send) and installs the `rustInvoke`-backed
  * seam. EXACTLY ONE call site of `storeEmbed.set()` in the whole repo -- must run before any
  * of the arms below could possibly be invoked (registration order, not request order, is what
  * matters here -- all arms are registered synchronously in this same function before it returns).
@@ -441,74 +380,7 @@ export function registerStoreEmbedFlows(deps: {
   const seam = createRustStoreEmbedSeam(deps.requestRustInvoke)
   deps.storeEmbed.set(seam)
 
-  // ── invoke (9) ──────────────────────────────────────────────────────────────────────────────
-
-  deps.ipc.handle(
-    'storeEmbedOpen',
-    async (_event: unknown, ...args: unknown[]) => {
-      const [url, bounds, storeKey, homeUrl] = args as [
-        string,
-        StoreEmbedBounds,
-        string,
-        string | undefined
-      ]
-      return safeStatus('storeEmbedOpen', () =>
-        seam.open(url, bounds, storeKey, homeUrl)
-      )
-    }
-  )
-
-  // Phase 98 (98-07): `storeEmbedHide` is answered by the Rust native router (`store_embed_native.rs`); the sidecar no longer registers it.
-  deps.ipc.handle('storeEmbedShow', async () =>
-    safeStatus('storeEmbedShow', () => seam.show())
-  )
-  deps.ipc.handle('storeEmbedClose', async () =>
-    safeStatus('storeEmbedClose', () => seam.close())
-  )
-
-  // The fail-safe boundary for the drain (GAP-D): `[]` is resolved ONLY here, after the
-  // failure has been logged, and never inside `coerceNavEvents` -- see that function's own doc
-  // comment. The renderer's poller treats an empty drain as "nothing navigated", which is the
-  // correct reading of a logged failure too: leave the last-known chrome state alone.
-  deps.ipc.handle('storeEmbedTakeNavEvents', async () => {
-    try {
-      return await seam.takeNavEvents()
-    } catch (error) {
-      console.warn(
-        '[storeEmbedFlowRegistration] storeEmbedTakeNavEvents failed:',
-        error instanceof Error ? error.message : String(error)
-      )
-      return []
-    }
-  })
-
-  deps.ipc.handle('storeEmbedBack', async () =>
-    safeNavState('storeEmbedBack', () => seam.back())
-  )
-  deps.ipc.handle('storeEmbedForward', async () =>
-    safeNavState('storeEmbedForward', () => seam.forward())
-  )
-  deps.ipc.handle('storeEmbedReload', async () =>
-    safeNavState('storeEmbedReload', () => seam.reload())
-  )
-  deps.ipc.handle(
-    'storeEmbedNavigate',
-    async (_event: unknown, ...args: unknown[]) => {
-      const [url] = args as [string]
-      return safeNavState('storeEmbedNavigate', () => seam.navigate(url))
-    }
-  )
-
-  // ── send (1) ────────────────────────────────────────────────────────────────────────────────
-
-  deps.ipc.on('storeEmbedSetBounds', (_event: unknown, ...args: unknown[]) => {
-    void (async () => {
-      try {
-        const [bounds] = args as [StoreEmbedBounds]
-        await (seam.setBounds(bounds) as unknown as Promise<void>)
-      } catch (error) {
-        logSendFailure('storeEmbedSetBounds', error)
-      }
-    })()
-  })
+  // Phase 98 (98-07): all ten store-embed channels (nine invokes and the bounds send) are answered by the Rust native router
+  // (`store_embed_native.rs`, `gamelib_app::store_embed`); the sidecar registers none of them. The seam above is no one's caller and goes
+  // with this file (98-07 Task 3).
 }

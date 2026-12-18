@@ -255,6 +255,9 @@ pub(crate) enum SendPayload {
     /// `dialogDisplayed` (98-06): the ack id the renderer echoes once an in-app dialog is on screen, already length-checked; the
     /// `app-shell` slice worker routes it by prefix to the engine's or the Steam bridge's handler in process.
     DialogDisplayed(String),
+    /// `storeEmbedSetBounds` (98-07): the embed's rect, already checked and repacked into the one wire object the embed's bounds entry
+    /// point reads; the `app-shell` slice worker hands it to the host's `AppOp::StoreEmbed`.
+    StoreEmbedSetBounds(Vec<Value>),
 }
 
 /// Where the store slice worker answers a confirmed write: a one-slot channel the invoke handler
@@ -677,6 +680,9 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
         ("dialogDisplayed", SendPayload::DialogDisplayed(ack_id)) => {
             app_shell_native::run_dialog_displayed(&ack_id)
         }
+        ("storeEmbedSetBounds", SendPayload::StoreEmbedSetBounds(wire)) => {
+            store_embed_native::run_set_bounds(&ctx.host, wire)
+        }
         ("relaunchApp", SendPayload::Relaunch) => {
             app_shell_native::run_relaunch_app(&ctx.host, crate::app_lifecycle::relaunch_latch())
         }
@@ -717,7 +723,21 @@ impl NativeRouter {
         invoke.insert("openDialog", app_shell_native::open_dialog);
         // Phase 98 (98-07): the in-app store embed's renderer channels, answered by `store_embed_native` over the host's
         // `AppOp::StoreEmbed` on the blocking pool. The sidecar no longer registers them (one owner).
+        invoke.insert("storeEmbedOpen", store_embed_native::store_embed_open);
         invoke.insert("storeEmbedHide", store_embed_native::store_embed_hide);
+        invoke.insert("storeEmbedShow", store_embed_native::store_embed_show);
+        invoke.insert("storeEmbedClose", store_embed_native::store_embed_close);
+        invoke.insert("storeEmbedBack", store_embed_native::store_embed_back);
+        invoke.insert("storeEmbedForward", store_embed_native::store_embed_forward);
+        invoke.insert("storeEmbedReload", store_embed_native::store_embed_reload);
+        invoke.insert(
+            "storeEmbedNavigate",
+            store_embed_native::store_embed_navigate,
+        );
+        invoke.insert(
+            "storeEmbedTakeNavEvents",
+            store_embed_native::store_embed_take_nav_events,
+        );
         // Phase 92.3 (92.3-14): this launch's sign-in probe outcomes, a pure getter over the shell's sign-in owner (slice `signin`).
         // The sidecar no longer registers it.
         invoke.insert(
@@ -821,6 +841,15 @@ impl NativeRouter {
             SendRoute {
                 slice: APP_SHELL_SLICE,
                 validate: app_shell_native::parse_dialog_displayed,
+            },
+        );
+        // Phase 98 (98-07): the store embed's bounds courier, fired on every `ResizeObserver` tick. A send, never an invoke: a pending
+        // promise per tick would pile up. The sidecar no longer registers it (one owner).
+        send.insert(
+            "storeEmbedSetBounds",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: store_embed_native::parse_set_bounds,
             },
         );
         send.insert(
@@ -2206,6 +2235,17 @@ mod tests {
         "unlock",
         "relaunchApp",
         "dialogDisplayed",
+        // Phase 98 (98-07): the in-app store embed's ten channels (nine invokes and the bounds send).
+        "storeEmbedOpen",
+        "storeEmbedSetBounds",
+        "storeEmbedHide",
+        "storeEmbedShow",
+        "storeEmbedClose",
+        "storeEmbedBack",
+        "storeEmbedForward",
+        "storeEmbedReload",
+        "storeEmbedNavigate",
+        "storeEmbedTakeNavEvents",
     ];
 
     #[test]

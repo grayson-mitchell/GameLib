@@ -18,7 +18,7 @@
 //! zod code, never the value.
 
 use crate::launch_dispatch::launch_ctx;
-use crate::native_router::{invalid_args, AppOp, NativeCtx, NativeFuture, NativeHost};
+use crate::native_router::{invalid_args, AppOp, NativeCtx, NativeFuture, NativeHost, SendPayload};
 use gamelib_app::store_embed::{self, Channel};
 use gamelib_log::{Level, Prefix};
 use serde_json::Value;
@@ -181,11 +181,90 @@ async fn run_channel(
     Ok(finish(channel, outcome))
 }
 
-/// `storeEmbedHide` (invoke, slice `app-shell`): hides the embed without destroying it (its history survives). `{ status: "ok" }`,
-/// or `{ status: "error", error }`.
-pub(crate) fn store_embed_hide(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
-    let host = Arc::clone(&ctx.host);
-    Box::pin(run_channel(host, Channel::Hide, args))
+/// One invoke handler per channel: the shared body with the channel fixed. `NativeFuture` handlers are plain `fn` pointers, so each
+/// channel names its own.
+macro_rules! invoke_handler {
+    ($(#[$doc:meta])* $name:ident, $channel:expr) => {
+        $(#[$doc])*
+        pub(crate) fn $name(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+            let host = Arc::clone(&ctx.host);
+            Box::pin(run_channel(host, $channel, args))
+        }
+    };
+}
+
+invoke_handler!(
+    /// `storeEmbedOpen` (invoke, slice `app-shell`): opens the embed on a URL at a rect, or re-points one already open. The reply is
+    /// `{ status: "ok" }` or `{ status: "error", error }`.
+    store_embed_open,
+    Channel::Open
+);
+invoke_handler!(
+    /// `storeEmbedHide` (invoke, slice `app-shell`): hides the embed without destroying it (its history survives). `{ status: "ok" }`,
+    /// or `{ status: "error", error }`.
+    store_embed_hide,
+    Channel::Hide
+);
+invoke_handler!(
+    /// `storeEmbedShow` (invoke, slice `app-shell`): shows a hidden embed again.
+    store_embed_show,
+    Channel::Show
+);
+invoke_handler!(
+    /// `storeEmbedClose` (invoke, slice `app-shell`): closes the embed and clears its history.
+    store_embed_close,
+    Channel::Close
+);
+invoke_handler!(
+    /// `storeEmbedBack` (invoke, slice `app-shell`): moves the history cursor back one entry; answers `{ status: "ok", navState }`.
+    store_embed_back,
+    Channel::Back
+);
+invoke_handler!(
+    /// `storeEmbedForward` (invoke, slice `app-shell`): the mirror of back.
+    store_embed_forward,
+    Channel::Forward
+);
+invoke_handler!(
+    /// `storeEmbedReload` (invoke, slice `app-shell`): reloads the current page; the cursor does not move.
+    store_embed_reload,
+    Channel::Reload
+);
+invoke_handler!(
+    /// `storeEmbedNavigate` (invoke, slice `app-shell`): navigates to a URL, pushing it onto the history; answers the nav state.
+    store_embed_navigate,
+    Channel::Navigate
+);
+invoke_handler!(
+    /// `storeEmbedTakeNavEvents` (invoke, slice `app-shell`): drains the navigation states the page itself caused. `[]` on any failure.
+    store_embed_take_nav_events,
+    Channel::TakeNavEvents
+);
+
+/// `storeEmbedSetBounds` (send, slice `app-shell`): validates the one `{ x, y, w, h }` rect and carries it, repacked, to the slice
+/// worker. The args check is pure and bounded, so it runs on the caller's thread. The category is a fixed literal, never the value.
+pub(crate) fn parse_set_bounds(args: &[Value]) -> Result<SendPayload, &'static str> {
+    check_arity(args, 1, 1).map_err(|_| "bad-args")?;
+    check_bounds(&args[0], "0").map_err(|_| "bad-bounds")?;
+    let wire = store_embed::repack(Channel::SetBounds, args).map_err(|_| "bad-bounds")?;
+    Ok(SendPayload::StoreEmbedSetBounds(wire))
+}
+
+/// The prefix of the embed's answer to a rect sent while no embed is open (`store_embed/layout.rs`): the slot's `ResizeObserver` ticks
+/// before the first open and after a close, which is a quiet no-op and not a failure worth a log line per tick.
+const NO_EMBED_OPEN_PREFIX: &str = "store_embed_set_bounds:no-webview:";
+
+/// Runs one validated `storeEmbedSetBounds` on the `app-shell` slice worker: the embed's bounds entry point through the host. A send
+/// has no reply, so a failure is logged and nothing more; a rect sent with no embed open, and one the embed ignores (a zero-area slot),
+/// are not failures.
+pub(crate) fn run_set_bounds(host: &Arc<dyn NativeHost>, wire: Vec<Value>) -> Result<(), String> {
+    let outcome = host.app_call(AppOp::StoreEmbed(Channel::SetBounds), wire);
+    if let Some(failure) = store_embed::answer(Channel::SetBounds, outcome).failure {
+        if !failure.starts_with(NO_EMBED_OPEN_PREFIX) {
+            log_failure(Channel::SetBounds, &failure);
+        }
+    }
+    Ok(())
 }
 
 /// Runs the embed's own entry point for `op` over the real app: the existing `rpc_store_embed_*` body, unchanged.
@@ -428,6 +507,138 @@ mod tests {
             refused(vec![json!(too_long), BOUNDS(), json!("s")]),
             ("0".into(), "too_big")
         );
+    }
+
+    #[test]
+    fn set_bounds_validation_accepts_a_rect_and_carries_it_unchanged() {
+        let rect = json!({ "x": -4.5, "y": 0, "w": 760.25, "h": 0 });
+        assert_eq!(
+            parse_set_bounds(std::slice::from_ref(&rect)),
+            Ok(SendPayload::StoreEmbedSetBounds(vec![rect.clone()]))
+        );
+    }
+
+    #[test]
+    fn set_bounds_validation_refuses_what_the_sidecar_refused() {
+        let good = json!({ "x": 0, "y": 48, "w": 1280, "h": 720 });
+        for bad in [
+            vec![json!({ "x": 0, "y": 48, "w": -1, "h": 720 })],
+            vec![json!({ "x": 0, "y": 48, "w": 1280, "h": -0.5 })],
+            vec![json!({ "x": 0, "y": 0, "w": 1 })],
+            vec![json!({ "x": 0, "y": 48, "w": 1280, "h": 720, "extra": 1 })],
+            vec![json!({ "x": null, "y": 48, "w": 1280, "h": 720 })],
+            vec![json!({ "x": "a", "y": 48, "w": 1280, "h": 720 })],
+            vec![],
+            vec![good.clone(), good],
+            vec![json!(5)],
+        ] {
+            assert!(parse_set_bounds(&bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_rect_reaches_the_bounds_op_as_the_one_wire_object() {
+        let host = FakeHost::answering(Ok(Value::Null));
+        let rect = json!({ "x": 1, "y": 2.5, "w": 3, "h": 4 });
+        let as_host: Arc<dyn NativeHost> = host.clone();
+        assert_eq!(run_set_bounds(&as_host, vec![rect.clone()]), Ok(()));
+        assert_eq!(
+            host.calls(),
+            vec![(AppOp::StoreEmbed(Channel::SetBounds), vec![rect])]
+        );
+    }
+
+    #[test]
+    fn a_bounds_failure_is_swallowed_and_never_rejects_the_send() {
+        for reply in [
+            Err("store_embed_set_bounds:set_size-failed:boom".to_string()),
+            Err("store_embed_set_bounds:no-webview:store-embed".to_string()),
+            Ok(json!(true)),
+        ] {
+            let host = FakeHost::answering(reply);
+            let as_host: Arc<dyn NativeHost> = host.clone();
+            assert_eq!(
+                run_set_bounds(&as_host, vec![json!({ "x": 0, "y": 0, "w": 1, "h": 1 })]),
+                Ok(())
+            );
+        }
+    }
+
+    #[test]
+    fn a_rect_with_no_embed_open_is_a_quiet_no_op_and_other_failures_are_not() {
+        // The prefix is the one `store_embed/layout.rs` answers when `get_webview` finds no embed; pin it against the source so a
+        // rename there cannot silently turn every tick into a log line.
+        assert!(include_str!("store_embed/layout.rs").contains(&format!(
+            "format!(\"{NO_EMBED_OPEN_PREFIX}{{STORE_EMBED_LABEL}}\")"
+        )));
+    }
+
+    #[test]
+    fn take_nav_events_answers_an_empty_array_when_the_embed_fails() {
+        let host = FakeHost::answering(Err("boom".to_string()));
+        assert_eq!(run(&host, Channel::TakeNavEvents, vec![]), Ok(json!([])));
+    }
+
+    #[test]
+    fn take_nav_events_rebuilds_each_event_and_refuses_the_drain_on_a_bad_one() {
+        let event = json!({ "url": "https://a.test/", "host": "a.test", "canGoBack": false, "canGoForward": false, "junk": 1 });
+        let host = FakeHost::answering(Ok(json!([event])));
+        assert_eq!(
+            run(&host, Channel::TakeNavEvents, vec![]),
+            Ok(
+                json!([{ "url": "https://a.test/", "host": "a.test", "canGoBack": false, "canGoForward": false }])
+            )
+        );
+        let bad = FakeHost::answering(Ok(json!([{ "surface": "banana" }])));
+        assert_eq!(run(&bad, Channel::TakeNavEvents, vec![]), Ok(json!([])));
+    }
+
+    #[test]
+    fn show_close_back_forward_reload_each_call_their_own_op_with_no_args() {
+        for (channel, reply) in [
+            (Channel::Show, Ok(Value::Null)),
+            (Channel::Close, Ok(Value::Null)),
+            (
+                Channel::Back,
+                Ok(
+                    json!({ "url": "https://a.test/", "host": "a.test", "canGoBack": false, "canGoForward": true }),
+                ),
+            ),
+            (
+                Channel::Forward,
+                Ok(
+                    json!({ "url": "https://a.test/", "host": "a.test", "canGoBack": true, "canGoForward": false }),
+                ),
+            ),
+            (
+                Channel::Reload,
+                Ok(
+                    json!({ "url": "https://a.test/", "host": "a.test", "canGoBack": true, "canGoForward": false }),
+                ),
+            ),
+        ] {
+            let host = FakeHost::answering(reply);
+            let answered = run(&host, channel, vec![]).expect("answers");
+            assert_eq!(answered["status"], "ok", "{channel:?}");
+            assert_eq!(host.calls(), vec![(AppOp::StoreEmbed(channel), vec![])]);
+        }
+    }
+
+    #[test]
+    fn every_channel_refuses_a_surplus_argument_before_calling_the_host() {
+        for channel in [
+            Channel::Show,
+            Channel::Close,
+            Channel::Back,
+            Channel::Forward,
+            Channel::Reload,
+            Channel::TakeNavEvents,
+        ] {
+            let host = FakeHost::answering(Ok(Value::Null));
+            let err = run(&host, channel, vec![json!(1)]).unwrap_err();
+            assert!(err.contains(channel.renderer_name()), "{err}");
+            assert!(host.calls().is_empty());
+        }
     }
 
     #[test]

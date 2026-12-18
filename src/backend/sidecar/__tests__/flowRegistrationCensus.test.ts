@@ -216,8 +216,9 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // (9 lifecycle/navigation invoke arms, including the takeNavEvents drain implemented by quick
   // task `260905-e61` for GAP-D; 1 send arm for the fire-and-forget bounds courier, D-18/D-29).
   // Counts unchanged by that fix: implementing an arm behind an existing channel adds none.
-  // Phase 98 Plan 07 (2026-12-18): invoke 9 -> 8 -- `storeEmbedHide` is a native `app-shell` invoke of the Rust router.
-  'storeEmbedFlowRegistration.ts': { invoke: 8, send: 1 }
+  // Phase 98 Plan 07 (2026-12-18): invoke 9 -> 0, send 1 -> 0 -- all ten store-embed channels are native `app-shell` channels of the Rust
+  // router. The module only installs the seam until the plan's last task deletes it.
+  'storeEmbedFlowRegistration.ts': { invoke: 0, send: 0 }
   // Phase 87 Plan 36 (D-23): the `wineToolsFlowRegistration.ts` row is gone -- its last channel (`runWineCommand`)
   // is a scheduled resolver (`engineWineResolvers.ts`), like the rest of the cluster (87-20 to 87-36), so the module
   // registered nothing and was deleted. Its history: 7 invokes at 87-34 (the DXVK toggles resolved), 2 at 87-35
@@ -402,9 +403,10 @@ function callSiteComments(): { call: string; comment: string }[] {
  * Lowered 69 -> 67 by Phase 98 Plan 06 (2026-12-18): `openDialog` and `dialogDisplayed` went native (`dialogFlowRegistration.ts` is deleted). The
  * floor is the measured count.
  *
- * Lowered 67 -> 66 by Phase 98 Plan 07 (2026-12-18): `storeEmbedHide` went native. The floor is the measured count.
+ * Lowered 67 -> 57 by Phase 98 Plan 07 (2026-12-18): the ten store-embed channels (nine invokes and the bounds send) went native. The
+ * floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 66
+const REGISTRATIONS_FLOOR = 57
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -476,7 +478,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=66 registrations, >=11 modules with at least one)', () => {
+    it('the registration counter finds the family (>=57 registrations, >=10 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send
@@ -493,7 +495,8 @@ describe('sidecar flow-registration census (IN-01)', () => {
       // 14 -> 13 (2026-12-17, Phase 93 Plan 17): `downloadQueueFlowRegistration.ts` is deleted.
       // 13 -> 12 (2026-12-18, Phase 98 Plan 01): `clipboardFlowRegistration.ts` is deleted.
       // 12 -> 11 (2026-12-18, Phase 98 Plan 06): `dialogFlowRegistration.ts` is deleted (`openDialog` is native).
-      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(11)
+      // 11 -> 10 (2026-12-18, Phase 98 Plan 07): `storeEmbedFlowRegistration.ts` registers nothing (its ten channels are native).
+      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(10)
     })
 
     it('registerFnDocstring returns real prose for a module known to have one, and null when the block is absent', () => {

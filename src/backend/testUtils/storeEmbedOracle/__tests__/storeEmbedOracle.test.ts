@@ -496,24 +496,45 @@ const CASES: StoreEmbedCase[] = [
 
 /**
  * Channels whose TypeScript handler is already deleted (98-07): the committed golden is their record, so a case is not re-run (there
- * is nothing left to run) and only the manifest still counts it. A channel moves here in the commit that deletes its handler.
+ * is nothing left to run) and only the manifest still counts it. A channel moves here in the commit that deletes its handler; at the end
+ * of Task 2 that is all ten, and the recorder is deleted with the registration it drove in Task 3.
  */
-const DELETED_CHANNELS = new Set<string>(['storeEmbedHide'])
+const DELETED_CHANNELS = new Set<string>([
+  'storeEmbedOpen',
+  'storeEmbedSetBounds',
+  'storeEmbedHide',
+  'storeEmbedShow',
+  'storeEmbedClose',
+  'storeEmbedBack',
+  'storeEmbedForward',
+  'storeEmbedReload',
+  'storeEmbedNavigate',
+  'storeEmbedTakeNavEvents'
+])
 
 const LIVE_CASES = CASES.filter((c) => !DELETED_CHANNELS.has(c.channel))
 
 describe('store embed oracle', () => {
-  it.each(LIVE_CASES)('records $id', async (testCase) => {
-    const golden = await runStoreEmbedCase(testCase)
-    writeOrCompareStoreEmbedGolden(testCase.id, golden)
-  })
+  // Every channel's handler is deleted, so no case has a TypeScript left to run; the table is kept for its ids and as the record of what
+  // the goldens cover. A live case (a channel not yet in DELETED_CHANNELS) is recorded or compared as before.
+  if (LIVE_CASES.length > 0) {
+    it.each(LIVE_CASES)('records $id', async (testCase) => {
+      const golden = await runStoreEmbedCase(testCase)
+      writeOrCompareStoreEmbedGolden(testCase.id, golden)
+    })
 
-  it('records the same golden twice: nothing in a case depends on the host or the run', async () => {
-    const first = LIVE_CASES[0]
-    if (!first) throw new Error('no case to run')
-    expect(JSON.stringify(await runStoreEmbedCase(first))).toBe(
-      JSON.stringify(await runStoreEmbedCase(first))
-    )
+    it('records the same golden twice: nothing in a case depends on the host or the run', async () => {
+      const first = LIVE_CASES[0]
+      if (!first) throw new Error('no case to run')
+      expect(JSON.stringify(await runStoreEmbedCase(first))).toBe(
+        JSON.stringify(await runStoreEmbedCase(first))
+      )
+    })
+  }
+
+  it('names a channel the goldens cover for every case', () => {
+    const names = new Set(CASES.map((testCase) => testCase.channel))
+    expect(names.size).toBe(10)
   })
 
   it('holds one golden per case, at or above the floor', () => {

@@ -187,7 +187,9 @@ describe('IPC schema coverage (D-15)', () => {
     // 9-wide scan-miss margin).
     // Phase 98 Plan 05 (2026-12-18, D-10): the invoke floor 72 -> 68; `getWebviewPreloadPath`, `devSweepEpicCookieDomain`, `getCometVersion` and `getShellPath` are
     // deleted (75 -> 71 registered).
-    expect(reg.invoke.size).toBeGreaterThan(68)
+    // Phase 98 Plan 07 (2026-12-18): the invoke floor 68 -> 58; the nine store-embed invokes went native on the `app-shell` slice (70 -> 61
+    // registered, the same 3-wide scan-miss margin). The bounds send went native too (the send floor 26 holds with its margin).
+    expect(reg.invoke.size).toBeGreaterThan(58)
     expect(reg.send.size).toBeGreaterThan(26)
     expect(reg.push.size).toBeGreaterThan(30)
   })

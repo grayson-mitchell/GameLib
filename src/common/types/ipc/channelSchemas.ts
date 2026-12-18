@@ -4,7 +4,6 @@
  */
 import { installAsyncArgs } from './install'
 import { oauthLoginAsyncArgs } from './oauthLogin'
-import { storeEmbedAsyncArgs, storeEmbedSyncArgs } from './storeEmbed'
 import { steamAuthAsyncArgs } from './steamAuth'
 import { wineToolsAsyncArgs, wineToolsFrontendMessagesArgs } from './wineTools'
 import { defineChannelEntries, type ChannelEntry } from './schemaTypes'
@@ -56,8 +55,6 @@ const inboundEntries = mergeChannelEntries(
   defineChannelEntries('invoke', installAsyncArgs),
   defineChannelEntries('invoke', wineToolsAsyncArgs),
   defineChannelEntries('invoke', oauthLoginAsyncArgs),
-  defineChannelEntries('send', storeEmbedSyncArgs),
-  defineChannelEntries('invoke', storeEmbedAsyncArgs),
   defineChannelEntries('invoke', steamAuthAsyncArgs),
   defineChannelEntries('send', settingsSyncArgs),
   defineChannelEntries('invoke', settingsAsyncArgs),

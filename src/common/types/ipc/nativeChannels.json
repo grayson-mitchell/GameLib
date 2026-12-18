@@ -380,6 +380,117 @@
         [{}, {}]
       ]
     },
+    "storeEmbedOpen": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "url",
+          "type": "string",
+          "maxLength": 8192,
+          "maxLengthUnit": "utf16",
+          "format": "url"
+        },
+        {
+          "name": "bounds",
+          "type": "{ x: number, y: number, w: number (>= 0), h: number (>= 0) }",
+          "strict": true
+        },
+        {
+          "name": "storeKey",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "homeUrl",
+          "type": "string",
+          "maxLength": 8192,
+          "maxLengthUnit": "utf16",
+          "format": "url",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "{ status: 'ok' | 'error', error? }",
+      "valid": [
+        [
+          "https://store.steampowered.com/",
+          { "x": 0, "y": 48, "w": 1280, "h": 720 },
+          "steam"
+        ],
+        [
+          "https://store.steampowered.com/",
+          { "x": 0, "y": 48, "w": 1280, "h": 720 },
+          "steam",
+          "https://x.test/"
+        ],
+        [
+          "https://www.gog.com/",
+          { "x": 0, "y": 48, "w": 1280, "h": 720 },
+          "gog",
+          null
+        ],
+        ["https://x.test/", { "x": -4.5, "y": 0, "w": 0, "h": 0 }, "gog"]
+      ],
+      "invalid": [
+        ["not a url", { "x": 0, "y": 48, "w": 1280, "h": 720 }, "steam"],
+        ["https://x.test/", { "x": 0, "y": 48, "w": -2, "h": 720 }, "steam"],
+        ["https://x.test/", { "x": 0, "y": 48, "w": 1280, "h": 720 }, ""],
+        [
+          "https://x.test/",
+          { "x": 0, "y": 48, "w": 1280, "h": 720 },
+          "steam",
+          "not a url"
+        ],
+        ["https://x.test/", { "x": 0, "y": 48, "w": 1280, "h": 720 }],
+        ["https://x.test/", { "x": null, "y": 0, "w": 1, "h": 1 }, "steam"],
+        [
+          "https://x.test/",
+          { "x": 0, "y": 0, "w": 1, "h": 1, "extra": 1 },
+          "steam"
+        ],
+        [
+          "https://x.test/",
+          { "x": 0, "y": 48, "w": 1280, "h": 720 },
+          "steam",
+          null,
+          "extra"
+        ],
+        [42, { "x": 0, "y": 48, "w": 1280, "h": 720 }, "steam"],
+        []
+      ]
+    },
+    "storeEmbedSetBounds": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "bounds",
+          "type": "{ x: number, y: number, w: number (>= 0), h: number (>= 0) }",
+          "strict": true
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [{ "x": 0, "y": 48, "w": 1280, "h": 720 }],
+        [{ "x": -4.5, "y": 0, "w": 0, "h": 0 }]
+      ],
+      "invalid": [
+        [{ "x": 0, "y": 48, "w": -1, "h": 720 }],
+        [{ "x": 0, "y": 48, "w": 1280, "h": -0.5 }],
+        [{ "x": 0, "y": 0, "w": 1 }],
+        [{ "x": 0, "y": 48, "w": 1280, "h": 720, "extra": 1 }],
+        [{ "x": null, "y": 48, "w": 1280, "h": 720 }],
+        [{ "x": "a", "y": 48, "w": 1280, "h": 720 }],
+        [],
+        [
+          { "x": 0, "y": 48, "w": 1280, "h": 720 },
+          { "x": 0, "y": 48, "w": 1280, "h": 720 }
+        ]
+      ]
+    },
     "storeEmbedHide": {
       "kind": "invoke",
       "slice": "app-shell",
@@ -387,6 +498,77 @@
       "returns": "{ status: 'ok' | 'error', error? }",
       "valid": [[]],
       "invalid": [["extra"], [null], [1, 2]]
+    },
+    "storeEmbedShow": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "{ status: 'ok' | 'error', error? }",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "storeEmbedClose": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "{ status: 'ok' | 'error', error? }",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "storeEmbedTakeNavEvents": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "StoreEmbedNavEvent[]",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "storeEmbedBack": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "{ status: 'ok', navState } | { status: 'error', error }",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "storeEmbedForward": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "{ status: 'ok', navState } | { status: 'error', error }",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "storeEmbedReload": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "{ status: 'ok', navState } | { status: 'error', error }",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "storeEmbedNavigate": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "url",
+          "type": "string",
+          "maxLength": 8192,
+          "maxLengthUnit": "utf16",
+          "format": "url"
+        }
+      ],
+      "returns": "{ status: 'ok', navState } | { status: 'error', error }",
+      "valid": [["https://store.steampowered.com/app/220"]],
+      "invalid": [
+        [""],
+        [42],
+        [],
+        ["https://x.test/", "extra"],
+        ["not a url"],
+        [null]
+      ]
     },
     "dialogDisplayed": {
       "kind": "send",
