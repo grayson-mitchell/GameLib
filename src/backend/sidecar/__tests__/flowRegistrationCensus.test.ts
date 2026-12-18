@@ -133,7 +133,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 98 Plan 11: invoke 6 -> 5 -- `getLaunchOptions` is a native `app-shell` channel.
   // Phase 98 Plan 12: invoke 5 -> 3 -- `isGameAvailable` and `changeInstallPath` are native `app-shell` channels.
   // Phase 98 Plan 12: send 1 -> 0 -- `changeGameVersionPinnedStatus` is a native `app-shell` send.
-  'gameDetailsFlowRegistration.ts': { invoke: 3, send: 0 },
+  // Phase 98.1 Plan 07 (2026-12-19): invoke 3 -> 2 -- `getGameSettings` is a native `settings` channel.
+  'gameDetailsFlowRegistration.ts': { invoke: 2, send: 0 },
   // Phase 94 Plan 29 (D-16): the `humbleFlowRegistration.ts` row (invoke 13, send 1, after 94-13 made
   // `humbleGetGiftedAt` and `humbleGetOwnershipOverrides` native) and the `humbleLoginFlowRegistration.ts` row
   // (invoke 3, send 1) are gone -- every Humble renderer channel is a native `humble` channel, so both modules
@@ -173,7 +174,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 98 Plan 12 (2026-12-18): invoke 6 -> 5 -- `isNative` is a native `app-shell` invoke of the Rust router.
   // Phase 98.1 Plan 07 (2026-12-19): invoke 5 -> 4 and send 1 -> 0 -- `requestAppSettings` and `setSetting` are native `settings`
   // channels of the Rust router.
-  'settingsFlowRegistration.ts': { invoke: 4, send: 0 },
+  // Phase 98.1 Plan 07 (2026-12-19): invoke 4 -> 3 -- `requestGameSettings` is a native `settings` channel.
+  'settingsFlowRegistration.ts': { invoke: 3, send: 0 },
   // Phase 72 Plan 09 (2026-11-08): send 17 -> 16 -- the renderer `removeFolder` channel deleted (D-09).
   // Quick 261115-tk8 (2026-11-15, 6254354b2): send 16 -> 11 -- the dead Heroic-era link channels
   // `openWeblate`, `openSupportPage`, `openDiscordLink`, `openGithubSponsorsPage` and
@@ -436,8 +438,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 43 -> 41 by Phase 98.1 Plan 07 (2026-12-19): `requestAppSettings` (settings invoke 5 -> 4) and `setSetting` (settings
  * send 1 -> 0) went native. The floor is the measured count.
+ *
+ * Lowered 41 -> 39 by Phase 98.1 Plan 07 (2026-12-19): `requestGameSettings` (settings invoke 4 -> 3) and `getGameSettings`
+ * (gameDetails invoke 3 -> 2) went native. The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 41
+const REGISTRATIONS_FLOOR = 39
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -509,7 +514,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=43 registrations, >=10 modules with at least one)', () => {
+    it('the registration counter finds the family (>=39 registrations, >=10 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send

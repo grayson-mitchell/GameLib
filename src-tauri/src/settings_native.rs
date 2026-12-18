@@ -17,18 +17,23 @@
 use std::sync::Arc;
 
 use gamelib_core::emitter::FrontendEmitter;
-use gamelib_engine::config::{global_settings_merged, SettingsFacts};
+use gamelib_engine::config::{
+    game_settings, global_settings_merged, read_stored_game_config, SettingsFacts,
+};
 use gamelib_engine::ctx::EngineCtx;
 use gamelib_engine::settings_write::{
     resync_settings_mirror, set_setting, write_fresh_profile, write_game_config, WriteRefusal,
 };
-use serde_json::{json, Value};
+use gamelib_steambridge::bottled::facts::bottle_game_settings;
+use gamelib_steamlaunch::route::is_bottle_eligible;
+use serde_json::{json, Map, Value};
 
+use crate::game_native::{app_name_arg, parse_get_game_info};
 use crate::ipc_contract::{SettingsSetArgs, SettingsWriteConfigArgs};
 use crate::native_router::{
     invalid_args, CheckedReply, NativeCtx, NativeFuture, NativeSendJob, SendPayload,
 };
-use crate::{engine_dispatch, gog_dispatch, legendary_dispatch, shell_log};
+use crate::{engine_dispatch, gog_dispatch, legendary_dispatch, shell_log, steambridge_dispatch};
 
 /// The job name of [`settings_barrier`]'s no-op: not a channel the renderer can send.
 pub(crate) const SETTINGS_BARRIER_JOB: &str = "settings:barrier";
@@ -260,6 +265,142 @@ async fn request_app_settings_over(
     .await
 }
 
+/// What a game's settings read asks of the shell beyond the engine context's documents.
+pub(crate) trait SettingsSources: Send + Sync {
+    /// Whether this host is macOS, the one host a title can be bottle-eligible on.
+    fn is_mac(&self) -> bool;
+    /// Whether the Steam library holds the title.
+    fn in_steam_library(&self, app_id: &str) -> bool;
+    /// The Steam metadata cache's entry for the title, which eligibility reads.
+    fn steam_metadata(&self, app_id: &str) -> Option<Value>;
+    /// The Steam bottle's composed settings.
+    fn bottle_settings(&self, engine: &Arc<EngineCtx>) -> Value;
+}
+
+/// The shell's production [`SettingsSources`]: the Steam library owner and the bottle composition of the bridge.
+struct ShellSettingsSources;
+
+impl SettingsSources for ShellSettingsSources {
+    fn is_mac(&self) -> bool {
+        cfg!(target_os = "macos")
+    }
+
+    fn in_steam_library(&self, app_id: &str) -> bool {
+        gamelib_steamlib::dispatch::facade::current()
+            .is_some_and(|owner| owner.get(app_id).is_some())
+    }
+
+    fn steam_metadata(&self, app_id: &str) -> Option<Value> {
+        let owner = gamelib_steamlib::dispatch::facade::current()?;
+        owner.metadata_entry(app_id).map(|entry| entry.to_value())
+    }
+
+    fn bottle_settings(&self, engine: &Arc<EngineCtx>) -> Value {
+        steambridge_dispatch::bottle_settings(engine)
+    }
+}
+
+/// Which rule may send a game's settings read to the Steam bottle.
+#[derive(Clone, Copy)]
+pub(crate) enum SteamRead {
+    /// `requestGameSettings` names no runner: the Steam library holding the app is what makes it a Steam title (D-09).
+    IfInLibrary,
+    /// The read named the Steam runner.
+    Named,
+    /// The read named another runner.
+    Never,
+}
+
+/// One game's settings: a bridged Steam title's bottle settings with its own over them, else `game_settings`.
+async fn game_settings_over(
+    ctx: &NativeCtx,
+    engine: Option<Arc<EngineCtx>>,
+    facts: fn() -> SettingsFacts,
+    sources: Arc<dyn SettingsSources>,
+    app_name: String,
+    read: SteamRead,
+) -> Result<Value, String> {
+    settings_barrier(ctx).await?;
+    let engine = engine.ok_or_else(|| "settings:not-ready".to_string())?;
+    read_blocking("settings-game-read", move || {
+        let steam = match read {
+            SteamRead::IfInLibrary => sources.in_steam_library(&app_name),
+            SteamRead::Named => true,
+            SteamRead::Never => false,
+        };
+        if steam && is_bottle_eligible(sources.is_mac(), sources.steam_metadata(&app_name).as_ref())
+        {
+            let title = title_entry(&engine, &app_name);
+            bottle_game_settings(sources.bottle_settings(&engine), title.as_ref())
+        } else {
+            Value::Object(game_settings(&engine, &facts(), &app_name))
+        }
+    })
+    .await
+}
+
+/// A Steam title's own stored entry (`readStoredTitleConfig`): an app id is 1 to 10 digits.
+fn title_entry(engine: &EngineCtx, app_id: &str) -> Option<Map<String, Value>> {
+    if !(1..=10).contains(&app_id.len()) || !app_id.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    read_stored_game_config(engine, app_id)
+}
+
+/// `requestGameSettings` (invoke, slice `settings`): `[appName]`.
+pub(crate) fn request_game_settings(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        if args.len() > 1 {
+            return Err(invalid_args(
+                "requestGameSettings",
+                &["(args)"],
+                &["too_big"],
+            ));
+        }
+        let app_name = app_name_arg(args.first())
+            .map_err(|(path, code)| invalid_args("requestGameSettings", &[path], &[code]))?;
+        game_settings_over(
+            &ctx,
+            engine_dispatch::engine_ctx().cloned(),
+            boot_facts,
+            Arc::new(ShellSettingsSources),
+            app_name,
+            SteamRead::IfInLibrary,
+        )
+        .await
+    })
+}
+
+/// `getGameSettings` (invoke, slice `settings`): `[appName, runner]`. A read that fails answers `null`.
+pub(crate) fn get_game_settings(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let (app_name, runner) = parse_get_game_info(&args)
+            .map_err(|(path, code)| invalid_args("getGameSettings", &[path], &[code]))?;
+        let read = game_settings_over(
+            &ctx,
+            engine_dispatch::engine_ctx().cloned(),
+            boot_facts,
+            Arc::new(ShellSettingsSources),
+            app_name,
+            if runner == "steam" {
+                SteamRead::Named
+            } else {
+                SteamRead::Never
+            },
+        )
+        .await;
+        if let Err(word) = &read {
+            shell_log(&format!("getGameSettings failed: {word}"));
+        }
+        Ok(or_null(read))
+    })
+}
+
+/// `getGameSettings`' answer to a read that did not happen.
+fn or_null(read: Result<Value, String>) -> Value {
+    read.unwrap_or(Value::Null)
+}
+
 /// A settings read on the blocking pool (it opens documents, and the boot facts look for Steam on disk). It holds a
 /// shutdown registrant for exactly as long as it runs.
 async fn read_blocking<T: Send + 'static>(
@@ -302,8 +443,8 @@ mod tests {
 
     use super::{
         apply_setting_over, apply_write_config_over, boot_facts, boot_settings_with,
-        parse_set_setting, request_app_settings_over, run_set_setting_over, settings_barrier,
-        SETTINGS_BARRIER_JOB,
+        game_settings_over, or_null, parse_set_setting, request_app_settings_over,
+        run_set_setting_over, settings_barrier, SettingsSources, SteamRead, SETTINGS_BARRIER_JOB,
     };
     use crate::native_router::{
         spawn_slice_worker_with, NativeCtx, NativeHost, NativeSendJob, SendPayload, SETTINGS_SLICE,
@@ -876,6 +1017,172 @@ mod tests {
         assert_eq!(answer, Ok(()));
         assert!(pushes.is_empty());
         assert_eq!(game(&fake, "app-a")["app-a"], json!({"showFps": true}));
+    }
+
+    /// A Mac whose Steam library holds `library`, with one bridged title's metadata and a fixed bottle.
+    struct Sources {
+        mac: bool,
+        library: &'static [&'static str],
+    }
+
+    /// The title whose metadata says it has no Mac build.
+    const BRIDGED: &str = "1245620";
+
+    impl SettingsSources for Sources {
+        fn is_mac(&self) -> bool {
+            self.mac
+        }
+
+        fn in_steam_library(&self, app_id: &str) -> bool {
+            self.library.contains(&app_id)
+        }
+
+        fn steam_metadata(&self, app_id: &str) -> Option<Value> {
+            (app_id == BRIDGED).then(|| json!({"platformsCaptured": true, "is_mac_native": false}))
+        }
+
+        fn bottle_settings(&self, _engine: &Arc<EngineCtx>) -> Value {
+            json!({"wineCrossoverBottle": "GameLibSteam", "launcherArgs": "--global"})
+        }
+    }
+
+    /// One game settings read over `fake`.
+    fn read_game(fake: &Fake, sources: Sources, app: &str, read: SteamRead) -> Value {
+        let ctx = NativeCtx::for_tests(Arc::new(NoHost), None);
+        tauri::async_runtime::block_on(game_settings_over(
+            &ctx,
+            Some(Arc::new(Fake::context(fake.home.root()))),
+            SettingsFacts::default,
+            Arc::new(sources),
+            app.to_string(),
+            read,
+        ))
+        .expect("the read answers")
+    }
+
+    fn mac_with(library: &'static [&'static str]) -> Sources {
+        Sources { mac: true, library }
+    }
+
+    /// What `game_settings` itself answers for `app` over `fake`.
+    fn own_settings(fake: &Fake, app: &str) -> Value {
+        Value::Object(gamelib_engine::config::game_settings(
+            &Fake::context(fake.home.root()),
+            &SettingsFacts::default(),
+            app,
+        ))
+    }
+
+    fn with_title_settings(fake: &Fake) {
+        for (key, value) in [("launcherArgs", "-title"), ("engineOverride", "crossover")] {
+            set(
+                fake,
+                json!({"appName": BRIDGED, "key": key, "value": value}),
+            )
+            .0
+            .unwrap();
+        }
+    }
+
+    /// The bottle settings of [`Sources`] with [`with_title_settings`] over them.
+    fn bottled() -> Value {
+        json!({
+            "wineCrossoverBottle": "GameLibSteam",
+            "launcherArgs": "-title",
+            "engineOverride": "crossover",
+            "steamEngineOverride": "crossover",
+        })
+    }
+
+    #[test]
+    fn a_bridged_title_the_steam_library_has_answers_the_bottle_settings_with_its_own_over_them() {
+        let fake = Fake::new();
+        fake.boot();
+        with_title_settings(&fake);
+        assert_eq!(
+            read_game(&fake, mac_with(&[BRIDGED]), BRIDGED, SteamRead::IfInLibrary),
+            bottled()
+        );
+        // A read that names the Steam runner asks no library, as the Steam router did not.
+        assert_eq!(
+            read_game(&fake, mac_with(&[]), BRIDGED, SteamRead::Named),
+            bottled()
+        );
+    }
+
+    #[test]
+    fn an_app_the_steam_library_lacks_answers_game_settings() {
+        // The D-09 gate: eligibility alone never sends a read with no runner to the bottle.
+        let fake = Fake::new();
+        fake.boot();
+        with_title_settings(&fake);
+        assert_eq!(
+            read_game(&fake, mac_with(&[]), BRIDGED, SteamRead::IfInLibrary),
+            own_settings(&fake, BRIDGED)
+        );
+    }
+
+    #[test]
+    fn a_title_that_is_not_bottle_eligible_or_another_runners_read_answers_game_settings() {
+        let fake = Fake::new();
+        fake.boot();
+        with_title_settings(&fake);
+        let own = own_settings(&fake, BRIDGED);
+        assert_ne!(own, bottled());
+        // In the library with no metadata that rules out a Mac build.
+        assert_eq!(
+            read_game(&fake, mac_with(&["220"]), "220", SteamRead::IfInLibrary),
+            own_settings(&fake, "220")
+        );
+        // Any host but macOS.
+        let linux = Sources {
+            mac: false,
+            library: &[BRIDGED],
+        };
+        assert_eq!(read_game(&fake, linux, BRIDGED, SteamRead::Named), own);
+        // Another runner's read of the same name.
+        assert_eq!(
+            read_game(&fake, mac_with(&[BRIDGED]), BRIDGED, SteamRead::Never),
+            own
+        );
+    }
+
+    #[test]
+    fn a_game_read_waits_for_the_write_sent_before_it() {
+        let fake = Fake::new();
+        fake.boot();
+        let engine = Arc::new(Fake::context(fake.home.root()));
+        let ctx = slow_settings_ctx(Arc::clone(&engine), Duration::from_millis(100));
+        send(
+            &ctx,
+            json!({"appName": "app-a", "key": "showFps", "value": true}),
+        );
+        let read = tauri::async_runtime::block_on(game_settings_over(
+            &ctx,
+            Some(engine),
+            SettingsFacts::default,
+            Arc::new(mac_with(&[])),
+            "app-a".to_string(),
+            SteamRead::Never,
+        ))
+        .expect("the read answers");
+        assert_eq!(read["showFps"], true);
+    }
+
+    #[test]
+    fn a_game_read_that_cannot_happen_is_an_error_and_null_for_the_runner_read() {
+        let ctx = NativeCtx::for_tests(Arc::new(NoHost), None);
+        let read = tauri::async_runtime::block_on(game_settings_over(
+            &ctx,
+            None,
+            SettingsFacts::default,
+            Arc::new(mac_with(&[])),
+            "app-a".to_string(),
+            SteamRead::IfInLibrary,
+        ));
+        assert_eq!(read, Err("settings:not-ready".to_string()));
+        assert_eq!(or_null(read), Value::Null);
+        assert_eq!(or_null(Ok(json!({"a": 1}))), json!({"a": 1}));
     }
 
     #[test]

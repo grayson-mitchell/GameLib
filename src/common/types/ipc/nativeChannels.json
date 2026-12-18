@@ -5628,6 +5628,57 @@
       "returns": "AppSettings",
       "valid": [[]],
       "invalid": [["x"], [null], [{}]]
+    },
+    "requestGameSettings": {
+      "kind": "invoke",
+      "slice": "settings",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "GameSettings",
+      "valid": [["1245620"], ["abc"]],
+      "invalid": [[], [""], [1], [null], ["abc", "steam"]]
+    },
+    "getGameSettings": {
+      "kind": "invoke",
+      "slice": "settings",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "GameSettings | null",
+      "valid": [
+        ["1245620", "steam"],
+        ["abc", "legendary"],
+        ["abc", "gog"],
+        ["abc", "nile"],
+        ["abc", "sideload"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
     }
   }
 }

@@ -1,7 +1,5 @@
 import { z } from 'zod'
 
-import type { GameSettings } from '../../types'
-
 import {
   nonEmptyString,
   runnerArg,
@@ -18,7 +16,7 @@ export const gameDetailsAsyncArgs = {
   kill: z.tuple([nonEmptyString(), runnerArg()]),
   // Phase 98 (98-10): `getGameInfo` is a native `app-shell` channel (`nativeChannels.json`); its strict decode lives in the Rust handler.
   // Phase 98 (98-11): `getExtraInfo` is a native `app-shell` channel (`nativeChannels.json`); its strict decode lives in the Rust handler.
-  getGameSettings: z.tuple([nonEmptyString(), runnerArg()]),
+  // Phase 98.1 (98.1-07): `getGameSettings` is a native `settings` channel (`nativeChannels.json`).
   // Phase 98 (98-11): `getInstallInfo` is a native `app-shell` channel (`nativeChannels.json`); its strict decode lives in the Rust handler.
   repair: z.tuple([nonEmptyString(), runnerArg()])
   // Phase 98 (98-12): `changeInstallPath` and `isGameAvailable` are native `app-shell` channels (`nativeChannels.json`); their strict decode
@@ -36,7 +34,6 @@ export type MetadataOverride = {
 
 interface GameDetailsAsyncReturns {
   kill: Promise<void>
-  getGameSettings: Promise<GameSettings | null>
   repair: Promise<void>
 }
 

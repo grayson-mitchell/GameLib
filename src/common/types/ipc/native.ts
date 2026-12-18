@@ -10,6 +10,7 @@ import type {
   AntiCheatInfo,
   AppManagementStatus,
   AppSettings,
+  GameSettings,
   ConnectivitySnapshot,
   ConnectivityStatus,
   DMQueueElement,
@@ -115,6 +116,11 @@ interface SteamGridQuery {
 export interface NativeAsync {
   // Phase 98.1 (98.1-07): the global settings, answered by the Rust `settings` slice after every `setSetting` sent before the call.
   requestAppSettings: () => Promise<AppSettings>
+  requestGameSettings: (appName: string) => Promise<GameSettings>
+  getGameSettings: (
+    appName: string,
+    runner: Runner
+  ) => Promise<GameSettings | null>
   getHeroicVersion: () => string
   // Phase 98 (98-01): the OS clipboard's text, read by the Rust `app-shell` slice through the app host on the blocking pool. It answers
   // `''` when the clipboard cannot be read and never rejects for a read failure (the sign-in dialog consumes the value directly).

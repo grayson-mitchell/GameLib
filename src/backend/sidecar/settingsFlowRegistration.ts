@@ -1,30 +1,9 @@
 /**
- * Curated settings read + write channel registration.
+ * Curated settings write + generic-read channel registration.
  *
- * READ side (Phase 30 Plan 06, gap closure for Gap 2 / UAT Test 8 — see
- * `.planning/debug/settings-unreachable-tauri.md`). Registers the two READ
- * invoke handler the Settings screen and `useSettingsContext` need at mount,
- * importing the REAL backend code paths unchanged (mirrors
- * `installFlowRegistration.ts`'s own objective — prove the real logic runs
- * behind the new transport, not a reimplementation). `requestAppSettings`, the
- * other one, is a native `settings` channel since 98.1-07:
- *
- *   - `requestGameSettings(appName)` -> the exact steam-routing-then-
- *     GameConfig-fallback logic from `main.ts:1012-1015`: if the in-memory
- *     Steam library Map (`storeManagers/steam/state.ts`, exported as
- *     `library`, aliased here as `steamLibrary`) has `appName`, route through
- *     `deps.managers.library.steam.getGame(appName).getSettings()`; otherwise
- *     fall back to `deps.gameConfigs.get(appName).getSettings()`.
- *
- * These were originally filed under 30-PORTED-CHANNELS.md's "Deliberately NOT
- * ported this phase" list as two of the six `DownloadDialog` channels — that
- * rationale ("DownloadDialog never mounts for runner === 'steam'") only
- * considered the `DownloadDialog` call site and missed that the Settings
- * screen (`frontend/screens/Settings/index.tsx`) AND `useSettingsContext`
- * BOTH call `requestAppSettings`/`requestGameSettings` at mount, independent
- * of `DownloadDialog` — leaving Settings permanently stuck on its loading
- * gate under Tauri (UAT Test 8, Gap 2). Porting these two bounded READ
- * handlers is what makes Settings reachable AND functional.
+ * The settings READS are not here: `requestAppSettings`, `requestGameSettings` and `getGameSettings` are native
+ * `settings` channels of the Rust router since 98.1-07 (`settings_native.rs`, which also holds the steam-routing of a
+ * bridged title's settings).
  *
  * WRITE side + generic reads (Phase 31 Plan 01, REQ-31-01/REQ-31-02/REQ-31-05/
  * REQ-31-07). Registers `writeConfig` (invoke), the install dialogs' write path. Since
@@ -50,7 +29,6 @@
  */
 
 import type { SendFrontendMessage } from '../host/frontendMessage'
-import type { GameConfigs } from '../game_config'
 import type { AppInfo } from '../process/context'
 
 import type { IpcRegistry } from './ipcRegistry'
@@ -60,11 +38,11 @@ import { logError } from '../logger'
 import type { RequestRustInvoke } from '../host'
 import { RUST_SETTINGS_WRITE_CONFIG } from 'common/types/sidecarTransport'
 import type { AppSettings } from 'common/types'
-import type { BootServices, Stores, StoreManagers } from '../services/types'
+import type { BootServices, Stores } from '../services/types'
 
 /**
- * Registers the 4 settings read/write channels (all invoke; 98.1-07 moved `requestAppSettings` and the
- * `setSetting` send to Rust). The name "the two settings-read invoke handlers" described
+ * Registers the 3 settings channels (all invoke; 98.1-07 moved the settings reads and the `setSetting` send
+ * to Rust). The name "the two settings-read invoke handlers" described
  * this module at Phase 30 plan 06 and was never updated as the write side and
  * the slice-6 diagnostics channels landed. Called once from
  * `handlers.ts` — this module owns no side effects at import time beyond the
@@ -73,15 +51,11 @@ import type { BootServices, Stores, StoreManagers } from '../services/types'
  */
 export function registerSettingsFlows(deps: {
   ipc: Pick<IpcRegistry, 'handle' | 'on'>
-  managers: Pick<StoreManagers, 'library'>
   stores: Pick<Stores, 'kvs'>
-  gameConfigs: Pick<GameConfigs, 'get'>
   appInfo: Pick<AppInfo, 'version'>
   paths: Pick<BootServices['paths'], 'publicDir' | 'gamesConfigPath'>
   /** The boot process runner (66.2); consumers converted by 66.2-05. */
   runner: BootServices['runner']
-  /** The boot-owned Steam library map (D-66.3-13). */
-  steamSession: Pick<BootServices['steamSession'], 'libraryState'>
   sendFrontendMessage: SendFrontendMessage
   requestRustInvoke: RequestRustInvoke
 }): void {
@@ -118,19 +92,8 @@ export function registerSettingsFlows(deps: {
     }
   }
 
-  // Phase 98.1 (98.1-07): `requestAppSettings` and `setSetting` are native `settings` channels (the Rust `settings_native`); this
-  // module registers neither (one owner).
-
-  deps.ipc.handle(
-    'requestGameSettings',
-    async (_event: unknown, ...args: unknown[]) => {
-      const appName = args[0] as string
-      if (deps.steamSession.libraryState.library.has(appName)) {
-        return deps.managers.library.steam.getGame(appName).getSettings()
-      }
-      return deps.gameConfigs.get(appName).getSettings()
-    }
-  )
+  // Phase 98.1 (98.1-07): `requestAppSettings`, `requestGameSettings` and `setSetting` are native `settings` channels (the Rust
+  // `settings_native`); this module registers none of them (one owner).
 
   // ── WRITE PATH (Phase 31 Plan 01, REQ-31-02/REQ-31-05/REQ-31-07; Rust since 98.1-05) ──
   //

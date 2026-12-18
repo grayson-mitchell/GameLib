@@ -1,7 +1,5 @@
 import { z } from 'zod'
 
-import type { AppSettings, GameSettings } from '../../types'
-
 import { nonEmptyString, type InvokeFns, type SendFns } from './schemaTypes'
 import { appSettingsSchema } from './settingsSchema'
 
@@ -19,7 +17,7 @@ export const settingsAsyncArgs = {
   // Phase 98 (98-01): `getMaxCpus` is a native `app-shell` invoke of the Rust router (nativeChannels.json).
   showUpdateSetting: noArgs,
   // Phase 98.1 (98.1-07): `requestAppSettings` is a native `settings` channel (`nativeChannels.json`).
-  requestGameSettings: z.tuple([nonEmptyString()]),
+  // Phase 98.1 (98.1-07): `requestGameSettings` is a native `settings` channel too.
   writeConfig: z.tuple([
     z.strictObject({ appName: nonEmptyString(), config: configArg })
   ]),
@@ -31,7 +29,6 @@ export const settingsAsyncArgs = {
 
 interface SettingsAsyncReturns {
   showUpdateSetting: boolean
-  requestGameSettings: Promise<GameSettings>
   writeConfig: void
   hasExecutable: Promise<boolean>
 }

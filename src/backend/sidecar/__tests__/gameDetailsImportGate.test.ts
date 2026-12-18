@@ -317,8 +317,13 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
   // serves them (the `settings` slice); with them go the now-unused `config` dependency, the `settings_set` import and docstring
   // wording. No other channel, argument, guard or `steamLibrary.has` gate moved. Registered set 6 -> 4. Prior digest:
   // 6ee7f916499d8e177e5c614dfd17f1c98c61e76cc3a463780af296e661a64ee6
+  // Phase 98.1 / 98.1-07 (2026-12-19): re-pin -- `requestGameSettings`, the registration that carried the `steamLibrary.has`
+  // bottle-launch gate, was deleted because the Rust native router serves it (the `settings` slice); with it go the `managers`,
+  // `gameConfigs` and `steamSession` dependencies and the module docstring's read half. The D-09 Steam-library gate is now pinned
+  // by the `settings_native` case `an_app_the_steam_library_lacks_answers_game_settings`. Registered set 4 -> 3. Prior digest:
+  // 25803c37be42d4bd6957f0375731c9a6f1e31b3c86a8a4e0569022b1a57be3d4
   const SETTINGS_FLOW_REGISTRATION_SHA256 =
-    '25803c37be42d4bd6957f0375731c9a6f1e31b3c86a8a4e0569022b1a57be3d4'
+    'ad1c9f8b64261631e360bc0f305daca48dee4895788119c83d105509fe1f28c8'
 
   it('REQ-34.2-10/D-09 Gate 7: settingsFlowRegistration.ts matches its committed sha256 digest', () => {
     const filePath = join(__dirname, '../settingsFlowRegistration.ts')
@@ -326,17 +331,16 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
       .update(normaliseLineEndings(readFileSync(filePath, 'utf-8')))
       .digest('hex')
 
-    // If this fails because the file was DELIBERATELY edited: this file
-    // carries a shipped, hardware-proven bottle-launch fix
-    // (`steamLibrary.has(appName)`, REQ-34.2-10 / D-09) that must never be
-    // silently altered. Recompute deliberately
+    // If this fails because the file was DELIBERATELY edited: this file is
+    // under REQ-34.2-10 / D-09 do-not-touch (it carried the bottle-launch fix
+    // until 98.1-07 moved that gate to `settings_native.rs`). Recompute deliberately
     // (`shasum -a 256 src/backend/sidecar/settingsFlowRegistration.ts`),
     // update SETTINGS_FLOW_REGISTRATION_SHA256 above, and state the reason in
     // the commit message -- never silently.
     expect(digest).toBe(SETTINGS_FLOW_REGISTRATION_SHA256)
   })
 
-  // Semantic pin (Layer 2): the exact six-channel set, parsed out of the
+  // Semantic pin (Layer 2): the exact channel set, parsed out of the
   // comment-stripped source -- survives a legitimate reformat (which changes
   // the digest but not the channel set) while still catching a rewrite.
   // Mirrors `longRunningChannels.test.ts`'s own exact-set idiom so both
@@ -344,16 +348,15 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
   const EXPECTED_SETTINGS_FLOW_CHANNELS = [
     'writeConfig',
     'showUpdateSetting',
-    'hasExecutable',
-    'requestGameSettings'
+    'hasExecutable'
     // Phase 98 Plan 12 moved `isNative` to the native `app-shell` slice, so it left.
     // Phase 34.4 Plan 03, REQ-34.4-06 added the GOG private-branch pair
     // (`getPrivateBranchPassword`, `setPrivateBranchPassword`); Phase 92.1
     // Plan 04 (D-21) moved both to the native `gog` slice, so they left.
-    // Phase 98.1 Plan 07 moved `requestAppSettings` and `setSetting` to the native `settings` slice.
+    // Phase 98.1 Plan 07 moved `requestAppSettings`, `requestGameSettings` and `setSetting` to the native `settings` slice.
   ]
 
-  it('REQ-34.2-10/D-09 Gate 7 semantic pin: settingsFlowRegistration.ts registers exactly these four channels', () => {
+  it('REQ-34.2-10/D-09 Gate 7 semantic pin: settingsFlowRegistration.ts registers exactly these three channels', () => {
     const filePath = join(__dirname, '../settingsFlowRegistration.ts')
     const stripped = stripComments(readFileSync(filePath, 'utf-8'))
     const channelPattern = /deps\.ipc\.(?:handle|on)\(\s*['"]([^'"]+)['"]/g
@@ -367,23 +370,16 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
     // intentional (a REQ-34.2-10 / D-09 do-not-touch file), state the reason
     // in the commit, then update this list AND the sha256 digest above
     // together, never one without the other.
-    expect(found.size).toBe(4)
+    expect(found.size).toBe(3)
     expect([...found].sort()).toEqual(
       [...EXPECTED_SETTINGS_FLOW_CHANNELS].sort()
     )
   })
 
-  it('REQ-34.2-10/D-09 Gate 7 semantic pin: the requestGameSettings registration still contains the steam library `.has(` bottle-launch fix', () => {
-    const filePath = join(__dirname, '../settingsFlowRegistration.ts')
-    const stripped = stripComments(readFileSync(filePath, 'utf-8'))
-
-    // Comment-stripped first so a docstring merely mentioning the library map
-    // cannot satisfy this gate on its own -- this is the specific
-    // Steam-detection workaround D-09 exists to protect (from the
-    // `debug/steam-bottle-game-no-launch` investigation). 66.3-13: the map is
-    // read through the boot-owned `steamSession.libraryState` slice.
-    expect(stripped).toMatch(/steamSession\.libraryState\.library\.has\(/)
-  })
+  // Phase 98.1 / 98.1-07 (2026-12-19): the source pin that required `steamSession.libraryState.library.has(` in the
+  // `requestGameSettings` registration is retired with that registration. The bottle-launch gate it protected (D-09: a read
+  // that names no runner goes to the bottle only for an app the Steam library holds) lives in `settings_native.rs` and is
+  // pinned by its case `an_app_the_steam_library_lacks_answers_game_settings`.
 
   // ── Gate 8 (REQ-34.2-14 do-not-touch, WR-01 replacement): electronUntouched
   // .test.ts is pinned to a committed sha256 digest of its own byte content --

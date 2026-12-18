@@ -11,10 +11,6 @@ const syncTable: FixtureTable<typeof settingsSyncArgs> = {}
 
 const asyncTable: FixtureTable<typeof settingsAsyncArgs> = {
   showUpdateSetting: { valid: [[]], invalid: [[1]] },
-  requestGameSettings: {
-    valid: [['default'], ['Fortnite']],
-    invalid: [[''], [5], []]
-  },
   writeConfig: {
     valid: [
       [{ appName: 'default', config: {} }],

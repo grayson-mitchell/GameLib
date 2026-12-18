@@ -129,7 +129,7 @@ fn runner_arg(arg: Option<&Value>) -> Result<&'static str, Rejection> {
 }
 
 /// The one app name argument: a string of 1 to 4096 UTF-16 units.
-fn app_name_arg(arg: Option<&Value>) -> Result<String, Rejection> {
+pub(crate) fn app_name_arg(arg: Option<&Value>) -> Result<String, Rejection> {
     let Some(Value::String(name)) = arg else {
         return Err(("0", "invalid_type"));
     };

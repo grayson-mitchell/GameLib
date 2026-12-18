@@ -172,13 +172,10 @@ export function registerHandlers(deps: {
   registerInstallFlows({ ...deps.services, ipc })
   registerSettingsFlows({
     ipc,
-    managers: deps.services.managers,
     stores: deps.services.stores,
     runner: deps.services.runner,
-    gameConfigs: deps.services.gameConfigs,
     appInfo: deps.services.appInfo,
     paths: deps.services.paths,
-    steamSession: deps.services.steamSession,
     sendFrontendMessage: deps.services.host.sendFrontendMessage,
     requestRustInvoke: deps.services.host.requestRustInvoke
   })

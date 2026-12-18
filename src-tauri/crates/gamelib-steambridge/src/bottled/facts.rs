@@ -121,10 +121,52 @@ pub fn settings(
 }
 
 /// The keys where the title's own file wins over the bottle and global settings.
-pub const TITLE_AUTHORITATIVE_KEYS: [&str; 0] = [];
+/// They are the title's launch options and what the renderer shows for them; every other key of the title's file is
+/// bottle-shaped, and a file that predates the bridge still carries it.
+pub const TITLE_AUTHORITATIVE_KEYS: [&str; 12] = [
+    "launcherArgs",
+    "targetExe",
+    "enviromentOptions",
+    "wrapperOptions",
+    "beforeLaunchScriptPath",
+    "afterLaunchScriptPath",
+    "language",
+    "verboseLogs",
+    "showFps",
+    "showMangohud",
+    "lastUsedLaunchOption",
+    "launchWithoutSteam",
+];
 
-/// The settings of a bridged title.
-pub fn bottle_game_settings(base: Value, _title_entry: Option<&Map<String, Value>>) -> Value {
+/// The settings of a bridged title (`getBottleGameSettings`): the bottle settings `base`, then the
+/// [`TITLE_AUTHORITATIVE_KEYS`] its stored entry carries, then its engine override (`engineOverride` when a string, else
+/// `steamEngineOverride`) under both keys, then its overlay override when it is `on` or `off`. `base` comes back
+/// unchanged when there is no entry or the entry carries none of these.
+pub fn bottle_game_settings(mut base: Value, title_entry: Option<&Map<String, Value>>) -> Value {
+    let (Some(settings), Some(entry)) = (base.as_object_mut(), title_entry) else {
+        return base;
+    };
+    for key in TITLE_AUTHORITATIVE_KEYS {
+        if let Some(value) = entry.get(key) {
+            settings.insert(key.to_string(), value.clone());
+        }
+    }
+    let engine = ["engineOverride", "steamEngineOverride"]
+        .iter()
+        .find_map(|key| entry.get(*key).and_then(Value::as_str));
+    if let Some(engine) = engine {
+        for key in ["engineOverride", "steamEngineOverride"] {
+            settings.insert(key.to_string(), Value::String(engine.to_string()));
+        }
+    }
+    if let Some(overlay @ ("on" | "off")) =
+        entry.get("steamOverlayOverride").and_then(Value::as_str)
+    {
+        settings.insert(
+            "steamOverlayOverride".to_string(),
+            Value::String(overlay.to_string()),
+        );
+    }
     base
 }
 

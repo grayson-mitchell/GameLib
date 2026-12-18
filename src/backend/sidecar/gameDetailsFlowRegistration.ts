@@ -12,11 +12,11 @@
  * objective — prove the real logic runs behind the new transport, not a
  * reimplementation, so the Electron and Tauri builds cannot drift apart):
  *
- *   invoke (3, `ipcMain.handle`):
+ *   invoke (2, `ipcMain.handle`):
  *     - (Phase 98, 98-11) `getInstallInfo` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - (Phase 98, 98-10) `getGameInfo` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - (Phase 98, 98-11) `getExtraInfo` is a native `app-shell` channel, served by Rust; its registration here is gone
- *     - `getGameSettings` -> `gamedetails/dispatch` (`main.ts:836-838`)
+ *     - (Phase 98.1, 98.1-07) `getGameSettings` is a native `settings` channel, served by Rust; its registration here is gone
  *     - (Phase 98, 98-12) `isGameAvailable` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - (Phase 98, 98-11) `getLaunchOptions` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - `kill` -> `gamedetails/dispatch` (`main.ts:1247`)
@@ -62,13 +62,9 @@
  *     `getWikiGameInfo`, `getAnticheatInfo`, `searchStores`,
  *     `getStoreSearchDeals`, `getItadSteamGids`, `removeRecent`) —
  *     plan 34.2-06's own `enrichmentFlowRegistration.ts`.
- *   - `requestGameSettings` — already registered by
- *     `settingsFlowRegistration.ts:113` with a Steam bottle-launch fix that
- *     `getGameSettings` does not have (D-09): registering it again here
- *     would double-register the channel AND reverse a deliberate decision.
- *     `getGameSettings` and `requestGameSettings` are near-duplicates by
- *     Electron's own design; deduping them is a recorded Phase 35 cutover
- *     cleanup, not this slice's work.
+ *   - `requestGameSettings` — a native `settings` channel since 98.1-07, as
+ *     `getGameSettings` is. The Rust handlers keep the D-09 difference: a read
+ *     that names no runner asks the Steam library before it goes to the bottle.
  *
  * Uses platformApi's own `ipcMain` directly (not `backend/ipc`'s typed
  * `addHandler`/`addListener`) — `backend/ipc.ts` itself imports the real
@@ -87,7 +83,7 @@
  */
 
 import type { IpcRegistry } from './ipcRegistry'
-import { getGameSettings, kill, repair } from '../gamedetails/dispatch'
+import { kill, repair } from '../gamedetails/dispatch'
 import type { GameDetailsDeps } from '../gamedetails/dispatch'
 import type { Runner } from 'common/types'
 
@@ -97,12 +93,12 @@ export interface GameDetailsFlowDeps extends GameDetailsDeps {
 }
 
 /**
- * Registers the 3 game-details channels (3 invoke + 0 send). Called once from `handlers.ts` — this module owns no side effects
+ * Registers the 2 game-details channels (2 invoke + 0 send). Called once from `handlers.ts` — this module owns no side effects
  * at import time beyond the imports above; the caller decides when
  * registration onto the handler registry happens.
  */
 export function registerGameDetailsFlows(deps: GameDetailsFlowDeps): void {
-  // ── invoke (3) ────────────────────────────────────────────────────────
+  // ── invoke (2) ────────────────────────────────────────────────────────
 
   // Phase 98 (98-10): `getGameInfo` is a native `app-shell` channel (the Rust `game_native::get_game_info`, every runner, the metadata
   // overrides attached in process); the sidecar registers no handler for it (one owner).
@@ -110,11 +106,8 @@ export function registerGameDetailsFlows(deps: GameDetailsFlowDeps): void {
   // Phase 98 (98-11): `getExtraInfo` is a native `app-shell` channel (the Rust `game_native::get_extra_info`); the sidecar registers no
   // handler for it (one owner).
 
-  deps.ipc.handle(
-    'getGameSettings',
-    async (_event: unknown, ...args: unknown[]) =>
-      getGameSettings(deps, args[0] as string, args[1] as Runner)
-  )
+  // Phase 98.1 (98.1-07): `getGameSettings` is a native `settings` channel (the Rust `settings_native::get_game_settings`); the
+  // sidecar registers no handler for it (one owner).
 
   // Phase 98 (98-11): `getInstallInfo` is a native `app-shell` channel (the Rust `game_native::get_install_info`; the read runs in the crates
   // off the router's worker); the sidecar registers no handler for it (one owner).

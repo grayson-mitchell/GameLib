@@ -116,7 +116,7 @@ jest.mock('backend/logger', () => ({
   LogPrefix: { Backend: 'Backend' }
 }))
 
-import { getGameSettings, kill, repair } from '../dispatch'
+import { kill, repair } from '../dispatch'
 import { createAbortRegistry } from '../../utils/aborthandler/aborthandler'
 
 describe('backend/gamedetails/dispatch.ts (REQ-34.2-01/REQ-34.2-09)', () => {
@@ -139,18 +139,8 @@ describe('backend/gamedetails/dispatch.ts (REQ-34.2-01/REQ-34.2-09)', () => {
   // `src-tauri/crates/gamelib-app/tests/fixtures/golden/game/getExtraInfo` and `gamelib-app/tests/golden_game.rs`.
 
   // ── getGameSettings ─────────────────────────────────────────────────
-  it('REQ-34.2-01 getGameSettings returns null and logs when the underlying getSettings() rejects', async () => {
-    const error = new Error('boom')
-    const gameDouble = makeGameDouble({
-      getSettings: jest.fn().mockRejectedValue(error)
-    })
-    managerMocks.steam.getGame.mockReturnValue(gameDouble)
-
-    const result = await getGameSettings(dispatchDeps, '440', 'steam')
-
-    expect(result).toBeNull()
-    expect(logErrorMock).toHaveBeenCalledWith(error, 'Backend')
-  })
+  // Phase 98.1 (98.1-07): `getGameSettings` is a native `settings` channel served by Rust. That a read which cannot happen answers
+  // `null` is `settings_native.rs`'s `a_game_read_that_cannot_happen_is_an_error_and_null_for_the_runner_read`.
 
   // ── kill ────────────────────────────────────────────────────────────
   it("REQ-34.2-01 kill calls callAbortController(appName) BEFORE getGame(appName).stop() and returns stop()'s result", async () => {

@@ -1504,6 +1504,11 @@ impl NativeRouter {
         // Phase 98.1 (98.1-07): the settings write and the reads behind it, on the durable `settings` slice. The sidecar no
         // longer registers either (one owner).
         invoke.insert("requestAppSettings", settings_native::request_app_settings);
+        invoke.insert(
+            "requestGameSettings",
+            settings_native::request_game_settings,
+        );
+        invoke.insert("getGameSettings", settings_native::get_game_settings);
         send.insert(
             "setSetting",
             SendRoute {
@@ -2097,7 +2102,15 @@ mod tests {
             .map(|(name, _)| name.as_str())
             .collect();
         settings.sort_unstable();
-        assert_eq!(settings, ["requestAppSettings", "setSetting"]);
+        assert_eq!(
+            settings,
+            [
+                "getGameSettings",
+                "requestAppSettings",
+                "requestGameSettings",
+                "setSetting"
+            ]
+        );
         let ctx = router.ctx();
         for name in settings {
             let spec = &m["channels"][name];
@@ -2117,9 +2130,15 @@ mod tests {
                 assert_eq!(tail(&err)["channel"], name, "{err}");
             }
             // The unit-test shell has no engine context, so a valid read is past the decode and the
-            // barrier on the router's own worker, and answers the fixed not-ready word.
+            // barrier on the router's own worker, and answers the fixed not-ready word; the runner's
+            // read answers `null` for any failure.
             for args in vectors(spec, "valid") {
-                let err = run(handler, &ctx, &args).expect_err(name);
+                let answer = run(handler, &ctx, &args);
+                if name == "getGameSettings" {
+                    assert_eq!(answer, Ok(Value::Null), "{args:?}");
+                    continue;
+                }
+                let err = answer.expect_err(name);
                 assert!(err.ends_with(":not-ready"), "{name}: {err}");
             }
         }

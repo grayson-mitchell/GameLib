@@ -40,7 +40,7 @@
 import type { StatusUpdateDeps } from 'backend/appRuntime'
 import i18next from 'i18next'
 
-import type { GameSettings, Runner } from 'common/types'
+import type { Runner } from 'common/types'
 import { storeCapabilities } from 'common/storeCapabilities'
 
 import type { Stores, StoreManagers, ManagerDeps } from '../services/types'
@@ -74,18 +74,8 @@ export interface GameDetailsDeps extends NotifyDeps, StatusUpdateDeps {
 // Phase 98 (98-11): `getExtraInfo` is a native `app-shell` channel, answered by Rust (`game_native.rs`, over `gamelib_app::game`); its TS
 // body is deleted. The goldens recorded from it are `src-tauri/crates/gamelib-app/tests/fixtures/golden/game/getExtraInfo`.
 
-export async function getGameSettings(
-  deps: GameDetailsDeps,
-  appName: string,
-  runner: Runner
-): Promise<GameSettings | null> {
-  try {
-    return await deps.managers.library[runner].getGame(appName).getSettings()
-  } catch (error) {
-    logError(error, LogPrefix.Backend)
-    return null
-  }
-}
+// Phase 98.1 (98.1-07): `getGameSettings` is a native `settings` channel, answered by Rust (`settings_native.rs`: a bridged Steam
+// title's bottle settings, else `gamelib_engine::config::game_settings`); its TS body is deleted.
 
 // Phase 98 (98-11): `getInstallInfo` is a native `app-shell` channel, answered by Rust (`game_native.rs`, over `gamelib_app::game`); its TS
 // body is deleted. The goldens recorded from it are `src-tauri/crates/gamelib-app/tests/fixtures/golden/game/getInstallInfo`.

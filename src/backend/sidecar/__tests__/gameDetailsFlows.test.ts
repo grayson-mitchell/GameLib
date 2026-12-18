@@ -419,7 +419,6 @@ async function flush(): Promise<void> {
 }
 
 const ALL_SIDECAR_CHANNELS: [string, unknown[]][] = [
-  ['getGameSettings', ['app-1', 'legendary']],
   ['kill', ['app-1', 'legendary']],
   ['repair', ['app-1', 'legendary']]
   // Phase 98 Plan 12: `isGameAvailable` and `changeInstallPath` are native `app-shell` channels, so the sidecar registers neither.
@@ -467,20 +466,8 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
   // Phase 98 (98-11): `getExtraInfo` is a native `app-shell` channel (Rust `game_native`); its cases are pinned by the goldens in
   // `gamelib-app/tests/fixtures/golden/game/getExtraInfo`.
 
-  it('REQ-34.2-01 getGameSettings (invoke) resolves the real GameSettings from the mocked manager', async () => {
-    const settings = { winePrefix: '/wine' }
-    steamManager.getGame.mockReturnValue(
-      makeGameHandle({ getSettings: jest.fn(() => Promise.resolve(settings)) })
-    )
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'gs-1', 'getGameSettings', ['app-1', 'steam'])
-    await flush()
-
-    const response = findResponse(frames, 'gs-1')
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toMatchObject(settings)
-  })
+  // Phase 98.1 (98.1-07): `getGameSettings` is a native `settings` channel (Rust `settings_native`); its cases are that module's tests
+  // and the `bottle_game_settings` goldens.
 
   it('REQ-34.2-01 kill (invoke) calls callAbortController BEFORE .stop() — call-order proof', async () => {
     const callOrder: string[] = []
@@ -773,21 +760,8 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
     }
   })
 
-  // ── REQ-34.2-10: requestGameSettings's own, untouched registration ─────────
-
-  it('REQ-34.2-10/D-09 requestGameSettings resolves through its OWN registration, a distinct function from getGameSettings', async () => {
-    boot()
-    await flush()
-
-    const getGameSettingsHandler = handlerRegistry.get('getGameSettings')
-    const requestGameSettingsHandler = handlerRegistry.get(
-      'requestGameSettings'
-    )
-
-    expect(getGameSettingsHandler).toBeDefined()
-    expect(requestGameSettingsHandler).toBeDefined()
-    expect(requestGameSettingsHandler).not.toBe(getGameSettingsHandler)
-  })
+  // Phase 98.1 (98.1-07): `requestGameSettings` and `getGameSettings` are native `settings` channels with their own Rust handlers;
+  // the D-09 difference between them is `settings_native.rs`'s `an_app_the_steam_library_lacks_answers_game_settings`.
 })
 
 // ── send-kind channels (Phase 34.2 Plan 05 — REQ-34.2-08/REQ-34.2-01/

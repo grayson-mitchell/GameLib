@@ -1265,6 +1265,28 @@ fn bottled_settings_facts() -> gamelib_engine::config::SettingsFacts {
     }
 }
 
+/// The Steam bottle's composed settings over the shell's production ports (`getSteamBottleSettings`), for the settings
+/// reads of a bridged title. The engine correction it computes is not stored: a read writes nothing. It opens documents
+/// and may look for CrossOver on disk, so call it off the async workers.
+pub(crate) fn bottle_settings(engine: &Arc<gamelib_engine::ctx::EngineCtx>) -> Value {
+    let user_data = engine.paths.user_data.clone();
+    let config = ShellBottleConfig {
+        store: Box::new(move || open_steam_store(&user_data, BOTTLE_CONFIG_ROW)),
+    };
+    let global = ShellGlobalSettings {
+        engine: {
+            let engine = Arc::clone(engine);
+            Box::new(move || Some(Arc::clone(&engine)))
+        },
+    };
+    gamelib_steambridge::bottled::facts::settings(
+        &global,
+        &config,
+        &ShellCrossoverLocator::production(),
+    )
+    .settings
+}
+
 /// The protected bottle names the head's per-game bottle guard sees, as the TypeScript passed them
 /// (`protectedBottleNames`): the stored Phase 17 `bottleName` (the `steam_store/config` row), then the merged global
 /// `wineCrossoverBottle`. [`install_bridge_head`] hands it to `ProdHeadOps`.

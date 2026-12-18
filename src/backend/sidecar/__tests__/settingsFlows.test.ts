@@ -1,6 +1,7 @@
 /**
- * End-to-end wiring test for the sidecar's curated settings-read channels
- * (Phase 30 Plan 06 — gap closure for Gap 2 / UAT Test 8).
+ * End-to-end wiring test for the sidecar's curated settings channels
+ * (Phase 30 Plan 06 — gap closure for Gap 2 / UAT Test 8). The settings reads went native in 98.1-07; what is left
+ * here is `writeConfig` and the generic reads.
  *
  * Drives the REAL sidecar RPC server in-process (`installFlows.test.ts`'s own
  * real-shim black-box pattern — the shims under test are the actual
@@ -34,8 +35,8 @@
  *     `steam.getGame` is a jest.fn(), so a steam-routed request never reaches
  *     the real SteamLibraryManager/SteamGame construction.
  *   - the boot-owned Steam session cluster (`steamSession.libraryState.library`) — handed to the
- *     boot as a prebuilt service, so `steamLibrary.has(appName)` is a deterministic per-test
- *     fixture, not whatever the real Steam library happens to contain (66.3-13).
+ *     boot as a prebuilt service, so the library is a deterministic per-test fixture, not
+ *     whatever the real Steam library happens to contain (66.3-13).
  *
  * Every other module in the registration/transport/store path
  * (`settingsFlowRegistration.ts`, `handlers.ts`, `sidecarRpc.ts`,
@@ -98,8 +99,7 @@ jest.mock('backend/config', () => {
 })
 
 // ── backend/game_config mock — avoid GameConfigV0's own on-disk
-// read/migration path while still exercising the real requestGameSettings
-// non-steam fallback branch ──────────────────────────────────────────────────
+// read/migration path for whatever of the boot builds a game config ──────────────────────────────────────────────────
 jest.mock('backend/game_config', () => {
   const gameConfigFor = jest.fn()
   return {
@@ -226,63 +226,15 @@ async function flush(): Promise<void> {
 
 describe('sidecar settings-read flows (Phase 30 Plan 06)', () => {
   beforeEach(() => {
-    steamLibrary.clear()
     mockAppSettings({ language: 'en', enableSteamNativeInstall: false })
-    mockedGameConfigGet.mockReset().mockReturnValue({
-      getSettings: async () =>
-        ({ wineVersion: { name: 'fallback' } }) as unknown as GameSettings,
-      setSetting: jest.fn()
-    })
-    mockedSteamGetGame.mockReset().mockReturnValue({
-      getSettings: async () =>
-        ({ wineVersion: { name: 'steam-routed' } }) as unknown as GameSettings
-    })
   })
 
   // Phase 98.1 (98.1-07): `requestAppSettings` is a native `settings` channel. That a read answers the global settings,
   // after every `setSetting` sent before it, is `settings_native.rs`'s `a_read_sent_after_a_set_answers_the_new_value`
   // and `a_read_answers_the_stored_settings_over_the_defaults_and_writes_none`.
 
-  // Must-have 1b: requestGameSettings for a NON-steam appName reaches
-  // gameConfigs.get(appName).getSettings(), NOT the marker.
-  it('requestGameSettings for a non-steam appName reaches gameConfigs.get(appName).getSettings(), not the unported marker', async () => {
-    const { input, frames } = boot()
-    writeInvoke(input, 'game-settings-1', 'requestGameSettings', [
-      'some-gog-app'
-    ])
-    await flush()
-
-    const response = frames.find((frame) => frame.id === 'game-settings-1') as
-      | { ok: boolean; result?: { wineVersion?: { name?: string } } }
-      | undefined
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toMatchObject({
-      wineVersion: { name: 'fallback' }
-    })
-    expect(mockedGameConfigGet).toHaveBeenCalledWith('some-gog-app')
-    expect(mockedSteamGetGame).not.toHaveBeenCalled()
-  })
-
-  // requestGameSettings for a steam-library appName routes through
-  // libraryManagerMap['steam'].getGame(appName).getSettings() instead of
-  // GameConfig (main.ts:1012-1015 parity).
-  it('requestGameSettings for a steam-library appName routes through the steam manager, not GameConfig', async () => {
-    steamLibrary.set('999001', { title: 'Steam Routed Game' } as never)
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'game-settings-2', 'requestGameSettings', ['999001'])
-    await flush()
-
-    const response = frames.find((frame) => frame.id === 'game-settings-2') as
-      | { ok: boolean; result?: { wineVersion?: { name?: string } } }
-      | undefined
-    expect(response?.ok).toBe(true)
-    expect(response?.result).toMatchObject({
-      wineVersion: { name: 'steam-routed' }
-    })
-    expect(mockedSteamGetGame).toHaveBeenCalledWith('999001')
-    expect(mockedGameConfigGet).not.toHaveBeenCalled()
-  })
+  // Phase 98.1 (98.1-07): `requestGameSettings` is a native `settings` channel too. Its routing (a bridged Steam title's bottle
+  // settings, else the game's own) is `settings_native.rs`'s tests and the `bottle_game_settings` goldens.
 
   // Invariant B guard: a still-unported DownloadDialog channel (e.g.
   // checkDiskSpace) STILL rejects carrying UNPORTED_CHANNEL_MARKER, and the
