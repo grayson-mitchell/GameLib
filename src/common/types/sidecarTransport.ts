@@ -1214,20 +1214,6 @@ export const RUST_WINDOWS_SHELL_FOLDER_READ =
  */
 export const RUST_ENGINE_CANCEL = 'engine_cancel' as const
 /**
- * Phase 87 (87-56a, D-03, D-23): the settings a Wine tool (Winetricks apply, its catalog and installed list, Run EXE in
- * prefix) acts on for a game, outside any launch, reached through `resolveEngineToolSettings` in
- * `enginewine/toolSettings.ts`. `engine_resolve_tool_settings` takes `{runner, appName, platform?, stored, ensureBottle}` and
- * answers the `ToolSettingsResult` (`{kind: 'stored' | 'engine' | 'unavailable', ...}`). Rust reads the live selection and
- * the per-launch overlay from its own registry, so a tool during a live fallback-engine launch acts on the launch's
- * engine. With `ensureBottle` it may create the game's bottle (and download the pinned engine), so it joins the
- * sidecar's unbounded list. `engine_non_crossover_engine` takes `{engineId}` and answers the built-in or Wine Manager
- * engine that id runs on, `null` when it is not installed; a read, so bounded.
- */
-export const RUST_ENGINE_RESOLVE_TOOL_SETTINGS =
-  'engine_resolve_tool_settings' as const
-export const RUST_ENGINE_NON_CROSSOVER_ENGINE =
-  'engine_non_crossover_engine' as const
-/**
  * Phase 87 (87-56a, D-01, D-10): the first-need download of the pinned fallback engine (a ~228 MB archive), reached
  * through `ensureFallbackEngine` in `enginewine/fallback.ts`. `engine_fallback_ensure` takes `{pinId, appName, runner,
  * cancelId?}` (a pin id only: the crate resolves it in its own pin table, verifies size and sha256 and contains the
@@ -1613,11 +1599,6 @@ export const RUST_GOG_EXECUTABLE = 'gog_executable' as const
  * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_product_api` op. It takes `[appName, expand]` (`expand` an array of strings) and answers `{ status, data }`, or `null` for any failure. The token is the crate's own, never an argument. No runner and no host. Its caller is the 92.1 router.
  */
 export const RUST_GOG_PRODUCT_API = 'gog_product_api' as const
-/**
- * Phase 92.1 (STO-02, 92.1-01, D-20, D-21): the Rust GOG `gog_check_offline_installer` op. It takes `[appName]` and answers `null`: the offline-installer changes check. The shell appends the runner host. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it runs gogdl and the GOG network. Its caller is the 92.1 router.
- */
-export const RUST_GOG_CHECK_OFFLINE_INSTALLER =
-  'gog_check_offline_installer' as const
 /**
  * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_uninstall` op. It takes `[appName, { shouldRemovePrefix? }, removal]` where `removal` is `{ knownInstalls: [{ key, path }] | null, protectedRoots?: string[], knownTitles?: { [key]: title } }` (the census the TS facade passes until 92.2's Rust census; a `null` census refuses and never deletes) and answers `{ stdout, stderr, refused?: true | failed?: true }`; a refusal means `removalRefusedNotice` was already sent, so the caller sends no second notice. The shell appends the runner host. Rejections: `gog_uninstall:failed | :already-running | :bad-args | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it deletes the install. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
  */
@@ -2063,8 +2044,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_ENGINE_DECIDE_CREATION,
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,
   RUST_ENGINE_CANCEL,
-  RUST_ENGINE_RESOLVE_TOOL_SETTINGS,
-  RUST_ENGINE_NON_CROSSOVER_ENGINE,
   RUST_ENGINE_FALLBACK_ENSURE,
   RUST_KNOWNFIX_LAUNCH_OVERRIDES,
   RUST_KNOWNFIX_FETCH_REMOTE,
@@ -2120,7 +2099,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_GOG_APPLY_MAC_ARCH,
   RUST_GOG_EXECUTABLE,
   RUST_GOG_PRODUCT_API,
-  RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_GOG_UNINSTALL,
   RUST_GOG_INSTALL,
   RUST_GOG_UPDATE,

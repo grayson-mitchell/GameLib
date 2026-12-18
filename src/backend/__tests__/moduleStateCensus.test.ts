@@ -110,7 +110,8 @@ function violations(
 // 259 -> 258 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); measured 258.
 // 258 -> 254 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 254.
 // 254 -> 251 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 251.
-const BACKEND_FILES_FLOOR = 251
+// 251 -> 247 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 247.
+const BACKEND_FILES_FLOOR = 247
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()

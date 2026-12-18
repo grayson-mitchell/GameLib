@@ -246,7 +246,9 @@ describe('rustInvokeArgs', () => {
     // Measured 254.
     // 98.1-14 (2026-12-19): 254 -> 253, wine_tool_call retired (the native `callTool` calls it in process).
     // Measured 253.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(253)
+    // 253 -> 250 at 98.1-14 (2026-12-19): `engine_resolve_tool_settings`, `engine_non_crossover_engine` and
+    // `gog_check_offline_installer` have no TS caller left.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(250)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {

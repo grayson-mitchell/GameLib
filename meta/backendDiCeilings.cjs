@@ -131,7 +131,10 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // `appshell/language.ts`, which left the walk reading 258 without the floor moving; measured 254.
 // 254 -> 251 at Phase 98.1 plan 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and
 // `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 251.
-const DEFAULT_MIN_BACKEND_FILES = 251
+// 251 -> 247 at Phase 98.1 plan 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`,
+// `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS
+// caller); measured 247.
+const DEFAULT_MIN_BACKEND_FILES = 247
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

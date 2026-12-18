@@ -92,7 +92,8 @@ import { dirname, join } from 'path'
 // 336 -> 332 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 332.
 // 332 -> 329 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 329.
 // 329 -> 328 at 98.1-14 (2026-12-19): `testUtils/wineFactsOracle/harness.ts` is deleted with the recorder's last cases (`callTool` is native); measured 328.
-const BACKEND_FILES_FLOOR = 328
+// 328 -> 324 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 324.
+const BACKEND_FILES_FLOOR = 324
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds
@@ -157,7 +158,6 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
   'src/backend/storeManagers/steam/bottle.ts',
   'src/backend/storeManagers/steam/bridgeBottle.ts',
-  'src/backend/storeManagers/steam/bridgeWineTools.ts',
   'src/backend/storeManagers/steam/engine/pinnedEngine.ts',
   'src/backend/storeManagers/steam/engine/prepareBottle.ts',
   'src/backend/storeManagers/steam/bridgeInstallDriver.ts',
@@ -219,16 +219,6 @@ const DECISION_SHIM_IMPORTERS: readonly string[] = [
  */
 const RUN_TOOL_SHIM_IMPORTERS: readonly string[] = [
   'src/backend/storeManagers/steam/engine/pinnedEngine.ts'
-]
-/**
- * Every non-test importer of `enginewine/toolSettings.ts` (the check is per file, so every row of that file lists them
- * all): the Winetricks and Run EXE target, the sideload Run installer's pending install and the Steam Wine-tool engine
- * (87-56a).
- */
-const TOOL_SETTINGS_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/services/gameCommandFacts.ts',
-  'src/backend/services/winetricksTarget.ts',
-  'src/backend/storeManagers/steam/bridgeWineTools.ts'
 ]
 /**
  * Every non-test importer of `enginewine/fallback.ts` (the check is per file): the Steam first-need download wrapper
@@ -436,28 +426,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // 98-02 (2026-12-17): 98 -> 98.3. Last caller `steam/engine/pinnedEngine.ts`, reached from `bridgeInstallDriver.ts` (98.3).
     deletedBy: 98.3
   },
-  // 87-56a (D-03, D-23): the settings a Wine tool acts on for a game. Rust reads the live selection and the per-launch
-  // overlay from its own registry, so a Winetricks apply or a Run EXE during a live fallback-engine launch acts on the
-  // launch's engine. `services/winetricksTarget.ts` narrows the reply; Phase 98 moves the config reads it gathers into Rust.
-  {
-    name: 'resolveEngineToolSettings',
-    file: 'src/backend/enginewine/toolSettings.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_RESOLVE_TOOL_SETTINGS',
-    callers: TOOL_SETTINGS_SHIM_IMPORTERS,
-    // 98-02 (2026-12-17): 98 -> 98.1. Callers `services/gameCommandFacts.ts` and `services/winetricksTarget.ts` (engine and Wine fact assembly, 98.1).
-    deletedBy: 98.1
-  },
-  // 87-56a: the engine an id runs on, for the Steam Wine-tool path (`steam/bridgeWineTools.ts`).
-  {
-    name: 'resolveNonCrossoverEngine',
-    file: 'src/backend/enginewine/toolSettings.ts',
-    shape: 'shim',
-    channel: 'RUST_ENGINE_NON_CROSSOVER_ENGINE',
-    callers: TOOL_SETTINGS_SHIM_IMPORTERS,
-    // 98-02 (2026-12-17): 98 -> 98.3. Only caller `steam/bridgeWineTools.ts` (Steam bridge maintenance, 98.3).
-    deletedBy: 98.3
-  },
+  // 98.1-14 (2026-12-19): the two `enginewine/toolSettings.ts` rows are deleted with the file. `resolveEngineToolSettings`
+  // (98.1) lost its callers with the wine fact assembly; `resolveNonCrossoverEngine` (dated 98.3) left early with
+  // `steam/bridgeWineTools.ts`, its one caller.
   // 87-56a (D-01, D-10): the Steam first-need pinned-engine download. `steam/engine/pinnedEngine.ts` names each run with a
   // cancel id and sends `engine_cancel` for it when the signal aborts; Rust sends the `engine-download` statuses itself.
   {

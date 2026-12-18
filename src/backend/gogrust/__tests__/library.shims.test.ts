@@ -6,7 +6,6 @@
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
   RUST_GOG_APPLY_MAC_ARCH,
-  RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_GOG_EXECUTABLE,
   RUST_GOG_FORCE_UNINSTALL,
   RUST_GOG_IMPORT,
@@ -23,7 +22,6 @@ import {
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
 import {
-  gogCheckOfflineInstaller,
   gogExecutable,
   gogForceUninstall,
   gogImport,
@@ -107,12 +105,6 @@ const REQUEST_CASES: Array<{
     channel: RUST_GOG_PRODUCT_API,
     call: (d) => gogProductApi(d, ['123', ['downloads']]),
     args: ['123', ['downloads']]
-  },
-  {
-    name: 'gogCheckOfflineInstaller',
-    channel: RUST_GOG_CHECK_OFFLINE_INSTALLER,
-    call: (d) => gogCheckOfflineInstaller(d, ['123']),
-    args: ['123']
   },
   {
     name: 'gogMoveInstall',

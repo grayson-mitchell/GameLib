@@ -66,7 +66,8 @@ export const RUST_FILES_FLOOR = 40
 // 264 -> 260 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts` and
 // `sidecar/enrichmentFlowRegistration.ts` deleted (the three compatibility-mark channels are native); measured 260.
 // 260 -> 257 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 257.
-export const BACKEND_FILES_FLOOR = 257
+// 257 -> 253 at 98.1-14 (2026-12-19): the engine and Wine fact modules deleted (no TS caller was left); measured 253.
+export const BACKEND_FILES_FLOOR = 253
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

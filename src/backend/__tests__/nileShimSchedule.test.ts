@@ -75,7 +75,8 @@ import { dirname, join } from 'path'
 // 336 -> 332 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 332.
 // 332 -> 329 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 329.
 // 329 -> 328 at 98.1-14 (2026-12-19): `testUtils/wineFactsOracle/harness.ts` is deleted with the recorder's last cases (`callTool` is native); measured 328.
-const BACKEND_FILES_FLOOR = 328
+// 328 -> 324 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 324.
+const BACKEND_FILES_FLOOR = 324
 // 3 -> 2 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 2.
 // 2 -> 1 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` is deleted; measured 1.
 const NILERUST_FILES_FLOOR = 1

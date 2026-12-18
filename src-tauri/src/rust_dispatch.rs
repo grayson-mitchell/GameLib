@@ -249,12 +249,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::EngineDecideCreation => engine_dispatch::rpc_decide_creation(args),
         RustInvokeChannel::EngineCxResolveBinDir => engine_dispatch::rpc_cx_resolve_bin_dir(args),
         RustInvokeChannel::EngineCancel => engine_dispatch::rpc_cancel(args),
-        RustInvokeChannel::EngineResolveToolSettings => {
-            engine_dispatch::rpc_resolve_tool_settings(args)
-        }
-        RustInvokeChannel::EngineNonCrossoverEngine => {
-            engine_dispatch::rpc_non_crossover_engine(args)
-        }
         RustInvokeChannel::EngineFallbackEnsure => engine_dispatch::rpc_fallback_ensure(args),
         RustInvokeChannel::KnownfixLaunchOverrides => {
             knownfix_dispatch::rpc_knownfix_launch_overrides(args)
@@ -356,9 +350,6 @@ pub(crate) fn dispatch_rust_channel(
             gog_dispatch::rpc_gog_op("gog_library_snapshot", args)
         }
         RustInvokeChannel::GogApplyMacArch => gog_dispatch::rpc_gog_op("gog_apply_mac_arch", args),
-        RustInvokeChannel::GogCheckOfflineInstaller => {
-            gog_dispatch::rpc_gog_op("gog_check_offline_installer", args)
-        }
         RustInvokeChannel::GogExecutable => gog_dispatch::rpc_gog_op("gog_executable", args),
         RustInvokeChannel::GogInstallInfo => gog_dispatch::rpc_gog_op("gog_install_info", args),
         RustInvokeChannel::GogListUpdateable => {

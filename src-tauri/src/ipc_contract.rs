@@ -177,8 +177,6 @@ pub(crate) enum RustInvokeChannel {
     EngineDecideCreation,
     EngineCxResolveBinDir,
     EngineCancel,
-    EngineResolveToolSettings,
-    EngineNonCrossoverEngine,
     EngineFallbackEnsure,
     KnownfixLaunchOverrides,
     KnownfixFetchRemote,
@@ -234,7 +232,6 @@ pub(crate) enum RustInvokeChannel {
     GogApplyMacArch,
     GogExecutable,
     GogProductApi,
-    GogCheckOfflineInstaller,
     GogUninstall,
     GogInstall,
     GogUpdate,
@@ -434,8 +431,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::EngineDecideCreation,
         RustInvokeChannel::EngineCxResolveBinDir,
         RustInvokeChannel::EngineCancel,
-        RustInvokeChannel::EngineResolveToolSettings,
-        RustInvokeChannel::EngineNonCrossoverEngine,
         RustInvokeChannel::EngineFallbackEnsure,
         RustInvokeChannel::KnownfixLaunchOverrides,
         RustInvokeChannel::KnownfixFetchRemote,
@@ -491,7 +486,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::GogApplyMacArch,
         RustInvokeChannel::GogExecutable,
         RustInvokeChannel::GogProductApi,
-        RustInvokeChannel::GogCheckOfflineInstaller,
         RustInvokeChannel::GogUninstall,
         RustInvokeChannel::GogInstall,
         RustInvokeChannel::GogUpdate,
@@ -691,8 +685,6 @@ impl RustInvokeChannel {
             "engine_decide_creation" => Some(RustInvokeChannel::EngineDecideCreation),
             "engine_cx_resolve_bin_dir" => Some(RustInvokeChannel::EngineCxResolveBinDir),
             "engine_cancel" => Some(RustInvokeChannel::EngineCancel),
-            "engine_resolve_tool_settings" => Some(RustInvokeChannel::EngineResolveToolSettings),
-            "engine_non_crossover_engine" => Some(RustInvokeChannel::EngineNonCrossoverEngine),
             "engine_fallback_ensure" => Some(RustInvokeChannel::EngineFallbackEnsure),
             "knownfix_launch_overrides" => Some(RustInvokeChannel::KnownfixLaunchOverrides),
             "knownfix_fetch_remote" => Some(RustInvokeChannel::KnownfixFetchRemote),
@@ -748,7 +740,6 @@ impl RustInvokeChannel {
             "gog_apply_mac_arch" => Some(RustInvokeChannel::GogApplyMacArch),
             "gog_executable" => Some(RustInvokeChannel::GogExecutable),
             "gog_product_api" => Some(RustInvokeChannel::GogProductApi),
-            "gog_check_offline_installer" => Some(RustInvokeChannel::GogCheckOfflineInstaller),
             "gog_uninstall" => Some(RustInvokeChannel::GogUninstall),
             "gog_install" => Some(RustInvokeChannel::GogInstall),
             "gog_update" => Some(RustInvokeChannel::GogUpdate),
@@ -950,8 +941,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::EngineDecideCreation => "engine_decide_creation",
             RustInvokeChannel::EngineCxResolveBinDir => "engine_cx_resolve_bin_dir",
             RustInvokeChannel::EngineCancel => "engine_cancel",
-            RustInvokeChannel::EngineResolveToolSettings => "engine_resolve_tool_settings",
-            RustInvokeChannel::EngineNonCrossoverEngine => "engine_non_crossover_engine",
             RustInvokeChannel::EngineFallbackEnsure => "engine_fallback_ensure",
             RustInvokeChannel::KnownfixLaunchOverrides => "knownfix_launch_overrides",
             RustInvokeChannel::KnownfixFetchRemote => "knownfix_fetch_remote",
@@ -1007,7 +996,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::GogApplyMacArch => "gog_apply_mac_arch",
             RustInvokeChannel::GogExecutable => "gog_executable",
             RustInvokeChannel::GogProductApi => "gog_product_api",
-            RustInvokeChannel::GogCheckOfflineInstaller => "gog_check_offline_installer",
             RustInvokeChannel::GogUninstall => "gog_uninstall",
             RustInvokeChannel::GogInstall => "gog_install",
             RustInvokeChannel::GogUpdate => "gog_update",
@@ -4509,30 +4497,6 @@ impl EngineCancelArgs {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct EngineResolveToolSettingsArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineResolveToolSettingsArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_resolve_tool_settings:bad-args".to_string())?.clone()).map_err(|_| "engine_resolve_tool_settings:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct EngineNonCrossoverEngineArgs {
-    pub(crate) request: Value,
-}
-
-impl EngineNonCrossoverEngineArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "engine_non_crossover_engine:bad-args".to_string())?.clone()).map_err(|_| "engine_non_crossover_engine:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
 pub(crate) struct EngineFallbackEnsureArgs {
     pub(crate) request: Value,
 }
@@ -5773,18 +5737,6 @@ impl GogProductApiArgs {
         let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_product_api:bad-args".to_string())?.clone()).map_err(|_| "gog_product_api:bad-args".to_string())?;
         let expand = serde_json::from_value(args.get(1).ok_or_else(|| "gog_product_api:bad-args".to_string())?.clone()).map_err(|_| "gog_product_api:bad-args".to_string())?;
         Ok(Self { app_name, expand })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct GogCheckOfflineInstallerArgs {
-    pub(crate) app_name: String,
-}
-
-impl GogCheckOfflineInstallerArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_check_offline_installer:bad-args".to_string())?.clone()).map_err(|_| "gog_check_offline_installer:bad-args".to_string())?;
-        Ok(Self { app_name })
     }
 }
 

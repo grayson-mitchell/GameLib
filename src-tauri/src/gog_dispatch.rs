@@ -64,12 +64,12 @@ use gamelib_store::json::Json as StoreJson;
 use serde_json::json;
 
 use crate::inprocess_args::{
-    GogAchievementsArgs, GogChangePinnedStatusArgs, GogExtraInfoArgs, GogLaunchOptionsArgs,
-    GogPlaytimeGetArgs, GogPresenceSettingChangedArgs,
+    GogAchievementsArgs, GogChangePinnedStatusArgs, GogCheckOfflineInstallerArgs, GogExtraInfoArgs,
+    GogLaunchOptionsArgs, GogPlaytimeGetArgs, GogPresenceSettingChangedArgs,
 };
 use crate::ipc_contract::{
-    GogAchievementsClearArgs, GogApplyMacArchArgs, GogCheckOfflineInstallerArgs, GogClearCacheArgs,
-    GogExecutableArgs, GogForceUninstallArgs, GogImportArgs, GogInstallArgs, GogInstallInfoArgs,
+    GogAchievementsClearArgs, GogApplyMacArchArgs, GogClearCacheArgs, GogExecutableArgs,
+    GogForceUninstallArgs, GogImportArgs, GogInstallArgs, GogInstallInfoArgs,
     GogLibrarySnapshotArgs, GogListUpdateableArgs, GogMoveInstallArgs, GogProductApiArgs,
     GogRedistQueueElementArgs, GogRefreshArgs, GogRefreshInstalledArgs, GogRepairArgs,
     GogSyncSavesArgs, GogUninstallArgs, GogUpdateArgs,

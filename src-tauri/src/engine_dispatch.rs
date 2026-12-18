@@ -778,8 +778,6 @@ engine_op_arms! {
     rpc_decide_creation => "engine_decide_creation",
     rpc_cx_resolve_bin_dir => "engine_cx_resolve_bin_dir",
     rpc_cancel => "engine_cancel",
-    rpc_resolve_tool_settings => "engine_resolve_tool_settings",
-    rpc_non_crossover_engine => "engine_non_crossover_engine",
     rpc_fallback_ensure => "engine_fallback_ensure",
 }
 
@@ -1363,8 +1361,6 @@ mod tests {
             (rpc_decide_creation, "engine_decide_creation"),
             (rpc_cx_resolve_bin_dir, "engine_cx_resolve_bin_dir"),
             (rpc_cancel, "engine_cancel"),
-            (rpc_resolve_tool_settings, "engine_resolve_tool_settings"),
-            (rpc_non_crossover_engine, "engine_non_crossover_engine"),
             (rpc_fallback_ensure, "engine_fallback_ensure"),
         ] {
             for bad in [

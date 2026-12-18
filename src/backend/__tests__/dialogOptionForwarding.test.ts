@@ -194,9 +194,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 87 plan 54: engine_decide_launch runs the G29 pre-flight, up to two 15 s probes
     // each followed by a capped wineserver stop, which together can pass the sidecar's 60 s cap. Not dialog channels.
     'RUST_ENGINE_DECIDE_LAUNCH',
-    // Phase 87 plan 56a: engine_resolve_tool_settings with ensureBottle may create the game's bottle (wineboot and the pinned
-    // engine download, which the TS had no cap on); ended by its creation timeout or the shutdown. Not a dialog channel.
-    'RUST_ENGINE_RESOLVE_TOOL_SETTINGS',
     // Phase 87 plan 56a: engine_fallback_ensure is the first-need ~228 MB pinned-engine download, ended by its own result, the
     // caller's engine_cancel or the shutdown (D-17). Not a dialog channel.
     'RUST_ENGINE_FALLBACK_ENSURE',
@@ -303,14 +300,13 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // timeout; Rust bounds its silence (D-51's idle bound) and the app shutdown ends it. Not a dialog channel. legendary_clear_cache
     // stays on the generic bound (three store clears).
     'RUST_LEGENDARY_CLEANUP',
-    // Phase 92.1 plan 01: four long GOG library ops. gog_refresh lists the whole account and loads every game's metadata, gog_install_info
+    // Phase 92.1 plan 01: four long GOG library ops (the offline-installer check left with its TS caller, 98.1-14). gog_refresh lists the whole account and loads every game's metadata, gog_install_info
     // runs `gogdl info` and the GOG network, gog_list_updateable asks GOG for the builds of every installed game, and
     // gog_check_offline_installer runs gogdl and the network, with no timeout in the TS they replace; the app shutdown ends them. Not
     // dialog channels. The other eight GOG library channels stay on the generic bound.
     'RUST_GOG_REFRESH',
     'RUST_GOG_INSTALL_INFO',
     'RUST_GOG_LIST_UPDATEABLE',
-    'RUST_GOG_CHECK_OFFLINE_INSTALLER',
     // Phase 92.1 plan 02 (2026-12-13): gog_uninstall, the first GOG write channel. PROVEN: gog_dispatch::tests drives the host append, the strict census and the reply after the installed-list frame.
     'RUST_GOG_UNINSTALL',
     // Phase 92.1 plan 02 (2026-12-13): ten more GOG channels (install, update, move_install, repair, import, force_uninstall, default_save_paths, sync_saves, redist_queue_element, probe_session). PROVEN: gog_dispatch::tests drives the strict install and update objects, the save shapes, the host append and the fixed bad-args of each; the six long ones are unbounded (a download, a copy, a verify, a gogdl cloud run).

@@ -20,7 +20,6 @@ import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import type { RUST_GOG_INSTALL_INFO } from 'common/types/sidecarTransport'
 import type { ManagerDeps } from 'backend/services/types'
 import {
-  gogCheckOfflineInstaller,
   gogExecutable,
   gogInstallInfo,
   gogListUpdateable,
@@ -146,13 +145,5 @@ export class GogRouterLibrary implements LibraryManager {
    */
   async getExecutable(appName: string): Promise<string> {
     return z.string().parse(await gogExecutable(this.deps, [appName]))
-  }
-
-  /**
-   * Rust's check of an install a wine uninstaller or an offline installer changed (DLC list, build id). The caller pushes the
-   * game to the library afterwards (`callTool`'s `pushGameToLibrary` stays the caller's).
-   */
-  async checkForOfflineInstallerChanges(appName: string): Promise<void> {
-    await gogCheckOfflineInstaller(this.deps, [appName])
   }
 }

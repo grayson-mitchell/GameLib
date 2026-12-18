@@ -138,8 +138,6 @@ import {
   RUST_ENGINE_DECIDE_CREATION,
   RUST_ENGINE_CX_RESOLVE_BIN_DIR,
   RUST_ENGINE_CANCEL,
-  RUST_ENGINE_RESOLVE_TOOL_SETTINGS,
-  RUST_ENGINE_NON_CROSSOVER_ENGINE,
   RUST_ENGINE_FALLBACK_ENSURE,
   RUST_KNOWNFIX_APPLY_REGISTRY,
   RUST_KNOWNFIX_FETCH_REMOTE,
@@ -191,7 +189,6 @@ import {
   RUST_GOG_APPLY_MAC_ARCH,
   RUST_GOG_EXECUTABLE,
   RUST_GOG_PRODUCT_API,
-  RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_GOG_UNINSTALL,
   RUST_GOG_INSTALL,
   RUST_GOG_UPDATE,
@@ -1567,12 +1564,6 @@ export const rustInvokeArgs = {
   [RUST_ENGINE_DECIDE_CREATION]: engineOpRequest,
   [RUST_ENGINE_CX_RESOLVE_BIN_DIR]: engineOpRequest,
   [RUST_ENGINE_CANCEL]: engineOpRequest,
-  // Phase 87 (87-56a, D-23): the settings a Wine tool acts on for a game. One object, decoded strictly by the crate
-  // (`deny_unknown_fields`); the crate derives the engine key and the bottle name itself and creates a bottle only
-  // through the per-game flight.
-  [RUST_ENGINE_RESOLVE_TOOL_SETTINGS]: engineOpRequest,
-  // Phase 87 (87-56a): the engine an id runs on, one `{engineId}` object the crate decodes strictly; a read.
-  [RUST_ENGINE_NON_CROSSOVER_ENGINE]: engineOpRequest,
   // Phase 87 (87-56a, T-87-90): the pinned-engine download. One object naming a pin id (never a URL or a path) and the
   // cancel id `[A-Za-z0-9_-]{1,64}`, decoded strictly by the crate.
   [RUST_ENGINE_FALLBACK_ENSURE]: engineOpRequest,
@@ -2029,9 +2020,6 @@ export const rustInvokeArgs = {
   [RUST_GOG_PRODUCT_API]: z.tuple([
     z.string().meta({ title: 'appName' }),
     z.array(z.string()).meta({ title: 'expand' })
-  ]),
-  [RUST_GOG_CHECK_OFFLINE_INSTALLER]: z.tuple([
-    z.string().meta({ title: 'appName' })
   ]),
   // Phase 92.1 (STO-02, 92.1-02, D-12, D-20): the Rust GOG write ops. The crate decodes every value strictly again (deny_unknown_fields, the
   // plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host. `removal` is the extra protected roots

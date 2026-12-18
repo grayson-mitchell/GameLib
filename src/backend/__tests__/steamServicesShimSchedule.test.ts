@@ -105,7 +105,8 @@ import { join } from 'path'
 // 336 -> 332 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 332.
 // 332 -> 329 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 329.
 // 329 -> 328 at 98.1-14 (2026-12-19): `testUtils/wineFactsOracle/harness.ts` is deleted with the recorder's last cases (`callTool` is native); measured 328.
-const BACKEND_FILES_FLOOR = 328
+// 328 -> 324 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 324.
+const BACKEND_FILES_FLOOR = 324
 const STEAM_DIR = 'src/backend/storeManagers/steam'
 const SESSION_DIR = `${STEAM_DIR}/session`
 /** Directories whose exported values and typed Rust calls are discovered as schedule rows. */
@@ -885,7 +886,6 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'narrows steambridge_bridge_bottle_settings to { live, settings }, reading a rejection or any other shape as null with one fixed word logged (never as stock settings: the callers answer unavailable)',
     usedBy: [
       `${STEAM_DIR}/bridgeInstallDriver.ts`,
-      `${STEAM_DIR}/bridgeWineTools.ts`,
       `${STEAM_DIR}/engine/steamEngineDeps.ts`
     ],
     // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install, maintenance, bottle and Wine drivers and `steam/engine/*`, `steam/bridge/*` (`sweepInstallCopies.ts`, `bridgeBottleLifecycle.ts`), all 98.3
@@ -910,16 +910,16 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install, maintenance, bottle and Wine drivers and `steam/engine/*`, `steam/bridge/*` (`sweepInstallCopies.ts`, `bridgeBottleLifecycle.ts`), all 98.3
     deletedBy: 98.3
   },
-  // 97.3-12: the composed bridge bottle settings (runner, engine, stock) the wine tools, the engine deps and the install driver ask for.
+  // 97.3-12: the composed bridge bottle settings (runner, engine, stock) the engine deps and the install driver ask for (the TS wine tools
+  // that also asked left at 98.1-14).
   {
     shape: 'shim',
     name: 'steambridgeBridgeBottleSettings',
     file: `${SESSION_DIR}/bridgeShims.ts`,
     channel: 'RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS',
-    why: "answers which wine a bridged title's bottle runs under now and whether a runner or engine is live, from the head's own registries, so the TS wine tools no longer compose it from registries nothing fills",
+    why: "answers which wine a bridged title's bottle runs under now and whether a runner or engine is live, from the head's own registries, so no TS caller composes it from registries nothing fills",
     usedBy: [
       'src/backend/storeManagers/steam/bridgeInstallDriver.ts',
-      'src/backend/storeManagers/steam/bridgeWineTools.ts',
       'src/backend/storeManagers/steam/engine/steamEngineDeps.ts'
     ],
     // 98-03 (2026-12-18): 98 -> 98.3: its callers are the bridge install, maintenance, bottle and Wine drivers and `steam/engine/*`, `steam/bridge/*` (`sweepInstallCopies.ts`, `bridgeBottleLifecycle.ts`), all 98.3

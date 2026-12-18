@@ -46,7 +46,6 @@ import {
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_LAUNCH_SELECT,
-  RUST_ENGINE_RESOLVE_TOOL_SETTINGS,
   RUST_ENGINE_FALLBACK_ENSURE,
   RUST_KNOWNFIX_APPLY_REGISTRY,
   RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV,
@@ -72,7 +71,6 @@ import {
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIST_UPDATEABLE,
   RUST_GOG_REFRESH,
-  RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_GOG_UNINSTALL,
   RUST_GOG_INSTALL,
   RUST_GOG_UPDATE,
@@ -237,10 +235,8 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  *
  * Fifteenth (Phase 87, 87-55): `engine_cancel` is a lookup and stays bounded (`engine_run_tool` retired, 97.3-17).
  *
- * Sixteenth (Phase 87, 87-56a): `engine_resolve_tool_settings` with `ensureBottle` may create the game's bottle (a
- * `wineboot` and the pinned-engine download); the TS it replaces had no cap. The bottle flight is bounded by its own
- * creation timeout, an `engine_cancel` is not wired to it, and the app shutdown ends it, so no entry can outlive the
- * sidecar. `engine_non_crossover_engine` is a disk read and stays bounded.
+ * Sixteenth (Phase 87, 87-56a) was the settings a Wine tool acts on for a game, which could create the game's bottle. Its
+ * last TS caller left with the wine fact assembly (98.1-14); the Rust callers run the op in process.
  *
  * Seventeenth (Phase 87, 87-56a): `engine_fallback_ensure` is the first-need download of the pinned engine, a ~228 MB archive
  * the TS reporter let run with no cap of its own beyond the caller's abort. Rust bounds it by its cancel id
@@ -385,7 +381,7 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * run and a quit ends it with no half-built runner, component or Valve client. It never rejects on work failure (a failed step is
  * an `error` reply and Play retries). Not a dialog channel.
  *
- * Forty-fifth (Phase 92.1, 92.1-01): four long GOG library ops. `gog_refresh` lists the whole account and loads every game's metadata (a fresh sign-in is the slow case); `gog_install_info` runs `gogdl info` and the GOG network; `gog_list_updateable` asks GOG for the builds of every installed game; `gog_check_offline_installer` runs gogdl and the network. The TS they replace had no timeout, and a 60 s cut-off would reject a call while Rust carried on. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar; the entries hold no timer, so the exit contract is unaffected. The other eight GOG library channels read memory, a file or one short call and stay on the generic bound.
+ * Forty-fifth (Phase 92.1, 92.1-01): four long GOG library ops. `gog_refresh` lists the whole account and loads every game's metadata (a fresh sign-in is the slow case); `gog_install_info` runs `gogdl info` and the GOG network; `gog_list_updateable` asks GOG for the builds of every installed game. The fourth, the offline-installer check, left with its TS caller (98.1-14). The TS they replace had no timeout, and a 60 s cut-off would reject a call while Rust carried on. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar; the entries hold no timer, so the exit contract is unaffected. The other eight GOG library channels read memory, a file or one short call and stay on the generic bound.
  *
  * Forty-sixth (Phase 92.1, 92.1-02): the long GOG write channels. `gog_uninstall` runs the game's uninstaller (a Windows run waits behind a permission prompt) and then deletes the install folder, `gog_install` and `gog_update` run gogdl downloads that last as long as the game is big, `gog_move_install` copies the install, `gog_repair` verifies and re-downloads it, `gog_import` reads the game folder and runs gogdl, `gog_sync_saves` runs gogdl against GOG's cloud. The TS they replace had no timeout, and a 60 s cut-off would reject a call while Rust carried on. Each holds the crate's `guarded` registrant and the shutdown token ends it, so no entry can outlive the sidecar; the entries hold no timer, so the exit contract is unaffected. The other GOG write and probe channels read a store or one short call and stay on the generic bound.
  */
@@ -400,7 +396,6 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_LAUNCH_SELECT,
   RUST_ENGINE_DECIDE_LAUNCH,
-  RUST_ENGINE_RESOLVE_TOOL_SETTINGS,
   RUST_ENGINE_FALLBACK_ENSURE,
   RUST_LAUNCH_VERIFY_WINE_PREFIX,
   RUST_LAUNCH_PREPARE,
@@ -441,7 +436,6 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_GOG_REFRESH,
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIST_UPDATEABLE,
-  RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_GOG_UNINSTALL,
   RUST_GOG_INSTALL,
   RUST_GOG_UPDATE,

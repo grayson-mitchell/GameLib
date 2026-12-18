@@ -150,6 +150,8 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
     '92.1-09: setCyberpunkModConfig, a native `gog` channel',
   gog_login: '92.1-13: authGOG, a native `gog` channel',
   gog_logout: '92.1-13: logoutGOG, a native `gog` send',
+  gog_check_offline_installer:
+    '98.1-14: callTool is native; `wine_dispatch.rs` runs the GOG offline-installer check in process and its `rustInvoke` channel is retired',
   gog_probe_session:
     "92.3-19: the shell's sign-in owner calls it in process (`signin_dispatch.rs`); the TypeScript probe pass that used the channel is deleted",
   gog_extra_info:
@@ -191,7 +193,6 @@ const CLI_ONLY_BY_DESIGN: readonly string[] = [
  *   - change_pinned_status: a store write.
  *   - executable: reads the game's info file.
  *   - product_api: one bounded HTTP read (the crate bounds the request).
- *   - check_offline_installer: runs gogdl and the network.
  *   - uninstall (92.1-02): runs the uninstaller (a Windows launch waits for the permission prompt) and deletes the install, with no timeout in
  *     the TS it replaces.
  *   - install, update: gogdl downloads that last as long as the game is big (the D-12 download-manager shims).
@@ -217,7 +218,6 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_GOG_APPLY_MAC_ARCH: 'bounded',
   RUST_GOG_EXECUTABLE: 'bounded',
   RUST_GOG_PRODUCT_API: 'bounded',
-  RUST_GOG_CHECK_OFFLINE_INSTALLER: 'unbounded',
   RUST_GOG_UNINSTALL: 'unbounded',
   RUST_GOG_INSTALL: 'unbounded',
   RUST_GOG_UPDATE: 'unbounded',
@@ -342,9 +342,10 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     // game channels call them in process); `OPS` keeps its 28.
     // 98.1-05: 23 -> 22, `gog_presence_setting_changed` left the wire (the settings write calls it in process).
     // 98.1-11 (2026-12-19): 22 -> 20, `gog_achievements` and `gog_playtime_get` left the wire (`runner_misc_native` calls them).
-    expect(WIRE.size).toBeGreaterThanOrEqual(20)
+    // 98.1-14 (2026-12-19): 20 -> 19, `gog_check_offline_installer` left the wire (the native `callTool` calls it in process).
+    expect(WIRE.size).toBeGreaterThanOrEqual(19)
     expect(OPS.length).toBeGreaterThanOrEqual(28)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(20)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(19)
     expect(ARMS).toEqual(expect.arrayContaining(['gog_library_snapshot']))
     expect(sliceSources).toHaveLength(8)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(

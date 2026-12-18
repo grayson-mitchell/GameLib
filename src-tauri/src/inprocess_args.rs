@@ -5,7 +5,7 @@
 //! reach the op), but the native handlers (`store_embed_native`, `game_native`, `app_shell_native`, `connectivity_native`,
 //! `native_router`, the runner dispatchers' decode tables, the sideload recents seam and, since 98.1-09, `tray` for
 //! `tray_set_icon`, `settings_native` for `settings_set` and, since 98.1-10, `info_dispatch` for `info_crossover_rating_map`,
-//! which `compat_native` calls, and since 98.1-13 `wine_dispatch` for the two run-command ops and, since 98.1-14, its tool call) still call the same ops in process
+//! which `compat_native` calls, and since 98.1-13 `wine_dispatch` for the two run-command ops and, since 98.1-14, its tool call and the GOG offline-installer check that follows it) still call the same ops in process
 //! and keep their decode. The bodies are the generated ones, unchanged, so the refusals and their fixed texts are exactly
 //! what they were. Nothing here is generated: a change is a hand edit, and a struct goes when its last in-process caller does.
 //!
@@ -945,5 +945,22 @@ impl WineToolCallArgs {
         )
         .map_err(|_| "wine_tool_call:bad-args".to_string())?;
         Ok(Self { request })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogCheckOfflineInstallerArgs {
+    pub(crate) app_name: String,
+}
+
+impl GogCheckOfflineInstallerArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "gog_check_offline_installer:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "gog_check_offline_installer:bad-args".to_string())?;
+        Ok(Self { app_name })
     }
 }

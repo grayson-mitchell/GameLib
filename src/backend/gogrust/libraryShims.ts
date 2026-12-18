@@ -1,5 +1,4 @@
 import {
-  RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_GOG_EXECUTABLE,
   RUST_GOG_FORCE_UNINSTALL,
   RUST_GOG_IMPORT,
@@ -105,14 +104,6 @@ export async function gogProductApi(
   args: Args<typeof RUST_GOG_PRODUCT_API>
 ): Promise<unknown> {
   return deps.requestRustInvoke(RUST_GOG_PRODUCT_API, args)
-}
-
-/** The offline-installer changes check: `[appName]`, answering `null`. Unbounded. */
-export async function gogCheckOfflineInstaller(
-  deps: RustInvokeDeps,
-  args: Args<typeof RUST_GOG_CHECK_OFFLINE_INSTALLER>
-): Promise<unknown> {
-  return deps.requestRustInvoke(RUST_GOG_CHECK_OFFLINE_INSTALLER, args)
 }
 
 /**
