@@ -25,3 +25,11 @@ Found during execution, outside the plan that found them.
   (same cause as the 98.1-02 item), so its shortcut request carries `executable` and no `installPath`
   (`golden/shortcuts/addShortcut/sideload-*-installed.json`). Whether that changes the icon the crate picks
   was not checked.
+- **98.1-04:** `pnpm find-deadcode` fails on six new knip findings: unused exported types (`Effect`,
+  `TreeEntry`, `WineChannel`) and one export (`WINE_CHANNELS`) in
+  `src/backend/testUtils/shortcutInputsOracle/harness.ts` and
+  `src/backend/testUtils/wineFactsOracle/harness.ts`. Neither file is touched by 98.1-04; the last commit to
+  them is from 98.1-02/03. Not fixed: out of this plan's scope. CI will fail on it until a plan that touches
+  those recorders drops the `export` keywords.
+- **98.1-04:** `pnpm lint` fails on two errors in `src/common/types/ipc/rustInvoke.ts` (`dialogFilters`,
+  `bounds`, lines 296 and 302), besides the `steamFlows.test.ts` one above. 98.1-04 does not touch the file.
