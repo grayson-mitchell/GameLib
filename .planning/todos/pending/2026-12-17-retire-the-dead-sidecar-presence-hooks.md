@@ -32,3 +32,11 @@ caller before removing them. Run `pnpm gen:ipc-contract` and `pnpm check:ipc-con
 
 Deferred out of the 92.3 review fixes because it is a surface deletion across the shell, the funnel and the sidecar schema
 (a necessity finding, no defect), and Phase 98 (shell cutover) replaces or deletes the remaining `sidecar/` registrations.
+
+## Owners after the 98 split
+
+Updated by 98-13 (2026-12-18).
+
+- **98.2** owns all of it (ROADMAP 98.2 SC1 names the presence-hook retirement): the Rust `presence_side` answer, the deletion of
+  `presenceHookRunner`, the `set_presence` and `clear_presence` union members, the two `funnelHooks.ts` cases and the four
+  `StoreLaunchHooks` members. Phase 98 itself changed none of it.

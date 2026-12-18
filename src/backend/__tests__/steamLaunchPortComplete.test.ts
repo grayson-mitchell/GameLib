@@ -1124,6 +1124,9 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  * 236 -> 240 at Phase 98 plan 98-12 (2026-12-18): this plan deleted no own-line `deletedBy: \d` row from the seven census files (the rows it deleted
  * are `routerShim(...)`, `libraryShim(...)` and `relocated` rows whose date is not on a line of its own), so the floor is set to the measured tree,
  * which read 240 at the plan's start (the floor sat 4 under it since 98-10); measured, the tree reads 240.
+ *
+ * 240 -> 240 at Phase 98 plan 98-13 (2026-12-18): no row is deleted or re-dated (the 98 census, `phase98RowCensus.test.ts`, found none dated 98); measured,
+ * the seven files read 240.
  */
 const PHASE_97_ROWS_FLOOR = 240
 

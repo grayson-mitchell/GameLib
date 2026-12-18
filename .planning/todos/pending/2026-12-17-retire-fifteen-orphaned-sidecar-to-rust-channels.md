@@ -41,3 +41,18 @@ in-process function. Re-check each constant with `git grep -w` first.
 Deferred out of the 92.3 review fixes because it is a cross-cutting wire retirement (TS constants and schemas, the generated
 IPC contract and snapshot, the shell arms and the channel-parity and schedule gates that count them), not a defect fix, and
 Phase 98 (shell cutover) replaces or deletes the remaining `sidecar/` surface.
+
+## Owners after the 98 split
+
+Updated by 98-13 (2026-12-18).
+
+- **Retired by 98-13:** `RUST_INFO_RECENT_ADD`, `RUST_INFO_RECENT_REMOVE` and `RUST_INFO_UMU_GET`, on both sides (constant, schema,
+  unbounded entry, shell arm). `rpc_info_recent_remove` stays: the sideload recents seam calls it in process. The handlers nothing
+  called (`rpc_info_recent_add`, `rpc_info_umu_get`) went with their arms. 98-13 retired thirty-three channels in all (the cutover's own
+  orphans as well), 299 to 266.
+- **98.2 (the twelve launch-path channels):** `RUST_ENGINE_LAUNCH_SELECT`, `RUST_ENGINE_LAUNCH_END`, `RUST_KNOWNFIX_LAUNCH_OVERRIDES`,
+  the four `RUST_LAUNCH_SETUP_*` and `RUST_LAUNCH_KNOWN_FIX_ENV` channels, `RUST_LAUNCH_VERIFY_WINE_PREFIX`, `RUST_LAUNCH_PREPARE`,
+  `RUST_LAUNCH_PREPARE_WINE_BEGIN`, `RUST_LAUNCH_PREPARE_WINE_FINISH` and `RUST_LAUNCH_CHECK_WINE_BEFORE_LAUNCH`. They are listed in
+  `ORPHANS_OWNED_LATER` (`src/backend/__tests__/rustInvokeOrphanCensus.test.ts`) with owner 98.2; retire each with the launch
+  TypeScript 98.2 deletes, keeping any in-process function a Rust caller uses (`steambridge_dispatch.rs` uses
+  `launch_check_wine_before_launch`). The census fails if one gains a caller or is retired without its entry going.

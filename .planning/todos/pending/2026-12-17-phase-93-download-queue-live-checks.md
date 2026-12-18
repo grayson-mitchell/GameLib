@@ -80,3 +80,19 @@ Also retire in Phase 98, on both sides and from the SHIMLESS_CHANNELS lists (no 
 - WR-02 stops the repeated abort only. A wedged run can still hold its store's abort-id claim, so retrying the same game after a stall may be refused as already running.
 - WR-05 covers queue removal only. The run-generation table and the abort registry are still keyed by app name, so two stores' games with the same app name can still interfere.
 - Live-check the cancel dialog: "Delete Files" removes only the cancelled install, and a cancelled update offers no "Delete Files" (CR-02, CR-03).
+
+## Owners after the 98 split
+
+Updated by 98-13 (2026-12-18).
+
+- **98.3:** the bridge hand-off deletion (`src-tauri/src/downloads_handoff.rs`, `src/backend/storeManagers/steam/downloadHandOff.ts`, both
+  hand-off frames, the `downloads_run_settled` op, the two hooks in `src-tauri/src/sidecar.rs` and the `BridgeHandOff` port) and the
+  fourteen channels "Also retire in Phase 98" names: `steaminstall_update_prompt_plan`, `steaminstall_update_prompt_answer`,
+  `steamlaunch_route`, `gog_redist_queue_element`, `steaminstall_delete_cancelled`, `steaminstall_queue_head_installed`,
+  `knownfix_fetch_remote`, `gog_install`, `gog_update`, `gog_apply_mac_arch`, `legendary_install`, `legendary_update`, `nile_install`,
+  `nile_update`. They have no TypeScript sender now and sit in `ORPHANS_OWNED_LATER` (`rustInvokeOrphanCensus.test.ts`) with owner
+  98.3, with six more `steaminstall_*` channels the native install path left without a sender.
+- **98.5's gate:** checks 1, 2, 3 and 5 and 6, and the "Also check" items (bridge update-before-play, the cancel dialog), run at the
+  live gate in 98.5.
+- **Phase 99:** check 4 (the finished list survives an upgrade) went to `2026-12-17-phase-99-finished-list-survives-an-upgrade.md` in
+  98-02 (D-12).
