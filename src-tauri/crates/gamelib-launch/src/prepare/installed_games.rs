@@ -29,14 +29,7 @@ pub fn update(folder: &Path, app_name: &str) -> io::Result<bool> {
         std::fs::write(&path, serialise(&[Value::String(app_name.to_string())]))?;
         return Ok(true);
     }
-    let text = std::fs::read_to_string(&path)?;
-    let invalid = |_| io::Error::new(io::ErrorKind::InvalidData, "installed_games is not JSON");
-    let Value::Array(mut installed) = serde_json::from_str::<Value>(&text).map_err(invalid)? else {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "installed_games is not an array",
-        ));
-    };
+    let mut installed = entries(&path)?;
     if installed
         .iter()
         .any(|entry| entry.as_str() == Some(app_name))
@@ -46,6 +39,39 @@ pub fn update(folder: &Path, app_name: &str) -> io::Result<bool> {
     installed.push(Value::String(app_name.to_string()));
     std::fs::write(&path, serialise(&installed))?;
     Ok(true)
+}
+
+/// The inverse of [`update`]: takes every entry equal to `app_name` out of `<folder>/installed_games`. A launch whose
+/// store setup failed takes its mark back with it, so the next launch runs the setup again (G-92.2-2). `Ok(true)` when
+/// the file was rewritten, `Ok(false)` when there is no file or the game is not listed, and nothing is written.
+///
+/// A file that is not valid JSON, or holds JSON that is not an array, is an `InvalidData` error and is not touched.
+pub fn remove(folder: &Path, app_name: &str) -> io::Result<bool> {
+    let path = folder.join(FILE_NAME);
+    if !path.exists() {
+        return Ok(false);
+    }
+    let mut installed = entries(&path)?;
+    let listed = installed.len();
+    installed.retain(|entry| entry.as_str() != Some(app_name));
+    if installed.len() == listed {
+        return Ok(false);
+    }
+    std::fs::write(&path, serialise(&installed))?;
+    Ok(true)
+}
+
+/// The file's array; anything else is `InvalidData`.
+fn entries(path: &Path) -> io::Result<Vec<Value>> {
+    let text = std::fs::read_to_string(path)?;
+    let invalid = |_| io::Error::new(io::ErrorKind::InvalidData, "installed_games is not JSON");
+    let Value::Array(installed) = serde_json::from_str::<Value>(&text).map_err(invalid)? else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "installed_games is not an array",
+        ));
+    };
+    Ok(installed)
 }
 
 /// `JSON.stringify(array)`: compact, no trailing newline.
@@ -98,6 +124,49 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         assert!(update(root.path(), "a\"b\\c").unwrap());
         assert_eq!(read(root.path()), b"[\"a\\\"b\\\\c\"]");
+    }
+
+    #[test]
+    fn remove_drops_every_entry_of_the_game_and_writes_the_rest_compact() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join(FILE_NAME), "[ \"a\", \"b\", 1, \"a\" ]\n").unwrap();
+
+        assert!(remove(root.path(), "a").unwrap());
+        assert_eq!(read(root.path()), b"[\"b\",1]");
+    }
+
+    #[test]
+    fn remove_writes_nothing_without_a_file_or_an_entry() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("prefix");
+        assert!(!remove(&folder, "a").unwrap());
+        assert!(!folder.exists());
+
+        let original = b"[ \"b\" ]\n";
+        std::fs::write(root.path().join(FILE_NAME), original).unwrap();
+        assert!(!remove(root.path(), "a").unwrap());
+        assert_eq!(read(root.path()), original);
+    }
+
+    #[test]
+    fn a_removed_game_is_new_to_the_folder_again() {
+        let root = tempfile::tempdir().unwrap();
+        assert!(update(root.path(), "a").unwrap());
+        assert!(remove(root.path(), "a").unwrap());
+        assert_eq!(read(root.path()), b"[]");
+        assert!(update(root.path(), "a").unwrap());
+        assert_eq!(read(root.path()), b"[\"a\"]");
+    }
+
+    #[test]
+    fn remove_refuses_a_file_that_is_not_an_array_and_does_not_touch_it() {
+        let root = tempfile::tempdir().unwrap();
+        for original in ["", "not json", "{\"a\":1}", "\"a\"", "null"] {
+            std::fs::write(root.path().join(FILE_NAME), original).unwrap();
+            let error = remove(root.path(), "a").unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidData, "{original:?}");
+            assert_eq!(read(root.path()), original.as_bytes());
+        }
     }
 
     #[test]

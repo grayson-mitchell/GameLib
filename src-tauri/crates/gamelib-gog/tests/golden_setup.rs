@@ -53,8 +53,8 @@ use gamelib_gog::redist::{
 };
 use gamelib_gog::runner::{GogRunner, SeamFuture};
 use gamelib_gog::setup::{
-    setup, withdraw_install_after_setup_failure, SetupError, SetupGameInfo, SetupInstall,
-    SetupRequest, SetupSteps, StepFailed, WineCommand, TEXT_KEYS,
+    setup, setup_in_launch, withdraw_install_after_setup_failure, SetupError, SetupGameInfo,
+    SetupInstall, SetupRequest, SetupSteps, StepFailed, WineCommand, TEXT_KEYS,
 };
 use gamelib_gog::testing::{
     assert_floor, elevated_line_without_path, golden_cases_in, golden_dir, host_form,
@@ -493,6 +493,8 @@ struct ScriptedSteps {
     rust: Mutex<Vec<Value>>,
     wine: Mutex<Vec<Value>>,
     wine_ok: bool,
+    /// `getWinePath` answers `""`, as `wine_path` does when winepath fails, for a path holding this text.
+    empty_wine_path: Option<&'static str>,
 }
 
 impl SetupSteps for ScriptedSteps {
@@ -596,6 +598,9 @@ impl SetupSteps for ScriptedSteps {
         _settings: &'a Value,
     ) -> SeamFuture<'a, Result<String, StepFailed>> {
         Box::pin(async move {
+            if self.empty_wine_path.is_some_and(|part| path.contains(part)) {
+                return Ok(String::new());
+            }
             self.recorder.event("wine getWinePath".to_string());
             // The path as wine names it, the profile's own paths already written as placeholders.
             let normalised = self.roots.normalise(path);
@@ -778,6 +783,7 @@ async fn replay_setup(name: &str, case: &Value) -> Result<(), String> {
         rust: Mutex::new(Vec::new()),
         wine: Mutex::new(Vec::new()),
         wine_ok: true,
+        empty_wine_path: None,
     };
     let request = SetupRequest {
         app_name: APP.to_string(),
@@ -1513,6 +1519,7 @@ fn linux_steps(fx: &Fixture, wine_ok: bool) -> ScriptedSteps {
         rust: Mutex::new(Vec::new()),
         wine: Mutex::new(Vec::new()),
         wine_ok,
+        empty_wine_path: None,
     }
 }
 
@@ -2230,6 +2237,40 @@ fn setup_notices_say_the_shipped_english_and_a_headless_run_logs_the_reason() {
             [format!(
                 "warning [Gog] {what} permission notice was not shown: notification failed"
             )]
+        );
+    }
+}
+
+/// G-92.2-2: an empty Windows path is winepath having failed, for the support folder and for the game folder alike. The
+/// setup stops there; it does not run a step with the empty path and count it done.
+#[tokio::test]
+async fn an_empty_wine_path_fails_the_setup_before_any_wine_command() {
+    for part in [APP, "Some Game"] {
+        let fx = fixture(
+            Platform::Mac,
+            false,
+            Vec::new(),
+            Arc::new(FixedClock::new(1_796_990_400_000)),
+        );
+        seed_setup(&fx);
+        let spawn = spawn_with(&fx, Vec::new());
+        let mut steps = linux_steps(&fx, true);
+        steps.empty_wine_path = Some(part);
+
+        let outcome = setup_in_launch(
+            &fx.ctx,
+            &steps,
+            &spawn,
+            request(windows_install(&fx.roots)),
+            &json!({}),
+        )
+        .await;
+
+        assert_eq!(outcome, Err(SetupError::Step), "{part}");
+        let calls = steps.wine.lock().unwrap();
+        assert!(
+            calls.iter().all(|call| call["call"] != "runWineCommand"),
+            "{part}: {calls:?}"
         );
     }
 }

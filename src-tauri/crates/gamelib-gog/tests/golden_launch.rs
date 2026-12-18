@@ -22,12 +22,18 @@ mod launch_golden;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use gamelib_engine::launch::step::{SelectArgs, SelectReply};
+use gamelib_gog::elevation::{ElevatedFuture, ElevatedSpawn, ElevationError};
 use gamelib_gog::launch::{
     self,
     redmod::{cyberpunk_mods, set_cyberpunk_mod_config},
+    steps::{prefix_updated_hook, LaunchError},
     LaunchArguments, LaunchRequest,
 };
+use gamelib_gog::runner::SeamFuture;
+use gamelib_gog::setup::{SetupSteps, StepFailed, WineCommand};
 use gamelib_gog::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
+use gamelib_launch::prepare::installed_games;
 use gamelib_launch::runner::stream::LogHandOff;
 use gamelib_log::frame::FrameTarget;
 use launch_golden::{build_world, call_value, same_on_host, Sentinels, World};
@@ -696,6 +702,125 @@ async fn a_setup_inside_a_launch_asks_no_engine_step_and_releases_no_engine() {
             "{id}: (engine steps, engine releases)"
         );
     }
+}
+
+/// A setup that only checks its prefix: it runs on the launch's settings, so the engine side is never asked.
+struct HookSetup;
+
+impl SetupSteps for HookSetup {
+    fn game_settings(&self, _app_name: &str) -> Value {
+        json!({})
+    }
+
+    fn engine_step<'a>(&'a self, _args: SelectArgs) -> SeamFuture<'a, SelectReply> {
+        unreachable!("a setup inside a launch asks no engine step")
+    }
+
+    fn launch_settings(&self, _key: &str, _stored: &Value) -> Value {
+        unreachable!("the launch settings are handed in")
+    }
+
+    fn end_engine_launch(&self, _key: &str) {
+        unreachable!("a setup inside a launch releases no engine")
+    }
+
+    fn check_wine<'a>(&'a self, _app: &'a str, _settings: &'a Value) -> SeamFuture<'a, bool> {
+        unreachable!("the launch checked its Wine")
+    }
+
+    fn verify_wine_prefix<'a>(
+        &'a self,
+        _settings: &'a Value,
+    ) -> SeamFuture<'a, Result<(), StepFailed>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn wine_path_win<'a>(
+        &'a self,
+        path: &'a str,
+        _settings: &'a Value,
+    ) -> SeamFuture<'a, Result<String, StepFailed>> {
+        Box::pin(async move { Ok(path.to_string()) })
+    }
+
+    fn run_wine_command<'a>(
+        &'a self,
+        _command: WineCommand,
+    ) -> SeamFuture<'a, Result<(), StepFailed>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+struct NoSpawn;
+
+impl ElevatedSpawn for NoSpawn {
+    fn spawn<'a>(&'a self, _args: Vec<String>, _cwd: Option<String>) -> ElevatedFuture<'a> {
+        Box::pin(async { Err(ElevationError::Spawn) })
+    }
+}
+
+/// Runs the launch's prefix hook for the setup case's game, with `installed_games` holding `listed` in a marked folder.
+/// `broken` makes the game's manifest unreadable, so the setup fails. Answers the hook's answer, the file afterwards and
+/// the general log.
+async fn run_hook(broken: bool, listed: &str) -> (Result<(), LaunchError>, String, Vec<Value>) {
+    let (id, golden) = case_named("setup--darwin--prefix-updated");
+    let world = build_world(&id, &golden, Sentinels::default(), None).unwrap();
+    if broken {
+        // A manifest that is there and cannot be read.
+        std::fs::create_dir_all(world.ctx.paths.manifests_dir.join(&world.app)).unwrap();
+    }
+    let folder = world.roots.root.join("bottle");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join(installed_games::FILE_NAME), listed).unwrap();
+
+    let answer = prefix_updated_hook(
+        &world.ctx,
+        &HookSetup,
+        &NoSpawn,
+        false,
+        &world.app,
+        &json!({}),
+        Some(&folder),
+    )
+    .await;
+
+    let file = std::fs::read_to_string(folder.join(installed_games::FILE_NAME)).unwrap();
+    let logs = world.recorded.logs.lock().unwrap().clone();
+    (answer, file, logs)
+}
+
+/// G-92.2-2: the folder was marked before the setup ran. A setup that fails takes the game back out, so the next launch
+/// runs it again; a setup that succeeds leaves the mark.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_setup_that_fails_inside_a_launch_takes_the_game_back_out_of_the_folder() {
+    let listed = format!("[\"other\",\"{}\"]", launch_golden::APP);
+
+    let (answer, file, _) = run_hook(true, &listed).await;
+    assert!(answer.is_err(), "the setup was to fail");
+    assert_eq!(file, "[\"other\"]");
+
+    let (answer, file, _) = run_hook(false, &listed).await;
+    assert_eq!(answer, Ok(()));
+    assert_eq!(file, listed);
+}
+
+/// A mark that cannot be taken back is one fixed line with no path, and the setup's own error is still the answer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_mark_that_cannot_be_taken_back_is_logged_and_the_setup_error_is_answered() {
+    let (removed, _, _) = run_hook(true, "[]").await;
+    let (answer, file, logs) = run_hook(true, "not json").await;
+
+    assert_eq!(answer, removed);
+    assert_eq!(file, "not json");
+    let line = format!(
+        "Could not take {} back out of the bottle after its setup failed",
+        launch_golden::APP
+    );
+    assert!(
+        logs.iter()
+            .any(|log| log["prefix"] == "Gog" && log["text"] == json!(line)),
+        "{logs:?}"
+    );
 }
 
 /// The vacuous-pass guard: the manifest counts the files on disk and the floor is the one 92-10 recorded.

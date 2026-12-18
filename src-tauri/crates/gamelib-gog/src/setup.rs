@@ -991,6 +991,16 @@ impl Run<'_> {
         join_path(self.windows_paths, dir, name)
     }
 
+    /// `path` as wine names it. An empty answer is winepath having failed (`wine_path` answers `""` and logs `Couldn't
+    /// get wine path`); a step run with it would write to the wrong place and then count as done, so it fails the setup
+    /// (G-92.2-2; D-13 fix as you go, the TS carried on).
+    async fn windows_path(&self, path: &str, settings: &Value) -> Result<String, SetupError> {
+        match self.steps.wine_path_win(path, settings).await {
+            Ok(answer) if !answer.is_empty() => Ok(answer),
+            _ => Err(SetupError::Step),
+        }
+    }
+
     /// `runGogSetup`: collects the steps, then flushes the queued elevated ones once (the flush is in a `finally`, so
     /// steps queued before an early return or an error still run). A flush error wins over a collect error, as a
     /// `throw` in a `finally` does.
@@ -1136,18 +1146,9 @@ impl Run<'_> {
 
         // When there is no scummvm in dependencies, proceed with windows paths.
         if off_windows && !dependencies.iter().any(|d| d.to_lowercase() == "scummvm") {
-            game_support_dir = self
-                .steps
-                .wine_path_win(&game_support_dir, settings)
-                .await
-                .map_err(|_| SetupError::Step)?;
+            game_support_dir = self.windows_path(&game_support_dir, settings).await?;
             if let Some(path) = &game_directory_path {
-                game_directory_path = Some(
-                    self.steps
-                        .wine_path_win(path, settings)
-                        .await
-                        .map_err(|_| SetupError::Step)?,
-                );
+                game_directory_path = Some(self.windows_path(path, settings).await?);
             }
         }
         let directory = text_or_undefined(game_directory_path.as_deref()).to_string();
