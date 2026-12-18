@@ -356,7 +356,117 @@
       "args": [],
       "returns": "void",
       "valid": [[]],
-      "invalid": [["x"]]
+      "invalid": [["x"], [null], ["x", "y"]]
+    },
+    "openLoginPage": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], ["x", "y"]]
+    },
+    "openWinePrefixFAQ": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], ["x", "y"]]
+    },
+    "openSidInfoPage": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], ["x", "y"]]
+    },
+    "openWebviewPage": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "url",
+          "type": "string",
+          "maxLength": 8192,
+          "maxLengthUnit": "utf16",
+          "format": "url"
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        ["https://example.com/a"],
+        [
+          "https://github.com/GloriousEggroll/proton-ge-custom/releases/tag/GE-Proton9-1"
+        ],
+        ["steam://rungameid/220"]
+      ],
+      "invalid": [
+        [],
+        [null],
+        [7],
+        [""],
+        ["file:///etc/passwd"],
+        ["javascript:alert(1)"],
+        ["https://"],
+        ["http://exa mple.com"],
+        ["https://a", "extra"]
+      ]
+    },
+    "notify": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "options",
+          "type": "{ title: string, body: string }",
+          "strict": true
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [{ "title": "Download finished", "body": "Fallout is ready to play" }],
+        [{ "title": "", "body": "" }],
+        [{ "title": "ünï ☃ 😀", "body": "b" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["Download finished"],
+        [{}],
+        [{ "title": "t" }],
+        [{ "body": "b" }],
+        [{ "title": "t", "body": "b", "extra": 1 }],
+        [{ "title": 1, "body": "b" }],
+        [{ "title": "t", "body": null }],
+        [[{ "title": "t", "body": "b" }]],
+        [{ "title": "t", "body": "b" }, "extra"]
+      ]
+    },
+    "lock": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [{ "name": "playing", "type": "boolean" }],
+      "returns": "void",
+      "valid": [[true], [false]],
+      "invalid": [[], [null], ["true"], [1], [0], [true, false]]
+    },
+    "unlock": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], ["x", "y"]]
+    },
+    "relaunchApp": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], ["x", "y"]]
     },
     "showLogFileInFolder": {
       "kind": "send",

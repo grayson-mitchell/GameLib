@@ -22,26 +22,11 @@ const syncTable: FixtureTable<typeof appShellSyncArgs> = {
     valid: [['en'], ['pt_BR']],
     invalid: [[], [''], [1], ['x'.repeat(36)]]
   },
-  notify: {
-    valid: [[{ title: 't', body: 'b' }], [{ title: '', body: '' }]],
-    invalid: [
-      [],
-      ['x'],
-      [{ title: 't' }],
-      [{ title: 't', body: 'b', extra: 1 }],
-      [{ title: 't', body: 'b'.repeat(9000) }]
-    ]
-  },
+  // Phase 98 (98-05): `notify`, `lock`, `unlock`, `openWebviewPage` and `relaunchApp` are native `app-shell` sends of the Rust router;
+  // their vectors are pinned in `nativeChannels.json`.
   dialogDisplayed: { valid: [['ack-1']], invalid: [[], [''], [1]] },
   frontendReady: noArgs,
-  lock: { valid: [[true], [false]], invalid: [[], ['yes']] },
-  unlock: noArgs,
   quit: noArgs,
-  openWebviewPage: {
-    valid: [['https://example.com/a'], ['file:///tmp/x']],
-    invalid: [[], [''], ['not a url'], [1]]
-  },
-  relaunchApp: noArgs,
   abort: { valid: [['game-1']], invalid: [[], [''], [1]] },
   changeTrayColor: noArgs,
   setTitleBarOverlay: {

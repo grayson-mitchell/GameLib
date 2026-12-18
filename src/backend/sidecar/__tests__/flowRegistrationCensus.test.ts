@@ -85,7 +85,9 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // `shortcutsFlowRegistration.ts`, installed by `registerProcessShortcut`.
   // Phase 98 Plan 01 (2026-12-18): invoke 6 -> 5, send 14 -> 13 -- `getAppManagementStatus` and `openAppManagementSettings` are native
   // `app-shell` channels of the Rust router.
-  'appShellFlowRegistration.ts': { invoke: 5, send: 13 },
+  // Phase 98 Plan 05 (2026-12-18): send 13 -> 8 -- `notify`, `lock`, `unlock`, `openWebviewPage` and `relaunchApp` are native `app-shell`
+  // sends of the Rust router.
+  'appShellFlowRegistration.ts': { invoke: 5, send: 8 },
   // Phase 88.1 Plan 10 (D-19): send 2 -> 1 -- `copySystemInfoToClipboard` is a native `info` send.
   // `clipboardFlowRegistration.ts` is deleted (Phase 98 Plan 01, 2026-12-18): its last two channels, `clipboardReadText` and
   // `clipboardWriteText`, are native `app-shell` channels of the Rust router.
@@ -166,8 +168,9 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // `openWikiLink` deleted.
   // Phase 83 Plan 06 / 83-06 (2026-11-20): send 11 -> 10 -- `openExternalUrl` moved to the Rust native
   // router (`nativeChannels.json`); its registration is deleted here.
-  // Phase 98 Plan 05 (2026-12-18): send 10 -> 9 -- `openKofiPage` is a native `app-shell` send of the Rust router.
-  'shellFilesFlowRegistration.ts': { invoke: 3, send: 9 },
+  // Phase 98 Plan 05 (2026-12-18): send 10 -> 6 -- `openKofiPage`, `openLoginPage`, `openWinePrefixFAQ` and `openSidInfoPage` are native
+  // `app-shell` sends of the Rust router.
+  'shellFilesFlowRegistration.ts': { invoke: 3, send: 6 },
   // Quick 261012-ca6 (2026-10-12): invoke 4 -> 6, send 3 -> 1 -- `addShortcut` and
   // `removeShortcut` moved from send to invoke so the renderer can learn the write's outcome.
   // Phase 94 Plan 11: invoke 6 -> 5 -- `shortcutsExists` is the scheduled resolver `resolveShortcutsExists`
@@ -389,9 +392,10 @@ function callSiteComments(): { call: string; comment: string }[] {
  * Lowered 84 -> 82 by Phase 98 Plan 01 (2026-12-18): the family counts 82 after `clipboardReadText`, `clipboardWriteText`, `getMaxCpus`,
  * `getAppManagementStatus` and `openAppManagementSettings` (five registrations, 87 -> 82) went native; the floor is the measured count.
  *
- * Lowered 82 -> 81 by Phase 98 Plan 05 (2026-12-18): `openKofiPage` went native (one registration); the floor is the measured count.
+ * Lowered 82 -> 73 by Phase 98 Plan 05 (2026-12-18): `openKofiPage`, `openLoginPage`, `openWinePrefixFAQ`, `openSidInfoPage`, `notify`, `lock`,
+ * `unlock`, `openWebviewPage` and `relaunchApp` went native (nine registrations); the floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 81
+const REGISTRATIONS_FLOOR = 73
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -463,7 +467,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=81 registrations, >=12 modules with at least one)', () => {
+    it('the registration counter finds the family (>=73 registrations, >=12 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send

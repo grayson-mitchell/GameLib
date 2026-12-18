@@ -635,6 +635,24 @@ export interface NativeSync {
   // Phase 98 (98-05): the Ko-fi page link, a send of the Rust `app-shell` slice. It takes no argument (no URL comes from the renderer) and
   // opens one fixed page.
   openKofiPage: () => void
+  // Phase 98 (98-05): the other fixed-page links, sends of the Rust `app-shell` slice; each takes no argument and opens one fixed page
+  // (the Epic sign-in page, the Wine prefix FAQ, the alternative-login how-to).
+  openLoginPage: () => void
+  openWinePrefixFAQ: () => void
+  openSidInfoPage: () => void
+  // Phase 98 (98-05): opens a release-notes style link; the Rust `openExternalUrl` validator is its only URL policy (scheme allow-list,
+  // 8192 UTF-16 cap), so it opens what `openExternalUrl` opens and drops what it drops.
+  openWebviewPage: (url: string) => void
+  // Phase 98 (98-05): an OS notification, shown by the Rust `app-shell` slice (skipped in Steam Deck game mode). Both fields are
+  // required strings (title at most 512, body at most 8192 UTF-16 units); an unknown key is refused.
+  notify: (options: { title: string; body: string }) => void
+  // Phase 98 (98-05): the power-save locks the Rust shell holds for the renderer: `lock(false)` holds one prevent-app-suspension lock
+  // (a download), `lock(true)` one prevent-display-sleep lock (a running game), each only if none of its kind is held; `unlock`
+  // releases both.
+  lock: (playing: boolean) => void
+  unlock: () => void
+  // Phase 98 (98-05): restarts the app (the Rust `rpc_app_relaunch`); an exit requested while the relaunch is in flight is dropped.
+  relaunchApp: () => void
   // Phase 85 (85-17): the renderer's store write, checked and applied by Rust through the StoreHost.
   storeSet: (storeName: string, keyPath: string, value: unknown) => void
   storeDelete: (storeName: string, keyPath: string) => void

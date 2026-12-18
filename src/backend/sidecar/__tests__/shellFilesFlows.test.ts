@@ -183,7 +183,6 @@ import {
   RUST_INVOKE_CHANNELS
 } from 'common/types/sidecarTransport'
 import { createContainedHomeAppPaths } from 'backend/testUtils/testAppPaths'
-import { epicLoginUrl, wineprefixFAQ, sidInfoUrl } from '../../constants/urls'
 import { fakeSafetyRustInvoke } from 'backend/testUtils/fakeSafetyRust'
 import { createTestOnlineMonitor } from 'backend/testUtils/testOnlineMonitor'
 
@@ -282,43 +281,8 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
     warnSpy.mockRestore()
   })
 
-  // ── REQ-34.3-01: the 3 constant URL openers going straight to
-  // shell.openExternal path (all pushed as an 'openExternal' frame, the
-  // same parity path appShellFlows.test.ts's own openers assert against) ────
-
-  const CONSTANT_OPENERS: Array<[channel: string, urlFragment: string]> = [
-    ['openLoginPage', 'epiclogin'],
-    ['openWinePrefixFAQ', 'winehq.org'],
-    ['openSidInfoPage', 'Epic-Alternative-Login']
-  ]
-
-  for (const [channel, fragment] of CONSTANT_OPENERS) {
-    it(`REQ-34.3-01 ${channel} (send) reaches shell.openExternal with its constant URL`, async () => {
-      const { input, frames } = boot()
-      writeSend(input, `${channel}-1`, channel, [])
-      await flush()
-
-      const pushed = frames.find((f) => f.kind === 'openExternal') as
-        | { args?: unknown[] }
-        | undefined
-      expect(pushed).toBeDefined()
-      expect((pushed?.args as unknown[])?.[0]).toContain(fragment)
-    })
-  }
-
-  // Sanity: the constant URLs themselves are the ones actually imported (not
-  // a copy-pasted literal) — a self-test proving the fragment table above
-  // isn't accidentally decoupled from the real constants module.
-  it('REQ-34.3-01 sanity: the constant-opener fragment table matches the real constants/urls.ts values', () => {
-    const REAL_VALUES: Record<string, string> = {
-      openLoginPage: epicLoginUrl,
-      openWinePrefixFAQ: wineprefixFAQ,
-      openSidInfoPage: sidInfoUrl
-    }
-    for (const [channel, fragment] of CONSTANT_OPENERS) {
-      expect(REAL_VALUES[channel]).toContain(fragment)
-    }
-  })
+  // Phase 98 (98-05): the four fixed-page openers (`openLoginPage`, `openKofiPage`, `openWinePrefixFAQ`, `openSidInfoPage`) are native
+  // `app-shell` sends of the Rust router; their URLs are pinned in `app_shell_native.rs`.
 
   // ── REQ-34.3-01: openFolder — forward args[0] verbatim (`openExternalUrl` is native since
   // Phase 83 plan 06: the Rust router's tests cover its validation) ──
@@ -966,9 +930,6 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
 
   const CHANNEL_KINDS: Record<string, 'send' | 'invoke'> = {
     openFolder: 'send',
-    openLoginPage: 'send',
-    openWinePrefixFAQ: 'send',
-    openSidInfoPage: 'send',
     showConfigFileInFolder: 'send',
     showItemInFolder: 'send',
     clearCache: 'send',
@@ -979,7 +940,7 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
     pathExists: 'invoke'
   }
 
-  it("REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06 send-vs-handle contract: every one of this module's 12 channels is registered with the kind that matches main.ts", () => {
+  it("REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06 send-vs-handle contract: every one of this module's 9 channels is registered with the kind that matches main.ts", () => {
     boot()
 
     // Phase 72 D-09: the renderer removeFolder channel is gone.
@@ -996,10 +957,17 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
       expect(listenerRegistry.get(removed)?.length ?? 0).toBe(0)
       expect(handlerRegistry.has(removed)).toBe(false)
     }
-    // Phase 98 (98-05): the Ko-fi page link is a native `app-shell` send of the Rust router.
-    expect(listenerRegistry.get('openKofiPage')?.length ?? 0).toBe(0)
-    expect(handlerRegistry.has('openKofiPage')).toBe(false)
-    expect(Object.keys(CHANNEL_KINDS)).toHaveLength(12)
+    // Phase 98 (98-05): the four fixed-page openers are native `app-shell` sends of the Rust router.
+    for (const moved of [
+      'openLoginPage',
+      'openKofiPage',
+      'openWinePrefixFAQ',
+      'openSidInfoPage'
+    ]) {
+      expect(listenerRegistry.get(moved)?.length ?? 0).toBe(0)
+      expect(handlerRegistry.has(moved)).toBe(false)
+    }
+    expect(Object.keys(CHANNEL_KINDS)).toHaveLength(9)
 
     for (const [channel, kind] of Object.entries(CHANNEL_KINDS)) {
       if (kind === 'send') {

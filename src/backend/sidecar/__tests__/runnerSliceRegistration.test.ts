@@ -837,7 +837,6 @@ describe('23-channel census (Phase 34.6 Plan 10, D-01/T-34.6-30; Phase 45 Plan 0
       sendFrontendMessage: jest.fn(),
       ipc: testIpc,
       paths: services.paths,
-      openExternal: services.host.openExternal,
       aborts: services.aborts,
       managers: createTestServices().managers,
       quit: { handleExit: jest.fn() },
@@ -846,7 +845,6 @@ describe('23-channel census (Phase 34.6 Plan 10, D-01/T-34.6-30; Phase 45 Plan 0
       runner: createTestServices().runner,
       dialogs: services.host.dialogs,
       appState: services.host.appState,
-      notifications: services.host.notifications,
       appRuntime: services.appRuntime,
       appShell: createAppShellState({ clock: services.clock }),
       skipInitialTraySync: true

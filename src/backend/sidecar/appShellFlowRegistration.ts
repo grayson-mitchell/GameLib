@@ -32,25 +32,16 @@
  *       carry one, and stranding those is worse than a probe
  *
  *   send (13, `deps.ipc.on`):
- *     - `relaunchApp` -> `deps.appState.relaunch()` then `deps.appState.quit()`, the same pair `resetHeroic` uses
+ *     - `relaunchApp`, `notify`, `lock`, `unlock` and `openWebviewPage` are NOT registered here: since Phase 98 (98-05) the Rust
+ *       native router serves them (`src-tauri/src/app_shell_native.rs`), with `openLoginPage`, `openKofiPage`,
+ *       `openWinePrefixFAQ` and `openSidInfoPage`
  *     - `changeLanguage` -> `appshell/language.ts` (`main.ts:526-528`)
- *     - `notify` -> `backend/dialog/dialog`'s `notify()` (`main.ts:538`),
- *       reaching `platformApi.Notification` -> the existing
- *       `notification_show` rustInvoke arm (Phase 33)
  *     - `dialogDisplayed` -> the boot's `dialogs.displayAcks.acknowledge()` (`dialog/displayAck`) (renderer ack that a showDialog frame is on screen)
  *     - `quit` -> `backend/utils`'s `handleExit()` (`main.ts:680`), reaching
  *       `platformApi.app.exit()` -> the existing `app_exit` rustInvoke arm
- *     - `openWebviewPage` -> thin
- *       `platformApi.shell.openExternal` wirings (`openWebviewPage` gated by
- *       `assertOpenableExternalUrl`, Phase 72 D-07), reaching the existing
- *       `open_external` rustInvoke arm
  *     - `abort` -> `callAbortController(id)`, imported directly from
  *       `utils/aborthandler/aborthandler.ts` (`main.ts:15` shape) — NOT via
  *       `utils/ipc_handler.ts` (D-09 below)
- *     - `lock`/`unlock` -> `platformApi.deps.appState.wakeLock.start()`/`.stop()`,
- *       mirroring `main.ts:618-644`'s module-scope `powerId`/`displaySleepId`
- *       guards exactly — an accepted Phase 33 D-08 logged no-op, carried
- *       forward unchanged (D-13)
  *     - `setTitleBarOverlay` -> a logged no-op (D-13): no native overlay
  *       survives D-06's own-buttons-everywhere choice under Tauri
  *     - `frontendReady` (D-11, Plan 05, REQ-34.6-04/07/13) -> a deliberate
@@ -153,14 +144,8 @@ import {
   getCurrentChangelogEntry
 } from '../appshell/releases'
 import { changeLanguage } from '../appshell/language'
-import {
-  notify,
-  showDialogBoxModalAuto,
-  type DialogBoxDeps,
-  type NotifyDeps
-} from '../dialog/dialog'
+import { showDialogBoxModalAuto, type DialogBoxDeps } from '../dialog/dialog'
 import { detectVCRedist } from '../utils'
-import { assertOpenableExternalUrl } from './openPolicy'
 import type { AbortRegistry } from '../utils/aborthandler/aborthandler'
 import type { GlobalConfigSlice } from '../config'
 import { logInfo, logWarning, LogPrefix } from '../logger'
@@ -176,7 +161,6 @@ import type {
 } from '../services/types'
 import type { IpcRegistry } from './ipcRegistry'
 import type { AppState } from '../host/appState'
-import type { OpenExternal } from '../host/openExternal'
 import type { AppPaths } from '../process/context'
 import type { HostServices, RequestRustInvoke } from '../host'
 import type { Clock, TimerHandle } from '../process/types'
@@ -227,14 +211,6 @@ export interface AppShellState {
    * `frontendReady` is allowed to repeat (T-35-107) and does not consult this.
    */
   claimFrontendReadyBootWork(): boolean
-  /** Mirrors main.ts:615-617's own guards: the held 'prevent-app-suspension' id, if any. */
-  readonly powerId: number | undefined
-  /** The held 'prevent-display-sleep' id, if any. */
-  readonly displaySleepId: number | undefined
-  holdPower(id: number): void
-  holdDisplaySleep(id: number): void
-  releasePower(): number | undefined
-  releaseDisplaySleep(): number | undefined
   /**
    * changeTrayColor's 500ms settle timer (mirrors tray_icon.ts:51): re-arming clears and
    * reschedules so repeated sends never stack timers (T-34.1-23).
@@ -247,8 +223,6 @@ export interface AppShellState {
 export function createAppShellState(deps: { clock: Clock }): AppShellState {
   let webviewPreloadPathWarned = false
   let frontendReadyBootWorkDone = false
-  let powerId: number | undefined
-  let displaySleepId: number | undefined
   let trayColorTimer: TimerHandle | undefined
   return {
     claimWebviewPreloadWarning() {
@@ -260,28 +234,6 @@ export function createAppShellState(deps: { clock: Clock }): AppShellState {
       if (frontendReadyBootWorkDone) return false
       frontendReadyBootWorkDone = true
       return true
-    },
-    get powerId() {
-      return powerId
-    },
-    get displaySleepId() {
-      return displaySleepId
-    },
-    holdPower(id) {
-      powerId = id
-    },
-    holdDisplaySleep(id) {
-      displaySleepId = id
-    },
-    releasePower() {
-      const id = powerId
-      powerId = undefined
-      return id
-    },
-    releaseDisplaySleep() {
-      const id = displaySleepId
-      displaySleepId = undefined
-      return id
     },
     armTrayColorTimer(fn, ms) {
       if (trayColorTimer) deps.clock.clear(trayColorTimer)
@@ -320,7 +272,7 @@ const STORE_FLUSH_AT_QUIT_MS = 2000
 
 /** Narrow dependency slice for `registerAppShellFlows` (66.1, D-01). */
 export interface AppShellFlowDeps
-  extends DialogBoxDeps, NotifyDeps, AppRuntimeSlice<'events' | 'protocol'> {
+  extends DialogBoxDeps, AppRuntimeSlice<'events' | 'protocol'> {
   managers: Pick<StoreManagers, 'library'>
   /** The boot's in-app dialog display-ack table the `dialogDisplayed` channel resolves (66.4-18). */
   dialogs: Pick<Dialogs, 'showErrorBox' | 'showMessageBox' | 'displayAcks'>
@@ -335,13 +287,9 @@ export interface AppShellFlowDeps
   paths: Pick<AppPaths, 'publicDir'>
   /** This boot's app-shell state instance ('app-shell-state' step, 66.4-16). */
   appShell: AppShellState
-  openExternal: Pick<OpenExternal, 'openExternal'>
   /** The boot's sidecar -> Rust request leg (tray icon sync, 66.4-15). */
   requestRustInvoke: RequestRustInvoke
-  appState: Pick<
-    AppState,
-    'raiseMainWindowForInAppDialog' | 'relaunch' | 'quit' | 'wakeLock'
-  >
+  appState: Pick<AppState, 'raiseMainWindowForInAppDialog'>
   /** The boot process runner (66.2); consumers converted by 66.2-11. */
   runner: BootServices['runner']
   /** Default `false`; handlers.ts sets it under Jest (see the docstring above). */
@@ -396,13 +344,7 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
     )
   })
 
-  deps.ipc.on('notify', (_event: unknown, ...args: unknown[]) => {
-    try {
-      notify(deps, args[0] as { title: string; body: string })
-    } catch (error) {
-      logSendFailure('notify', error)
-    }
-  })
+  // Phase 98 (98-05): `notify` is a native `app-shell` send of the Rust router (nativeChannels.json).
 
   // The renderer echoes the correlation id of a showDialog frame once the dialog is on screen
   // (see ../dialog/displayAck.ts). An unknown or repeated id is ignored. An id that starts with
@@ -445,28 +387,8 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
 
   // Phase 98 (98-01): `openAppManagementSettings` is a native `app-shell` send of the Rust router (the fixed URL, macOS only).
 
-  // Quick 261026-b9r: platformApi owns the relaunch-vs-quit ordering race
-  // (platform/index.ts), so use the same pair resetHeroic does.
-  deps.ipc.on('relaunchApp', () => {
-    try {
-      deps.appState.relaunch()
-      deps.appState.quit()
-    } catch (error) {
-      logSendFailure('relaunchApp', error)
-    }
-  })
-
-  deps.ipc.on('openWebviewPage', (_event: unknown, ...args: unknown[]) => {
-    try {
-      void Promise.resolve(
-        deps.openExternal.openExternal(
-          assertOpenableExternalUrl(args[0], 'openWebviewPage')
-        )
-      ).catch((error) => logSendFailure('openWebviewPage', error))
-    } catch (error) {
-      logSendFailure('openWebviewPage', error)
-    }
-  })
+  // Phase 98 (98-05): `relaunchApp` and `openWebviewPage` are native `app-shell` sends of the Rust router (nativeChannels.json); the
+  // relaunch-vs-quit latch the sidecar's `appState` held for them is `app_lifecycle.rs`'s `RelaunchLatch` now.
 
   deps.ipc.on('abort', (_event: unknown, ...args: unknown[]) => {
     try {
@@ -476,58 +398,8 @@ export function registerAppShellFlows(deps: AppShellFlowDeps): void {
     }
   })
 
-  // D-13/D-08: mirrors main.ts:618-631. Phase 35 Plan 08 (REQ-35-06) closed the D-08 gap here
-  // as well as in platformApi -- these two calls previously passed NO kind at all, because the
-  // Phase 33 stub took no argument and held nothing, so there was nothing for a kind to select.
-  // Now that the stub takes real, DISTINCT OS assertions, the kind is load-bearing and the two
-  // branches must pass the same strings main.ts:650/655 passes: a download blocks system sleep,
-  // a running game blocks display sleep. Passing one kind for both would be threat T-35-32.
-  deps.ipc.on('lock', (_event: unknown, ...args: unknown[]) => {
-    try {
-      const playing = args[0] as boolean
-      const isSleepBlocked = deps.appShell.powerId !== undefined
-      const isDisplaySleepBlocked = deps.appShell.displaySleepId !== undefined
-
-      if (!playing && !isSleepBlocked) {
-        deps.appShell.holdPower(
-          deps.appState.wakeLock.start('prevent-app-suspension')
-        )
-      }
-
-      if (playing && !isDisplaySleepBlocked) {
-        deps.appShell.holdDisplaySleep(
-          deps.appState.wakeLock.start('prevent-display-sleep')
-        )
-      }
-    } catch (error) {
-      logSendFailure('lock', error)
-    }
-  })
-
-  // D-13/D-08: mirrors main.ts:633-644. Phase 35 Plan 08 (REQ-35-06): each stop now passes the
-  // id its own start returned, which is the whole point of the id -- the Phase 33 stub took no
-  // id, so it could not have released a specific assertion even if it had held one. The
-  // D-08-tagged "logged no-op" warnings that used to sit here are gone with the no-op they
-  // described: releasing a real assertion is not something to warn about.
-  //
-  // Releasing the WRONG id, or never releasing at all, is threat T-35-31: an assertion that
-  // outlives the app keeps the machine awake with no UI left to stop it.
-  deps.ipc.on('unlock', () => {
-    try {
-      const powerId = deps.appShell.powerId
-      if (powerId !== undefined) {
-        deps.appState.wakeLock.stop(powerId)
-        deps.appShell.releasePower()
-      }
-      const displaySleepId = deps.appShell.displaySleepId
-      if (displaySleepId !== undefined) {
-        deps.appState.wakeLock.stop(displaySleepId)
-        deps.appShell.releaseDisplaySleep()
-      }
-    } catch (error) {
-      logSendFailure('unlock', error)
-    }
-  })
+  // Phase 98 (98-05): `lock` and `unlock` are native `app-shell` sends of the Rust router (nativeChannels.json): the two held wake-lock
+  // ids live in `app_shell_native.rs`, and the exit path's `wake_lock_release_all` still releases them.
 
   // D-13: setTitleBarOverlay has no native overlay left to target under D-06
   // (GameLib's own titlebar buttons render on every platform when frameless)

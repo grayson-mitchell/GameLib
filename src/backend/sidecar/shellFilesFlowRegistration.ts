@@ -2,15 +2,12 @@
  * Curated shell/files/diagnostics channel registration (Phase 34.3 Plans 01
  * and 02, D-14, REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06/REQ-34.3-13).
  *
- * Registers 12 of this slice's 22 channels onto platformApi's `ipcMain`
+ * Registers 9 of this slice's 22 channels onto platformApi's `ipcMain`
  * recorder, importing the REAL `backend/utils.ts` / `backend/utils/filesystem`
  * functions UNCHANGED:
  *
- *   send (deps.ipc.on, 9; `removeFolder` deleted in Phase 72 D-09; `openSupportPage`/`openWeblate`/`openDiscordLink`/`openGithubSponsorsPage`/`openWikiLink` deleted in quick 261115-tk8; `openExternalUrl` moved to the Rust native router in Phase 83 plan 06 and `openKofiPage` in Phase 98 plan 98-05, see `nativeChannels.json`):
+ *   send (deps.ipc.on, 6; `removeFolder` deleted in Phase 72 D-09; `openSupportPage`/`openWeblate`/`openDiscordLink`/`openGithubSponsorsPage`/`openWikiLink` deleted in quick 261115-tk8; `openExternalUrl` moved to the Rust native router in Phase 83 plan 06 and `openLoginPage`/`openKofiPage`/`openWinePrefixFAQ`/`openSidInfoPage` in Phase 98 plan 98-05, see `nativeChannels.json`):
  *     - `openFolder` -> `classifyFolderTarget`: open a directory, reveal a file or bundle (Phase 72 D-07/D-08)
- *     - `openLoginPage` -> `shell.openExternal(epicLoginUrl)` (`main.ts:741`)
- *     - `openWinePrefixFAQ` -> `shell.openExternal(wineprefixFAQ)` (`main.ts:748`)
- *     - `openSidInfoPage` -> `shell.openExternal(sidInfoUrl)` (`main.ts:751`)
  *     - `showConfigFileInFolder` -> inline two-branch body: `args[0] === 'default'`
  *       -> reveal `configPath`, else -> reveal the contained
  *       `gamesConfigPath/${appName}.json` (Phase 72 D-08; never opened)
@@ -61,7 +58,7 @@
  * a channel, so a duplicate registration duplicates every frontend log line)
  * and drag `backend/ipc` (which imports the real `electron`) into this
  * module's import graph. This module therefore imports only from `../utils`,
- * `../utils/filesystem`, `../schemas`, `../constants/urls`,
+ * `../utils/filesystem`, `../schemas`,
  * `../process/appPaths`, `../dialog/dialog`, `../logger`, `./sidecarRpc`,
  * `i18next`, `node:path`, `graceful-fs`, and `common/types`.
  *
@@ -103,7 +100,6 @@ import {
 } from '../utils/filesystem'
 import { Path } from '../schemas'
 import { existsSync } from 'graceful-fs'
-import { epicLoginUrl, wineprefixFAQ, sidInfoUrl } from '../constants/urls'
 import { showDialogBoxModalAuto } from '../dialog/dialog'
 import type { HostServices } from '../host'
 import { logInfo, LogPrefix } from '../logger'
@@ -121,10 +117,10 @@ function logSendFailure(channel: string, error: unknown): void {
 }
 
 /**
- * Registers this module's 12 shell/files/diagnostics channels (3 invoke + 9
+ * Registers this module's 9 shell/files/diagnostics channels (3 invoke + 6
  * send; quick 261115-tk8 deleted five link-opener sends, Phase 72 D-09 deleted
  * `removeFolder`, Phase 83 plan 06 moved `openExternalUrl` to Rust, Phase 98
- * plan 98-05 moved `openKofiPage`).
+ * plan 98-05 moved the four fixed-page openers).
  * Called once from `handlers.ts` — this module owns no side effects at
  * import time beyond the imports above; the caller decides when
  * registration onto the handler registry happens.
@@ -137,10 +133,7 @@ export function registerShellFilesFlows(deps: {
   runner: BootServices['runner']
   dialogs: ClearCacheDeps['dialogs']
   appState: ClearCacheDeps['appState'] & Pick<AppState, 'relaunch' | 'quit'>
-  openExternal: Pick<
-    OpenExternal,
-    'openExternal' | 'openPath' | 'showItemInFolder'
-  >
+  openExternal: Pick<OpenExternal, 'openPath' | 'showItemInFolder'>
   /** This boot's backend -> frontend push (66.4-15). */
   pushFrontendMessage: HostServices['pushFrontendMessage']
   sendFrontendMessage: HostServices['sendFrontendMessage']
@@ -171,7 +164,7 @@ export function registerShellFilesFlows(deps: {
   /** The sidecar -> Rust leg the safety guard asks (82-07). */
   requestRustInvoke: HostServices['requestRustInvoke']
 }): void {
-  // ── send (10): the URL openers (constant URLs go straight to shell.openExternal) ────
+  // ── send (6) ────
 
   deps.ipc.on('openFolder', (_event: unknown, ...args: unknown[]) => {
     void (async () => {
@@ -185,25 +178,8 @@ export function registerShellFilesFlows(deps: {
     })().catch((error) => logSendFailure('openFolder', error))
   })
 
-  deps.ipc.on('openLoginPage', () => {
-    void Promise.resolve(deps.openExternal.openExternal(epicLoginUrl)).catch(
-      (error) => logSendFailure('openLoginPage', error)
-    )
-  })
-
-  // Phase 98 (98-05): `openKofiPage` is a native `app-shell` send of the Rust router (nativeChannels.json).
-
-  deps.ipc.on('openWinePrefixFAQ', () => {
-    void Promise.resolve(deps.openExternal.openExternal(wineprefixFAQ)).catch(
-      (error) => logSendFailure('openWinePrefixFAQ', error)
-    )
-  })
-
-  deps.ipc.on('openSidInfoPage', () => {
-    void Promise.resolve(deps.openExternal.openExternal(sidInfoUrl)).catch(
-      (error) => logSendFailure('openSidInfoPage', error)
-    )
-  })
+  // Phase 98 (98-05): `openLoginPage`, `openKofiPage`, `openWinePrefixFAQ` and `openSidInfoPage` are native `app-shell` sends of the Rust
+  // router (nativeChannels.json).
 
   // ── send (1): showConfigFileInFolder — reproduces main.ts:755-760's exact
   // two-branch body ─────────────────────────────────────────────────────────

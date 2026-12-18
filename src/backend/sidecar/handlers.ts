@@ -219,7 +219,6 @@ export function registerHandlers(deps: {
     storeMirrors: deps.services.storeRoot.mirrors,
     appRuntime: deps.services.appRuntime,
     aborts: deps.services.aborts,
-    openExternal: deps.services.host.openExternal,
     requestRustInvoke: deps.services.host.requestRustInvoke,
     sendFrontendMessage: deps.services.host.sendFrontendMessage,
     managers: deps.services.managers,
@@ -229,7 +228,6 @@ export function registerHandlers(deps: {
     runner: deps.services.runner,
     dialogs: deps.services.host.dialogs,
     appState: deps.services.host.appState,
-    notifications: deps.services.host.notifications,
     paths: deps.services.paths,
     appShell: deps.shellState.appShell,
     skipInitialTraySync: process.env.JEST_WORKER_ID !== undefined

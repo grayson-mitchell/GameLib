@@ -182,8 +182,11 @@ describe('IPC schema coverage (D-15)', () => {
     // slice (98 -> 95 registered with the 92.1-04 and 92.1-06 removals counted, the same 9-wide scan-miss margin).
     // 92.3-15 (2026-12-17): the floor 86 -> 72; `getAmazonLoginData`, `authAmazon`, `logoutAmazon`, `getAmazonUserInfo`, `getNileVersion`, `login` and
     // `logoutLegendary` went native on the `nile` and `legendary` slices (88 -> 81 registered, the same 9-wide scan-miss margin).
+    // Phase 98 Plan 05 (2026-12-18): the send floor 40 -> 26; `openKofiPage`, `openLoginPage`, `openWinePrefixFAQ`, `openSidInfoPage`,
+    // `openWebviewPage`, `notify`, `lock`, `unlock` and `relaunchApp` went native on the `app-shell` slice (44 -> 35 registered, the same
+    // 9-wide scan-miss margin).
     expect(reg.invoke.size).toBeGreaterThan(72)
-    expect(reg.send.size).toBeGreaterThan(40)
+    expect(reg.send.size).toBeGreaterThan(26)
     expect(reg.push.size).toBeGreaterThan(30)
   })
 })

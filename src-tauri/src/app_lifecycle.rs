@@ -3,11 +3,54 @@
 
 use super::*;
 
+/// The D-06 relaunch-vs-quit latch (Phase 98, 98-05, T-98-13): set while a relaunch is in flight, so an app exit asked for in the same
+/// breath is dropped instead of turning the restart into a quit. The sidecar's `appState` held this latch while the sidecar owned
+/// `relaunchApp`; the native `relaunchApp` sets this one. It is not reset on the success path (a relaunch is terminal for the
+/// process) but IS cleared when the relaunch fails: the process then survives, and holding the latch would leave the app unquittable.
+pub(crate) struct RelaunchLatch(AtomicBool);
+
+impl RelaunchLatch {
+    pub(crate) const fn new() -> Self {
+        Self(AtomicBool::new(false))
+    }
+
+    /// A relaunch is now in flight.
+    pub(crate) fn begin(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+
+    /// The relaunch did not happen.
+    pub(crate) fn clear(&self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+
+    pub(crate) fn is_set(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+static RELAUNCH_IN_FLIGHT: RelaunchLatch = RelaunchLatch::new();
+
+/// The process-wide relaunch latch `rpc_app_exit` checks.
+pub(crate) fn relaunch_latch() -> &'static RelaunchLatch {
+    &RELAUNCH_IN_FLIGHT
+}
+
+/// Whether an app exit must be dropped because `latch` says a relaunch is in flight.
+pub(crate) fn exit_suppressed(latch: &RelaunchLatch) -> bool {
+    latch.is_set()
+}
+
 // Exit the real Tauri process (Phase 33 Plan 04, D-05 app lifecycle essentials) via
 // `AppHandle::exit()`. Backs `platform/index.ts`'s `app.exit()`/`app.quit()`. Only two
 // sidecar-reachable call sites invoke this (`resetHeroic()`, the uninstall/quit exit
 // path) -- both deliberate user/exit actions (T-33-12, accepted DoS disposition).
 pub(crate) fn rpc_app_exit(app: &AppHandle) -> Result<Value, String> {
+    // D-06 (98-05): a relaunch in flight owns this process's teardown; an exit now would turn the restart into a quit.
+    if exit_suppressed(relaunch_latch()) {
+        shell_eprintln!("[shell] app_exit: suppressed -- a relaunch is already in flight");
+        return Ok(Value::Null);
+    }
     if let Some(state) = app.try_state::<Arc<SidecarState>>() {
         state.begin_shutdown();
     }
@@ -122,4 +165,47 @@ pub(crate) fn rpc_main_window_hide(app: &AppHandle) -> Result<Value, String> {
         let _ = window.hide();
     }
     Ok(Value::Null)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_latch_starts_clear_sets_on_begin_and_clears_on_a_failed_relaunch() {
+        let latch = RelaunchLatch::new();
+        assert!(!latch.is_set());
+        assert!(!exit_suppressed(&latch));
+        latch.begin();
+        assert!(latch.is_set());
+        assert!(exit_suppressed(&latch));
+        // A relaunch that returns an error leaves the process alive, so the latch is released.
+        latch.clear();
+        assert!(!exit_suppressed(&latch));
+    }
+
+    #[test]
+    fn the_process_latch_is_clear_until_a_relaunch_starts() {
+        assert!(!exit_suppressed(relaunch_latch()));
+    }
+
+    /// `rpc_app_exit` needs an `AppHandle`, so the guard is pinned in the source: the latch is read before the sidecar is told to begin
+    /// its shutdown and before the app is asked to exit.
+    #[test]
+    fn rpc_app_exit_reads_the_latch_before_it_begins_the_shutdown_or_exits() {
+        let source = include_str!("app_lifecycle.rs");
+        let body_start = source
+            .find("pub(crate) fn rpc_app_exit(")
+            .expect("rpc_app_exit is in this file");
+        let body = &source[body_start..];
+        let guard = body
+            .find("exit_suppressed(relaunch_latch())")
+            .expect("the guard");
+        let shutdown = body.find("begin_shutdown()").expect("begin_shutdown");
+        let exit = body.find(&["app.exit", "(0)"].concat()).expect("the exit");
+        assert!(
+            guard < shutdown && shutdown < exit,
+            "{guard} {shutdown} {exit}"
+        );
+    }
 }

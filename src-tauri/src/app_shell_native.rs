@@ -12,18 +12,23 @@
 //! Logging (T-98-03): the fixed channel-name line only. No clipboard text, path or renderer value is
 //! ever logged.
 
+use crate::app_lifecycle::RelaunchLatch;
 use crate::engine_dispatch;
 use crate::launch_dispatch::launch_ctx;
 use crate::native_handlers::open_external_url;
 use crate::native_router::{
     invalid_args, on_plain_thread, AppOp, NativeCtx, NativeFuture, NativeHost, SendPayload,
 };
+use crate::wake_lock::{
+    wake_lock_start, wake_lock_stop, WAKE_LOCK_KIND_DISPLAY, WAKE_LOCK_KIND_SYSTEM,
+};
 use gamelib_log::{Level, Prefix};
 use serde_json::{json, Value};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::thread;
 
 /// D-53: the line logged, once per boot, the first time a channel answers on the native path, so the app log shows the answer came
 /// from Rust and not the sidecar. The text is fixed: the channel name and nothing the answer holds.
@@ -32,11 +37,12 @@ const CLIPBOARD_READ_TEXT_NOTE: &str = "clipboardReadText answered on the native
 const GET_MAX_CPUS_NOTE: &str = "getMaxCpus answered on the native path";
 const GET_APP_MANAGEMENT_STATUS_NOTE: &str = "getAppManagementStatus answered on the native path";
 
-const OPEN_KOFI_PAGE_NOTE: &str = "openKofiPage answered on the native path";
-
 /// Whether each channel has logged its note line in this process.
 static CLIPBOARD_READ_TEXT_NOTED: AtomicBool = AtomicBool::new(false);
+static OPEN_LOGIN_PAGE_NOTED: AtomicBool = AtomicBool::new(false);
 static OPEN_KOFI_PAGE_NOTED: AtomicBool = AtomicBool::new(false);
+static OPEN_WINE_PREFIX_FAQ_NOTED: AtomicBool = AtomicBool::new(false);
+static OPEN_SID_INFO_PAGE_NOTED: AtomicBool = AtomicBool::new(false);
 static GET_MAX_CPUS_NOTED: AtomicBool = AtomicBool::new(false);
 static GET_APP_MANAGEMENT_STATUS_NOTED: AtomicBool = AtomicBool::new(false);
 
@@ -49,9 +55,34 @@ pub(crate) const CLIPBOARD_WRITE_TEXT_MAX_UTF16: usize = 1_000_000;
 pub(crate) const APP_MANAGEMENT_SETTINGS_URL: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles";
 
-/// The Ko-fi page `openKofiPage` opens (`constants/urls.ts` `kofiPage`, deleted with the TS handler in 98-05). The renderer supplies no
-/// part of it.
+/// The four fixed pages (`constants/urls.ts`, deleted with the TS handlers in 98-05). The renderer supplies no part of any of them.
+/// `openLoginPage`: the Epic sign-in page.
+pub(crate) const EPIC_LOGIN_URL: &str = "https://legendary.gl/epiclogin";
+/// `openKofiPage`.
 pub(crate) const KOFI_PAGE_URL: &str = "https://ko-fi.com/gamelib";
+/// `openWinePrefixFAQ`.
+pub(crate) const WINEPREFIX_FAQ_URL: &str = "https://wiki.winehq.org/FAQ#Wineprefixes";
+/// `openSidInfoPage`: intentionally the Heroic wiki's Epic alternative-login how-to (GameLib has no page of its own for it).
+pub(crate) const SID_INFO_URL: &str =
+    "https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/wiki/How-To:-Epic-Alternative-Login";
+
+/// The longest `notify` title and body, in UTF-16 code units (the sidecar's zod `.max(512)` and `.max(8192)` counted string length).
+pub(crate) const NOTIFY_TITLE_MAX_UTF16: usize = 512;
+pub(crate) const NOTIFY_BODY_MAX_UTF16: usize = 8192;
+
+/// The prefix of the `notification_show` rejection when macOS notification authorization is denied
+/// (`notification_backend::authorization_gate`, mirrored by `RUST_NOTIFICATION_AUTH_DENIED_PREFIX` in `sidecarTransport.ts`).
+const NOTIFICATION_AUTH_DENIED_PREFIX: &str = "notification:authorization-denied";
+
+/// Whether a permission denial has already been logged in this process: a denial persists until the user changes it in System
+/// Settings, so only the first one per boot is logged (the host notifications service held this flag in TS).
+static NOTIFY_AUTH_DENIED_REPORTED: AtomicBool = AtomicBool::new(false);
+
+/// The renderer's held wake-lock ids (`lock` / `unlock`): at most one of each kind, in app-shell state.
+static HELD_WAKE_LOCKS: Mutex<HeldWakeLocks> = Mutex::new(HeldWakeLocks {
+    power: None,
+    display: None,
+});
 
 /// The file the App Management probe writes and removes, directly inside the CrossOver bundle's `Contents` directory.
 const APP_MANAGEMENT_PROBE_NAME: &str = ".gamelib-appmgmt-probe";
@@ -162,31 +193,72 @@ pub(crate) fn parse_open_app_management_settings(
 /// The fixed pages the renderer opens by name (98-05): each channel takes no argument, so no URL ever comes from the renderer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FixedPage {
+    /// `openLoginPage`.
+    EpicLogin,
     /// `openKofiPage`.
     Kofi,
+    /// `openWinePrefixFAQ`.
+    WinePrefixFaq,
+    /// `openSidInfoPage`.
+    SidInfo,
 }
 
 impl FixedPage {
     fn url(self) -> &'static str {
         match self {
+            FixedPage::EpicLogin => EPIC_LOGIN_URL,
             FixedPage::Kofi => KOFI_PAGE_URL,
+            FixedPage::WinePrefixFaq => WINEPREFIX_FAQ_URL,
+            FixedPage::SidInfo => SID_INFO_URL,
         }
     }
 
-    fn note(self) -> (&'static AtomicBool, &'static str) {
+    fn channel(self) -> &'static str {
         match self {
-            FixedPage::Kofi => (&OPEN_KOFI_PAGE_NOTED, OPEN_KOFI_PAGE_NOTE),
+            FixedPage::EpicLogin => "openLoginPage",
+            FixedPage::Kofi => "openKofiPage",
+            FixedPage::WinePrefixFaq => "openWinePrefixFAQ",
+            FixedPage::SidInfo => "openSidInfoPage",
+        }
+    }
+
+    fn noted(self) -> &'static AtomicBool {
+        match self {
+            FixedPage::EpicLogin => &OPEN_LOGIN_PAGE_NOTED,
+            FixedPage::Kofi => &OPEN_KOFI_PAGE_NOTED,
+            FixedPage::WinePrefixFaq => &OPEN_WINE_PREFIX_FAQ_NOTED,
+            FixedPage::SidInfo => &OPEN_SID_INFO_PAGE_NOTED,
         }
     }
 }
 
-/// Validate the args of an `openKofiPage` send: none.
-pub(crate) fn parse_open_kofi_page(args: &[Value]) -> Result<SendPayload, &'static str> {
+/// Validate the args of a fixed-page send: none.
+fn parse_fixed_page(page: FixedPage, args: &[Value]) -> Result<SendPayload, &'static str> {
     if args.is_empty() {
-        Ok(SendPayload::OpenFixedPage(FixedPage::Kofi))
+        Ok(SendPayload::OpenFixedPage(page))
     } else {
         Err("too_big")
     }
+}
+
+/// Validate the args of an `openLoginPage` send: none.
+pub(crate) fn parse_open_login_page(args: &[Value]) -> Result<SendPayload, &'static str> {
+    parse_fixed_page(FixedPage::EpicLogin, args)
+}
+
+/// Validate the args of an `openKofiPage` send: none.
+pub(crate) fn parse_open_kofi_page(args: &[Value]) -> Result<SendPayload, &'static str> {
+    parse_fixed_page(FixedPage::Kofi, args)
+}
+
+/// Validate the args of an `openWinePrefixFAQ` send: none.
+pub(crate) fn parse_open_wine_prefix_faq(args: &[Value]) -> Result<SendPayload, &'static str> {
+    parse_fixed_page(FixedPage::WinePrefixFaq, args)
+}
+
+/// Validate the args of an `openSidInfoPage` send: none.
+pub(crate) fn parse_open_sid_info_page(args: &[Value]) -> Result<SendPayload, &'static str> {
+    parse_fixed_page(FixedPage::SidInfo, args)
 }
 
 /// A fixed-page send (send job, slice `app-shell`): hands the page's URL to the host's opener on its own short-lived thread, as
@@ -195,9 +267,276 @@ pub(crate) fn run_open_fixed_page(
     host: &Arc<dyn NativeHost>,
     page: FixedPage,
 ) -> Result<(), String> {
-    let (noted, line) = page.note();
-    note_first_answer(noted, line);
+    note_first_answer(
+        page.noted(),
+        &format!("{} answered on the native path", page.channel()),
+    );
     open_external_url(host, page.url().to_string())
+}
+
+/// The one object arg of `notify`: both strings required, an unknown key refused (the sidecar's `z.strictObject`).
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NotifyOptions {
+    title: String,
+    body: String,
+}
+
+/// Positional args of `notify`: exactly one options object. A one-element tuple reads only a one-element array.
+type NotifyArgs = (NotifyOptions,);
+
+/// Validate the args of a `notify` send: one `{ title, body }` object, title at most 512 and body at most 8192 UTF-16 units. The `Err`
+/// is a fixed category literal and never the text.
+pub(crate) fn parse_notify(args: &[Value]) -> Result<SendPayload, &'static str> {
+    let (options,) = serde_json::from_value::<NotifyArgs>(Value::Array(args.to_vec()))
+        .map_err(|_| "bad-args")?;
+    if options.title.encode_utf16().count() > NOTIFY_TITLE_MAX_UTF16
+        || options.body.encode_utf16().count() > NOTIFY_BODY_MAX_UTF16
+    {
+        return Err("too-long");
+    }
+    Ok(SendPayload::Notify {
+        title: options.title,
+        body: options.body,
+    })
+}
+
+/// What a log line says about the `UserNotifications` presentation settings the backend label carries (`auth=..;alert=..;style=..`):
+/// acceptance by `UserNotifications` is not proof a banner was shown, so the settings that decide that travel with the label.
+/// `quiet` is true when macOS will not show a banner for them.
+fn describe_user_notifications_settings(fields: &[&str]) -> (String, bool) {
+    let find = |key: &str| {
+        fields
+            .iter()
+            .filter_map(|field| field.split_once('='))
+            .rev()
+            .find(|(name, _)| !name.is_empty() && *name == key)
+            .map(|(_, value)| value)
+    };
+    let (Some(auth), Some(alert), Some(style)) = (find("auth"), find("alert"), find("style"))
+    else {
+        // An older shell resolves the bare label with no settings.
+        return (
+            "(presentation settings not reported; display not confirmable)".to_string(),
+            false,
+        );
+    };
+    let settings = format!("(auth={auth}, alert={alert}, style={style})");
+    let banner_eligible =
+        auth == "authorized" && alert == "enabled" && (style == "banner" || style == "alert");
+    if banner_eligible {
+        (
+            format!("{settings} \u{2014} banner-eligible; display not confirmed (Focus is not visible to this check)"),
+            false,
+        )
+    } else {
+        (
+            format!("{settings} \u{2014} macOS will not show a banner for these settings (Notification Center only, if at all)"),
+            true,
+        )
+    }
+}
+
+/// Whether `XDG_CURRENT_DESKTOP` names Steam Deck game mode (`gamescope`), as the TS `isSteamDeckGameMode` read it.
+fn steam_deck_game_mode_of(desktop: Option<&str>) -> bool {
+    desktop == Some("gamescope")
+}
+
+/// The body of `notify` over what touches the machine: `game_mode` skips with one line and no host call; otherwise `show` is the
+/// host's delivery, and its outcome is logged by backend label (`user-notifications;auth=..;alert=..;style=..`, `plugin`, other)
+/// or, for a failure, by its error with a System Settings hint for a permission denial (logged once per boot, `denied_reported`).
+/// Every line is fixed text plus the label, settings and error: the renderer's title and body are never logged.
+fn notify_over<S, L>(game_mode: bool, show: S, mut log: L, denied_reported: &AtomicBool)
+where
+    S: FnOnce() -> Result<Value, String>,
+    L: FnMut(Level, &str),
+{
+    if game_mode {
+        log(Level::Info, "notify(): skipped (Steam Deck game mode)");
+        return;
+    }
+    match show() {
+        Ok(answer) => {
+            let backend = answer.as_str().unwrap_or("");
+            let mut parts = backend.split(';');
+            let label = parts.next().unwrap_or("");
+            if label == "user-notifications" {
+                let fields: Vec<&str> = parts.collect();
+                let (detail, quiet) = describe_user_notifications_settings(&fields);
+                let line = format!("notify(): accepted by UserNotifications {detail}");
+                log(if quiet { Level::Warning } else { Level::Info }, &line);
+            } else if label == "plugin" {
+                log(
+                    Level::Info,
+                    "notify(): handed to tauri-plugin-notification (delivery not confirmable)",
+                );
+            } else {
+                log(
+                    Level::Info,
+                    "notify(): handed off (delivery not confirmable)",
+                );
+            }
+        }
+        Err(error) => {
+            let denied = error.starts_with(NOTIFICATION_AUTH_DENIED_PREFIX);
+            if denied && denied_reported.swap(true, Ordering::SeqCst) {
+                return;
+            }
+            let hint = if denied {
+                " \u{2014} enable GameLib in System Settings \u{2192} Notifications"
+            } else {
+                ""
+            };
+            log(
+                Level::Warning,
+                &format!("notify(): not delivered ({error}){hint}"),
+            );
+        }
+    }
+}
+
+/// `notify` (send job, slice `app-shell`): shows the notification through the host's `AppOp::Notify` on its own short-lived thread (the
+/// macOS delivery waits up to two completion timeouts, which must not stall the slice's other sends), holding a shutdown registrant
+/// while it runs. It never fails: a delivery failure is a log line, as in the sidecar.
+pub(crate) fn run_notify(
+    host: &Arc<dyn NativeHost>,
+    title: String,
+    body: String,
+) -> Result<(), String> {
+    let host = Arc::clone(host);
+    let registrant = gamelib_core::shutdown::global().register("native-notify");
+    thread::Builder::new()
+        .name("native-notify".to_string())
+        .spawn(move || {
+            let _held = registrant;
+            notify_over(
+                steam_deck_game_mode_of(std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref()),
+                || {
+                    host.app_call(
+                        AppOp::Notify,
+                        vec![Value::String(title), Value::String(body)],
+                    )
+                },
+                |level, line| log_backend(level, line),
+                &NOTIFY_AUTH_DENIED_REPORTED,
+            );
+        })
+        .map(|_| ())
+        .map_err(|_| "could not start the notification thread".to_string())
+}
+
+/// The wake-lock ids the renderer's `lock` holds.
+#[derive(Debug, PartialEq, Eq)]
+struct HeldWakeLocks {
+    /// The held `prevent-app-suspension` id (a download), if any.
+    power: Option<u32>,
+    /// The held `prevent-display-sleep` id (a running game), if any.
+    display: Option<u32>,
+}
+
+/// Positional args of `lock`: exactly one boolean (`playing`).
+type LockArgs = (bool,);
+
+/// Validate the args of a `lock` send: one boolean.
+pub(crate) fn parse_lock(args: &[Value]) -> Result<SendPayload, &'static str> {
+    let (playing,) =
+        serde_json::from_value::<LockArgs>(Value::Array(args.to_vec())).map_err(|_| "bad-args")?;
+    Ok(SendPayload::Lock(playing))
+}
+
+/// Validate the args of an `unlock` send: none.
+pub(crate) fn parse_unlock(args: &[Value]) -> Result<SendPayload, &'static str> {
+    if args.is_empty() {
+        Ok(SendPayload::Unlock)
+    } else {
+        Err("too_big")
+    }
+}
+
+/// `lock(playing)` over the held ids and a starter: `false` holds one `prevent-app-suspension` lock and `true` one
+/// `prevent-display-sleep` lock, each only when none of its kind is held, so repeated calls never hold a second lock of a kind (T-98-12).
+fn lock_over<S>(held: &Mutex<HeldWakeLocks>, playing: bool, mut start: S) -> Result<(), String>
+where
+    S: FnMut(&'static str) -> Result<u32, String>,
+{
+    let mut held = held.lock().unwrap_or_else(|e| e.into_inner());
+    if playing {
+        if held.display.is_none() {
+            held.display = Some(start(WAKE_LOCK_KIND_DISPLAY)?);
+        }
+    } else if held.power.is_none() {
+        held.power = Some(start(WAKE_LOCK_KIND_SYSTEM)?);
+    }
+    Ok(())
+}
+
+/// `unlock` over the held ids and a stopper: releases both kinds and forgets the ids (a second `unlock` stops nothing). A stop that
+/// fails still forgets its id, as the sidecar did.
+fn unlock_over<P>(held: &Mutex<HeldWakeLocks>, mut stop: P) -> Result<(), String>
+where
+    P: FnMut(u32) -> Result<(), String>,
+{
+    let mut held = held.lock().unwrap_or_else(|e| e.into_inner());
+    let ids = [held.power.take(), held.display.take()];
+    let mut failed = false;
+    for id in ids.into_iter().flatten() {
+        if stop(id).is_err() {
+            failed = true;
+        }
+    }
+    if failed {
+        Err("unlock: a wake lock could not be released".to_string())
+    } else {
+        Ok(())
+    }
+}
+
+/// `lock` (send job, slice `app-shell`): the OS power assertion, over `wake_lock_start`. The exit path's `wake_lock_release_all` still
+/// releases whatever is held.
+pub(crate) fn run_lock(playing: bool) -> Result<(), String> {
+    lock_over(&HELD_WAKE_LOCKS, playing, wake_lock_start)
+}
+
+/// `unlock` (send job, slice `app-shell`): releases both locks, over `wake_lock_stop`.
+pub(crate) fn run_unlock() -> Result<(), String> {
+    unlock_over(&HELD_WAKE_LOCKS, wake_lock_stop)
+}
+
+/// Validate the args of a `relaunchApp` send: none.
+pub(crate) fn parse_relaunch_app(args: &[Value]) -> Result<SendPayload, &'static str> {
+    if args.is_empty() {
+        Ok(SendPayload::Relaunch)
+    } else {
+        Err("too_big")
+    }
+}
+
+/// `relaunchApp` (send job, slice `app-shell`): sets the relaunch latch (so an app exit asked for meanwhile is dropped, T-98-13) and
+/// restarts the app through the host's `AppOp::Relaunch` on its own thread. The restart never returns when it works: called off the
+/// main thread, Tauri's `restart()` asks the event loop to exit and then sleeps this thread for good, so it must not be the slice
+/// worker (which holds a shutdown registrant that exit would wait on). A relaunch that fails clears the latch, or the app would be
+/// unquittable.
+pub(crate) fn run_relaunch_app(
+    host: &Arc<dyn NativeHost>,
+    latch: &'static RelaunchLatch,
+) -> Result<(), String> {
+    latch.begin();
+    let host = Arc::clone(host);
+    let spawned = thread::Builder::new()
+        .name("native-relaunch".to_string())
+        .spawn(move || {
+            if host.app_call(AppOp::Relaunch, Vec::new()).is_err() {
+                latch.clear();
+                log_backend(Level::Warning, "relaunchApp: the relaunch failed");
+            }
+        });
+    match spawned {
+        Ok(_) => Ok(()),
+        Err(_) => {
+            latch.clear();
+            Err("could not start the relaunch thread".to_string())
+        }
+    }
 }
 
 /// `openAppManagementSettings` (send job): on macOS hands exactly [`APP_MANAGEMENT_SETTINGS_URL`] to the host's opener (on its own
@@ -762,33 +1101,629 @@ mod tests {
 
     // ---- the fixed pages ----
 
+    const FIXED_PAGES: [(FixedPage, &str, &str); 4] = [
+        (
+            FixedPage::EpicLogin,
+            "openLoginPage",
+            "https://legendary.gl/epiclogin",
+        ),
+        (FixedPage::Kofi, "openKofiPage", "https://ko-fi.com/gamelib"),
+        (
+            FixedPage::WinePrefixFaq,
+            "openWinePrefixFAQ",
+            "https://wiki.winehq.org/FAQ#Wineprefixes",
+        ),
+        (
+            FixedPage::SidInfo,
+            "openSidInfoPage",
+            "https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/wiki/How-To:-Epic-Alternative-Login",
+        ),
+    ];
+
     #[test]
-    fn the_kofi_page_is_the_exact_url_the_ts_constant_named() {
+    fn each_fixed_page_is_the_exact_url_the_ts_constant_named() {
+        assert_eq!(EPIC_LOGIN_URL, "https://legendary.gl/epiclogin");
         assert_eq!(KOFI_PAGE_URL, "https://ko-fi.com/gamelib");
-        assert_eq!(FixedPage::Kofi.url(), KOFI_PAGE_URL);
-    }
-
-    #[test]
-    fn open_kofi_page_hands_exactly_its_url_to_the_host() {
-        let (tx, rx) = std::sync::mpsc::channel();
-        let host: Arc<dyn NativeHost> = Arc::new(OpenerHost(tx));
-        assert_eq!(run_open_fixed_page(&host, FixedPage::Kofi), Ok(()));
-        let url = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
-        assert_eq!(url, "https://ko-fi.com/gamelib");
-    }
-
-    #[test]
-    fn open_kofi_page_takes_no_argument() {
         assert_eq!(
-            parse_open_kofi_page(&[]),
-            Ok(SendPayload::OpenFixedPage(FixedPage::Kofi))
+            WINEPREFIX_FAQ_URL,
+            "https://wiki.winehq.org/FAQ#Wineprefixes"
         );
+        for (page, channel, url) in FIXED_PAGES {
+            assert_eq!(page.url(), url, "{channel}");
+            assert_eq!(page.channel(), channel);
+        }
+    }
+
+    #[test]
+    fn each_fixed_page_hands_exactly_its_url_to_the_host() {
+        for (page, channel, url) in FIXED_PAGES {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let host: Arc<dyn NativeHost> = Arc::new(OpenerHost(tx));
+            assert_eq!(run_open_fixed_page(&host, page), Ok(()), "{channel}");
+            let opened = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+            assert_eq!(opened, url, "{channel}");
+        }
+    }
+
+    #[test]
+    fn each_fixed_page_channel_takes_no_argument() {
+        let validators: [(FixedPage, fn(&[Value]) -> Result<SendPayload, &'static str>); 4] = [
+            (FixedPage::EpicLogin, parse_open_login_page),
+            (FixedPage::Kofi, parse_open_kofi_page),
+            (FixedPage::WinePrefixFaq, parse_open_wine_prefix_faq),
+            (FixedPage::SidInfo, parse_open_sid_info_page),
+        ];
+        for (page, validate) in validators {
+            assert_eq!(validate(&[]), Ok(SendPayload::OpenFixedPage(page)));
+            for args in [
+                vec![json!("https://evil.example")],
+                vec![Value::Null],
+                vec![json!(1), json!(2)],
+            ] {
+                assert!(validate(&args).is_err(), "{page:?} {args:?}");
+            }
+        }
+    }
+
+    // ---- notify ----
+
+    /// What `notify_over` logged, as `(level, line)`.
+    fn notified(
+        game_mode: bool,
+        answer: Result<Value, String>,
+        denied_reported: &AtomicBool,
+    ) -> (Vec<(Level, String)>, bool) {
+        let mut logs = Vec::new();
+        let mut asked = false;
+        notify_over(
+            game_mode,
+            || {
+                asked = true;
+                answer
+            },
+            |level, line| logs.push((level, line.to_string())),
+            denied_reported,
+        );
+        (logs, asked)
+    }
+
+    fn quiet_notified(answer: Result<Value, String>) -> (Vec<(Level, String)>, bool) {
+        notified(false, answer, &AtomicBool::new(false))
+    }
+
+    #[test]
+    fn notify_is_skipped_in_steam_deck_game_mode_without_asking_the_host() {
+        let (logs, asked) = notified(true, Ok(json!("plugin")), &AtomicBool::new(false));
+        assert!(!asked);
+        assert_eq!(
+            logs,
+            vec![(
+                Level::Info,
+                "notify(): skipped (Steam Deck game mode)".to_string()
+            )]
+        );
+    }
+
+    #[test]
+    fn the_game_mode_flag_is_the_gamescope_desktop() {
+        assert!(steam_deck_game_mode_of(Some("gamescope")));
+        assert!(!steam_deck_game_mode_of(Some("KDE")));
+        assert!(!steam_deck_game_mode_of(Some("")));
+        assert!(!steam_deck_game_mode_of(None));
+    }
+
+    #[test]
+    fn notify_logs_a_banner_eligible_user_notifications_label_as_info() {
+        let (logs, asked) = quiet_notified(Ok(json!(
+            "user-notifications;auth=authorized;alert=enabled;style=banner"
+        )));
+        assert!(asked);
+        assert_eq!(logs.len(), 1);
+        assert_eq!(logs[0].0, Level::Info);
+        assert!(logs[0]
+            .1
+            .starts_with("notify(): accepted by UserNotifications (auth=authorized, alert=enabled, style=banner)"));
+        assert!(logs[0].1.contains("banner-eligible"), "{}", logs[0].1);
+    }
+
+    #[test]
+    fn notify_logs_a_style_alert_label_as_banner_eligible() {
+        let (logs, _) = quiet_notified(Ok(json!(
+            "user-notifications;auth=authorized;alert=enabled;style=alert"
+        )));
+        assert_eq!(logs[0].0, Level::Info);
+        assert!(logs[0].1.contains("banner-eligible"));
+    }
+
+    #[test]
+    fn notify_warns_when_the_user_notifications_settings_show_no_banner() {
+        for label in [
+            "user-notifications;auth=authorized;alert=enabled;style=none",
+            "user-notifications;auth=provisional;alert=enabled;style=banner",
+            "user-notifications;auth=authorized;alert=disabled;style=banner",
+        ] {
+            let (logs, _) = quiet_notified(Ok(json!(label)));
+            assert_eq!(logs.len(), 1, "{label}");
+            assert_eq!(logs[0].0, Level::Warning, "{label}");
+            assert!(
+                logs[0].1.contains("macOS will not show a banner"),
+                "{}",
+                logs[0].1
+            );
+        }
+    }
+
+    #[test]
+    fn notify_logs_a_user_notifications_label_with_no_settings_as_unconfirmable() {
+        for label in ["user-notifications", "user-notifications;auth=authorized"] {
+            let (logs, _) = quiet_notified(Ok(json!(label)));
+            assert_eq!(logs[0].0, Level::Info, "{label}");
+            assert!(
+                logs[0]
+                    .1
+                    .contains("presentation settings not reported; display not confirmable"),
+                "{}",
+                logs[0].1
+            );
+        }
+    }
+
+    #[test]
+    fn notify_logs_the_plugin_and_any_other_label_as_handed_off() {
+        let (plugin, _) = quiet_notified(Ok(json!("plugin")));
+        assert_eq!(
+            plugin,
+            vec![(
+                Level::Info,
+                "notify(): handed to tauri-plugin-notification (delivery not confirmable)"
+                    .to_string()
+            )]
+        );
+        for answer in [json!("something-else"), Value::Null, json!(7)] {
+            let (other, _) = quiet_notified(Ok(answer));
+            assert_eq!(
+                other,
+                vec![(
+                    Level::Info,
+                    "notify(): handed off (delivery not confirmable)".to_string()
+                )]
+            );
+        }
+    }
+
+    #[test]
+    fn notify_warns_for_a_denied_permission_once_per_boot_with_the_settings_hint() {
+        let reported = AtomicBool::new(false);
+        let denied = || Err("notification:authorization-denied".to_string());
+        let (first, _) = notified(false, denied(), &reported);
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].0, Level::Warning);
+        assert!(first[0].1.contains("enable GameLib in System Settings"));
+        let (second, asked) = notified(false, denied(), &reported);
+        assert!(asked && second.is_empty(), "{second:?}");
+    }
+
+    #[test]
+    fn notify_logs_every_other_failure_without_the_hint() {
+        let reported = AtomicBool::new(false);
+        for _ in 0..2 {
+            let (logs, _) = notified(
+                false,
+                Err("notification:delivery-timeout".to_string()),
+                &reported,
+            );
+            assert_eq!(logs.len(), 1);
+            assert_eq!(logs[0].0, Level::Warning);
+            assert!(logs[0].1.contains("notification:delivery-timeout"));
+            assert!(!logs[0].1.contains("System Settings"));
+        }
+    }
+
+    #[test]
+    fn the_denied_prefix_is_the_one_the_authorization_gate_answers() {
+        use crate::notification_backend::{authorization_gate, AuthStatus};
+        let err = authorization_gate(AuthStatus::Denied, None).unwrap_err();
+        assert!(err.starts_with(NOTIFICATION_AUTH_DENIED_PREFIX), "{err}");
+        let unknown = authorization_gate(AuthStatus::Unknown(7), None).unwrap_err();
+        assert!(
+            unknown.starts_with(NOTIFICATION_AUTH_DENIED_PREFIX),
+            "{unknown}"
+        );
+    }
+
+    #[test]
+    fn notify_takes_one_strict_title_and_body_object() {
+        assert_eq!(
+            parse_notify(&[json!({ "title": "t", "body": "b" })]),
+            Ok(SendPayload::Notify {
+                title: "t".to_string(),
+                body: "b".to_string()
+            })
+        );
+        assert!(parse_notify(&[json!({ "title": "", "body": "" })]).is_ok());
         for args in [
-            vec![json!("https://evil.example")],
+            vec![],
+            vec![Value::Null],
+            vec![json!("t")],
+            vec![json!({})],
+            vec![json!({ "title": "t" })],
+            vec![json!({ "body": "b" })],
+            vec![json!({ "title": "t", "body": "b", "extra": 1 })],
+            vec![json!({ "title": 1, "body": "b" })],
+            vec![json!({ "title": "t", "body": null })],
+            vec![json!([{ "title": "t", "body": "b" }])],
+            vec![json!({ "title": "t", "body": "b" }), json!("x")],
+        ] {
+            assert!(parse_notify(&args).is_err(), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn notify_title_and_body_are_capped_in_utf16_units() {
+        let at = |title: usize, body: usize| {
+            parse_notify(&[json!({ "title": "a".repeat(title), "body": "a".repeat(body) })])
+        };
+        assert!(at(NOTIFY_TITLE_MAX_UTF16, NOTIFY_BODY_MAX_UTF16).is_ok());
+        assert_eq!(at(NOTIFY_TITLE_MAX_UTF16 + 1, 0), Err("too-long"));
+        assert_eq!(at(0, NOTIFY_BODY_MAX_UTF16 + 1), Err("too-long"));
+        // A character outside the BMP counts twice, as the zod length did.
+        let wide = "😀".repeat(NOTIFY_TITLE_MAX_UTF16 / 2 + 1);
+        assert_eq!(
+            parse_notify(&[json!({ "title": wide, "body": "" })]),
+            Err("too-long")
+        );
+    }
+
+    /// A host that reports every `app_call` it is asked for.
+    struct CallHost(
+        std::sync::mpsc::Sender<(AppOp, Vec<Value>)>,
+        Result<Value, String>,
+    );
+
+    impl NativeHost for CallHost {
+        fn open_url(&self, _url: String) {}
+        fn reveal_path(&self, _path: String) {}
+        fn app_call(&self, op: AppOp, args: Vec<Value>) -> Result<Value, String> {
+            let _ = self.0.send((op, args));
+            self.1.clone()
+        }
+    }
+
+    #[test]
+    fn a_valid_notify_reaches_the_host_as_notify_with_the_title_and_body() {
+        if steam_deck_game_mode_of(std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref()) {
+            return; // a game-mode machine skips by design
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let host: Arc<dyn NativeHost> = Arc::new(CallHost(tx, Ok(json!("plugin"))));
+        assert_eq!(
+            run_notify(&host, "A title".to_string(), "A body".to_string()),
+            Ok(())
+        );
+        let (op, args) = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        assert_eq!(op, AppOp::Notify);
+        assert_eq!(args, vec![json!("A title"), json!("A body")]);
+    }
+
+    #[test]
+    fn notify_log_lines_never_hold_the_renderers_title_or_body() {
+        let sentinel = "SENTINEL-title-91b2";
+        let mut every_line = Vec::new();
+        for answer in [
+            Ok(json!("plugin")),
+            Ok(json!(
+                "user-notifications;auth=authorized;alert=enabled;style=none"
+            )),
+            Err(format!("notification:delivery-failed: boom")),
+            Err("notification:authorization-denied".to_string()),
+        ] {
+            // The function takes neither text, so no line can carry them; the host closure sees only a label or an error.
+            let (logs, _) = quiet_notified(answer);
+            every_line.extend(logs.into_iter().map(|(_, line)| line));
+        }
+        every_line.push(
+            notified(true, Ok(Value::Null), &AtomicBool::new(false)).0[0]
+                .1
+                .clone(),
+        );
+        assert!(every_line.iter().all(|line| !line.contains(sentinel)));
+    }
+
+    // ---- lock and unlock ----
+
+    fn held() -> Mutex<HeldWakeLocks> {
+        Mutex::new(HeldWakeLocks {
+            power: None,
+            display: None,
+        })
+    }
+
+    /// A starter that hands out ids 1, 2, ... and records each kind it was asked for.
+    fn starter<'a>(
+        asked: &'a mut Vec<&'static str>,
+    ) -> impl FnMut(&'static str) -> Result<u32, String> + 'a {
+        move |kind| {
+            asked.push(kind);
+            Ok(asked.len() as u32)
+        }
+    }
+
+    #[test]
+    fn lock_false_holds_one_suspension_lock_however_often_it_is_called() {
+        let held = held();
+        let mut asked = Vec::new();
+        for _ in 0..3 {
+            assert_eq!(lock_over(&held, false, starter(&mut asked)), Ok(()));
+        }
+        assert_eq!(asked, vec!["prevent-app-suspension"]);
+        assert_eq!(
+            *held.lock().unwrap(),
+            HeldWakeLocks {
+                power: Some(1),
+                display: None
+            }
+        );
+    }
+
+    #[test]
+    fn lock_true_holds_one_display_lock_however_often_it_is_called() {
+        let held = held();
+        let mut asked = Vec::new();
+        for _ in 0..3 {
+            assert_eq!(lock_over(&held, true, starter(&mut asked)), Ok(()));
+        }
+        assert_eq!(asked, vec!["prevent-display-sleep"]);
+        assert_eq!(
+            *held.lock().unwrap(),
+            HeldWakeLocks {
+                power: None,
+                display: Some(1)
+            }
+        );
+    }
+
+    #[test]
+    fn the_two_kinds_are_held_independently() {
+        let held = held();
+        let mut asked = Vec::new();
+        lock_over(&held, false, starter(&mut asked)).unwrap();
+        lock_over(&held, true, starter(&mut asked)).unwrap();
+        lock_over(&held, false, starter(&mut asked)).unwrap();
+        assert_eq!(
+            asked,
+            vec!["prevent-app-suspension", "prevent-display-sleep"]
+        );
+        assert_eq!(WAKE_LOCK_KIND_SYSTEM, "prevent-app-suspension");
+        assert_eq!(WAKE_LOCK_KIND_DISPLAY, "prevent-display-sleep");
+    }
+
+    #[test]
+    fn a_failed_start_holds_nothing_and_a_retry_can_succeed() {
+        let held = held();
+        assert_eq!(
+            lock_over(&held, false, |_| Err("wake_lock_start:no".to_string())),
+            Err("wake_lock_start:no".to_string())
+        );
+        assert_eq!(
+            *held.lock().unwrap(),
+            HeldWakeLocks {
+                power: None,
+                display: None
+            }
+        );
+        let mut asked = Vec::new();
+        assert_eq!(lock_over(&held, false, starter(&mut asked)), Ok(()));
+        assert_eq!(asked.len(), 1);
+    }
+
+    #[test]
+    fn unlock_stops_both_locks_and_a_second_unlock_stops_nothing() {
+        let held = held();
+        let mut asked = Vec::new();
+        lock_over(&held, false, starter(&mut asked)).unwrap();
+        lock_over(&held, true, starter(&mut asked)).unwrap();
+        let mut stopped = Vec::new();
+        assert_eq!(
+            unlock_over(&held, |id| {
+                stopped.push(id);
+                Ok(())
+            }),
+            Ok(())
+        );
+        assert_eq!(stopped, vec![1, 2]);
+        let mut again = Vec::new();
+        assert_eq!(
+            unlock_over(&held, |id| {
+                again.push(id);
+                Ok(())
+            }),
+            Ok(())
+        );
+        assert!(again.is_empty());
+        // And a lock after an unlock holds a fresh one.
+        let mut fresh = Vec::new();
+        lock_over(&held, false, starter(&mut fresh)).unwrap();
+        assert_eq!(fresh.len(), 1);
+    }
+
+    #[test]
+    fn unlock_with_nothing_held_stops_nothing() {
+        let held = held();
+        let mut stopped = Vec::new();
+        assert_eq!(
+            unlock_over(&held, |id| {
+                stopped.push(id);
+                Ok(())
+            }),
+            Ok(())
+        );
+        assert!(stopped.is_empty());
+    }
+
+    #[test]
+    fn a_failed_stop_still_forgets_the_id_and_reports_one_fixed_error() {
+        let held = held();
+        let mut asked = Vec::new();
+        lock_over(&held, false, starter(&mut asked)).unwrap();
+        let err =
+            unlock_over(&held, |_| Err("wake_lock_stop:unknown-id 7".to_string())).unwrap_err();
+        assert_eq!(err, "unlock: a wake lock could not be released");
+        assert_eq!(held.lock().unwrap().power, None);
+    }
+
+    /// The renderer's sleep-assertion sequences (REQ-35-20, `reconcileSleepAssertionCalls`), driven through the same held ids the
+    /// sidecar tests drove: each start and stop is recorded as `+kind` / `-id`, in order.
+    fn replay(calls: &[&str]) -> (Vec<String>, HeldWakeLocks) {
+        let held = held();
+        let log = std::cell::RefCell::new(Vec::new());
+        let next = std::cell::Cell::new(100u32);
+        for call in calls {
+            match *call {
+                "lock(false)" | "lock(true)" => {
+                    lock_over(&held, *call == "lock(true)", |kind| {
+                        next.set(next.get() + 1);
+                        log.borrow_mut().push(format!("+{kind}#{}", next.get()));
+                        Ok(next.get())
+                    })
+                    .unwrap();
+                }
+                "unlock" => {
+                    unlock_over(&held, |id| {
+                        log.borrow_mut().push(format!("-{id}"));
+                        Ok(())
+                    })
+                    .unwrap();
+                }
+                other => panic!("{other}"),
+            }
+        }
+        let held = held.into_inner().unwrap();
+        (log.into_inner(), held)
+    }
+
+    #[test]
+    fn a_download_ending_while_the_game_plays_releases_the_system_lock_and_keeps_the_display_lock()
+    {
+        // 12:06 download starts, the game launches then plays, the download ends: unlock, then lock(true) for what is still wanted.
+        let (log, held) = replay(&[
+            "lock(false)",
+            "lock(false)",
+            "lock(true)",
+            "unlock",
+            "lock(true)",
+        ]);
+        assert_eq!(
+            log,
+            vec![
+                "+prevent-app-suspension#101",
+                "+prevent-display-sleep#102",
+                "-101",
+                "-102",
+                "+prevent-display-sleep#103",
+            ]
+        );
+        assert_eq!(
+            held,
+            HeldWakeLocks {
+                power: None,
+                display: Some(103)
+            }
+        );
+    }
+
+    #[test]
+    fn a_game_quitting_while_a_download_runs_takes_the_system_lock_again() {
+        let (log, held) = replay(&[
+            "lock(false)",
+            "lock(false)",
+            "lock(true)",
+            "unlock",
+            "lock(false)",
+        ]);
+        assert_eq!(
+            log.last().map(String::as_str),
+            Some("+prevent-app-suspension#103")
+        );
+        assert_eq!(
+            held,
+            HeldWakeLocks {
+                power: Some(103),
+                display: None
+            }
+        );
+    }
+
+    #[test]
+    fn a_solo_game_launch_takes_only_the_display_lock() {
+        let (log, _) = replay(&["lock(true)", "unlock"]);
+        assert_eq!(log, vec!["+prevent-display-sleep#101", "-101"]);
+    }
+
+    #[test]
+    fn lock_takes_one_boolean_and_unlock_none() {
+        assert_eq!(parse_lock(&[json!(true)]), Ok(SendPayload::Lock(true)));
+        assert_eq!(parse_lock(&[json!(false)]), Ok(SendPayload::Lock(false)));
+        for args in [
+            vec![],
+            vec![Value::Null],
+            vec![json!("true")],
+            vec![json!(1)],
+            vec![json!(0)],
+            vec![json!(true), json!(false)],
+        ] {
+            assert!(parse_lock(&args).is_err(), "{args:?}");
+        }
+        assert_eq!(parse_unlock(&[]), Ok(SendPayload::Unlock));
+        assert!(parse_unlock(&[json!(true)]).is_err());
+    }
+
+    // ---- relaunchApp ----
+
+    fn wait_until(mut done: impl FnMut() -> bool) -> bool {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while std::time::Instant::now() < deadline {
+            if done() {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        done()
+    }
+
+    #[test]
+    fn relaunch_app_sets_the_latch_and_asks_the_host_to_relaunch_off_the_caller_thread() {
+        static LATCH: RelaunchLatch = RelaunchLatch::new();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let host: Arc<dyn NativeHost> = Arc::new(CallHost(tx, Ok(Value::Null)));
+        assert!(!LATCH.is_set());
+        assert_eq!(run_relaunch_app(&host, &LATCH), Ok(()));
+        let (op, args) = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        assert_eq!((op, args), (AppOp::Relaunch, Vec::new()));
+        // A relaunch that works is terminal for the process: the latch stays set.
+        assert!(LATCH.is_set());
+        assert!(crate::app_lifecycle::exit_suppressed(&LATCH));
+    }
+
+    #[test]
+    fn a_failed_relaunch_clears_the_latch_so_the_app_can_still_quit() {
+        static LATCH: RelaunchLatch = RelaunchLatch::new();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let host: Arc<dyn NativeHost> = Arc::new(CallHost(tx, Err("boom".to_string())));
+        assert_eq!(run_relaunch_app(&host, &LATCH), Ok(()));
+        rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        assert!(wait_until(|| !LATCH.is_set()));
+        assert!(!crate::app_lifecycle::exit_suppressed(&LATCH));
+    }
+
+    #[test]
+    fn relaunch_app_takes_no_argument() {
+        assert_eq!(parse_relaunch_app(&[]), Ok(SendPayload::Relaunch));
+        for args in [
+            vec![json!("x")],
             vec![Value::Null],
             vec![json!(1), json!(2)],
         ] {
-            assert!(parse_open_kofi_page(&args).is_err(), "{args:?}");
+            assert!(parse_relaunch_app(&args).is_err(), "{args:?}");
         }
     }
 }

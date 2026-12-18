@@ -24,19 +24,7 @@ describe('createAppShellState', () => {
     expect(clock.pendingCount()).toBe(0)
   })
 
-  it('holds and releases the wake-lock ids per instance', () => {
-    const a = createAppShellState({ clock: createFakeClock() })
-    const b = createAppShellState({ clock: createFakeClock() })
-    a.holdPower(7)
-    a.holdDisplaySleep(9)
-    expect(a.powerId).toBe(7)
-    expect(a.displaySleepId).toBe(9)
-    expect(b.powerId).toBeUndefined()
-    expect(a.releasePower()).toBe(7)
-    expect(a.releaseDisplaySleep()).toBe(9)
-    expect(a.powerId).toBeUndefined()
-    expect(a.displaySleepId).toBeUndefined()
-  })
+  // Phase 98 (98-05): the held wake-lock ids moved to the Rust shell with `lock` and `unlock` (`app_shell_native.rs`).
 
   it('claims the boot work and the preload warning once per instance', () => {
     const a = createAppShellState({ clock: createFakeClock() })

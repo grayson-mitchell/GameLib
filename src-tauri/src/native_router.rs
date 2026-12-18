@@ -243,6 +243,14 @@ pub(crate) enum SendPayload {
     /// `openKofiPage` (98-05): no argument; the `app-shell` slice worker opens that page's fixed URL. A fixed page is named by its
     /// channel, never by an argument.
     OpenFixedPage(app_shell_native::FixedPage),
+    /// `notify` (98-05): the title and body, both already length-checked; the `app-shell` slice shows them through the host's `AppOp::Notify`.
+    Notify { title: String, body: String },
+    /// `lock` (98-05): `true` holds a prevent-display-sleep lock, `false` a prevent-app-suspension lock.
+    Lock(bool),
+    /// `unlock` (98-05): no argument; releases both locks.
+    Unlock,
+    /// `relaunchApp` (98-05): no argument; the `app-shell` slice worker restarts the app through the host's `AppOp::Relaunch`.
+    Relaunch,
 }
 
 /// Where the store slice worker answers a confirmed write: a one-slot channel the invoke handler
@@ -323,6 +331,10 @@ pub(crate) enum AppOp {
     ClipboardRead,
     /// `clipboard::rpc_clipboard_write_text`: one string arg, answers null.
     ClipboardWrite,
+    /// `notification_show::show_notification` (98-05): two string args, the title and the body; answers the backend label.
+    Notify,
+    /// `app_lifecycle::rpc_app_relaunch` (98-05): no args; restarts the app and never returns when it works.
+    Relaunch,
 }
 
 /// The real host: the opener plugin through the app handle.
@@ -357,6 +369,13 @@ impl NativeHost for AppNativeHost {
         match op {
             AppOp::ClipboardRead => crate::clipboard::rpc_clipboard_read_text(&self.0),
             AppOp::ClipboardWrite => crate::clipboard::rpc_clipboard_write_text(&args, &self.0),
+            AppOp::Notify => crate::notification_show::show_notification(
+                &self.0,
+                args.first().and_then(Value::as_str),
+                args.get(1).and_then(Value::as_str),
+            )
+            .map(Value::String),
+            AppOp::Relaunch => crate::app_lifecycle::rpc_app_relaunch(&self.0),
         }
     }
 }
@@ -574,7 +593,7 @@ pub(crate) const STEAMLAUNCH_SLICE: &str = "steamlaunch";
 /// Run one queued send on its slice worker: the channel picks the handler.
 fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> {
     match (job.channel, job.payload) {
-        ("openExternalUrl", SendPayload::Url(url)) => {
+        ("openExternalUrl" | "openWebviewPage", SendPayload::Url(url)) => {
             native_handlers::open_external_url(&ctx.host, url)
         }
         ("logError" | "logInfo", SendPayload::RendererLog { level, message }) => {
@@ -630,8 +649,17 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
         ("openAppManagementSettings", SendPayload::OpenAppManagementSettings) => {
             app_shell_native::run_open_app_management_settings(&ctx.host)
         }
-        ("openKofiPage", SendPayload::OpenFixedPage(page)) => {
-            app_shell_native::run_open_fixed_page(&ctx.host, page)
+        (
+            "openLoginPage" | "openKofiPage" | "openWinePrefixFAQ" | "openSidInfoPage",
+            SendPayload::OpenFixedPage(page),
+        ) => app_shell_native::run_open_fixed_page(&ctx.host, page),
+        ("notify", SendPayload::Notify { title, body }) => {
+            app_shell_native::run_notify(&ctx.host, title, body)
+        }
+        ("lock", SendPayload::Lock(playing)) => app_shell_native::run_lock(playing),
+        ("unlock", SendPayload::Unlock) => app_shell_native::run_unlock(),
+        ("relaunchApp", SendPayload::Relaunch) => {
+            app_shell_native::run_relaunch_app(&ctx.host, crate::app_lifecycle::relaunch_latch())
         }
         (other, _) => Err(format!(
             "no native send handler for {}",
@@ -698,10 +726,67 @@ impl NativeRouter {
         );
         // Phase 98 (98-05): the fixed-page link sends of the `app-shell` slice. The sidecar no longer registers them (one owner).
         send.insert(
+            "openLoginPage",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: app_shell_native::parse_open_login_page,
+            },
+        );
+        send.insert(
             "openKofiPage",
             SendRoute {
                 slice: APP_SHELL_SLICE,
                 validate: app_shell_native::parse_open_kofi_page,
+            },
+        );
+        send.insert(
+            "openWinePrefixFAQ",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: app_shell_native::parse_open_wine_prefix_faq,
+            },
+        );
+        send.insert(
+            "openSidInfoPage",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: app_shell_native::parse_open_sid_info_page,
+            },
+        );
+        // `openWebviewPage` takes one URL and applies the SAME validator and opener as `openExternalUrl` (T-98-10): one URL policy.
+        send.insert(
+            "openWebviewPage",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: native_handlers::parse_open_external_url,
+            },
+        );
+        send.insert(
+            "notify",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: app_shell_native::parse_notify,
+            },
+        );
+        send.insert(
+            "lock",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: app_shell_native::parse_lock,
+            },
+        );
+        send.insert(
+            "unlock",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: app_shell_native::parse_unlock,
+            },
+        );
+        send.insert(
+            "relaunchApp",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: app_shell_native::parse_relaunch_app,
             },
         );
         send.insert(
@@ -2077,6 +2162,14 @@ mod tests {
         "getAppManagementStatus",
         "openAppManagementSettings",
         "openKofiPage",
+        "openLoginPage",
+        "openWinePrefixFAQ",
+        "openSidInfoPage",
+        "openWebviewPage",
+        "notify",
+        "lock",
+        "unlock",
+        "relaunchApp",
     ];
 
     #[test]
@@ -2133,6 +2226,72 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn open_webview_page_applies_the_open_external_url_policy_and_nothing_else() {
+        let router = router();
+        let webview = router.send_validator("openWebviewPage").expect("a route");
+        let external = router.send_validator("openExternalUrl").expect("a route");
+        for url in [
+            "https://example.com/a",
+            "steam://rungameid/220",
+            "mailto:a@b.c",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "https://",
+            "",
+        ] {
+            assert_eq!(webview(&[json!(url)]), external(&[json!(url)]), "{url}");
+        }
+        for args in [
+            vec![],
+            vec![Value::Null],
+            vec![json!("https://a"), json!("b")],
+        ] {
+            assert_eq!(webview(&args), external(&args), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn a_valid_open_webview_page_reaches_the_host_and_a_file_url_never_does() {
+        let (router, opened) = recording_router();
+        assert_eq!(
+            router.route_send("openWebviewPage", &[json!("file:///etc/passwd")]),
+            Some(Ok(()))
+        );
+        assert_eq!(
+            router.route_send("openWebviewPage", &[json!("https://example.com/notes")]),
+            Some(Ok(()))
+        );
+        let (url, thread_name) = opened.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(url, "https://example.com/notes");
+        assert_eq!(thread_name.as_deref(), Some("native-open-url"));
+        assert!(opened.recv_timeout(Duration::from_millis(100)).is_err());
+    }
+
+    #[test]
+    fn each_fixed_page_send_reaches_the_host_with_its_url_through_the_router() {
+        let (router, opened) = recording_router();
+        for (channel, url) in [
+            ("openLoginPage", "https://legendary.gl/epiclogin"),
+            ("openKofiPage", "https://ko-fi.com/gamelib"),
+            ("openWinePrefixFAQ", "https://wiki.winehq.org/FAQ#Wineprefixes"),
+            (
+                "openSidInfoPage",
+                "https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/wiki/How-To:-Epic-Alternative-Login",
+            ),
+        ] {
+            assert_eq!(router.route_send(channel, &[]), Some(Ok(())), "{channel}");
+            let (opened_url, _) = opened.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert_eq!(opened_url, url, "{channel}");
+            // An argument is refused (a send that fails validation is dropped with `Ok`) and opens nothing.
+            assert_eq!(
+                router.route_send(channel, &[json!("https://evil.example")]),
+                Some(Ok(()))
+            );
+        }
+        assert!(opened.recv_timeout(Duration::from_millis(100)).is_err());
     }
 
     #[test]

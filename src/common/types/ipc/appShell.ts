@@ -21,7 +21,6 @@ import type { SignInProbeOutcomeMap } from '../../signInState'
 import {
   nonEmptyString,
   runnerArg,
-  urlArg,
   type InvokeFns,
   type PushFns,
   type SendFns
@@ -34,21 +33,12 @@ export const appShellSyncArgs = {
   processShortcut: z.tuple([nonEmptyString(1024)]),
   // BCP-47-ish tag; the handler maps it onto a shipped language.
   changeLanguage: z.tuple([nonEmptyString(35)]),
-  notify: z.tuple([
-    z.strictObject({
-      title: z.string().max(512),
-      body: z.string().max(8192)
-    })
-  ]),
+  // Phase 98 (98-05): `notify`, `lock`, `unlock`, `openWebviewPage` and `relaunchApp` are native `app-shell` sends of the Rust router
+  // (nativeChannels.json).
   dialogDisplayed: z.tuple([nonEmptyString(256)]),
   frontendReady: noArgs,
-  lock: z.tuple([z.boolean()]),
-  unlock: noArgs,
   quit: noArgs,
-  // Scheme allow-list is Phase 72 (T-67-53).
-  openWebviewPage: z.tuple([urlArg()]),
   // Phase 98 (98-01): `openAppManagementSettings` is a native `app-shell` send of the Rust router (nativeChannels.json).
-  relaunchApp: noArgs,
   abort: z.tuple([nonEmptyString(256)]),
   changeTrayColor: noArgs,
   // The renderer reads these from computed CSS, so every value is a string; the handler is a
