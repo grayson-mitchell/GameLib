@@ -57,7 +57,7 @@ pub(crate) fn boot_settings() {
 /// shell discovers. The sidecar is handed that root as `GAMELIB_STEAM_ROOT_DEFAULT`, so it is what the
 /// TypeScript wrote into `defaultSteamPath` and what it still reads. Every shell settings write takes
 /// these, so a global write fills a missing member with the same default the boot wrote.
-fn boot_facts() -> SettingsFacts {
+pub(crate) fn boot_facts() -> SettingsFacts {
     SettingsFacts {
         steam_root_default: Some(gamelib_steamfiles::discover::discover_default().path),
         ..legendary_dispatch::settings_facts(&|key| std::env::var(key).ok())

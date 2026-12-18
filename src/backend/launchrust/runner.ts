@@ -213,9 +213,9 @@ function managerCallRefusal(args: unknown[]): string {
  * - `game_title` resolves the title the dialog shows, the manager's title with the app name as its fallback
  *   (`resolveTitleForGame`), as text.
  * - `force_uninstall` awaits the manager's `forceUninstall()` for the game and resolves `true` once it is done.
- * - every other op is one of the funnel's eight (`launch_facts`, `launch`, `sync_saves`, `set_presence`, `clear_presence`,
- *   `persist_bottle_wine_version`, `update_gog_playtime`, `wine_settings_write`) and is answered by `answerFunnelHook`, the
- *   one place a funnel op reaches a manager.
+ * - every other op is one of the funnel's seven (`launch_facts`, `launch`, `sync_saves`, `set_presence`, `clear_presence`,
+ *   `persist_bottle_wine_version`, `update_gog_playtime`) and is answered by `answerFunnelHook`, the one place a funnel op
+ *   reaches a manager.
  *
  * The frame is validated by the sidecar's boundary and again here, so a forged call is refused before any manager is
  * touched. A refusal never carries the runner or the app name. A manager that throws rejects the call, which the shell maps

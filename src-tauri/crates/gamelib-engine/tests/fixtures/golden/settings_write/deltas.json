@@ -8,6 +8,8 @@
   "config-existing-entry": "D-981-01: the TS replaced the entry with the payload; Rust merges the payload into the stored entry",
   "config-empty-payload": "D-981-01: the TS replaced the entry with the empty payload; Rust leaves the document as it was",
   "refuse-engine-override-write-config": "98.1-RESEARCH open question 3: the TS dropped the engineOverride key and wrote the rest of the payload; Rust refuses the whole call",
+  "hook-both-wines": "D-981-01: the TS flushed every inherited value beside the stored entry and its wineVersion; Rust stores the entry plus wineVersion",
+  "hook-game-wine": "D-981-01: the TS flushed every inherited value beside the stored entry and its wineVersion; Rust stores the entry plus wineVersion",
   "first-load-no-game-document": "no longer arises: Rust writes the global document before any TS runs",
   "first-load-existing-game-document": "no longer arises: Rust writes the global document before any TS runs"
 }

@@ -915,7 +915,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // `launchManagerCall` op as the TS funnel (`runLaunchEventCallback`) made the same call, `hookRefusal` is the one refusal text
   // that names only the op; `registerLaunchManagerHooks` (the `trackedKill` row's wiring) hands every funnel op to it. They
   // are pinned by `managerHooks.test.ts`, which drives each op's answer and refusal against scripted managers. Both go in 98:
-  // the Steam arm of the TS funnel hooks and `wine_settings_write` stay until then (operator 2026-12-12; 92.2-01 moved them off 92.2).
+  // the Steam arm of the TS funnel hooks stays until then (operator 2026-12-12; 92.2-01 moved it off 92.2).
   {
     name: 'answerFunnelHook',
     file: 'src/backend/launchrust/funnelHooks.ts',

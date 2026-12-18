@@ -433,8 +433,7 @@ const hookFunnelOps = [
   'set_presence',
   'clear_presence',
   'persist_bottle_wine_version',
-  'update_gog_playtime',
-  'wine_settings_write'
+  'update_gog_playtime'
 ] as const
 
 /** One ISO instant (`Date.prototype.toISOString` text) the shell sends for a playtime post. */
@@ -504,13 +503,7 @@ const hookGogPlaytimePayload = z.strictObject({
   end: hookInstant
 })
 
-const hookWineSettingsWritePayload = z.strictObject({
-  appName: nonEmptyString(256),
-  global: z.unknown().optional(),
-  game: z.unknown().optional()
-})
-
-/** The eight funnel ops (88.3-06's `SidecarManagerHooks`), each `[op, strict payload]`. */
+/** The seven funnel ops (88.3-06's `SidecarManagerHooks`), each `[op, strict payload]`. */
 const funnelHookCall = z.union([
   z.tuple([z.literal('launch_facts'), managerHookGame]),
   z.tuple([z.literal('launch'), hookLaunchPayload]),
@@ -521,8 +514,7 @@ const funnelHookCall = z.union([
     z.literal('persist_bottle_wine_version'),
     hookPersistBottleWinePayload
   ]),
-  z.tuple([z.literal('update_gog_playtime'), hookGogPlaytimePayload]),
-  z.tuple([z.literal('wine_settings_write'), hookWineSettingsWritePayload])
+  z.tuple([z.literal('update_gog_playtime'), hookGogPlaytimePayload])
 ])
 /**
  * One `launchManagerCall` as a union of strict per-op tuples (an op enum and one strict payload per op): the handler's

@@ -1149,7 +1149,7 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
     // 98-02 (2026-12-17): 98 -> 98.2. The funnel's Steam hook arm and presence hooks leave with Play (98.2).
     deletedBy: 98.2,
     reason:
-      'Answers the eight ManagerHooks ops the Rust funnel sends back for the managers that are still TypeScript; its Steam arm and wine_settings_write stay until the shell cutover (operator 2026-12-12; moved 92.2 -> 98 at 92.2-01).'
+      'Answers the seven ManagerHooks ops the Rust funnel sends back for the managers that are still TypeScript; its Steam arm stays until the shell cutover (operator 2026-12-12; moved 92.2 -> 98 at 92.2-01).'
   },
   // 90.2-25: the `createRustLaunchFlights` row (90.2) is deleted with the glue: its last callers, the Steam dispatch, the
   // adoption restart and directLaunch/, moved into Rust. flights.ts keeps one shim row, launchFlightEnd (97).

@@ -1,8 +1,8 @@
 /**
  * The ManagerHooks handler (Phase 88.2, 88.2-20, 88.3-08, D-26): `registerLaunchManagerHooks` answers the Rust shell's
  * `launchManagerCall` (`[op, payload]`) from the library managers, the stores' launch hooks and the settings: 88.2's
- * `game_title` and `force_uninstall`, and the launch funnel's eight ops (`launch_facts`, `launch`, `sync_saves`,
- * `set_presence`, `clear_presence`, `persist_bottle_wine_version`, `update_gog_playtime`, `wine_settings_write`). The shell's
+ * `game_title` and `force_uninstall`, and the launch funnel's seven ops (`launch_facts`, `launch`, `sync_saves`,
+ * `set_presence`, `clear_presence`, `persist_bottle_wine_version`, `update_gog_playtime`). The shell's
  * end of the call is `SidecarManagerHooks` (88.2-18, 88.3-06); the frame is validated by the sidecar's boundary and again here.
  */
 import { sidecarInternalInvokeArgs } from 'common/types/ipc/sidecarInternal'
@@ -12,14 +12,12 @@ import { createIpcRegistry } from 'backend/sidecar/ipcRegistry'
 
 import { registerLaunchManagerHooks } from '../runner'
 import { answerFunnelHook, hookRefusal } from '../funnelHooks'
-import { RUST_SETTINGS_SET } from 'common/types/sidecarTransport'
 import type { FunnelHookDeps } from '../funnelHooks'
 
 const RUNNERS = ['gog', 'legendary', 'nile', 'sideload', 'steam'] as const
 /** The runners whose game ops Rust answers (92.3-18): the sidecar refuses a game-op call that names one. */
 const NON_STEAM = ['gog', 'legendary', 'nile', 'sideload'] as const
 const WINE = { bin: '/w/bin/wine', name: 'Wine-Test', type: 'wine' }
-const OTHER_WINE = { bin: '/o/bin/wine', name: 'Wine-Other', type: 'crossover' }
 const GAME_TARGET: LogFrameTarget = {
   kind: 'game',
   appName: 'some-app',
@@ -79,7 +77,6 @@ function fakeGame(title: string | undefined): FakeGame {
 interface Rig {
   deps: FunnelHookDeps
   getGame: jest.Mock
-  requestRustInvoke: jest.Mock
   configGetSettings: jest.Mock
   hooks: Record<
     (typeof RUNNERS)[number],
@@ -107,7 +104,6 @@ function rigOver(game: FakeGame, isCLINoGui = false): Rig {
       clearPresence: jest.fn(async () => undefined)
     }
   }
-  const requestRustInvoke = jest.fn(async () => true)
   const configGetSettings = jest.fn(() => ({
     minimizeOnLaunch: true,
     noTrayIcon: false,
@@ -118,13 +114,11 @@ function rigOver(game: FakeGame, isCLINoGui = false): Rig {
     libraryManagers: library,
     launchHooks: hooks,
     config: { getSettings: configGetSettings },
-    requestRustInvoke,
     isCLINoGui
   } as unknown as FunnelHookDeps
   return {
     deps,
     getGame,
-    requestRustInvoke,
     configGetSettings,
     hooks
   }
@@ -446,8 +440,7 @@ const GOOD: Record<string, unknown> = {
     appName: 'some-app',
     start: '2026-11-28T10:00:00.000Z',
     end: '2026-11-28T10:30:00.000Z'
-  },
-  wine_settings_write: { appName: 'some-app', global: WINE, game: WINE }
+  }
 }
 
 describe('the funnel ops answer exactly what the TS funnel called (88.3-08, D-26)', () => {
@@ -579,68 +572,6 @@ describe('the funnel ops answer exactly what the TS funnel called (88.3-08, D-26
     ).resolves.toBe(false)
     expect(getGame).not.toHaveBeenCalled()
   })
-
-  it('wine_settings_write writes the global wineVersion first, then the game one, and only that key', async () => {
-    const { call, rig } = registered(fakeGame('T'))
-    await expect(
-      call('wine_settings_write', {
-        appName: 'some-app',
-        global: WINE,
-        game: OTHER_WINE
-      })
-    ).resolves.toBe(true)
-    expect(rig.requestRustInvoke.mock.calls).toEqual([
-      [
-        RUST_SETTINGS_SET,
-        [{ appName: 'default', key: 'wineVersion', value: WINE }]
-      ],
-      [
-        RUST_SETTINGS_SET,
-        [{ appName: 'some-app', key: 'wineVersion', value: OTHER_WINE }]
-      ]
-    ])
-  })
-
-  it('wine_settings_write with only one of the two writes only that one', async () => {
-    const { call, rig } = registered(fakeGame('T'))
-    await call('wine_settings_write', { appName: 'a', game: WINE })
-    await call('wine_settings_write', { appName: 'a', global: WINE })
-    expect(rig.requestRustInvoke.mock.calls).toEqual([
-      [RUST_SETTINGS_SET, [{ appName: 'a', key: 'wineVersion', value: WINE }]],
-      [
-        RUST_SETTINGS_SET,
-        [{ appName: 'default', key: 'wineVersion', value: WINE }]
-      ]
-    ])
-  })
-
-  it('wine_settings_write rejects when the Rust writer refuses, and writes no game value after a refused global one', async () => {
-    const { call, rig } = registered(fakeGame('T'))
-    rig.requestRustInvoke.mockRejectedValueOnce(
-      new Error('settings_set: BadValue')
-    )
-    await expect(
-      call('wine_settings_write', { appName: 'a', global: WINE, game: WINE })
-    ).rejects.toThrow('settings_set: BadValue')
-    expect(rig.requestRustInvoke).toHaveBeenCalledTimes(1)
-  })
-
-  it('wine_settings_write refuses a value that is not a wine installation and writes nothing, not even the valid half', async () => {
-    const { call, rig } = registered(fakeGame('T'))
-    for (const bad of [null, 'wine', { bin: '/w' }, { bin: '/w', name: 'n' }]) {
-      await expect(
-        call('wine_settings_write', { appName: 'a', global: WINE, game: bad })
-      ).rejects.toThrow(
-        'launchManagerCall: bad arguments for wine_settings_write'
-      )
-      await expect(
-        call('wine_settings_write', { appName: 'a', global: bad, game: WINE })
-      ).rejects.toThrow(
-        'launchManagerCall: bad arguments for wine_settings_write'
-      )
-    }
-    expect(rig.requestRustInvoke).not.toHaveBeenCalled()
-  })
 })
 
 describe('a funnel op that is not good for its op is refused naming the op only (T-88.3-18, T-88.3-19)', () => {
@@ -700,18 +631,13 @@ describe('a funnel op that is not good for its op is refused naming the op only 
       { ...(GOOD.update_gog_playtime as object), start: SECRET },
       { ...(GOOD.update_gog_playtime as object), runner: 'gog' },
       { appName: 'a', start: '2026-11-28T10:00:00.000Z' }
-    ],
-    wine_settings_write: [
-      { appName: 'a', other: SECRET },
-      { global: WINE },
-      { appName: 'a', extra: WINE }
     ]
   }
 
   for (const op of Object.keys(GOOD)) {
-    it(`${op}: a bad payload is refused before any manager or setting is touched, the text names the op only`, async () => {
+    it(`${op}: a bad payload is refused before any manager is touched, the text names the op only`, async () => {
       const game = fakeGame('T')
-      const { call, getGame, rig } = registered(game)
+      const { call, getGame } = registered(game)
       for (const payload of BAD[op] ?? []) {
         const failure = await call(op, payload).then(
           () => undefined,
@@ -725,7 +651,6 @@ describe('a funnel op that is not good for its op is refused naming the op only 
       }
       expect(BAD[op]?.length).toBeGreaterThan(0)
       expect(getGame).not.toHaveBeenCalled()
-      expect(rig.requestRustInvoke).not.toHaveBeenCalled()
       expect(game.launch).not.toHaveBeenCalled()
     })
 
@@ -790,7 +715,7 @@ describe('the sidecar is asked about Steam games only (92.3-18, 92.2-HANDOFF ite
     }
   })
 
-  it('the wine write-back and the wine settings write stay open to every runner (until Phase 98)', () => {
+  it('the wine write-back stays open to every runner; the wine settings write is no op of this channel (98.1-08)', () => {
     for (const runner of RUNNERS) {
       expect(
         schema.safeParse([
@@ -800,9 +725,11 @@ describe('the sidecar is asked about Steam games only (92.3-18, 92.2-HANDOFF ite
       ).toBe(true)
     }
     expect(
-      schema.safeParse(['wine_settings_write', GOOD.wine_settings_write])
-        .success
-    ).toBe(true)
+      schema.safeParse([
+        'wine_settings_write',
+        { appName: 'some-app', global: WINE, game: WINE }
+      ]).success
+    ).toBe(false)
   })
 
   it('presence goes to the sidecar for every runner but GOG, whose presence is Rust', () => {

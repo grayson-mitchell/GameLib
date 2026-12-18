@@ -10,8 +10,9 @@
 //!   (`forceUninstall not implemented on Sideload Game Manager. called for ID = <id>`) and answers success;
 //! - `set_presence`, `clear_presence`, `persist_bottle_wine_version` and `update_gog_playtime` have no sideload hook: they keep
 //!   the trait default (`unavailable`), which the wire answers `false`, as the TS did;
-//! - `wine_settings_write` stays with the TS settings stores until Phase 98: the two writes go through the source's
-//!   [`LaunchSource::set_wine_version`] seam, global first.
+//! - `wine_settings_write`: the two writes go through the source's [`LaunchSource::set_wine_version`] seam, global first.
+//!   The shell implements the seam over the Rust settings writer (98.1-08); its router records the launch's own write-back
+//!   itself, without asking a runner's hooks.
 //!
 //! The crate reads no process fact of its own, so the shell supplies them through [`LaunchSource`], per call. A hook that fails
 //! answers the fixed category `failed` (T-88.2-14): no error text crosses into the funnel.
@@ -66,8 +67,8 @@ pub trait LaunchSource: Send + Sync {
         Arc::new(GamelibLaunchSteps::new((**ctx).clone(), hosts))
     }
 
-    /// Writes the `wineVersion` setting (the only key `wine_settings_write` ever writes). The TS settings stores own it until
-    /// Phase 98, so the default is `unavailable`.
+    /// Writes the `wineVersion` setting (the only key `wine_settings_write` ever writes). The shell overrides it with the Rust
+    /// settings writer; a source that writes nothing answers `unavailable`.
     fn set_wine_version(&self, _scope: WineScope<'_>, _value: &Value) -> Result<(), HookError> {
         Err(HookError("unavailable"))
     }
@@ -293,7 +294,8 @@ impl ManagerHooks for SideloadHooks {
 // The wire
 // ---------------------------------------------------------------------------------------------------------
 
-/// The op names a `launchManagerCall` carries (`LAUNCH_MANAGER_OPS`).
+/// The op names these hooks answer: `LAUNCH_MANAGER_OPS`, and `wine_settings_write`, which the shell no longer sends to the
+/// sidecar (98.1-08).
 pub const WIRE_OPS: &[&str] = &[
     "game_title",
     "force_uninstall",

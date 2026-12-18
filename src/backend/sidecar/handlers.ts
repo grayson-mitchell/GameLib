@@ -329,13 +329,12 @@ export function registerHandlers(deps: {
     managerDepsFromServices(deps.services)
   )
   // The Rust launch crate's ManagerHooks (88.2-20, 88.3-08, D-26): it asks a manager for a game's title, to remove a game
-  // whose folder is gone and, for the launch funnel, the eight funnel ops, over `launchManagerCall`. Leaves with the
+  // whose folder is gone and, for the launch funnel, the seven funnel ops, over `launchManagerCall`. Leaves with the
   // managers in 92.2 (D-16; moved 92 -> 92.2).
   registerLaunchManagerHooks(ipc, {
     libraryManagers: deps.services.managers.library,
     launchHooks: deps.services.managers.launchHooks,
     config: deps.services.config,
-    requestRustInvoke: deps.services.host.requestRustInvoke,
     isCLINoGui
   })
   // The runner's output and spawn frames (88.2-21, D-02): the shell sends `runnerOutput` and `runnerSpawned` on the sidecar's

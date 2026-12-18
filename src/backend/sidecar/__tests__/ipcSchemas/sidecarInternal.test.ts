@@ -199,9 +199,7 @@ const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
           start: '2026-11-28T10:00:00.000Z',
           end: '2026-11-28T10:30:00.000Z'
         }
-      ],
-      ['wine_settings_write', { appName: 'a' }],
-      ['wine_settings_write', { appName: 'a', global: {}, game: {} }]
+      ]
     ],
     invalid: [
       [],
@@ -335,10 +333,8 @@ const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
           end: '2026-11-28T10:30:00.000Z'
         }
       ],
-      // wine_settings_write
-      ['wine_settings_write', {}],
-      ['wine_settings_write', { appName: 'a', key: 'wineVersion' }],
-      ['wine_settings_write', { appName: '' }]
+      // 98.1-08: the Wine settings write is the shell's own; it is no op here.
+      ['wine_settings_write', { appName: 'a' }]
     ]
   }
 }

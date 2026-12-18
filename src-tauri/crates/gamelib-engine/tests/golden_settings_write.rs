@@ -19,8 +19,8 @@
 //! writes are held to leave every game document as it was. A `resync-` case is the boot's
 //! `store/config.json` mirror resync, replayed on `resync_settings_mirror`.
 //!
-//! The `hook-` cases are the launch funnel's writes: 98.1-08 replays them. Here they are only read and
-//! counted.
+//! The `hook-` cases are the launch funnel's write-back of the Wine it chose (98.1-08), replayed on
+//! `write_wine_versions`: the global write is the TS's, the game's is a named set-keys delta.
 //!
 //! A count floor lives here next to the replay, so editing the JSON alone cannot lower the bar, and a
 //! replay that read no case fails. POSIX only, as the TS oracle's replays are.
@@ -38,7 +38,8 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::config::SettingsFacts;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform, WineInstallationView};
 use gamelib_engine::settings_write::{
-    resync_settings_mirror, set_setting, write_fresh_profile, write_game_config, WriteRefusal,
+    check_setting, resync_settings_mirror, set_setting, write_fresh_profile, write_game_config,
+    write_wine_versions, WriteRefusal,
 };
 use gamelib_store::host::StoreHost;
 use serde_json::{json, Map, Value};
@@ -46,8 +47,8 @@ use serde_json::{json, Map, Value};
 /// `golden/settings_write` holds at least this many cases; a later edit may raise it, never lower it.
 const CASE_FLOOR: usize = 34;
 
-/// The families this file replays, and those a later plan replays.
-const REPLAYED: [&str; 7] = [
+/// The families this file replays.
+const REPLAYED: [&str; 8] = [
     "global-",
     "game-",
     "config-",
@@ -55,8 +56,8 @@ const REPLAYED: [&str; 7] = [
     "fresh-",
     "first-load-",
     "resync-",
+    "hook-",
 ];
-const RECORDED_ONLY: [&str; 1] = ["hook-"];
 
 fn golden_dir() -> PathBuf {
     fixtures().join("golden/settings_write")
@@ -636,26 +637,145 @@ fn a_mirror_resync_leaves_the_store_the_ts_left() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// The two `wineVersion` values a hook case's one call carries.
+fn hook_wines(replay: &Replay, case: &Value) -> (Option<Value>, Option<Value>) {
+    let call = &case["calls"][0];
+    assert_eq!(call["op"], "wineSettingsWrite");
+    let wine = |side: &str| call.get(side).map(|v| replay.profile.expand_value(v));
+    (wine("global"), wine("game"))
+}
+
 #[test]
-fn every_case_is_replayed_here_or_recorded_for_a_later_replay() {
-    let mut recorded_only = 0;
+fn the_launch_hooks_wine_write_is_the_ts_one_with_only_wine_version_for_the_game() {
+    let deltas = deltas();
+    let mut replayed = 0;
+    let mut failures = Vec::new();
     for (id, case) in cases() {
-        let replayed = REPLAYED.iter().any(|family| id.starts_with(family));
-        let later = RECORDED_ONLY.iter().any(|family| id.starts_with(family));
-        assert!(replayed != later, "{id}: not one known family");
-        if later {
-            recorded_only += 1;
-            assert!(!case["calls"].as_array().unwrap().is_empty(), "{id}");
-            assert!(
-                case["before"].is_object() && case["after"].is_object(),
-                "{id}"
-            );
+        if !id.starts_with("hook-") {
+            continue;
+        }
+        replayed += 1;
+        let replay = Replay::new(&case);
+        let before = tree(replay.profile.root());
+        let app = case["calls"][0]["appName"].as_str().unwrap();
+        let (global, game) = hook_wines(&replay, &case);
+        let written = write_wine_versions(
+            &replay.ctx,
+            &replay.facts,
+            app,
+            global.as_ref(),
+            game.as_ref(),
+        );
+        if id == "hook-refused-wine" {
+            // One refused value refuses both, the good global one too.
+            if written != Err(WriteRefusal::BadValue) {
+                failures.push(format!("{id}: answered {written:?}"));
+            }
+            if tree(replay.profile.root()) != before {
+                failures.push(format!("{id}: a refused write changed a file"));
+            }
+            continue;
+        }
+        if written != Ok(()) {
+            failures.push(format!("{id}: answered {written:?}"));
+        }
+        let after = &case["after"];
+        if replay.config() != after["config"] {
+            failures.push(format!(
+                "{id}: config.json: golden {}, replay {}",
+                after["config"],
+                replay.config()
+            ));
+        }
+        if replay.mirror() != after["storeConfig"]["settings"] {
+            failures.push(format!(
+                "{id}: mirror: golden {}, replay {}",
+                after["storeConfig"]["settings"],
+                replay.mirror()
+            ));
+        }
+        let Some(game) = game else {
+            if replay.game(app) != after["games"][app] {
+                failures.push(format!("{id}: the game document changed"));
+            }
+            continue;
+        };
+        let mut entry = case["before"]["games"][app][app].clone();
+        entry["wineVersion"] = game;
+        let got = replay.game(app);
+        if got[app] != entry {
+            failures.push(format!("{id}: want {entry}, replay {got}"));
+        }
+        if got == after["games"][app] {
+            failures.push(format!(
+                "{id}: matches the TS golden, so its delta is stale"
+            ));
+        }
+        if !deltas
+            .get(&id)
+            .is_some_and(|reason| reason.starts_with("D-981-01: "))
+        {
+            failures.push(format!("{id}: no D-981-01 delta names this difference"));
         }
     }
-    assert!(
-        recorded_only >= 4,
-        "only {recorded_only} recorded-only cases"
+    assert!(replayed >= 4, "only {replayed} hook cases were replayed");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The global write comes first (the default wine was set when it was downloaded), so it stands when
+/// the game's write then fails.
+#[test]
+fn the_launch_hook_writes_the_global_wine_before_the_games() {
+    let case = &cases()["hook-both-wines"];
+    let replay = Replay::new(case);
+    let app = case["calls"][0]["appName"].as_str().unwrap();
+    let document = game_path(&replay.profile, app);
+    std::fs::remove_file(&document).unwrap();
+    std::fs::create_dir(&document).unwrap();
+    let (global, game) = hook_wines(&replay, case);
+    let written = write_wine_versions(
+        &replay.ctx,
+        &replay.facts,
+        app,
+        global.as_ref(),
+        game.as_ref(),
     );
+    assert_eq!(written, Err(WriteRefusal::Io));
+    assert_eq!(
+        replay.config()["defaultSettings"]["wineVersion"],
+        global.unwrap()
+    );
+}
+
+/// `check_setting` is the validation half of `set_setting`: it answers what a write would, and writes
+/// nothing.
+#[test]
+fn check_setting_refuses_what_set_setting_would_refuse() {
+    let wine = json!({"bin": "/w/wine", "name": "Wine", "type": "wine"});
+    assert_eq!(check_setting("app-a", "wineVersion", Some(&wine)), Ok(()));
+    assert_eq!(check_setting("default", "wineVersion", Some(&wine)), Ok(()));
+    assert_eq!(
+        check_setting("app-a", "wineVersion", Some(&json!("Wine"))),
+        Err(WriteRefusal::BadValue)
+    );
+    assert_eq!(
+        check_setting("../up", "wineVersion", Some(&wine)),
+        Err(WriteRefusal::BadAppName)
+    );
+    assert_eq!(
+        check_setting("app-a", "noSuchKey", Some(&wine)),
+        Err(WriteRefusal::UnknownKey)
+    );
+}
+
+#[test]
+fn every_case_is_replayed_here() {
+    for id in cases().keys() {
+        assert!(
+            REPLAYED.iter().any(|family| id.starts_with(family)),
+            "{id}: not one known family"
+        );
+    }
 }
 
 #[test]

@@ -169,6 +169,49 @@ pub fn set_setting(
     }
 }
 
+/// The validation half of [`set_setting`]: what it would answer for `value`, with nothing written. For a
+/// caller whose several writes must all be acceptable before the first one happens.
+pub fn check_setting(app_name: &str, key: &str, value: Option<&Value>) -> Result<(), WriteRefusal> {
+    let shape = if app_name == GLOBAL {
+        &schemas().settings_global
+    } else {
+        check_game_name(app_name)?;
+        &schemas().settings_game
+    };
+    checked(shape, key, value).map(drop)
+}
+
+/// The launch's write-back of the Wine its own check chose (98.1-08): `global` is the default wine it just
+/// downloaded, `game` the game's own. Both are checked before either is written, so a refusal writes
+/// nothing; the global one is written first. Only `wineVersion` is written (D-981-01).
+pub fn write_wine_versions(
+    ctx: &EngineCtx,
+    facts: &SettingsFacts,
+    app_name: &str,
+    global: Option<&Value>,
+    game: Option<&Value>,
+) -> Result<(), WriteRefusal> {
+    const KEY: &str = "wineVersion";
+    let writes: Vec<(&str, &Value)> = [(GLOBAL, global), (app_name, game)]
+        .into_iter()
+        .filter_map(|(name, value)| value.map(|value| (name, value)))
+        .collect();
+    for (name, value) in &writes {
+        check_setting(name, KEY, Some(value))?;
+        // The settings shape takes a partial object here; a launch must record a runnable Wine.
+        if !["bin", "name", "type"]
+            .iter()
+            .all(|member| value.get(member).is_some_and(Value::is_string))
+        {
+            return Err(WriteRefusal::BadValue);
+        }
+    }
+    for (name, value) in writes {
+        set_setting(ctx, facts, name, KEY, Some(value))?;
+    }
+    Ok(())
+}
+
 /// The install dialogs' write: merges every key of `config` into the game's stored entry and answers the
 /// names of the written keys. Keys set earlier stay set and no inherited value is copied (D-981-01). An
 /// empty `config` writes nothing and answers `None`.

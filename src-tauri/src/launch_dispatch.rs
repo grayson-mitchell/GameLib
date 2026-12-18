@@ -22,9 +22,10 @@
 //!
 //! 88.3-06 (D-01, D-26): the `launch_run` arm starts one Play in the Rust launch funnel
 //! (`gamelib_launch::funnel`); [`SidecarManagerHooks`] carries every funnel hook (`launch_facts`, `launch`,
-//! `sync_saves`, `set_presence`, `clear_presence`, `persist_bottle_wine_version`, `update_gog_playtime`,
-//! `wine_settings_write`) to the TS managers over the one `launchManagerCall` channel, and [`ShellFunnel`] does the
-//! funnel's window, wake lock and CLI exit work through the shell's own functions.
+//! `sync_saves`, `set_presence`, `clear_presence`, `persist_bottle_wine_version`, `update_gog_playtime`) to the TS
+//! managers over the one `launchManagerCall` channel, and [`ShellFunnel`] does the funnel's window, wake lock and CLI
+//! exit work through the shell's own functions. The settings write of the Wine a launch chose is `RoutedHooks`'s own
+//! (98.1-08) and never crosses.
 //!
 //! 88.1-14 (D-28): the context carries a dialog source, [`ShellDialogs`], the same native message box
 //! `dialog_message` shows, so `checkWineBeforeLaunch` asks its question from Rust. A dismissal is `None`, never
@@ -102,14 +103,14 @@ fn ask_on_own_thread(
 }
 
 /// The Rust-to-sidecar invoke channel the TS managers answer (88.2-18, D-26). Called as `[op, payload]`: 88.2's
-/// two ops, [`HOOK_OP_GAME_TITLE`] and [`HOOK_OP_FORCE_UNINSTALL`], carry `{ runner, appName }`, and 88.3-06's eight
+/// two ops, [`HOOK_OP_GAME_TITLE`] and [`HOOK_OP_FORCE_UNINSTALL`], carry `{ runner, appName }`, and 88.3-06's
 /// funnel ops carry the payload each of them documents below. It is in `LONG_RUNNING_CHANNELS`: the funnel's
 /// `launch` hook spans a whole play session on this channel, so no wall-clock bound is right for it.
 ///
 /// From 92.3-18 the five game ops (`game_title`, `force_uninstall`, `launch_facts`, `launch`, `sync_saves`) cross it for `steam`
 /// only: `RoutedHooks` (`legendary_hooks.rs`) answers them for every other runner in Rust, in an exhaustive match, and the
-/// sidecar's schema refuses a game op naming another runner. The wine write-back (`persist_bottle_wine_version`) and
-/// `wine_settings_write` are not game ops: they still cross for every runner until Phase 98.
+/// sidecar's schema refuses a game op naming another runner. The wine write-back (`persist_bottle_wine_version`) is not a
+/// game op: it still crosses for every runner. The settings write of the Wine a launch chose never crosses (98.1-08).
 pub(crate) const LAUNCH_MANAGER_CALL: &str = "launchManagerCall";
 const HOOK_OP_GAME_TITLE: &str = "game_title";
 const HOOK_OP_FORCE_UNINSTALL: &str = "force_uninstall";
@@ -131,9 +132,6 @@ const HOOK_OP_CLEAR_PRESENCE: &str = "clear_presence";
 const HOOK_OP_PERSIST_BOTTLE_WINE_VERSION: &str = "persist_bottle_wine_version";
 /// `{ appName, start, end }` (the instants as `toISOString` text); answers `true`.
 const HOOK_OP_UPDATE_GOG_PLAYTIME: &str = "update_gog_playtime";
-/// `{ appName, global?, game? }` (the `wineVersion` values the Wine check chose, a missing one left out);
-/// answers `true`.
-const HOOK_OP_WINE_SETTINGS_WRITE: &str = "wine_settings_write";
 /// The name of the thread each hook call runs on (never the shared blocking pool: a call may wait as long
 /// as the sidecar takes, and must not hold a pool worker the rest of the shell needs).
 const HOOK_THREAD_NAME: &str = "launch-manager-hook";
@@ -444,23 +442,6 @@ impl gamelib_launch::hooks::ManagerHooks for SidecarManagerHooks {
             HOOK_OP_UPDATE_GOG_PLAYTIME,
             serde_json::json!({ "appName": app_name, "start": start_iso, "end": end_iso }),
         );
-        Box::pin(async move { acknowledged(&reply.await?) })
-    }
-
-    fn wine_settings_write(
-        &self,
-        app_name: &str,
-        write: gamelib_launch::hooks::WineSettingsWrite,
-    ) -> gamelib_core::process::BoxFuture<Result<(), gamelib_launch::hooks::HookError>> {
-        let mut payload = serde_json::Map::new();
-        payload.insert("appName".into(), Value::String(app_name.to_string()));
-        if let Some(global) = write.global {
-            payload.insert("global".into(), global);
-        }
-        if let Some(game) = write.game {
-            payload.insert("game".into(), game);
-        }
-        let reply = self.ask_with(HOOK_OP_WINE_SETTINGS_WRITE, Value::Object(payload));
         Box::pin(async move { acknowledged(&reply.await?) })
     }
 }
@@ -3281,36 +3262,6 @@ mod tests {
             "2026-01-01T01:00:00.000Z",
         ))
     );
-
-    funnel_hook_op_test!(
-        wine_settings_write_sends_the_two_wine_values_and_decodes_an_acknowledgement,
-        "wine_settings_write",
-        json!({ "appName": "app", "global": { "name": "g" }, "game": { "name": "w" } }),
-        json!(true),
-        json!(null),
-        |hooks| block_on(hooks.wine_settings_write(
-            "app",
-            gamelib_launch::hooks::WineSettingsWrite {
-                global: Some(json!({ "name": "g" })),
-                game: Some(json!({ "name": "w" })),
-            },
-        ))
-    );
-
-    #[test]
-    fn a_wine_write_with_only_the_game_value_leaves_the_global_key_out() {
-        let (invoke, seen) = scripted(Ok(json!(true)));
-        let write = gamelib_launch::hooks::WineSettingsWrite {
-            global: None,
-            game: Some(json!({ "name": "w" })),
-        };
-        let reply = block_on(SidecarManagerHooks::new(invoke).wine_settings_write("app", write));
-        assert_eq!(reply, Ok(()));
-        assert_eq!(
-            seen.lock().unwrap()[0].1[1],
-            json!({ "appName": "app", "game": { "name": "w" } })
-        );
-    }
 
     #[test]
     fn a_funnel_hook_whose_thread_ends_without_answering_is_an_error_not_a_hang() {

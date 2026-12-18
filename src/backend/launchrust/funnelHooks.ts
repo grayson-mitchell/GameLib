@@ -1,7 +1,6 @@
-import type { LaunchOption, WineInstallation } from 'common/types'
+import type { LaunchOption } from 'common/types'
 import type { FunnelHookCall } from 'common/types/ipc/sidecarInternal'
 import type { GlobalConfigSlice } from 'backend/config'
-import type { RequestRustInvoke } from 'backend/host'
 import {
   flushLogForwarder,
   gameLogWriterFromHandOff,
@@ -9,11 +8,10 @@ import {
   LogPrefix
 } from 'backend/logger'
 import type { StoreManagers } from 'backend/services/types'
-import { RUST_SETTINGS_SET } from 'common/types/sidecarTransport'
 
 /**
  * The TS side of the Rust launch funnel's ManagerHooks ops (Phase 88.3, 88.3-08, D-26, D-29): `answerFunnelHook` answers
- * the eight ops the shell's `SidecarManagerHooks` sends over `launchManagerCall` (88.3-06), each exactly as the TS funnel
+ * the seven ops the shell's `SidecarManagerHooks` sends over `launchManagerCall` (88.3-06), each exactly as the TS funnel
  * (`runLaunchEventCallback`) made the same call. `registerLaunchManagerHooks` validates the frame at the sidecar boundary
  * and hands every op but 88.2's `game_title` and `force_uninstall` here, where the frame is validated once more.
  *
@@ -24,13 +22,11 @@ import { RUST_SETTINGS_SET } from 'common/types/sidecarTransport'
  * the error object lives, before the answer. The handler creates no timer, watcher or handle (the sidecar's exit contract).
  */
 
-/** What the funnel hooks read and write: the managers, the stores' launch hooks and the settings. */
+/** What the funnel hooks read: the managers, the stores' launch hooks and the settings. */
 export interface FunnelHookDeps {
   libraryManagers: StoreManagers['library']
   launchHooks: StoreManagers['launchHooks']
   config: Pick<GlobalConfigSlice, 'getSettings'>
-  /** The settings writes go to the Rust writer (98.1-05). */
-  requestRustInvoke: RequestRustInvoke
   /** Whether this process was started without a window (`--no-gui`). */
   isCLINoGui: boolean
 }
@@ -44,26 +40,6 @@ export function hookRefusal(op: unknown): string {
   if (typeof op !== 'string') return 'launchManagerCall: unknown op'
   const named = op.slice(0, 32).replace(/[^A-Za-z0-9_-]/g, '?')
   return `launchManagerCall: bad arguments for ${named}`
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/**
- * Narrows a wine the shell sent to a wine installation (`bin`, `name` and `type` strings), or answers `undefined`. The
- * object is Rust's own validated pick, so the narrowing is a guard against a forged frame, not a conversion (T-88.1-40).
- */
-function narrowWine(value: unknown): WineInstallation | undefined {
-  if (
-    isRecord(value) &&
-    typeof value.bin === 'string' &&
-    typeof value.name === 'string' &&
-    typeof value.type === 'string'
-  ) {
-    return value as unknown as WineInstallation
-  }
-  return undefined
 }
 
 /**
@@ -175,32 +151,6 @@ export async function answerFunnelHook(
       // and the TS `GOGGame.updateGOGPlaytime` this arm called is deleted, so the sidecar has no hook for the op. The wire op
       // stays in the closed union until the hooks answer goes in 92.2.
       return false
-    }
-
-    case 'wine_settings_write': {
-      const { appName, global, game } = call[1]
-      // Both values are narrowed before either is written, so a refusal writes nothing.
-      const globalWine = global === undefined ? undefined : narrowWine(global)
-      const gameWine = game === undefined ? undefined : narrowWine(game)
-      if (
-        (global !== undefined && !globalWine) ||
-        (game !== undefined && !gameWine)
-      ) {
-        throw new Error(hookRefusal(call[0]))
-      }
-      // The global one came first in the TS: the default wine was set when it was downloaded. Only `wineVersion` is
-      // written. A write the Rust writer refuses or fails rejects the hook call.
-      if (globalWine) {
-        await deps.requestRustInvoke(RUST_SETTINGS_SET, [
-          { appName: 'default', key: 'wineVersion', value: globalWine }
-        ])
-      }
-      if (gameWine) {
-        await deps.requestRustInvoke(RUST_SETTINGS_SET, [
-          { appName, key: 'wineVersion', value: gameWine }
-        ])
-      }
-      return true
     }
   }
 }

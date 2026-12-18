@@ -10,8 +10,8 @@
 //! 88.3-04 adds the funnel's two, [`ManagerHooks::launch_facts`] and [`ManagerHooks::launch`]; 88.3-05 adds the
 //! other six the rest of the funnel calls (D-26): [`ManagerHooks::sync_saves`], [`ManagerHooks::set_presence`],
 //! [`ManagerHooks::clear_presence`], [`ManagerHooks::persist_bottle_wine_version`],
-//! [`ManagerHooks::update_gog_playtime`] and [`ManagerHooks::wine_settings_write`]. Every op added is a TS
-//! channel the managers implement until 91 and 92, so the trait stays as small as the callers allow. Each new
+//! [`ManagerHooks::update_gog_playtime`] and [`ManagerHooks::wine_settings_write`] (the shell's own settings write since
+//! 98.1-08; the other ops are answered by each store's Rust hooks or by the TS managers). Each new
 //! op has a default body that answers `unavailable`: the shell's implementation gets them with the transport
 //! of 88.3-06, and a context with no hooks already answers every hook that way.
 //!
