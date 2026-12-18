@@ -3023,7 +3023,7 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. The bridge install and maintenance drivers are replaced by a Rust orchestrator and their TS is deleted (96.4 D-964-01, 97 D-03)
   2. `downloads_handoff.rs`, `downloadHandOff.ts`, both hand-off frames, the `downloads_run_settled` op and the `BridgeHandOff` port are deleted
-  3. Steam Move, Verify and Stop behave as they do today (the Move stub and the bridge-DLL-only Verify are ported unchanged, D-13; Phase 101 replaces them)
+  3. Steam Verify and Stop behave as they do today (the bridge-DLL-only Verify is ported unchanged, D-13; Phase 101 replaces it). Steam Move is ported in 98.2 (D-982-01)
   4. The 32-bit reinstall offers, including `gogMacArchVerdict`, are served from Rust
 
 **Plans:** 0 plans
