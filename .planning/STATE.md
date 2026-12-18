@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.1"
 current_phase_name: Shell cutover — settings, engine facts and shortcuts
 status: executing
-stopped_at: Completed 98.1-07-PLAN.md
-last_updated: "2026-12-18T14:26:48.448Z"
+stopped_at: Completed 98.1-17-PLAN.md
+last_updated: "2026-12-18T14:57:25.586Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 98.1 execution started
-state_head: 9f227b12a128199af02404c7d5a78bc2563802c9
+state_head: fd54a094b409cc627079a23c6051e1b170889e58
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 948
-  completed_plans: 931
+  completed_plans: 932
   percent: 66
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.1 (Shell cutover — settings, engine facts and shortcuts) — EXECUTING
-Plan: 8 of 17
+Plan: 9 of 17
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 98.1 execution started
 
@@ -1039,6 +1039,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.1 P05 | 39min | 2 tasks | 52 files |
 | Phase 98.1 P06 | 27 min | 2 tasks | 53 files |
 | Phase 98.1 P07 | 45min | 2 tasks | 77 files |
+| Phase 98.1 P17 | 27min | 2 tasks | 35 files |
 
 ## Accumulated Context
 
@@ -2512,6 +2513,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.1]: 98.1-07: getGameSettings with runner steam asks only bottle eligibility, not library presence, as the TS SteamRouterGame did; requestGameSettings asks both (D-09)
 - [Phase 98.1]: 98.1-07: a native settings read awaits a barrier job on the durable settings slice, so a send followed by an invoke observes the write; 98.1-17 writeConfig must await it too
 - [Phase 98.1]: 98.1-07: the bottle composition a settings read uses stores no engine correction: a read writes nothing
+- [Phase 98.1]: 98.1-17: a refused or failed native writeConfig rejects the invoke and still pushes gameSettingWriteFailed for a game; the install dialogs do not catch it
+- [Phase 98.1]: 98.1-17: every settings channel is native; the 98.2 native launch must await settings_native::settings_barrier (pending todo)
 
 ### Pending Todos
 
@@ -2976,8 +2979,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-18T14:26:20.246Z
-Stopped at: Completed 98.1-07-PLAN.md
+Last session: 2026-12-18T14:56:56.765Z
+Stopped at: Completed 98.1-17-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
