@@ -1084,11 +1084,22 @@ mod tests {
             .map(|e| (e.key.as_str(), e.value.as_str()))
             .collect();
         assert_eq!(keys, [("keep", "base"), ("cx_env", "per-game")]);
+    }
+
+    /// D-981-01: a game that never set an env stores no `enviromentOptions`, so the launch gets the
+    /// base settings' own env, unchanged.
+    #[test]
+    fn with_user_game_env_gives_the_base_back_when_the_game_has_no_env() {
+        let base: GameSettingsView = serde_json::from_value(json!({
+            "wineVersion": { "bin": "/w", "name": "w", "type": "crossover" },
+            "wineCrossoverBottle": "B",
+            "enviromentOptions": [{ "key": "keep", "value": "base" }],
+        }))
+        .unwrap();
+        let out = with_user_game_env(base.clone(), &[]);
         assert_eq!(
-            with_user_game_env(base.clone(), &[])
-                .environment_options
-                .len(),
-            2
+            serde_json::to_value(out).unwrap(),
+            serde_json::to_value(base).unwrap()
         );
     }
 

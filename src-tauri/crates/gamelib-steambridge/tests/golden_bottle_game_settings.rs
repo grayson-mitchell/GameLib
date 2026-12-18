@@ -49,3 +49,20 @@ fn the_title_keys_are_the_ones_the_recording_took() {
         .collect();
     assert_eq!(taken, TITLE_AUTHORITATIVE_KEYS.iter().copied().collect());
 }
+
+/// D-981-01: a title's entry holding one set key changes only that key; every other bottle setting,
+/// global ones included, stays as the base has it.
+#[test]
+fn a_one_key_title_entry_leaves_the_other_bottle_settings_as_they_are() {
+    let base = serde_json::json!({
+        "wineCrossoverBottle": "B",
+        "launcherArgs": "--global",
+        "enviromentOptions": [{ "key": "K", "value": "global" }],
+        "showFps": false
+    });
+    let entry = serde_json::json!({ "showFps": true });
+
+    let mut expected = base.clone();
+    expected["showFps"] = serde_json::json!(true);
+    assert_eq!(bottle_game_settings(base, entry.as_object()), expected);
+}

@@ -1017,6 +1017,28 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// D-981-01: a game's entry holds only the keys its user set, so the launch flag it never set reads
+    /// as off and the entry comes back as stored.
+    #[test]
+    fn a_game_entry_holding_one_set_key_reads_as_stored_with_launch_without_steam_off() {
+        let home = tempfile::tempdir().expect("a temp dir");
+        let games = home.path().join("GamesConfig");
+        fs::create_dir_all(&games).expect("make GamesConfig");
+        fs::write(
+            games.join("480.json"),
+            json!({"480": {"showFps": true}, "version": "v0", "explicit": true}).to_string(),
+        )
+        .expect("write the entry");
+        let store = HostLaunchStore::new(
+            Arc::new(StoreHost::new()),
+            home.path().to_path_buf(),
+            home.path().to_path_buf(),
+        );
+
+        assert_eq!(store.game_settings("480"), Some(json!({"showFps": true})));
+        assert!(!store.launch_without_steam("480"));
+    }
+
     /// A lead this crate took is ended by its minted id and its joiner hears that result; the crate's id
     /// ends it once.
     #[test]
