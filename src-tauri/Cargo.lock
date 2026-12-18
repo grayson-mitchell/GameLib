@@ -1667,6 +1667,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "gamelib-app"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "gamelib-core"
 version = "0.1.0"
 dependencies = [

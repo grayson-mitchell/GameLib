@@ -1,0 +1,10 @@
+//! The shell's pure app logic (Phase 98): the decisions the Node sidecar made, ported as pure functions and state
+//! machines, each pinned to goldens recorded from the real TypeScript under `tests/fixtures/golden/<family>/`.
+//!
+//! A Tauri-free leaf crate: serde and serde_json only. Nothing here reads a clock, opens a socket, spawns a process or
+//! starts a task, so the shell's shutdown contract (`gamelib_core::shutdown`, `gamelib-proc`) has nothing to hold in this
+//! crate; the shell owns every timer and spawn and feeds the results back in as events.
+//!
+//! - [`connectivity`]: the online monitor's state machine (98-04), wired into the shell by 98-09.
+
+pub mod connectivity;

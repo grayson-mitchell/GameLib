@@ -80,3 +80,5 @@ src-tauri/crates/gamelib-signin/tests/fixtures
 src-tauri/crates/gamelib-sideload/tests/fixtures
 # Byte-exact fixtures written by the Phase 93 TS oracles (download queue watchdog and store goldens for the gamelib-downloads crate); prettier must never reformat them.
 src-tauri/crates/gamelib-downloads/tests/fixtures
+# Byte-exact fixtures written by the Phase 98 TS oracles (connectivity goldens for the gamelib-app crate); prettier must never reformat them.
+src-tauri/crates/gamelib-app/tests/fixtures
