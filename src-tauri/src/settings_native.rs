@@ -265,6 +265,16 @@ async fn request_app_settings_over(
     .await
 }
 
+/// `writeConfig` (invoke, slice `settings`): `[{appName, config}]`.
+async fn write_config_over(
+    _ctx: &NativeCtx,
+    _engine: Option<Arc<EngineCtx>>,
+    _facts: fn() -> SettingsFacts,
+    _args: &[Value],
+) -> Result<Value, String> {
+    Err("writeConfig:unimplemented".to_string())
+}
+
 /// What a game's settings read asks of the shell beyond the engine context's documents.
 pub(crate) trait SettingsSources: Send + Sync {
     /// Whether this host is macOS, the one host a title can be bottle-eligible on.
@@ -444,7 +454,8 @@ mod tests {
     use super::{
         apply_setting_over, apply_write_config_over, boot_facts, boot_settings_with,
         game_settings_over, or_null, parse_set_setting, request_app_settings_over,
-        run_set_setting_over, settings_barrier, SettingsSources, SteamRead, SETTINGS_BARRIER_JOB,
+        run_set_setting_over, settings_barrier, write_config_over, SettingsSources, SteamRead,
+        SETTINGS_BARRIER_JOB,
     };
     use crate::native_router::{
         spawn_slice_worker_with, NativeCtx, NativeHost, NativeSendJob, SendPayload, SETTINGS_SLICE,
@@ -1183,6 +1194,172 @@ mod tests {
         assert_eq!(read, Err("settings:not-ready".to_string()));
         assert_eq!(or_null(read), Value::Null);
         assert_eq!(or_null(Ok(json!({"a": 1}))), json!({"a": 1}));
+    }
+
+    /// One native `writeConfig` over `fake`, and what it pushed.
+    fn save(fake: &Fake, args: &[Value]) -> (Result<Value, String>, Vec<(String, Vec<Value>)>) {
+        let pushes = Arc::new(Pushes::default());
+        let mut ctx = NativeCtx::for_tests(Arc::new(NoHost), None);
+        ctx.emitter = pushes.clone();
+        let answer = tauri::async_runtime::block_on(write_config_over(
+            &ctx,
+            Some(Arc::new(Fake::context(fake.home.root()))),
+            SettingsFacts::default,
+            args,
+        ));
+        let pushed = pushes.0.lock().unwrap().clone();
+        (answer, pushed)
+    }
+
+    /// Facts that keep the write busy, so a reply that does not wait for it arrives first.
+    fn slow_facts() -> SettingsFacts {
+        std::thread::sleep(Duration::from_millis(200));
+        SettingsFacts::default()
+    }
+
+    #[test]
+    fn a_config_save_is_answered_only_after_it_is_written() {
+        let fake = Fake::new();
+        fake.boot();
+        let ctx = NativeCtx::for_tests(Arc::new(NoHost), None);
+        let answer = tauri::async_runtime::block_on(write_config_over(
+            &ctx,
+            Some(Arc::new(Fake::context(fake.home.root()))),
+            slow_facts,
+            &[json!({"appName": "app-a", "config": {"winePrefix": "/p", "showFps": true}})],
+        ));
+        // Read right after the reply: the install dialogs install on it.
+        assert_eq!(answer, Ok(Value::Null));
+        assert_eq!(
+            game(&fake, "app-a")["app-a"],
+            json!({"winePrefix": "/p", "showFps": true})
+        );
+    }
+
+    #[test]
+    fn a_config_save_waits_for_the_set_sent_before_it() {
+        let fake = Fake::new();
+        fake.boot();
+        let engine = Arc::new(Fake::context(fake.home.root()));
+        let ctx = slow_settings_ctx(Arc::clone(&engine), Duration::from_millis(100));
+        send(
+            &ctx,
+            json!({"appName": "app-a", "key": "showFps", "value": false}),
+        );
+        let answer = tauri::async_runtime::block_on(write_config_over(
+            &ctx,
+            Some(engine),
+            SettingsFacts::default,
+            &[json!({"appName": "app-a", "config": {"showFps": true}})],
+        ));
+        assert_eq!(answer, Ok(Value::Null));
+        // Later than the send, so the save's value is the one stored.
+        tauri::async_runtime::block_on(settings_barrier(&ctx)).unwrap();
+        assert_eq!(game(&fake, "app-a")["app-a"], json!({"showFps": true}));
+    }
+
+    #[test]
+    fn a_config_save_merges_only_the_keys_it_was_sent() {
+        let fake = Fake::new();
+        fake.boot();
+        set(
+            &fake,
+            json!({"appName": "app-a", "key": "showFps", "value": true}),
+        )
+        .0
+        .unwrap();
+        let (answer, pushes) = save(
+            &fake,
+            &[json!({"appName": "app-a", "config": {"winePrefix": "/p"}})],
+        );
+        assert_eq!(answer, Ok(Value::Null));
+        assert!(pushes.is_empty());
+        assert_eq!(
+            game(&fake, "app-a")["app-a"],
+            json!({"showFps": true, "winePrefix": "/p"})
+        );
+    }
+
+    #[test]
+    fn an_empty_config_save_writes_nothing() {
+        let fake = Fake::new();
+        fake.boot();
+        let before = tree(fake.home.root());
+        let (answer, pushes) = save(&fake, &[json!({"appName": "app-a", "config": {}})]);
+        assert_eq!(answer, Ok(Value::Null));
+        assert!(pushes.is_empty());
+        assert_eq!(tree(fake.home.root()), before);
+    }
+
+    #[test]
+    fn a_refused_config_save_names_the_refusal_only_and_pushes_a_games_failure() {
+        let fake = Fake::new();
+        fake.boot();
+        let before = tree(fake.home.root());
+        let secret = "s3cret-value";
+        // The global settings are not a game's: refused, and no game to push for.
+        let (answer, pushes) = save(
+            &fake,
+            &[json!({"appName": "default", "config": {"winePrefix": secret}})],
+        );
+        assert_eq!(answer, Err("writeConfig: BadAppName".to_string()));
+        assert!(pushes.is_empty());
+        for (config, error) in [
+            (
+                json!({"engineOverride": secret}),
+                "writeConfig: BadEngineOverride",
+            ),
+            (json!({"maxWorkers": secret}), "writeConfig: UnknownKey"),
+        ] {
+            let (answer, pushes) = save(&fake, &[json!({"appName": "app-a", "config": config})]);
+            assert_eq!(answer, Err(error.to_string()));
+            let key = config.as_object().unwrap().keys().next().unwrap().clone();
+            assert_eq!(
+                pushes,
+                [(
+                    "gameSettingWriteFailed".to_string(),
+                    vec![json!({"appName": "app-a", "key": key})]
+                )]
+            );
+        }
+        assert_eq!(tree(fake.home.root()), before);
+        let ctx = NativeCtx::for_tests(Arc::new(NoHost), None);
+        assert_eq!(
+            tauri::async_runtime::block_on(write_config_over(
+                &ctx,
+                None,
+                SettingsFacts::default,
+                &[json!({"appName": "app-a", "config": {"showFps": true}})],
+            )),
+            Err("writeConfig:not-ready".to_string())
+        );
+    }
+
+    #[test]
+    fn a_config_save_is_refused_unless_it_is_one_object_with_a_name_and_a_config() {
+        let fake = Fake::new();
+        fake.boot();
+        let before = tree(fake.home.root());
+        for args in [
+            vec![],
+            vec![json!(null)],
+            vec![json!({"config": {}})],
+            vec![json!({"appName": "", "config": {}})],
+            vec![json!({"appName": 7, "config": {}})],
+            vec![json!({"appName": "a".repeat(4097), "config": {}})],
+            vec![json!({"appName": "app-a"})],
+            vec![json!({"appName": "app-a", "config": "nope"})],
+            vec![json!({"appName": "app-a", "config": null})],
+            vec![json!({"appName": "app-a", "config": {"showFps": true}, "extra": 1})],
+            vec![json!({"appName": "app-a", "config": {}}), json!("extra")],
+        ] {
+            let (answer, pushes) = save(&fake, &args);
+            let error = answer.expect_err("refused");
+            assert!(error.contains("writeConfig"), "{error}");
+            assert!(!error.ends_with(":not-ready"), "{args:?}: {error}");
+            assert!(pushes.is_empty());
+        }
+        assert_eq!(tree(fake.home.root()), before);
     }
 
     #[test]
