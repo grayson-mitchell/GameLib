@@ -1,11 +1,13 @@
-//! The runner channels (Phase 98.1, 98.1-11): a title's playtime on its store's servers.
+//! The runner channels (Phase 98.1, 98.1-11): the legendary version the settings page shows, a save sync, a title's
+//! achievements and its playtime on its store's servers.
 //!
 //! The replies are pinned by goldens recorded from the TypeScript handlers
-//! (`crates/gamelib-app/tests/fixtures/golden/runner_misc/`).
+//! (`crates/gamelib-app/tests/fixtures/golden/runner_misc/`). One reply differs from them by intent: a Steam save sync
+//! answers `""`, not the sidecar's stale "not implemented until Phase 2" sentence.
 //!
 //! **Rust shutdown contract.** A channel's work runs on a plain thread holding a `gamelib_core::shutdown::global()`
-//! `Registrant` for exactly that long (the ops refuse a tokio context). Nothing here spawns a process itself or starts
-//! a timer.
+//! `Registrant` for exactly that long (the ops refuse a tokio context). The only process started here is the version
+//! probe, which the legendary crate spawns as a `gamelib-proc` Helper and ends after 5 s. Nothing here starts a timer.
 
 use crate::compat_native::held;
 use crate::gog_native::check_text;
@@ -17,8 +19,21 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
-/// The longest app name, in UTF-16 units (the retired schema's bound).
+/// The longest app name and save path, in UTF-16 units (the retired schema's bound).
 const APP_NAME_MAX: usize = 4096;
+/// The longest achievement language (the retired schema's bound).
+const LANG_MAX: usize = 64;
+/// The language asked for when the caller names none.
+const DEFAULT_LANG: &str = "en-US";
+/// The sync directions the renderer sends. The word becomes a legendary option, so no other one passes (91.1-16).
+const SYNC_DIRECTIONS: [&str; 4] = [
+    "--skip-upload",
+    "--skip-download",
+    "--force-download",
+    "--force-upload",
+];
+const EPIC_OFFLINE: &str = "Epic is offline right now, cannot sync saves!";
+const APP_OFFLINE: &str = "App is offline, cannot sync saves!";
 
 /// What the runner channels reach outside their own arguments.
 pub(crate) trait RunnerOps: Send + Sync {
@@ -36,7 +51,7 @@ pub(crate) trait RunnerOps: Send + Sync {
     fn legendary_version(&self) -> Result<Value, String>;
 }
 
-/// The real reaches: the engine context's settings and the GOG slice.
+/// The real reaches: the engine context's settings, the store slices, the Epic status check and the connectivity owner.
 struct ProdOps;
 
 impl RunnerOps for ProdOps {
@@ -145,35 +160,162 @@ struct SyncRequest {
 }
 
 /// `getLegendaryVersion` takes no argument.
-fn parse_version(_args: &[Value]) -> Result<(), String> {
-    Err("not implemented".to_string())
+fn parse_version(args: &[Value]) -> Result<(), String> {
+    if args.is_empty() {
+        Ok(())
+    } else {
+        Err(wrong_count("getLegendaryVersion", args.len(), 0))
+    }
 }
 
-/// `syncSaves`'s arguments: `[{ arg?, path, appName, runner }]`.
-fn parse_sync(_args: &[Value]) -> Result<SyncRequest, String> {
-    Err("not implemented".to_string())
+/// `syncSaves`'s arguments: `[{ arg?, path, appName, runner }]`, a strict object. A `null` direction is handed on as
+/// sent and refused by the runner's op, as before.
+fn parse_sync(args: &[Value]) -> Result<SyncRequest, String> {
+    const CHANNEL: &str = "syncSaves";
+    let [request] = args else {
+        return Err(wrong_count(CHANNEL, args.len(), 1));
+    };
+    let Value::Object(fields) = request else {
+        return Err(invalid_args(CHANNEL, &["0"], &["invalid_type"]));
+    };
+    if fields
+        .keys()
+        .any(|key| !["arg", "path", "appName", "runner"].contains(&key.as_str()))
+    {
+        return Err(invalid_args(CHANNEL, &["0"], &["unrecognized_keys"]));
+    }
+    let field = |key: &str| fields.get(key).unwrap_or(&Value::Null);
+    let arg = match fields.get("arg") {
+        None => json!(""),
+        Some(Value::Null) => Value::Null,
+        Some(Value::String(word)) if SYNC_DIRECTIONS.contains(&word.as_str()) => json!(word),
+        Some(_) => return Err(invalid_args(CHANNEL, &["0.arg"], &["invalid_value"])),
+    };
+    let path = check_text(CHANNEL, "0.path", field("path"), 0, APP_NAME_MAX)?;
+    if path.contains('\0') {
+        return Err(invalid_args(CHANNEL, &["0.path"], &["custom"]));
+    }
+    let app_name = check_text(CHANNEL, "0.appName", field("appName"), 1, APP_NAME_MAX)?;
+    Ok(SyncRequest {
+        app_name: app_name.to_string(),
+        runner: parse_runner(CHANNEL, "0.runner", field("runner"))?,
+        arg,
+        path: path.to_string(),
+    })
 }
 
-/// `getAchievements`'s arguments: `[appName, runner, lang?]`.
-fn parse_achievements(_args: &[Value]) -> Result<(String, RunnerName, String), String> {
-    Err("not implemented".to_string())
+/// `getAchievements`'s arguments: `[appName, runner, lang?]`; an absent or `null` language is `en-US`.
+fn parse_achievements(args: &[Value]) -> Result<(String, RunnerName, String), String> {
+    const CHANNEL: &str = "getAchievements";
+    let (app_name, runner, lang) = match args {
+        [app_name, runner] => (app_name, runner, &Value::Null),
+        [app_name, runner, lang] => (app_name, runner, lang),
+        _ => return Err(wrong_count(CHANNEL, args.len(), 2)),
+    };
+    let app_name = check_text(CHANNEL, "0", app_name, 1, APP_NAME_MAX)?;
+    let runner = parse_runner(CHANNEL, "1", runner)?;
+    let lang = match lang {
+        Value::Null => DEFAULT_LANG,
+        lang => check_text(CHANNEL, "2", lang, 1, LANG_MAX)?,
+    };
+    Ok((app_name.to_string(), runner, lang.to_string()))
 }
 
-fn version_reply(_ops: &dyn RunnerOps) -> Result<Value, String> {
-    Err("not implemented".to_string())
+/// `getLegendaryVersion`: the probe's answer, `invalid` for every failure to get one.
+fn version_reply(ops: &dyn RunnerOps) -> Result<Value, String> {
+    let answer = ops.legendary_version().ok().filter(Value::is_string);
+    Ok(answer.unwrap_or_else(|| json!("invalid")))
 }
 
-fn sync_reply(_ops: &dyn RunnerOps, _request: &SyncRequest) -> Result<Value, String> {
-    Err("not implemented".to_string())
+/// A runner's save sync answer, which is its output text.
+fn sync_output(op: &str, answer: Value) -> Result<Value, String> {
+    if answer.is_string() {
+        Ok(answer)
+    } else {
+        Err(format!("{op}:bad-reply"))
+    }
 }
 
+/// `syncSaves`: an Epic title says so when Epic is down, every runner when the app is offline; else legendary or gog
+/// syncs, and every other runner has no save sync and answers `""`.
+fn sync_reply(ops: &dyn RunnerOps, request: &SyncRequest) -> Result<Value, String> {
+    if request.runner == RunnerName::Legendary && ops.epic_offline()? {
+        crate::shell_log("syncSaves: Epic is offline, no save sync");
+        return Ok(json!(EPIC_OFFLINE));
+    }
+    if !ops.online() {
+        crate::shell_log("syncSaves: the app is offline, no save sync");
+        return Ok(json!(APP_OFFLINE));
+    }
+    match request.runner {
+        RunnerName::Legendary => {
+            const OP: &str = "legendary_sync_saves";
+            let wire = json!({
+                "appName": request.app_name,
+                "arg": request.arg,
+                "path": request.path,
+            });
+            sync_output(OP, ops.legendary_op(OP, &[wire])?)
+        }
+        RunnerName::Gog => {
+            const OP: &str = "gog_sync_saves";
+            // No locations: the sync refuses with its own text, as the handler's call did.
+            let wire = json!({
+                "appName": request.app_name,
+                "arg": request.arg,
+                "locations": null,
+            });
+            sync_output(OP, ops.gog_op(OP, &[wire])?)
+        }
+        _ => Ok(json!("")),
+    }
+}
+
+/// `getAchievements`: GOG's list for the title, `[]` for every other runner.
 fn achievements_reply(
-    _ops: &dyn RunnerOps,
-    _app_name: &str,
-    _runner: RunnerName,
-    _lang: &str,
+    ops: &dyn RunnerOps,
+    app_name: &str,
+    runner: RunnerName,
+    lang: &str,
 ) -> Result<Value, String> {
-    Err("not implemented".to_string())
+    if runner != RunnerName::Gog {
+        return Ok(json!([]));
+    }
+    let answer = ops.gog_op("gog_achievements", &[json!(app_name), json!(lang)])?;
+    if answer.is_array() {
+        Ok(answer)
+    } else {
+        Err("gog_achievements:bad-reply".to_string())
+    }
+}
+
+/// `getLegendaryVersion` (invoke). It reads the settings (an alternative binary) after every write sent before it.
+pub(crate) fn get_legendary_version(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        parse_version(&args)?;
+        settings_barrier(&ctx).await?;
+        held("runner-version", move || version_reply(&ProdOps)).await
+    })
+}
+
+/// `syncSaves` (invoke). A sync lasts as long as the runner's run; a native invoke has no transport bound.
+pub(crate) fn sync_saves(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let request = parse_sync(&args)?;
+        settings_barrier(&ctx).await?;
+        held("runner-sync-saves", move || sync_reply(&ProdOps, &request)).await
+    })
+}
+
+/// `getAchievements` (invoke).
+pub(crate) fn get_achievements(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let (app_name, runner, lang) = parse_achievements(&args)?;
+        held("runner-achievements", move || {
+            achievements_reply(&ProdOps, &app_name, runner, &lang)
+        })
+        .await
+    })
 }
 
 /// `getPlaytimeFromRunner` (invoke): the total played on the store's servers. It reads the settings after every write

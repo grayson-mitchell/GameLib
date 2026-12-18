@@ -206,7 +206,8 @@ describe('IPC schema coverage (D-15)', () => {
     // registered, the same 1-wide margin).
     // Phase 98.1 Plan 10 (2026-12-19): the invoke floor 42 -> 39; `getRunsForMeMap`, `setRunsForMe` and `getCrossoverIndex` went
     // native (45 -> 42 registered, the same 3-wide margin).
-    expect(reg.invoke.size).toBeGreaterThan(39)
+    // 39 -> 35 at 98.1-11 (2026-12-19): the invoke floor, `getPlaytimeFromRunner`, `getLegendaryVersion`, `syncSaves` and `getAchievements` went native (42 -> 38 registered, the same 3-wide margin); measured 35.
+    expect(reg.invoke.size).toBeGreaterThan(35)
     expect(reg.send.size).toBeGreaterThan(22)
     expect(reg.push.size).toBeGreaterThan(30)
   })

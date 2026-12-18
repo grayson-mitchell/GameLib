@@ -90,7 +90,8 @@ import { dirname, join } from 'path'
 // 338 -> 337 at Phase 98 plan 98-12 (2026-12-18): `testUtils/gameDetailsOracle/harness.ts` and its test deleted (every game channel is native; the goldens stay in the gamelib-app crate); measured 337.
 // 337 -> 336 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); measured 336.
 // 336 -> 332 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 332.
-const BACKEND_FILES_FLOOR = 332
+// 332 -> 329 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 329.
+const BACKEND_FILES_FLOOR = 329
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds
@@ -168,8 +169,8 @@ const ENGINE_TWIN_IMPORTERS: readonly string[] = [
  * (88.1-16) went with `launchAdapters.ts` in 92.3-20.
  */
 const LAUNCH_UTILS_SHIM_IMPORTERS: readonly string[] = [
-  'src/backend/sidecar/installFlowRegistration.ts',
-  'src/backend/sidecar/runnerMiscFlowRegistration.ts'
+  // 98.1-11: `runnerMiscFlowRegistration.ts` is deleted (`syncSaves` is native; Rust asks the Epic status itself).
+  'src/backend/sidecar/installFlowRegistration.ts'
 ]
 /**
  * Every non-test importer of `launchrust/knownFixTwins.ts` (the check is per file, so every row of that file lists them

@@ -121,7 +121,7 @@ const ENTRY_POINTS = [
   // Phase 94 Plan 22: `shortcutsFlowRegistration.ts` is deleted (its channels are scheduled resolvers answered by
   // Rust, and the hotkey channel moved to `appShellFlowRegistration.ts`, already an entry point), so it is no
   // longer an entry point (the walk throws on an entry it cannot read).
-  join(REPO_ROOT, 'src/backend/sidecar/runnerMiscFlowRegistration.ts'),
+  // Phase 98.1 Plan 11: `runnerMiscFlowRegistration.ts` is deleted (its channels are native), so it is no longer an entry point.
   // Phase 34.6 Plan 05 (REQ-34.6-04/07/13, 2026-08-23): this plan's
   // frontendReady/changeTrayColor registration module. Never previously an
   // entry point. See the BASELINE_ELECTRON_REACHING_MODULES header comment

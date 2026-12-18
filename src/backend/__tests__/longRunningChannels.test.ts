@@ -66,7 +66,7 @@ const EXPECTED_LONG_RUNNING_CHANNELS = [
   'callTool',
   'installWineVersion',
   'downloadRuntime',
-  'syncSaves',
+  // 98.1 (98.1-11): `syncSaves` left this list; the Rust native router answers it.
   'syncGOGSaves',
   // Quick 261026-jmm / todo `2026-10-25-bridge-launch-invoke-times-out-during-first-launch-
   // redist-install`: a game launch awaits the whole session for non-Steam runners, and a bridge
@@ -457,6 +457,11 @@ describe('REQ-34.2-14 main.rs #[cfg(test)] behavioral test module is present (pi
 })
 
 describe('REQ-34.2-12 main.rs LONG_RUNNING_CHANNELS exemption list (D-10)', () => {
+  // 98.1 (98.1-11): `syncSaves` is a native channel now, so no sidecar transport bound applies to a sync.
+  test('98.1-11 syncSaves is NOT a member — it is a native channel, not a sidecar invoke', () => {
+    expect(extractLongRunningChannels()).not.toContain('syncSaves')
+  })
+
   // 98.1 (98.1-10): `getCrossoverIndex`, added here by REQ-34.2-12 / D-10, is a native channel now; a native invoke
   // never reaches `timeout_for`, so the entry went with the TypeScript handler.
   test('98.1-10 getCrossoverIndex is NOT a member — it is a native channel, not a sidecar invoke', () => {
@@ -526,7 +531,6 @@ describe('REQ-34.2-12 main.rs LONG_RUNNING_CHANNELS exemption list (D-10)', () =
     'callTool',
     'installWineVersion',
     'downloadRuntime',
-    'syncSaves',
     'syncGOGSaves'
   ])(
     '2026-10-05 %s is a member -- it awaits a process or transfer with no ceiling of its own',

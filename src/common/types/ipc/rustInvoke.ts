@@ -209,9 +209,7 @@ import {
   RUST_GOG_SYNC_SAVES,
   RUST_GOG_REDIST_QUEUE_ELEMENT,
   RUST_GOG_CLEAR_CACHE,
-  RUST_GOG_ACHIEVEMENTS,
   RUST_GOG_ACHIEVEMENTS_CLEAR,
-  RUST_GOG_PLAYTIME_GET,
   RUST_NILE_LIBRARY_SNAPSHOT,
   RUST_NILE_FORCE_UNINSTALL,
   RUST_NILE_IMPORT,
@@ -2168,14 +2166,9 @@ export const rustInvokeArgs = {
   [RUST_GOG_CLEAR_CACHE]: z.tuple([
     z.object({ keepInstalled: z.boolean().optional() }).strict()
   ]),
-  [RUST_GOG_ACHIEVEMENTS]: z.tuple([
-    z.string().meta({ title: 'appName' }),
-    z.string().nullish().meta({ title: 'lang' })
-  ]),
   [RUST_GOG_ACHIEVEMENTS_CLEAR]: z.tuple([
     z.string().nullish().meta({ title: 'appName' })
   ]),
-  [RUST_GOG_PLAYTIME_GET]: z.tuple([z.string().meta({ title: 'appName' })]),
   // Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the Rust Amazon library ops. The crate decodes every value strictly again
   // (deny_unknown_fields, the plain-app-name rule) and answers the fixed `<op>:bad-args`; the shell appends the runner host to
   // the ops that take one.

@@ -286,7 +286,8 @@ const LONG_RUNNING_CHANNELS: &[&str] = &[
     // `wait: true` (the sideload "Run Installer First" installer), callTool's winetricks branch
     // (the GUI until the user closes it), installWineVersion (a multi-hundred-MB Wine/Proton
     // download + extract), downloadRuntime (EAC/BattlEye download + extract) and the two
-    // cloud-save syncs (legendary sync-saves / gogdl save-sync). Bounded at 60s, the renderer
+    // cloud-save syncs (legendary sync-saves / gogdl save-sync; `syncSaves` left this list in 98.1-11, when it went
+    // native). Bounded at 60s, the renderer
     // saw a rejection mid-run and re-enabled its controls while the work continued.
     // addToSteam was reviewed and deliberately left bounded: a wiki lookup plus a few small
     // artwork downloads, with its rejection now handled at the call site.
@@ -294,7 +295,6 @@ const LONG_RUNNING_CHANNELS: &[&str] = &[
     "callTool",
     "installWineVersion",
     "downloadRuntime",
-    "syncSaves",
     "syncGOGSaves",
     // Todo `2026-10-25-bridge-launch-invoke-times-out-during-first-launch-redist-install`
     // (quick 261026-jmm). MEASURED in quick 261025-rkj, Manor Lords (1363080), first bridge

@@ -509,7 +509,6 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'installFlows.test.ts',
   // 91.2-14: installedJsonWatcher.test.ts is deleted with installedJsonWatcher.ts (Rust's legendary_watch is the only
   // installed.json watcher); the paragraph on it above is the history of its classification.
-  'invokeReturnValueSweep.test.ts',
   'ipcDomainCensus.test.ts',
   'ipcRegistry.test.ts',
   'ipcSchemaCoverage.test.ts',
@@ -534,12 +533,7 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'resolveAppPaths.test.ts',
   'rosettaBootWiring.test.ts',
   'rosettaPlatformGate.test.ts',
-  'runnerMiscFlows.test.ts',
-  // 98.1-11: drives the four runner handlers over the real router games with every reach scripted (no file, process or network); its
-  // one write is the golden family under `src-tauri/.../golden/runner_misc/`, only with GAMELIB_WRITE_RUNNER_MISC_GOLDEN=1.
-  'runnerMiscOracle.test.ts',
   'registrationOncePerBoot.test.ts',
-  'runnerSliceRegistration.test.ts',
   'rustInvokeChannel.test.ts',
   'rustInvokeSchemas.test.ts',
   'seamBranchParity.test.ts',

@@ -4940,6 +4940,159 @@
         ["gog", "abc", "extra"]
       ]
     },
+    "getLegendaryVersion": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "string",
+      "valid": [[]],
+      "invalid": [["x"], [null]]
+    },
+    "syncSaves": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "request",
+          "type": "{ arg?: '--skip-upload' | '--skip-download' | '--force-download' | '--force-upload' | null, path: string (0..4096 UTF-16 units, no NUL), appName: string (1..4096 UTF-16 units), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam' }",
+          "strict": true
+        }
+      ],
+      "returns": "string",
+      "valid": [
+        [
+          {
+            "arg": "--skip-upload",
+            "path": "/s",
+            "appName": "abc",
+            "runner": "legendary"
+          }
+        ],
+        [
+          {
+            "arg": "--skip-download",
+            "path": "/s",
+            "appName": "abc",
+            "runner": "gog"
+          }
+        ],
+        [
+          {
+            "arg": "--force-download",
+            "path": "",
+            "appName": "abc",
+            "runner": "nile"
+          }
+        ],
+        [
+          {
+            "arg": "--force-upload",
+            "path": "/s",
+            "appName": "abc",
+            "runner": "sideload"
+          }
+        ],
+        [{ "arg": null, "path": "/s", "appName": "abc", "runner": "steam" }],
+        [{ "path": "/s", "appName": "abc", "runner": "gog" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["abc"],
+        [
+          {
+            "arg": "--force",
+            "path": "/s",
+            "appName": "abc",
+            "runner": "legendary"
+          }
+        ],
+        [
+          {
+            "arg": "--save-path",
+            "path": "/s",
+            "appName": "abc",
+            "runner": "legendary"
+          }
+        ],
+        [
+          { "arg": "-y", "path": "/s", "appName": "abc", "runner": "legendary" }
+        ],
+        [
+          {
+            "arg": "--skip-upload --skip-download",
+            "path": "/s",
+            "appName": "abc",
+            "runner": "legendary"
+          }
+        ],
+        [
+          {
+            "arg": "skip-upload",
+            "path": "/s",
+            "appName": "abc",
+            "runner": "legendary"
+          }
+        ],
+        [
+          {
+            "arg": "--accept-path",
+            "path": "/s",
+            "appName": "abc",
+            "runner": "legendary"
+          }
+        ],
+        [{ "arg": "", "path": "/s", "appName": "abc", "runner": "legendary" }],
+        [{ "path": "/s", "appName": "abc", "runner": "epic" }],
+        [{ "appName": "abc", "runner": "gog" }],
+        [{ "path": "/s", "runner": "gog" }],
+        [{ "path": "/s", "appName": "", "runner": "gog" }],
+        [{ "path": "/s", "appName": "abc", "runner": "gog", "extra": 1 }],
+        [{ "path": "/s\u0000", "appName": "abc", "runner": "gog" }]
+      ]
+    },
+    "getAchievements": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        },
+        {
+          "name": "lang",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "GameAchievement[]",
+      "valid": [
+        ["abc", "gog"],
+        ["abc", "gog", "en-US"],
+        ["abc", "legendary", null]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        ["abc", "epic"],
+        ["abc", "gog", 5],
+        ["abc", "gog", ""],
+        ["abc", "gog", "en-US", "extra"]
+      ]
+    },
     "getDefaultSavePath": {
       "kind": "invoke",
       "slice": "app-shell",

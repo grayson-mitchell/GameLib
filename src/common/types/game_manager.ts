@@ -6,7 +6,7 @@ import {
   InstallInfo,
   LaunchOption
 } from 'common/types'
-import { GOGCloudSavesLocation, GOGAchievement } from './gog'
+import { GOGCloudSavesLocation } from './gog'
 import type LogWriter from 'backend/logger/targetWriter'
 
 // 37-02 (D-06/D-07): the structured affordance an install failure carries,
@@ -81,7 +81,6 @@ export interface Game {
   forceUninstall: () => Promise<void>
   stop: (stopWine?: boolean) => Promise<void>
   isGameAvailable: () => Promise<boolean>
-  getAchievements?: (lang: string) => Promise<GOGAchievement[]>
 }
 
 export interface LibraryManager {

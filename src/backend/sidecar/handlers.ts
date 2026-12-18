@@ -38,9 +38,8 @@
  * docstring (`runnerAuthFlowRegistration.ts`, plans 34.5-06/34.5-10/REQ-34.5-04, deleted by Phase 92.3 plan 15;
  * `wineToolsFlowRegistration.ts`, plans 34.5-05/34.5-09/REQ-34.5-03;
  * `shortcutsFlowRegistration.ts`, plans 34.5-08/34.5-11/REQ-34.5-05, deleted by Phase 94 plan 22;
- * `runnerMiscFlowRegistration.ts`, plans 34.5-07/34.5-12/REQ-34.5-06/-07/-08/-09),
- * and cross-checked (import called exactly once, curated-import guard, containment pin) by
- * `__tests__/runnerSliceRegistration.test.ts`.
+ * `runnerMiscFlowRegistration.ts`, plans 34.5-07/34.5-12/REQ-34.5-06/-07/-08/-09, deleted by Phase 98.1 plan 11: its
+ * channels are native). All four are gone, and so is the slice's own registration suite.
  *
  * IN-01 (34.2-REVIEW.md round 1): channel COUNTS deliberately do not appear in this file,
  * neither here nor in the call-site comments below. Five of the ten counts this file used to
@@ -90,7 +89,6 @@ import {
 } from 'backend/storeManagers/gog/mirror/oneWayFrames'
 import { registerNileLibraryChangedListener } from 'backend/storeManagers/nile/mirror/oneWayFrames'
 import { registerShortcutsResolvers } from './shortcutsResolvers'
-import { registerRunnerMiscFlows } from './runnerMiscFlowRegistration'
 import { managerDepsFromServices } from '../services/managerDeps'
 import { isCLINoGui } from '../constants/environment'
 import type { GameCommandSource } from '../services/gameCommandFacts'
@@ -369,14 +367,6 @@ export function registerHandlers(deps: {
     ipc,
     quit: deps.services.quit,
     sendFrontendMessage: deps.services.host.sendFrontendMessage
-  })
-  registerRunnerMiscFlows({
-    ipc,
-    managers: deps.services.managers,
-    runner: deps.services.runner,
-    ...toolSlices(deps.services),
-    paths: deps.services.paths,
-    requestRustInvoke: deps.services.host.requestRustInvoke
   })
   // Phase 98 plan 98-07: the in-app store-embed channels (Phase 40 Plan 05) are answered by the Rust `app-shell` slice; nothing registers here.
   // The store layer last: the root's change channel bound to the one renderer push site and the

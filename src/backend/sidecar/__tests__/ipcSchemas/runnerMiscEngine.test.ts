@@ -23,53 +23,9 @@ const runnerMiscTable: FixtureTable<typeof runnerMiscAsyncArgs> = {
       [{ tool: 'runExe', exe: '/x\0.exe', appName: 'abc', runner: 'gog' }],
       [{ tool: 'winecfg', appName: 'abc', runner: 'gog', extra: 1 }]
     ]
-  },
-  getLegendaryVersion: { valid: [[]], invalid: [['x']] },
-  getAchievements: {
-    valid: [
-      ['abc', 'gog'],
-      ['abc', 'gog', 'en-US'],
-      ['abc', 'gog', null]
-    ],
-    invalid: [['abc'], ['', 'gog'], ['abc', 'epic'], ['abc', 'gog', 5]]
-  },
-  syncSaves: {
-    valid: [
-      [
-        {
-          arg: '--skip-upload',
-          path: '/s',
-          appName: 'abc',
-          runner: 'legendary'
-        }
-      ],
-      [{ path: '/s', appName: 'abc', runner: 'gog' }],
-      [{ arg: undefined, path: '/s', appName: 'abc', runner: 'gog' }],
-      ...['--skip-download', '--force-download', '--force-upload'].map(
-        (arg) => [{ arg, path: '/s', appName: 'abc', runner: 'legendary' }]
-      )
-    ],
-    invalid: [
-      // T-91.1-39: `arg` becomes a legendary option, so only the four directions the renderer sends pass.
-      ...[
-        '--force',
-        '--save-path',
-        '-y',
-        '--skip-upload --skip-download',
-        'skip-upload',
-        '--accept-path',
-        ''
-      ].map((arg) => [
-        { arg, path: '/s', appName: 'abc', runner: 'legendary' }
-      ]),
-      [{ path: '/s', appName: 'abc', runner: 'epic' }],
-      [{ appName: 'abc', runner: 'gog' }],
-      [{ path: '/s', appName: 'abc', runner: 'gog', extra: 1 }],
-      [{ path: '/s\0', appName: 'abc', runner: 'gog' }]
-    ]
   }
-  // Phase 92.3 (92.3-11): `getDefaultSavePath` is a native `app-shell` channel, and so is `getPlaytimeFromRunner` since 98.1-11;
-  // their vectors are in `nativeChannels.json`.
+  // Phase 92.3 (92.3-11): `getDefaultSavePath` is a native `app-shell` channel, and so are `getPlaytimeFromRunner`,
+  // `getLegendaryVersion`, `getAchievements` and `syncSaves` since 98.1-11; their vectors are in `nativeChannels.json`.
 }
 
 const engineTable: FixtureTable<typeof engineAsyncArgs> = {

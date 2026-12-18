@@ -1752,17 +1752,9 @@ export const RUST_GOG_REDIST_QUEUE_ELEMENT = 'gog_redist_queue_element' as const
  */
 export const RUST_GOG_CLEAR_CACHE = 'gog_clear_cache' as const
 /**
- * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_achievements` op (`getAchievements(lang)`). It takes `[appName, lang?]` (`lang` may be `null` or left out) and answers GOG's list, `[]` when there is none. The shell appends the runner host. Its caller is the 92.1 router.
- */
-export const RUST_GOG_ACHIEVEMENTS = 'gog_achievements' as const
-/**
  * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_achievements_clear` op (`clearAchievementCache`). It takes `[appName?]` (no app clears the whole cache) and answers `null`. No runner and no host. Its caller is the 92.1 router.
  */
 export const RUST_GOG_ACHIEVEMENTS_CLEAR = 'gog_achievements_clear' as const
-/**
- * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_playtime_get` op (`getGOGPlaytime`). It takes `[appName]` and answers the total played (`time_sum`), or `null`. The shell appends the runner host. Its caller is the 92.1 router.
- */
-export const RUST_GOG_PLAYTIME_GET = 'gog_playtime_get' as const
 /**
  * Phase 92.3 (STO-03, 92.3-01, D-20, D-21): the boot pull of the Amazon library mirror. `nile_library_snapshot` takes `[]` and answers `{ rev, entries, installed }`: the whole Rust library state at one `rev`, in the state's order, `installed` as `{ appName, info }` pairs (the same picture a `full` `nileLibraryChanged` frame carries). A read of memory (no runner, no network), so the channel is bounded. Its caller is the 92.3 router's mirror pull (92.3-07); until then nothing calls it.
  */
@@ -2240,9 +2232,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_GOG_SYNC_SAVES,
   RUST_GOG_REDIST_QUEUE_ELEMENT,
   RUST_GOG_CLEAR_CACHE,
-  RUST_GOG_ACHIEVEMENTS,
   RUST_GOG_ACHIEVEMENTS_CLEAR,
-  RUST_GOG_PLAYTIME_GET,
   RUST_NILE_LIBRARY_SNAPSHOT,
   RUST_NILE_FORCE_UNINSTALL,
   RUST_NILE_IMPORT,

@@ -156,7 +156,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 259 -> 258 at Phase 98.1 plan 98.1-17 (2026-12-19): `sidecar/settingsFlowRegistration.ts` deleted (every settings channel is native); measured 258.
     // 258 -> 257 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); measured 257.
     // 257 -> 253 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 253.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 253)
+    // 253 -> 250 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 250.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 250)
   })
 
   const FORBIDDEN = [
@@ -331,7 +332,8 @@ describe('66.1 end state: no direct child_process', () => {
     // 12 -> 11 at Phase 98 plan 98-07 (2026-12-18): `storeEmbedFlowRegistration.ts` is deleted (its ten channels are native); measured 11.
     // 11 -> 10 at Phase 98.1 plan 98.1-17 (2026-12-19): `settingsFlowRegistration.ts` is deleted (every settings channel is native); measured 10.
     // 10 -> 9 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 9.
-    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 9)
+    // 9 -> 8 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts` is deleted; measured 8.
+    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 8)
   })
 
   it('launcher, runner front doors and every registration import no child_process', () => {
@@ -457,7 +459,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 259 -> 258 at Phase 98.1 plan 98.1-17 (2026-12-19): `sidecar/settingsFlowRegistration.ts` deleted (every settings channel is native); measured 258.
     // 258 -> 257 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); measured 257.
     // 257 -> 253 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 253.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 253)
+    // 253 -> 250 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 250.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 250)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

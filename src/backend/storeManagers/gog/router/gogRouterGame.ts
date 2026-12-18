@@ -1,7 +1,7 @@
 /**
  * The GOG `Game` (Phase 92.1, 92.1-07, D-21, D-12): what `libraryManagers.gog.getGame` answers once 92.1-10 constructs it. A thin
  * router with no state and no orchestration, copying `legendaryRouterGame.ts`. Every member is one Rust shim call
- * (`gogrust/libraryShims.ts`, `gogrust/saveShims.ts`, `gogrust/presenceShims.ts`), one read of the Rust-fed
+ * (`gogrust/libraryShims.ts`, `gogrust/saveShims.ts`), one read of the Rust-fed
  * library mirror (`deps.gogRuntime.mirror`), one cross-store util or a fixed no-op; what stays here after a Rust call is what acts
  * on TS-owned state (the desktop shortcuts, the Steam non-Steam entry, the download queue). It has no `install` or `update`: the
  * Rust download queue runs both, with their post-install steps (93-15, 93-21).
@@ -24,11 +24,7 @@ import type {
   InstallPlatform,
   LaunchOption
 } from 'common/types'
-import type {
-  GOGAchievement,
-  GOGCloudSavesLocation,
-  GogGameInfo
-} from 'common/types/gog'
+import type { GOGCloudSavesLocation, GogGameInfo } from 'common/types/gog'
 import type { Game, InstallResult, RemoveArgs } from 'common/types/game_manager'
 import type { RustInvokeArgsOf } from 'common/types/ipc/rustInvoke'
 import type {
@@ -57,7 +53,6 @@ import {
   gogRepair,
   gogUninstall
 } from 'backend/gogrust/libraryShims'
-import { gogAchievements, gogPlaytimeGet } from 'backend/gogrust/presenceShims'
 import { gogSyncSaves } from 'backend/gogrust/saveShims'
 
 /** What the Rust move answers (`{ status, error? }`). */
@@ -136,18 +131,6 @@ export class GogRouterGame implements Game {
       title: '',
       canRunOffline: false
     }
-  }
-
-  /** GOG's achievements for the game, `[]` when there are none; the cache and the sign-in check are Rust's. */
-  async getAchievements(lang = 'en-US'): Promise<GOGAchievement[]> {
-    const answer = await gogAchievements(this.deps, [this.appName, lang])
-    return z.array(z.unknown()).parse(answer) as GOGAchievement[]
-  }
-
-  /** The total played on GOG's servers (`time_sum`), or `undefined` when Rust has none (offline, signed out). */
-  async getGOGPlaytime(): Promise<number | undefined> {
-    const answer = await gogPlaytimeGet(this.deps, [this.appName])
-    return typeof answer === 'number' ? answer : undefined
   }
 
   /**

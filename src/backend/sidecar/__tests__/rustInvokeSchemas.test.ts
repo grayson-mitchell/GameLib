@@ -239,7 +239,8 @@ describe('rustInvokeArgs', () => {
     // 98.1-09 (2026-12-19): 266 -> 265, tray_set_icon retired (the shell applies the tray variant itself). Measured 265.
     // 98.1-09 (2026-12-19): 265 -> 264, settings_set retired with its last TS caller. Measured 264.
     // 98.1-10 (2026-12-19): 264 -> 263, info_crossover_rating_map retired (the native getCrossoverIndex calls it in process). Measured 263.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(263)
+    // 98.1-11 (2026-12-19): 263 -> 261, gog_achievements and gog_playtime_get retired (their channels are native). Measured 261.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(261)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {

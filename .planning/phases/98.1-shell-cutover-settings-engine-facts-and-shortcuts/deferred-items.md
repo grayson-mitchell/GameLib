@@ -49,3 +49,6 @@ Found during execution, outside the plan that found them.
   of `createGameConfigs`, and `installConfigWritesSetKeysOnly.test.tsx` runs the real stores, helpers and
   preload over a fake `__TAURI_INTERNALS__.invoke`. The same 19 cases assert the same calls, now as the
   channel and arguments that leave the renderer. The gate passes with no baseline change.
+- **Found by 98.1-11 (2026-12-19), not fixed (out of scope):** `cargo clippy --bin gamelib-shell --tests -- -D warnings`
+  reports two `type_complexity` errors in `src-tauri/src/settings_native.rs` (the return type near line 390 and the test
+  helper `save` near line 1707). The file is untouched by 98.1-11.

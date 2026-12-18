@@ -253,9 +253,7 @@ pub(crate) enum RustInvokeChannel {
     GogSyncSaves,
     GogRedistQueueElement,
     GogClearCache,
-    GogAchievements,
     GogAchievementsClear,
-    GogPlaytimeGet,
     NileLibrarySnapshot,
     NileForceUninstall,
     NileImport,
@@ -520,9 +518,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::GogSyncSaves,
         RustInvokeChannel::GogRedistQueueElement,
         RustInvokeChannel::GogClearCache,
-        RustInvokeChannel::GogAchievements,
         RustInvokeChannel::GogAchievementsClear,
-        RustInvokeChannel::GogPlaytimeGet,
         RustInvokeChannel::NileLibrarySnapshot,
         RustInvokeChannel::NileForceUninstall,
         RustInvokeChannel::NileImport,
@@ -787,9 +783,7 @@ impl RustInvokeChannel {
             "gog_sync_saves" => Some(RustInvokeChannel::GogSyncSaves),
             "gog_redist_queue_element" => Some(RustInvokeChannel::GogRedistQueueElement),
             "gog_clear_cache" => Some(RustInvokeChannel::GogClearCache),
-            "gog_achievements" => Some(RustInvokeChannel::GogAchievements),
             "gog_achievements_clear" => Some(RustInvokeChannel::GogAchievementsClear),
-            "gog_playtime_get" => Some(RustInvokeChannel::GogPlaytimeGet),
             "nile_library_snapshot" => Some(RustInvokeChannel::NileLibrarySnapshot),
             "nile_force_uninstall" => Some(RustInvokeChannel::NileForceUninstall),
             "nile_import" => Some(RustInvokeChannel::NileImport),
@@ -1056,9 +1050,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::GogSyncSaves => "gog_sync_saves",
             RustInvokeChannel::GogRedistQueueElement => "gog_redist_queue_element",
             RustInvokeChannel::GogClearCache => "gog_clear_cache",
-            RustInvokeChannel::GogAchievements => "gog_achievements",
             RustInvokeChannel::GogAchievementsClear => "gog_achievements_clear",
-            RustInvokeChannel::GogPlaytimeGet => "gog_playtime_get",
             RustInvokeChannel::NileLibrarySnapshot => "nile_library_snapshot",
             RustInvokeChannel::NileForceUninstall => "nile_force_uninstall",
             RustInvokeChannel::NileImport => "nile_import",
@@ -1352,6 +1344,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "egsSync",
     "enableEosOverlay",
     "get-connectivity-status",
+    "getAchievements",
     "getAllGameOverrides",
     "getAlternativeWine",
     "getAmazonLoginData",
@@ -1381,6 +1374,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "getKnownFixes",
     "getLatestEosOverlayVersion",
     "getLaunchOptions",
+    "getLegendaryVersion",
     "getLogContent",
     "getMaxCpus",
     "getNileVersion",
@@ -1480,6 +1474,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "storeEmbedShow",
     "storeEmbedTakeNavEvents",
     "syncGOGSaves",
+    "syncSaves",
     "updateEosOverlayInfo",
     "updateGame",
     "uploadLogFile",
@@ -6123,20 +6118,6 @@ impl GogClearCacheArgs {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct GogAchievementsArgs {
-    pub(crate) app_name: String,
-    pub(crate) lang: Option<String>,
-}
-
-impl GogAchievementsArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_achievements:bad-args".to_string())?.clone()).map_err(|_| "gog_achievements:bad-args".to_string())?;
-        let lang = args.get(1).filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "gog_achievements:bad-args".to_string())?;
-        Ok(Self { app_name, lang })
-    }
-}
-
-#[derive(Debug, Clone)]
 pub(crate) struct GogAchievementsClearArgs {
     pub(crate) app_name: Option<String>,
 }
@@ -6144,18 +6125,6 @@ pub(crate) struct GogAchievementsClearArgs {
 impl GogAchievementsClearArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let app_name = args.first().filter(|v| !v.is_null()).map(|v| serde_json::from_value(v.clone())).transpose().map_err(|_| "gog_achievements_clear:bad-args".to_string())?;
-        Ok(Self { app_name })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct GogPlaytimeGetArgs {
-    pub(crate) app_name: String,
-}
-
-impl GogPlaytimeGetArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let app_name = serde_json::from_value(args.first().ok_or_else(|| "gog_playtime_get:bad-args".to_string())?.clone()).map_err(|_| "gog_playtime_get:bad-args".to_string())?;
         Ok(Self { app_name })
     }
 }

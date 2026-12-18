@@ -24,14 +24,12 @@ import {
   RUST_GOG_INSTALL_INFO,
   RUST_GOG_LIST_UPDATEABLE,
   RUST_GOG_MOVE_INSTALL,
-  RUST_GOG_PLAYTIME_GET,
   RUST_GOG_PRODUCT_API,
   RUST_GOG_REFRESH,
   RUST_GOG_REFRESH_INSTALLED,
   RUST_GOG_REPAIR,
   RUST_GOG_SYNC_SAVES,
-  RUST_GOG_UNINSTALL,
-  RUST_GOG_ACHIEVEMENTS
+  RUST_GOG_UNINSTALL
 } from 'common/types/sidecarTransport'
 import { walkStripped, type StrippedFile } from 'backend/testUtils/infoPortGate'
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
@@ -520,24 +518,6 @@ describe('GogRouterGame members', () => {
   })
 
   // Phase 98 (98-12): `getExtraInfo` left the router with the native `getExtraInfo` channel (no TS caller was left).
-  test('getAchievements and getGOGPlaytime send their channels', async () => {
-    const r = rig({
-      [RUST_GOG_ACHIEVEMENTS]: [{ achievement_key: 'a' }],
-      [RUST_GOG_PLAYTIME_GET]: 90
-    })
-    expect(await r.game().getAchievements()).toEqual([{ achievement_key: 'a' }])
-    expect(await r.game().getGOGPlaytime()).toBe(90)
-    expect(r.calls).toEqual([
-      { channel: RUST_GOG_ACHIEVEMENTS, args: [APP, 'en-US'] },
-      { channel: RUST_GOG_PLAYTIME_GET, args: [APP] }
-    ])
-  })
-
-  test('a playtime Rust has none for is undefined, as the TS answered', async () => {
-    const r = rig({ [RUST_GOG_PLAYTIME_GET]: null })
-    expect(await r.game().getGOGPlaytime()).toBeUndefined()
-  })
-
   test('forceUninstall sends gog_force_uninstall and logs a failure instead of rejecting', async () => {
     const r = rig({ [RUST_GOG_FORCE_UNINSTALL]: new Error('no') })
     await expect(r.game().forceUninstall()).resolves.toBeUndefined()
@@ -766,7 +746,8 @@ const backendWalk = walkStripped(['src/backend'], { ext: /\.tsx?$/ })
 // 338 -> 337 at Phase 98 plan 98-12 (2026-12-18): `testUtils/gameDetailsOracle/harness.ts` and its test deleted (every game channel is native; the goldens stay in the gamelib-app crate); measured 337.
 // 337 -> 336 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); measured 336.
 // 336 -> 332 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 332.
-const FILES_FLOOR = 332
+// 332 -> 329 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 329.
+const FILES_FLOOR = 329
 
 describe('member-surface guard (T-92.1-17)', () => {
   test('anti-vacuity: the walk read a real src/backend tree', () => {

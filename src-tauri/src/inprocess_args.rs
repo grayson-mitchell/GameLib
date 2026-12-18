@@ -777,3 +777,46 @@ impl InfoCrossoverRatingMapArgs {
             .map_err(|_| "info_crossover_rating_map:bad-args".to_string())
     }
 }
+
+// Phase 98.1 (98.1-11): `gog_achievements` and `gog_playtime_get` lost their `rustInvoke` channels; the shell still calls the ops in
+// process (`runner_misc_native`), so their argument decoders moved here from the generated contract, unchanged.
+#[derive(Debug, Clone)]
+pub(crate) struct GogAchievementsArgs {
+    pub(crate) app_name: String,
+    pub(crate) lang: Option<String>,
+}
+
+impl GogAchievementsArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "gog_achievements:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "gog_achievements:bad-args".to_string())?;
+        let lang = args
+            .get(1)
+            .filter(|v| !v.is_null())
+            .map(|v| serde_json::from_value(v.clone()))
+            .transpose()
+            .map_err(|_| "gog_achievements:bad-args".to_string())?;
+        Ok(Self { app_name, lang })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GogPlaytimeGetArgs {
+    pub(crate) app_name: String,
+}
+
+impl GogPlaytimeGetArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "gog_playtime_get:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "gog_playtime_get:bad-args".to_string())?;
+        Ok(Self { app_name })
+    }
+}

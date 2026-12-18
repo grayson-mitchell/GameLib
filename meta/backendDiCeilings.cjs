@@ -129,7 +129,9 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // 259 -> 254 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts` and
 // `sidecar/enrichmentFlowRegistration.ts` deleted (the three compatibility-mark channels are native), and 98.1-09's
 // `appshell/language.ts`, which left the walk reading 258 without the floor moving; measured 254.
-const DEFAULT_MIN_BACKEND_FILES = 254
+// 254 -> 251 at Phase 98.1 plan 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and
+// `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 251.
+const DEFAULT_MIN_BACKEND_FILES = 251
 const DEFAULT_MIN_SRC_FILES = 1637
 
 const SECTIONS = ['childProcess', 'jestMock']

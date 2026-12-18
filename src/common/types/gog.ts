@@ -209,7 +209,7 @@ export interface GogGameInfo extends GameInfoCore {
   gog_save_location?: GOGCloudSavesLocation[]
 }
 
-export type GOGAchievement = {
+type GOGAchievement = {
   achievement_id: string
   achievement_key: string
   visible: boolean

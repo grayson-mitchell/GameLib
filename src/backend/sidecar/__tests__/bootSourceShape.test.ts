@@ -224,7 +224,8 @@ describe('66.1 MH-3: registrations take slices', () => {
     // 12 -> 11 (2026-12-18, Phase 98 Plan 07): `storeEmbedFlowRegistration.ts` is deleted (its ten channels are native).
     // 11 -> 10 (2026-12-19, Phase 98.1 Plan 17 / 98.1-17): `settingsFlowRegistration.ts` is deleted (every settings channel is native).
     // 10 -> 9 (2026-12-19, Phase 98.1 plan 98.1-10): `enrichmentFlowRegistration.ts` is deleted (its last two channels are native).
-    expect(allFiles.length).toBeGreaterThanOrEqual(9)
+    // 9 -> 8 at 98.1-11 (2026-12-19): `runnerMiscFlowRegistration.ts` is deleted; measured 8.
+    expect(allFiles.length).toBeGreaterThanOrEqual(8)
     const offenders: string[] = []
     for (const { name, source } of sources) {
       for (const { clause, path } of valueImports(source)) {

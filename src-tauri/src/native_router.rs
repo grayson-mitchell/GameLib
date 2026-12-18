@@ -822,6 +822,12 @@ impl NativeRouter {
             "getPlaytimeFromRunner",
             runner_misc_native::get_playtime_from_runner,
         );
+        invoke.insert(
+            "getLegendaryVersion",
+            runner_misc_native::get_legendary_version,
+        );
+        invoke.insert("syncSaves", runner_misc_native::sync_saves);
+        invoke.insert("getAchievements", runner_misc_native::get_achievements);
         // Phase 98 (98-09): the renderer's connectivity pull, the last push the Rust connectivity owner made. The sidecar no longer
         // registers it (one owner).
         invoke.insert(

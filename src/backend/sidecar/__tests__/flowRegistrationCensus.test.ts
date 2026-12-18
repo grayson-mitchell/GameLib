@@ -167,8 +167,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 92.1 Plan 09 (D-21): invoke 8 -> 7 -- `syncGOGSaves` is a native `gog` channel.
   // Phase 92.3 Plan 11: invoke 7 -> 6 -- `getDefaultSavePath` is a native `app-shell` channel.
   // Phase 98 Plan 05 (2026-12-18): invoke 5 -> 4 -- `getCometVersion` is deleted (D-10).
-  // Phase 98.1 Plan 11 (2026-12-19): invoke 4 -> 3 -- `getPlaytimeFromRunner` is a native `app-shell` channel.
-  'runnerMiscFlowRegistration.ts': { invoke: 3, send: 0 },
+  // `runnerMiscFlowRegistration.ts` is deleted (Phase 98.1 Plan 11, 2026-12-19): its last four channels are native `app-shell`
+  // channels.
   // `settingsFlowRegistration.ts` is deleted (Phase 98.1 Plan 17 / 98.1-17, 2026-12-19): its last two channels, `showUpdateSetting`
   // and `hasExecutable`, are native `settings` invokes of the Rust router, after the other settings channels (98.1-07, 98.1-17).
   // Phase 72 Plan 09 (2026-11-08): send 17 -> 16 -- the renderer `removeFolder` channel deleted (D-09).
@@ -452,9 +452,10 @@ function callSiteComments(): { call: string; comment: string }[] {
  * Lowered 33 -> 31 by Phase 98.1 Plan 10 (2026-12-19): `setRunsForMe` and `getCrossoverIndex` went native and
  * `enrichmentFlowRegistration.ts` is deleted. The floor is the measured count.
  *
- * Lowered 31 -> 30 by Phase 98.1 Plan 11 (2026-12-19): `getPlaytimeFromRunner` went native. The floor is the measured count.
+ * Lowered 31 -> 27 by Phase 98.1 Plan 11 (2026-12-19): the four runner channels went native and
+ * `runnerMiscFlowRegistration.ts` is deleted. The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 30
+const REGISTRATIONS_FLOOR = 27
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -526,7 +527,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=30 registrations, >=8 modules with at least one)', () => {
+    it('the registration counter finds the family (>=27 registrations, >=7 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send
@@ -546,7 +547,8 @@ describe('sidecar flow-registration census (IN-01)', () => {
       // 11 -> 10 (2026-12-18, Phase 98 Plan 07): `storeEmbedFlowRegistration.ts` is deleted (its ten channels are native).
       // 10 -> 9 (2026-12-19, Phase 98.1 Plan 17): `settingsFlowRegistration.ts` is deleted (every settings channel is native).
       // 9 -> 8 (2026-12-19, Phase 98.1 Plan 10): `enrichmentFlowRegistration.ts` is deleted (its last two channels are native).
-      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(8)
+      // 8 -> 7 at Phase 98.1 Plan 11 (2026-12-19): `runnerMiscFlowRegistration.ts` is deleted.
+      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(7)
     })
 
     it('registerFnDocstring returns real prose for a module known to have one, and null when the block is absent', () => {

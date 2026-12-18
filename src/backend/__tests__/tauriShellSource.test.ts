@@ -615,7 +615,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 98.1-09 (2026-12-19): 266 -> 265, one arm retired (tray_set_icon; the shell applies the tray variant itself). Measured 265.
     // 98.1-09 (2026-12-19): 265 -> 264, one arm retired (settings_set; `setSetting` and `changeLanguage` are native). Measured 264.
     // 98.1-10 (2026-12-19): 264 -> 263, one arm retired (info_crossover_rating_map; `getCrossoverIndex` is native). Measured 263.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(263)
+    // 98.1-11 (2026-12-19): 263 -> 261, two arms retired (gog_achievements and gog_playtime_get; their channels are native). Measured 261.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(261)
     expect(router).not.toContain('_ =>')
   })
 

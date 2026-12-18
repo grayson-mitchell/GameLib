@@ -78,19 +78,21 @@ import { dirname, join } from 'path'
 // 338 -> 337 at Phase 98 plan 98-12 (2026-12-18): `testUtils/gameDetailsOracle/harness.ts` and its test deleted (every game channel is native; the goldens stay in the gamelib-app crate); measured 337.
 // 337 -> 336 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); measured 336.
 // 336 -> 332 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 332.
-const BACKEND_FILES_FLOOR = 332
+// 332 -> 329 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 329.
+const BACKEND_FILES_FLOOR = 329
 // 6 -> 5 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 5.
 // 5 -> 4 and 28 -> 26 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` and the two bus listener rows are deleted; measured 4 and 26.
 // 26 -> 25 at Phase 98.1 plan 98.1-05 (2026-12-19): the `gogPresenceSettingChanged` shim and its row are deleted (the settings write
 // starts the presence change); measured 25.
-const GOGRUST_FILES_FLOOR = 4
-const SCHEDULE_ROWS_FLOOR = 25
+// 4 -> 3 at 98.1-11 (2026-12-19): `gogrust/presenceShims.ts` deleted (`getAchievements` and `getPlaytimeFromRunner` are native); measured 3.
+const GOGRUST_FILES_FLOOR = 3
+// 25 -> 23 at 98.1-11 (2026-12-19): the `gogAchievements` and `gogPlaytimeGet` rows are deleted with their shims; measured 23.
+const SCHEDULE_ROWS_FLOOR = 23
 const GOGRUST_DIR = 'src/backend/gogrust'
 const CHANNEL_PREFIXES = ['RUST_GOG_'] as const
 const LIBRARY_SHIM_FILE = `${GOGRUST_DIR}/libraryShims.ts`
 const SAVE_FILE = `${GOGRUST_DIR}/saveShims.ts`
 const CACHE_FILE = `${GOGRUST_DIR}/cacheShims.ts`
-const PRESENCE_FILE = `${GOGRUST_DIR}/presenceShims.ts`
 // The non-router callers.
 const BOOTSTRAP_FILE = 'src/backend/sidecar/bootstrap.ts'
 const UTILS_FILE = 'src/backend/utils.ts'
@@ -189,8 +191,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // and `update`; 93 deletes them with it.
   // D-21: the thin router's library and game ops. Their caller is `gogRouterGame.ts` / `gogRouterLibrary.ts`. 98-03 (2026-12-18): each row is
   // dated by the function that reaches the router member (the largest sub-phase among them):
-  //   98.1: gogExecutable and gogProductApi (`humbleshortcuts/shortcuts.ts`), gogCheckOfflineInstaller (the `callTool` resolver), gogAchievements
-  //     and gogPlaytimeGet (`runnerMiscFlowRegistration.ts`).
+  //   98.1: gogExecutable and gogProductApi (`humbleshortcuts/shortcuts.ts`), gogCheckOfflineInstaller (the `callTool` resolver).
+  //     gogAchievements and gogPlaytimeGet and their `presenceShims.ts` are deleted (98.1-11): their two channels are native.
   //   98.2: uninstall (`utils/uninstaller.ts`), forceUninstall (`launchrust/runner.ts`), import and move (`installFlowRegistration.ts`),
   //     syncSaves (`launchrust/funnelHooks.ts`), listUpdateable (`utils/checkGameUpdates.ts`), refresh (the `refreshLibrary` handler).
   //   98.3: repair (the `repair` channel, D-13) and installInfo (`gamedetails/dispatch.ts` is 98-11, but `macArch/recovery.ts` also reaches it).
@@ -318,20 +320,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   },
   // D-22: the sign-in probe pass's GOG arm (`gogProbeSession`) is deleted with the TypeScript probe pass (92.3-19); the row and
   // `gogrust/auth.ts` went with it.
-  routerShim(
-    'gogAchievements',
-    PRESENCE_FILE,
-    'RUST_GOG_ACHIEVEMENTS',
-    GAME_CALLERS,
-    98.1
-  ),
-  routerShim(
-    'gogPlaytimeGet',
-    PRESENCE_FILE,
-    'RUST_GOG_PLAYTIME_GET',
-    GAME_CALLERS,
-    98.1
-  ),
   // 92.1-07 (D-21): the thin GOG router pair over the shims and the mirror. `GogRouterLibrary` is constructed by `createStoreManagers`
   // from 92.1-10 and `GogRouterGame` by its `getGame`; 98-03: `GogRouterGame` goes in 98.4 (`protocol.ts` and the quit handler's `gameTitle` read `getGame(...).getGameInfo()`), `GogRouterLibrary` in 98.5
   // (the mirror's `oneWayFrames.ts` reads `getGameInfo` through it).
@@ -615,7 +603,8 @@ describe('gogShimSchedule', () => {
     )
     // 28 less `RUST_GOG_DEFAULT_SAVE_PATHS` (92.3-11: the channel went native with `getDefaultSavePath`), `RUST_GOG_PROBE_SESSION` (92.3-19) and the
     // three native game channels (98-13), less `RUST_GOG_PRESENCE_SETTING_CHANGED` (98.1-05: the settings write calls the op in process).
-    expect(channels).toHaveLength(22)
+    // 98.1-11 (2026-12-19): 22 -> 20, `RUST_GOG_ACHIEVEMENTS` and `RUST_GOG_PLAYTIME_GET` are retired (`runner_misc_native` calls the ops).
+    expect(channels).toHaveLength(20)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )
@@ -638,10 +627,8 @@ describe('gogShimSchedule', () => {
     // called them (their channels are native), so no row is dated 98 now.
     expect(byPhase(98)).toEqual([])
     expect(byPhase(98.1)).toEqual([
-      'gogAchievements',
       'gogCheckOfflineInstaller',
       'gogExecutable',
-      'gogPlaytimeGet',
       'gogProductApi'
     ])
     expect(byPhase(98.2)).toEqual([
@@ -673,7 +660,8 @@ describe('gogShimSchedule', () => {
       SCHEDULE.length
     )
     // The 18 channel shims (22 less the three Phase 98 plan 98-12 deleted and the presence setting one 98.1-05 deleted), then the mirror, its pull and the frame listeners (92.1-06, the sign-in one deleted in 92.3-14), then the router pair (92.1-07), then the verdict hand-off listener (92.1-11).
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(18)
+    // 98.1-11 (2026-12-19): 18 -> 16, the achievements and playtime shims are deleted.
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(16)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)

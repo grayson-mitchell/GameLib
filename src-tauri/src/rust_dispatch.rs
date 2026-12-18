@@ -399,11 +399,9 @@ pub(crate) fn dispatch_rust_channel(
             gog_dispatch::rpc_gog_op("gog_redist_queue_element", args)
         }
         RustInvokeChannel::GogClearCache => gog_dispatch::rpc_gog_op("gog_clear_cache", args),
-        RustInvokeChannel::GogAchievements => gog_dispatch::rpc_gog_op("gog_achievements", args),
         RustInvokeChannel::GogAchievementsClear => {
             gog_dispatch::rpc_gog_op("gog_achievements_clear", args)
         }
-        RustInvokeChannel::GogPlaytimeGet => gog_dispatch::rpc_gog_op("gog_playtime_get", args),
         RustInvokeChannel::NileLibrarySnapshot => {
             nile_dispatch::rpc_nile_op("nile_library_snapshot", args)
         }

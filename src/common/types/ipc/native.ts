@@ -64,7 +64,11 @@ import type {
   SteamUserData
 } from '../steam'
 import type { CatalogLocaleSettings, CatalogProduct } from '../discounts'
-import type { GOGCloudSavesLocation, UserData as GOGUserData } from '../gog'
+import type {
+  GameAchievement,
+  GOGCloudSavesLocation,
+  UserData as GOGUserData
+} from '../gog'
 import type { GameOverride, SelectiveDownload } from '../legendary'
 import type { NileLoginData, NileRegisterData, NileUserData } from '../nile'
 import type { SideloadGameInfo } from '../sideload'
@@ -131,6 +135,28 @@ export interface NativeAsync {
   // Phase 98.1 (98.1-11): the total played on the store's servers, answered by the Rust `app-shell` slice. Only GOG has one;
   // every other runner, and every runner while `disablePlaytimeSync` is set, answers no value.
   getPlaytimeFromRunner: (runner: Runner, appName: string) => number | undefined
+  // Phase 98.1 (98.1-11): `legendary --version` as `<version> <codename>`, or `invalid`, bounded at 5 s, answered by the Rust
+  // `app-shell` slice.
+  getLegendaryVersion: () => string
+  // Phase 98.1 (98.1-11): one save sync, answering the runner's output, or why none was made (Epic or the app offline). Legendary
+  // and GOG sync; every other runner answers `''`.
+  syncSaves: (request: {
+    arg?:
+      | '--skip-upload'
+      | '--skip-download'
+      | '--force-download'
+      | '--force-upload'
+      | null
+    path: string
+    appName: string
+    runner: Runner
+  }) => string
+  // Phase 98.1 (98.1-11): a title's achievements (`en-US` unless a language is named). Only GOG has them; others answer `[]`.
+  getAchievements: (
+    appName: string,
+    runner: Runner,
+    lang?: string | null
+  ) => GameAchievement[]
   // Phase 98.1 (98.1-07): the global settings, answered by the Rust `settings` slice after every `setSetting` sent before the call.
   requestAppSettings: () => Promise<AppSettings>
   requestGameSettings: (appName: string) => Promise<GameSettings>

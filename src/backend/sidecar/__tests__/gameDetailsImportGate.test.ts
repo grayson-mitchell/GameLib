@@ -76,7 +76,8 @@ function listTsFiles(dir: string): string[] {
 // 98.1-05 (2026-12-19): 35 -> 34. The drop is the deliberate deletion of `gameSettingWrite.ts`; the scan reads 34.
 // 98.1-17 (2026-12-19): 34 -> 33. The drop is the deliberate deletion of `settingsFlowRegistration.ts`; the scan reads 33.
 // 33 -> 32 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 32.
-const SIDECAR_FILES_FLOOR = 32
+// 32 -> 31 at 98.1-11 (2026-12-19): `runnerMiscFlowRegistration.ts` is deleted; measured 31.
+const SIDECAR_FILES_FLOOR = 31
 // 2 -> 1 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` deleted, so the directory holds `dispatch.ts` alone; measured 1.
 const GAMEDETAILS_FILES_FLOOR = 1
 
