@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.1"
 current_phase_name: Shell cutover — settings, engine facts and shortcuts
 status: executing
-stopped_at: Completed 98.1-01-PLAN.md
-last_updated: "2026-12-18T10:52:34.240Z"
+stopped_at: Completed 98.1-02-PLAN.md
+last_updated: "2026-12-18T11:17:27.588Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 98.1 execution started
-state_head: 62326174661c04530aa60bd75677831b05ff661b
+state_head: 9a6637f3dd10c242542320fb5b2e53f11eefd3b2
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 948
-  completed_plans: 925
+  completed_plans: 926
   percent: 66
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.1 (Shell cutover — settings, engine facts and shortcuts) — EXECUTING
-Plan: 2 of 17
+Plan: 3 of 17
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 98.1 execution started
 
@@ -1033,6 +1033,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98 P06 | 60min | 3 tasks | 70 files |
 | Phase 98 P07 | 3h | 3 tasks | 115 files |
 | Phase 98.1 P01 | 26min | 3 tasks | 42 files |
+| Phase 98.1 P02 | 21 min | 2 tasks | 463 files |
 
 ## Accumulated Context
 
@@ -2493,6 +2494,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98]: 98-07: StoreEmbedOp is an alias of gamelib_app::store_embed::Channel, the ten store-embed channels are served by Rust and pinned by 58 goldens recorded from the TS before it was deleted; the ten RUST_STORE_EMBED_* shell arms and constants stay for 98-13
 - [Phase 98.1]: 98.1-01: the Rust settings writer refuses a whole call on any refused app name, key, value or engineOverride; nothing is written
 - [Phase 98.1]: 98.1-01: a global write replaces config.json before the store/config.json mirror, so a refused document never shows as saved
+- [Phase 98.1]: [98.1-02] The engine facts oracle runs the real global and per-game configs over a temp profile, so the recorded Rust requests carry the merged settings the TS sends
+- [Phase 98.1]: [98.1-02] A test under testUtils registers scheduled resolver shims itself and passes them to its recorder helper, which stays out of the shim importer census
 
 ### Pending Todos
 
@@ -2957,8 +2960,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-18T10:52:06.068Z
-Stopped at: Completed 98.1-01-PLAN.md
+Last session: 2026-12-18T11:16:59.491Z
+Stopped at: Completed 98.1-02-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
