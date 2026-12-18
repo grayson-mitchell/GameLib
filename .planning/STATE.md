@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: 93
-current_phase_name: Download manager
+current_phase: "92.2"
+current_phase_name: Amazon, sideload and sign-in probe, Rust side
 status: executing
 stopped_at: Phase 98 context gathered
-last_updated: "2026-12-18T03:29:27.148Z"
-last_activity: 2026-12-17
-last_activity_desc: Phase 93 execution started
-state_head: d5491ce8725e9d66c3ca532e83daf771f6db1d95
+last_updated: "2026-12-18T20:23:51.787Z"
+last_activity: 2026-12-19
+last_activity_desc: Phase 92.2 execution started
+state_head: 278c4e03fcf3712418a3599a17c07e1030dac82a
 progress:
-  total_phases: 42
+  total_phases: 47
   completed_phases: 31
-  total_plans: 918
-  completed_plans: 906
-  percent: 74
+  total_plans: 945
+  completed_plans: 918
+  percent: 66
 ---
 
 # Project State
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 93 — Download manager
+**Current focus:** Phase 92.2 — Amazon, sideload and sign-in probe, Rust side
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,13 +76,13 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 93 (Download manager) — EXECUTING
-Plan: 1 of 22
-Status: Executing Phase 93
-Last activity: 2026-12-17 — Phase 93 execution started
+Phase: 92.2 (Amazon, sideload and sign-in probe, Rust side) — EXECUTING
+Plan: 30 of 36
+Status: Executing Phase 92.2
+Last activity: 2026-12-19 — Phase 92.2 execution started
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
-Progress: [███████████████████░] 334/344 plans ([███████░░░] 74%)
+Progress: [███████████████████░] 334/344 plans ([███████░░░] 66%)
 
 ## Native-Install Arc Phase Map (21–25)
 
