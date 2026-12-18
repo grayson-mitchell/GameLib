@@ -34,6 +34,7 @@ use crate::log_upload::{self, PasteClient};
 use crate::native_handlers;
 use crate::nile_native;
 use crate::relay_commands::echo_channel;
+use crate::settings_native;
 use crate::sideload_dispatch;
 use crate::signin_dispatch;
 use crate::steaminstall_dispatch;
@@ -95,6 +96,9 @@ pub(crate) struct NativeCtx {
     /// The store slice's queue, set once by [`NativeRouter`]: the confirmed write goes through it so
     /// it is applied in send order with the fire-and-forget writes (B-WR-08). Empty until then.
     pub(crate) store_queue: std::sync::OnceLock<SliceQueue>,
+    /// The settings slice's queue, set once by [`NativeRouter`]: a settings read queues a barrier on it so
+    /// it is answered after the writes sent before it (98.1-07). Empty until then.
+    pub(crate) settings_queue: std::sync::OnceLock<SliceQueue>,
 }
 
 #[cfg(test)]
@@ -115,6 +119,7 @@ impl NativeCtx {
             app_version: "0.0.0-test".to_string(),
             store_reads: store_native::StoreReads { config: None },
             store_queue: Default::default(),
+            settings_queue: Default::default(),
         }
     }
 }
@@ -273,6 +278,12 @@ pub(crate) enum SendPayload {
     /// `changeGameVersionPinnedStatus` (98-12): the app name, the runner word and the flag, already checked; the `app-shell` slice worker sets
     /// it through the runner's crate in process (GOG and Amazon), or says the runner has no pinning.
     GamePinned(game_native::PinnedWrite),
+    /// `setSetting` (98.1-07): the sent object, shape-checked and kept whole (an absent `value` removes a key, a `null`
+    /// one can be stored); the `settings` slice worker hands it to the one settings writer.
+    SetSetting(Value),
+    /// The no-op a settings read queues behind the writes sent before it (`settings_native::settings_barrier`). Built by
+    /// the invoke handlers, never by a send validator.
+    SettingsBarrier(CheckedReply),
 }
 
 /// Where the store slice worker answers a confirmed write: a one-slot channel the invoke handler
@@ -628,6 +639,11 @@ pub(crate) const STEAMINSTALL_SLICE: &str = "steaminstall";
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) const STEAMLAUNCH_SLICE: &str = "steamlaunch";
 
+/// The slice that owns the settings channels in `nativeChannels.json` (Phase 98.1, 98.1-07): the `setSetting` send and the
+/// settings reads. One durable FIFO worker, so a write the renderer has sent is applied before an exit, in the order it was
+/// sent, and a read queued behind it answers the written value.
+pub(crate) const SETTINGS_SLICE: &str = "settings";
+
 /// Run one queued send on its slice worker: the channel picks the handler.
 fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> {
     match (job.channel, job.payload) {
@@ -717,6 +733,13 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
         }
         ("relaunchApp", SendPayload::Relaunch) => {
             app_shell_native::run_relaunch_app(&ctx.host, crate::app_lifecycle::relaunch_latch())
+        }
+        ("setSetting", SendPayload::SetSetting(request)) => {
+            settings_native::run_set_setting(ctx, request)
+        }
+        (settings_native::SETTINGS_BARRIER_JOB, SendPayload::SettingsBarrier(reply)) => {
+            reply.send(Ok(true));
+            Ok(())
         }
         (other, _) => Err(format!(
             "no native send handler for {}",
@@ -1478,8 +1501,19 @@ impl NativeRouter {
                 },
             );
         }
+        // Phase 98.1 (98.1-07): the settings write and the reads behind it, on the durable `settings` slice. The sidecar no
+        // longer registers either (one owner).
+        invoke.insert("requestAppSettings", settings_native::request_app_settings);
+        send.insert(
+            "setSetting",
+            SendRoute {
+                slice: SETTINGS_SLICE,
+                validate: settings_native::parse_set_setting,
+            },
+        );
         let mut queues: HashMap<&'static str, SliceQueue> = HashMap::new();
         for slice in [
+            SETTINGS_SLICE,
             DOWNLOADS_SLICE,
             APP_SHELL_SLICE,
             LOGGER_SLICE,
@@ -1496,13 +1530,16 @@ impl NativeRouter {
                 spawn_slice_worker_with(
                     slice,
                     shutdown.clone(),
-                    slice == STORE_SLICE || slice == DOWNLOADS_SLICE,
+                    [STORE_SLICE, DOWNLOADS_SLICE, SETTINGS_SLICE].contains(&slice),
                     move |job| run_send_job(&worker_ctx, job),
                 ),
             );
         }
         if let Some(queue) = queues.get(STORE_SLICE) {
             let _ = ctx.store_queue.set(queue.clone());
+        }
+        if let Some(queue) = queues.get(SETTINGS_SLICE) {
+            let _ = ctx.settings_queue.set(queue.clone());
         }
         Self {
             ctx,
@@ -2047,6 +2084,48 @@ mod tests {
             }
         }
         assert!(!router.queues.contains_key(LEGENDARY_SLICE));
+    }
+
+    #[test]
+    fn native_manifest_settings_channels_are_registered_on_the_durable_settings_slice() {
+        let m = manifest();
+        let channels = m["channels"].as_object().expect("channels object");
+        let router = router();
+        let mut settings: Vec<&str> = channels
+            .iter()
+            .filter(|(_, spec)| spec["slice"] == SETTINGS_SLICE)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        settings.sort_unstable();
+        assert_eq!(settings, ["requestAppSettings", "setSetting"]);
+        let ctx = router.ctx();
+        for name in settings {
+            let spec = &m["channels"][name];
+            if spec["kind"] == "send" {
+                let validate = router.send_validator(name).expect(name);
+                for args in vectors(spec, "valid") {
+                    assert!(validate(&args).is_ok(), "{name}: {args:?}");
+                }
+                for args in vectors(spec, "invalid") {
+                    assert!(validate(&args).is_err(), "{name}: {args:?}");
+                }
+                continue;
+            }
+            let handler = router.invoke_handler(name).expect(name);
+            for args in vectors(spec, "invalid") {
+                let err = run(handler, &ctx, &args).expect_err(name);
+                assert_eq!(tail(&err)["channel"], name, "{err}");
+            }
+            // The unit-test shell has no engine context, so a valid read is past the decode and the
+            // barrier on the router's own worker, and answers the fixed not-ready word.
+            for args in vectors(spec, "valid") {
+                let err = run(handler, &ctx, &args).expect_err(name);
+                assert!(err.ends_with(":not-ready"), "{name}: {err}");
+            }
+        }
+        // Durable: a write the renderer has sent is not dropped at exit.
+        assert!(router.queues[SETTINGS_SLICE].durable.is_some());
+        assert!(ctx.settings_queue.get().is_some());
     }
 
     #[test]

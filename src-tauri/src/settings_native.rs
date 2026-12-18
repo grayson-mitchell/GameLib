@@ -12,6 +12,7 @@
 
 use std::sync::Arc;
 
+use gamelib_core::emitter::FrontendEmitter;
 use gamelib_engine::config::SettingsFacts;
 use gamelib_engine::ctx::EngineCtx;
 use gamelib_engine::settings_write::{
@@ -20,7 +21,11 @@ use gamelib_engine::settings_write::{
 use serde_json::Value;
 
 use crate::ipc_contract::{SettingsSetArgs, SettingsWriteConfigArgs};
+use crate::native_router::{NativeCtx, NativeFuture, SendPayload};
 use crate::{engine_dispatch, gog_dispatch, legendary_dispatch, shell_log};
+
+/// The job name of [`settings_barrier`]'s no-op: not a channel the renderer can send.
+pub(crate) const SETTINGS_BARRIER_JOB: &str = "settings:barrier";
 
 /// The boot step. Before `engine_dispatch::install` there is no context to write with.
 pub(crate) fn boot_settings() {
@@ -131,6 +136,59 @@ fn apply_write_config_over(
     Ok(Value::Bool(true))
 }
 
+/// Decodes `setSetting`'s one object.
+pub(crate) fn parse_set_setting(_args: &[Value]) -> Result<SendPayload, &'static str> {
+    Err("not-written")
+}
+
+/// Waits until every settings write sent before this call has run.
+pub(crate) async fn settings_barrier(_ctx: &NativeCtx) -> Result<(), String> {
+    Ok(())
+}
+
+/// `setSetting` on the `settings` slice worker.
+pub(crate) fn run_set_setting(ctx: &NativeCtx, request: Value) -> Result<(), String> {
+    run_set_setting_over(
+        engine_dispatch::engine_ctx().map(Arc::as_ref),
+        &boot_facts,
+        ctx.emitter.as_ref(),
+        request,
+        &gog_dispatch::on_presence_setting_changed,
+    )
+}
+
+/// [`run_set_setting`] over a given context, emitter and presence seam.
+fn run_set_setting_over(
+    _ctx: Option<&EngineCtx>,
+    _facts: &dyn Fn() -> SettingsFacts,
+    _emitter: &dyn FrontendEmitter,
+    _request: Value,
+    _presence_changed: &dyn Fn(bool),
+) -> Result<(), String> {
+    Ok(())
+}
+
+/// `requestAppSettings` (invoke, slice `settings`): the global settings.
+pub(crate) fn request_app_settings(ctx: Arc<NativeCtx>, _args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        request_app_settings_over(
+            &ctx,
+            engine_dispatch::engine_ctx().cloned(),
+            SettingsFacts::default,
+        )
+        .await
+    })
+}
+
+/// [`request_app_settings`] over a given engine context.
+async fn request_app_settings_over(
+    _ctx: &NativeCtx,
+    _engine: Option<Arc<EngineCtx>>,
+    _facts: fn() -> SettingsFacts,
+) -> Result<Value, String> {
+    Err("requestAppSettings:unwritten".to_string())
+}
+
 /// One fixed line per step. Fixed words only: a setting's value can be a secret, and a path names the
 /// operator.
 fn report(log: &dyn Fn(&str), step: &str, outcome: Result<bool, WriteRefusal>) {
@@ -147,7 +205,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
     use std::sync::{Arc, Mutex};
-    use std::time::SystemTime;
+    use std::time::{Duration, SystemTime};
 
     use gamelib_core::clock::SystemClock;
     use gamelib_core::shutdown::Shutdown;
@@ -157,7 +215,16 @@ mod tests {
     use gamelib_testutil::FakeHome;
     use serde_json::{json, Value};
 
-    use super::{apply_setting_over, apply_write_config_over, boot_facts, boot_settings_with};
+    use gamelib_core::emitter::FrontendEmitter;
+
+    use super::{
+        apply_setting_over, apply_write_config_over, boot_facts, boot_settings_with,
+        parse_set_setting, request_app_settings_over, run_set_setting_over, settings_barrier,
+        SETTINGS_BARRIER_JOB,
+    };
+    use crate::native_router::{
+        spawn_slice_worker_with, NativeCtx, NativeHost, NativeSendJob, SendPayload, SETTINGS_SLICE,
+    };
 
     /// A fake profile with a context over it; the settings documents live under its root.
     struct Fake {
@@ -530,6 +597,168 @@ mod tests {
             json!({"appName": "default", "key": "language", "value": "de"}),
         );
         assert!(asked.is_empty());
+    }
+
+    /// A host that opens and reveals nothing.
+    struct NoHost;
+
+    impl NativeHost for NoHost {
+        fn open_url(&self, _url: String) {}
+        fn reveal_path(&self, _path: String) {}
+    }
+
+    /// Every push, by channel and args.
+    #[derive(Default)]
+    struct Pushes(Mutex<Vec<(String, Vec<Value>)>>);
+
+    impl FrontendEmitter for Pushes {
+        fn emit(&self, channel: &str, args: Vec<Value>) {
+            self.0.lock().unwrap().push((channel.to_string(), args));
+        }
+    }
+
+    /// A native context whose settings queue writes over `engine`, each write late by `delay`, so a read
+    /// that does not wait for it sees the old value.
+    fn slow_settings_ctx(engine: Arc<EngineCtx>, delay: Duration) -> Arc<NativeCtx> {
+        let ctx = Arc::new(NativeCtx::for_tests(Arc::new(NoHost), None));
+        let queue =
+            spawn_slice_worker_with(SETTINGS_SLICE, Shutdown::new(), true, move |job| match job
+                .payload
+            {
+                SendPayload::SetSetting(request) => {
+                    std::thread::sleep(delay);
+                    run_set_setting_over(
+                        Some(&engine),
+                        &SettingsFacts::default,
+                        &Pushes::default(),
+                        request,
+                        &|_| {},
+                    )
+                }
+                SendPayload::SettingsBarrier(reply) => {
+                    reply.send(Ok(true));
+                    Ok(())
+                }
+                other => Err(format!("unexpected job: {other:?}")),
+            });
+        let _ = ctx.settings_queue.set(queue);
+        ctx
+    }
+
+    fn send(ctx: &NativeCtx, args: Value) {
+        ctx.settings_queue
+            .get()
+            .unwrap()
+            .enqueue(NativeSendJob {
+                channel: "setSetting",
+                payload: parse_set_setting(&[args]).expect("a valid send"),
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn a_read_sent_after_a_set_answers_the_new_value() {
+        let fake = Fake::new();
+        fake.boot();
+        let engine = Arc::new(Fake::context(fake.home.root()));
+        let ctx = slow_settings_ctx(Arc::clone(&engine), Duration::from_millis(100));
+        send(
+            &ctx,
+            json!({"appName": "default", "key": "language", "value": "de"}),
+        );
+        let read = tauri::async_runtime::block_on(request_app_settings_over(
+            &ctx,
+            Some(engine),
+            SettingsFacts::default,
+        ))
+        .expect("the read answers");
+        assert_eq!(read["language"], "de");
+    }
+
+    #[test]
+    fn a_barrier_with_no_queue_does_not_wait_and_is_no_channel_the_renderer_sends() {
+        let ctx = NativeCtx::for_tests(Arc::new(NoHost), None);
+        assert_eq!(
+            tauri::async_runtime::block_on(settings_barrier(&ctx)),
+            Ok(())
+        );
+        assert!(crate::ipc_contract::NATIVE_SEND_CHANNELS
+            .binary_search(&SETTINGS_BARRIER_JOB)
+            .is_err());
+    }
+
+    #[test]
+    fn a_set_setting_send_is_refused_unless_it_is_one_object_with_a_name_and_a_key() {
+        for args in [
+            vec![],
+            vec![json!(null)],
+            vec![json!({"key": "language", "value": "de"})],
+            vec![json!({"appName": "", "key": "language"})],
+            vec![json!({"appName": 7, "key": "language"})],
+            vec![json!({"appName": "a".repeat(4097), "key": "language"})],
+            vec![json!({"appName": "default"})],
+            vec![json!({"appName": "default", "key": 7})],
+            vec![json!({"appName": "default", "key": "language", "extra": 1})],
+            vec![
+                json!({"appName": "default", "key": "language"}),
+                json!("extra"),
+            ],
+        ] {
+            assert!(parse_set_setting(&args).is_err(), "{args:?}");
+        }
+        // The object is carried whole: an absent value and a null one stay apart.
+        for request in [
+            json!({"appName": "default", "key": "focusRow"}),
+            json!({"appName": "default", "key": "focusRow", "value": null}),
+        ] {
+            assert_eq!(
+                parse_set_setting(std::slice::from_ref(&request)),
+                Ok(SendPayload::SetSetting(request))
+            );
+        }
+    }
+
+    #[test]
+    fn a_refused_per_game_set_pushes_the_failure_once_and_a_global_or_written_one_none() {
+        let fake = Fake::new();
+        fake.boot();
+        let engine = Fake::context(fake.home.root());
+        let secret = "s3cret-value";
+        let run = |engine: Option<&EngineCtx>, request: Value| {
+            let pushes = Pushes::default();
+            let answer =
+                run_set_setting_over(engine, &SettingsFacts::default, &pushes, request, &|_| {});
+            (answer, pushes.0.into_inner().unwrap())
+        };
+
+        let refused = json!({"appName": "app-a", "key": "engineOverride", "value": secret});
+        let (answer, pushes) = run(Some(&engine), refused.clone());
+        assert_eq!(answer, Err("settings_set: BadEngineOverride".to_string()));
+        let failure = vec![(
+            "gameSettingWriteFailed".to_string(),
+            vec![json!({"appName": "app-a", "key": "engineOverride"})],
+        )];
+        assert_eq!(pushes, failure);
+
+        // A write that fails for want of a context is as loud as a refused one.
+        let (answer, pushes) = run(None, refused);
+        assert_eq!(answer, Err("settings_set:not-ready".to_string()));
+        assert_eq!(pushes, failure);
+
+        let (answer, pushes) = run(
+            Some(&engine),
+            json!({"appName": "default", "key": "maxWorkers", "value": secret}),
+        );
+        assert_eq!(answer, Err("settings_set: BadValue".to_string()));
+        assert!(pushes.is_empty());
+
+        let (answer, pushes) = run(
+            Some(&engine),
+            json!({"appName": "app-a", "key": "showFps", "value": true}),
+        );
+        assert_eq!(answer, Ok(()));
+        assert!(pushes.is_empty());
+        assert_eq!(game(&fake, "app-a")["app-a"], json!({"showFps": true}));
     }
 
     #[test]
