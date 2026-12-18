@@ -404,6 +404,14 @@ export interface NativeAsync {
     wait?: boolean
     pendingInstall?: boolean
   }) => Promise<ExecResult>
+  // 98.1-14: a Wine tool button (winecfg, Run EXE) on a game. Rust gathers the game's facts, runs the tool, then
+  // for a GOG title checks the install and pushes the refreshed entry, then sends the `done` status.
+  callTool: (args: {
+    tool: 'winecfg' | 'runExe'
+    exe?: string | null
+    appName: string
+    runner: Runner
+  }) => Promise<void>
   // 98.1-12: the DXVK toggle. Rust reads the game's merged settings and runs the install or removal.
   toggleDXVK: (args: {
     appName: string

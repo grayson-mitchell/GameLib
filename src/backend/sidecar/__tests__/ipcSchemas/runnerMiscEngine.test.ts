@@ -9,24 +9,10 @@ import {
   type FixtureTable
 } from 'backend/testUtils/ipcSchemaFixtures'
 
-const runnerMiscTable: FixtureTable<typeof runnerMiscAsyncArgs> = {
-  callTool: {
-    valid: [
-      [{ tool: 'winecfg', appName: 'abc', runner: 'gog' }],
-      [{ tool: 'runExe', exe: '/x/game.exe', appName: 'abc', runner: 'steam' }],
-      [{ tool: 'runExe', exe: null, appName: 'abc', runner: 'nile' }]
-    ],
-    invalid: [
-      [{ tool: 'rm', appName: 'abc', runner: 'gog' }],
-      [{ tool: 'winecfg', appName: 'abc', runner: 'epic' }],
-      [{ tool: 'winecfg', appName: '', runner: 'gog' }],
-      [{ tool: 'runExe', exe: '/x\0.exe', appName: 'abc', runner: 'gog' }],
-      [{ tool: 'winecfg', appName: 'abc', runner: 'gog', extra: 1 }]
-    ]
-  }
-  // Phase 92.3 (92.3-11): `getDefaultSavePath` is a native `app-shell` channel, and so are `getPlaytimeFromRunner`,
-  // `getLegendaryVersion`, `getAchievements` and `syncSaves` since 98.1-11; their vectors are in `nativeChannels.json`.
-}
+// Phase 92.3 (92.3-11): `getDefaultSavePath` is a native `app-shell` channel, and so are `getPlaytimeFromRunner`,
+// `getLegendaryVersion`, `getAchievements` and `syncSaves` since 98.1-11 and `callTool` since 98.1-14; their vectors are
+// in `nativeChannels.json`, so the runnerMisc domain has no zod invoke left to fixture.
+const runnerMiscTable: FixtureTable<typeof runnerMiscAsyncArgs> = {}
 
 // Phase 87 Plans 28 and 49 (D-14): `listEngineOptions`, `getDefaultEngine`, `getPerGameBottleName` and
 // `dismissEngineNotice` are native `engine` channels, and so is `getEngineState` since 98.1-13; their vectors are in

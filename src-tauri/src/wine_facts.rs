@@ -30,6 +30,7 @@ use std::path::Path;
 pub(crate) enum WineOp {
     RunCommand,
     RunCommandForGame,
+    ToolCall,
     DxvkInstallRemove,
     WinetricksApply,
     WinetricksAvailable,
@@ -43,6 +44,7 @@ impl WineOp {
         match self {
             WineOp::RunCommand => "wine_run_command",
             WineOp::RunCommandForGame => "wine_run_command_for_game",
+            WineOp::ToolCall => "wine_tool_call",
             WineOp::DxvkInstallRemove => "wine_dxvk_install_remove",
             WineOp::WinetricksApply => "wine_winetricks_apply",
             WineOp::WinetricksAvailable => "wine_winetricks_available",
@@ -90,6 +92,8 @@ pub(crate) trait WineFactReads {
     fn log(&self, message: &str, detail: &str);
     /// One wine op.
     fn wine_op(&self, op: WineOp, args: &[Value]) -> Result<Value, String>;
+    /// GOG only: brings the installed record back in line with the folder, after a tool ran over the install.
+    fn gog_check_offline_installer(&self, app_name: &str) -> Result<(), String>;
 }
 
 /// The real reaches: the engine context's settings and the shell's wine op bodies.
@@ -211,11 +215,16 @@ impl WineFactReads for ProdWineFactReads {
         match op {
             WineOp::RunCommand => wine_dispatch::rpc_wine_run_command(args),
             WineOp::RunCommandForGame => wine_dispatch::rpc_wine_run_command_for_game(args),
+            WineOp::ToolCall => wine_dispatch::rpc_wine_tool_call(args),
             WineOp::DxvkInstallRemove => wine_dispatch::rpc_wine_dxvk_install_remove(args),
             WineOp::WinetricksApply => wine_dispatch::rpc_wine_winetricks_apply(args),
             WineOp::WinetricksAvailable => wine_dispatch::rpc_wine_winetricks_available(args),
             WineOp::WinetricksInstalled => wine_dispatch::rpc_wine_winetricks_installed(args),
         }
+    }
+
+    fn gog_check_offline_installer(&self, app_name: &str) -> Result<(), String> {
+        gog_dispatch::rpc_gog_op("gog_check_offline_installer", &[json!(app_name)]).map(drop)
     }
 }
 
@@ -583,6 +592,7 @@ fn runs_in_wine(reads: &dyn WineFactReads, runner: &str, app_name: &str) -> bool
 mod tests {
     use super::*;
     use gamelib_core::clock::SystemClock;
+    use gamelib_core::emitter::FrontendEmitter;
     use gamelib_core::shutdown::Shutdown;
     use gamelib_engine::ctx::{EnginePaths, Platform, WineInstallationView};
     use gamelib_steambridge::ports::BridgeStore;
@@ -884,6 +894,21 @@ mod tests {
 
         fn wine_op(&self, op: WineOp, args: &[Value]) -> Result<Value, String> {
             self.scripted(op.name(), args)
+        }
+
+        fn gog_check_offline_installer(&self, app_name: &str) -> Result<(), String> {
+            self.scripted("gog_check_offline_installer", &[json!(app_name)])
+                .map(drop)
+        }
+    }
+
+    /// The pushes of a reply, recorded among the op calls in the order they happen.
+    impl FrontendEmitter for World {
+        fn emit(&self, channel: &str, args: Vec<Value>) {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(json!({ "push": channel, "args": args }));
         }
     }
 
@@ -1254,6 +1279,124 @@ mod tests {
                 usize::from(expected.is_some()),
                 "{executable:?}"
             );
+        }
+    }
+
+    // ── A Wine tool on a game ────────────────────────────────────────────────────────────────────────
+
+    /// The `callTool` goldens of an installed sideload title whose entry carries no `install_path`: as above, Rust
+    /// runs them from the executable's folder (98.1-14).
+    const CALL_TOOL_SIDELOAD_FROM_EXECUTABLE: [&str; 3] = [
+        "callTool/sideload-darwin-installed",
+        "callTool/sideload-darwin-run-exe",
+        "callTool/sideload-linux-installed",
+    ];
+
+    /// The golden of a failed offline-installer check, which recorded no `done`. The tool had run, so Rust sends it
+    /// (98.1-14).
+    const DONE_AFTER_A_FAILED_CHECK: &str = "callTool/gog-darwin-offline-check-rejects";
+
+    /// The golden's effects without the sidecar's in-process `gameStatusUpdate` event, which nothing listened to.
+    fn pushed_effects(golden: &Value) -> Vec<Value> {
+        golden["effects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|effect| effect.get("event").is_none())
+            .cloned()
+            .collect()
+    }
+
+    fn done(args: &Value) -> Value {
+        json!({ "push": "gameStatusUpdate", "args": [{
+            "appName": args["appName"], "runner": args["runner"], "status": "done"
+        }] })
+    }
+
+    #[test]
+    fn every_call_tool_golden_replays() {
+        let mut derived = 0;
+        let mut late_done = 0;
+        for (id, golden) in &goldens("callTool") {
+            let mut world = World::new(golden);
+            let args = golden["args"].as_array().unwrap();
+            let decoded = wine_dispatch::parse_call_tool(args);
+            // No argument, or a runner no game has: the TypeScript threw before any call, the decode refuses.
+            if args.is_empty() || args[0]["runner"] == "humble" {
+                assert!(decoded.is_err(), "{id}: {decoded:?}");
+                assert_eq!(golden["effects"], json!([]), "{id}");
+                continue;
+            }
+            assert_eq!(decoded, Ok(()), "{id}");
+            let mut expected = pushed_effects(golden);
+            if CALL_TOOL_SIDELOAD_FROM_EXECUTABLE.contains(&id.as_str()) {
+                derived += 1;
+                assert_eq!(expected[0]["args"][0]["unavailable"], "refused", "{id}");
+                if world.scenario["rust"]["engine_resolve_tool_settings"].is_null() {
+                    world.scenario["rust"]["engine_resolve_tool_settings"] = tool_settings_script();
+                }
+                let reply = wine_dispatch::call_tool_reply(&world, &world, &args[0]);
+                let (calls, reply) = world.outcome(reply);
+                assert_eq!(reply, golden["reply"], "{id}");
+                assert_eq!(calls[0]["rust"], "engine_resolve_tool_settings", "{id}");
+                assert_eq!(calls[1]["rust"], "wine_tool_call", "{id}");
+                let sent = &calls[1]["args"][0];
+                assert_eq!(sent["installPath"], "{root}/games/sideload", "{id}");
+                assert!(sent.get("unavailable").is_none(), "{id}");
+                assert!(sent.get("settings").is_some(), "{id}");
+                assert_eq!(sent["tool"], args[0]["tool"], "{id}");
+                assert_eq!(sent.get("exe"), args[0].get("exe"), "{id}");
+                assert_eq!(calls[2], done(&args[0]), "{id}");
+                assert_eq!(calls.as_array().unwrap().len(), 3, "{id}");
+                continue;
+            }
+            if id == DONE_AFTER_A_FAILED_CHECK {
+                late_done += 1;
+                expected.push(done(&args[0]));
+            }
+            let reply = wine_dispatch::call_tool_reply(&world, &world, &args[0]);
+            let (calls, reply) = world.outcome(reply);
+            assert_eq!(calls, Value::Array(expected), "{id}: the calls and pushes");
+            assert_eq!(reply, golden["reply"], "{id}: the reply");
+        }
+        assert_eq!(derived, CALL_TOOL_SIDELOAD_FROM_EXECUTABLE.len());
+        assert_eq!(late_done, 1);
+    }
+
+    #[test]
+    fn a_tool_call_refuses_bad_arguments() {
+        let refused =
+            |args: Value| wine_dispatch::parse_call_tool(args.as_array().unwrap()).unwrap_err();
+        let call = |key: &str, value: Value| {
+            let mut call = json!({ "tool": "winecfg", "appName": "1", "runner": "gog" });
+            call[key] = value;
+            json!([call])
+        };
+        assert_eq!(refused(json!([])), ("(args)", "too_small"));
+        assert_eq!(
+            refused(call("tool", json!("rm"))),
+            ("0.tool", "invalid_value")
+        );
+        assert_eq!(
+            refused(call("appName", json!(""))),
+            ("0.appName", "too_small")
+        );
+        assert_eq!(
+            refused(call("runner", json!("epic"))),
+            ("0.runner", "invalid_value")
+        );
+        assert_eq!(refused(call("exe", json!(1))), ("0.exe", "invalid_type"));
+        assert_eq!(
+            refused(call("exe", json!("/x\0.exe"))),
+            ("0.exe", "invalid_value")
+        );
+        assert_eq!(
+            refused(call("exe", json!("x".repeat(4097)))),
+            ("0.exe", "too_big")
+        );
+        assert_eq!(refused(call("extra", json!(1))), ("0", "unrecognized_keys"));
+        for good in [json!(null), json!("/games/setup.exe")] {
+            assert!(wine_dispatch::parse_call_tool(call("exe", good).as_array().unwrap()).is_ok());
         }
     }
 }

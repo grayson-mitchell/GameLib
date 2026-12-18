@@ -1122,6 +1122,7 @@ impl NativeRouter {
             "runWineCommandForGame",
             wine_dispatch::run_wine_command_for_game,
         );
+        invoke.insert("callTool", wine_dispatch::call_tool);
         invoke.insert("toggleVKD3D", wine_dispatch::toggle_vkd3d);
         invoke.insert("winetricksApply", wine_dispatch::winetricks_apply);
         invoke.insert("winetricksAvailable", wine_dispatch::winetricks_available);

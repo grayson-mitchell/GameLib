@@ -62,8 +62,7 @@ const NO_REGISTRATION_OWNER: Record<string, string> = {
   // Phase 87 Plan 34 (D-23): the three DXVK toggles are scheduled resolvers (`engineWineResolvers.ts`), not
   // `*FlowRegistration.ts` handles.
   // Phase 87 Plan 35 (D-23): the Winetricks apply and catalog reads are scheduled resolvers.
-  // Phase 87 Plan 36 (D-23): `callTool` is a scheduled resolver.
-  'Async:callTool': 'runnerMisc',
+  // Phase 87 Plan 36 (D-23) listed `callTool` here as a scheduled resolver; it is a native channel since 98.1-14.
   // Phase 94 Plan 11 (86 D-24): `shortcutsExists` is a scheduled resolver (`shortcutsResolvers.ts`), answered by Rust,
   // not a `*FlowRegistration.ts` handle.
   'Async:shortcutsExists': 'shortcuts',
@@ -435,7 +434,8 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
     // Phase 98.1 Plan 12 (2026-12-19): 72 -> 66. The three DXVK toggles and the three Winetricks channels are native `wine` channels.
     // Phase 98.1 Plan 13 (2026-12-19): 66 -> 65. `getEngineState` is a native `engine` channel. 65 -> 63 at the same plan:
     // `runWineCommand` and `runWineCommandForGame` are native `wine` channels.
-    expect(Object.keys(NO_REGISTRATION_OWNER)).toHaveLength(63)
+    // Phase 98.1 Plan 14 (2026-12-19): 63 -> 62. `callTool` is a native `wine` channel.
+    expect(Object.keys(NO_REGISTRATION_OWNER)).toHaveLength(62)
   })
 
   it('(d) near-miss: a manifest-owned channel leaves the computed owner-less set', () => {

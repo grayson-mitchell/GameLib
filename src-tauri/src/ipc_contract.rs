@@ -164,7 +164,6 @@ pub(crate) enum RustInvokeChannel {
     WineReleasesInfoReady,
     WineValid,
     WineDiscoverCrossover,
-    WineToolCall,
     ConnectivityStatus,
     ConnectivityRecheck,
     EngineBottlePrepare,
@@ -422,7 +421,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::WineReleasesInfoReady,
         RustInvokeChannel::WineValid,
         RustInvokeChannel::WineDiscoverCrossover,
-        RustInvokeChannel::WineToolCall,
         RustInvokeChannel::ConnectivityStatus,
         RustInvokeChannel::ConnectivityRecheck,
         RustInvokeChannel::EngineBottlePrepare,
@@ -680,7 +678,6 @@ impl RustInvokeChannel {
             "wine_releases_info_ready" => Some(RustInvokeChannel::WineReleasesInfoReady),
             "wine_valid" => Some(RustInvokeChannel::WineValid),
             "wine_discover_crossover" => Some(RustInvokeChannel::WineDiscoverCrossover),
-            "wine_tool_call" => Some(RustInvokeChannel::WineToolCall),
             "connectivity_status" => Some(RustInvokeChannel::ConnectivityStatus),
             "connectivity_recheck" => Some(RustInvokeChannel::ConnectivityRecheck),
             "engine_bottle_prepare" => Some(RustInvokeChannel::EngineBottlePrepare),
@@ -940,7 +937,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::WineReleasesInfoReady => "wine_releases_info_ready",
             RustInvokeChannel::WineValid => "wine_valid",
             RustInvokeChannel::WineDiscoverCrossover => "wine_discover_crossover",
-            RustInvokeChannel::WineToolCall => "wine_tool_call",
             RustInvokeChannel::ConnectivityStatus => "connectivity_status",
             RustInvokeChannel::ConnectivityRecheck => "connectivity_recheck",
             RustInvokeChannel::EngineBottlePrepare => "engine_bottle_prepare",
@@ -1305,6 +1301,7 @@ pub(crate) fn is_renderer_channel(name: &str) -> bool {
 pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "authAmazon",
     "authGOG",
+    "callTool",
     "changeInstallPath",
     "checkDiskSpace",
     "checkSteamInstalled",
@@ -4353,18 +4350,6 @@ pub(crate) struct WineDiscoverCrossoverArgs;
 impl WineDiscoverCrossoverArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct WineToolCallArgs {
-    pub(crate) request: Value,
-}
-
-impl WineToolCallArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "wine_tool_call:bad-args".to_string())?.clone()).map_err(|_| "wine_tool_call:bad-args".to_string())?;
-        Ok(Self { request })
     }
 }
 

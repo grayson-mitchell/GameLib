@@ -200,9 +200,8 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 87 plan 56a: engine_fallback_ensure is the first-need ~228 MB pinned-engine download, ended by its own result, the
     // caller's engine_cancel or the shutdown (D-17). Not a dialog channel.
     'RUST_ENGINE_FALLBACK_ENSURE',
-    // Phase 87 plan 36: wine_tool_call runs one wine command for the Wine tool buttons (winecfg, Run EXE in prefix),
-    // ended by the program or the shutdown. Not a dialog channel. (98.1-13: the two run-command calls retired.)
-    'RUST_WINE_TOOL_CALL',
+    // Phase 87 plan 36's wine command calls retired: the two run-command ones at 98.1-13, the Wine tool buttons' at
+    // 98.1-14 (their channels are native).
     // Phase 88.1 plan 08: launch_verify_wine_prefix may wait on a wineboot for a cold prefix (haveToWait), past the generic
     // 60 s cap; the wine command core bounds and reaps it and the shutdown cancels it. Not a dialog channel either.
     'RUST_LAUNCH_VERIFY_WINE_PREFIX',

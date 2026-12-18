@@ -91,7 +91,8 @@ import { dirname, join } from 'path'
 // 337 -> 336 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); measured 336.
 // 336 -> 332 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 332.
 // 332 -> 329 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 329.
-const BACKEND_FILES_FLOOR = 329
+// 329 -> 328 at 98.1-14 (2026-12-19): `testUtils/wineFactsOracle/harness.ts` is deleted with the recorder's last cases (`callTool` is native); measured 328.
+const BACKEND_FILES_FLOOR = 328
 const ENGINEWINE_DIR = 'src/backend/enginewine'
 /**
  * Directories whose exported values and typed Rust calls are discovered as schedule rows. 88 adds
@@ -99,6 +100,7 @@ const ENGINEWINE_DIR = 'src/backend/enginewine'
  * directory contributes no files (the second does not exist until a 88 plan creates it).
  */
 const SHIM_DIRS = [ENGINEWINE_DIR, 'src/backend/launchrust'] as const
+// Deleted with the last resolver (98.1-14). Discovery still reads the path, so a resolver put back there is unscheduled.
 const RESOLVERS_FILE = 'src/backend/sidecar/engineWineResolvers.ts'
 const CHANNEL_PREFIXES = [
   'RUST_ENGINE_',
@@ -300,9 +302,10 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     file: 'src/backend/enginewine/wineManager.ts',
     shape: 'shim',
     channel: 'RUST_WINE_RELEASES_INFO_READY',
-    callers: ['src/backend/sidecar/engineWineResolvers.ts'],
+    callers: ['src/backend/sidecar/wineReleasesListener.ts'],
     // Only caller: the `releasesInfoReady` listener in engineWineResolvers.ts:426, emitted by utils/releases.ts; not a launch path, so it goes with the resolvers in 98 (88-02, RESEARCH open question 8).
     // 98-02 (2026-12-17): 98 -> 98.4. The listener in `engineWineResolvers.ts` is fed by `utils/releases.ts` (98.4, app-shell releases), so it must outlive that emitter or the wine list refresh drops silently; the file's `registerEngineWineResolvers` wiring follows this row when the 98.1 channels leave.
+    // 98.1-14 (2026-12-19): the listener moved to `sidecar/wineReleasesListener.ts` with `callTool` native.
     deletedBy: 98.4
   },
   // 87-24 (D-15, D-22): the wine core. `validWine` was its one async TS reach; its last caller was the TS command runner's
@@ -474,27 +477,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // the DXVK toggle and Winetricks rows left with their resolvers (Rust gathers their facts, `wine_facts.rs`), and the
   // file's `wiring` moved to the `getEngineState` row. 98.1-13: that row left with its resolver too, and the `wiring`
   // moved to the `runWineCommandForGame` row.
-  // 87-35 (D-23): the Winetricks family's resolvers, registered by the same `registerEngineWineResolvers`. The
-  // TS-only input is the Wine environment a game's tools act on (`target`: the tool settings or the reason there are
-  // none, decided by `services/winetricksTarget.ts` from the game config, the live launch selection and the bottle
-  // markers); Phase 98 deletes the resolvers with the config and the engine state those read.
-  // Every resolver row now lists `launcher.ts` among its callers: it imports `engineWineResolvers.ts` for
-  // `runWineCommandForGame` (87-36), and the importer check is per file.
-  // 87-36 (D-23): the Wine tool buttons' `callTool`. `facts` is the game's library entry and tool settings
-  // (`services/gameCommandFacts.ts`); the GOG offline-installer check, the library push and the `done` status run in
-  // the registration after it, in the TS order. 98.1-13: the `runWineCommandForGame` and `runWineCommand` rows left
-  // with their resolvers (Rust answers both), and the file's `wiring` moved here.
-  {
-    name: 'callTool',
-    file: 'src/backend/sidecar/engineWineResolvers.ts',
-    shape: 'resolver',
-    inputs: ['facts'],
-    channel: 'RUST_WINE_TOOL_CALL',
-    wiring: ['registerEngineWineResolvers'],
-    callers: ['src/backend/sidecar/handlers.ts'],
-    // 98-02 (2026-12-17): 98 -> 98.1. A 98.1 Wine fact channel.
-    deletedBy: 98.1
-  },
+  // 98.1-14 (2026-12-19): the `callTool` row, the last resolver, is deleted (`callTool` is native; Rust gathers its
+  // facts), and with it the Winetricks and Wine tool notes above it. No resolver row remains.
   // 87-26 (D-22 deviation, for the checker and the operator): `getDefaultWineBinary` is read synchronously by
   // `getFactoryDefaults` in config.ts before any rustInvoke transport exists, so it cannot become an async shim over
   // the Rust `default_wine_from_path`; it stays as a twin pinned to the shared `default_wine.json` vectors that

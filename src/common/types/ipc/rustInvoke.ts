@@ -125,7 +125,6 @@ import {
   RUST_STEAMCM_STORE_APPDETAILS,
   RUST_STEAMCM_STORE_ENRICH,
   RUST_WINE_DISCOVER_CROSSOVER,
-  RUST_WINE_TOOL_CALL,
   RUST_CONNECTIVITY_STATUS,
   RUST_CONNECTIVITY_RECHECK,
   RUST_ENGINE_BOTTLE_PREPARE,
@@ -1542,12 +1541,6 @@ export const rustInvokeArgs = {
   // Phase 87 (SVC-02, 87-26): wine discovery. `wine_discover_crossover` takes nothing; the shell builds the
   // crate's DiscoveryHost itself (T-87-71).
   [RUST_WINE_DISCOVER_CROSSOVER]: empty,
-  // Phase 87 (SVC-02, 87-36): `callTool`'s winecfg and runExe. One object, the tool, the exe and the game facts,
-  // opaque here and decoded strictly by the crate (`CallToolArgs`, deny_unknown_fields). The wine host facts are the
-  // shell's.
-  [RUST_WINE_TOOL_CALL]: z.tuple([
-    z.unknown().meta({ title: 'request', 'x-rust-value': true })
-  ]),
   // Phase 98 (98-09): the sidecar connectivity mirror's boot seed: no argument, answers the Rust connectivity owner's last push.
   [RUST_CONNECTIVITY_STATUS]: empty,
   // Phase 98 (98-09): a fresh offline finding for the Rust connectivity owner: `[reason, finding]`, two words of 1 to 128 bytes (Rust decodes them again).

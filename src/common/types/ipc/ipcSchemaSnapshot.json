@@ -129,59 +129,15 @@
     {
       "channel": "callTool",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "tool": {
-                "type": "string",
-                "enum": [
-                  "winecfg",
-                  "runExe"
-                ]
-              },
-              "exe": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "runner": {
-                "type": "string",
-                "enum": [
-                  "legendary",
-                  "gog",
-                  "sideload",
-                  "nile",
-                  "steam"
-                ]
-              }
-            },
-            "required": [
-              "tool",
-              "appName",
-              "runner"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "call",
+          "type": "{ tool: 'winecfg' | 'runExe', exe?: string (0..4096) | null, appName: string (1..4096), runner: Runner }",
+          "strict": true
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "cancelDownload",

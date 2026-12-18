@@ -2972,6 +2972,101 @@
         ]
       ]
     },
+    "callTool": {
+      "kind": "invoke",
+      "slice": "wine",
+      "args": [
+        {
+          "name": "call",
+          "type": "{ tool: 'winecfg' | 'runExe', exe?: string (0..4096) | null, appName: string (1..4096), runner: Runner }",
+          "strict": true
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [
+          {
+            "tool": "winecfg",
+            "appName": "Quail",
+            "runner": "legendary"
+          }
+        ],
+        [
+          {
+            "tool": "runExe",
+            "exe": "/games/setup.exe",
+            "appName": "1207658930",
+            "runner": "gog"
+          }
+        ],
+        [
+          {
+            "tool": "runExe",
+            "exe": null,
+            "appName": "1",
+            "runner": "nile"
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["winecfg"],
+        [
+          {
+            "tool": "rm",
+            "appName": "1",
+            "runner": "gog"
+          }
+        ],
+        [
+          {
+            "tool": "winecfg",
+            "appName": "",
+            "runner": "gog"
+          }
+        ],
+        [
+          {
+            "tool": "winecfg",
+            "appName": "1",
+            "runner": "epic"
+          }
+        ],
+        [
+          {
+            "tool": "runExe",
+            "exe": 1,
+            "appName": "1",
+            "runner": "gog"
+          }
+        ],
+        [
+          {
+            "tool": "runExe",
+            "exe": "/x\u0000.exe",
+            "appName": "1",
+            "runner": "gog"
+          }
+        ],
+        [
+          {
+            "tool": "winecfg",
+            "appName": "1",
+            "runner": "gog",
+            "extra": 1
+          }
+        ],
+        [
+          {
+            "tool": "winecfg",
+            "appName": "1",
+            "runner": "gog"
+          },
+          "extra"
+        ]
+      ]
+    },
     "toggleDXVK": {
       "kind": "invoke",
       "slice": "wine",

@@ -244,7 +244,9 @@ describe('rustInvokeArgs', () => {
     // 98.1-13 (2026-12-19): 257 -> 256, engine_state_get retired (the native getEngineState calls it in process). Measured 256.
     // 256 -> 254 at the same plan: wine_run_command and wine_run_command_for_game retired (their channels are native).
     // Measured 254.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(254)
+    // 98.1-14 (2026-12-19): 254 -> 253, wine_tool_call retired (the native `callTool` calls it in process).
+    // Measured 253.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(253)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {

@@ -24,6 +24,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
+use gamelib_core::emitter::FrontendEmitter;
 use gamelib_store::migrate::strip::accepts;
 use gamelib_store::schema::schemas;
 use gamelib_wine::ctx::WineCtx;
@@ -1275,6 +1276,13 @@ pub(crate) fn parse_run_for_game(args: &[Value]) -> Result<(), Rejection> {
             "pendingInstall",
         ],
     )?;
+    game_identity(map)?;
+    command_parts(map)?;
+    optional_flags(map, &["wait", "pendingInstall"])
+}
+
+/// The game of a call: an `appName` of 1 to 4096 characters and one of the five runners.
+fn game_identity(map: &Map<String, Value>) -> Result<(), Rejection> {
     let Some(Value::String(app_name)) = map.get("appName") else {
         return Err(("0.appName", "invalid_type"));
     };
@@ -1290,8 +1298,33 @@ pub(crate) fn parse_run_for_game(args: &[Value]) -> Result<(), Rejection> {
     {
         return Err(("0.runner", "invalid_value"));
     }
-    command_parts(map)?;
-    optional_flags(map, &["wait", "pendingInstall"])
+    Ok(())
+}
+
+/// The tools the Wine tool buttons run.
+const CALL_TOOLS: [&str; 2] = ["winecfg", "runExe"];
+
+/// Decodes the one argument of `callTool`: a tool, a game of one of the five runners and, optionally, the
+/// executable a `runExe` runs (absent and `null` are both none).
+pub(crate) fn parse_call_tool(args: &[Value]) -> Result<(), Rejection> {
+    let map = command_object(args, &["tool", "exe", "appName", "runner"])?;
+    if !map
+        .get("tool")
+        .and_then(Value::as_str)
+        .is_some_and(|tool| CALL_TOOLS.contains(&tool))
+    {
+        return Err(("0.tool", "invalid_value"));
+    }
+    match map.get("exe") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(exe)) if exe.chars().count() > COMMAND_TEXT_MAX => {
+            return Err(("0.exe", "too_big"))
+        }
+        Some(Value::String(exe)) if exe.contains('\0') => return Err(("0.exe", "invalid_value")),
+        Some(Value::String(_)) => {}
+        Some(_) => return Err(("0.exe", "invalid_type")),
+    }
+    game_identity(map)
 }
 
 /// `runWineCommand`: the command, the global settings filling what its `gameSettings` leave out (the caller's
@@ -1325,6 +1358,72 @@ pub(crate) fn run_for_game_reply(reads: &dyn WineFactReads, call: &Value) -> Res
     request["wait"] = json!(pending && call["wait"] == true);
     request["protonVerb"] = json!("runinprefix");
     reads.wine_op(WineOp::RunCommandForGame, &[request])
+}
+
+/// `callTool`: `winecfg` or `runExe` on a game, `wait` false, through the same Rust guards as a command on a game;
+/// then, for a GOG title, the offline-installer check (a modified install is pushed to the library); then `done`.
+///
+/// A tool call that fails started nothing (the crate refuses a call before it spawns), so its error is the whole
+/// answer. Once the tool call returned, `done` is sent whatever the check answers: a failed check pushes nothing
+/// and is the call's error, after `done`.
+pub(crate) fn call_tool_reply(
+    reads: &dyn WineFactReads,
+    emitter: &dyn FrontendEmitter,
+    call: &Value,
+) -> Result<Value, String> {
+    let runner = call["runner"].as_str().unwrap_or_default();
+    let app_name = call["appName"].as_str().unwrap_or_default();
+    let mut request = game_command_facts(reads, runner, app_name, false, true)?;
+    request["tool"] = call["tool"].clone();
+    if let Some(exe) = call["exe"].as_str() {
+        request["exe"] = json!(exe);
+    }
+    reads.wine_op(WineOp::ToolCall, &[request])?;
+    let checked = if runner == "gog" {
+        push_checked_gog_entry(reads, emitter, app_name)
+    } else {
+        Ok(())
+    };
+    emitter.emit(
+        "gameStatusUpdate",
+        vec![json!({ "appName": app_name, "runner": runner, "status": "done" })],
+    );
+    checked.map(|()| Value::Null)
+}
+
+/// A tool can run an offline installer or an uninstaller over a GOG install: the installed record is checked
+/// against the folder, and the entry the library then holds is pushed. A title the library does not hold pushes
+/// nothing.
+fn push_checked_gog_entry(
+    reads: &dyn WineFactReads,
+    emitter: &dyn FrontendEmitter,
+    app_name: &str,
+) -> Result<(), String> {
+    reads.gog_check_offline_installer(app_name)?;
+    if let Some(entry) = reads.library_entry("gog", app_name)? {
+        emitter.emit("pushGameToLibrary", vec![entry]);
+    }
+    Ok(())
+}
+
+/// The native `callTool` handler (slice `wine`), on a plain thread as [`run_wine_command`]: the thread holds a
+/// shutdown registrant until the tool's program ends.
+pub(crate) fn call_tool(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        parse_call_tool(&args)
+            .map_err(|(path, code)| invalid_args("callTool", &[path], &[code]))?;
+        wine_ctx().ok_or_else(|| "callTool: not ready".to_string())?;
+        settings_native::settings_barrier(&ctx).await?;
+        let emitter = Arc::clone(&ctx.emitter);
+        compat_native::held("wine-call-tool", move || {
+            call_tool_reply(
+                &ProdWineFactReads::new("callTool")?,
+                emitter.as_ref(),
+                &args[0],
+            )
+        })
+        .await
+    })
 }
 
 /// The native `runWineCommand` handler (slice `wine`): one wine command in the prefix the caller's `gameSettings`
@@ -1498,10 +1597,11 @@ pub(crate) fn rpc_wine_run_command_for_game(args: &[Value]) -> Result<Value, Str
     )
 }
 
-/// The `wine_tool_call` `rustInvoke` arm (the `callTool` resolver, 87-36): one object, the tool (`winecfg` or
+/// The `wine_tool_call` in-process op (the `callTool` channel): one object, the tool (`winecfg` or
 /// `runExe`), the exe a `runExe` runs and the same game facts `wine_run_command_for_game` takes, to which the shell
 /// adds [`wine_run_host`]. The crate decodes it strictly (`wine_tool_call:bad-args`) and runs the tool's wine
-/// command through the same guards; it answers null (a refused tool is one log line). Unbounded in the sidecar.
+/// command through the same guards; it answers null (a refused tool is one log line). It runs until the program ends
+/// or the app shuts down.
 pub(crate) fn rpc_wine_tool_call(args: &[Value]) -> Result<Value, String> {
     WineToolCallArgs::from_args(args)?;
     let [request @ Value::Object(_)] = args else {

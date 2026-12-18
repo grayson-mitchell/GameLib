@@ -460,9 +460,9 @@ const IN_SCOPE_SUITES = [
  * `createAppShellState()` instances, with no path
  * module, `homedir()`, filesystem or child process.
  *
- * `engineWineResolvers.test.ts` (Phase 87 Plan 34) is structurally contained: it drives the scheduled
- * resolvers over a fake `requestRustInvoke` and an in-memory `createIpcRegistry()`, and reaches no path
- * module, `homedir()`, filesystem or child process.
+ * `wineReleasesListener.test.ts` (98.1-14, from the Phase 87 Plan 34 resolver suite) is structurally contained: it
+ * drives the listener over a fake `requestRustInvoke` and an in-memory event emitter, and reaches no path module,
+ * `homedir()`, filesystem or child process.
  *
  * `shortcutsResolvers.test.ts` (Phase 94 Plans 11 and 22) is structurally contained: it drives the scheduled
  * shortcut resolvers over fake library managers and a fake `requestRustInvoke` and an in-memory
@@ -494,7 +494,6 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'electronReachLedger.test.ts',
   'electronUntouched.test.ts',
   'engineTempSweepBootWire.test.ts',
-  'engineWineResolvers.test.ts',
   'eosOverlayFlows.test.ts',
   'externalDynamicImportGate.test.ts',
   'flowRegistrationCensus.test.ts',
@@ -552,7 +551,8 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'storeLayer.test.ts',
   'structuralContainment.test.ts',
   'testContainment.test.ts',
-  'wakeLock.test.ts'
+  'wakeLock.test.ts',
+  'wineReleasesListener.test.ts'
 ]
 
 describe('Block B: declared-list source gate over the in-scope suites (34.2 gap cycle 2, plan 34.2-18; three since 84-06)', () => {

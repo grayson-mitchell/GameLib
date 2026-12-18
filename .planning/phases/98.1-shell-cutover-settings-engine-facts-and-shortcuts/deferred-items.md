@@ -63,6 +63,11 @@ Found during execution, outside the plan that found them.
   `runWineCommandForGame/sideload-{darwin,linux}-installed` and `sideload-darwin-no-install-path` stay as recorded
   and the replay asserts the new answer. `callTool` (winecfg, Run EXE) still gathers in TypeScript and still has the
   defect until 98.1-14 moves it onto the same function. Proven by tests, not run in the app.
+- **98.1-02 sideload item, resolved by 98.1-14 (2026-12-19):** `callTool` (winecfg, Run EXE) is native and gathers
+  through `wine_facts::game_command_facts`, so an installed sideload title runs a tool from its executable's folder.
+  The goldens `callTool/sideload-{darwin,linux}-installed` and `sideload-darwin-run-exe` stay as recorded and
+  `every_call_tool_golden_replays` asserts the new answer. All the wine channels of the item are now fixed. Proven by
+  tests, not run in the app. The separate 98.1-03 item on shortcut requests (98.1-15) stays open.
 - **Found by 98.1-13 (2026-12-19), not fixed (out of scope):** `assertCommandParts` and `CommandShapeError`'s use of
   it (`src/backend/sidecar/rendererPathGuard.ts`) have no production caller, only their own test, and the file's
   header still says `runWineCommandForGame` uses it. The live guard is Rust's (`parse_run_for_game` and the

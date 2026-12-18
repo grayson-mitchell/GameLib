@@ -226,7 +226,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::WineDiscoverCrossover => {
             wine_dispatch::rpc_wine_discover_crossover(args)
         }
-        RustInvokeChannel::WineToolCall => wine_dispatch::rpc_wine_tool_call(args),
         RustInvokeChannel::ConnectivityStatus => connectivity_native::rpc_connectivity_status(args),
         RustInvokeChannel::ConnectivityRecheck => {
             connectivity_native::rpc_connectivity_recheck(args)

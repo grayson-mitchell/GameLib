@@ -192,7 +192,8 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // `engineOverrideWriteGuard.test.ts` deleted (every settings channel is native); measured 1085.
 // 1085 -> 1080 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 1080.
 // 1080 -> 1077 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 1077.
-const SCANNED_FILES_FLOOR = 1077
+// 1077 -> 1076 at 98.1-14 (2026-12-19): `testUtils/wineFactsOracle/harness.ts` is deleted with the recorder's last cases (`callTool` is native); measured 1076.
+const SCANNED_FILES_FLOOR = 1076
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

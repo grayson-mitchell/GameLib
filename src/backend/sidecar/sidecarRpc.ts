@@ -50,7 +50,6 @@ import {
   RUST_ENGINE_FALLBACK_ENSURE,
   RUST_KNOWNFIX_APPLY_REGISTRY,
   RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV,
-  RUST_WINE_TOOL_CALL,
   RUST_LAUNCH_PREPARE,
   RUST_LAUNCH_PREPARE_WINE_BEGIN,
   RUST_LAUNCH_PREPARE_WINE_FINISH,
@@ -218,9 +217,8 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * Ninth and tenth (87-34, 87-35: the DXVK install and the Winetricks reads and apply) were retired by 98.1-12: their
  * callers are native channels of the shell.
  *
- * Eleventh (Phase 87, 87-36): `wine_tool_call` runs one wine command on a game for the Wine tool buttons (winecfg, Run
- * EXE in prefix): it ends with the program or the app shutdown, with no limit of its own. The command on a game that
- * stood beside it is a native channel of the shell since 98.1-13.
+ * Eleventh (Phase 87, 87-36) was the wine command of the Wine tool buttons (winecfg, Run EXE in prefix), retired by
+ * 98.1-14: `callTool` is a native channel of the shell, as the command on a game beside it is since 98.1-13.
  *
  * Twelfth (Phase 87, 87-42): `engine_bottle_prepare` may download DXVK and run the restore through the engine's own
  * Wine: it has no limit of its own beyond the app shutdown. The wineserver stop (its own 15 s cap), the marker, ledger,
@@ -404,7 +402,6 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_RESOLVE_TOOL_SETTINGS,
   RUST_ENGINE_FALLBACK_ENSURE,
-  RUST_WINE_TOOL_CALL,
   RUST_LAUNCH_VERIFY_WINE_PREFIX,
   RUST_LAUNCH_PREPARE,
   RUST_LAUNCH_PREPARE_WINE_BEGIN,

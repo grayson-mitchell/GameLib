@@ -69,7 +69,7 @@ import { registerGameDetailsFlows } from './gameDetailsFlowRegistration'
 import { registerShellFilesFlows } from './shellFilesFlowRegistration'
 import { registerLoginWindowSeam } from './loginSeamRegistration'
 import { registerOAuthLoginFlows } from './oauthLoginFlowRegistration'
-import { registerEngineWineResolvers } from './engineWineResolvers'
+import { registerWineReleasesListener } from './wineReleasesListener'
 import { registerSteamLibraryMirror } from 'backend/storeManagers/steam/mirror/SteamLibraryMirror'
 import { registerSteamMacArchVerdictListener } from 'backend/storeManagers/steam/mirror/oneWayFrames'
 import {
@@ -91,8 +91,6 @@ import { registerNileLibraryChangedListener } from 'backend/storeManagers/nile/m
 import { registerShortcutsResolvers } from './shortcutsResolvers'
 import { managerDepsFromServices } from '../services/managerDeps'
 import { isCLINoGui } from '../constants/environment'
-import type { GameCommandSource } from '../services/gameCommandFacts'
-import { gatherGameCommandFacts } from '../services/gameCommandFacts'
 import { registerStoreWriteHandlers } from './storeWriteHandlers'
 
 /**
@@ -100,35 +98,6 @@ import { registerStoreWriteHandlers } from './storeWriteHandlers'
  * boot step (D-08), after the logger and before the RPC server binds; importing
  * this module registers nothing.
  */
-/** The config, app-info and host slices the Wine-tools and runner-misc registrations read. */
-function toolSlices(services: BootServices) {
-  return {
-    config: services.config,
-    gameConfigs: services.gameConfigs,
-    appInfo: services.appInfo,
-    dialogs: services.host.dialogs,
-    sendFrontendMessage: services.host.sendFrontendMessage,
-    appState: services.host.appState,
-    notifications: services.host.notifications,
-    onlineMonitor: services.onlineMonitor,
-    requestRustInvoke: services.host.requestRustInvoke,
-    storeRoot: services.storeRoot,
-    paths: services.paths,
-    aborts: services.aborts,
-    appRuntime: services.appRuntime,
-    steamBottle: services.steamBottle,
-    steamLaunchRuntime: services.steamLaunchRuntime
-  }
-}
-
-/** The source the game-command facts and their tool target read (`services/winetricksTarget.ts`). */
-function engineSourceFrom(services: BootServices): GameCommandSource {
-  return {
-    libraryManagers: services.managers.library,
-    ...toolSlices(services)
-  }
-}
-
 export function registerHandlers(deps: {
   log: LogSink
   services: BootServices
@@ -255,19 +224,12 @@ export function registerHandlers(deps: {
   })
   // The runner auth channels (`login`, `logoutLegendary`, `authAmazon`, `getAmazonUserInfo`, `logoutAmazon` and the GOG pair before them) are
   // native channels of the Rust shell (92.3-15 retired the last of them with `runnerAuthFlowRegistration.ts`): nothing registers them here.
-  // Phase 87 (D-23): the scheduled resolvers of the engine and wine services (the wine commands, the tool buttons
-  // and the wine releases listener). `gameCommandFacts` is the decision TypeScript keeps: the facts about a game only
-  // the library holds. The DXVK toggles and the Winetricks channels are native since 98.1-12, the engine state since
-  // 98.1-13.
-  const engineSource = engineSourceFrom(deps.services)
-  registerEngineWineResolvers({
-    ipc,
-    managers: deps.services.managers,
-    sendFrontendMessage: deps.services.host.sendFrontendMessage,
+  // Phase 87 (D-23): the wine releases listener, all that is left of the engine and wine resolvers. The DXVK toggles
+  // and the Winetricks channels are native since 98.1-12, the engine state and the run-command channels since 98.1-13,
+  // the Wine tool buttons since 98.1-14.
+  registerWineReleasesListener({
     appRuntime: deps.services.appRuntime,
-    requestRustInvoke: deps.services.host.requestRustInvoke,
-    gameCommandFacts: (runner, appName, opts) =>
-      gatherGameCommandFacts(engineSource, runner, appName, opts)
+    requestRustInvoke: deps.services.host.requestRustInvoke
   })
   // Phase 89 (89-15, D-01): Rust's Steam library owner tells the read-only mirror what changed. Read per frame, because
   // the library state is built at boot after the handlers are registered.

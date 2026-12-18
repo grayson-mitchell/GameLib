@@ -1068,18 +1068,6 @@ export const RUST_WINE_VALID = 'wine_valid' as const
 export const RUST_WINE_DISCOVER_CROSSOVER = 'wine_discover_crossover' as const
 
 /**
- * Phase 87 (SVC-02, 87-36): `wine_tool_call` is `callTool`'s wine command: `winecfg` or `runExe` on a game, each one
- * `wine_run_command_for_game` with the TS's fixed arguments (`wait` false, the exe's directory as the start
- * folder; a `runExe` with no exe runs nothing). Args: one object, the tool (`winecfg` | `runExe`), the exe a
- * `runExe` runs and the same game facts `wine_run_command_for_game` takes (`gameCommandFacts`), through the same
- * guards; the shell adds the wine host facts. Resolves null. What the TS handler did after the command (the GOG
- * offline-installer check, `pushGameToLibrary`, the final `gameStatusUpdate done`) reads the library and sends the
- * renderer's messages, so it stays in the `callTool` registration of `engineWineResolvers.ts`, which is the
- * op's one caller. A tool runs until the program ends: listed in the sidecar's `UNBOUNDED_RUST_CHANNELS`.
- */
-export const RUST_WINE_TOOL_CALL = 'wine_tool_call' as const
-
-/**
  * Phase 98 (98-09): the sidecar connectivity mirror's boot seed. `connectivity_status` takes `[]` and answers the Rust connectivity owner's
  * last push, `{ status, retryIn, epoch, seq }` (the same picture a `connectivityMirror` frame carries). A read of memory, so the channel is
  * bounded. Its one caller is `online_monitor.ts`'s mirror at start. Deleted with the mirror in Phase 98.5.
@@ -2062,7 +2050,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_WINE_RELEASES_INFO_READY,
   RUST_WINE_VALID,
   RUST_WINE_DISCOVER_CROSSOVER,
-  RUST_WINE_TOOL_CALL,
   RUST_CONNECTIVITY_STATUS,
   RUST_CONNECTIVITY_RECHECK,
   RUST_ENGINE_BOTTLE_PREPARE,
