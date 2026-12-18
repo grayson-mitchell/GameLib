@@ -1,0 +1,105 @@
+{
+  "case": "game-second-key",
+  "description": "two setSetting calls on the same game",
+  "platform": "mac",
+  "defaultWine": {
+    "bin": "/opt/oracle/wine/bin/wine",
+    "name": "wine",
+    "type": "wine",
+    "wineserver": "/opt/oracle/wine/bin/wineserver"
+  },
+  "before": {
+    "config": {
+      "defaultSettings": {
+        "language": "fr",
+        "enableEsync": false,
+        "maxWorkers": 4,
+        "winePrefix": "~/Games/Prefixes/global",
+        "unknownOracleKey": "kept"
+      },
+      "version": "v2"
+    },
+    "storeConfig": null,
+    "games": {
+      "oracle-app": {
+        "oracle-app": {
+          "showFps": true
+        },
+        "version": "v2",
+        "explicit": true
+      }
+    }
+  },
+  "calls": [
+    {
+      "op": "setSetting",
+      "appName": "oracle-app",
+      "key": "language",
+      "value": "de"
+    },
+    {
+      "op": "setSetting",
+      "appName": "oracle-app",
+      "key": "autoSyncSaves",
+      "value": true
+    }
+  ],
+  "after": {
+    "config": {
+      "defaultSettings": {
+        "language": "fr",
+        "enableEsync": false,
+        "maxWorkers": 4,
+        "winePrefix": "~/Games/Prefixes/global",
+        "unknownOracleKey": "kept"
+      },
+      "version": "v2"
+    },
+    "storeConfig": null,
+    "games": {
+      "oracle-app": {
+        "oracle-app": {
+          "autoInstallDxvk": true,
+          "autoInstallDxvkNvapi": false,
+          "autoInstallVkd3d": false,
+          "preferSystemLibs": false,
+          "autoSyncSaves": true,
+          "enableEsync": false,
+          "enableMsync": true,
+          "enableFsync": false,
+          "enableWineWayland": false,
+          "enableHDR": false,
+          "enableWoW64": false,
+          "nvidiaPrime": false,
+          "enviromentOptions": [],
+          "wrapperOptions": [],
+          "showFps": true,
+          "useGameMode": false,
+          "battlEyeRuntime": false,
+          "eacRuntime": false,
+          "language": "de",
+          "beforeLaunchScriptPath": "",
+          "afterLaunchScriptPath": "",
+          "verboseLogs": true,
+          "advertiseAvxForRosetta": false,
+          "enableQuickSavesMenu": false,
+          "wineVersion": {
+            "bin": "/opt/oracle/wine/bin/wine",
+            "name": "wine",
+            "type": "wine",
+            "wineserver": "/opt/oracle/wine/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLib",
+          "winePrefix": "<HOME>/Games/Prefixes/global"
+        },
+        "version": "v2",
+        "explicit": true
+      }
+    }
+  },
+  "events": [],
+  "writes": [
+    "GamesConfig/oracle-app",
+    "GamesConfig/oracle-app"
+  ]
+}

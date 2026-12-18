@@ -69,6 +69,16 @@ pub fn set_setting(
     set_global(ctx, facts, key, value)
 }
 
+/// Merges the keys of `config` into a game's stored entry.
+pub fn write_game_config(
+    _ctx: &EngineCtx,
+    _facts: &SettingsFacts,
+    _app_name: &str,
+    _config: &Map<String, Value>,
+) -> Result<Option<Vec<String>>, WriteRefusal> {
+    Err(WriteRefusal::Io)
+}
+
 fn lock() -> MutexGuard<'static, ()> {
     // A writer that panicked holds no half-built state: each call rebuilds from what is on disk.
     WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner())

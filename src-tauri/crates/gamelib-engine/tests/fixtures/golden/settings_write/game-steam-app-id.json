@@ -1,0 +1,90 @@
+{
+  "case": "game-steam-app-id",
+  "description": "setSetting on a Steam app id",
+  "platform": "mac",
+  "defaultWine": {
+    "bin": "/opt/oracle/wine/bin/wine",
+    "name": "wine",
+    "type": "wine",
+    "wineserver": "/opt/oracle/wine/bin/wineserver"
+  },
+  "before": {
+    "config": {
+      "defaultSettings": {
+        "language": "fr",
+        "enableEsync": false,
+        "maxWorkers": 4,
+        "winePrefix": "~/Games/Prefixes/global",
+        "unknownOracleKey": "kept"
+      },
+      "version": "v2"
+    },
+    "storeConfig": null,
+    "games": {}
+  },
+  "calls": [
+    {
+      "op": "setSetting",
+      "appName": "1245620",
+      "key": "winePrefix",
+      "value": "~/Games/Prefixes/steam-game"
+    }
+  ],
+  "after": {
+    "config": {
+      "defaultSettings": {
+        "language": "fr",
+        "enableEsync": false,
+        "maxWorkers": 4,
+        "winePrefix": "~/Games/Prefixes/global",
+        "unknownOracleKey": "kept"
+      },
+      "version": "v2"
+    },
+    "storeConfig": null,
+    "games": {
+      "1245620": {
+        "1245620": {
+          "autoInstallDxvk": true,
+          "autoInstallDxvkNvapi": false,
+          "autoInstallVkd3d": false,
+          "preferSystemLibs": false,
+          "enableEsync": false,
+          "enableMsync": true,
+          "enableFsync": false,
+          "enableWineWayland": false,
+          "enableHDR": false,
+          "enableWoW64": false,
+          "nvidiaPrime": false,
+          "enviromentOptions": [],
+          "wrapperOptions": [],
+          "showFps": false,
+          "useGameMode": false,
+          "battlEyeRuntime": false,
+          "eacRuntime": false,
+          "language": "",
+          "beforeLaunchScriptPath": "",
+          "afterLaunchScriptPath": "",
+          "verboseLogs": true,
+          "advertiseAvxForRosetta": false,
+          "enableQuickSavesMenu": false,
+          "disableUMU": false,
+          "wineVersion": {
+            "bin": "/opt/oracle/wine/bin/wine",
+            "name": "wine",
+            "type": "wine",
+            "wineserver": "/opt/oracle/wine/bin/wineserver"
+          },
+          "wineCrossoverBottle": "GameLib",
+          "winePrefix": "~/Games/Prefixes/steam-game"
+        },
+        "version": "v2",
+        "explicit": true
+      }
+    }
+  },
+  "events": [],
+  "writes": [
+    "GamesConfig/1245620"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "game-no-document": "D-981-01: the TS flushed every inherited value into the new game document; Rust stores only showFps",
+  "game-existing-entry": "D-981-01: the TS flushed every inherited value beside the stored entry; Rust stores the entry plus language",
+  "game-second-key": "D-981-01: the TS flushed every inherited value on both calls; Rust stores the entry plus the two keys set",
+  "game-steam-app-id": "D-981-01: the TS flushed every inherited value into the Steam title's document; Rust stores only winePrefix",
+  "game-engine-override": "D-981-01: the TS flushed every inherited value beside the stored entry; Rust stores the entry plus engineOverride",
+  "config-no-document": "D-981-01: the TS marked the written document explicit; Rust stores the payload keys and no explicit member",
+  "config-existing-entry": "D-981-01: the TS replaced the entry with the payload; Rust merges the payload into the stored entry",
+  "config-empty-payload": "D-981-01: the TS replaced the entry with the empty payload; Rust leaves the document as it was"
+}

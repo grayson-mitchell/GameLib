@@ -18,7 +18,7 @@
  * The writers these goldens record are deleted by 98.1-04 to 98.1-06, which remove the recorder cases
  * that drove them. The goldens stay.
  */
-import { existsSync, readdirSync, readFileSync } from 'fs'
+import { existsSync, readdirSync, readFileSync, rmSync } from 'fs'
 import { join, relative, sep } from 'path'
 import { createGlobalConfig } from 'backend/config'
 import {
@@ -28,7 +28,12 @@ import {
 import * as environment from 'backend/constants/environment'
 import { createKvsStores } from 'backend/constants/key_value_stores'
 import { createGameConfigs } from 'backend/game_config'
-import { writeSettingsDoc } from 'backend/stores/settingsDocs'
+import {
+  answerFunnelHook,
+  type FunnelHookDeps
+} from 'backend/launchrust/funnelHooks'
+import { resyncSettingsMirror } from 'backend/settingsMirrorResync'
+import { dropSettingsDoc, writeSettingsDoc } from 'backend/stores/settingsDocs'
 import type { StoreFrame } from 'backend/stores/storeFrames'
 import { createStoreRegistry } from 'backend/stores/storeRegistry'
 import * as compatibilityLayers from 'backend/utils/compatibility_layers'
@@ -49,6 +54,7 @@ import {
   type LegendaryOracleProfile
 } from 'backend/testUtils/legendaryOracle/harness'
 import { createTestStoreRoot } from 'backend/testUtils/testStoreRoot'
+import { writeConfig } from 'backend/utils'
 import type { WineInstallation } from 'common/types'
 
 /** The family folder under the crate's `tests/fixtures/golden`. */
@@ -107,12 +113,24 @@ export function expectEmptySettingsCasesToFail(minFloor: number): void {
 type Json = Record<string, unknown>
 
 /** One call a case makes on the TypeScript writers. */
-export type SettingsCall = {
-  op: 'setSetting'
-  appName: string
-  key: string
-  value?: unknown
-}
+export type SettingsCall =
+  /** `GlobalConfig.setSetting` (app `default`) or a game's `setSetting`. */
+  | { op: 'setSetting'; appName: string; key: string; value?: unknown }
+  /** `utils.ts` `writeConfig`, the install dialogs' write. */
+  | { op: 'writeConfig'; appName: string; config: Record<string, unknown> }
+  /** Building the global config over a profile with no `config.json`. */
+  | { op: 'freshProfile' }
+  /** A game's first load while there is no `config.json`. */
+  | { op: 'firstGameLoad'; appName: string }
+  /** The boot's `store/config.json` settings mirror resync. */
+  | { op: 'resyncMirror' }
+  /** The launch funnel's `wine_settings_write` hook. */
+  | {
+      op: 'wineSettingsWrite'
+      appName: string
+      global?: unknown
+      game?: unknown
+    }
 
 export interface SettingsWriteCase {
   /** The golden's file name: a plain name. */
@@ -125,6 +143,8 @@ export interface SettingsWriteCase {
   mirror?: Json
   /** The game's own entry under `<app>` in `GamesConfig/<app>.json`, by app name. */
   gameDocs?: Record<string, Json>
+  /** The mirror was resynced once already before the recorded calls. */
+  presynced?: boolean
   calls: SettingsCall[]
 }
 
@@ -151,6 +171,8 @@ export interface SettingsWriteGolden {
   events: unknown[]
   /** The store of every write frame the calls sent, in order. */
   writes: string[]
+  /** The messages of the calls that threw; absent: none did. */
+  thrown?: string[]
 }
 
 /** A fixed Wine installation for the factory default; no host path, so no placeholder is needed. */
@@ -252,6 +274,73 @@ function seed(c: SettingsWriteCase, profile: LegendaryOracleProfile): void {
   }
 }
 
+/** What the TypeScript writers of one boot are built from. */
+interface Writers {
+  profile: LegendaryOracleProfile
+  root: ReturnType<typeof openStores>['root']
+  kvs: ReturnType<typeof openStores>['kvs']
+  globalConfig: ReturnType<typeof createGlobalConfig>
+  gameConfigs: ReturnType<typeof createGameConfigs>
+}
+
+function resync({ globalConfig, kvs }: Writers): void {
+  resyncSettingsMirror({
+    config: globalConfig,
+    configStore: kvs.configStore,
+    logError: (_message, error) => {
+      throw error
+    }
+  })
+}
+
+async function runCall(writers: Writers, call: SettingsCall): Promise<void> {
+  const { kvs, globalConfig, gameConfigs } = writers
+  switch (call.op) {
+    case 'setSetting':
+      if (call.appName === 'default') {
+        globalConfig.setSetting(
+          call.key as never,
+          structuredClone(call.value),
+          kvs
+        )
+      } else {
+        gameConfigs
+          .get(call.appName)
+          .setSetting(call.key as never, structuredClone(call.value))
+      }
+      return
+    case 'writeConfig':
+      writeConfig(
+        { stores: { kvs }, config: globalConfig, gameConfigs },
+        call.appName,
+        structuredClone(call.config)
+      )
+      return
+    case 'freshProfile':
+      // Building the global config, which the runner has done, is the write.
+      return
+    case 'firstGameLoad':
+      gameConfigs.get(call.appName)
+      return
+    case 'resyncMirror':
+      resync(writers)
+      return
+    case 'wineSettingsWrite': {
+      const deps = {
+        config: globalConfig,
+        gameConfigs,
+        stores: { kvs }
+      } as unknown as FunnelHookDeps
+      const { appName, global, game } = call
+      await answerFunnelHook(deps, [
+        'wine_settings_write',
+        structuredClone({ appName, global, game })
+      ] as never)
+      return
+    }
+  }
+}
+
 /** Runs one case through the real TypeScript writers and records what they did. */
 export async function runSettingsWriteCase(
   c: SettingsWriteCase
@@ -270,7 +359,11 @@ export async function runSettingsWriteCase(
       // The case runs over a new root: nothing the seeding cached is served to it.
       const frames: StoreFrame[] = []
       const events: unknown[] = []
+      const thrown: string[] = []
       const { root, kvs } = openStores(paths.appFolder, frames)
+      // A fresh profile's write happens while the global config is built.
+      const fresh = c.calls.some((call) => call.op === 'freshProfile')
+      let before = fresh ? readDocuments(profile) : undefined
       const globalConfig = createGlobalConfig({
         requestRustInvoke: jest.fn(),
         root,
@@ -282,20 +375,24 @@ export async function runSettingsWriteCase(
         root,
         paths
       })
+      const writers = { profile, root, kvs, globalConfig, gameConfigs }
 
-      const before = readDocuments(profile)
-      frames.length = 0
+      if (c.presynced) resync(writers)
+      if (c.calls.some((call) => call.op === 'firstGameLoad')) {
+        // The global config holds its settings in memory; the document is gone from under it.
+        rmSync(paths.configPath)
+        dropSettingsDoc(root, paths.configPath)
+      }
+      if (before === undefined) {
+        before = readDocuments(profile)
+        frames.length = 0
+      }
+
       for (const call of c.calls) {
-        if (call.appName === 'default') {
-          globalConfig.setSetting(
-            call.key as never,
-            structuredClone(call.value),
-            kvs
-          )
-        } else {
-          gameConfigs
-            .get(call.appName)
-            .setSetting(call.key as never, structuredClone(call.value))
+        try {
+          await runCall(writers, call)
+        } catch (error) {
+          thrown.push(error instanceof Error ? error.message : String(error))
         }
       }
 
@@ -310,7 +407,8 @@ export async function runSettingsWriteCase(
         events,
         writes: frames
           .filter((frame) => frame.op !== 'flush')
-          .map((frame) => frame.store)
+          .map((frame) => frame.store),
+        ...(thrown.length > 0 ? { thrown } : {})
       })
     })
   })

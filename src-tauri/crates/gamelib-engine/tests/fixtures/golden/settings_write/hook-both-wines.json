@@ -1,0 +1,248 @@
+{
+  "case": "hook-both-wines",
+  "description": "the hook writes both wines",
+  "platform": "mac",
+  "defaultWine": {
+    "bin": "/opt/oracle/wine/bin/wine",
+    "name": "wine",
+    "type": "wine",
+    "wineserver": "/opt/oracle/wine/bin/wineserver"
+  },
+  "before": {
+    "config": {
+      "defaultSettings": {
+        "language": "fr",
+        "enableEsync": false,
+        "maxWorkers": 4,
+        "winePrefix": "~/Games/Prefixes/global",
+        "unknownOracleKey": "kept"
+      },
+      "version": "v2"
+    },
+    "storeConfig": null,
+    "games": {
+      "oracle-app": {
+        "oracle-app": {
+          "showFps": true
+        },
+        "version": "v2",
+        "explicit": true
+      }
+    }
+  },
+  "calls": [
+    {
+      "op": "wineSettingsWrite",
+      "appName": "oracle-app",
+      "global": {
+        "bin": "/opt/oracle/proton/proton",
+        "name": "Proton 9",
+        "type": "proton"
+      },
+      "game": {
+        "bin": "/opt/oracle/wine-ge/bin/wine",
+        "name": "Wine GE",
+        "type": "wine"
+      }
+    }
+  ],
+  "after": {
+    "config": {
+      "defaultSettings": {
+        "notifyHumbleExpirations": true,
+        "shareDetectedFixes": false,
+        "checkUpdatesInterval": 10,
+        "enableUpdates": false,
+        "addDesktopShortcuts": false,
+        "addStartMenuShortcuts": false,
+        "autoInstallDxvk": true,
+        "autoInstallVkd3d": false,
+        "autoInstallDxvkNvapi": false,
+        "addSteamShortcuts": false,
+        "preferSystemLibs": false,
+        "checkForUpdatesOnStartup": true,
+        "autoUpdateGames": true,
+        "customWinePaths": [],
+        "defaultInstallPath": "<HOME>/Games/GameLib",
+        "focusRow": null,
+        "dismissedSignInNotices": [],
+        "trayIconVariant": "auto",
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam",
+        "loginBackgroundPath": "",
+        "defaultWinePrefix": "<HOME>/Games/GameLib/Prefixes",
+        "hideChangelogsOnStartup": false,
+        "language": "fr",
+        "maxWorkers": 4,
+        "minimizeOnLaunch": false,
+        "nvidiaPrime": false,
+        "enviromentOptions": [],
+        "wrapperOptions": [],
+        "showFps": false,
+        "useGameMode": false,
+        "wineCrossoverBottle": "GameLib",
+        "winePrefix": "<HOME>/Games/Prefixes/global",
+        "wineVersion": {
+          "bin": "/opt/oracle/proton/proton",
+          "name": "Proton 9",
+          "type": "proton"
+        },
+        "enableEsync": false,
+        "enableFsync": false,
+        "enableMsync": true,
+        "enableWineWayland": false,
+        "enableHDR": false,
+        "enableWoW64": false,
+        "eacRuntime": false,
+        "gamepadRepeatDelay": 50,
+        "gamepadInitialRepeatDelay": 300,
+        "battlEyeRuntime": false,
+        "framelessWindow": false,
+        "hideWindowOnProtocolLaunch": true,
+        "beforeLaunchScriptPath": "",
+        "afterLaunchScriptPath": "",
+        "disableUMU": false,
+        "verboseLogs": true,
+        "downloadProtonToSteam": false,
+        "enableSteamNativeInstall": true,
+        "steamExperimentalInstallApp": false,
+        "advertiseAvxForRosetta": false,
+        "noTrayIcon": false,
+        "showValveProton": false,
+        "steamGridDbApiKey": "",
+        "disableGOGPresence": false,
+        "unknownOracleKey": "kept"
+      },
+      "version": "v2"
+    },
+    "storeConfig": {
+      "settings": {
+        "notifyHumbleExpirations": true,
+        "shareDetectedFixes": false,
+        "checkUpdatesInterval": 10,
+        "enableUpdates": false,
+        "addDesktopShortcuts": false,
+        "addStartMenuShortcuts": false,
+        "autoInstallDxvk": true,
+        "autoInstallVkd3d": false,
+        "autoInstallDxvkNvapi": false,
+        "addSteamShortcuts": false,
+        "preferSystemLibs": false,
+        "checkForUpdatesOnStartup": true,
+        "autoUpdateGames": true,
+        "customWinePaths": [],
+        "defaultInstallPath": "<HOME>/Games/GameLib",
+        "focusRow": null,
+        "dismissedSignInNotices": [],
+        "trayIconVariant": "auto",
+        "defaultSteamPath": "<HOME>/Library/Application Support/Steam",
+        "loginBackgroundPath": "",
+        "defaultWinePrefix": "<HOME>/Games/GameLib/Prefixes",
+        "hideChangelogsOnStartup": false,
+        "language": "fr",
+        "maxWorkers": 4,
+        "minimizeOnLaunch": false,
+        "nvidiaPrime": false,
+        "enviromentOptions": [],
+        "wrapperOptions": [],
+        "showFps": false,
+        "useGameMode": false,
+        "wineCrossoverBottle": "GameLib",
+        "winePrefix": "<HOME>/Games/Prefixes/global",
+        "wineVersion": {
+          "bin": "/opt/oracle/proton/proton",
+          "name": "Proton 9",
+          "type": "proton"
+        },
+        "enableEsync": false,
+        "enableFsync": false,
+        "enableMsync": true,
+        "enableWineWayland": false,
+        "enableHDR": false,
+        "enableWoW64": false,
+        "eacRuntime": false,
+        "gamepadRepeatDelay": 50,
+        "gamepadInitialRepeatDelay": 300,
+        "battlEyeRuntime": false,
+        "framelessWindow": false,
+        "hideWindowOnProtocolLaunch": true,
+        "beforeLaunchScriptPath": "",
+        "afterLaunchScriptPath": "",
+        "disableUMU": false,
+        "verboseLogs": true,
+        "downloadProtonToSteam": false,
+        "enableSteamNativeInstall": true,
+        "steamExperimentalInstallApp": false,
+        "advertiseAvxForRosetta": false,
+        "noTrayIcon": false,
+        "showValveProton": false,
+        "steamGridDbApiKey": "",
+        "disableGOGPresence": false,
+        "unknownOracleKey": "kept"
+      },
+      "__internal__": {
+        "gamelib": {
+          "schemaVersion": 1
+        }
+      }
+    },
+    "games": {
+      "oracle-app": {
+        "oracle-app": {
+          "autoInstallDxvk": true,
+          "autoInstallDxvkNvapi": false,
+          "autoInstallVkd3d": false,
+          "preferSystemLibs": false,
+          "enableEsync": false,
+          "enableMsync": true,
+          "enableFsync": false,
+          "enableWineWayland": false,
+          "enableHDR": false,
+          "enableWoW64": false,
+          "nvidiaPrime": false,
+          "enviromentOptions": [],
+          "wrapperOptions": [],
+          "showFps": true,
+          "useGameMode": false,
+          "battlEyeRuntime": false,
+          "eacRuntime": false,
+          "language": "",
+          "beforeLaunchScriptPath": "",
+          "afterLaunchScriptPath": "",
+          "verboseLogs": true,
+          "advertiseAvxForRosetta": false,
+          "enableQuickSavesMenu": false,
+          "wineVersion": {
+            "bin": "/opt/oracle/wine-ge/bin/wine",
+            "name": "Wine GE",
+            "type": "wine"
+          },
+          "wineCrossoverBottle": "GameLib",
+          "winePrefix": "<HOME>/Games/Prefixes/global"
+        },
+        "version": "v2",
+        "explicit": true
+      }
+    }
+  },
+  "events": [
+    {
+      "key": "wineVersion",
+      "oldValue": {
+        "bin": "/opt/oracle/wine/bin/wine",
+        "name": "wine",
+        "type": "wine",
+        "wineserver": "/opt/oracle/wine/bin/wineserver"
+      },
+      "newValue": {
+        "bin": "/opt/oracle/proton/proton",
+        "name": "Proton 9",
+        "type": "proton"
+      }
+    }
+  ],
+  "writes": [
+    "store/config",
+    "settings/global",
+    "GamesConfig/oracle-app"
+  ]
+}

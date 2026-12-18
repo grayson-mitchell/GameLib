@@ -6,13 +6,20 @@
 //! `gamelib_engine::settings_write` through the StoreHost, and compares the documents on disk as parsed
 //! JSON with `after`, after the profile roots are turned back into `<HOME>`.
 //!
+//! A game's writes deliberately differ from the TS (D-981-01: only the keys the user set are stored), so
+//! every `game-` and `config-` case is named in `deltas.json`, must still differ from the TS golden, and is
+//! held to the stated set-keys shape instead. A delta that no longer differs fails.
+//!
+//! The `fresh-`, `first-load-`, `resync-` and `hook-` cases are the boot's and the launch funnel's writes:
+//! 98.1-04 and 98.1-08 replay them. Here they are only read and counted.
+//!
 //! A count floor lives here next to the replay, so editing the JSON alone cannot lower the bar, and a
 //! replay that read no case fails. POSIX only, as the TS oracle's replays are.
 #![cfg(unix)]
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -21,12 +28,16 @@ use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::config::SettingsFacts;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform, WineInstallationView};
-use gamelib_engine::settings_write::set_setting;
+use gamelib_engine::settings_write::{set_setting, write_game_config};
 use gamelib_store::host::StoreHost;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 /// `golden/settings_write` holds at least this many cases; a later edit may raise it, never lower it.
-const CASE_FLOOR: usize = 6;
+const CASE_FLOOR: usize = 26;
+
+/// The families this file replays, and those a later plan replays.
+const REPLAYED: [&str; 3] = ["global-", "game-", "config-"];
+const RECORDED_ONLY: [&str; 4] = ["fresh-", "first-load-", "resync-", "hook-"];
 
 fn golden_dir() -> PathBuf {
     fixtures().join("golden/settings_write")
@@ -175,6 +186,23 @@ impl Replay {
     fn mirror(&self) -> Value {
         self.read(&self.profile.user_data.join("store").join("config.json"))["settings"].clone()
     }
+
+    fn game(&self, app: &str) -> Value {
+        self.read(&game_path(&self.profile, app))
+    }
+
+    /// The names of the documents under `GamesConfig/`.
+    fn game_documents(&self) -> BTreeSet<String> {
+        std::fs::read_dir(self.profile.app_folder.join("GamesConfig"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                name.strip_suffix(".json").map(str::to_string)
+            })
+            .collect()
+    }
 }
 
 fn game_path(profile: &Profile, app: &str) -> PathBuf {
@@ -241,6 +269,177 @@ fn a_global_set_setting_writes_what_the_ts_wrote() {
     }
     assert!(replayed >= 6, "only {replayed} global cases were replayed");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The keys a game case's calls write, with their values; `None` removes the key.
+fn written_keys(case: &Value) -> BTreeMap<String, Option<Value>> {
+    let mut written = BTreeMap::new();
+    for call in case["calls"].as_array().unwrap() {
+        if call["op"] == "writeConfig" {
+            for (key, value) in call["config"].as_object().unwrap() {
+                written.insert(key.clone(), Some(value.clone()));
+            }
+        } else {
+            written.insert(
+                call["key"].as_str().unwrap().to_string(),
+                call.get("value").cloned(),
+            );
+        }
+    }
+    written
+}
+
+/// The D-981-01 shape: the stored entry with the written keys, and nothing inherited. A case that writes
+/// no key leaves the document as it was.
+fn set_keys_document(case: &Value, app: &str) -> Value {
+    let before = &case["before"]["games"][app];
+    let written = written_keys(case);
+    if written.is_empty() {
+        return before.clone();
+    }
+    let mut entry = before[app].as_object().cloned().unwrap_or_default();
+    for (key, value) in written {
+        match value {
+            Some(value) => entry.insert(key, value),
+            None => entry.remove(&key),
+        };
+    }
+    let mut document = Map::new();
+    document.insert(app.to_string(), Value::Object(entry));
+    document.insert("version".to_string(), json!("v2"));
+    Value::Object(document)
+}
+
+/// What a game case's replay must hold, whichever writer made it.
+fn check_set_keys(
+    id: &str,
+    case: &Value,
+    replay: &Replay,
+    deltas: &BTreeMap<String, String>,
+) -> Vec<String> {
+    let app = case["calls"][0]["appName"].as_str().unwrap();
+    let mut failures = Vec::new();
+    let want = set_keys_document(case, app);
+    let got = replay.game(app);
+    if got != want {
+        failures.push(format!("{id}: want {want}, replay {got}"));
+    }
+    if got == case["after"]["games"][app] {
+        failures.push(format!(
+            "{id}: matches the TS golden, so its delta is stale"
+        ));
+    }
+    if !deltas
+        .get(id)
+        .is_some_and(|reason| reason.starts_with("D-981-01: "))
+    {
+        failures.push(format!("{id}: no D-981-01 delta names this difference"));
+    }
+    // A game's write touches no other document.
+    let before = &case["before"];
+    if replay.config() != before["config"] {
+        failures.push(format!("{id}: config.json changed"));
+    }
+    if replay.mirror() != before["storeConfig"]["settings"] {
+        failures.push(format!("{id}: the settings mirror changed"));
+    }
+    let mut documents: BTreeSet<String> = before["games"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .cloned()
+        .collect();
+    documents.insert(app.to_string());
+    if replay.game_documents() != documents {
+        failures.push(format!(
+            "{id}: the game documents are {:?}",
+            replay.game_documents()
+        ));
+    }
+    failures
+}
+
+#[test]
+fn a_per_game_set_setting_stores_only_the_keys_set() {
+    let deltas = deltas();
+    let mut replayed = 0;
+    let mut failures = Vec::new();
+    for (id, case) in cases() {
+        if !id.starts_with("game-") {
+            continue;
+        }
+        replayed += 1;
+        let replay = Replay::new(&case);
+        for call in case["calls"].as_array().unwrap() {
+            assert_eq!(call["op"], "setSetting", "{id}");
+            let value = call.get("value").map(|v| replay.profile.expand_value(v));
+            let app = call["appName"].as_str().unwrap();
+            let key = call["key"].as_str().unwrap();
+            if let Err(refusal) = set_setting(&replay.ctx, &replay.facts, app, key, value.as_ref())
+            {
+                failures.push(format!("{id}: refused: {refusal:?}"));
+            }
+        }
+        failures.extend(check_set_keys(&id, &case, &replay, &deltas));
+    }
+    assert!(replayed >= 5, "only {replayed} game cases were replayed");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn a_per_game_write_config_merges_the_payload_into_the_stored_entry() {
+    let deltas = deltas();
+    let mut replayed = 0;
+    let mut failures = Vec::new();
+    for (id, case) in cases() {
+        if !id.starts_with("config-") {
+            continue;
+        }
+        replayed += 1;
+        let replay = Replay::new(&case);
+        for call in case["calls"].as_array().unwrap() {
+            assert_eq!(call["op"], "writeConfig", "{id}");
+            let payload = replay.profile.expand_value(&call["config"]);
+            let payload = payload.as_object().unwrap();
+            let app = call["appName"].as_str().unwrap();
+            let document = game_path(&replay.profile, app);
+            let bytes = std::fs::read(&document).ok();
+            let names: Vec<String> = payload.keys().cloned().collect();
+            let want = (!names.is_empty()).then_some(names);
+            match write_game_config(&replay.ctx, &replay.facts, app, payload) {
+                Ok(written) if written == want => {}
+                other => failures.push(format!("{id}: answered {other:?}, want {want:?}")),
+            }
+            if payload.is_empty() && std::fs::read(&document).ok() != bytes {
+                failures.push(format!("{id}: an empty payload wrote the document"));
+            }
+        }
+        failures.extend(check_set_keys(&id, &case, &replay, &deltas));
+    }
+    assert!(replayed >= 3, "only {replayed} config cases were replayed");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn every_case_is_replayed_here_or_recorded_for_a_later_replay() {
+    let mut recorded_only = 0;
+    for (id, case) in cases() {
+        let replayed = REPLAYED.iter().any(|family| id.starts_with(family));
+        let later = RECORDED_ONLY.iter().any(|family| id.starts_with(family));
+        assert!(replayed != later, "{id}: not one known family");
+        if later {
+            recorded_only += 1;
+            assert!(!case["calls"].as_array().unwrap().is_empty(), "{id}");
+            assert!(
+                case["before"].is_object() && case["after"].is_object(),
+                "{id}"
+            );
+        }
+    }
+    assert!(
+        recorded_only >= 12,
+        "only {recorded_only} recorded-only cases"
+    );
 }
 
 #[test]
