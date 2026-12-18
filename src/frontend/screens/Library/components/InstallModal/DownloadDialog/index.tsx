@@ -40,6 +40,7 @@ import {
   crossoverRiskDialogOptions,
   resolveCrossoverInstallRisk
 } from '../crossoverInstallRisk'
+import { settingsSaveFailedDialog } from '../settingsSaveFailed'
 import useLibraryState from 'frontend/state/libraryState'
 import useUiState from 'frontend/state/uiState'
 import { InstallProgress } from 'frontend/types'
@@ -327,25 +328,31 @@ export default function DownloadDialog({
     // Save only what this dialog chose: every other setting keeps following
     // the global value (D-981-01).
     if (!isWin) {
-      if (engineOverride) {
-        await writeConfig({
-          appName,
-          config: await engineInstallConfig({
-            runner,
+      try {
+        if (engineOverride) {
+          await writeConfig({
             appName,
-            engineOverride,
-            getBottleName: (a) => window.api.getPerGameBottleName(a)
+            config: await engineInstallConfig({
+              runner,
+              appName,
+              engineOverride,
+              getBottleName: (a) => window.api.getPerGameBottleName(a)
+            })
           })
-        })
-      } else if (wineVersion) {
-        await writeConfig({
-          appName,
-          config: {
-            winePrefix,
-            wineVersion,
-            wineCrossoverBottle: crossoverBottle
-          }
-        })
+        } else if (wineVersion) {
+          await writeConfig({
+            appName,
+            config: {
+              winePrefix,
+              wineVersion,
+              wineCrossoverBottle: crossoverBottle
+            }
+          })
+        }
+      } catch (error) {
+        window.api.logError(`Install settings save failed: ${String(error)}`)
+        showDialogModal(settingsSaveFailedDialog(gameInfo.title, tGamelib))
+        return
       }
     }
 

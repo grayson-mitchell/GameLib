@@ -580,7 +580,9 @@
         "installOptionsLabel": "Install options",
         "pathRejectedBodyImport": "GameLib couldn't import from that location. The source has to be a full folder path with no \"..\" steps in it. Pick the game's folder again.",
         "pathRejectedBodyMove": "GameLib couldn't move this game there. The destination has to be a full folder path with no \"..\" steps in it. Pick the destination folder again.",
-        "pathRejectedTitle": "Can't use that location"
+        "pathRejectedTitle": "Can't use that location",
+        "settingsSaveFailedMessage": "GameLib couldn't save the settings for {{title}}, so it did not continue. Try again. The log has the details.",
+        "settingsSaveFailedTitle": "Settings not saved"
     },
     "languageSelector": {
         "mtNotice": "Some text in this language was machine-translated and may contain mistakes.",

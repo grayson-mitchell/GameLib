@@ -423,3 +423,78 @@ describe('Console Mode', () => {
     expect(windowApi.requestGameSettings).not.toHaveBeenCalled()
   })
 })
+
+/** A refused or failed `writeConfig` rejects: every caller says so and stays usable. */
+describe('a save that fails', () => {
+  const saveFailed: unknown = expect.objectContaining({
+    showDialog: true,
+    type: 'ERROR',
+    title: 'Settings not saved'
+  })
+
+  beforeEach(() => {
+    mockWriteConfig.mockRejectedValue(new Error('writeConfig: Io'))
+  })
+
+  test.each(dialogs)(
+    '$name says so and does not install',
+    async ({ mount, button }) => {
+      const { view } = await mount()
+      await press(view.getByText(button))
+
+      expect(mockShowDialogModal).toHaveBeenCalledWith(saveFailed)
+      expect(mockInstall).not.toHaveBeenCalled()
+      expect(windowApi.logError).toHaveBeenCalled()
+    }
+  )
+
+  test('ThirdPartyDialog stays open for another try', async () => {
+    const { view, backdropClick } = await mountThirdParty()
+    await press(view.getByText('button.install'))
+    expect(backdropClick).not.toHaveBeenCalled()
+
+    mockWriteConfig.mockResolvedValue(undefined)
+    await press(view.getByText('button.install'))
+    expect(mockInstall).toHaveBeenCalledTimes(1)
+  })
+
+  test('SideloadDialog Finish says so and can be pressed again', async () => {
+    const { view, backdropClick } = await mountSideload('automatic')
+    await press(view.getByText('Finish'))
+
+    expect(mockShowDialogModal).toHaveBeenCalledWith(saveFailed)
+    expect(backdropClick).not.toHaveBeenCalled()
+    expect(view.getByText('Finish').closest('button')?.disabled).toBe(false)
+  })
+
+  test.each([undefined, 'automatic'])(
+    'SideloadDialog runs no installer (engine %s)',
+    async (engine) => {
+      const { view } = await mountSideload(engine)
+      await press(view.getByText('Run Installer First'))
+
+      expect(mockShowDialogModal).toHaveBeenCalledWith(saveFailed)
+      expect(windowApi.runWineCommand).not.toHaveBeenCalled()
+      expect(windowApi.runWineCommandForGame).not.toHaveBeenCalled()
+      expect(
+        view.getByText('Run Installer First').closest('button')?.disabled
+      ).toBe(false)
+    }
+  )
+
+  // No DialogHandler is mounted under /console, so the overlay says it itself.
+  test('Console Mode says so in the overlay and stays open', async () => {
+    const { view, onDismiss } = await mountConsole()
+    expect(view.queryByRole('alert')).toBeNull()
+    await press(view.getByText('Install'))
+
+    expect(view.getByRole('alert').textContent).toContain('A Game')
+    expect(onDismiss).not.toHaveBeenCalled()
+    expect(mockInstall).not.toHaveBeenCalled()
+
+    mockWriteConfig.mockResolvedValue(undefined)
+    await press(view.getByText('Install'))
+    expect(mockInstall).toHaveBeenCalledTimes(1)
+    expect(onDismiss).toHaveBeenCalled()
+  })
+})
