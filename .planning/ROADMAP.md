@@ -2899,7 +2899,7 @@ Plans:
   3. Schedule rows dated `deletedBy: 98` carry the sub-phase that actually deletes them, and the schedule tests are green
   4. The app still builds and runs with the sidecar spawned for the families not yet cut over
 
-**Plans:** 8/13 plans executed
+**Plans:** 9/13 plans executed
 
 Plans:
 **Wave 1**
@@ -2923,7 +2923,7 @@ Plans:
 - [x] 98-08-PLAN.md — files family native (openFolder, config/item reveal, checkDiskSpace, pathExists)
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 98-09-PLAN.md — connectivity cutover: Rust owner and three channels; sidecar monitor reduced to a mirror
+- [x] 98-09-PLAN.md — connectivity cutover: Rust owner and three channels; sidecar monitor reduced to a mirror
 
 **Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 98-10-PLAN.md — getGameInfo and setGameMetadataOverride native; every game channel recorded from the TS
