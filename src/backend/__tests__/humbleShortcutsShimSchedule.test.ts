@@ -25,6 +25,9 @@
  * row that a TS module still alive inside Phase 94 uses; 94-30 asserts none remains
  * (`noIntraPhaseRowsLeft`).
  *
+ * 98-02 (2026-12-17): the shell phase split into 98, 98.1, 98.2, 98.3, 98.4 and 98.5, so a row dated for the shell names the
+ * sub-phase that deletes its last caller; a row left at 98 is deleted by a named 98 plan (`registerDevEpicCookieSweepFlow`, 98-05).
+ *
  * Discovery, in both directions against the in-scope rows (by file and name): every exported value
  * binding (a function or a const, never a type) under `src/backend/humbleshortcuts/`, every function
  * holding a `requestRustInvoke(RUST_HUMBLE_*` or `RUST_SHORTCUTS_*` call outside that directory, and
@@ -178,7 +181,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     // 92-02 flag F-D (the seam rows below carry the same), resolved at 92.2-01 by a move to 98 (operator decision 2026-12-15, H3):
     // `oauthLoginCapture.ts`, `oauthLoginFlowRegistration.ts` and `runnerAuthFlowRegistration.ts` read the seam, and the store embed
     // and `devEpicCookieSweepRegistration.ts` (98) do. They outlive nile's `user.ts` (92.3), so the seam's last caller is 98.
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.4. The login-window seam family (`loginSeamRegistration.ts`, `login/*`, `oauthLoginCapture.ts`, `oauthLoginFlowRegistration.ts`) is the OAuth capture and login seam family (98.4); the store embed (98-07) and the dev cookie sweep (98-05) that also read the seam leave earlier.
+    deletedBy: 98.4
   },
   // The install registration (94-04, D-03): installs the seam into the boot slot and carries the
   // GAMELIB_LOGIN_SEAM_SMOKE hook. Called first in handlers.ts so it outlives registerHumbleLoginFlows
@@ -189,7 +193,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'relocated',
     callers: ['src/backend/sidecar/handlers.ts'],
     // 92-02 flag F-D: see `createRustLoginWindowSeam`.
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.4. Same family as `createRustLoginWindowSeam` (98.4).
+    deletedBy: 98.4
   },
   // The login-window seam module (94-04, D-03), moved unchanged from src/backend/humble/. The GOG,
   // Epic and Amazon sign-in flows (oauthLoginCapture and the three user.ts) still drive it until the
@@ -200,7 +205,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'relocated',
     callers: LOGIN_SEAM_CALLERS,
     // 92-02 flag F-D: see `createRustLoginWindowSeam` (the slot's one non-test caller is the boot).
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.4. Same family (`login/*`, 98.4); its boot construction in `sidecar/bootstrap.ts` leaves with it.
+    deletedBy: 98.4
   },
   {
     name: 'classifyCookieRead',
@@ -208,7 +214,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'relocated',
     callers: LOGIN_SEAM_CALLERS,
     // 92-02 flag F-D: see `createRustLoginWindowSeam`; the file's own seam is its only user, so it goes with the slot.
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.4. Same family (`login/*`, 98.4).
+    deletedBy: 98.4
   },
   // The DEV-ONLY Epic cookie-host sweep channel (`devSweepEpicCookieDomain`, D-35-19-15). It imports no Epic TypeScript, so
   // it survives the Epic TypeScript deletion (91.2-14) and is scheduled here (91.2-29). Its one caller is the sidecar
@@ -218,6 +225,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     file: 'src/backend/sidecar/devEpicCookieSweepRegistration.ts',
     shape: 'relocated',
     callers: ['src/backend/sidecar/handlers.ts'],
+    // 98-02 (2026-12-17): stays 98: deleted by 98-05 with the dead dev cookie-sweep channel.
     deletedBy: 98
   },
   // The browser user agent helper (94-04, D-03), moved unchanged. The Epic sign-in flow that read it
@@ -228,7 +236,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'twin',
     vectors: 'src/backend/login/__tests__/userAgent.test.ts',
     callers: ['src/backend/sidecar/loginSeamRegistration.ts'],
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.4. Only caller `loginSeamRegistration.ts` (98.4).
+    deletedBy: 98.4
   },
   // 94-11, the shortcuts tracer: `shortcutsExists` is a RESOLVER (D-24), not a shim. The path rules, the
   // sanitize port and the registry Desktop read are Rust; the one input Rust cannot gather is the game's
@@ -242,7 +251,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     inputs: ['title'],
     channel: 'RUST_SHORTCUTS_EXIST',
     callers: SHORTCUT_RESOLVER_CALLERS,
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.1. Only caller `sidecar/shortcutsResolvers.ts` (the shortcuts channels, 98.1); the router callers use `addShortcuts` and its siblings, not the `resolve*` functions.
+    deletedBy: 98.1
   },
   // 94-22, the renderer's `addShortcut` (D-04, D-24): the game and the settings are the inputs only TypeScript
   // holds (`const game`, then `const inputs` from the one non-exported input helper), and Rust writes the files
@@ -254,7 +264,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     inputs: ['game', 'inputs'],
     channel: 'RUST_SHORTCUTS_ADD',
     callers: SHORTCUT_RESOLVER_CALLERS,
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.1. Only caller `sidecar/shortcutsResolvers.ts` (98.1).
+    deletedBy: 98.1
   },
   // 94-22, the rest of the renderer's channels: remove, Add to Steam, Remove from Steam and is-added. Each gathers the
   // game and the settings through the one non-exported input helper and makes the one call; `registerShortcutsResolvers`
@@ -266,7 +277,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     inputs: ['game', 'inputs'],
     channel: 'RUST_SHORTCUTS_REMOVE',
     callers: SHORTCUT_RESOLVER_CALLERS,
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.1. Only caller `sidecar/shortcutsResolvers.ts` (98.1).
+    deletedBy: 98.1
   },
   {
     name: 'resolveAddToSteam',
@@ -275,7 +287,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     inputs: ['game', 'inputs'],
     channel: 'RUST_SHORTCUTS_STEAM_ADD',
     callers: SHORTCUT_RESOLVER_CALLERS,
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.1. Only caller `sidecar/shortcutsResolvers.ts` (98.1).
+    deletedBy: 98.1
   },
   {
     name: 'resolveRemoveFromSteam',
@@ -284,7 +297,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     inputs: ['game', 'inputs'],
     channel: 'RUST_SHORTCUTS_STEAM_REMOVE',
     callers: SHORTCUT_RESOLVER_CALLERS,
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.1. Only caller `sidecar/shortcutsResolvers.ts` (98.1).
+    deletedBy: 98.1
   },
   {
     name: 'resolveIsAddedToSteam',
@@ -293,7 +307,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     inputs: ['game', 'inputs'],
     channel: 'RUST_SHORTCUTS_STEAM_IS_ADDED',
     callers: SHORTCUT_RESOLVER_CALLERS,
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.1. Only caller `sidecar/shortcutsResolvers.ts` (98.1).
+    deletedBy: 98.1
   },
   // 94-22, the store managers' same-signature resolvers (D-04): they take the `Game` itself (`addShortcuts(deps, game,
   // fromMenu?)`, `removeShortcuts(deps, game)`, `removeNonSteamGame(deps, game)`), pass `notify: false` and keep their
@@ -310,7 +325,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: SHORTCUT_RESOLVER_CALLERS,
     // 92-02 flags F-L and F-S, resolved at 92.2-01 by a move to 98: gog (92.1), nile and sideload leave by 92.3, but
     // `legendaryRouterGame.ts` and `steam/router/steamRouter.ts` (98) still call it.
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.2. Callers are the router games' `addShortcuts` members, run by the install flows (98.2).
+    deletedBy: 98.2
   },
   {
     name: 'removeShortcuts',
@@ -320,7 +336,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_SHORTCUTS_REMOVE',
     callers: SHORTCUT_RESOLVER_CALLERS,
     // 92-02 flags F-L and F-S: as `addShortcuts` (`legendaryRouterGame.ts` and `steam/router/steamRouter.ts`, both 98).
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.2. Callers are the router games' `removeShortcuts` members, run by the uninstall post-steps (98.2).
+    deletedBy: 98.2
   },
   {
     name: 'removeNonSteamGame',
@@ -330,7 +347,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     channel: 'RUST_SHORTCUTS_STEAM_REMOVE',
     callers: SHORTCUT_RESOLVER_CALLERS,
     // 92-02 flag F-L, resolved at 92.2-01 by a move to 98: `legendaryRouterGame.ts` (98) still calls it after gog, nile and sideload leave.
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.2. Caller is the Epic router's uninstall post-step (98.2).
+    deletedBy: 98.2
   },
   // 94-22, D-27: the ctrl+q/k/j/l hotkey channel `processShortcut` is not a game-shortcut channel and is not ported: it
   // quits through the quit path or asks the renderer to open a screen. It moved UNCHANGED from the deleted
@@ -347,7 +365,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
       'src/backend/sidecar/handlers.ts',
       'src/backend/testUtils/testShellState.ts'
     ],
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.4. `processShortcut` goes with the quit path (94 D-27; `processShortcut` and `quitHandler.ts` are 98.4).
+    deletedBy: 98.4
   },
   // 94-29 (D-24): the sidecar's one remaining Humble call, a one-call seam to Rust's Humble owner: the ownership recompute the Steam refresh
   // flow calls. 92.3-19 deleted the signed-in view, its seed and the probe with the TypeScript sign-in probe pass that read them; the
@@ -360,7 +379,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     callers: ['src/backend/sidecar/steamFlowRegistration.ts'],
     // 92-02 flag F-S, resolved at 92.2-01 by a move to 98: its one caller `steamFlowRegistration.ts` (`handleRefreshLibrary`, 98)
     // outlives 92.3.
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.2. Only caller is `handleRefreshLibrary` in `steamFlowRegistration.ts` (refreshLibrary, 98.2).
+    deletedBy: 98.2
   },
   // 94-22: the renderer-facing handles of every shortcut resolver. It holds no logic of its own (each handle
   // calls its resolver and projects the answer), so it is scheduled with the resolvers it installs and goes with
@@ -370,7 +390,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     file: 'src/backend/sidecar/shortcutsResolvers.ts',
     shape: 'relocated',
     callers: ['src/backend/sidecar/handlers.ts'],
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.1. Its handles are the shortcuts channels, native in 98.1; only `handlers.ts` calls it.
+    deletedBy: 98.1
   }
 ]
 
@@ -811,7 +832,7 @@ describe('humbleShortcutsShimSchedule detector (planted fixtures)', () => {
         shape: 'shim',
         channel: 'RUST_HUMBLE_X',
         callers: [],
-        deletedBy: 98
+        deletedBy: 98.1
       }
       expect(diff(discover([file], []), scheduledKeys([row]))).toEqual({
         unscheduled: [`${HUMBLESHORTCUTS_DIR}/wire.ts#registerX`],
@@ -836,7 +857,7 @@ describe('humbleShortcutsShimSchedule detector (planted fixtures)', () => {
         shape: 'shim',
         channel: 'RUST_HUMBLE_X',
         callers: [],
-        deletedBy: 98,
+        deletedBy: 98.1,
         wiring: ['registerX']
       }
       expect(
@@ -848,7 +869,7 @@ describe('humbleShortcutsShimSchedule detector (planted fixtures)', () => {
         shape: 'shim',
         channel: 'RUST_HUMBLE_X',
         callers: [],
-        deletedBy: 98,
+        deletedBy: 98.1,
         wiring: ['f', 'registerGone']
       }
       expect(
@@ -868,7 +889,7 @@ describe('humbleShortcutsShimSchedule detector (planted fixtures)', () => {
           shape: 'shim',
           channel: 'RUST_HUMBLE_X',
           callers: [],
-          deletedBy: 98
+          deletedBy: 98.1
         },
         {
           name: 'gone',
@@ -876,7 +897,7 @@ describe('humbleShortcutsShimSchedule detector (planted fixtures)', () => {
           shape: 'shim',
           channel: 'RUST_HUMBLE_Y',
           callers: [],
-          deletedBy: 98
+          deletedBy: 98.1
         }
       ]
       expect(diff(discover([file], []), scheduledKeys(rows))).toEqual({
@@ -973,7 +994,7 @@ describe('humbleShortcutsShimSchedule detector (planted fixtures)', () => {
             inputs: ['settings'],
             channel: 'RUST_SHORTCUTS_Y',
             callers: [],
-            deletedBy: 98
+            deletedBy: 98.1
           }),
           CHANNEL_PREFIXES
         )

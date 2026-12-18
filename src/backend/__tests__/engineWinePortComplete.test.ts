@@ -668,8 +668,10 @@ describe('noRollbackFlag', () => {
  * item by item, in both directions. `EXPECTED_SURVIVORS` is written out by hand, one name per row, and is never derived
  * from `SCHEDULE`: a schedule row nobody wrote down here fails as an extra, a row written down here that the schedule lost
  * fails as missing, and a row whose shape or wiring helper changed fails as both. The comparison key is (file, name,
- * shape, wiring); `deletedBy` is held to 88..98 for every row but is not part of the key, because a later plan may move a
- * deleting phase to the latest phase among a row's callers without changing what survives.
+ * shape, wiring); `deletedBy` is held to 88..98.5 for every row but is not part of the key, because a later plan may move a
+ * deleting phase to the latest phase among a row's callers without changing what survives. 98-02 (2026-12-17): the upper bound
+ * was 98 until the shell phase split into 98, 98.1, 98.2, 98.3, 98.4 and 98.5 and the rows were re-dated to the sub-phase that
+ * deletes their last caller; the bound is closed at 98.5, the last of the family, so a row dated past it still fails.
  *
  * 59 rows (78 until 88.1-15, 73 until 88.1-17, 69 until 88.1-19, 68 until 88.2-24, 63 from 96.1-09, 60 from 96.2-20, 59 from 96.3-15, 57 from 96.4-03) and two wiring helpers. The plan's table named 70; the 87-56a and 87-56b splits added five rows the plan was
  * written before (`resolveEngineToolSettings`, `resolveNonCrossoverEngine`, `ensureFallbackEngine`, `crossoverBinDirSync`,
@@ -928,9 +930,9 @@ describe('engineWineSurvivors', () => {
     }
   })
 
-  it('every row is scheduled for deletion in a phase from 88 to 98 (D-15; none left in 87)', () => {
+  it('every row is scheduled for deletion in a phase from 88 to 98.5 (D-15; none left in 87)', () => {
     expect(
-      SCHEDULE.filter((r) => r.deletedBy < 88 || r.deletedBy > 98).map(
+      SCHEDULE.filter((r) => r.deletedBy < 88 || r.deletedBy > 98.5).map(
         (r) => `${r.file}#${r.name}: ${r.deletedBy}`
       )
     ).toEqual([])

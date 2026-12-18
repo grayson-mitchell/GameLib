@@ -903,26 +903,36 @@ const RUNNER_INTERIM_GLUE: readonly SurvivorRow[] = [
     file: 'src/backend/runnerAdapter.ts',
     name: 'createRunnerAdapter',
     // 97.3-16 (D-03): 97 -> 98, last caller the adapter (runnerAdapter.ts), which the 98 boot glue and managers retire.
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.3. The adapter's `runWineCommand` serves `shutdownWine` in `utils.ts` (the `kill` channel, 98.3), so the
+    // adapter is built until then; `callRunner`, its other member, has no non-test caller.
+    deletedBy: 98.3
   },
   {
     file: 'src/backend/runnerAdapter.ts',
     name: 'settleExecResult',
     // 97.3-16 (D-03): 97 -> 98. The adapter is built at sidecar/bootstrap.ts and still serves `commandRunner.callRunner` and `runWineCommand` (nile/library.ts, nile/setup.ts, storeManagerCommon/games.ts, utils.ts shutdownWine); `settleExecResult` is called only inside it.
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.2. `settleExecResult` serves `callRunner` alone, which has no non-test caller; the adapter's wine command member outlives it (98.3).
+    deletedBy: 98.2
   },
   {
     file: 'src/backend/runnerAdapter.ts',
     name: 'settleWineCommandResult',
     // 97.3-16 (D-03): 97 -> 98, last caller the adapter (runnerAdapter.ts), which the 98 boot glue and managers retire.
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.3. Serves the adapter's `runWineCommand`, which `shutdownWine` calls (the `kill` channel, 98.3).
+    deletedBy: 98.3
   },
   {
     file: 'src/backend/runnerStream.ts',
     name: 'createRunnerStreams',
-    deletedBy: 98
+    // 98-02 (2026-12-17): 98 -> 98.3. The stream table of the runner adapter and `spawnAsync`, which `shutdownWine` calls (98.3).
+    deletedBy: 98.3
   },
-  { file: 'src/backend/spawnAsync.ts', name: 'createSpawnAsync', deletedBy: 98 }
+  {
+    file: 'src/backend/spawnAsync.ts',
+    name: 'createSpawnAsync',
+    // 98-02 (2026-12-17): 98 -> 98.3. Its consumers are `shutdownWine`, `bridgeBottleLifecycle.ts` and `steam/processListing.ts` (98.3).
+    deletedBy: 98.3
+  }
 ]
 
 /** The three files the runner interim glue table covers. */
@@ -932,8 +942,12 @@ const RUNNER_INTERIM_GLUE_FILES = [
   'src/backend/spawnAsync.ts'
 ] as const
 
-/** The phases that may delete a runner interim glue name: the Steam bridge (97) and the managers (98). */
-const RUNNER_INTERIM_GLUE_DELETED_BY: readonly number[] = [97, 98]
+/**
+ * The phases that may delete a runner interim glue name: the Steam bridge (97) and the managers (98), or (98-02) a sub-phase of 98 the
+ * ROADMAP declares.
+ */
+const RUNNER_INTERIM_GLUE_DELETED_BY: ReadonlySet<number> =
+  withDeclaredSubphases([97, 98], roadmapText())
 
 /**
  * The schedule's rows for `files` plus one row per `register*` helper those rows name in `wiring`. A helper only installs
@@ -1005,10 +1019,10 @@ describe('commandRunnerSurvivors', () => {
     ).toEqual({ unscheduled: [], orphaned: [] })
   })
 
-  it('every runner glue row names a deletion phase of 97 or 98, and none is also a schedule row', () => {
+  it('every runner glue row names a deletion phase of 97, 98 or a declared 98 sub-phase, and none is also a schedule row', () => {
     expect(
       RUNNER_INTERIM_GLUE.filter(
-        (r) => !RUNNER_INTERIM_GLUE_DELETED_BY.includes(r.deletedBy)
+        (r) => !RUNNER_INTERIM_GLUE_DELETED_BY.has(r.deletedBy)
       ).map((r) => `${r.file}#${r.name}: ${String(r.deletedBy)}`)
     ).toEqual([])
     expect(
@@ -1096,7 +1110,7 @@ describe('commandRunnerSurvivors', () => {
       expect(rowsDueIn(due, 88.2).map((r) => r.name)).toEqual(['a'])
       expect(
         [glue(adapter, 'a', 93), glue(stream, 'b', 98)]
-          .filter((r) => !RUNNER_INTERIM_GLUE_DELETED_BY.includes(r.deletedBy))
+          .filter((r) => !RUNNER_INTERIM_GLUE_DELETED_BY.has(r.deletedBy))
           .map((r) => r.name)
       ).toEqual(['a'])
     })
@@ -1124,14 +1138,16 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
   {
     file: 'src/backend/launchrust/launcher.ts',
     exports: ['createLauncher'],
-    deletedBy: 98,
+    // 98-02 (2026-12-17): 98 -> 98.4. Its one member, `launchRun`, is reached from the `launch` channel (98.2) and the `gamelib://launch` deep link in `protocol.ts` (98.4).
+    deletedBy: 98.4,
     reason:
       'The Launcher the TS managers call, built once per boot: every member is one shim behind a reply narrowing. Its last member, launchRun, leaves with the launch channel and the gamelib://launch deep link.'
   },
   {
     file: 'src/backend/launchrust/funnelHooks.ts',
     exports: ['answerFunnelHook'],
-    deletedBy: 98,
+    // 98-02 (2026-12-17): 98 -> 98.2. The funnel's Steam hook arm and presence hooks leave with Play (98.2).
+    deletedBy: 98.2,
     reason:
       'Answers the eight ManagerHooks ops the Rust funnel sends back for the managers that are still TypeScript; its Steam arm and wine_settings_write stay until the shell cutover (operator 2026-12-12; moved 92.2 -> 98 at 92.2-01).'
   },
@@ -1141,21 +1157,24 @@ const LAUNCH_GLUE: readonly GlueRow[] = [
     file: 'src/backend/launchrust/raise.ts',
     exports: ['createRustWindowRaiser'],
     // 96.4-03 (D-03): 96.4 -> 98, with its schedule row. The importer pass finds sidecar/bootstrap.ts only.
-    deletedBy: 98,
+    // 98-02 (2026-12-17): 98 -> 98.5. The boot wiring in `sidecar/bootstrap.ts` is its only caller and leaves with the file (98.5).
+    deletedBy: 98.5,
     reason:
       'The boot window raiser that sidecar/bootstrap.ts builds; the bottle monitor and the bottled-Steam launch that called it through services.windowRaiser are gone (96.3-16), so it leaves with the sidecar boot in 98.'
   },
   {
     file: 'src/backend/launchBuilderReply.ts',
     exports: ['settleLaunchStatus'],
-    deletedBy: 98,
+    // 98-02 (2026-12-17): 98 -> 98.4. Stays as long as `launchRun` does, which the deep link in `protocol.ts` keeps until 98.4.
+    deletedBy: 98.4,
     reason:
       'Narrows the launchRun answer for the Launcher; it stays as long as launchRun does (the launch channel and the deep link, 98).'
   },
   {
     file: 'src/backend/launchEngineStep.ts',
     exports: ['launchSettingsFor'],
-    deletedBy: 98,
+    // 98-02 (2026-12-17): 98 -> 98.3. Its callers are the Epic and GOG router `stop()` (the wineserver shutdown), run by the `kill` channel (98.3).
+    deletedBy: 98.3,
     reason:
       'Overlays the running launch engine on the stored settings; `legendaryRouterGame.ts` and `gogRouterGame.ts` (98) call it (92-02 flag F-L, resolved at 92.2-01 by a move to 98; H2). `runLaunchEngineStep`, its Amazon setup caller, went in 92.3-18 and the function in 92.3-20.'
   }
