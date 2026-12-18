@@ -77,6 +77,8 @@ pub enum SetupError {
     Spawn,
     /// A step of the Wine or engine side could not be done (the TS rejected out of `verifyWinePrefix`).
     Wine,
+    /// A PostInstall program off Windows did not run or exited outside its `ValidReturns`, compared by the low 8 bits.
+    Program,
 }
 
 impl SetupError {
@@ -85,6 +87,7 @@ impl SetupError {
         match self {
             SetupError::Spawn => "post-install-spawn-failed",
             SetupError::Wine => "wine-step-failed",
+            SetupError::Program => "post-install-program-failed",
         }
     }
 }
@@ -148,11 +151,12 @@ pub trait SetupSteps: Send + Sync {
         &'a self,
         settings: &'a Value,
     ) -> SeamFuture<'a, Result<(), StepFailed>>;
-    /// `commandRunner.runWineCommand`.
+    /// `commandRunner.runWineCommand`: the program's exit code. `Err` is a program that did not run, was cancelled, timed out
+    /// or ended with no code.
     fn run_wine_command<'a>(
         &'a self,
         command: WineCommand,
-    ) -> SeamFuture<'a, Result<(), StepFailed>>;
+    ) -> SeamFuture<'a, Result<i32, StepFailed>>;
 }
 
 /// The production steps: the real engine, Wine and launch functions over the context.
@@ -247,7 +251,7 @@ impl SetupSteps for GamelibSetupSteps {
     fn run_wine_command<'a>(
         &'a self,
         command: WineCommand,
-    ) -> SeamFuture<'a, Result<(), StepFailed>> {
+    ) -> SeamFuture<'a, Result<i32, StepFailed>> {
         Box::pin(async move {
             let view = Self::view(&command.game_settings)?;
             let args = WineCommandArgs {
@@ -260,9 +264,12 @@ impl SetupSteps for GamelibSetupSteps {
                 skip_prefix_check: command.skip_prefix_check,
                 ..WineCommandArgs::default()
             };
-            // The TS dropped the result: a refusal is an empty answer, never a throw.
-            run_wine_command(&self.ctx.launch.wine, args, &self.wine_host).await;
-            Ok(())
+            // The TS dropped the result; the setup judges it (WR-27). A refusal is a result that did not run.
+            let result = run_wine_command(&self.ctx.launch.wine, args, &self.wine_host).await;
+            match result.code {
+                Some(code) if result.ran && !result.cancelled && !result.timed_out => Ok(code),
+                _ => Err(StepFailed),
+            }
         })
     }
 }

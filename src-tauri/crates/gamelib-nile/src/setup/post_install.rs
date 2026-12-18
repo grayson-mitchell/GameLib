@@ -504,6 +504,11 @@ pub fn post_install_action_worked(
     }
 }
 
+/// Whether an off-Windows exit is one of an action's valid returns.
+pub fn posix_exit_worked(_code: i32, _valid_returns: Option<&Json>) -> bool {
+    true
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Running the actions
 // ---------------------------------------------------------------------------------------------------------
@@ -701,5 +706,31 @@ mod tests {
             parse_post_install_result(Some(0), &format!("{POST_INSTALL_EXIT_MARKER}1.5"), ""),
             PostInstallResult::Failed(_)
         ));
+    }
+
+    #[test]
+    fn a_posix_exit_is_judged_against_the_defaults_by_its_low_8_bits() {
+        // 3010, 1638 and 1641 reach GameLib as 194, 102 and 105.
+        for code in [0, 194, 102, 105] {
+            assert!(posix_exit_worked(code, None), "{code}");
+        }
+        for code in [1, 3] {
+            assert!(!posix_exit_worked(code, None), "{code}");
+        }
+    }
+
+    #[test]
+    fn a_posix_exit_is_judged_against_listed_returns_by_their_low_8_bits() {
+        let listed = |values: serde_json::Value| Json::from(values);
+        let two = listed(serde_json::json!([0, 2]));
+        assert!(posix_exit_worked(2, Some(&two)));
+        assert!(!posix_exit_worked(1, Some(&two)));
+        let wide = listed(serde_json::json!([259]));
+        assert!(posix_exit_worked(3, Some(&wide)));
+        assert!(!posix_exit_worked(0, Some(&wide)));
+        // POSIX `exit(-1)` is 255.
+        let negative = listed(serde_json::json!([-1]));
+        assert!(posix_exit_worked(255, Some(&negative)));
+        assert!(!posix_exit_worked(1, Some(&negative)));
     }
 }

@@ -30,7 +30,8 @@ use gamelib_nile::setup::post_install::{
     run_post_install_actions_with_retry, PostInstallAction, PostInstallResult, RetryAnswer,
 };
 use gamelib_nile::setup::{
-    ask_nile_setup_retry, run_nile_windows_post_install, setup, setup_in_launch,
+    ask_nile_setup_retry, run_nile_windows_post_install, setup, setup_in_launch, SetupError,
+    SetupOutcome, StepFailed,
 };
 use gamelib_nile::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
 use serde_json::{json, Value};
@@ -43,6 +44,7 @@ const SETUP_REPLAY_FLOOR: usize = 60;
 /// The names `golden/setup/deltas.json` holds: each is where Rust differs from the TypeScript, with its reason.
 const DELTAS: &[&str] = &[
     "nile-progress-and-setup-bus-events-are-observer-calls",
+    "nile-setup-off-windows-judges-each-program",
     "nile-setup-thrown-text-is-a-fixed-word",
 ];
 
@@ -771,6 +773,110 @@ async fn a_setup_inside_a_launch_asks_no_engine_step_and_releases_no_engine() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_setup_inside_a_launch_runs_its_programs_where_an_engine_step_would_refuse() {
     run_inside_a_launch("setup-wine-engine-refused--darwin").await;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The programs' exits off Windows (WR-27)
+// ---------------------------------------------------------------------------------------------------------
+
+/// The first program of `setup-wine-actions--darwin`.
+const FIRST_PROGRAM: &str = "redist\\vc_redist.x64.exe";
+
+/// What a setup inside a launch answered, how many programs it ran and the lines it logged about an unfinished one.
+struct Judged {
+    outcome: Result<SetupOutcome, SetupError>,
+    ran: usize,
+    unfinished: Vec<String>,
+}
+
+/// `setup_in_launch` over the world of `setup-wine-actions--darwin`, its first program answering `answer`: what the Wine seam
+/// delivers off Windows.
+async fn judge_first_program(answer: Result<i32, StepFailed>) -> Judged {
+    let name = "setup-wine-actions--darwin";
+    let cases = golden_cases("setup");
+    let case = case_named(&cases, name);
+    let launch_settings = scenario("setup-wine-engine-use")
+        .engine
+        .overlay
+        .expect("the use scenario has an overlay");
+    let world = world(
+        name,
+        case,
+        Script {
+            replies: Vec::new(),
+            answers: Vec::new(),
+            max_workers: None,
+            no_dialogs: false,
+        },
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let spawns = Arc::new(Spawns::new(world.recorder.clone(), Vec::new()));
+    let steps = Arc::new(
+        Steps::new(stored_settings(case), skip_engine(), true).answering(FIRST_PROGRAM, answer),
+    );
+    let ports = ports(steps.clone(), spawns);
+
+    let outcome = setup_in_launch(&world.ctx, &ports, APP, None, &launch_settings).await;
+    settle(&world.ctx);
+
+    let ran = steps.wine_commands.lock().unwrap().len();
+    assert_eq!(
+        ran,
+        case["wineCommands"].as_array().map_or(0, Vec::len),
+        "{answer:?}: every program runs"
+    );
+    let unfinished = world
+        .recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|line| line.contains("did not finish"))
+        .cloned()
+        .collect();
+    Judged {
+        outcome,
+        ran,
+        unfinished,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_post_install_program_that_exits_1_fails_the_setup_after_every_program_ran() {
+    let judged = judge_first_program(Ok(1)).await;
+    assert_eq!(judged.outcome, Err(SetupError::Program));
+    assert_eq!(judged.ran, 2);
+    assert_eq!(
+        judged.unfinished,
+        ["WARNING Nile: Setup: a PostInstall program did not finish (exit 1)"],
+        "the exit code, and no path or command text"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_post_install_program_that_did_not_run_fails_the_setup() {
+    let judged = judge_first_program(Err(StepFailed)).await;
+    assert_eq!(judged.outcome, Err(SetupError::Program));
+    assert_eq!(
+        judged.unfinished,
+        ["WARNING Nile: Setup: a PostInstall program did not finish (exit none)"]
+    );
+}
+
+/// 3010 (restart required), 1638 (already installed) and 1641 (restart started) reach GameLib as 194, 102 and 105.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_post_install_program_whose_8_bit_exit_is_a_valid_return_is_done() {
+    for code in [194, 102, 105] {
+        let judged = judge_first_program(Ok(code)).await;
+        assert_eq!(
+            judged.outcome,
+            Ok(SetupOutcome {
+                blocking_failures: 0
+            }),
+            "{code}"
+        );
+        assert_eq!(judged.unfinished, Vec::<String>::new(), "{code}");
+    }
 }
 
 #[test]
