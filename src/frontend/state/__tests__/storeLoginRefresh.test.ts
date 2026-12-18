@@ -352,3 +352,58 @@ describe('a sign-in that completes while a refresh is already running', () => {
     expect(refreshRpcs()).toEqual([undefined])
   })
 })
+
+// Debug library-empty-after-sign-in (G-92.2-5, G-92.2-6b): the log must say when the identity
+// follower changes the GOG or Amazon signed-in state, with no account name or user id.
+describe('the identity follower trace line (G-92.2-5, G-92.2-6b)', () => {
+  const PLANTED_NAME = 'PlantedName-7f3a'
+
+  let logInfo: jest.SpyInstance
+
+  beforeEach(() => {
+    logInfo = jest
+      .spyOn(window.api, 'logInfo')
+      .mockImplementation(() => undefined)
+  })
+
+  afterEach(() => {
+    logInfo.mockRestore()
+  })
+
+  const identityLines = (): string[] =>
+    logInfo.mock.calls
+      .map(([message]) => String(message))
+      .filter((message) => message.startsWith('[identityFollow]'))
+
+  const pushGog = (username: string) =>
+    pushFromShell({
+      store: 'gogConfigStore',
+      key: 'userData',
+      value: { username }
+    })
+
+  it('logs each change of the GOG or Amazon signed-in state once, and nothing else', () => {
+    pushGog(PLANTED_NAME)
+    // Another name: still signed in, so no line.
+    pushGog(`${PLANTED_NAME}-renamed`)
+    // Another store's identity: neither boolean moves.
+    pushFromShell({
+      store: 'configStore',
+      key: 'userInfo',
+      value: { displayName: 'Epic Name' }
+    })
+    pushFromShell({
+      store: 'nileConfigStore',
+      key: 'userData',
+      value: { user_id: PLANTED_NAME, name: PLANTED_NAME }
+    })
+    pushFromShell({ store: 'gogConfigStore', key: 'userData', deleted: true })
+
+    expect(identityLines()).toEqual([
+      '[identityFollow] gogSignedIn=true amazonSignedIn=false',
+      '[identityFollow] gogSignedIn=true amazonSignedIn=true',
+      '[identityFollow] gogSignedIn=false amazonSignedIn=true'
+    ])
+    expect(JSON.stringify(logInfo.mock.calls)).not.toContain(PLANTED_NAME)
+  })
+})
