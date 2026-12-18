@@ -18,4 +18,5 @@
 ## From 92.2-29 (found by reading, not reproduced, not caused by it)
 
 - For a nile launch with known-fix or caller arguments the argv ends in `-- <tail>`, and `call_runner` takes the last part as the run's app name (`app_name_from_command_parts`). The error handler is handed that name, so a handler branch that acts on the app (the "appears to be deleted" force-uninstall question) would act on the tail argument. The did-not-start verdict is unaffected: it is kept under the abort id. Owner: whoever next touches `gamelib-launch/src/runner/call_runner.rs`.
-  status: open
+  status: fixed in f99c16dee6
+  **Fixed in 92.2-33 (WR-29):** nile's app name now ends at the first `--` after the command word, which corrects the three consumers of the name at once: the capture file name (and so the restart re-adoption and cleanup of that file), the error handler's app name, and the abort id a call falls back to when it passes none.
