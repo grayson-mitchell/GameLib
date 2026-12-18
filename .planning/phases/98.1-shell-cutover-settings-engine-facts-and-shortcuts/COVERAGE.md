@@ -1,0 +1,1 @@
+No external API integration: moves existing settings, engine/Wine and shortcut channels from the sidecar to the Rust shell; no new network calls (GOG product lookups and legendary --version carry over unchanged).

@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: 98
-current_phase_name: Shell cutover
+current_phase: "98.1"
+current_phase_name: Shell cutover — settings, engine facts and shortcuts
 status: executing
 stopped_at: Completed 98-13-PLAN.md
-last_updated: "2026-12-18T07:37:06.843Z"
+last_updated: "2026-12-18T10:20:40.437Z"
 last_activity: 2026-12-18
-last_activity_desc: Phase 98 execution started
-state_head: ba275078d6aec99ead4d875a3ddb329d8d93d21e
+last_activity_desc: Planned phase 98.1 (17 plans)
+state_head: e362a6c2d14efefec666db03c5936806bfd912e5
 progress:
   total_phases: 47
   completed_phases: 31
-  total_plans: 931
+  total_plans: 948
   completed_plans: 924
   percent: 66
 ---
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 98 (Shell cutover) — EXECUTING
-Plan: 13 of 13
-Status: All 13 plans executed; awaiting phase verification (not marked complete; RET-01 stays open for 98.1 to 98.5)
-Last activity: 2026-12-18 — Completed 98-13-PLAN.md
+Phase: 98.1 (Shell cutover — settings, engine facts and shortcuts) — READY TO EXECUTE
+Plan: 0 of 17
+Status: Ready to execute. Phase 98 executed and verified (not marked complete; RET-01 stays open for 98.1 to 98.5)
+Last activity: 2026-12-18 — Planned phase 98.1 (17 plans)
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 66%)

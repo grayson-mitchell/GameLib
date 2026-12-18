@@ -222,7 +222,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 97.2: Steam bridge overlay and session reactions in Rust**
 - [x] **Phase 97.3: Steam bridge cutover, TS deletion and live gate** (completed 2026-12-18)
 - [ ] **Phase 98: Shell cutover** — split 2026-12-17 into 98 / 98.1 / 98.2 / 98.3 / 98.4 / 98.5 (operator-approved; the sub-phases share `98-CONTEXT.md`, the sidecar keeps running until 98.5, and 98.5 runs the live gate)
-- [ ] **Phase 98.1: Shell cutover — settings, engine facts and shortcuts** — not planned
+- [ ] **Phase 98.1: Shell cutover — settings, engine facts and shortcuts** — planned (17 plans)
 - [ ] **Phase 98.2: Shell cutover — Play, refresh and game management** — not planned
 - [ ] **Phase 98.3: Shell cutover — bridge install and maintenance orchestrator** — not planned
 - [ ] **Phase 98.4: Shell cutover — sign-in capture, links, quit and boot** — not planned
@@ -2948,10 +2948,55 @@ Plans:
   2. Engine/Wine facts that TS assembles before calling Rust today are assembled in Rust
   3. Shortcut channels are served by Rust and their TS handlers are deleted
 
-**Plans:** 0 plans
+**Plans:** 17 plans
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 98.1 to break down)
+**Wave 1** (parallel)
+- [ ] 98.1-01-PLAN.md — settings write oracle and the Rust writer (set_setting, write_game_config, D-981-01 set-keys shape, guards)
+- [ ] 98.1-02-PLAN.md — engine/Wine facts oracle: TS goldens for the ten fact channels
+- [ ] 98.1-03-PLAN.md — shortcuts oracle: TS goldens for the six shortcut channels and every GOG arm
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 98.1-04-PLAN.md — Rust boot writes the fresh profile and resyncs the settings mirror; TS boot writes deleted
+
+**Wave 3**
+- [ ] 98.1-05-PLAN.md — every TS settings write goes through Rust; install dialogs await their write; recorder trimmed
+
+**Wave 4**
+- [ ] 98.1-06-PLAN.md — TS settings caches and write methods deleted (reads always fresh); write recorder and alternatives-discovery wire retired
+
+**Wave 5**
+- [ ] 98.1-07-PLAN.md — setSetting and the three settings reads native on a durable, ordered settings slice; Steam bottle-title routing ported
+
+**Wave 6**
+- [ ] 98.1-17-PLAN.md — writeConfig (replies after the write), showUpdateSetting and hasExecutable native; TS settings registration deleted (split from 98.1-07)
+
+**Wave 7**
+- [ ] 98.1-08-PLAN.md — D-981-01 end to end: install dialogs send set keys only, launch-hook Wine write in Rust, reader census
+
+**Wave 8**
+- [ ] 98.1-09-PLAN.md — changeTrayColor and changeLanguage native; the 500 ms tray timer and settings_set retired
+
+**Wave 9**
+- [ ] 98.1-10-PLAN.md — compatibility marks (runs-for-me, CrossOver index) native; TS modules deleted
+
+**Wave 10**
+- [ ] 98.1-11-PLAN.md — runner misc (playtime, achievements, syncSaves, legendary version) native
+
+**Wave 11**
+- [ ] 98.1-12-PLAN.md — Wine toggles and Winetricks channels native over a Rust fact-read seam
+
+**Wave 12**
+- [ ] 98.1-13-PLAN.md — getEngineState and runWineCommand(ForGame) native over Rust-built facts; their wires retired
+
+**Wave 13**
+- [ ] 98.1-14-PLAN.md — callTool native; TS engine/Wine fact assembly deleted (bridge install driver facts left for 98.3)
+
+**Wave 14**
+- [ ] 98.1-15-PLAN.md — six shortcut channels native; sidecar-served ledger reaches 0
+
+**Wave 15**
+- [ ] 98.1-16-PLAN.md — close: 98.1 row census, last orphan wires retired, 98.2 and 98.3 carry-forward, full suite
 
 ### Phase 98.2: Shell cutover — Play, refresh and game management (INSERTED)
 
