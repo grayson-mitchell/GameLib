@@ -1,11 +1,8 @@
 /**
  * Metadata-override handler body (Phase 34.2, D-01/D-03/D-08).
  *
- * Backs `main.ts`'s `addListener('setGameMetadataOverride', ...)`
- * registration with a byte-identical body, extracted so the Node sidecar can
- * import the same behavior the Electron build runs (single source of
- * truth). `main.ts` keeps the registration line as a one-line delegation to
- * this export.
+ * Phase 98 (98-10): `setGameMetadataOverride` is a native `app-shell` send served by Rust (`game_native.rs`), so nothing registers this
+ * body any more; it stays only until 98-10's last task deletes the file. It once backed the main-process listener for that channel.
  *
  * The other two override channels, `getGameMetadataOverride` and
  * `getAllGameOverrides`, are native `info` channels served by Rust since

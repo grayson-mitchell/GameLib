@@ -267,6 +267,9 @@ pub(crate) enum SendPayload {
     /// The renderer's two connectivity sends (98-09): `connectivity-changed` carries one of the three status words and
     /// `set-connectivity-online` none; the `app-shell` slice worker hands either to the connectivity owner.
     Connectivity(connectivity_native::ConnectivitySend),
+    /// `setGameMetadataOverride` (98-10): the app name and the override fields, already length-checked; the `app-shell` slice worker writes them
+    /// through the in-process `info_overrides_set` and pushes `metadataChanged` with the whole map.
+    GameMetadataOverride(game_native::MetadataOverrideWrite),
 }
 
 /// Where the store slice worker answers a confirmed write: a one-slot channel the invoke handler
@@ -703,6 +706,9 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
         ("connectivity-changed" | "set-connectivity-online", SendPayload::Connectivity(send)) => {
             connectivity_native::run_send(send)
         }
+        ("setGameMetadataOverride", SendPayload::GameMetadataOverride(write)) => {
+            game_native::run_set_game_metadata_override(ctx, &write)
+        }
         ("relaunchApp", SendPayload::Relaunch) => {
             app_shell_native::run_relaunch_app(&ctx.host, crate::app_lifecycle::relaunch_latch())
         }
@@ -905,6 +911,15 @@ impl NativeRouter {
             SendRoute {
                 slice: APP_SHELL_SLICE,
                 validate: files_native::parse_show_item,
+            },
+        );
+        // Phase 98 (98-10): the per-game metadata override write, answered by `game_native` (the in-process override ops, then the
+        // `metadataChanged` push). The sidecar no longer registers it (one owner).
+        send.insert(
+            "setGameMetadataOverride",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: game_native::parse_set_game_metadata_override,
             },
         );
         // Phase 98 (98-09): the renderer's two connectivity sends, handed to the Rust connectivity owner. The sidecar no longer registers

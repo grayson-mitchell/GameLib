@@ -710,6 +710,15 @@ export interface NativeSync {
   openFolder: (path: string) => void
   // Phase 98 (98-08): reveals an existing path in the OS file manager; a path that does not exist does nothing.
   showItemInFolder: (path: string) => void
+  // Phase 98 (98-10): writes a game's metadata override (`title`, `art_cover`, `art_square`; an empty string clears a field and no field
+  // clears the entry) and pushes `metadataChanged` with the whole override map, a send of the Rust `app-shell` slice. A failed write logs one
+  // fixed line and pushes nothing.
+  setGameMetadataOverride: (override: {
+    appName: string
+    title?: string
+    art_cover?: string
+    art_square?: string
+  }) => void
   // Phase 98 (98-08): reveals a game's config file in the OS file manager (`'default'` for the app's own config.json), a send of the Rust
   // `app-shell` slice. It never opens the file; a name that resolves outside the GamesConfig folder reveals nothing.
   showConfigFileInFolder: (appName: string) => void

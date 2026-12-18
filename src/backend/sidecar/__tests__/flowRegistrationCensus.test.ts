@@ -127,7 +127,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 92.1 Plan 09 (D-21): invoke 11 -> 9 -- `getAvailableCyberpunkMods` and `setCyberpunkModConfig` are native `gog` channels.
   // Phase 92.3 Plan 11: send 3 -> 2 -- `addNewApp` is a native `sideload` send.
   // Phase 98 Plan 10: invoke 9 -> 8 -- `getGameInfo` is a native `app-shell` channel.
-  'gameDetailsFlowRegistration.ts': { invoke: 8, send: 2 },
+  // Phase 98 Plan 10: send 2 -> 1 -- `setGameMetadataOverride` is a native `app-shell` send.
+  'gameDetailsFlowRegistration.ts': { invoke: 8, send: 1 },
   // Phase 94 Plan 29 (D-16): the `humbleFlowRegistration.ts` row (invoke 13, send 1, after 94-13 made
   // `humbleGetGiftedAt` and `humbleGetOwnershipOverrides` native) and the `humbleLoginFlowRegistration.ts` row
   // (invoke 3, send 1) are gone -- every Humble renderer channel is a native `humble` channel, so both modules
@@ -413,8 +414,10 @@ function callSiteComments(): { call: string; comment: string }[] {
  * Lowered 53 -> 52 by Phase 98 Plan 08 (2026-12-18): `checkDiskSpace` went native (shellFiles invoke 1 -> 0). The floor is the measured count.
  *
  * Lowered 52 -> 51 by Phase 98 Plan 10 (2026-12-18): `getGameInfo` went native (gameDetails invoke 9 -> 8). The floor is the measured count.
+ *
+ * Lowered 51 -> 50 by Phase 98 Plan 10 (2026-12-18): `setGameMetadataOverride` went native (gameDetails send 2 -> 1). The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 51
+const REGISTRATIONS_FLOOR = 50
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -486,7 +489,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=51 registrations, >=10 modules with at least one)', () => {
+    it('the registration counter finds the family (>=50 registrations, >=10 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send

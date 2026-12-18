@@ -604,6 +604,34 @@
         ["abc", "gog", "extra"]
       ]
     },
+    "setGameMetadataOverride": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "override",
+          "type": "{ appName: string (1..4096 UTF-16 units), title?: string (<= 4096), art_cover?: string (<= 65536), art_square?: string (<= 65536) }",
+          "strict": true
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [{ "appName": "a" }],
+        [{ "appName": "a", "title": "", "art_cover": "", "art_square": "" }],
+        [{ "appName": "a", "title": "T", "art_cover": "https://x/y.png" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["a"],
+        [{ "title": "T" }],
+        [{ "appName": "", "title": "T" }],
+        [{ "appName": "a", "title": 5 }],
+        [{ "appName": "a", "title": null }],
+        [{ "appName": "a", "extra": 1 }],
+        [{ "appName": "a" }, "extra"]
+      ]
+    },
     "storeEmbedHide": {
       "kind": "invoke",
       "slice": "app-shell",

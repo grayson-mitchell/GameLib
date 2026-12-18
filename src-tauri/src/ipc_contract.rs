@@ -1646,6 +1646,7 @@ pub(crate) const NATIVE_SEND_CHANNELS: &[&str] = &[
     "removeFromDMQueue",
     "resumeCurrentDownload",
     "set-connectivity-online",
+    "setGameMetadataOverride",
     "showConfigFileInFolder",
     "showItemInFolder",
     "showLogFileInFolder",

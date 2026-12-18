@@ -352,6 +352,148 @@ impl RunnerReads for ProdReads {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// setGameMetadataOverride (98-10 task 2)
+// ---------------------------------------------------------------------------------------------
+
+/// The longest title the renderer may send, in UTF-16 code units (the sidecar's zod `title` bound).
+const TITLE_MAX_UTF16: usize = 4096;
+
+/// The longest cover or square art value (a URL or a data URL), in UTF-16 code units.
+const ART_MAX_UTF16: usize = 65_536;
+
+/// One validated `setGameMetadataOverride`: the app name and the override fields the renderer sent (`title`, `art_cover`, `art_square`;
+/// an empty string clears that field and an empty set clears the game's overrides).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MetadataOverrideWrite {
+    app_name: String,
+    data: serde_json::Map<String, Value>,
+}
+
+/// A string no longer than `max` UTF-16 units; the empty string is valid (it clears the field).
+fn bounded_string(value: &Value, max: usize) -> Result<String, &'static str> {
+    let Value::String(text) = value else {
+        return Err("invalid_type");
+    };
+    if text.encode_utf16().count() > max {
+        return Err("too_big");
+    }
+    Ok(text.clone())
+}
+
+/// Decodes `[{ appName, title?, art_cover?, art_square? }]`, the sidecar's strict object: a non-empty `appName` of at most 4096 UTF-16
+/// units, the three optional strings with their bounds, and no other key.
+pub(crate) fn parse_set_game_metadata_override(
+    args: &[Value],
+) -> Result<crate::native_router::SendPayload, &'static str> {
+    let [Value::Object(object)] = args else {
+        return Err("bad-args");
+    };
+    let mut app_name = None;
+    let mut data = serde_json::Map::new();
+    for (key, value) in object {
+        match key.as_str() {
+            "appName" => {
+                let name = bounded_string(value, APP_NAME_MAX_UTF16)?;
+                if name.is_empty() {
+                    return Err("too_small");
+                }
+                app_name = Some(name);
+            }
+            "title" => {
+                data.insert(
+                    key.clone(),
+                    Value::String(bounded_string(value, TITLE_MAX_UTF16)?),
+                );
+            }
+            "art_cover" | "art_square" => {
+                data.insert(
+                    key.clone(),
+                    Value::String(bounded_string(value, ART_MAX_UTF16)?),
+                );
+            }
+            _ => return Err("unrecognized_keys"),
+        }
+    }
+    let app_name = app_name.ok_or("invalid_type")?;
+    Ok(crate::native_router::SendPayload::GameMetadataOverride(
+        MetadataOverrideWrite { app_name, data },
+    ))
+}
+
+/// What the override write reads and does outside the decisions: production is the in-process `gamelib-info` overrides ops.
+pub(crate) trait OverrideOps {
+    /// `info_overrides_set` over `[{ appName, overrideData }]`: `true` when the store took the write.
+    fn set(&self, args: Vec<Value>) -> Result<Value, String>;
+    /// `info_overrides_get_all`: the whole override map.
+    fn get_all(&self) -> Result<Value, String>;
+    /// Writes one `Backend` line.
+    fn log(&self, level: LogLevel, text: &str);
+}
+
+/// Writes the override, then pushes the full map as `metadataChanged`. A failed write logs one fixed line and pushes nothing (no
+/// override changed, so no listener has anything to learn); a map that cannot be read after a good write logs one line and pushes
+/// nothing. No line names the app, a title or an art value.
+pub(crate) fn set_and_push(
+    ops: &dyn OverrideOps,
+    emitter: &dyn gamelib_core::emitter::FrontendEmitter,
+    write: &MetadataOverrideWrite,
+) {
+    let args = vec![json!({
+        "appName": write.app_name,
+        "overrideData": Value::Object(write.data.clone()),
+    })];
+    match ops.set(args) {
+        Ok(Value::Bool(true)) => ops.log(
+            LogLevel::Info,
+            "setGameMetadataOverride: saved the overrides for a game",
+        ),
+        _ => {
+            ops.log(
+                LogLevel::Error,
+                "setGameMetadataOverride: the overrides for a game could not be saved",
+            );
+            return;
+        }
+    }
+    match ops.get_all() {
+        Ok(map) => emitter.emit("metadataChanged", vec![map]),
+        Err(_) => ops.log(
+            LogLevel::Warning,
+            "setGameMetadataOverride: the override list could not be read, so no metadataChanged push was sent",
+        ),
+    }
+}
+
+/// The production override ops: the installed `InfoCtx`, called on the slice worker (a plain thread, so the crate's sync facade is legal).
+struct ProdOverrideOps;
+
+impl OverrideOps for ProdOverrideOps {
+    fn set(&self, args: Vec<Value>) -> Result<Value, String> {
+        crate::info_dispatch::rpc_info_overrides_set(&args)
+    }
+
+    fn get_all(&self) -> Result<Value, String> {
+        crate::info_dispatch::rpc_info_overrides_get_all(&[])
+    }
+
+    fn log(&self, level: LogLevel, text: &str) {
+        if let Some(logger) = gamelib_log::global() {
+            logger.log(Prefix::Backend, level_of(level), text);
+        }
+    }
+}
+
+/// Runs one validated `setGameMetadataOverride` on the `app-shell` slice worker, holding a shutdown registrant while the write runs.
+pub(crate) fn run_set_game_metadata_override(
+    ctx: &NativeCtx,
+    write: &MetadataOverrideWrite,
+) -> Result<(), String> {
+    let _held = gamelib_core::shutdown::global().register("game-overrides-set");
+    set_and_push(&ProdOverrideOps, ctx.emitter.as_ref(), write);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -593,5 +735,148 @@ mod tests {
         let line = steam_enrich_failed_line("220", "steamlaunch_enrich:failed");
         assert_eq!(line.prefix, "Steam");
         assert!(line.text.contains("appId 220"));
+    }
+
+    /// A scripted override store that records the write, the log lines and what the push carried.
+    struct FakeOverrides {
+        set: Result<Value, String>,
+        all: Result<Value, String>,
+        sets: Mutex<Vec<Vec<Value>>>,
+        lines: Mutex<Vec<(LogLevel, String)>>,
+    }
+
+    impl FakeOverrides {
+        fn new(set: Result<Value, String>, all: Result<Value, String>) -> FakeOverrides {
+            FakeOverrides {
+                set,
+                all,
+                sets: Mutex::new(Vec::new()),
+                lines: Mutex::new(Vec::new()),
+            }
+        }
+    }
+
+    impl OverrideOps for FakeOverrides {
+        fn set(&self, args: Vec<Value>) -> Result<Value, String> {
+            self.sets.lock().unwrap().push(args);
+            self.set.clone()
+        }
+
+        fn get_all(&self) -> Result<Value, String> {
+            self.all.clone()
+        }
+
+        fn log(&self, level: LogLevel, text: &str) {
+            self.lines.lock().unwrap().push((level, text.to_string()));
+        }
+    }
+
+    /// An emitter that keeps every push.
+    #[derive(Default)]
+    struct Pushes(Mutex<Vec<(String, Vec<Value>)>>);
+
+    impl gamelib_core::emitter::FrontendEmitter for Pushes {
+        fn emit(&self, channel: &str, args: Vec<Value>) {
+            self.0.lock().unwrap().push((channel.to_string(), args));
+        }
+    }
+
+    fn write_of(args: Value) -> MetadataOverrideWrite {
+        match parse_set_game_metadata_override(&[args]) {
+            Ok(crate::native_router::SendPayload::GameMetadataOverride(write)) => write,
+            other => panic!("not a valid override: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_valid_override_is_written_logged_once_and_pushed_once_with_the_whole_map() {
+        let map = json!({ "220": { "title": "Half-Life 2" } });
+        let ops = FakeOverrides::new(Ok(Value::Bool(true)), Ok(map.clone()));
+        let pushes = Pushes::default();
+        set_and_push(
+            &ops,
+            &pushes,
+            &write_of(json!({ "appName": "220", "title": "Half-Life 2" })),
+        );
+        assert_eq!(
+            ops.sets.lock().unwrap().as_slice(),
+            [vec![
+                json!({ "appName": "220", "overrideData": { "title": "Half-Life 2" } })
+            ]]
+        );
+        let lines = ops.lines.lock().unwrap();
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].0, LogLevel::Info);
+        assert!(!lines[0].1.contains("220") && !lines[0].1.contains("Half-Life"));
+        assert_eq!(
+            pushes.0.lock().unwrap().as_slice(),
+            [("metadataChanged".to_string(), vec![map])]
+        );
+    }
+
+    #[test]
+    fn a_failed_write_logs_one_error_and_pushes_nothing() {
+        for set in [
+            Ok(Value::Bool(false)),
+            Err("info_overrides_set:failed".to_string()),
+        ] {
+            let ops = FakeOverrides::new(set, Ok(json!({})));
+            let pushes = Pushes::default();
+            set_and_push(&ops, &pushes, &write_of(json!({ "appName": "220" })));
+            let lines = ops.lines.lock().unwrap();
+            assert_eq!(lines.len(), 1);
+            assert_eq!(lines[0].0, LogLevel::Error);
+            assert!(pushes.0.lock().unwrap().is_empty());
+        }
+    }
+
+    #[test]
+    fn a_map_that_cannot_be_read_after_a_good_write_pushes_nothing() {
+        let ops = FakeOverrides::new(Ok(Value::Bool(true)), Err("x".to_string()));
+        let pushes = Pushes::default();
+        set_and_push(&ops, &pushes, &write_of(json!({ "appName": "220" })));
+        assert_eq!(ops.lines.lock().unwrap().len(), 2);
+        assert!(pushes.0.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_override_validator_is_the_strict_object_the_sidecar_checked() {
+        let ok = |v: Value| parse_set_game_metadata_override(&[v]).is_ok();
+        let err = |v: Value| parse_set_game_metadata_override(&[v]).unwrap_err();
+        assert!(ok(json!({ "appName": "a" })));
+        assert!(ok(
+            json!({ "appName": "a", "title": "", "art_cover": "", "art_square": "" })
+        ));
+        assert!(ok(
+            json!({ "appName": "a", "title": "T", "art_cover": "https://x/y.png" })
+        ));
+        assert!(ok(json!({ "appName": "a", "title": "x".repeat(4096) })));
+        assert!(ok(
+            json!({ "appName": "a", "art_cover": "x".repeat(65_536) })
+        ));
+        assert_eq!(err(json!({ "title": "T" })), "invalid_type");
+        assert_eq!(err(json!({ "appName": "", "title": "T" })), "too_small");
+        assert_eq!(err(json!({ "appName": "x".repeat(4097) })), "too_big");
+        assert_eq!(err(json!({ "appName": "a", "title": 5 })), "invalid_type");
+        assert_eq!(
+            err(json!({ "appName": "a", "title": null })),
+            "invalid_type"
+        );
+        assert_eq!(
+            err(json!({ "appName": "a", "title": "x".repeat(4097) })),
+            "too_big"
+        );
+        assert_eq!(
+            err(json!({ "appName": "a", "art_square": "x".repeat(65_537) })),
+            "too_big"
+        );
+        assert_eq!(
+            err(json!({ "appName": "a", "extra": 1 })),
+            "unrecognized_keys"
+        );
+        assert_eq!(err(json!("a")), "bad-args");
+        assert_eq!(err(json!([{ "appName": "a" }])), "bad-args");
+        assert!(parse_set_game_metadata_override(&[]).is_err());
+        assert!(parse_set_game_metadata_override(&[json!({ "appName": "a" }), json!(1)]).is_err());
     }
 }

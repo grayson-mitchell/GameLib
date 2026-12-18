@@ -3,7 +3,7 @@
  * and 05, D-01/D-03/D-04/D-08, REQ-34.2-01/REQ-34.2-03/REQ-34.2-08/
  * REQ-34.2-09/REQ-34.2-10/REQ-34.2-14).
  *
- * Registers the 10 game-details/settings/override channels (8 invoke + 2
+ * Registers the 9 game-details/settings/override channels (8 invoke + 1
  * send) the game-details page and its settings/override affordances depend
  * on, onto platformApi's `ipcMain` recorder, importing the REAL
  * `backend/gamedetails/dispatch.ts`/`backend/gamedetails/overrides.ts`
@@ -37,7 +37,7 @@
  *       native `info` channels, served by Rust from the StoreHost.
  *
  *   send (2, `ipcMain.on`, Plan 05):
- *     - `setGameMetadataOverride` -> `gamedetails/overrides` (`main.ts:1445-1447`)
+ *     - (Phase 98, 98-10) `setGameMetadataOverride` is a native `app-shell` send, served by Rust; its registration here is gone
  *     - `changeGameVersionPinnedStatus` -> `gamedetails/dispatch`
  *       (`main.ts:1524-1526`) — takes THREE POSITIONAL arguments (`appName`,
  *       `runner`, `status`), unlike the other two send channels here
@@ -112,7 +112,6 @@ import {
   changeGameVersionPinnedStatus
 } from '../gamedetails/dispatch'
 import type { GameDetailsDeps } from '../gamedetails/dispatch'
-import { setGameMetadataOverride } from '../gamedetails/overrides'
 import type { MiscRuntimeSlice } from '../miscRuntime'
 import type { MoveGameArgs, InstallPlatform, Runner } from 'common/types'
 
@@ -130,7 +129,7 @@ export interface GameDetailsFlowDeps
 }
 
 /**
- * Registers the 10 game-details/settings/override channels (8 invoke + 2
+ * Registers the 9 game-details/settings/override channels (8 invoke + 1
  * send). Called once from `handlers.ts` — this module owns no side effects
  * at import time beyond the imports above; the caller decides when
  * registration onto the handler registry happens.
@@ -217,26 +216,10 @@ export function registerGameDetailsFlows(deps: GameDetailsFlowDeps): void {
   // channels served by Rust from the StoreHost, so they are no longer registered here and each has
   // exactly one owner.
 
-  // ── send (2) ──────────────────────────────────────────────────────────
+  // ── send (1) ──────────────────────────────────────────────────────────
 
-  deps.ipc.on(
-    'setGameMetadataOverride',
-    // 86-11: the write goes to Rust, so the body is async and a rejection (Rust refusing the
-    // frame, or the transport timing out) lands in the same log line a sync throw used to.
-    (_event: unknown, ...args: unknown[]) => {
-      setGameMetadataOverride(
-        deps,
-        args[0] as {
-          appName: string
-          title?: string
-          art_cover?: string
-          art_square?: string
-        }
-      ).catch((error: unknown) =>
-        logSendFailure('setGameMetadataOverride', error)
-      )
-    }
-  )
+  // Phase 98 (98-10): `setGameMetadataOverride` is a native `app-shell` send (the Rust `game_native`: the in-process override write, then
+  // the `metadataChanged` push); the sidecar registers no listener for it (one owner).
 
   // THREE positional arguments (appName, runner, status) — not an object,
   // unlike the other two send channels above.

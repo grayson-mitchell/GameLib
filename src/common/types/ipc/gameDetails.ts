@@ -17,22 +17,13 @@ import {
   type SendFns
 } from './schemaTypes'
 
-// Every key a caller sends. An empty string means "clear this override" (EditGameDialog).
-const metadataOverrideFields = {
-  title: z.string().max(4096).optional(),
-  art_cover: z.string().max(65536).optional(),
-  art_square: z.string().max(65536).optional()
-}
-
 export const gameDetailsSyncArgs = {
   changeGameVersionPinnedStatus: z.tuple([
     nonEmptyString(),
     runnerArg(),
     z.boolean()
-  ]),
-  setGameMetadataOverride: z.tuple([
-    z.strictObject({ appName: nonEmptyString(), ...metadataOverrideFields })
   ])
+  // Phase 98 (98-10): `setGameMetadataOverride` is a native `app-shell` send (`nativeChannels.json`); its strict decode lives in Rust.
 }
 
 export const gameDetailsAsyncArgs = {

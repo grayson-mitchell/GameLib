@@ -997,49 +997,8 @@ describe('send-kind channels (REQ-34.2-08/REQ-34.2-01/REQ-34.2-09)', () => {
     storedOverrides = {}
   })
 
-  // ── REQ-34.2-08: setGameMetadataOverride round-trip, push, delete ────────
-
-  it('REQ-34.2-08 setGameMetadataOverride (send) round-trip: the store holds the exact write', async () => {
-    const { input } = boot()
-    writeSend(input, 'sgmo-rt-1', 'setGameMetadataOverride', [
-      { appName: 'X', title: 'T', art_cover: 'C', art_square: 'S' }
-    ])
-    await flush()
-
-    expect(storedOverrides).toMatchObject({
-      X: { title: 'T', art_cover: 'C', art_square: 'S' }
-    })
-  })
-
-  it('REQ-34.2-08 setGameMetadataOverride (send) pushes a metadataChanged frontendMessage frame whose payload equals the full overrides map', async () => {
-    const { input, frames } = boot()
-    writeSend(input, 'sgmo-push-1', 'setGameMetadataOverride', [
-      { appName: 'Y', title: 'Pushed Title' }
-    ])
-    await flush()
-
-    const pushFrame = frames.find(
-      (f) => f.kind === 'frontendMessage' && f.channel === 'metadataChanged'
-    ) as { args?: unknown[] } | undefined
-
-    // The proof is the FRAME reaching the transport, not a spy on the
-    // notifier function — asserted against the collected output stream.
-    expect(pushFrame).toBeDefined()
-    expect(pushFrame?.args?.[0]).toEqual(storedOverrides)
-    expect(pushFrame?.args?.[0]).toMatchObject({ Y: { title: 'Pushed Title' } })
-  })
-
-  it('REQ-34.2-08 setGameMetadataOverride (send) with every field empty deletes the entry from the store', async () => {
-    storedOverrides = { Z: { title: 'Stale' } }
-
-    const { input } = boot()
-    writeSend(input, 'sgmo-del-1', 'setGameMetadataOverride', [
-      { appName: 'Z' }
-    ])
-    await flush()
-
-    expect(storedOverrides).toEqual({})
-  })
+  // Phase 98 (98-10): `setGameMetadataOverride` is a native `app-shell` send (Rust `game_native`: the in-process override write, then the
+  // `metadataChanged` push); the round-trip, push and delete cases moved to its Rust tests.
 
   // ── REQ-34.2-01: changeGameVersionPinnedStatus's 3 positional args ───────
 
@@ -1072,68 +1031,30 @@ describe('send-kind channels (REQ-34.2-08/REQ-34.2-01/REQ-34.2-09)', () => {
 
   // ── Kind gate ──────────────────────────────────────────────────────────
 
-  it('REQ-34.2-01/REQ-34.2-08 kind gate: both send channels are registered exactly once as listeners, never as handlers, and addNewApp is registered nowhere (native since 92.3-11)', async () => {
+  it('REQ-34.2-01 kind gate: changeGameVersionPinnedStatus is registered exactly once as a listener, never as a handler, and addNewApp and setGameMetadataOverride are registered nowhere (native since 92.3-11 and 98-10)', async () => {
     boot()
     await flush()
 
-    for (const channel of [
-      'setGameMetadataOverride',
-      'changeGameVersionPinnedStatus'
-    ]) {
-      expect(listenerRegistry.get(channel)?.length).toBe(1)
+    expect(listenerRegistry.get('changeGameVersionPinnedStatus')?.length).toBe(
+      1
+    )
+    expect(handlerRegistry.get('changeGameVersionPinnedStatus')).toBeUndefined()
+    for (const channel of ['addNewApp', 'setGameMetadataOverride']) {
+      expect(listenerRegistry.get(channel)).toBeUndefined()
       expect(handlerRegistry.get(channel)).toBeUndefined()
-    }
-    expect(listenerRegistry.get('addNewApp')).toBeUndefined()
-    expect(handlerRegistry.get('addNewApp')).toBeUndefined()
-  })
-
-  // ── Crash containment ──────────────────────────────────────────────────
-
-  it('REQ-34.2-08 crash containment: a throwing notifier leaves the sidecar alive — health still resolves, zero unhandledRejection events', async () => {
-    const unhandledRejections: unknown[] = []
-    const onUnhandledRejection = (reason: unknown): void => {
-      unhandledRejections.push(reason)
-    }
-    process.on('unhandledRejection', onUnhandledRejection)
-
-    const pushSpy = jest.fn().mockImplementationOnce(() => {
-      throw new Error('boom-notifier')
-    })
-
-    try {
-      const { input, frames } = boot({
-        host: createTestHostServices({ pushFrontendMessage: pushSpy })
-      })
-
-      writeSend(input, 'sgmo-throw-1', 'setGameMetadataOverride', [
-        { appName: 'Boom', title: 'Boom Title' }
-      ])
-      await flush()
-
-      writeInvoke(input, 'health-after-throws-1', 'health', [])
-      await flush()
-
-      const healthResponse = findResponse(frames, 'health-after-throws-1')
-      expect(healthResponse).toMatchObject({ ok: true, result: 'ok' })
-      expect(unhandledRejections).toHaveLength(0)
-    } finally {
-      process.off('unhandledRejection', onUnhandledRejection)
     }
   })
 
   // ── Idempotency ────────────────────────────────────────────────────────
 
-  it('REQ-34.2-01/REQ-34.2-08 registration: one boot registers each of the 2 send channels exactly once', async () => {
+  it('REQ-34.2-01 registration: one boot registers the one remaining send channel exactly once', async () => {
     boot()
     await flush()
 
-    for (const channel of [
-      'setGameMetadataOverride',
-      'changeGameVersionPinnedStatus'
-    ]) {
-      // registerGameDetailsFlows() runs once at handlers.ts module scope —
-      // this pins that assumption directly against the runtime registry.
-      expect(listenerRegistry.get(channel)?.length).toBe(1)
-    }
+    // registerGameDetailsFlows() runs once at handlers.ts module scope —
+    // this pins that assumption directly against the runtime registry.
+    expect(listenerRegistry.get('changeGameVersionPinnedStatus')?.length).toBe(
+      1
+    )
   })
 })

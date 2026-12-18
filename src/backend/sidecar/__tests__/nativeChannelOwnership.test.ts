@@ -129,14 +129,6 @@ const MULTI_REGISTRATION: Record<string, { files: string[]; reason: string }> =
       files: ['i18nFallback.ts', 'sidecar/appShellFlowRegistration.ts'],
       reason:
         'i18nFallback.ts only quotes ipcMain.on/addListener(quit) in a comment; the live ipc.on is in appShellFlowRegistration.ts'
-    },
-    setGameMetadataOverride: {
-      files: [
-        'gamedetails/overrides.ts',
-        'sidecar/gameDetailsFlowRegistration.ts'
-      ],
-      reason:
-        'overrides.ts only quotes the old main.ts addListener in its header; the live registration is gameDetailsFlowRegistration.ts'
     }
   }
 

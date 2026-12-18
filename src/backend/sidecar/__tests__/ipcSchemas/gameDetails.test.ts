@@ -21,19 +21,6 @@ const syncTable: FixtureTable<typeof gameDetailsSyncArgs> = {
       ['Fortnite', 'epic', true],
       ['Fortnite', 'legendary', 'yes']
     ]
-  },
-  setGameMetadataOverride: {
-    valid: [
-      [{ appName: 'a' }],
-      [{ appName: 'a', title: '', art_cover: '', art_square: '' }],
-      [{ appName: 'a', title: 'T', art_cover: 'https://x/y.png' }]
-    ],
-    invalid: [
-      [{ title: 'T' }],
-      [{ appName: '', title: 'T' }],
-      [{ appName: 'a', title: 5 }],
-      [{ appName: 'a', extra: 1 }]
-    ]
   }
 }
 

@@ -3443,41 +3443,15 @@
     {
       "channel": "setGameMetadataOverride",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "title": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "art_cover": {
-                "type": "string",
-                "maxLength": 65536
-              },
-              "art_square": {
-                "type": "string",
-                "maxLength": 65536
-              }
-            },
-            "required": [
-              "appName"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "override",
+          "type": "{ appName: string (1..4096 UTF-16 units), title?: string (<= 4096), art_cover?: string (<= 65536), art_square?: string (<= 65536) }",
+          "strict": true
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "setPrivateBranchPassword",
