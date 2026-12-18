@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.1"
 current_phase_name: Shell cutover — settings, engine facts and shortcuts
 status: executing
-stopped_at: Completed 98.1-04-PLAN.md
-last_updated: "2026-12-18T12:17:48.295Z"
+stopped_at: Completed 98.1-05-PLAN.md
+last_updated: "2026-12-18T13:01:32.355Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 98.1 execution started
-state_head: 4b46b4ed01e4d977439e4e88664988a435c496f3
+state_head: 818bd22057ddf0a07d3eddaad146b29611ab4c9e
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 948
-  completed_plans: 928
+  completed_plans: 929
   percent: 66
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.1 (Shell cutover — settings, engine facts and shortcuts) — EXECUTING
-Plan: 5 of 17
+Plan: 6 of 17
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 98.1 execution started
 
@@ -1036,6 +1036,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.1 P02 | 21 min | 2 tasks | 463 files |
 | Phase 98.1 P03 | 19min | 2 tasks | 215 files |
 | Phase 98.1 P04 | 31min | 3 tasks | 27 files |
+| Phase 98.1 P05 | 39min | 2 tasks | 52 files |
 
 ## Accumulated Context
 
@@ -2502,6 +2503,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.1]: 98.1-03: the TS describes a game no library holds with an empty or missing appName/runner; 98.1-15 builds from the renderer's args as a deliberate delta
 - [Phase 98.1]: 98.1-04: the boot's SettingsFacts carry the discovered Steam root (discover_default), as the sidecar's GAMELIB_STEAM_ROOT_DEFAULT did; settings_facts alone would write the wrong defaultSteamPath
 - [Phase 98.1]: 98.1-04: boot writes (fresh config.json, settings mirror resync) are Rust's (settings_native::boot_settings, before the sidecar); TS load() writes nothing
+- [Phase 98.1]: 98.1-05: setSetting and writeConfig share one write chain in the sidecar, because the shell answers each rustInvoke on its own thread
+- [Phase 98.1]: 98.1-05: A refused writeConfig also pushes gameSettingWriteFailed; importGame answers status error when its settings write is refused
+- [Phase 98.1]: 98.1-05: Do not live-test settings or installs between 98.1-05 and 98.1-06: the TS settings caches are stale after a Rust write
 
 ### Pending Todos
 
@@ -2966,8 +2970,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-18T12:17:20.580Z
-Stopped at: Completed 98.1-04-PLAN.md
+Last session: 2026-12-18T13:01:04.595Z
+Stopped at: Completed 98.1-05-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
