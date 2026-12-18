@@ -225,6 +225,15 @@ pub fn app_name_from_command_parts(parts: &[String], runner: RunnerName) -> Stri
         .unwrap_or_default()
 }
 
+/// The capture file is named for the app, or for the tracked key when the command names no app.
+fn capture_name_of(app_name: &str, track_key: &str) -> String {
+    if app_name.is_empty() {
+        track_key.to_string()
+    } else {
+        app_name.to_string()
+    }
+}
+
 /// Node's `path.join(dir, bin)` for the plain paths a runner uses: the separator of the platform, empty
 /// and `.` segments dropped, `..` resolved against what precedes it.
 pub fn join_path(windows: bool, dir: &str, bin: &str) -> String {
@@ -1189,12 +1198,7 @@ pub async fn call_runner(
     for (key, value) in &args.env.0 {
         env.insert(key.clone(), value.clone());
     }
-    // The capture file is named for the app, or for the tracked key when the command names no app.
-    let capture_name = if app_name.is_empty() {
-        track_key.clone()
-    } else {
-        app_name.clone()
-    };
+    let capture_name = capture_name_of(&app_name, &track_key);
 
     let run = Run {
         ctx: ctx.clone(),
@@ -1801,6 +1805,36 @@ mod tests {
             app_name_from_command_parts(&parts(&["", "launch", "app-legendary"]), Legendary),
             "app-legendary"
         );
+    }
+
+    /// Nile's argv builder puts the app id directly before the `--` it adds for the known-fix and caller
+    /// arguments, so the name ends there (WR-29).
+    #[test]
+    fn a_nile_tail_after_the_separator_is_not_the_app_name() {
+        let named = |words: &[&str]| app_name_from_command_parts(&parts(words), RunnerName::Nile);
+        assert_eq!(
+            named(&["launch", "amzn1.app", "--", "-windowed"]),
+            "amzn1.app"
+        );
+        // The tail can hold its own `--`: the first one ends the search.
+        assert_eq!(
+            named(&["launch", "--flag", "amzn1.app", "--", "a", "--", "b"]),
+            "amzn1.app"
+        );
+        // No separator: the last part, as before.
+        assert_eq!(named(&["launch", "amzn1.app"]), "amzn1.app");
+        assert_eq!(named(&["install", "amzn1.app", ""]), "amzn1.app");
+        // Only the command word precedes the separator (the filtered-parts behaviour).
+        assert_eq!(named(&["launch", "--", "x"]), "launch");
+    }
+
+    #[test]
+    fn a_nile_run_with_a_tail_is_captured_under_its_app_id() {
+        let words = parts(&["launch", "amzn1.app", "--", "-windowed"]);
+        let app_name = app_name_from_command_parts(&words, RunnerName::Nile);
+        assert_eq!(capture_name_of(&app_name, "track"), "amzn1.app");
+        // A command that names no app is captured under the tracked key.
+        assert_eq!(capture_name_of("", "track"), "track");
     }
 
     #[test]
