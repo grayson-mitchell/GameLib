@@ -13,7 +13,6 @@ const noArgs = z.tuple([])
 export const shellFilesSyncArgs = {
   openFolder: z.tuple([nonEmptyString()]),
   openLoginPage: noArgs,
-  openKofiPage: noArgs,
   openWinePrefixFAQ: noArgs,
   openSidInfoPage: noArgs,
   showConfigFileInFolder: z.tuple([nonEmptyString()]),

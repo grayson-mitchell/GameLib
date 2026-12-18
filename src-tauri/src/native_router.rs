@@ -240,6 +240,9 @@ pub(crate) enum SendPayload {
     ClipboardWrite(String),
     /// `openAppManagementSettings` (98-01): no argument; the `app-shell` slice worker opens the fixed macOS settings URL (macOS only).
     OpenAppManagementSettings,
+    /// `openKofiPage` (98-05): no argument; the `app-shell` slice worker opens that page's fixed URL. A fixed page is named by its
+    /// channel, never by an argument.
+    OpenFixedPage(app_shell_native::FixedPage),
 }
 
 /// Where the store slice worker answers a confirmed write: a one-slot channel the invoke handler
@@ -627,6 +630,9 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
         ("openAppManagementSettings", SendPayload::OpenAppManagementSettings) => {
             app_shell_native::run_open_app_management_settings(&ctx.host)
         }
+        ("openKofiPage", SendPayload::OpenFixedPage(page)) => {
+            app_shell_native::run_open_fixed_page(&ctx.host, page)
+        }
         (other, _) => Err(format!(
             "no native send handler for {}",
             echo_channel(other)
@@ -688,6 +694,14 @@ impl NativeRouter {
             SendRoute {
                 slice: APP_SHELL_SLICE,
                 validate: app_shell_native::parse_open_app_management_settings,
+            },
+        );
+        // Phase 98 (98-05): the fixed-page link sends of the `app-shell` slice. The sidecar no longer registers them (one owner).
+        send.insert(
+            "openKofiPage",
+            SendRoute {
+                slice: APP_SHELL_SLICE,
+                validate: app_shell_native::parse_open_kofi_page,
             },
         );
         send.insert(
@@ -2062,6 +2076,7 @@ mod tests {
         "getMaxCpus",
         "getAppManagementStatus",
         "openAppManagementSettings",
+        "openKofiPage",
     ];
 
     #[test]

@@ -16,7 +16,6 @@ const syncTable: FixtureTable<typeof shellFilesSyncArgs> = {
     invalid: [[''], [undefined]]
   },
   openLoginPage: noArgs,
-  openKofiPage: noArgs,
   openWinePrefixFAQ: noArgs,
   openSidInfoPage: noArgs,
   showConfigFileInFolder: {

@@ -32,8 +32,11 @@ const CLIPBOARD_READ_TEXT_NOTE: &str = "clipboardReadText answered on the native
 const GET_MAX_CPUS_NOTE: &str = "getMaxCpus answered on the native path";
 const GET_APP_MANAGEMENT_STATUS_NOTE: &str = "getAppManagementStatus answered on the native path";
 
+const OPEN_KOFI_PAGE_NOTE: &str = "openKofiPage answered on the native path";
+
 /// Whether each channel has logged its note line in this process.
 static CLIPBOARD_READ_TEXT_NOTED: AtomicBool = AtomicBool::new(false);
+static OPEN_KOFI_PAGE_NOTED: AtomicBool = AtomicBool::new(false);
 static GET_MAX_CPUS_NOTED: AtomicBool = AtomicBool::new(false);
 static GET_APP_MANAGEMENT_STATUS_NOTED: AtomicBool = AtomicBool::new(false);
 
@@ -45,6 +48,10 @@ pub(crate) const CLIPBOARD_WRITE_TEXT_MAX_UTF16: usize = 1_000_000;
 /// Management. It is also on the exact-URL allow-list in `relay_commands.rs`. The renderer supplies no part of it.
 pub(crate) const APP_MANAGEMENT_SETTINGS_URL: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles";
+
+/// The Ko-fi page `openKofiPage` opens (`constants/urls.ts` `kofiPage`, deleted with the TS handler in 98-05). The renderer supplies no
+/// part of it.
+pub(crate) const KOFI_PAGE_URL: &str = "https://ko-fi.com/gamelib";
 
 /// The file the App Management probe writes and removes, directly inside the CrossOver bundle's `Contents` directory.
 const APP_MANAGEMENT_PROBE_NAME: &str = ".gamelib-appmgmt-probe";
@@ -150,6 +157,47 @@ pub(crate) fn parse_open_app_management_settings(
     } else {
         Err("too_big")
     }
+}
+
+/// The fixed pages the renderer opens by name (98-05): each channel takes no argument, so no URL ever comes from the renderer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FixedPage {
+    /// `openKofiPage`.
+    Kofi,
+}
+
+impl FixedPage {
+    fn url(self) -> &'static str {
+        match self {
+            FixedPage::Kofi => KOFI_PAGE_URL,
+        }
+    }
+
+    fn note(self) -> (&'static AtomicBool, &'static str) {
+        match self {
+            FixedPage::Kofi => (&OPEN_KOFI_PAGE_NOTED, OPEN_KOFI_PAGE_NOTE),
+        }
+    }
+}
+
+/// Validate the args of an `openKofiPage` send: none.
+pub(crate) fn parse_open_kofi_page(args: &[Value]) -> Result<SendPayload, &'static str> {
+    if args.is_empty() {
+        Ok(SendPayload::OpenFixedPage(FixedPage::Kofi))
+    } else {
+        Err("too_big")
+    }
+}
+
+/// A fixed-page send (send job, slice `app-shell`): hands the page's URL to the host's opener on its own short-lived thread, as
+/// `openExternalUrl` does, and logs the native-path line once per boot. The URL is a constant of this file.
+pub(crate) fn run_open_fixed_page(
+    host: &Arc<dyn NativeHost>,
+    page: FixedPage,
+) -> Result<(), String> {
+    let (noted, line) = page.note();
+    note_first_answer(noted, line);
+    open_external_url(host, page.url().to_string())
 }
 
 /// `openAppManagementSettings` (send job): on macOS hands exactly [`APP_MANAGEMENT_SETTINGS_URL`] to the host's opener (on its own
@@ -709,6 +757,38 @@ mod tests {
                 parse_open_app_management_settings(&args).is_err(),
                 "{args:?}"
             );
+        }
+    }
+
+    // ---- the fixed pages ----
+
+    #[test]
+    fn the_kofi_page_is_the_exact_url_the_ts_constant_named() {
+        assert_eq!(KOFI_PAGE_URL, "https://ko-fi.com/gamelib");
+        assert_eq!(FixedPage::Kofi.url(), KOFI_PAGE_URL);
+    }
+
+    #[test]
+    fn open_kofi_page_hands_exactly_its_url_to_the_host() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let host: Arc<dyn NativeHost> = Arc::new(OpenerHost(tx));
+        assert_eq!(run_open_fixed_page(&host, FixedPage::Kofi), Ok(()));
+        let url = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        assert_eq!(url, "https://ko-fi.com/gamelib");
+    }
+
+    #[test]
+    fn open_kofi_page_takes_no_argument() {
+        assert_eq!(
+            parse_open_kofi_page(&[]),
+            Ok(SendPayload::OpenFixedPage(FixedPage::Kofi))
+        );
+        for args in [
+            vec![json!("https://evil.example")],
+            vec![Value::Null],
+            vec![json!(1), json!(2)],
+        ] {
+            assert!(parse_open_kofi_page(&args).is_err(), "{args:?}");
         }
     }
 }

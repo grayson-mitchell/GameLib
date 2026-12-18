@@ -2,14 +2,13 @@
  * Curated shell/files/diagnostics channel registration (Phase 34.3 Plans 01
  * and 02, D-14, REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06/REQ-34.3-13).
  *
- * Registers 13 of this slice's 22 channels onto platformApi's `ipcMain`
+ * Registers 12 of this slice's 22 channels onto platformApi's `ipcMain`
  * recorder, importing the REAL `backend/utils.ts` / `backend/utils/filesystem`
  * functions UNCHANGED:
  *
- *   send (deps.ipc.on, 10; `removeFolder` deleted in Phase 72 D-09; `openSupportPage`/`openWeblate`/`openDiscordLink`/`openGithubSponsorsPage`/`openWikiLink` deleted in quick 261115-tk8; `openExternalUrl` moved to the Rust native router in Phase 83 plan 06, see `nativeChannels.json`):
+ *   send (deps.ipc.on, 9; `removeFolder` deleted in Phase 72 D-09; `openSupportPage`/`openWeblate`/`openDiscordLink`/`openGithubSponsorsPage`/`openWikiLink` deleted in quick 261115-tk8; `openExternalUrl` moved to the Rust native router in Phase 83 plan 06 and `openKofiPage` in Phase 98 plan 98-05, see `nativeChannels.json`):
  *     - `openFolder` -> `classifyFolderTarget`: open a directory, reveal a file or bundle (Phase 72 D-07/D-08)
  *     - `openLoginPage` -> `shell.openExternal(epicLoginUrl)` (`main.ts:741`)
- *     - `openKofiPage` -> `shell.openExternal(kofiPage)` (`main.ts:744`)
  *     - `openWinePrefixFAQ` -> `shell.openExternal(wineprefixFAQ)` (`main.ts:748`)
  *     - `openSidInfoPage` -> `shell.openExternal(sidInfoUrl)` (`main.ts:751`)
  *     - `showConfigFileInFolder` -> inline two-branch body: `args[0] === 'default'`
@@ -104,12 +103,7 @@ import {
 } from '../utils/filesystem'
 import { Path } from '../schemas'
 import { existsSync } from 'graceful-fs'
-import {
-  epicLoginUrl,
-  kofiPage,
-  wineprefixFAQ,
-  sidInfoUrl
-} from '../constants/urls'
+import { epicLoginUrl, wineprefixFAQ, sidInfoUrl } from '../constants/urls'
 import { showDialogBoxModalAuto } from '../dialog/dialog'
 import type { HostServices } from '../host'
 import { logInfo, LogPrefix } from '../logger'
@@ -127,9 +121,10 @@ function logSendFailure(channel: string, error: unknown): void {
 }
 
 /**
- * Registers this module's 13 shell/files/diagnostics channels (3 invoke + 10
+ * Registers this module's 12 shell/files/diagnostics channels (3 invoke + 9
  * send; quick 261115-tk8 deleted five link-opener sends, Phase 72 D-09 deleted
- * `removeFolder`, Phase 83 plan 06 moved `openExternalUrl` to Rust).
+ * `removeFolder`, Phase 83 plan 06 moved `openExternalUrl` to Rust, Phase 98
+ * plan 98-05 moved `openKofiPage`).
  * Called once from `handlers.ts` — this module owns no side effects at
  * import time beyond the imports above; the caller decides when
  * registration onto the handler registry happens.
@@ -196,11 +191,7 @@ export function registerShellFilesFlows(deps: {
     )
   })
 
-  deps.ipc.on('openKofiPage', () => {
-    void Promise.resolve(deps.openExternal.openExternal(kofiPage)).catch(
-      (error) => logSendFailure('openKofiPage', error)
-    )
-  })
+  // Phase 98 (98-05): `openKofiPage` is a native `app-shell` send of the Rust router (nativeChannels.json).
 
   deps.ipc.on('openWinePrefixFAQ', () => {
     void Promise.resolve(deps.openExternal.openExternal(wineprefixFAQ)).catch(

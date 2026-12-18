@@ -1614,6 +1614,7 @@ pub(crate) const NATIVE_SEND_CHANNELS: &[&str] = &[
     "logoutSteam",
     "openAppManagementSettings",
     "openExternalUrl",
+    "openKofiPage",
     "pauseCurrentDownload",
     "removeFromDMQueue",
     "resumeCurrentDownload",

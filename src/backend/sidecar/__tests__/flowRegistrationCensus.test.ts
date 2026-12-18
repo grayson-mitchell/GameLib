@@ -166,7 +166,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // `openWikiLink` deleted.
   // Phase 83 Plan 06 / 83-06 (2026-11-20): send 11 -> 10 -- `openExternalUrl` moved to the Rust native
   // router (`nativeChannels.json`); its registration is deleted here.
-  'shellFilesFlowRegistration.ts': { invoke: 3, send: 10 },
+  // Phase 98 Plan 05 (2026-12-18): send 10 -> 9 -- `openKofiPage` is a native `app-shell` send of the Rust router.
+  'shellFilesFlowRegistration.ts': { invoke: 3, send: 9 },
   // Quick 261012-ca6 (2026-10-12): invoke 4 -> 6, send 3 -> 1 -- `addShortcut` and
   // `removeShortcut` moved from send to invoke so the renderer can learn the write's outcome.
   // Phase 94 Plan 11: invoke 6 -> 5 -- `shortcutsExists` is the scheduled resolver `resolveShortcutsExists`
@@ -387,8 +388,10 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 84 -> 82 by Phase 98 Plan 01 (2026-12-18): the family counts 82 after `clipboardReadText`, `clipboardWriteText`, `getMaxCpus`,
  * `getAppManagementStatus` and `openAppManagementSettings` (five registrations, 87 -> 82) went native; the floor is the measured count.
+ *
+ * Lowered 82 -> 81 by Phase 98 Plan 05 (2026-12-18): `openKofiPage` went native (one registration); the floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 82
+const REGISTRATIONS_FLOOR = 81
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -460,7 +463,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=82 registrations, >=12 modules with at least one)', () => {
+    it('the registration counter finds the family (>=81 registrations, >=12 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send

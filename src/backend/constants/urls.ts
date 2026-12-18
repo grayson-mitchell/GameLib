@@ -3,5 +3,4 @@ export const epicLoginUrl = 'https://legendary.gl/epiclogin'
 // Epic alternative-login how-to (quick 261115-tk8).
 export const sidInfoUrl =
   'https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/wiki/How-To:-Epic-Alternative-Login'
-export const kofiPage = 'https://ko-fi.com/gamelib'
 export const wineprefixFAQ = 'https://wiki.winehq.org/FAQ#Wineprefixes'

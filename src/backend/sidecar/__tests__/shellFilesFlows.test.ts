@@ -183,12 +183,7 @@ import {
   RUST_INVOKE_CHANNELS
 } from 'common/types/sidecarTransport'
 import { createContainedHomeAppPaths } from 'backend/testUtils/testAppPaths'
-import {
-  epicLoginUrl,
-  kofiPage,
-  wineprefixFAQ,
-  sidInfoUrl
-} from '../../constants/urls'
+import { epicLoginUrl, wineprefixFAQ, sidInfoUrl } from '../../constants/urls'
 import { fakeSafetyRustInvoke } from 'backend/testUtils/fakeSafetyRust'
 import { createTestOnlineMonitor } from 'backend/testUtils/testOnlineMonitor'
 
@@ -287,13 +282,12 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
     warnSpy.mockRestore()
   })
 
-  // ── REQ-34.3-01: the 4 constant URL openers going straight to
+  // ── REQ-34.3-01: the 3 constant URL openers going straight to
   // shell.openExternal path (all pushed as an 'openExternal' frame, the
   // same parity path appShellFlows.test.ts's own openers assert against) ────
 
   const CONSTANT_OPENERS: Array<[channel: string, urlFragment: string]> = [
     ['openLoginPage', 'epiclogin'],
-    ['openKofiPage', 'ko-fi.com'],
     ['openWinePrefixFAQ', 'winehq.org'],
     ['openSidInfoPage', 'Epic-Alternative-Login']
   ]
@@ -318,7 +312,6 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
   it('REQ-34.3-01 sanity: the constant-opener fragment table matches the real constants/urls.ts values', () => {
     const REAL_VALUES: Record<string, string> = {
       openLoginPage: epicLoginUrl,
-      openKofiPage: kofiPage,
       openWinePrefixFAQ: wineprefixFAQ,
       openSidInfoPage: sidInfoUrl
     }
@@ -974,7 +967,6 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
   const CHANNEL_KINDS: Record<string, 'send' | 'invoke'> = {
     openFolder: 'send',
     openLoginPage: 'send',
-    openKofiPage: 'send',
     openWinePrefixFAQ: 'send',
     openSidInfoPage: 'send',
     showConfigFileInFolder: 'send',
@@ -987,7 +979,7 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
     pathExists: 'invoke'
   }
 
-  it("REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06 send-vs-handle contract: every one of this module's 13 channels is registered with the kind that matches main.ts", () => {
+  it("REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06 send-vs-handle contract: every one of this module's 12 channels is registered with the kind that matches main.ts", () => {
     boot()
 
     // Phase 72 D-09: the renderer removeFolder channel is gone.
@@ -1004,7 +996,10 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
       expect(listenerRegistry.get(removed)?.length ?? 0).toBe(0)
       expect(handlerRegistry.has(removed)).toBe(false)
     }
-    expect(Object.keys(CHANNEL_KINDS)).toHaveLength(13)
+    // Phase 98 (98-05): the Ko-fi page link is a native `app-shell` send of the Rust router.
+    expect(listenerRegistry.get('openKofiPage')?.length ?? 0).toBe(0)
+    expect(handlerRegistry.has('openKofiPage')).toBe(false)
+    expect(Object.keys(CHANNEL_KINDS)).toHaveLength(12)
 
     for (const [channel, kind] of Object.entries(CHANNEL_KINDS)) {
       if (kind === 'send') {

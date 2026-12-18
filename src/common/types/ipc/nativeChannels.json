@@ -350,6 +350,14 @@
       "valid": [[]],
       "invalid": [["extra"], [null], ["x", "y"]]
     },
+    "openKofiPage": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"]]
+    },
     "showLogFileInFolder": {
       "kind": "send",
       "slice": "logger",

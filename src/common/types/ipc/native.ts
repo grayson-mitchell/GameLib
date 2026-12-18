@@ -632,6 +632,9 @@ export interface NativeSync {
   // awaits anything or rejects; a non-string write is dropped, and the settings link opens one fixed URL on macOS and nothing elsewhere.
   clipboardWriteText: (text: string) => void
   openAppManagementSettings: () => void
+  // Phase 98 (98-05): the Ko-fi page link, a send of the Rust `app-shell` slice. It takes no argument (no URL comes from the renderer) and
+  // opens one fixed page.
+  openKofiPage: () => void
   // Phase 85 (85-17): the renderer's store write, checked and applied by Rust through the StoreHost.
   storeSet: (storeName: string, keyPath: string, value: unknown) => void
   storeDelete: (storeName: string, keyPath: string) => void
