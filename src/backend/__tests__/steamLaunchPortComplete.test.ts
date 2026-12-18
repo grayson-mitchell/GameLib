@@ -1117,8 +1117,11 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  *
  * 241 -> 240 at Phase 98 plan 98-09 (2026-12-18): the `setEngineOnline` row left `engineWineShimSchedule.test.ts` with enginewine/engineOnline.ts
  * (the Rust connectivity owner sets the engine's online flag itself); measured, the tree reads 240.
+ *
+ * 240 -> 236 at Phase 98 plan 98-10 (2026-12-18): the four `info/gameOverrides.ts` rows (`getGameOverrides`, `getAllGameOverrides`,
+ * `setGameOverrides`, `attachOverrides`) left `infoShimSchedule.test.ts` with their file; measured, the tree reads 236.
  */
-const PHASE_97_ROWS_FLOOR = 240
+const PHASE_97_ROWS_FLOOR = 236
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

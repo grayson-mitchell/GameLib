@@ -58,7 +58,8 @@ import { join } from 'path'
 // 343 -> 341 at Phase 98 plan 98-08 (2026-12-18): `utils/filesystem/{index,unix,windows}.ts` deleted (`checkDiskSpace` is a native `app-shell` invoke) and the oracle `testUtils/filesOracle/harness.ts` added; measured 341.
 // 341 -> 340 at Phase 98 plan 98-09 (2026-12-18): src/backend/testUtils/onlineMonitorOracle/harness.ts and its test deleted (the oracle's goldens stay in the gamelib-app crate); measured 340.
 // 340 -> 339 at Phase 98 plan 98-09 (2026-12-18): `enginewine/engineOnline.ts` deleted (`setEngineOnline`; the Rust connectivity owner sets the engine's online flag itself); measured 339.
-const BACKEND_FILES_FLOOR = 339
+// 339 -> 338 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` and `info/gameOverrides.ts` deleted (`getGameInfo` and `setGameMetadataOverride` are native `app-shell` channels) and the oracle `testUtils/gameDetailsOracle/harness.ts` added; measured 338.
+const BACKEND_FILES_FLOOR = 338
 const INFO_DIR = 'src/backend/info'
 
 /** The integer phases a row may be deleted by (87..99). */
@@ -83,9 +84,6 @@ interface ScheduleRow extends ShimRow {
   deletedBy: number
 }
 
-// Phase 98 (98-10): `gamedetails/dispatch.ts` no longer imports the overrides shims (`getGameInfo` is served by Rust).
-const OVERRIDES_CALLERS = ['src/backend/gamedetails/overrides.ts'] as const
-
 /**
  * `anticheat.ts` is imported by the sidecar boot alone (the `releasesInfoReady` listener calls the status
  * and download shims); the launcher's launch-time lookup left with `prepareWineLaunch` in 88.1-15. `callers` is
@@ -103,45 +101,9 @@ const SCHEDULE: readonly ScheduleRow[] = [
   // 86-09, recent games: `info/recentGames.ts` held two one-call shims (`addRecentGame`, `removeRecentGame`). 90.2-25 deleted the Steam
   // launch dispatch caller and 97.3-09 the bridge router's; 92.3-16 deleted the last, the sideload manager (`sideload/games.ts`), so
   // 92.3-20 deleted both shims and the file, with their rows. Rust's Play and uninstall write the recent game themselves.
-  // 86-11, per-game overrides: four one-call shims over `gamelib-info` `overrides`. Every function
-  // answers a Promise now, so the two callers gained an `await` (Pitfall 9): `getGameInfo` awaits
-  // `attachOverrides` (dispatch.ts) and `setGameMetadataOverride` awaits `setGameOverrides` then
-  // `getAllGameOverrides` (overrides.ts). `getGameOverrides` has no non-test caller left (it
-  // served `attachOverrides` inside the deleted TS module); it stays as the shim for the
-  // `info_overrides_get` op until phase 88 deletes the file. `callers` is per FILE, so all four
-  // rows list both importers. Phase 88 owns the game-details dispatchers.
-  {
-    name: 'getGameOverrides',
-    file: 'src/backend/info/gameOverrides.ts',
-    shape: 'shim',
-    channel: 'RUST_INFO_OVERRIDES_GET',
-    callers: OVERRIDES_CALLERS,
-    deletedBy: 88
-  },
-  {
-    name: 'getAllGameOverrides',
-    file: 'src/backend/info/gameOverrides.ts',
-    shape: 'shim',
-    channel: 'RUST_INFO_OVERRIDES_GET_ALL',
-    callers: OVERRIDES_CALLERS,
-    deletedBy: 88
-  },
-  {
-    name: 'setGameOverrides',
-    file: 'src/backend/info/gameOverrides.ts',
-    shape: 'shim',
-    channel: 'RUST_INFO_OVERRIDES_SET',
-    callers: OVERRIDES_CALLERS,
-    deletedBy: 88
-  },
-  {
-    name: 'attachOverrides',
-    file: 'src/backend/info/gameOverrides.ts',
-    shape: 'shim',
-    channel: 'RUST_INFO_OVERRIDES_ATTACH',
-    callers: OVERRIDES_CALLERS,
-    deletedBy: 88
-  },
+  // 86-11, per-game overrides: four one-call shims over `gamelib-info` `overrides` (`info/gameOverrides.ts`). Phase 98 plan 98-10
+  // (2026-12-18) deleted the file and its four rows: `getGameInfo` and `setGameMetadataOverride` are native `app-shell` channels that
+  // call the overrides ops in process, so the shims' last callers (`gamedetails/dispatch.ts`, `gamedetails/overrides.ts`) are gone.
   // 86-13, anti-cheat: three one-call shims over `gamelib-info` `anticheat`. The sidecar boot's
   // `releasesInfoReady` listener keeps TS's check-then-wait order: it calls `anticheatStatus`, and
   // only when the file is stale waits for the network and calls `anticheatDownload`. That online

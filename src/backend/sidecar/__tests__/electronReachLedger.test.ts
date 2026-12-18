@@ -67,7 +67,8 @@ const REPO_ROOT = resolve(join(__dirname, '../../../..'))
 
 const ENTRY_POINTS = [
   join(REPO_ROOT, 'src/backend/gamedetails/dispatch.ts'),
-  join(REPO_ROOT, 'src/backend/gamedetails/overrides.ts'),
+  // Phase 98 Plan 10 (2026-12-18): gamedetails/overrides.ts was an entry point here; it is deleted -- `setGameMetadataOverride` is a native
+  // `app-shell` send of the Rust router.
   join(REPO_ROOT, 'src/backend/sidecar/gameDetailsFlowRegistration.ts'),
   join(REPO_ROOT, 'src/backend/sidecar/enrichmentFlowRegistration.ts'),
   // Phase 34.3 Plan 07 (REQ-34.3-10, D-10): this slice's three entry points.

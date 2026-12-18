@@ -231,7 +231,6 @@ export function registerHandlers(deps: {
     onlineMonitor: deps.services.onlineMonitor,
     requestRustInvoke: deps.services.host.requestRustInvoke,
     paths: deps.services.paths,
-    miscRuntime: deps.services.miscRuntime,
     sendFrontendMessage: deps.services.host.sendFrontendMessage
   })
   // Phase 34.2 Plan 06: the enrichment channels — no ordering

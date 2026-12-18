@@ -1183,26 +1183,12 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     },
     {
       name: 'misc-runtime',
-      // Builds the misc runtime of this boot (D-05, 66.4-18): the metadata-override push (its notifier
-      // is a constructor dependency, over this boot's frontend push), the Mac arch prompt chain and the
-      // ITAD rate-limit gate. Construction only: no I/O, no timer, no handle. Directly after
-      // 'app-runtime', before 'store-managers' (ManagerDeps carries it) and 'register-handlers'.
+      // Builds the misc runtime of this boot (D-05, 66.4-18): the Mac arch prompt chain (the metadata-override push is Rust's since 98-10).
+      // Construction only: no I/O, no timer, no handle. Directly after 'app-runtime', before 'store-managers' (ManagerDeps carries it) and
+      // 'register-handlers'.
       run: (_ctx, _io, state) => {
-        const host = requireHost(state)
         state.services.miscRuntime =
-          prebuilt.miscRuntime ??
-          createMiscRuntime({
-            metadataChanged: (overrides) => {
-              try {
-                host.pushFrontendMessage('metadataChanged', overrides)
-              } catch (error) {
-                logWarning(
-                  `[bootstrap] metadataChanged push failed: ${error instanceof Error ? error.message : String(error)}`,
-                  LogPrefix.Backend
-                )
-              }
-            }
-          })
+          prebuilt.miscRuntime ?? createMiscRuntime({})
       }
     },
     {

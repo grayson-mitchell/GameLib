@@ -56,7 +56,8 @@ export const RUST_FILES_FLOOR = 40
 // 277 -> 275 at Phase 98 plan 98-07 (2026-12-18): `sidecar/storeEmbedFlowRegistration.ts` and `store/storeEmbedSeam.ts` deleted (the ten store-embed channels are native `app-shell` channels); measured 275.
 // 275 -> 272 at Phase 98 plan 98-08 (2026-12-18): `utils/filesystem/{index,unix,windows}.ts` deleted (`checkDiskSpace` is a native `app-shell` invoke); measured 272.
 // 272 -> 271 at Phase 98 plan 98-09 (2026-12-18): `enginewine/engineOnline.ts` deleted (`setEngineOnline`; the Rust connectivity owner sets the engine's online flag itself); measured 271.
-export const BACKEND_FILES_FLOOR = 271
+// 271 -> 269 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` and `info/gameOverrides.ts` deleted (`getGameInfo` and `setGameMetadataOverride` are native `app-shell` channels); measured 269.
+export const BACKEND_FILES_FLOOR = 269
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

@@ -6,8 +6,8 @@
  * Registers the 9 game-details/settings/override channels (8 invoke + 1
  * send) the game-details page and its settings/override affordances depend
  * on, onto platformApi's `ipcMain` recorder, importing the REAL
- * `backend/gamedetails/dispatch.ts`/`backend/gamedetails/overrides.ts`
- * bodies plans 34.2-02/34.2-05 extracted unchanged (mirrors
+ * `backend/gamedetails/dispatch.ts` bodies plan 34.2-02 extracted unchanged
+ * (Phase 98, 98-10: `overrides.ts` is deleted with its `metadataChanged` notifier) (mirrors
  * `appShellFlowRegistration.ts`'s own
  * objective — prove the real logic runs behind the new transport, not a
  * reimplementation, so the Electron and Tauri builds cannot drift apart):
@@ -62,13 +62,8 @@
  * processGuards.ts` (Phase 34.2 Plan 09) now installs a process-level
  * `unhandledRejection` guard, but that is defence-in-depth only — it does
  * not replace this try/catch-at-the-body discipline (the
- * `sidecar-dialog-reject-crashes` precedent). The `metadataChanged` notifier is a
- * constructor dependency of the boot's misc runtime (66.4-18): the 'misc-runtime'
- * step builds it over the EXISTING generic frontend-message relay (the host's
- * `pushFrontendMessage`, the same function `storeWriteHandlers.ts`'s D-06
- * `STORE_CHANGED_CHANNEL` push and Phase 34.1's `languageChanged` push both
- * ride) — zero new Rust arms, exactly the Phase 29 `storeChanged` precedent.
- * `setGameMetadataOverride` reaches it through `deps.miscRuntime`.
+ * `sidecar-dialog-reject-crashes` precedent). (Phase 98, 98-10: the `metadataChanged`
+ * push went to Rust with `setGameMetadataOverride`.)
  *
  * Deliberately does NOT register:
  *   - The 8 enrichment channels (`getKnownFixes`, `getCrossoverIndex`,
@@ -112,7 +107,6 @@ import {
   changeGameVersionPinnedStatus
 } from '../gamedetails/dispatch'
 import type { GameDetailsDeps } from '../gamedetails/dispatch'
-import type { MiscRuntimeSlice } from '../miscRuntime'
 import type { MoveGameArgs, InstallPlatform, Runner } from 'common/types'
 
 function logSendFailure(channel: string, error: unknown): void {
@@ -123,8 +117,7 @@ function logSendFailure(channel: string, error: unknown): void {
 }
 
 /** The game-details slice plus the registry the channels are written into. */
-export interface GameDetailsFlowDeps
-  extends GameDetailsDeps, MiscRuntimeSlice<'metadataOverrides'> {
+export interface GameDetailsFlowDeps extends GameDetailsDeps {
   ipc: Pick<IpcRegistry, 'handle' | 'on'>
 }
 

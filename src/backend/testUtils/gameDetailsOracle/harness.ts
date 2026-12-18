@@ -53,7 +53,7 @@ const FIXTURES_ROOT = join(
 )
 
 /** `GAMELIB_WRITE_GAME_GOLDEN=1` writes the goldens, anything else compares. */
-export function gameGoldenMode(): GoldenMode {
+function gameGoldenMode(): GoldenMode {
   return process.env.GAMELIB_WRITE_GAME_GOLDEN === '1' ? 'write' : 'compare'
 }
 
@@ -85,7 +85,7 @@ export interface TreeEntry {
  * What one scripted Rust call answers: a value, a rejection, or (the attach call only) the game info back with its title replaced, so a
  * reply that went through the override call differs from the one that did not.
  */
-export type RustScript =
+type RustScript =
   | { answer: unknown }
   | { error: string }
   | { transform: 'override-title' }
@@ -113,13 +113,13 @@ export interface GameCase {
   scenario: Scenario
 }
 
-export interface LogLine {
+interface LogLine {
   level: 'info' | 'warning' | 'error' | 'debug'
   prefix: string
   text: string
 }
 
-export interface RustCall {
+interface RustCall {
   channel: string
   args: unknown[]
 }

@@ -79,20 +79,6 @@ const dispatchDeps = {
   stores: { kvs: { configStore: {} } }
 } as never
 
-// ── backend/info/gameOverrides mock -- observes attachOverrides/setGameOverrides/
-// getAllGameOverrides calls without sending a real rustInvoke frame (the four are
-// shims over Rust since 86-11, so each answers a Promise). ──────────────────
-const attachOverridesMock = jest.fn()
-const setGameOverridesMock = jest.fn()
-const getAllGameOverridesMock = jest.fn()
-jest.mock('backend/info/gameOverrides', () => ({
-  attachOverrides: (...args: [unknown, unknown]) =>
-    attachOverridesMock(...args),
-  setGameOverrides: (...args: [unknown, unknown]) =>
-    setGameOverridesMock(...args),
-  getAllGameOverrides: (...args: []) => getAllGameOverridesMock(...args)
-}))
-
 // ── backend/dialog/dialog mock ──────────────────────────────────────────
 const notifyMock = jest.fn()
 jest.mock('backend/dialog/dialog', () => ({
@@ -145,7 +131,6 @@ import {
   changeGameVersionPinnedStatus
 } from '../dispatch'
 import { createAbortRegistry } from '../../utils/aborthandler/aborthandler'
-import { setGameMetadataOverride, createMetadataOverrides } from '../overrides'
 
 // IN-04(b) (gap cycle 1, closed 2026-08-23): `gamepage.json` used to be read
 // and `JSON.parse`d TWICE for the same value -- once in the `beforeAll` that
@@ -645,59 +630,8 @@ describe('backend/gamedetails/dispatch.ts (REQ-34.2-01/REQ-34.2-09)', () => {
   // dispatch body for either.
 })
 
-describe('backend/gamedetails/overrides.ts (REQ-34.2-08)', () => {
-  beforeEach(() => {
-    jest.clearAllMocks()
-  })
-
-  // An instance built with no notifier is the real, untouched, fail-safe default (a no-op that
-  // logWarning()s once per instance), exercised here rather than a test-installed replacement.
-  it('REQ-34.2-08 setGameMetadataOverride still performs the store write and does not throw when NO notifier was given', async () => {
-    setGameOverridesMock.mockResolvedValue(true)
-    getAllGameOverridesMock.mockResolvedValue({})
-    const deps = {
-      miscRuntime: { metadataOverrides: createMetadataOverrides({}) }
-    }
-
-    await expect(
-      setGameMetadataOverride(deps as never, {
-        appName: '440',
-        title: 'Custom Title'
-      })
-    ).resolves.toBeUndefined()
-    expect(setGameOverridesMock).toHaveBeenCalledWith(deps, '440', {
-      title: 'Custom Title',
-      art_cover: undefined,
-      art_square: undefined
-    })
-  })
-
-  it("REQ-34.2-08 setGameMetadataOverride calls setGameOverrides(appName, {title, art_cover, art_square}) and invokes the given notifier with getAllGameOverrides()'s value", async () => {
-    const overridesSnapshot = { '440': { title: 'Custom Title' } }
-    setGameOverridesMock.mockResolvedValue(true)
-    getAllGameOverridesMock.mockResolvedValue(overridesSnapshot)
-    const notifierMock = jest.fn()
-    const deps = {
-      miscRuntime: {
-        metadataOverrides: createMetadataOverrides({ notify: notifierMock })
-      }
-    }
-
-    await setGameMetadataOverride(deps as never, {
-      appName: '440',
-      title: 'Custom Title',
-      art_cover: 'cover.png',
-      art_square: 'square.png'
-    })
-
-    expect(setGameOverridesMock).toHaveBeenCalledWith(deps, '440', {
-      title: 'Custom Title',
-      art_cover: 'cover.png',
-      art_square: 'square.png'
-    })
-    expect(notifierMock).toHaveBeenCalledWith(overridesSnapshot)
-  })
-})
+// Phase 98 (98-10): `gamedetails/overrides.ts` and the `info/gameOverrides` shims are deleted; `setGameMetadataOverride` is a native `app-shell`
+// send (Rust `game_native`), tested there.
 
 // WR-10 (34.2-REVIEW.md round 1): the `backend/gamedetails source gate`
 // describe block that used to live here was DELETED, not lost. It scanned the

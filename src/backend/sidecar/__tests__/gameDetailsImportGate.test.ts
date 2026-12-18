@@ -75,7 +75,8 @@ function listTsFiles(dir: string): string[] {
 // 98-06 (2026-12-18): 37 -> 36. The drop is the deliberate deletion of `dialogFlowRegistration.ts`; the scan reads 36.
 // 98-07 (2026-12-18): 36 -> 35. The drop is the deliberate deletion of `storeEmbedFlowRegistration.ts`; the scan reads 35.
 const SIDECAR_FILES_FLOOR = 35
-const GAMEDETAILS_FILES_FLOOR = 2
+// 2 -> 1 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` deleted, so the directory holds `dispatch.ts` alone; measured 1.
+const GAMEDETAILS_FILES_FLOOR = 1
 
 describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/REQ-34.2-10/REQ-34.2-14)', () => {
   // ── Gate 1: no file directly under src/backend/sidecar/ imports the real
