@@ -74,7 +74,8 @@ function listTsFiles(dir: string): string[] {
 // 98-05 (2026-12-18): 38 -> 37. The drop is the deliberate deletion of `devEpicCookieSweepRegistration.ts`; the scan reads 37.
 // 98-06 (2026-12-18): 37 -> 36. The drop is the deliberate deletion of `dialogFlowRegistration.ts`; the scan reads 36.
 // 98-07 (2026-12-18): 36 -> 35. The drop is the deliberate deletion of `storeEmbedFlowRegistration.ts`; the scan reads 35.
-const SIDECAR_FILES_FLOOR = 35
+// 98.1-05 (2026-12-19): 35 -> 34. The drop is the deliberate deletion of `gameSettingWrite.ts`; the scan reads 34.
+const SIDECAR_FILES_FLOOR = 34
 // 2 -> 1 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` deleted, so the directory holds `dispatch.ts` alone; measured 1.
 const GAMEDETAILS_FILES_FLOOR = 1
 
@@ -300,8 +301,12 @@ describe('gameDetailsImportGate (Phase 34.2 Plan 04 — REQ-34.2-01/REQ-34.2-03/
   // the diff is that one registration and docstring wording, no other channel, argument, guard or `steamLibrary.has` gate moved.
   // Registered set 7 -> 6. Prior digest:
   // 182c97ff7c194face10bb2cff30e0ecb3ba9e1879cb6bc5376ab6453765259d9
+  // Phase 98.1 / 98.1-05 (2026-12-19): re-pin -- `setSetting` forwards to the Rust writer (`settings_set`), one write at a time;
+  // its TS write branches, the engine id and containment guards on it and the `gameSettingWrite` import are gone. No channel or
+  // `steamLibrary.has` gate moved. Registered set 6, unchanged. Prior digest:
+  // b08f5fcd153266dafface8bdd0eb12a4a0c65a6c24f4bfd68ad5a95c18f0f5bb
   const SETTINGS_FLOW_REGISTRATION_SHA256 =
-    'b08f5fcd153266dafface8bdd0eb12a4a0c65a6c24f4bfd68ad5a95c18f0f5bb'
+    'de25e959ea975ae09f239bb92dd683a2185617ec9f4c2e13b03aacb1b361ea54'
 
   it('REQ-34.2-10/D-09 Gate 7: settingsFlowRegistration.ts matches its committed sha256 digest', () => {
     const filePath = join(__dirname, '../settingsFlowRegistration.ts')

@@ -606,6 +606,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // info_recent_remove, info_umu_get, the ten store_embed_* arms, and the nine runner arms 98-11 and 98-12 freed (legendary_game_info,
     // legendary_extra_info, legendary_launch_options, legendary_change_install_path, gog_extra_info, gog_launch_options, gog_change_pinned_status,
     // nile_change_install_path, nile_change_version_pinned_status). The in-process functions behind them stay where a native handler calls them.
+    // 98.1-05 (2026-12-19): 266 -> 266, one arm added (settings_set) and one retired (gog_presence_setting_changed, now called in process by
+    // the settings write). Measured 266.
     expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(266)
     expect(router).not.toContain('_ =>')
   })
@@ -1235,6 +1237,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // Quick 261128-7wv: the raw Windows shell-folder read (`readWindowsShellFolder`). PROVEN: `shortcuts_dispatch::tests` drives the arm's decode,
       // its fixed bad-args and the fake-source answers; `gamelib-shortcuts`' `registry` tests drive the real read on Windows.
       'windows_shell_folder_read',
+      // Phase 98.1 plan 05: the sidecar's `setSetting` through the one writer. PROVEN: `settings_native::tests` drives the arm's decode,
+      // its refusals and the presence change; `rust_dispatch`'s routing is its exhaustive match.
+      'settings_set',
       // Phase 94 plan 29 (D-24): the sidecar's remaining Humble call (`humbleOwnership.ts`; the probe and the signed-in read left in 92.3-19). PROVEN: `humble_dispatch::tests`
       // drives the op through `gamelib_humble::dispatch_sync` (not-ready before the context installs, the fixed bad-args, and the recorded answers).
       'humble_recompute_ownership',

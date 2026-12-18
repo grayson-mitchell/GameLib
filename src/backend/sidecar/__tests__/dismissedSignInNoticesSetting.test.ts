@@ -21,6 +21,7 @@
 import { createTestStoreRoot } from '../../testUtils/testStoreRoot'
 import { ipcViews } from 'backend/testUtils/ipcViews'
 import { defined } from 'backend/testUtils/indexed'
+import { fakeSettingsSet } from 'backend/testUtils/fakeSettingsSet'
 import {
   existsSync,
   mkdirSync,
@@ -61,7 +62,7 @@ interface Launch {
     appName: 'default'
     key: string
     value: unknown
-  }) => void
+  }) => Promise<void>
   /** The launch's global config `getSettings()` off the real file. */
   getSettings: () => Record<string, unknown>
   /** The launch's global config `getFactoryDefaults()`. */
@@ -71,6 +72,9 @@ interface Launch {
   configPath: string
   mirrorPath: string
 }
+
+/** `setSetting` is a send: its write runs on the turns after it. */
+const written = () => new Promise((resolve) => setImmediate(resolve))
 
 /** One launch of the app: a fresh module graph over whatever is on disk. */
 function launch(): Launch {
@@ -100,11 +104,17 @@ function launch(): Launch {
     const ipc = createIpcRegistry()
     const { handlerRegistry, listenerRegistry } = ipcViews(ipc)
 
+    // The path comes off the live store instance (conf's own `path`), never reconstructed by hand.
+    const mirrorPath = (configStore as unknown as { store: { path: string } })
+      .store.path
+
     registerSettingsFlows({
       ipc,
       config,
       gameConfigs: { get: jest.fn() },
-      stores: { kvs: { configStore } }
+      stores: { kvs: { configStore } },
+      // 98.1-05: `setSetting` writes through the shell; this is its global write.
+      requestRustInvoke: fakeSettingsSet({ configPath, mirrorPath })
     })
 
     const handler = handlerRegistry.get('requestAppSettings') as (
@@ -118,12 +128,12 @@ function launch(): Launch {
       )[0],
       'setSetting listener'
     )
-    const mirrorPath = (configStore as unknown as { store: { path: string } })
-      .store.path
-
     l = {
       requestAppSettings: () => handler({}),
-      setSetting: (payload) => listener({}, payload),
+      setSetting: async (payload) => {
+        listener({}, payload)
+        await written()
+      },
       getSettings: () => config.getSettings(),
       getFactoryDefaults: () => config.getFactoryDefaults(),
       mirrorSettings: () => configStore.get_nodefault('settings'),
@@ -203,10 +213,10 @@ describe('D-10: AppSettings.dismissedSignInNotices persists, defaults to [], sur
     expect(first.mirrorSettings()?.dismissedSignInNotices).toBeUndefined()
   })
 
-  it('a value written through setSetting survives a simulated restart', () => {
+  it('a value written through setSetting survives a simulated restart', async () => {
     writeProfileWithoutKey(paths)
     const first = launch()
-    first.setSetting({
+    await first.setSetting({
       appName: 'default',
       key: 'dismissedSignInNotices',
       value: ['gog']
@@ -217,9 +227,9 @@ describe('D-10: AppSettings.dismissedSignInNotices persists, defaults to [], sur
     expect(second.getSettings().dismissedSignInNotices).toEqual(['gog'])
   })
 
-  it('setSetting lands the value in BOTH config.json and the settings mirror the renderer seeds from', () => {
+  it('setSetting lands the value in BOTH config.json and the settings mirror the renderer seeds from', async () => {
     writeProfileWithoutKey(paths)
-    launch().setSetting({
+    await launch().setSetting({
       appName: 'default',
       key: 'dismissedSignInNotices',
       value: ['gog', 'steam']

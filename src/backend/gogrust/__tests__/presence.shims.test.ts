@@ -7,16 +7,11 @@
 import { rustInvokeArgs } from 'common/types/ipc/rustInvoke'
 import {
   RUST_GOG_ACHIEVEMENTS,
-  RUST_GOG_PLAYTIME_GET,
-  RUST_GOG_PRESENCE_SETTING_CHANGED
+  RUST_GOG_PLAYTIME_GET
 } from 'common/types/sidecarTransport'
 import type { RustInvokeDeps } from 'backend/host/rustInvokeDeps'
 
-import {
-  gogAchievements,
-  gogPlaytimeGet,
-  gogPresenceSettingChanged
-} from '../presenceShims'
+import { gogAchievements, gogPlaytimeGet } from '../presenceShims'
 
 function fakeTransport(answer: unknown): RustInvokeDeps & {
   calls: Array<[string, unknown[]]>
@@ -40,12 +35,6 @@ const REQUEST_CASES: Array<{
   call: (deps: RustInvokeDeps) => Promise<unknown>
   args: unknown[]
 }> = [
-  {
-    name: 'gogPresenceSettingChanged',
-    channel: RUST_GOG_PRESENCE_SETTING_CHANGED,
-    call: (d) => gogPresenceSettingChanged(d, [true]),
-    args: [true]
-  },
   {
     name: 'gogAchievements',
     channel: RUST_GOG_ACHIEVEMENTS,
@@ -96,16 +85,7 @@ describe('gog presence shims', () => {
     expect(deps.calls).toEqual([[RUST_GOG_ACHIEVEMENTS, ['123', 'de-DE']]])
   })
 
-  it('the setting schema refuses a non-boolean', () => {
-    expect(() =>
-      rustInvokeArgs[RUST_GOG_PRESENCE_SETTING_CHANGED].parse(['yes'])
-    ).toThrow()
-  })
-
   it('the channel names are the wire names the crate answers', () => {
-    expect(RUST_GOG_PRESENCE_SETTING_CHANGED).toBe(
-      'gog_presence_setting_changed'
-    )
     expect(RUST_GOG_ACHIEVEMENTS).toBe('gog_achievements')
     expect(RUST_GOG_PLAYTIME_GET).toBe('gog_playtime_get')
   })

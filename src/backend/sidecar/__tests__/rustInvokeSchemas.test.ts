@@ -232,6 +232,7 @@ describe('rustInvokeArgs', () => {
     // 98-13 (2026-12-18): 299 -> 266, thirty-three channels retired (clipboard read and write, dialog open and save, the two
     // dialog-displayed echoes, engine set-online, the four info overrides, the three info recent and umu ones, the ten
     // store-embed arms, and the nine runner channels 98-11 and 98-12 freed); `rustInvokeOrphanCensus.test.ts` keeps it so.
+    // 98.1-05 (2026-12-19): 266 -> 266, settings_set added and gog_presence_setting_changed retired. Measured 266.
     expect(RUST_INVOKE_CHANNELS).toHaveLength(266)
   })
 

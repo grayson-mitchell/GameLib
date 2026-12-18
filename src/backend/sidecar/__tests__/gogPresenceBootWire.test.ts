@@ -1,18 +1,15 @@
 /**
  * Sidecar boot-time GOG presence (todo 2026-09-06-gog-presence-never-set-at-startup-and-its-keepalive-never-arms.md,
- * quick-260909-k5x), moved to Rust in 92.1-10 (D-17, 92-20).
+ * quick-260909-k5x), moved to Rust in 92.1-10 (D-17, 92-20) and 98.1-05.
  *
- * The 'gog-presence' boot step used to call `gogPresence.setPresence` once online (arming the TS 5-minute keep-alive) and toggled
- * presence on a `disableGOGPresence` change. Rust owns presence from boot on: the shell's boot task calls `presence::set_when_online`
- * (which arms Rust's keep-alive), the engine's online transition calls `presence::on_online`, and `RoutedHooks` sends the gog
- * launch hooks to Rust. What stays in the step is the thin `settingChanged` listener, which sends the new `disableGOGPresence`
- * value to Rust (`gogPresenceSettingChanged` -> `presence::setting_changed`) and keeps no timer.
+ * Rust owns presence from boot on: the shell's boot task calls `presence::set_when_online` (which arms Rust's keep-alive), the
+ * engine's online transition calls `presence::on_online`, and `RoutedHooks` sends the gog launch hooks to Rust. The last TS
+ * part, the `disableGOGPresence` listener, left with 98.1-05: the settings write itself runs `presence::setting_changed`
+ * (`settings_native::apply_setting`, pinned by its `cargo test`).
  *
- * This file proves, in one boot each (D-08), that the listener sends the Rust frame once per change and that the TypeScript
- * presence leg is gone from the bootstrap source (no `setPresence`, no TS keep-alive, so no commit has two keep-alives, T-92.1-24's
- * presence twin; the module itself is deleted and held deleted by `gogPortComplete`, 92.1-16). NO
- * per-suite `jest.mock('os', ...)`: containment is `src/backend/jest.setupContainment.ts`'s. NO `expect(runOnceWhenOnline)` anywhere:
- * every assertion is on an effect that only occurs inside a callback.
+ * This file proves, in one boot each (D-08), that a toggle leaves the sidecar as one `settings_set` call and no presence frame,
+ * and that the TypeScript presence leg is gone from the bootstrap source. NO per-suite `jest.mock('os', ...)`: containment is
+ * `src/backend/jest.setupContainment.ts`'s.
  */
 
 // ── axios — never a real network call (initOnlineMonitor()'s pingSites() runs during init()) ─
@@ -29,66 +26,56 @@ jest.mock('axios', () => ({
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
-import { RUST_GOG_PRESENCE_SETTING_CHANGED } from 'common/types/sidecarTransport'
-import { bootFresh } from './helpers/sidecarHarness'
+import { bootFresh, writeSend } from './helpers/sidecarHarness'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-/**
- * Boots once (D-08) in a fresh module registry. The TS presence module is deleted (92.1-16, `gogPortComplete`), so there is no
- * `setPresence` left to spy: the boot sends the Rust frame or nothing.
- */
+/** Boots once (D-08) in a fresh module registry, with the writer answering as the shell does. */
 function bootedWorld() {
   const fresh = bootFresh({
     before: () => {
       require('../bootstrap')
-    }
+    },
+    rustAnswers: { settings_set: () => true }
   })
-  const settingChangedFrames = () =>
-    fresh.frames.filter(
-      (frame) =>
-        frame.kind === 'rustInvoke' &&
-        frame.channel === RUST_GOG_PRESENCE_SETTING_CHANGED
-    )
-  const change = (key: string, newValue: unknown) =>
-    fresh.services.appRuntime.events.emit('settingChanged', {
-      key,
-      oldValue: undefined,
-      newValue
-    })
-  return { settingChangedFrames, change }
+  const rustChannels = (match: RegExp) =>
+    fresh.frames
+      .filter(
+        (frame) =>
+          frame.kind === 'rustInvoke' && match.test(String(frame.channel))
+      )
+      .map((frame) => [frame.channel, frame.args])
+  return { input: fresh.input, rustChannels }
 }
 /* eslint-enable @typescript-eslint/no-require-imports */
 
-describe("92.1-10 -- GOG presence is Rust's; the boot keeps only the disableGOGPresence listener", () => {
-  it('case 1 -- a boot sends no setting frame', () => {
-    const { settingChangedFrames } = bootedWorld()
+const settle = () => new Promise((resolve) => setImmediate(resolve))
 
-    expect(settingChangedFrames()).toHaveLength(0)
+describe("98.1-05 -- GOG presence is Rust's, the disableGOGPresence change included", () => {
+  it('case 1 -- a boot sends no settings write and no presence frame', async () => {
+    const { rustChannels } = bootedWorld()
+    await settle()
+
+    expect(rustChannels(/^settings_|^gog_presence/)).toEqual([])
   })
 
-  it('case 2 -- toggling disableGOGPresence sends gogPresenceSettingChanged once with the new value', () => {
-    const { settingChangedFrames, change } = bootedWorld()
+  it('case 2 -- toggling disableGOGPresence is one settings_set call and nothing else for presence', async () => {
+    const { input, rustChannels } = bootedWorld()
 
-    change('disableGOGPresence', true)
-    expect(settingChangedFrames().map((frame) => frame.args)).toEqual([[true]])
+    writeSend(input, 'toggle-1', 'setSetting', [
+      { appName: 'default', key: 'disableGOGPresence', value: true }
+    ])
+    await settle()
+    await settle()
 
-    change('disableGOGPresence', false)
-    expect(settingChangedFrames().map((frame) => frame.args)).toEqual([
-      [true],
-      [false]
+    expect(rustChannels(/^settings_|^gog_presence/)).toEqual([
+      [
+        'settings_set',
+        [{ appName: 'default', key: 'disableGOGPresence', value: true }]
+      ]
     ])
   })
 
-  it('case 3 -- another setting changes nothing', () => {
-    const { settingChangedFrames, change } = bootedWorld()
-
-    change('disablePlaytimeSync', true)
-    change('language', 'de')
-
-    expect(settingChangedFrames()).toHaveLength(0)
-  })
-
-  it('case 4 -- the TS presence leg is gone from the bootstrap: no helper, no call, no timer', () => {
+  it('case 3 -- the TS presence leg is gone from the bootstrap: no listener, no helper, no timer', () => {
     bootFresh()
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const bootstrap = require('../bootstrap') as Record<string, unknown>
@@ -97,11 +84,9 @@ describe("92.1-10 -- GOG presence is Rust's; the boot keeps only the disableGOGP
       readFileSync(join(__dirname, '..', 'bootstrap.ts'), 'utf8')
     )
     expect(source).not.toMatch(/setGogPresenceWhenOnline/)
-    expect(source).not.toMatch(/gogPresence\.setPresence/)
-    // The quit-time delete was the last TS presence call; 92.1-11 moved it to Rust's `gog-presence` exit drain.
-    expect(source).not.toMatch(/gogPresence\./)
+    expect(source).not.toMatch(/gogPresence/)
+    expect(source).not.toMatch(/settingChanged/)
     expect(source).not.toMatch(/deletePresence/)
-    expect(source).toMatch(/gogPresenceSettingChanged/)
     expect(source).not.toMatch(/setInterval/)
   })
 })

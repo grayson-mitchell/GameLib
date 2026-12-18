@@ -1793,11 +1793,6 @@ export const RUST_GOG_REDIST_QUEUE_ELEMENT = 'gog_redist_queue_element' as const
  */
 export const RUST_GOG_CLEAR_CACHE = 'gog_clear_cache' as const
 /**
- * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_presence_setting_changed` op (the `disableGOGPresence` listener). It takes `[disabled]` (a boolean) and answers `null`. The shell appends the runner host. Its caller is the 92.1 settings shim.
- */
-export const RUST_GOG_PRESENCE_SETTING_CHANGED =
-  'gog_presence_setting_changed' as const
-/**
  * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_achievements` op (`getAchievements(lang)`). It takes `[appName, lang?]` (`lang` may be `null` or left out) and answers GOG's list, `[]` when there is none. The shell appends the runner host. Its caller is the 92.1 router.
  */
 export const RUST_GOG_ACHIEVEMENTS = 'gog_achievements' as const
@@ -2043,6 +2038,14 @@ export const RUST_HUMBLE_RECOMPUTE_OWNERSHIP =
   'humble_recompute_ownership' as const
 
 /**
+ * Phase 98.1 (98.1-05): the one settings writer (`gamelib_engine::settings_write`), for the sidecar's `setSetting`.
+ * One object `{ appName, key, value? }` (`appName` `default` is the global settings); answers `true`. A write that did
+ * not happen is an error that names the refusal and never the value. An absent `value` removes an optional setting; a
+ * `null` one is stored where the setting is nullable.
+ */
+export const RUST_SETTINGS_SET = 'settings_set' as const
+
+/**
  * Single source of truth for the sidecar→Rust `rustInvoke` channel allowlist (T-28-03).
  * `requestRustInvoke()` in sidecarRpc.ts refuses to emit a frame for any channel not listed
  * here. Must be kept in sync with Rust's `dispatch_rust_channel` match arms (plan 28-02).
@@ -2281,7 +2284,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_GOG_SYNC_SAVES,
   RUST_GOG_REDIST_QUEUE_ELEMENT,
   RUST_GOG_CLEAR_CACHE,
-  RUST_GOG_PRESENCE_SETTING_CHANGED,
   RUST_GOG_ACHIEVEMENTS,
   RUST_GOG_ACHIEVEMENTS_CLEAR,
   RUST_GOG_PLAYTIME_GET,
@@ -2313,7 +2315,8 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_SHORTCUTS_STEAM_ADD,
   RUST_SHORTCUTS_STEAM_REMOVE,
   RUST_SHORTCUTS_STEAM_IS_ADDED,
-  RUST_WINDOWS_SHELL_FOLDER_READ
+  RUST_WINDOWS_SHELL_FOLDER_READ,
+  RUST_SETTINGS_SET
 ] as const
 
 /** Phase 63 (D-03): the scanner channels, a subset of {@link RUST_INVOKE_CHANNELS}. */

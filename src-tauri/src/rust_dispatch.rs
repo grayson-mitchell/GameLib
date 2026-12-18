@@ -404,9 +404,6 @@ pub(crate) fn dispatch_rust_channel(
             gog_dispatch::rpc_gog_op("gog_redist_queue_element", args)
         }
         RustInvokeChannel::GogClearCache => gog_dispatch::rpc_gog_op("gog_clear_cache", args),
-        RustInvokeChannel::GogPresenceSettingChanged => {
-            gog_dispatch::rpc_gog_op("gog_presence_setting_changed", args)
-        }
         RustInvokeChannel::GogAchievements => gog_dispatch::rpc_gog_op("gog_achievements", args),
         RustInvokeChannel::GogAchievementsClear => {
             gog_dispatch::rpc_gog_op("gog_achievements_clear", args)
@@ -473,5 +470,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::WindowsShellFolderRead => {
             shortcuts_dispatch::rpc_windows_shell_folder_read(args)
         }
+        RustInvokeChannel::SettingsSet => settings_native::apply_setting(args),
     }
 }

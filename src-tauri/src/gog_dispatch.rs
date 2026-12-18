@@ -63,14 +63,17 @@ use gamelib_log::{Level, Prefix};
 use gamelib_store::json::Json as StoreJson;
 use serde_json::json;
 
-use crate::inprocess_args::{GogChangePinnedStatusArgs, GogExtraInfoArgs, GogLaunchOptionsArgs};
+use crate::inprocess_args::{
+    GogChangePinnedStatusArgs, GogExtraInfoArgs, GogLaunchOptionsArgs,
+    GogPresenceSettingChangedArgs,
+};
 use crate::ipc_contract::{
     GogAchievementsArgs, GogAchievementsClearArgs, GogApplyMacArchArgs,
     GogCheckOfflineInstallerArgs, GogClearCacheArgs, GogExecutableArgs, GogForceUninstallArgs,
     GogImportArgs, GogInstallArgs, GogInstallInfoArgs, GogLibrarySnapshotArgs,
-    GogListUpdateableArgs, GogMoveInstallArgs, GogPlaytimeGetArgs, GogPresenceSettingChangedArgs,
-    GogProductApiArgs, GogRedistQueueElementArgs, GogRefreshArgs, GogRefreshInstalledArgs,
-    GogRepairArgs, GogSyncSavesArgs, GogUninstallArgs, GogUpdateArgs,
+    GogListUpdateableArgs, GogMoveInstallArgs, GogPlaytimeGetArgs, GogProductApiArgs,
+    GogRedistQueueElementArgs, GogRefreshArgs, GogRefreshInstalledArgs, GogRepairArgs,
+    GogSyncSavesArgs, GogUninstallArgs, GogUpdateArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -513,6 +516,60 @@ fn start_online_transition(
         bound,
         RunningSlot(gate),
     )))
+}
+
+/// The registrant a `disableGOGPresence` change holds while its request runs.
+const PRESENCE_CHANGE_REGISTRANT: &str = "gog-presence-setting";
+
+/// The longest one presence change is waited for.
+const PRESENCE_CHANGE_BOUND: Duration = Duration::from_secs(30);
+
+/// The one fixed line for a presence change that failed or was cut by its bound or an exit.
+const PRESENCE_CHANGE_FAILED: &str = "gog presence: the setting change did not finish";
+
+/// The global `disableGOGPresence` setting changed (98.1-05): the `settings_set` arm calls this. Switched
+/// off for good deletes the status, switched on again posts it (`presence::setting_changed`, through the
+/// crate's own op). That is a network request, so it runs on the shell's runtime and the settings write is
+/// answered without waiting for it. Before [`install`] there is nothing to run.
+pub(crate) fn on_presence_setting_changed(disabled: bool) {
+    let Some(ctx) = gog_ctx() else {
+        return;
+    };
+    drop(start_presence_change(
+        Arc::clone(ctx),
+        gamelib_core::shutdown::global().clone(),
+        launch_dispatch::runner_host(),
+        disabled,
+    ));
+}
+
+/// [`on_presence_setting_changed`] over a given context, shutdown and host: holds a registrant while the
+/// request runs, bounded by [`PRESENCE_CHANGE_BOUND`] and the token.
+fn start_presence_change(
+    ctx: Arc<GogCtx>,
+    shutdown: gamelib_core::shutdown::Shutdown,
+    host: Value,
+    disabled: bool,
+) -> tauri::async_runtime::JoinHandle<()> {
+    const OP: &str = "gog_presence_setting_changed";
+    let registrant = shutdown.register(PRESENCE_CHANGE_REGISTRANT);
+    tauri::async_runtime::spawn(async move {
+        let _registrant = registrant;
+        let args = [json!(disabled)];
+        let mut finished = false;
+        if generated_decode(OP, &args).is_ok() {
+            let call = prepare_call(&ctx, OP, &args, || host);
+            within(&shutdown.token(), PRESENCE_CHANGE_BOUND, async {
+                finished = gamelib_gog::dispatch(OP, &call, &ctx).await.is_ok();
+            })
+            .await;
+        }
+        if !finished {
+            ctx.launch
+                .log_sink
+                .general(Prefix::Gog, Level::Warning, PRESENCE_CHANGE_FAILED);
+        }
+    })
 }
 
 /// The sidecar's online monitor went from offline to online (the `engine_set_online` arm calls this): runs what the boot owed. Before

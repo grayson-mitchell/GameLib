@@ -180,7 +180,8 @@ export function registerHandlers(deps: {
     appInfo: deps.services.appInfo,
     paths: deps.services.paths,
     steamSession: deps.services.steamSession,
-    sendFrontendMessage: deps.services.host.sendFrontendMessage
+    sendFrontendMessage: deps.services.host.sendFrontendMessage,
+    requestRustInvoke: deps.services.host.requestRustInvoke
   })
   // Phase 98 (98-05, D-10): the dev-only `devSweepEpicCookieDomain` channel and its registration are gone (unreachable from the
   // renderer, and the Rust cookie-clear arm it drove is still the logout path's).

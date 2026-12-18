@@ -18,7 +18,8 @@ import * as compatibilityLayers from 'backend/utils/compatibility_layers'
 const CASE_FLOOR = 34
 
 /**
- * The boot's cases, recorded before 98.1-04 deleted the writers they drove. Their goldens stay, and the
+ * Cases recorded before the writers or guards they drove were deleted (the boot's by 98.1-04, the
+ * renderer channel guards by 98.1-05). Their goldens stay, and the
  * Rust replay (`golden_settings_write.rs`) is their one reader. They are still counted here, so the
  * manifest check covers the whole folder and write mode cannot drop them.
  */
@@ -30,7 +31,14 @@ const RUST_REPLAY_ONLY = [
   'first-load-existing-game-document',
   'resync-mirror-absent',
   'resync-mirror-stale',
-  'resync-mirror-equal'
+  'resync-mirror-equal',
+  // 98.1-05: the refusals the `setSetting` handler's guards made; the writer makes them now.
+  'refuse-app-name-dot-dot',
+  'refuse-app-name-dot-dot-run',
+  'refuse-app-name-slash',
+  'refuse-app-name-parent-path',
+  'refuse-engine-override-game',
+  'refuse-engine-override-global'
 ]
 
 const STORED_GLOBAL = {
@@ -218,44 +226,12 @@ function refuseCases(): SettingsWriteCase[] {
     guarded: true,
     calls: [call]
   })
-  const set = (appName: string, key: string, value: unknown) =>
-    ({ op: 'setSetting', appName, key, value }) as const
   return [
-    refuse(
-      'app-name-dot-dot',
-      'setSetting of the app name ..',
-      set('..', 'showFps', false)
-    ),
-    refuse(
-      'app-name-dot-dot-run',
-      'setSetting of an app name holding ..',
-      set('a..b', 'showFps', false)
-    ),
-    refuse(
-      'app-name-slash',
-      'setSetting of an app name holding a slash',
-      set('x/y', 'showFps', false)
-    ),
-    refuse(
-      'app-name-parent-path',
-      'setSetting of an app name that reaches the global document',
-      set('../config', 'language', 'de')
-    ),
     refuse('write-config-app-name', 'writeConfig of a parent path app name', {
       op: 'writeConfig',
       appName: '../config',
       config: { language: 'de' }
     }),
-    refuse(
-      'engine-override-game',
-      'setSetting of an engine id outside the grammar',
-      set(APP, 'engineOverride', '/opt/oracle/evil/wine')
-    ),
-    refuse(
-      'engine-override-global',
-      'setSetting of a global engine id outside the grammar',
-      set('default', 'engineOverride', 'wine-manager:gptk')
-    ),
     refuse(
       'engine-override-write-config',
       'writeConfig carrying an engine id outside the grammar',

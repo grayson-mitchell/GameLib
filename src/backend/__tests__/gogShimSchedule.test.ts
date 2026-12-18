@@ -79,8 +79,10 @@ import { dirname, join } from 'path'
 const BACKEND_FILES_FLOOR = 337
 // 6 -> 5 at Phase 93 plan 93-21 (2026-12-17): the plan deleted this directory's `flows.ts`; measured 5.
 // 5 -> 4 and 28 -> 26 at Phase 93 plan 93-22 (2026-12-17): `progressFrames.ts` and the two bus listener rows are deleted; measured 4 and 26.
+// 26 -> 25 at Phase 98.1 plan 98.1-05 (2026-12-19): the `gogPresenceSettingChanged` shim and its row are deleted (the settings write
+// starts the presence change); measured 25.
 const GOGRUST_FILES_FLOOR = 4
-const SCHEDULE_ROWS_FLOOR = 26
+const SCHEDULE_ROWS_FLOOR = 25
 const GOGRUST_DIR = 'src/backend/gogrust'
 const CHANNEL_PREFIXES = ['RUST_GOG_'] as const
 const LIBRARY_SHIM_FILE = `${GOGRUST_DIR}/libraryShims.ts`
@@ -314,15 +316,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   },
   // D-22: the sign-in probe pass's GOG arm (`gogProbeSession`) is deleted with the TypeScript probe pass (92.3-19); the row and
   // `gogrust/auth.ts` went with it.
-  // 92.1-10: the `disableGOGPresence` listener; 98-03: a settings-write side effect, 98.1.
-  {
-    name: 'gogPresenceSettingChanged',
-    file: PRESENCE_FILE,
-    shape: 'shim',
-    channel: 'RUST_GOG_PRESENCE_SETTING_CHANGED',
-    callers: [BOOTSTRAP_FILE],
-    deletedBy: 98.1
-  },
   routerShim(
     'gogAchievements',
     PRESENCE_FILE,
@@ -619,8 +612,8 @@ describe('gogShimSchedule', () => {
       k.startsWith('RUST_GOG_')
     )
     // 28 less `RUST_GOG_DEFAULT_SAVE_PATHS` (92.3-11: the channel went native with `getDefaultSavePath`), `RUST_GOG_PROBE_SESSION` (92.3-19) and the
-    // three native game channels (98-13).
-    expect(channels).toHaveLength(23)
+    // three native game channels (98-13), less `RUST_GOG_PRESENCE_SETTING_CHANGED` (98.1-05: the settings write calls the op in process).
+    expect(channels).toHaveLength(22)
     const rowChannels = SCHEDULE.filter((r) => r.shape === 'shim').map(
       (r) => r.channel
     )
@@ -647,7 +640,6 @@ describe('gogShimSchedule', () => {
       'gogCheckOfflineInstaller',
       'gogExecutable',
       'gogPlaytimeGet',
-      'gogPresenceSettingChanged',
       'gogProductApi'
     ])
     expect(byPhase(98.2)).toEqual([
@@ -678,8 +670,8 @@ describe('gogShimSchedule', () => {
     expect([98, 98.1, 98.2, 98.3, 98.4, 98.5].flatMap(byPhase)).toHaveLength(
       SCHEDULE.length
     )
-    // The 19 channel shims (22 less the three Phase 98 plan 98-12 deleted), then the mirror, its pull and the frame listeners (92.1-06, the sign-in one deleted in 92.3-14), then the router pair (92.1-07), then the verdict hand-off listener (92.1-11).
-    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(19)
+    // The 18 channel shims (22 less the three Phase 98 plan 98-12 deleted and the presence setting one 98.1-05 deleted), then the mirror, its pull and the frame listeners (92.1-06, the sign-in one deleted in 92.3-14), then the router pair (92.1-07), then the verdict hand-off listener (92.1-11).
+    expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(18)
     expect(
       SCHEDULE.filter((r) => r.shape !== 'shim')
         .map((r) => r.name)

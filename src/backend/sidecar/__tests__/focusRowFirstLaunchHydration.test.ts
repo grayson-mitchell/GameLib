@@ -45,6 +45,7 @@ import { createTestStoreRoot } from '../../testUtils/testStoreRoot'
 import { migrateFocusRowSelection } from 'common/focusRowMigration'
 import { ipcViews } from 'backend/testUtils/ipcViews'
 import { defined } from 'backend/testUtils/indexed'
+import { fakeSettingsSet } from 'backend/testUtils/fakeSettingsSet'
 import {
   existsSync,
   mkdirSync,
@@ -92,7 +93,7 @@ interface Launch {
     appName: 'default'
     key: string
     value: unknown
-  }) => void
+  }) => Promise<void>
   hydrate: (overrides?: Partial<{ hasUserPicked: () => boolean }>) => Promise<{
     applied: FocusRowSelection[]
     result: FocusRowSelection | undefined
@@ -100,6 +101,9 @@ interface Launch {
   configPath: string
   mirrorPath: string
 }
+
+/** `setSetting` is a send: its write runs on the turns after it. */
+const written = () => new Promise((resolve) => setImmediate(resolve))
 
 /** One launch of the app: a fresh module graph over whatever is on disk. */
 function launch(): Launch {
@@ -133,11 +137,17 @@ function launch(): Launch {
     const ipc = createIpcRegistry()
     const { handlerRegistry, listenerRegistry } = ipcViews(ipc)
 
+    // The path comes off the live store instance (conf's own `path`), never reconstructed by hand.
+    const mirrorPath = (configStore as unknown as { store: { path: string } })
+      .store.path
+
     registerSettingsFlows({
       ipc,
       config,
       gameConfigs: { get: jest.fn() },
-      stores: { kvs: { configStore } }
+      stores: { kvs: { configStore } },
+      // 98.1-05: `setSetting` writes through the shell; this is its global write.
+      requestRustInvoke: fakeSettingsSet({ configPath, mirrorPath })
     })
 
     const handler = handlerRegistry.get('requestAppSettings') as (
@@ -151,12 +161,10 @@ function launch(): Launch {
       )[0],
       'setSetting listener'
     )
-    // The path comes off the live store instance (conf's own `path`), never
-    // reconstructed by hand.
-    const mirrorPath = (configStore as unknown as { store: { path: string } })
-      .store.path
-
-    const setSetting: Launch['setSetting'] = (payload) => listener({}, payload)
+    const setSetting: Launch['setSetting'] = async (payload) => {
+      listener({}, payload)
+      await written()
+    }
 
     l = {
       rendererSeed: () =>
@@ -174,6 +182,7 @@ function launch(): Launch {
             throw error
           }
         })
+        await written()
         return { applied, result }
       },
       configPath,
@@ -341,7 +350,11 @@ describe('CR-01: legacy libraryTopSection reaches the renderer focusRow on first
 
     // The user clears the row.
     const second = launch()
-    second.setSetting({ appName: 'default', key: 'focusRow', value: null })
+    await second.setSetting({
+      appName: 'default',
+      key: 'focusRow',
+      value: null
+    })
 
     const third = launch()
     expect(third.rendererSeed()).toEqual({
@@ -358,7 +371,7 @@ describe('CR-01: legacy libraryTopSection reaches the renderer focusRow on first
     writeLegacyProfile(paths, { libraryTopSection: 'disabled' })
     const first = launch()
     await first.hydrate()
-    first.setSetting({
+    await first.setSetting({
       appName: 'default',
       key: 'focusRow',
       value: { kind: 'collection', value: 'Roguelikes' }

@@ -256,7 +256,6 @@ pub(crate) enum RustInvokeChannel {
     GogSyncSaves,
     GogRedistQueueElement,
     GogClearCache,
-    GogPresenceSettingChanged,
     GogAchievements,
     GogAchievementsClear,
     GogPlaytimeGet,
@@ -289,6 +288,7 @@ pub(crate) enum RustInvokeChannel {
     ShortcutsSteamRemove,
     ShortcutsSteamIsAdded,
     WindowsShellFolderRead,
+    SettingsSet,
 }
 
 impl RustInvokeChannel {
@@ -526,7 +526,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::GogSyncSaves,
         RustInvokeChannel::GogRedistQueueElement,
         RustInvokeChannel::GogClearCache,
-        RustInvokeChannel::GogPresenceSettingChanged,
         RustInvokeChannel::GogAchievements,
         RustInvokeChannel::GogAchievementsClear,
         RustInvokeChannel::GogPlaytimeGet,
@@ -559,6 +558,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::ShortcutsSteamRemove,
         RustInvokeChannel::ShortcutsSteamIsAdded,
         RustInvokeChannel::WindowsShellFolderRead,
+        RustInvokeChannel::SettingsSet,
     ];
 
     pub(crate) fn from_name(name: &str) -> Option<Self> {
@@ -796,7 +796,6 @@ impl RustInvokeChannel {
             "gog_sync_saves" => Some(RustInvokeChannel::GogSyncSaves),
             "gog_redist_queue_element" => Some(RustInvokeChannel::GogRedistQueueElement),
             "gog_clear_cache" => Some(RustInvokeChannel::GogClearCache),
-            "gog_presence_setting_changed" => Some(RustInvokeChannel::GogPresenceSettingChanged),
             "gog_achievements" => Some(RustInvokeChannel::GogAchievements),
             "gog_achievements_clear" => Some(RustInvokeChannel::GogAchievementsClear),
             "gog_playtime_get" => Some(RustInvokeChannel::GogPlaytimeGet),
@@ -829,6 +828,7 @@ impl RustInvokeChannel {
             "shortcuts_steam_remove" => Some(RustInvokeChannel::ShortcutsSteamRemove),
             "shortcuts_steam_is_added" => Some(RustInvokeChannel::ShortcutsSteamIsAdded),
             "windows_shell_folder_read" => Some(RustInvokeChannel::WindowsShellFolderRead),
+            "settings_set" => Some(RustInvokeChannel::SettingsSet),
             _ => None,
         }
     }
@@ -1068,7 +1068,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::GogSyncSaves => "gog_sync_saves",
             RustInvokeChannel::GogRedistQueueElement => "gog_redist_queue_element",
             RustInvokeChannel::GogClearCache => "gog_clear_cache",
-            RustInvokeChannel::GogPresenceSettingChanged => "gog_presence_setting_changed",
             RustInvokeChannel::GogAchievements => "gog_achievements",
             RustInvokeChannel::GogAchievementsClear => "gog_achievements_clear",
             RustInvokeChannel::GogPlaytimeGet => "gog_playtime_get",
@@ -1101,6 +1100,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::ShortcutsSteamRemove => "shortcuts_steam_remove",
             RustInvokeChannel::ShortcutsSteamIsAdded => "shortcuts_steam_is_added",
             RustInvokeChannel::WindowsShellFolderRead => "windows_shell_folder_read",
+            RustInvokeChannel::SettingsSet => "settings_set",
         }
     }
 }
@@ -6176,18 +6176,6 @@ impl GogClearCacheArgs {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct GogPresenceSettingChangedArgs {
-    pub(crate) disabled: bool,
-}
-
-impl GogPresenceSettingChangedArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let disabled = serde_json::from_value(args.first().ok_or_else(|| "gog_presence_setting_changed:bad-args".to_string())?.clone()).map_err(|_| "gog_presence_setting_changed:bad-args".to_string())?;
-        Ok(Self { disabled })
-    }
-}
-
-#[derive(Debug, Clone)]
 pub(crate) struct GogAchievementsArgs {
     pub(crate) app_name: String,
     pub(crate) lang: Option<String>,
@@ -6900,5 +6888,215 @@ impl WindowsShellFolderReadArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "windows_shell_folder_read:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "windows_shell_folder_read:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SettingsSetArgs {
+    #[serde(rename = "appName")]
+    pub(crate) app_name: String,
+    pub(crate) key: SettingsSetArgsKey,
+    #[serde(default)]
+    pub(crate) value: Option<Value>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SettingsSetArgsKey {
+    #[serde(rename = "autoInstallDxvk")]
+    AutoInstallDxvk,
+    #[serde(rename = "autoInstallVkd3d")]
+    AutoInstallVkd3d,
+    #[serde(rename = "autoInstallDxvkNvapi")]
+    AutoInstallDxvkNvapi,
+    #[serde(rename = "autoSyncSaves")]
+    AutoSyncSaves,
+    #[serde(rename = "battlEyeRuntime")]
+    BattlEyeRuntime,
+    #[serde(rename = "DXVKFpsCap")]
+    DXVKFpsCap,
+    #[serde(rename = "eacRuntime")]
+    EacRuntime,
+    #[serde(rename = "enableDXVKFpsLimit")]
+    EnableDXVKFpsLimit,
+    #[serde(rename = "enableEsync")]
+    EnableEsync,
+    #[serde(rename = "enableFSR")]
+    EnableFSR,
+    #[serde(rename = "enableMsync")]
+    EnableMsync,
+    #[serde(rename = "enableFsync")]
+    EnableFsync,
+    #[serde(rename = "enableWineWayland")]
+    EnableWineWayland,
+    #[serde(rename = "enableHDR")]
+    EnableHDR,
+    #[serde(rename = "enableWoW64")]
+    EnableWoW64,
+    #[serde(rename = "gamescope")]
+    Gamescope,
+    #[serde(rename = "enviromentOptions")]
+    EnviromentOptions,
+    #[serde(rename = "ignoreGameUpdates")]
+    IgnoreGameUpdates,
+    #[serde(rename = "language")]
+    Language,
+    #[serde(rename = "launcherArgs")]
+    LauncherArgs,
+    #[serde(rename = "lastUsedLaunchOption")]
+    LastUsedLaunchOption,
+    #[serde(rename = "maxSharpness")]
+    MaxSharpness,
+    #[serde(rename = "nvidiaPrime")]
+    NvidiaPrime,
+    #[serde(rename = "offlineMode")]
+    OfflineMode,
+    #[serde(rename = "otherOptions")]
+    OtherOptions,
+    #[serde(rename = "preferSystemLibs")]
+    PreferSystemLibs,
+    #[serde(rename = "showFps")]
+    ShowFps,
+    #[serde(rename = "showMangohud")]
+    ShowMangohud,
+    #[serde(rename = "targetExe")]
+    TargetExe,
+    #[serde(rename = "useGameMode")]
+    UseGameMode,
+    #[serde(rename = "wineCrossoverBottle")]
+    WineCrossoverBottle,
+    #[serde(rename = "steamEngineOverride")]
+    SteamEngineOverride,
+    #[serde(rename = "engineOverride")]
+    EngineOverride,
+    #[serde(rename = "steamOverlayOverride")]
+    SteamOverlayOverride,
+    #[serde(rename = "launchWithoutSteam")]
+    LaunchWithoutSteam,
+    #[serde(rename = "winePrefix")]
+    WinePrefix,
+    #[serde(rename = "wineVersion")]
+    WineVersion,
+    #[serde(rename = "wrapperOptions")]
+    WrapperOptions,
+    #[serde(rename = "savesPath")]
+    SavesPath,
+    #[serde(rename = "gogSaves")]
+    GogSaves,
+    #[serde(rename = "beforeLaunchScriptPath")]
+    BeforeLaunchScriptPath,
+    #[serde(rename = "afterLaunchScriptPath")]
+    AfterLaunchScriptPath,
+    #[serde(rename = "disableUMU")]
+    DisableUMU,
+    #[serde(rename = "verboseLogs")]
+    VerboseLogs,
+    #[serde(rename = "advertiseAvxForRosetta")]
+    AdvertiseAvxForRosetta,
+    #[serde(rename = "enableQuickSavesMenu")]
+    EnableQuickSavesMenu,
+    #[serde(rename = "notifyHumbleExpirations")]
+    NotifyHumbleExpirations,
+    #[serde(rename = "shareDetectedFixes")]
+    ShareDetectedFixes,
+    #[serde(rename = "addDesktopShortcuts")]
+    AddDesktopShortcuts,
+    #[serde(rename = "addStartMenuShortcuts")]
+    AddStartMenuShortcuts,
+    #[serde(rename = "addSteamShortcuts")]
+    AddSteamShortcuts,
+    #[serde(rename = "altGogdlBin")]
+    AltGogdlBin,
+    #[serde(rename = "altCometBin")]
+    AltCometBin,
+    #[serde(rename = "altLegendaryBin")]
+    AltLegendaryBin,
+    #[serde(rename = "altNileBin")]
+    AltNileBin,
+    #[serde(rename = "autoUpdateGames")]
+    AutoUpdateGames,
+    #[serde(rename = "checkForUpdatesOnStartup")]
+    CheckForUpdatesOnStartup,
+    #[serde(rename = "checkUpdatesInterval")]
+    CheckUpdatesInterval,
+    #[serde(rename = "customWinePaths")]
+    CustomWinePaths,
+    #[serde(rename = "trayIconVariant")]
+    TrayIconVariant,
+    #[serde(rename = "defaultInstallPath")]
+    DefaultInstallPath,
+    #[serde(rename = "defaultSteamPath")]
+    DefaultSteamPath,
+    #[serde(rename = "loginBackgroundPath")]
+    LoginBackgroundPath,
+    #[serde(rename = "sharedWinePrefix")]
+    SharedWinePrefix,
+    #[serde(rename = "defaultWinePrefix")]
+    DefaultWinePrefix,
+    #[serde(rename = "defaultWinePrefixDir")]
+    DefaultWinePrefixDir,
+    #[serde(rename = "disableController")]
+    DisableController,
+    #[serde(rename = "disablePlaytimeSync")]
+    DisablePlaytimeSync,
+    #[serde(rename = "disableLogs")]
+    DisableLogs,
+    #[serde(rename = "disableAnimations")]
+    DisableAnimations,
+    #[serde(rename = "disableGOGPresence")]
+    DisableGOGPresence,
+    #[serde(rename = "downloadNoHttps")]
+    DownloadNoHttps,
+    #[serde(rename = "downloadProtonToSteam")]
+    DownloadProtonToSteam,
+    #[serde(rename = "enableSteamNativeInstall")]
+    EnableSteamNativeInstall,
+    #[serde(rename = "enableSteamNativeDelete")]
+    EnableSteamNativeDelete,
+    #[serde(rename = "steamExperimentalInstallApp")]
+    SteamExperimentalInstallApp,
+    #[serde(rename = "egsLinkedPath")]
+    EgsLinkedPath,
+    #[serde(rename = "enableUpdates")]
+    EnableUpdates,
+    #[serde(rename = "exitToTray")]
+    ExitToTray,
+    #[serde(rename = "gamepadRepeatDelay")]
+    GamepadRepeatDelay,
+    #[serde(rename = "gamepadInitialRepeatDelay")]
+    GamepadInitialRepeatDelay,
+    #[serde(rename = "noTrayIcon")]
+    NoTrayIcon,
+    #[serde(rename = "experimentalFeatures")]
+    ExperimentalFeatures,
+    #[serde(rename = "framelessWindow")]
+    FramelessWindow,
+    #[serde(rename = "focusRow")]
+    FocusRow,
+    #[serde(rename = "dismissedSignInNotices")]
+    DismissedSignInNotices,
+    #[serde(rename = "hideChangelogsOnStartup")]
+    HideChangelogsOnStartup,
+    #[serde(rename = "hideWindowOnProtocolLaunch")]
+    HideWindowOnProtocolLaunch,
+    #[serde(rename = "maxWorkers")]
+    MaxWorkers,
+    #[serde(rename = "minimizeOnLaunch")]
+    MinimizeOnLaunch,
+    #[serde(rename = "startInConsoleMode")]
+    StartInConsoleMode,
+    #[serde(rename = "startInTray")]
+    StartInTray,
+    #[serde(rename = "allowInstallationBrokenAnticheat")]
+    AllowInstallationBrokenAnticheat,
+    #[serde(rename = "showValveProton")]
+    ShowValveProton,
+    #[serde(rename = "steamGridDbApiKey")]
+    SteamGridDbApiKey,
+}
+
+impl SettingsSetArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args.first().ok_or_else(|| "settings_set:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "settings_set:bad-args".to_string())
     }
 }

@@ -157,7 +157,9 @@ const NATIVE_ONLY_OPS: Readonly<Record<string, string>> = {
   gog_launch_options:
     '98-13: getLaunchOptions is native (98-11); `game_native.rs` calls the op in process and its `rustInvoke` channel is retired',
   gog_change_pinned_status:
-    '98-13: changeGameVersionPinnedStatus is native (98-12); `game_native.rs` calls the op in process and its `rustInvoke` channel is retired'
+    '98-13: changeGameVersionPinnedStatus is native (98-12); `game_native.rs` calls the op in process and its `rustInvoke` channel is retired',
+  gog_presence_setting_changed:
+    '98.1-05: a global disableGOGPresence write calls it in process from `settings_native::apply_setting`; its `rustInvoke` channel is retired'
 }
 
 /**
@@ -198,7 +200,6 @@ const CLI_ONLY_BY_DESIGN: readonly string[] = [
  *   - redist_queue_element: builds one queue element in memory.
  *   - probe_session: one `gogdl auth` run, bounded by the caller with the abort id `gogdl-get-credentials` (92-15), so the generic cap holds.
  *   - clear_cache: four store clears (no child, no network).
- *   - presence_setting_changed: one bounded presence call (the crate bounds the request).
  *   - achievements: one bounded HTTP read.
  *   - achievements_clear: one store write.
  *   - playtime_get: one bounded HTTP read.
@@ -223,7 +224,6 @@ const TIMEOUT_CLASS: Readonly<Record<string, 'bounded' | 'unbounded'>> = {
   RUST_GOG_SYNC_SAVES: 'unbounded',
   RUST_GOG_REDIST_QUEUE_ELEMENT: 'bounded',
   RUST_GOG_CLEAR_CACHE: 'bounded',
-  RUST_GOG_PRESENCE_SETTING_CHANGED: 'bounded',
   RUST_GOG_ACHIEVEMENTS: 'bounded',
   RUST_GOG_ACHIEVEMENTS_CLEAR: 'bounded',
   RUST_GOG_PLAYTIME_GET: 'bounded'
@@ -338,9 +338,10 @@ describe('gog channel parity (92.1-01, D-20, D-21)', () => {
     // owner calls the op in process), in both floors below; `OPS` keeps its 28.
     // 98-13: 26 -> 23, the three ops `getExtraInfo`, `getLaunchOptions` and `changeGameVersionPinnedStatus` left the wire (the native
     // game channels call them in process); `OPS` keeps its 28.
-    expect(WIRE.size).toBeGreaterThanOrEqual(23)
+    // 98.1-05: 23 -> 22, `gog_presence_setting_changed` left the wire (the settings write calls it in process).
+    expect(WIRE.size).toBeGreaterThanOrEqual(22)
     expect(OPS.length).toBeGreaterThanOrEqual(28)
-    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(23)
+    expect(Object.keys(TIMEOUT_CLASS).length).toBeGreaterThanOrEqual(22)
     expect(ARMS).toEqual(expect.arrayContaining(['gog_library_snapshot']))
     expect(sliceSources).toHaveLength(8)
     expect(() => extractSliceList('nothing here', 'ops')).toThrow(

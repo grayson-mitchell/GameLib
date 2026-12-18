@@ -1127,8 +1127,11 @@ const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
  *
  * 240 -> 240 at Phase 98 plan 98-13 (2026-12-18): no row is deleted or re-dated (the 98 census, `phase98RowCensus.test.ts`, found none dated 98); measured,
  * the seven files read 240.
+ *
+ * 240 -> 239 at Phase 98.1 plan 98.1-05 (2026-12-19): the `gogPresenceSettingChanged` row left `gogShimSchedule.test.ts` with its shim;
+ * measured, the seven files read 239.
  */
-const PHASE_97_ROWS_FLOOR = 240
+const PHASE_97_ROWS_FLOOR = 239
 
 describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
   const texts = ROW_CENSUS_FILES.map((f) => ({

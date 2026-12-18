@@ -1,17 +1,25 @@
-//! The boot's settings writes (98.1-04), run once from `run_setup` before the sidecar is spawned: the
-//! first `config.json` of a fresh profile, then the `store/config.json` `settings` mirror brought in line
-//! with the global settings.
+//! The shell's settings writes.
 //!
-//! Local document writes only: no process, no network, no thread, and nothing is held past return
-//! (T-98.1-08). A failure is one fixed log line and boot goes on.
+//! The boot's (98.1-04), run once from `run_setup` before the sidecar is spawned: the first `config.json`
+//! of a fresh profile, then the `store/config.json` `settings` mirror brought in line with the global
+//! settings. Local document writes only: no process, no network, no thread, and nothing is held past
+//! return (T-98.1-08). A failure is one fixed log line and boot goes on.
+//!
+//! The sidecar's (98.1-05): [`apply_setting`], the `settings_set` arm. The write is the engine crate's
+//! one writer; what a change also has to do (the GOG presence status) is started here. A refused write
+//! answers an error that names the refusal only, never a value or an app name (T-98.1-12).
 
 use std::sync::Arc;
 
 use gamelib_engine::config::SettingsFacts;
 use gamelib_engine::ctx::EngineCtx;
-use gamelib_engine::settings_write::{resync_settings_mirror, write_fresh_profile, WriteRefusal};
+use gamelib_engine::settings_write::{
+    resync_settings_mirror, set_setting, write_fresh_profile, WriteRefusal,
+};
+use serde_json::Value;
 
-use crate::{engine_dispatch, legendary_dispatch, shell_log};
+use crate::ipc_contract::SettingsSetArgs;
+use crate::{engine_dispatch, gog_dispatch, legendary_dispatch, shell_log};
 
 /// The boot step. Before `engine_dispatch::install` there is no context to write with.
 pub(crate) fn boot_settings() {
@@ -24,7 +32,8 @@ pub(crate) fn boot_settings() {
 
 /// The facts the factory defaults are built from: the process environment's, and the Steam root the
 /// shell discovers. The sidecar is handed that root as `GAMELIB_STEAM_ROOT_DEFAULT`, so it is what the
-/// TypeScript wrote into `defaultSteamPath` and what it still reads.
+/// TypeScript wrote into `defaultSteamPath` and what it still reads. Every shell settings write takes
+/// these, so a global write fills a missing member with the same default the boot wrote.
 fn boot_facts() -> SettingsFacts {
     SettingsFacts {
         steam_root_default: Some(gamelib_steamfiles::discover::discover_default().path),
@@ -45,6 +54,46 @@ fn boot_settings_with(
     report(log, "fresh profile", write_fresh_profile(ctx, &facts));
     // After the fresh profile, so a new install's mirror holds the defaults just written.
     report(log, "mirror resync", resync_settings_mirror(ctx, &facts));
+}
+
+/// The `settings_set` arm (98.1-05): one `setSetting`, `[{appName, key, value?}]`, `appName` `default`
+/// being the global settings. Answers `true`; a write that did not happen is an error.
+pub(crate) fn apply_setting(args: &[Value]) -> Result<Value, String> {
+    apply_setting_over(
+        engine_dispatch::engine_ctx().map(Arc::as_ref),
+        &boot_facts,
+        args,
+        &gog_dispatch::on_presence_setting_changed,
+    )
+}
+
+/// [`apply_setting`] over a given context, with the presence change as a seam.
+fn apply_setting_over(
+    ctx: Option<&EngineCtx>,
+    facts: &dyn Fn() -> SettingsFacts,
+    args: &[Value],
+    presence_changed: &dyn Fn(bool),
+) -> Result<Value, String> {
+    const BAD_ARGS: &str = "settings_set:bad-args";
+    SettingsSetArgs::from_args(args)?;
+    // Read from the sent object: an absent `value` removes a key and a `null` one can be stored, and
+    // the generated struct keeps neither apart.
+    let [request] = args else {
+        return Err(BAD_ARGS.to_string());
+    };
+    let (Some(app_name), Some(key)) = (
+        request.get("appName").and_then(Value::as_str),
+        request.get("key").and_then(Value::as_str),
+    ) else {
+        return Err(BAD_ARGS.to_string());
+    };
+    let ctx = ctx.ok_or_else(|| "settings_set:not-ready".to_string())?;
+    let written = set_setting(ctx, &facts(), app_name, key, request.get("value"))
+        .map_err(|refusal| format!("settings_set: {refusal:?}"))?;
+    if app_name == "default" && key == "disableGOGPresence" && written.old != written.new {
+        presence_changed(written.new.as_ref().and_then(Value::as_bool) == Some(true));
+    }
+    Ok(Value::Bool(true))
 }
 
 /// One fixed line per step. Fixed words only: a setting's value can be a secret, and a path names the
@@ -73,7 +122,7 @@ mod tests {
     use gamelib_testutil::FakeHome;
     use serde_json::{json, Value};
 
-    use super::{boot_facts, boot_settings_with};
+    use super::{apply_setting_over, boot_facts, boot_settings_with};
 
     /// A fake profile with a context over it; the settings documents live under its root.
     struct Fake {
@@ -232,6 +281,146 @@ mod tests {
     fn the_boot_facts_carry_the_steam_root_the_sidecar_is_handed() {
         let found = gamelib_steamfiles::discover::discover_default().path;
         assert_eq!(boot_facts().steam_root_default, Some(found));
+    }
+
+    /// One `settings_set` call over this profile, and the presence changes it asked for.
+    fn set(fake: &Fake, args: Value) -> (Result<Value, String>, Vec<bool>) {
+        let ctx = Fake::context(fake.home.root());
+        let asked = Mutex::new(Vec::new());
+        let answer =
+            apply_setting_over(Some(&ctx), &SettingsFacts::default, &[args], &|disabled| {
+                asked.lock().unwrap().push(disabled)
+            });
+        (answer, asked.into_inner().unwrap())
+    }
+
+    fn game(fake: &Fake, app: &str) -> Value {
+        parsed(
+            &fake
+                .home
+                .root()
+                .join("app")
+                .join("GamesConfig")
+                .join(format!("{app}.json")),
+        )
+    }
+
+    #[test]
+    fn a_global_set_writes_the_document_and_a_game_set_only_its_key() {
+        let fake = Fake::new();
+        fake.boot();
+        let (answer, _) = set(
+            &fake,
+            json!({"appName": "default", "key": "language", "value": "de"}),
+        );
+        assert_eq!(answer, Ok(Value::Bool(true)));
+        assert_eq!(parsed(&fake.config())["defaultSettings"]["language"], "de");
+        assert_eq!(parsed(&fake.mirror())["settings"]["language"], "de");
+
+        let (answer, _) = set(
+            &fake,
+            json!({"appName": "app-a", "key": "showFps", "value": true}),
+        );
+        assert_eq!(answer, Ok(Value::Bool(true)));
+        assert_eq!(game(&fake, "app-a")["app-a"], json!({"showFps": true}));
+    }
+
+    #[test]
+    fn a_null_value_is_stored_where_the_setting_is_nullable_and_an_absent_one_removes() {
+        let fake = Fake::new();
+        fake.boot();
+        let (answer, _) = set(
+            &fake,
+            json!({"appName": "default", "key": "focusRow", "value": null}),
+        );
+        assert_eq!(answer, Ok(Value::Bool(true)));
+        assert_eq!(
+            parsed(&fake.config())["defaultSettings"].get("focusRow"),
+            Some(&Value::Null)
+        );
+
+        set(
+            &fake,
+            json!({"appName": "app-a", "key": "engineOverride", "value": "crossover"}),
+        )
+        .0
+        .unwrap();
+        set(
+            &fake,
+            json!({"appName": "app-a", "key": "showFps", "value": true}),
+        )
+        .0
+        .unwrap();
+        set(&fake, json!({"appName": "app-a", "key": "engineOverride"}))
+            .0
+            .unwrap();
+        assert_eq!(game(&fake, "app-a")["app-a"], json!({"showFps": true}));
+    }
+
+    #[test]
+    fn a_refused_or_malformed_set_answers_an_error_without_the_value_and_writes_nothing() {
+        let fake = Fake::new();
+        fake.boot();
+        let before = tree(fake.home.root());
+        let secret = "s3cret-value";
+        for (args, error) in [
+            (
+                json!({"appName": "../config", "key": "language", "value": secret}),
+                "settings_set: BadAppName",
+            ),
+            (
+                json!({"appName": "default", "key": "engineOverride", "value": secret}),
+                "settings_set: BadEngineOverride",
+            ),
+            (
+                json!({"appName": "default", "key": "maxWorkers", "value": secret}),
+                "settings_set: BadValue",
+            ),
+            (
+                json!({"appName": 7, "key": "language", "value": secret}),
+                "settings_set:bad-args",
+            ),
+            (
+                json!({"appName": "default", "key": 7, "value": secret}),
+                "settings_set:bad-args",
+            ),
+            (json!(secret), "settings_set:bad-args"),
+        ] {
+            let (answer, asked) = set(&fake, args);
+            assert_eq!(answer, Err(error.to_string()));
+            assert!(asked.is_empty());
+        }
+        assert_eq!(tree(fake.home.root()), before);
+        assert_eq!(
+            apply_setting_over(
+                None,
+                &SettingsFacts::default,
+                &[json!({"appName": "default", "key": "language", "value": "de"})],
+                &|_| {}
+            ),
+            Err("settings_set:not-ready".to_string())
+        );
+    }
+
+    #[test]
+    fn only_a_changed_global_disable_gog_presence_asks_for_the_presence_change() {
+        let fake = Fake::new();
+        fake.boot();
+        let toggle = |app: &str, value: bool| {
+            set(
+                &fake,
+                json!({"appName": app, "key": "disableGOGPresence", "value": value}),
+            )
+            .1
+        };
+        assert_eq!(toggle("default", true), [true]);
+        assert_eq!(toggle("default", true), Vec::<bool>::new());
+        assert_eq!(toggle("default", false), [false]);
+        let (_, asked) = set(
+            &fake,
+            json!({"appName": "default", "key": "language", "value": "de"}),
+        );
+        assert!(asked.is_empty());
     }
 
     #[test]

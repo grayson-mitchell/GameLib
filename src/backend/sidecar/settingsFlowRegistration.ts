@@ -29,8 +29,9 @@
  *
  * WRITE side + generic reads (Phase 31 Plan 01, REQ-31-01/REQ-31-02/REQ-31-05/
  * REQ-31-07). Registers `setSetting` (send/listener) + `writeConfig` (invoke)
- * — the write path every Settings toggle and `ThemeSelector` depend on — plus
- * generic reads (`showUpdateSetting`,
+ * — the write path every Settings toggle and `ThemeSelector` depend on. Since
+ * 98.1-05 `setSetting` writes nothing itself: it forwards to the Rust writer
+ * (`settings_set`). Also registers the generic reads (`showUpdateSetting`,
  * `hasExecutable`; `isNative` moved to the Rust native router in Phase 98 plan 98-12; `getLogContent` moved to the Rust native router in
  * Phase 84 plan 84-05, `getSystemInfo` in Phase 88.1 plan 88.1-10). See the
  * write-path block comment above `registerSettingsFlows()`'s body for the
@@ -56,7 +57,6 @@ import type { AppInfo } from '../process/context'
 import { isAbsolute, relative, resolve, sep } from 'path'
 
 import type { IpcRegistry } from './ipcRegistry'
-import { applyGameSetting } from './gameSettingWrite'
 import { isWritableEngineOverride } from 'backend/enginewine/twin'
 // `writeConfig` (backend/utils.ts:1607) is already force-imported into the
 // sidecar's module graph via `installFlowRegistration.ts:110`'s own
@@ -65,6 +65,9 @@ import { isWritableEngineOverride } from 'backend/enginewine/twin'
 import { writeConfig } from '../utils'
 import { hasExecutable } from '../utils/os/path'
 import { isFlatpak } from '../constants/environment'
+import { logError } from '../logger'
+import type { RequestRustInvoke } from '../host'
+import { RUST_SETTINGS_SET } from 'common/types/sidecarTransport'
 import type { AppSettings } from 'common/types'
 import type { BootServices, Stores, StoreManagers } from '../services/types'
 
@@ -121,7 +124,46 @@ export function registerSettingsFlows(deps: {
   /** The boot-owned Steam library map (D-66.3-13). */
   steamSession: Pick<BootServices['steamSession'], 'libraryState'>
   sendFrontendMessage: SendFrontendMessage
+  requestRustInvoke: RequestRustInvoke
 }): void {
+  // The shell answers each rustInvoke on its own worker thread, in no order, so two writes in flight could
+  // land reversed and leave the older value stored. One write at a time keeps the order they were sent in.
+  let lastWrite: Promise<unknown> = Promise.resolve()
+  function inWriteOrder<T>(write: () => Promise<T>): Promise<T> {
+    const next = lastWrite.then(write)
+    lastWrite = next.catch(() => undefined)
+    return next
+  }
+
+  // One `setSetting` through the Rust writer. A refused or failed write is never silent: a game's is pushed to
+  // the renderer, which re-reads what is stored, and both are logged. No value or app name is logged.
+  async function setSettingInRust(
+    appName: string,
+    key: string,
+    value: unknown
+  ): Promise<void> {
+    let failure = 'answered not written'
+    try {
+      const written = await inWriteOrder(() =>
+        deps.requestRustInvoke(RUST_SETTINGS_SET, [
+          { appName, key: key as keyof AppSettings, value }
+        ])
+      )
+      if (written === true) return
+    } catch (error) {
+      failure = String(error)
+    }
+    logError(`[settingsFlowRegistration] setSetting failed: ${failure}`)
+    if (appName === 'default') return
+    try {
+      deps.sendFrontendMessage('gameSettingWriteFailed', { appName, key })
+    } catch (sendError) {
+      logError(
+        `[settingsFlowRegistration] gameSettingWriteFailed push failed: ${String(sendError)}`
+      )
+    }
+  }
+
   deps.ipc.handle('requestAppSettings', async () => deps.config.getSettings())
 
   deps.ipc.handle(
@@ -135,64 +177,29 @@ export function registerSettingsFlows(deps: {
     }
   )
 
-  // ── WRITE PATH (Phase 31 Plan 01, REQ-31-02/REQ-31-05/REQ-31-07) ──────────
-  //
-  // D-02 (accepted Tauri↔Electron divergence): both branches below persist
-  // LOCALLY through this sidecar process's own store layer (global) or a raw
-  // graceful-fs write (per-game) — there is no push channel that reflects a
-  // Tauri-build settings change back into a concurrently running Electron
-  // build, or vice versa. `useSettingsContext` already holds the just-written
-  // value locally and never re-reads after `setSetting`, so no reflect-push
-  // is architecturally required (31-RESEARCH.md "Write-Path Mechanics"). This
-  // is the same shape of accepted, documented constraint as
-  // `keyringTokenStore.ts`'s two-token divergence (Phase 28, SEAM.md
-  // Stubbed) and the D-07 last-writer-wins clobber of Phase 29's (since deleted) sidecar file store —
-  // cross-referenced here so a future reader recognizes the pattern rather
-  // than treating it as a new gap.
+  // ── WRITE PATH (Phase 31 Plan 01, REQ-31-02/REQ-31-05/REQ-31-07; Rust since 98.1-05) ──
   //
   // `setSetting` MUST be registered via `deps.ipc.on`, NEVER `deps.ipc.handle`
   // — per 31-RESEARCH.md Pitfall 2, a `send` channel registered as a handler
   // compiles cleanly but fails 100% silently at runtime: `dispatchSend()`
   // (`sidecarRpc.ts`) looks up the channel's listener list, finds an empty array, and
-  // iterates zero times — no error, no log, no rejected promise. Mirrors
-  // `main.ts:1046-1052` exactly.
+  // iterates zero times — no error, no log, no rejected promise.
+  //
+  // The app name, key, value and engine id are checked by the Rust writer, which refuses what it
+  // will not write.
   deps.ipc.on('setSetting', (_event: unknown, payload: unknown) => {
     const { appName, key, value } = (payload ?? {}) as {
       appName?: unknown
       key?: unknown
       value?: unknown
     }
-    // Type-guard non-string appName/key before writing, mirroring
-    // storeWriteHandlers.ts:222-233's guard — drop (do not write) a
-    // malformed frame rather than throwing.
     if (typeof appName !== 'string' || typeof key !== 'string') {
       process.stderr.write(
         '[settingsFlowRegistration] setSetting rejected a non-string appName or key\n'
       )
       return
     }
-    // Phase 61 (T-61-13): only closed-grammar engine ids are persisted, for a
-    // game and for the global default alike.
-    if (key === 'engineOverride' && !isWritableEngineOverride(value)) {
-      process.stderr.write(
-        '[settingsFlowRegistration] setSetting dropped an invalid engineOverride\n'
-      )
-      return
-    }
-    if (appName === 'default') {
-      deps.config.setSetting(key as keyof AppSettings, value, deps.stores.kvs)
-    } else {
-      // WR-01: drop a path-escaping appName before it reaches
-      // the per-game config lookup (which joins appName into a filesystem
-      // path with no containment of its own — game_config.ts:36).
-      if (!isContainedGameConfig(deps.paths.gamesConfigPath, appName)) {
-        process.stderr.write(
-          '[settingsFlowRegistration] setSetting dropped a path-escaping appName\n'
-        )
-        return
-      }
-      applyGameSetting(deps, appName, key, value)
-    }
+    void setSettingInRust(appName, key, value)
   })
 
   // `writeConfig` mirrors `main.ts:1042-1044` — invoked (request-response),

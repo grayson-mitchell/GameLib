@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { SAFETY_TARGET_KINDS } from '../safety'
 import { steamGameInfoSchema } from './gameInfoSchema'
+import { settingKey } from './settingsSchema'
 import {
   RUST_APP_EXIT,
   RUST_APP_HIDE,
@@ -210,7 +211,6 @@ import {
   RUST_GOG_SYNC_SAVES,
   RUST_GOG_REDIST_QUEUE_ELEMENT,
   RUST_GOG_CLEAR_CACHE,
-  RUST_GOG_PRESENCE_SETTING_CHANGED,
   RUST_GOG_ACHIEVEMENTS,
   RUST_GOG_ACHIEVEMENTS_CLEAR,
   RUST_GOG_PLAYTIME_GET,
@@ -268,6 +268,7 @@ import {
   RUST_WAKE_LOCK_START,
   RUST_WAKE_LOCK_STOP,
   RUST_WINDOWS_SHELL_FOLDER_READ,
+  RUST_SETTINGS_SET,
   type RustInvokeChannel
 } from '../sidecarTransport'
 
@@ -2208,9 +2209,6 @@ export const rustInvokeArgs = {
   [RUST_GOG_CLEAR_CACHE]: z.tuple([
     z.object({ keepInstalled: z.boolean().optional() }).strict()
   ]),
-  [RUST_GOG_PRESENCE_SETTING_CHANGED]: z.tuple([
-    z.boolean().meta({ title: 'disabled' })
-  ]),
   [RUST_GOG_ACHIEVEMENTS]: z.tuple([
     z.string().meta({ title: 'appName' }),
     z.string().nullish().meta({ title: 'lang' })
@@ -2268,7 +2266,22 @@ export const rustInvokeArgs = {
   [RUST_DOWNLOADS_INFO]: empty,
   [RUST_DOWNLOADS_IS_RUNNING]: empty,
   [RUST_DOWNLOADS_MARK_QUITTING]: empty,
-  [RUST_DOWNLOADS_RUN_SETTLED]: z.tuple([downloadsRunSettledRequest])
+  [RUST_DOWNLOADS_RUN_SETTLED]: z.tuple([downloadsRunSettledRequest]),
+  // Phase 98.1 (98.1-05): the settings write. The writer re-checks the app name, the key and the value (T-98.1-10); `value`
+  // is opaque here because each key has its own type.
+  [RUST_SETTINGS_SET]: z.tuple([
+    z
+      .object({
+        // No length bound here (the generator has none): the writer refuses the empty name.
+        appName: z.string(),
+        key: settingKey,
+        value: z
+          .unknown()
+          .meta({ title: 'value', 'x-rust-value': true })
+          .optional()
+      })
+      .strict()
+  ])
 } satisfies Record<RustInvokeChannel, z.ZodTuple>
 
 /** The positional args a `rustInvoke` call for channel `C` sends (input side of the schema). */

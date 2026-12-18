@@ -380,6 +380,23 @@ impl GogLaunchOptionsArgs {
     }
 }
 
+#[derive(Debug, Clone)]
+pub(crate) struct GogPresenceSettingChangedArgs {
+    pub(crate) disabled: bool,
+}
+
+impl GogPresenceSettingChangedArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let disabled = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "gog_presence_setting_changed:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "gog_presence_setting_changed:bad-args".to_string())?;
+        Ok(Self { disabled })
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct LegendaryChangeInstallPathArgs {
     #[serde(rename = "appName")]

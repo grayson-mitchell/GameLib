@@ -501,7 +501,6 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'flowRegistrationCensus.test.ts',
   'focusRowFirstLaunchHydration.test.ts',
   'gameDetailsImportGate.test.ts',
-  'gameSettingWrite.test.ts',
   'gamelibNamespaceLoad.test.ts',
   'gogPresenceBootWire.test.ts',
   // 94-29: humbleFlows.test.ts and humbleLoginFlows.test.ts are deleted with the two Humble registrations (every Humble

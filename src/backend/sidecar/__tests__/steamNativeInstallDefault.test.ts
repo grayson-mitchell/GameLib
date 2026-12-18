@@ -11,6 +11,7 @@
 import { createTestStoreRoot } from '../../testUtils/testStoreRoot'
 import { ipcViews } from 'backend/testUtils/ipcViews'
 import { defined } from 'backend/testUtils/indexed'
+import { fakeSettingsSet } from 'backend/testUtils/fakeSettingsSet'
 import {
   existsSync,
   mkdirSync,
@@ -51,7 +52,7 @@ interface Launch {
     appName: 'default'
     key: string
     value: unknown
-  }) => void
+  }) => Promise<void>
   /** `config.getSettings()` off the real file. */
   getSettings: () => Record<string, unknown>
   /** `config.getFactoryDefaults()`. */
@@ -61,6 +62,9 @@ interface Launch {
   configPath: string
   mirrorPath: string
 }
+
+/** `setSetting` is a send: its write runs on the turns after it. */
+const written = () => new Promise((resolve) => setImmediate(resolve))
 
 /** One launch of the app: a fresh module graph over whatever is on disk. */
 function launch(): Launch {
@@ -90,11 +94,17 @@ function launch(): Launch {
     const ipc = createIpcRegistry()
     const { handlerRegistry, listenerRegistry } = ipcViews(ipc)
 
+    // The path comes off the live store instance (conf's own `path`), never reconstructed by hand.
+    const mirrorPath = (configStore as unknown as { store: { path: string } })
+      .store.path
+
     registerSettingsFlows({
       ipc,
       config,
       gameConfigs: { get: jest.fn() },
-      stores: { kvs: { configStore } }
+      stores: { kvs: { configStore } },
+      // 98.1-05: `setSetting` writes through the shell; this is its global write.
+      requestRustInvoke: fakeSettingsSet({ configPath, mirrorPath })
     })
 
     const handler = handlerRegistry.get('requestAppSettings') as (
@@ -108,12 +118,12 @@ function launch(): Launch {
       )[0],
       'setSetting listener'
     )
-    const mirrorPath = (configStore as unknown as { store: { path: string } })
-      .store.path
-
     l = {
       requestAppSettings: () => handler({}),
-      setSetting: (payload) => listener({}, payload),
+      setSetting: async (payload) => {
+        listener({}, payload)
+        await written()
+      },
       getSettings: () => config.getSettings(),
       getFactoryDefaults: () => config.getFactoryDefaults(),
       mirrorSettings: () => configStore.get_nodefault('settings'),
@@ -216,9 +226,9 @@ describe('quick 261024-exo: enableSteamNativeInstall defaults ON, explicit false
     expect(launch().getSettings().enableSteamNativeInstall).toBe(false)
   })
 
-  it('setSetting(false) on a default profile survives a simulated restart in config.json and the mirror', () => {
+  it('setSetting(false) on a default profile survives a simulated restart in config.json and the mirror', async () => {
     writeProfileWithoutKey(paths)
-    launch().setSetting({
+    await launch().setSetting({
       appName: 'default',
       key: 'enableSteamNativeInstall',
       value: false

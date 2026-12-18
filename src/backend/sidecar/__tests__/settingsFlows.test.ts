@@ -139,7 +139,12 @@ import {
   steamLibraryTestHandle,
   type SteamLibraryTestHandle
 } from 'backend/testUtils/steamLibrarySeed'
-import { bootFresh, writeInvoke, writeSend } from './helpers/sidecarHarness'
+import {
+  bootFresh,
+  writeInvoke,
+  writeSend,
+  type Frame
+} from './helpers/sidecarHarness'
 import { UNPORTED_CHANNEL_MARKER } from 'common/types/sidecarTransport'
 import type { AppSettings, GameSettings } from 'common/types'
 
@@ -174,11 +179,31 @@ function freshRegistry(): void {
   mockedGogGetGame = managerStubs.library.gog.getGame
 }
 
-const boot = () =>
+const boot = (rustAnswers?: Record<string, (args: unknown[]) => unknown>) =>
   bootFresh({
     reuseRegistry: true,
+    rustAnswers,
     services: { managers: managerStubs as never, steamSession }
   })
+
+/** The `rustInvoke` frames sent on `channel`, in order. */
+const rustFrames = (frames: Frame[], channel: string) =>
+  frames.filter(
+    (frame) => frame.kind === 'rustInvoke' && frame.channel === channel
+  )
+
+/** The `gameSettingWriteFailed` pushes, as their argument lists. */
+const writeFailures = (frames: Frame[]) =>
+  frames
+    .filter(
+      (frame) =>
+        frame.kind === 'frontendMessage' &&
+        frame.channel === 'gameSettingWriteFailed'
+    )
+    .map((frame) => frame.args)
+
+/** The writer answers as the shell does. */
+const SETTINGS_SET_OK = { settings_set: () => true }
 
 // Root-level hook: runs before every describe's own beforeEach, so the mock
 // configuration below always targets the case's fresh registry.
@@ -341,49 +366,93 @@ describe('sidecar settings WRITE flows (Phase 31 Plan 01 — setSetting/writeCon
     })
   })
 
-  // Must-have: a Settings toggle persists under the sidecar — the global
-  // branch. `setSetting` is a `send` (fire-and-forget) channel: there is no
-  // response frame to inspect (31-RESEARCH.md Pitfall 2), so the only
-  // meaningful assertion is that the underlying GlobalConfig.setSetting mock
-  // was actually invoked with the right arguments.
-  it('setSetting (send) for appName "default" reaches the global config.setSetting with (key, value)', async () => {
-    const { input } = boot()
-    writeSend(input, 'set-setting-global-1', 'setSetting', [
-      { appName: 'default', key: 'maxWorkers', value: 2 }
+  // 98.1-05: `setSetting` writes nothing in TypeScript. It is one `settings_set` call to the Rust writer.
+  // `setSetting` is a `send` (fire-and-forget) channel: there is no response frame to inspect
+  // (31-RESEARCH.md Pitfall 2), so the meaningful assertion is the frame the handler sends.
+  it.each([
+    ['default', 'maxWorkers', 2],
+    ['Game123', 'language', 'fr']
+  ])(
+    'setSetting (send) for %s is one settings_set call and no TypeScript write',
+    async (appName, key, value) => {
+      const { input, frames } = boot(SETTINGS_SET_OK)
+      writeSend(input, 'set-setting-1', 'setSetting', [{ appName, key, value }])
+      await flush()
+
+      expect(
+        rustFrames(frames, 'settings_set').map((frame) => frame.args)
+      ).toEqual([[{ appName, key, value }]])
+      expect(writeFailures(frames)).toEqual([])
+      const globalConfigInstance = mockedGlobalConfigGet() as {
+        setSetting: jest.Mock
+        set: jest.Mock
+        flush: jest.Mock
+      }
+      expect(globalConfigInstance.setSetting).not.toHaveBeenCalled()
+      expect(globalConfigInstance.set).not.toHaveBeenCalled()
+      expect(globalConfigInstance.flush).not.toHaveBeenCalled()
+      expect(mockedGameConfigGet).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    [
+      'refused',
+      () => {
+        throw new Error('settings_set: BadAppName')
+      }
+    ],
+    ['answered false', () => false]
+  ])(
+    'a per-game write that is %s pushes gameSettingWriteFailed once',
+    async (_name, answer) => {
+      const { input, frames } = boot({ settings_set: answer })
+      writeSend(input, 'set-setting-failed', 'setSetting', [
+        { appName: 'Game123', key: 'language', value: 'fr' }
+      ])
+      await flush()
+
+      expect(writeFailures(frames)).toEqual([
+        [{ appName: 'Game123', key: 'language' }]
+      ])
+    }
+  )
+
+  it('a global write that fails pushes nothing and sends the call once', async () => {
+    const { input, frames } = boot({ settings_set: () => false })
+    writeSend(input, 'set-setting-global-failed', 'setSetting', [
+      { appName: 'default', key: 'language', value: 'fr' }
     ])
     await flush()
 
-    const globalConfigInstance = mockedGlobalConfigGet() as {
-      setSetting: jest.Mock
-    }
-    expect(globalConfigInstance.setSetting).toHaveBeenCalledWith(
-      'maxWorkers',
-      2,
-      expect.anything()
-    )
+    expect(rustFrames(frames, 'settings_set')).toHaveLength(1)
+    expect(writeFailures(frames)).toEqual([])
   })
 
-  // Must-have: a per-game Settings toggle persists under the sidecar — the
-  // GameConfig branch. Mirrors the real UI ordering (useSettingsContext's
-  // mount-time requestAppSettings/requestGameSettings always resolve before
-  // any user-driven setSetting can fire) per 31-RESEARCH.md Pitfall 4's
-  // ordering precondition, even though this suite's gameConfigs.get() is
-  // fully mocked (no real gamesConfigPath filesystem dependency to warm).
-  it('setSetting (send) for a non-default appName reaches gameConfigs.get(appName).setSetting with (key, value)', async () => {
-    const { input } = boot()
-    writeInvoke(input, 'warm-app-settings-1', 'requestAppSettings', [])
-    await flush()
-
-    writeSend(input, 'set-setting-game-1', 'setSetting', [
-      { appName: 'Game123', key: 'language', value: 'fr' }
+  // The shell runs each rustInvoke on its own thread, so two calls in flight could be applied reversed.
+  it('a second write waits until the first is answered', async () => {
+    const { input, frames } = boot()
+    writeSend(input, 'order-1', 'setSetting', [
+      { appName: 'default', key: 'language', value: 'fr' }
+    ])
+    writeSend(input, 'order-2', 'setSetting', [
+      { appName: 'default', key: 'language', value: 'de' }
     ])
     await flush()
 
-    expect(mockedGameConfigGet).toHaveBeenCalledWith('Game123')
-    const gameConfigInstance = mockedGameConfigGet('Game123') as {
-      setSetting: jest.Mock
-    }
-    expect(gameConfigInstance.setSetting).toHaveBeenCalledWith('language', 'fr')
+    const sent = () => rustFrames(frames, 'settings_set')
+    expect(sent()).toHaveLength(1)
+
+    input.write(
+      `${JSON.stringify({ id: sent()[0]?.id, ok: false, error: 'lost' })}\n`
+    )
+    await flush()
+
+    expect(sent()).toHaveLength(2)
+    input.write(
+      `${JSON.stringify({ id: sent()[1]?.id, ok: true, result: true })}\n`
+    )
+    await flush()
   })
 
   // Must-have: writeConfig persists a global ThemeSelector config change
@@ -414,48 +483,6 @@ describe('sidecar settings WRITE flows (Phase 31 Plan 01 — setSetting/writeCon
     expect(globalConfigInstance.flush).toHaveBeenCalled()
   })
 
-  // T-31-01 (secret-safety): a setSetting for a normal settings key routes
-  // ONLY through GlobalConfig.setSetting — never through GlobalConfig.set()/
-  // flush() (the writeConfig-only methods) or any other store-touching
-  // surface. Confines the write path to the narrow, single-purpose method a
-  // secrets audit already has to reason about, rather than the broader
-  // config-replace surface writeConfig uses.
-  it('T-31-01: setSetting routes exclusively through GlobalConfig.setSetting, never GlobalConfig.set()/flush()', async () => {
-    const { input } = boot()
-    writeSend(input, 'set-setting-secret-guard', 'setSetting', [
-      { appName: 'default', key: 'steamGridDbApiKey', value: 'not-a-token' }
-    ])
-    await flush()
-
-    const globalConfigInstance = mockedGlobalConfigGet() as {
-      setSetting: jest.Mock
-      set: jest.Mock
-      flush: jest.Mock
-    }
-    expect(globalConfigInstance.setSetting).toHaveBeenCalledWith(
-      'steamGridDbApiKey',
-      'not-a-token',
-      expect.anything()
-    )
-    expect(globalConfigInstance.set).not.toHaveBeenCalled()
-    expect(globalConfigInstance.flush).not.toHaveBeenCalled()
-  })
-
-  // WR-01 (Phase 31 Plan 04): a traversal appName on the per-game setSetting
-  // branch is dropped BEFORE it reaches gameConfigs.get(appName).setSetting —
-  // mirrors storeLayer.test.ts:374's traversal-drop assertion precedent.
-  // `setSetting` is a `send` channel (no response frame), so the only
-  // meaningful assertion is that the underlying mock was never invoked.
-  it('WR-01: setSetting (send) for a traversal appName is dropped — gameConfigs.get(...).setSetting is never called', async () => {
-    const { input } = boot()
-    writeSend(input, 'set-setting-traversal-1', 'setSetting', [
-      { appName: '../../etc/passwd', key: 'language', value: 'fr' }
-    ])
-    await flush()
-
-    expect(mockedGameConfigGet).not.toHaveBeenCalledWith('../../etc/passwd')
-  })
-
   // WR-01 (Phase 31 Plan 04): a traversal appName on the per-game writeConfig
   // branch is dropped BEFORE the real writeConfig() runs — no write outside
   // gamesConfigPath, and the invoke still resolves without throwing (a
@@ -472,50 +499,6 @@ describe('sidecar settings WRITE flows (Phase 31 Plan 01 — setSetting/writeCon
     ) as { ok: boolean; error?: string } | undefined
     expect(response?.ok).toBe(true)
     expect(mockedGameConfigGet).not.toHaveBeenCalledWith('../../etc/passwd')
-  })
-
-  // The per-game gate refuses an appName carrying a `..` run by name — the
-  // store's own rule (gamelib-store `plain_segment`, storeFrames.ts
-  // `isPlainAppName`) — and keeps the segment rule for containment. Each case
-  // warms requestAppSettings first, as the Game123 case does, so an appName
-  // that is NOT dropped really reaches gameConfigs.get().
-  it('setSetting (send) for an appName that begins with two dots is dropped by the name rule (quick 261204-9n7)', async () => {
-    const { input } = boot()
-    writeInvoke(input, 'warm-app-settings-dots-1', 'requestAppSettings', [])
-    await flush()
-
-    writeSend(input, 'set-setting-dots-1', 'setSetting', [
-      { appName: '..foo', key: 'language', value: 'fr' }
-    ])
-    await flush()
-
-    expect(mockedGameConfigGet).not.toHaveBeenCalledWith('..foo')
-  })
-
-  it('setSetting (send) for an appName with a `..` run inside it is dropped at the gate (quick 261204-9n7)', async () => {
-    const { input } = boot()
-    writeInvoke(input, 'warm-app-settings-dots-2', 'requestAppSettings', [])
-    await flush()
-
-    writeSend(input, 'set-setting-dots-2', 'setSetting', [
-      { appName: 'a..b', key: 'language', value: 'fr' }
-    ])
-    await flush()
-
-    expect(mockedGameConfigGet).not.toHaveBeenCalledWith('a..b')
-  })
-
-  it('setSetting (send) for an appName with single dots still reaches the per-game config (quick 261204-9n7)', async () => {
-    const { input } = boot()
-    writeInvoke(input, 'warm-app-settings-dots-3', 'requestAppSettings', [])
-    await flush()
-
-    writeSend(input, 'set-setting-dots-3', 'setSetting', [
-      { appName: 'amzn1.adg.product.x', key: 'language', value: 'fr' }
-    ])
-    await flush()
-
-    expect(mockedGameConfigGet).toHaveBeenCalledWith('amzn1.adg.product.x')
   })
 })
 

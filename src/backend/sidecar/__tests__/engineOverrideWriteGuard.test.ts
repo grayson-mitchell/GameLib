@@ -1,16 +1,13 @@
 /**
- * Phase 61 (T-61-13): only closed-grammar engineOverride ids reach storage,
- * through setSetting (game and global) and writeConfig.
+ * Phase 61 (T-61-13): only closed-grammar engineOverride ids reach storage. For `setSetting` the Rust writer
+ * is that guard since 98.1-05 (`a_call_the_ts_guards_dropped_is_refused_and_writes_nothing`), so the handler
+ * forwards whatever the schema admits; `writeConfig` still guards here.
  */
 const handlers: Record<string, (...a: unknown[]) => unknown> = {}
 const listeners: Record<string, (...a: unknown[]) => unknown> = {}
 jest.mock('../../storeManagers', () => ({ libraryManagerMap: {} }))
 jest.mock('../../storeManagers/steam/state', () => ({ library: new Map() }))
-const mockGlobalSet = jest.fn()
-const mockApply = jest.fn()
-jest.mock('../gameSettingWrite', () => ({
-  applyGameSetting: (...a: unknown[]) => mockApply(...a)
-}))
+const mockRustInvoke = jest.fn()
 const mockWriteConfig = jest.fn()
 jest.mock('../../utils', () => ({
   writeConfig: (...a: unknown[]) => mockWriteConfig(...a)
@@ -31,54 +28,38 @@ const settingsDeps = {
     publicDir: '/pub',
     gamesConfigPath: '/nonexistent/gamesconfig'
   },
-  config: { setSetting: mockGlobalSet },
-  gameConfigs: { get: jest.fn() },
-  stores: { kvs: { configStore: { get_nodefault: jest.fn(), set: jest.fn() } } }
+  requestRustInvoke: (...a: unknown[]) => mockRustInvoke(...a),
+  sendFrontendMessage: jest.fn()
 } as unknown as Parameters<typeof registerSettingsFlows>[0]
 beforeAll(() => registerSettingsFlows(settingsDeps))
 beforeEach(() => {
   jest.clearAllMocks()
+  mockRustInvoke.mockResolvedValue(true)
   stderr = jest.spyOn(process.stderr, 'write').mockImplementation(() => true)
 })
 afterEach(() => stderr.mockRestore())
 
-const set = (appName: string, value: unknown) =>
+const set = async (appName: string, value: unknown) => {
   defined(listeners['setSetting'], 'setSetting listener')(
     {},
     { appName, key: 'engineOverride', value }
   )
+  await new Promise((resolve) => setImmediate(resolve))
+}
 
-describe('setSetting engineOverride guard', () => {
-  it.each(['legacy:Wine GPTK', '/usr/local/bin/wine', 'pinned:does-not-exist'])(
-    'drops %s',
-    (value) => {
-      set('Fortnite', value)
-      expect(mockApply).not.toHaveBeenCalled()
-      expect(stderr).toHaveBeenCalledTimes(1)
-    }
-  )
-  it.each(['automatic', `pinned:${ENGINE_PINS.current.id}`])(
-    'writes %s',
-    (value) => {
-      set('Fortnite', value)
-      expect(mockApply).toHaveBeenCalledTimes(1)
-      expect(mockApply).toHaveBeenCalledWith(
-        expect.anything(),
-        'Fortnite',
-        'engineOverride',
-        value
-      )
-    }
-  )
-  it('drops an invalid value for the global default too', () => {
-    set('default', 'legacy:x')
-    expect(mockGlobalSet).not.toHaveBeenCalled()
-    set('default', 'crossover')
-    expect(mockGlobalSet).toHaveBeenCalledWith(
-      'engineOverride',
-      'crossover',
-      settingsDeps.stores.kvs
-    )
+describe('setSetting engineOverride', () => {
+  it.each([
+    ['Fortnite', 'legacy:Wine GPTK'],
+    ['Fortnite', '/usr/local/bin/wine'],
+    ['Fortnite', `pinned:${ENGINE_PINS.current.id}`],
+    ['default', 'legacy:x'],
+    ['default', 'crossover']
+  ])('forwards %s %s to the writer as sent', async (appName, value) => {
+    await set(appName, value)
+
+    expect(mockRustInvoke.mock.calls).toEqual([
+      ['settings_set', [{ appName, key: 'engineOverride', value }]]
+    ])
   })
 })
 

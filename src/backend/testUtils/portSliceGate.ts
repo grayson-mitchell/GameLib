@@ -58,7 +58,8 @@ export const RUST_FILES_FLOOR = 40
 // 272 -> 271 at Phase 98 plan 98-09 (2026-12-18): `enginewine/engineOnline.ts` deleted (`setEngineOnline`; the Rust connectivity owner sets the engine's online flag itself); measured 271.
 // 271 -> 269 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` and `info/gameOverrides.ts` deleted (`getGameInfo` and `setGameMetadataOverride` are native `app-shell` channels); measured 269.
 // 269 -> 268 at Phase 98.1 plan 98.1-04 (2026-12-19): `settingsMirrorResync.ts` deleted (the boot's settings mirror resync is Rust's); measured 268.
-export const BACKEND_FILES_FLOOR = 268
+// 268 -> 267 at Phase 98.1 plan 98.1-05 (2026-12-19): `sidecar/gameSettingWrite.ts` deleted (`setSetting` writes through the Rust writer); measured 267.
+export const BACKEND_FILES_FLOOR = 267
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

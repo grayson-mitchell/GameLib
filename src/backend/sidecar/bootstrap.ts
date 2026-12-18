@@ -83,7 +83,6 @@ import type { OnlineMonitor } from '../online_monitor'
 // Block E (todo 2026-09-06, quick-260908-fre). The Epic half asks Rust through the `legendaryIsLoggedIn` shim (91.1-12), a one-call
 // file the handlers already import, so this adds NO new module to the sidecar bundle. (92.1-10: the GOG half is Rust's.)
 import { legendaryIsLoggedIn } from '../legendaryrust/auth'
-import { gogPresenceSettingChanged } from '../gogrust/presenceShims'
 import type { RustInvokeDeps } from '../host/rustInvokeDeps'
 import { createAuthTriggerShim } from '../storeManagers/steam/session/authTriggerShim'
 import { createSteamLibraryState } from '../storeManagers/steam/state'
@@ -250,7 +249,6 @@ export const BOOT_STEP_NAMES = [
   'legacy-zoom-cleanup',
   'store-user-reconcile',
   'rosetta',
-  'gog-presence',
   'ready-sentinel',
   'startup-protocol-url'
 ] as const
@@ -1075,10 +1073,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
           createGlobalConfig({
             root: requireStoreRoot(state),
             paths: prebuilt.paths ?? ctx.paths,
-            requestRustInvoke: requireHost(state).requestRustInvoke,
-            // The bus is built by the later 'app-runtime' step; a setting can only change at call time.
-            onSettingChanged: (change) =>
-              requireAppRuntime(state).events.emit('settingChanged', change)
+            requestRustInvoke: requireHost(state).requestRustInvoke
           })
         state.services.config = config
         state.services.gameConfigs =
@@ -2020,31 +2015,7 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
       }
     },
     // 92.1-10: the queued GOG playtime drain is Rust's (`playtime::drain_when_online`, from the boot task and the online transition).
-    {
-      name: 'gog-presence',
-      run: (_ctx, _io, state) => {
-        // 92.1-10 (D-17, 92-20): GOG presence is Rust's from boot on (`presence::set_when_online` from the shell's boot task, the
-        // keep-alive it arms, `presence::on_online` at the online transition, and the launch hooks). What stays here is the thin
-        // `disableGOGPresence` listener: it sends the new value to Rust (`gogPresenceSettingChanged`, `presence::setting_changed`:
-        // switched off deletes the status, switched on posts it) and keeps no timer. Registered here (not at import) because the
-        // listener needs the boot's host. The quit-time delete stays TS until 92.1-11 moves it to Rust's exit drain.
-        requireAppRuntime(state).events.on(
-          'settingChanged',
-          ({ key, newValue }) => {
-            if (key !== 'disableGOGPresence') return
-            gogPresenceSettingChanged(
-              { requestRustInvoke: requireHost(state).requestRustInvoke },
-              [Boolean(newValue)]
-            ).catch((error: unknown) => {
-              logWarning(
-                `[bootstrap] gogPresenceSettingChanged failed: ${String(error)}`,
-                LogPrefix.Backend
-              )
-            })
-          }
-        )
-      }
-    },
+    // GOG presence is Rust's too, the `disableGOGPresence` change included (98.1-05: the settings write starts it).
     {
       name: 'ready-sentinel',
       run: (_ctx, { output }) => {
