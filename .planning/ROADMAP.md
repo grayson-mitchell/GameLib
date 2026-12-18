@@ -2899,7 +2899,7 @@ Plans:
   3. Schedule rows dated `deletedBy: 98` carry the sub-phase that actually deletes them, and the schedule tests are green
   4. The app still builds and runs with the sidecar spawned for the families not yet cut over
 
-**Plans:** 5/13 plans executed
+**Plans:** 6/13 plans executed
 
 Plans:
 **Wave 1**
@@ -2914,7 +2914,7 @@ Plans:
 - [x] 98-05-PLAN.md — open-page, notify, lock/unlock and relaunchApp native; the five dead channels deleted on both sides (D-10)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 98-06-PLAN.md — dialogs service: openDialog and dialogDisplayed native, one Rust in-app dialog emitter
+- [x] 98-06-PLAN.md — dialogs service: openDialog and dialogDisplayed native, one Rust in-app dialog emitter
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 98-07-PLAN.md — the ten store-embed channels native; TS registration and seam deleted
