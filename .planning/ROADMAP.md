@@ -2948,13 +2948,13 @@ Plans:
   2. Engine/Wine facts that TS assembles before calling Rust today are assembled in Rust
   3. Shortcut channels are served by Rust and their TS handlers are deleted
 
-**Plans:** 2/17 plans executed
+**Plans:** 3/17 plans executed
 
 Plans:
 **Wave 1** (parallel)
 - [x] 98.1-01-PLAN.md — settings write oracle and the Rust writer (set_setting, write_game_config, D-981-01 set-keys shape, guards)
 - [x] 98.1-02-PLAN.md — engine/Wine facts oracle: TS goldens for the ten fact channels
-- [ ] 98.1-03-PLAN.md — shortcuts oracle: TS goldens for the six shortcut channels and every GOG arm
+- [x] 98.1-03-PLAN.md — shortcuts oracle: TS goldens for the six shortcut channels and every GOG arm
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 98.1-04-PLAN.md — Rust boot writes the fresh profile and resyncs the settings mirror; TS boot writes deleted

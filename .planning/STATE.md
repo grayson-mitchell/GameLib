@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.1"
 current_phase_name: Shell cutover — settings, engine facts and shortcuts
 status: executing
-stopped_at: Completed 98.1-02-PLAN.md
-last_updated: "2026-12-18T11:17:27.588Z"
+stopped_at: Completed 98.1-03-PLAN.md
+last_updated: "2026-12-18T11:40:02.757Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 98.1 execution started
-state_head: 9a6637f3dd10c242542320fb5b2e53f11eefd3b2
+state_head: 39a30b2ff4dce48f7a901e53ca2ef0ca018ee4bb
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 948
-  completed_plans: 926
+  completed_plans: 927
   percent: 66
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.1 (Shell cutover — settings, engine facts and shortcuts) — EXECUTING
-Plan: 3 of 17
+Plan: 4 of 17
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 98.1 execution started
 
@@ -1034,6 +1034,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98 P07 | 3h | 3 tasks | 115 files |
 | Phase 98.1 P01 | 26min | 3 tasks | 42 files |
 | Phase 98.1 P02 | 21 min | 2 tasks | 463 files |
+| Phase 98.1 P03 | 19min | 2 tasks | 215 files |
 
 ## Accumulated Context
 
@@ -2496,6 +2497,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.1]: 98.1-01: a global write replaces config.json before the store/config.json mirror, so a refused document never shows as saved
 - [Phase 98.1]: [98.1-02] The engine facts oracle runs the real global and per-game configs over a temp profile, so the recorded Rust requests carry the merged settings the TS sends
 - [Phase 98.1]: [98.1-02] A test under testUtils registers scheduled resolver shims itself and passes them to its recorder helper, which stays out of the shim importer census
+- [Phase 98.1]: 98.1-03: the shortcut oracle lives in testUtils/shortcutInputsOracle (shortcutsPortComplete pins testUtils/shortcutsOracle deleted)
+- [Phase 98.1]: 98.1-03: the TS describes a game no library holds with an empty or missing appName/runner; 98.1-15 builds from the renderer's args as a deliberate delta
 
 ### Pending Todos
 
@@ -2960,8 +2963,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-18T11:16:59.491Z
-Stopped at: Completed 98.1-02-PLAN.md
+Last session: 2026-12-18T11:39:34.786Z
+Stopped at: Completed 98.1-03-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
