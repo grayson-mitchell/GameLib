@@ -109,7 +109,7 @@ const routerShim = (
   name: string,
   channel: string,
   callers: readonly string[] = [],
-  deletedBy = 98
+  deletedBy = 98.3
 ): ScheduleRow => ({
   name,
   file: LIBRARY_SHIM_FILE,

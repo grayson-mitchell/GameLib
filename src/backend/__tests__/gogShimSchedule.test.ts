@@ -8,8 +8,9 @@
  *
  * - shim: one returned typed `requestRustInvoke(RUST_GOG_*` call whose arguments are built from the shim's parameters (the 86 shape
  *   rule, `checkShimShape`). `deletedBy` is the phase of the shim's last caller: 93 for the download manager's two (D-12), 92.3 for the
- *   rows whose only callers are the TypeScript sign-in probe pass or the nile and sideload arms (D-22), 98 for the router pair, the
- *   mirror and every shim they call (the cross-runner channels keep a Steam TypeScript leg until 98; operator decision 2026-12-15, H2).
+ *   rows whose only callers are the TypeScript sign-in probe pass or the nile and sideload arms (D-22), the 98 sub-phase
+ *   (98 to 98.5) that deletes the function reaching the row for the router pair, the mirror and every shim they call (98-03, 2026-12-18:
+ *   the largest sub-phase among the callers; 98 itself is left only for the game-details channels 98-11 and 98-12 port).
  * - relocated, view: a TS module scheduled with a deletion phase, checked by file, export and callers.
  * - listener: an exported `register*` helper that installs one frame or event listener; `wiring` lists the repo-relative files that
  *   call it, each of which must import the file and call the helper.
@@ -146,16 +147,16 @@ interface ScheduleRow {
 }
 
 /**
- * One router-called library or game shim row. Its callers are `GogRouterGame` and `GogRouterLibrary`, which go with the legendary
- * router in 98 (the cross-runner channels keep a Steam TypeScript leg until then and the native router has no fallback; operator
- * decision 2026-12-15, H2), so the row goes in 98.
+ * One router-called library or game shim row. Its callers are `GogRouterGame` and `GogRouterLibrary`; 98-03 (2026-12-18): the row goes with
+ * the sub-phase (`deletedBy`) that deletes the function reaching the router member, the largest among them. 98 is left only for the
+ * game-details channels (98-11 and 98-12).
  */
 const routerShim = (
   name: string,
   file: string,
   channel: string,
   callers: readonly string[],
-  deletedBy = 98
+  deletedBy: number
 ): ScheduleRow => ({
   name,
   file,
@@ -172,109 +173,147 @@ const routerShim = (
 export const SCHEDULE: readonly ScheduleRow[] = [
   // D-12 (92.1-03): the typed download-manager hand-off. The TypeScript download manager reaches them through the router's `install`
   // and `update`; 93 deletes them with it.
-  // D-21: the thin router's library and game ops. Their caller is `gogRouterGame.ts` / `gogRouterLibrary.ts` (98, H2), so the rows go in 98.
+  // D-21: the thin router's library and game ops. Their caller is `gogRouterGame.ts` / `gogRouterLibrary.ts`. 98-03 (2026-12-18): each row is
+  // dated by the function that reaches the router member (the largest sub-phase among them):
+  //   98.1: gogExecutable and gogProductApi (`humbleshortcuts/shortcuts.ts`), gogCheckOfflineInstaller (the `callTool` resolver), gogAchievements
+  //     and gogPlaytimeGet (`runnerMiscFlowRegistration.ts`).
+  //   98.2: uninstall (`utils/uninstaller.ts`), forceUninstall (`launchrust/runner.ts`), import and move (`installFlowRegistration.ts`),
+  //     syncSaves (`launchrust/funnelHooks.ts`), listUpdateable (`utils/checkGameUpdates.ts`), refresh (the `refreshLibrary` handler).
+  //   98.3: repair (the `repair` channel, D-13) and installInfo (`gamedetails/dispatch.ts` is 98-11, but `macArch/recovery.ts` also reaches it).
+  //   98.4: refreshInstalled (`protocol.ts`).
+  //   98: the game-details channels reached only by `gamedetails/dispatch.ts`: extraInfo and launchOptions (98-11), changePinnedStatus (98-12).
   routerShim(
     'gogUninstall',
     LIBRARY_SHIM_FILE,
     'RUST_GOG_UNINSTALL',
-    GAME_CALLERS
+    GAME_CALLERS,
+    98.2
   ),
   routerShim(
     'gogInstallInfo',
     LIBRARY_SHIM_FILE,
     'RUST_GOG_INSTALL_INFO',
-    LIBRARY_CALLERS
+    LIBRARY_CALLERS,
+    98.3
   ),
   routerShim(
     'gogListUpdateable',
     LIBRARY_SHIM_FILE,
     'RUST_GOG_LIST_UPDATEABLE',
-    LIBRARY_CALLERS
+    LIBRARY_CALLERS,
+    98.2
   ),
   routerShim(
     'gogExtraInfo',
     LIBRARY_SHIM_FILE,
     'RUST_GOG_EXTRA_INFO',
-    GAME_CALLERS
+    GAME_CALLERS,
+    98
   ),
   routerShim(
     'gogLaunchOptions',
     LIBRARY_SHIM_FILE,
     'RUST_GOG_LAUNCH_OPTIONS',
-    LIBRARY_CALLERS
+    LIBRARY_CALLERS,
+    98
   ),
-  // The `handleRefreshLibrary` fan-out outlives the router: 98.
+  // The `handleRefreshLibrary` fan-out (98.2) outlives the router.
   routerShim(
     'gogRefresh',
     LIBRARY_SHIM_FILE,
     'RUST_GOG_REFRESH',
     LIBRARY_CALLERS,
-    98
+    98.2
   ),
   routerShim(
     'gogRefreshInstalled',
     LIBRARY_SHIM_FILE,
     'RUST_GOG_REFRESH_INSTALLED',
-    LIBRARY_CALLERS
+    LIBRARY_CALLERS,
+    98.4
   ),
   routerShim(
     'gogChangePinnedStatus',
     LIBRARY_SHIM_FILE,
     'RUST_GOG_CHANGE_PINNED_STATUS',
-    LIBRARY_CALLERS
+    LIBRARY_CALLERS,
+    98
   ),
   routerShim(
     'gogExecutable',
     LIBRARY_SHIM_FILE,
     'RUST_GOG_EXECUTABLE',
-    LIBRARY_CALLERS
+    LIBRARY_CALLERS,
+    98.1
   ),
   routerShim(
     'gogProductApi',
     LIBRARY_SHIM_FILE,
     'RUST_GOG_PRODUCT_API',
-    LIBRARY_CALLERS
+    LIBRARY_CALLERS,
+    98.1
   ),
   routerShim(
     'gogCheckOfflineInstaller',
     LIBRARY_SHIM_FILE,
     'RUST_GOG_CHECK_OFFLINE_INSTALLER',
-    LIBRARY_CALLERS
+    LIBRARY_CALLERS,
+    98.1
   ),
   routerShim(
     'gogMoveInstall',
     LIBRARY_SHIM_FILE,
     'RUST_GOG_MOVE_INSTALL',
-    GAME_CALLERS
+    GAME_CALLERS,
+    98.2
   ),
-  routerShim('gogRepair', LIBRARY_SHIM_FILE, 'RUST_GOG_REPAIR', GAME_CALLERS),
-  routerShim('gogImport', LIBRARY_SHIM_FILE, 'RUST_GOG_IMPORT', GAME_CALLERS),
+  routerShim(
+    'gogRepair',
+    LIBRARY_SHIM_FILE,
+    'RUST_GOG_REPAIR',
+    GAME_CALLERS,
+    98.3
+  ),
+  routerShim(
+    'gogImport',
+    LIBRARY_SHIM_FILE,
+    'RUST_GOG_IMPORT',
+    GAME_CALLERS,
+    98.2
+  ),
   routerShim(
     'gogForceUninstall',
     LIBRARY_SHIM_FILE,
     'RUST_GOG_FORCE_UNINSTALL',
-    GAME_CALLERS
+    GAME_CALLERS,
+    98.2
   ),
-  // 92.1-06: the mirror's boot pull, deleted with the mirror's last readers, the router pair (98, H2: `gogRouterLibrary.ts`).
+  // 92.1-06: the mirror's boot pull, deleted with the mirror (98.5, 98-03: boot wiring that feeds a mirror).
   {
     name: 'gogLibrarySnapshot',
     file: LIBRARY_SHIM_FILE,
     shape: 'shim',
     channel: 'RUST_GOG_LIBRARY_SNAPSHOT',
     callers: [BOOTSTRAP_FILE],
-    deletedBy: 98
+    deletedBy: 98.5
   },
-  // 92-22: the router's cloud-save sync (98). The save-sync dialog's default locations went native in 92.3-11, with the
+  // 92-22: the router's cloud-save sync (98.2, 98-03: `launchrust/funnelHooks.ts`). The save-sync dialog's default locations went native in 92.3-11, with the
   // cross-runner `getDefaultSavePath` channel, and their row is gone with the shim.
-  routerShim('gogSyncSaves', SAVE_FILE, 'RUST_GOG_SYNC_SAVES', GAME_CALLERS),
-  // 92-20: the GOG halves of `clearCache` and `clearAchievementCache` in utils.ts, which stay TypeScript until 98.
+  routerShim(
+    'gogSyncSaves',
+    SAVE_FILE,
+    'RUST_GOG_SYNC_SAVES',
+    GAME_CALLERS,
+    98.2
+  ),
+  // 92-20: the GOG halves of `clearCache` and `clearAchievementCache` in utils.ts, which are 98.2 (98-03: the cache and reset family).
   {
     name: 'gogClearCache',
     file: CACHE_FILE,
     shape: 'shim',
     channel: 'RUST_GOG_CLEAR_CACHE',
     callers: [UTILS_FILE],
-    deletedBy: 98
+    deletedBy: 98.2
   },
   {
     name: 'gogAchievementsClear',
@@ -282,39 +321,42 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'shim',
     channel: 'RUST_GOG_ACHIEVEMENTS_CLEAR',
     callers: [UTILS_FILE],
-    deletedBy: 98
+    deletedBy: 98.2
   },
   // D-22: the sign-in probe pass's GOG arm (`gogProbeSession`) is deleted with the TypeScript probe pass (92.3-19); the row and
   // `gogrust/auth.ts` went with it.
-  // 92.1-10: the `disableGOGPresence` listener; settings stay TypeScript until 98.
+  // 92.1-10: the `disableGOGPresence` listener; 98-03: a settings-write side effect, 98.1.
   {
     name: 'gogPresenceSettingChanged',
     file: PRESENCE_FILE,
     shape: 'shim',
     channel: 'RUST_GOG_PRESENCE_SETTING_CHANGED',
     callers: [BOOTSTRAP_FILE],
-    deletedBy: 98
+    deletedBy: 98.1
   },
   routerShim(
     'gogAchievements',
     PRESENCE_FILE,
     'RUST_GOG_ACHIEVEMENTS',
-    GAME_CALLERS
+    GAME_CALLERS,
+    98.1
   ),
   routerShim(
     'gogPlaytimeGet',
     PRESENCE_FILE,
     'RUST_GOG_PLAYTIME_GET',
-    GAME_CALLERS
+    GAME_CALLERS,
+    98.1
   ),
   // 92.1-07 (D-21): the thin GOG router pair over the shims and the mirror. `GogRouterLibrary` is constructed by `createStoreManagers`
-  // from 92.1-10 and `GogRouterGame` by its `getGame`; they go with `LegendaryRouterGame` and `getGame` in 98 (H2: the cross-runner channels keep a Steam TypeScript leg).
+  // from 92.1-10 and `GogRouterGame` by its `getGame`; 98-03: `GogRouterGame` goes in 98.4 (`protocol.ts` and the quit handler's `gameTitle` read `getGame(...).getGameInfo()`), `GogRouterLibrary` in 98.5
+  // (the mirror's `oneWayFrames.ts` reads `getGameInfo` through it).
   {
     name: 'GogRouterGame',
     file: ROUTER_GAME_FILE,
     shape: 'relocated',
     callers: LIBRARY_CALLERS,
-    deletedBy: 98
+    deletedBy: 98.4
   },
   {
     name: 'GogRouterLibrary',
@@ -322,34 +364,34 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'relocated',
     // 92.1-16: `library.gog` is typed `GogRouterLibrary` in the service types, the Epic router's shape.
     callers: [SERVICE_TYPES_FILE, STORE_MANAGERS_FILE],
-    deletedBy: 98
+    deletedBy: 98.5
   },
   // 92.3-04 (Decision G): the shared best-effort kill helper, moved out of `storeManagerCommon/` before 92.3-16 and 92.3-18 delete it. The GOG and
-  // Epic router games' `stop()` keep it until the pair goes in 98; the nile and sideload game files that called it are deleted (92.3-18 and 92.3-16).
+  // Epic router games' `stop()` keep it until the kill channel is native (98.3, D-13); the nile and sideload game files that called it are deleted (92.3-18 and 92.3-16).
   {
     name: 'bestEffortTrackedKill',
     file: BEST_EFFORT_KILL_FILE,
     shape: 'relocated',
     callers: [ROUTER_GAME_FILE, LEGENDARY_ROUTER_GAME_FILE],
-    deletedBy: 98
+    deletedBy: 98.3
   },
   // 92.1-06 (D-14): the read-only library mirror and its bounded boot pull. Their last readers are the cross-runner router members,
-  // which go in 98 with the router pair (H2).
+  // which go in 98.4; 98-03: the mirror and its pull go after them (98.5).
   {
     name: 'GogLibraryMirror',
     file: MIRROR_FILE,
     shape: 'relocated',
     callers: [GOG_RUNTIME_FILE],
-    deletedBy: 98
+    deletedBy: 98.5
   },
   {
     name: 'hydrateGogLibraryMirror',
     file: MIRROR_FILE,
     shape: 'relocated',
     callers: [BOOTSTRAP_FILE],
-    deletedBy: 98
+    deletedBy: 98.5
   },
-  // 92.1-06: the frame listener that is left. It goes with the mirror (98, H2); the sign-in one was deleted in 92.3 (D-22) and the
+  // 92.1-06: the frame listener that is left. It goes with the mirror (98.5, 98-03); the sign-in one was deleted in 92.3 (D-22) and the
   // progress and awaiting-user ones in 93-22 with their frames (the stall watchdog is Rust, D-12, D-16).
   {
     name: 'registerGogLibraryChangedListener',
@@ -357,18 +399,18 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'listener',
     wiring: [HANDLERS_FILE],
     callers: [HANDLERS_FILE],
-    deletedBy: 98
+    deletedBy: 98.5
   },
   // 92.3-14: `registerGogSignInChangedListener` is deleted: the shell's sign-in owner consumes the frame.
   // 92.1-11: the GOG boot's hand-off to the sidecar. The 32-bit verdict feeds the Windows-reinstall offer and its prompt chain,
-  // which stay TypeScript until 98 (H2). The redistributables one is in-process since 93-18.
+  // which are 98.3 (98-03: the macArch prompts). The redistributables one is in-process since 93-18.
   {
     name: 'registerGogMacArchVerdictListener',
     file: MIRROR_FRAMES_FILE,
     shape: 'listener',
     wiring: [HANDLERS_FILE],
     callers: [HANDLERS_FILE],
-    deletedBy: 98
+    deletedBy: 98.3
   }
 ]
 
@@ -595,7 +637,7 @@ describe('gogShimSchedule', () => {
     )
   })
 
-  it('every row is scheduled for 98: the router pair, the mirror, the router-called shims, the settings, cache and refresh fan-out; none is left for 92.3 or 93', () => {
+  it('every row is scheduled by last caller (98 to 98.5): the router pair, the mirror, the router-called shims, the settings, cache and refresh fan-out; none is left for 92.3 or 93', () => {
     const byPhase = (phase: number): string[] =>
       SCHEDULE.filter((r) => r.deletedBy === phase)
         .map((r) => r.name)
@@ -604,17 +646,47 @@ describe('gogShimSchedule', () => {
     expect(byPhase(93)).toEqual([])
     // 92.3-19: the last 92.3 row, `gogProbeSession`, is deleted with the TypeScript probe pass.
     expect(byPhase(92.3)).toEqual([])
-    expect(byPhase(98)).toHaveLength(SCHEDULE.length)
-    expect(byPhase(98)).toEqual(
-      expect.arrayContaining([
-        'gogAchievementsClear',
-        'gogClearCache',
-        'gogPresenceSettingChanged',
-        'gogRefresh',
-        'gogLibrarySnapshot',
-        'gogUninstall',
-        'GogRouterGame'
-      ])
+    // 98-03 (2026-12-18): re-dated by last caller. 98 is left for the game-details channels 98-11 and 98-12 port.
+    expect(byPhase(98)).toEqual([
+      'gogChangePinnedStatus',
+      'gogExtraInfo',
+      'gogLaunchOptions'
+    ])
+    expect(byPhase(98.1)).toEqual([
+      'gogAchievements',
+      'gogCheckOfflineInstaller',
+      'gogExecutable',
+      'gogPlaytimeGet',
+      'gogPresenceSettingChanged',
+      'gogProductApi'
+    ])
+    expect(byPhase(98.2)).toEqual([
+      'gogAchievementsClear',
+      'gogClearCache',
+      'gogForceUninstall',
+      'gogImport',
+      'gogListUpdateable',
+      'gogMoveInstall',
+      'gogRefresh',
+      'gogSyncSaves',
+      'gogUninstall'
+    ])
+    expect(byPhase(98.3)).toEqual([
+      'bestEffortTrackedKill',
+      'gogInstallInfo',
+      'gogRepair',
+      'registerGogMacArchVerdictListener'
+    ])
+    expect(byPhase(98.4)).toEqual(['GogRouterGame', 'gogRefreshInstalled'])
+    expect(byPhase(98.5)).toEqual([
+      'GogLibraryMirror',
+      'GogRouterLibrary',
+      'gogLibrarySnapshot',
+      'hydrateGogLibraryMirror',
+      'registerGogLibraryChangedListener'
+    ])
+    expect([98, 98.1, 98.2, 98.3, 98.4, 98.5].flatMap(byPhase)).toHaveLength(
+      SCHEDULE.length
     )
     // The 22 channel shims, then the mirror, its pull and the frame listeners (92.1-06, the sign-in one deleted in 92.3-14), then the router pair (92.1-07), then the verdict hand-off listener (92.1-11).
     expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(22)
@@ -633,13 +705,16 @@ describe('gogShimSchedule', () => {
     ])
   })
 
-  it('the router pair is scheduled for 98 with the legendary router and the facade golden is kept past the TS it was recorded from', () => {
-    for (const name of ['GogRouterGame', 'GogRouterLibrary']) {
+  it('the router pair is scheduled by last caller (98.4 game, 98.5 library) and the facade golden is kept past the TS it was recorded from', () => {
+    for (const [name, deletedBy] of [
+      ['GogRouterGame', 98.4],
+      ['GogRouterLibrary', 98.5]
+    ] as const) {
       const row = SCHEDULE.find((r) => r.name === name)
       expect({ name, shape: row?.shape, deletedBy: row?.deletedBy }).toEqual({
         name,
         shape: 'relocated',
-        deletedBy: 98
+        deletedBy
       })
     }
     expect(KEPT_FIXTURES).toEqual([
@@ -735,7 +810,7 @@ describe('gogShimSchedule detector (planted fixtures)', () => {
     shape: 'shim',
     channel: 'RUST_GOG_X',
     callers: [],
-    deletedBy: 98,
+    deletedBy: 98.4,
     ...over
   })
 
@@ -970,7 +1045,7 @@ describe('gogShimSchedule detector (planted fixtures)', () => {
       shape: 'listener',
       callers: ['src/backend/h.ts'],
       wiring: ['src/backend/h.ts'],
-      deletedBy: 98,
+      deletedBy: 98.4,
       ...over
     })
     const file = planted(FILE, 'export function registerX(ipc) { ipc.on("x") }')
@@ -1033,7 +1108,7 @@ describe('gogShimSchedule detector (planted fixtures)', () => {
       file: `${GOGRUST_DIR}/keep.ts`,
       shape: 'relocated',
       callers: ['src/backend/a.ts'],
-      deletedBy: 98
+      deletedBy: 98.4
     }
 
     it('a row whose file exists and exports its name passes; a missing file or export fails', () => {
@@ -1092,6 +1167,12 @@ describe('gogShimSchedule detector (planted fixtures)', () => {
 
     it('the real ROADMAP declares 92.3, the phase the probe-pass rows are scheduled for', () => {
       expect(ALLOWED_DELETED_BY.has(92.3)).toBe(true)
+    })
+
+    it('the real ROADMAP declares the five 98 sub-phases (98-03), so rows may be dated 98.1 to 98.5', () => {
+      for (const sub of [98.1, 98.2, 98.3, 98.4, 98.5]) {
+        expect(ALLOWED_DELETED_BY.has(sub)).toBe(true)
+      }
     })
   })
 

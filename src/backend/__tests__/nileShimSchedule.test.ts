@@ -6,9 +6,10 @@
  * shape (reusing the 86 and 87 scans in `infoPortGate`), with the row shapes the nile files need:
  *
  * - shim: one returned typed `requestRustInvoke(RUST_NILE_*` call whose arguments are built from the shim's parameters (the 86 shape
- *   rule, `checkShimShape`). `deletedBy` is the phase of the shim's last caller: 93 for the download manager's two (D-12), 98 for the
- *   router pair's shims and the mirror's pull (the cross-runner channels keep a Steam TypeScript leg until 98; operator decision
- *   2026-12-15, H2).
+ *   rule, `checkShimShape`). `deletedBy` is the phase of the shim's last caller: 93 for the download manager's two (D-12). 98-03
+ *   (2026-12-18): the router pair's shims and the mirror's pull carry the 98 sub-phase that deletes the function reaching them, the
+ *   largest among their callers (98.2 uninstall, import, move, refresh and update checks; 98.3 stop, repair and the macArch install-info
+ *   read; 98.4 the router pair; 98.5 the mirror; 98 for the game-details channels, 98-11 and 98-12).
  * - relocated: a TS module scheduled with a deletion phase, checked by file, export and callers.
  * - listener: an exported `register*` helper that installs one frame listener; `wiring` lists the repo-relative files that call it,
  *   each of which must import the file and call the helper.
@@ -35,6 +36,10 @@ import {
   walkStripped
 } from 'backend/testUtils/infoPortGate'
 import type { StrippedFile } from 'backend/testUtils/infoPortGate'
+import {
+  roadmapText,
+  withDeclaredSubphases
+} from 'backend/testUtils/roadmapPhases'
 import * as transport from 'common/types/sidecarTransport'
 import {
   existsSync,
@@ -83,9 +88,14 @@ const SURVIVOR_DIRS: readonly string[] = [MIRROR_DIR, ROUTER_DIR]
 
 /**
  * The phases a row may be deleted by. 92.3 creates every row, so none can be deleted by it or by an earlier phase: 93 (the download
- * manager), 98 (the router pair and the cross-runner fan-out) and 99.
+ * manager), 98 (the router pair and the cross-runner fan-out) with every `98.N` the ROADMAP declares (98-03), and 99. Only the 98
+ * sub-phases come from the ROADMAP, so `93.N` and the 92.x phases stay refused.
  */
-export const ALLOWED_DELETED_BY: ReadonlySet<number> = new Set([93, 98, 99])
+export const ALLOWED_DELETED_BY: ReadonlySet<number> = new Set([
+  93,
+  ...withDeclaredSubphases([98], roadmapText()),
+  99
+])
 
 /** The phase that creates the rows: a row cannot be deleted by it or by an earlier one. */
 const LAST_CREATING_PHASE = 92.3
@@ -111,19 +121,21 @@ interface ScheduleRow {
 
 /**
  * One router-called library or game shim row. Its only callers are the thin nile router pair (92.3-09: `NileRouterGame` for the game
- * ops, `NileRouterLibrary` for the library ops), which goes with the legendary router pair in 98 (H2), so the row goes in 98.
+ * ops, `NileRouterLibrary` for the library ops). 98-03 (2026-12-18): the row goes with the sub-phase that deletes the function reaching the
+ * router member (`deletedBy`); 98 is a game-details channel Phase 98 ports (98-12: changeInstallPath and changeVersionPinnedStatus).
  */
 const routerShim = (
   name: string,
   channel: string,
-  callers: readonly string[] = []
+  callers: readonly string[],
+  deletedBy: number
 ): ScheduleRow => ({
   name,
   file: LIBRARY_SHIM_FILE,
   shape: 'shim',
   channel,
   callers,
-  deletedBy: 98
+  deletedBy
 })
 
 /**
@@ -133,52 +145,85 @@ const routerShim = (
 export const SCHEDULE: readonly ScheduleRow[] = [
   // D-12: the typed download-manager hand-off. 92.3-09's router game reaches them from `install` and `update`; 93 deletes them with the
   // TypeScript download manager.
-  // 92.3-07 (D-14): the mirror's boot pull, deleted with the mirror's last readers, the router pair (98, H2).
-  routerShim('nileLibrarySnapshot', 'RUST_NILE_LIBRARY_SNAPSHOT', [
-    BOOTSTRAP_FILE
-  ]),
+  // 92.3-07 (D-14): the mirror's boot pull, deleted with the mirror. 98-03: the pull is boot wiring for a mirror, so 98.5.
+  routerShim(
+    'nileLibrarySnapshot',
+    'RUST_NILE_LIBRARY_SNAPSHOT',
+    [BOOTSTRAP_FILE],
+    98.5
+  ),
   // D-21: the thin router's library and game ops (92.3-09): the library ops are called by `NileRouterLibrary`, the game ops by `NileRouterGame`.
-  routerShim('nileChangeInstallPath', 'RUST_NILE_CHANGE_INSTALL_PATH', [
-    ROUTER_LIBRARY_FILE
-  ]),
+  // 98-03 (2026-12-18), by the function that reaches each member: changeInstallPath and changeVersionPinnedStatus are reached only by
+  // `gamedetails/dispatch.ts` (98, 98-12); forceUninstall by `launchrust/runner.ts`, import and move by `installFlowRegistration.ts`,
+  // uninstall by `utils/uninstaller.ts`, listUpdates by `utils/checkGameUpdates.ts`, refresh by the `refreshLibrary` handler (all 98.2);
+  // installInfo by `dispatch.ts` (98-11) and `macArch/recovery.ts` (98.3); repair, stop and stopGame by the `repair` and `kill` channels
+  // (98.3, D-13); installState and refreshInstalled have no caller outside the router (`protocol.ts` refreshes GOG and Epic only), so they
+  // go with the router library (98.4).
+  routerShim(
+    'nileChangeInstallPath',
+    'RUST_NILE_CHANGE_INSTALL_PATH',
+    [ROUTER_LIBRARY_FILE],
+    98
+  ),
   routerShim(
     'nileChangeVersionPinnedStatus',
     'RUST_NILE_CHANGE_VERSION_PINNED_STATUS',
-    [ROUTER_LIBRARY_FILE]
+    [ROUTER_LIBRARY_FILE],
+    98
   ),
-  routerShim('nileForceUninstall', 'RUST_NILE_FORCE_UNINSTALL', [
-    ROUTER_GAME_FILE
-  ]),
-  routerShim('nileImport', 'RUST_NILE_IMPORT', [ROUTER_GAME_FILE]),
-  routerShim('nileInstallInfo', 'RUST_NILE_INSTALL_INFO', [
-    ROUTER_LIBRARY_FILE
-  ]),
-  routerShim('nileInstallState', 'RUST_NILE_INSTALL_STATE', [
-    ROUTER_LIBRARY_FILE
-  ]),
+  routerShim(
+    'nileForceUninstall',
+    'RUST_NILE_FORCE_UNINSTALL',
+    [ROUTER_GAME_FILE],
+    98.2
+  ),
+  routerShim('nileImport', 'RUST_NILE_IMPORT', [ROUTER_GAME_FILE], 98.2),
+  routerShim(
+    'nileInstallInfo',
+    'RUST_NILE_INSTALL_INFO',
+    [ROUTER_LIBRARY_FILE],
+    98.3
+  ),
+  routerShim(
+    'nileInstallState',
+    'RUST_NILE_INSTALL_STATE',
+    [ROUTER_LIBRARY_FILE],
+    98.4
+  ),
   // 92.3-19: the three sign-in read shims 92.3-15 added ahead of a caller (`nileIsLoggedIn`, `nileProbeSession`, `nileUserData`) are
   // deleted with their channels: the sign-in owner calls the crate in process and nothing in TypeScript ever called them.
-  routerShim('nileListUpdates', 'RUST_NILE_LIST_UPDATES', [
-    ROUTER_LIBRARY_FILE
-  ]),
-  routerShim('nileMoveInstall', 'RUST_NILE_MOVE_INSTALL', [ROUTER_GAME_FILE]),
-  routerShim('nileRefresh', 'RUST_NILE_REFRESH', [ROUTER_LIBRARY_FILE]),
-  routerShim('nileRefreshInstalled', 'RUST_NILE_REFRESH_INSTALLED', [
-    ROUTER_LIBRARY_FILE
-  ]),
-  routerShim('nileRepair', 'RUST_NILE_REPAIR', [ROUTER_GAME_FILE]),
-  routerShim('nileStop', 'RUST_NILE_STOP', [ROUTER_GAME_FILE]),
-  routerShim('nileStopGame', 'RUST_NILE_STOP_GAME', [ROUTER_GAME_FILE]),
-  routerShim('nileUninstall', 'RUST_NILE_UNINSTALL', [ROUTER_GAME_FILE]),
+  routerShim(
+    'nileListUpdates',
+    'RUST_NILE_LIST_UPDATES',
+    [ROUTER_LIBRARY_FILE],
+    98.2
+  ),
+  routerShim(
+    'nileMoveInstall',
+    'RUST_NILE_MOVE_INSTALL',
+    [ROUTER_GAME_FILE],
+    98.2
+  ),
+  routerShim('nileRefresh', 'RUST_NILE_REFRESH', [ROUTER_LIBRARY_FILE], 98.2),
+  routerShim(
+    'nileRefreshInstalled',
+    'RUST_NILE_REFRESH_INSTALLED',
+    [ROUTER_LIBRARY_FILE],
+    98.4
+  ),
+  routerShim('nileRepair', 'RUST_NILE_REPAIR', [ROUTER_GAME_FILE], 98.3),
+  routerShim('nileStop', 'RUST_NILE_STOP', [ROUTER_GAME_FILE], 98.3),
+  routerShim('nileStopGame', 'RUST_NILE_STOP_GAME', [ROUTER_GAME_FILE], 98.3),
+  routerShim('nileUninstall', 'RUST_NILE_UNINSTALL', [ROUTER_GAME_FILE], 98.2),
   // 92.3-09 (D-21): the thin router pair over the shims and the mirror. 92.3-12 constructs `NileRouterLibrary` in `createStoreManagers`
-  // (`storeManagers/index.ts`) and `NileRouterGame` is built by its `getGame`; they go with the legendary and GOG routers in 98 (H2: the cross-runner
-  // channels keep a Steam TypeScript leg).
+  // (`storeManagers/index.ts`) and `NileRouterGame` is built by its `getGame`. 98-03: both go in 98.4, the largest sub-phase among the
+  // functions that reach them (`protocol.ts` deep-link lookups, the quit handler's `gameTitle`); the mirror they read goes after them (98.5).
   {
     name: 'NileRouterGame',
     file: ROUTER_GAME_FILE,
     shape: 'relocated',
     callers: [ROUTER_LIBRARY_FILE],
-    deletedBy: 98
+    deletedBy: 98.4
   },
   {
     name: 'NileRouterLibrary',
@@ -186,25 +231,26 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'relocated',
     // 92.3-18: `StoreManagers.library.nile` is typed as the router (the TypeScript `NileLibraryManager` it replaced is deleted).
     callers: [STORE_MANAGERS_INDEX_FILE, SERVICES_TYPES_FILE],
-    deletedBy: 98
+    deletedBy: 98.4
   },
   // 92.3-07 (D-14): the read-only library mirror and its bounded boot pull. Their last readers are the router pair's members, which go
-  // in 98 (H2). `nileRuntime.ts` builds the mirror; `bootstrap.ts` runs the pull.
+  // in 98.4 (98-03); the mirror and its pull are 98.5 (a mirror and the boot wiring that feeds it, as 98-02 dated the other mirrors).
+  // `nileRuntime.ts` builds the mirror; `bootstrap.ts` runs the pull.
   {
     name: 'NileLibraryMirror',
     file: MIRROR_FILE,
     shape: 'relocated',
     callers: [NILE_RUNTIME_FILE],
-    deletedBy: 98
+    deletedBy: 98.5
   },
   {
     name: 'hydrateNileLibraryMirror',
     file: MIRROR_FILE,
     shape: 'relocated',
     callers: [BOOTSTRAP_FILE],
-    deletedBy: 98
+    deletedBy: 98.5
   },
-  // 92.3-07: the frame listener that is left. It goes with the mirror (98, H2); the progress and awaiting-user ones were deleted in
+  // 92.3-07: the frame listener that is left. It goes with the mirror (98.5, 98-03); the progress and awaiting-user ones were deleted in
   // 93-22 with their frames (the stall watchdog is Rust, D-12, D-16). There is no sign-in listener (Decision B): the shell's sign-in
   // owner consumes `nileSignInChanged`.
   {
@@ -213,7 +259,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     shape: 'listener',
     wiring: [HANDLERS_FILE],
     callers: [HANDLERS_FILE],
-    deletedBy: 98
+    deletedBy: 98.5
   }
 ]
 
@@ -436,24 +482,46 @@ describe('nileShimSchedule', () => {
     )
   })
 
-  it('every row is scheduled for 98: the router pair, the mirror, the router-called shims and the library listener; none is left for 93', () => {
+  it('every row is scheduled by last caller (98 to 98.5): the router pair, the mirror, the router-called shims and the library listener; none is left for 93', () => {
     const byPhase = (phase: number): string[] =>
       SCHEDULE.filter((r) => r.deletedBy === phase)
         .map((r) => r.name)
         .sort()
     // 93-22 (D-16): the last two 93 rows, the progress and awaiting-user listeners, are deleted with their frames.
     expect(byPhase(93)).toEqual([])
-    expect(byPhase(98)).toHaveLength(SCHEDULE.length)
-    expect(byPhase(98)).toEqual(
-      expect.arrayContaining([
-        'NileLibraryMirror',
-        'NileRouterGame',
-        'NileRouterLibrary',
-        'hydrateNileLibraryMirror',
-        'nileLibrarySnapshot',
-        'nileUninstall',
-        'registerNileLibraryChangedListener'
-      ])
+    // 98-03 (2026-12-18): re-dated by last caller. 98 is left for the two game-details channels 98-12 ports.
+    expect(byPhase(98)).toEqual([
+      'nileChangeInstallPath',
+      'nileChangeVersionPinnedStatus'
+    ])
+    expect(byPhase(98.2)).toEqual([
+      'nileForceUninstall',
+      'nileImport',
+      'nileListUpdates',
+      'nileMoveInstall',
+      'nileRefresh',
+      'nileUninstall'
+    ])
+    expect(byPhase(98.3)).toEqual([
+      'nileInstallInfo',
+      'nileRepair',
+      'nileStop',
+      'nileStopGame'
+    ])
+    expect(byPhase(98.4)).toEqual([
+      'NileRouterGame',
+      'NileRouterLibrary',
+      'nileInstallState',
+      'nileRefreshInstalled'
+    ])
+    expect(byPhase(98.5)).toEqual([
+      'NileLibraryMirror',
+      'hydrateNileLibraryMirror',
+      'nileLibrarySnapshot',
+      'registerNileLibraryChangedListener'
+    ])
+    expect([98, 98.2, 98.3, 98.4, 98.5].flatMap(byPhase)).toHaveLength(
+      SCHEDULE.length
     )
     expect(SCHEDULE.filter((r) => r.shape === 'shim')).toHaveLength(15)
     expect(
@@ -561,7 +629,7 @@ describe('nileShimSchedule detector (planted fixtures)', () => {
     shape: 'shim',
     channel: 'RUST_NILE_X',
     callers: [],
-    deletedBy: 98,
+    deletedBy: 98.4,
     ...over
   })
 
@@ -764,7 +832,7 @@ describe('nileShimSchedule detector (planted fixtures)', () => {
       shape: 'listener',
       callers: ['src/backend/h.ts'],
       wiring: ['src/backend/h.ts'],
-      deletedBy: 98,
+      deletedBy: 98.4,
       ...over
     })
     const file = planted(FILE, 'export function registerX(ipc) { ipc.on("x") }')
@@ -818,7 +886,7 @@ describe('nileShimSchedule detector (planted fixtures)', () => {
       file: `${NILERUST_DIR}/keep.ts`,
       shape: 'relocated',
       callers: ['src/backend/a.ts'],
-      deletedBy: 98
+      deletedBy: 98.4
     }
 
     it('a row whose file exists and exports its name passes; a missing file or export fails', () => {
@@ -849,11 +917,11 @@ describe('nileShimSchedule detector (planted fixtures)', () => {
       ])
     })
 
-    it('only 93, 98 and 99 are allowed: never the creating phase or an earlier one', () => {
+    it('only 93, 98, the declared 98.N and 99 are allowed: never the creating phase or an earlier one', () => {
       for (const bad of [87, 92, 92.1, 92.3, 100, 0, 93.5, Number.NaN]) {
         expect(deletedByProblems([shimRow({ deletedBy: bad })])).toHaveLength(1)
       }
-      for (const good of [93, 98, 99]) {
+      for (const good of [93, 98, 98.1, 98.2, 98.3, 98.4, 98.5, 99]) {
         expect(deletedByProblems([shimRow({ deletedBy: good })])).toEqual([])
       }
     })

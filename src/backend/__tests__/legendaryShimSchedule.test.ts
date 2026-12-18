@@ -37,6 +37,10 @@ import {
 } from 'backend/testUtils/infoPortGate'
 import type { StrippedFile } from 'backend/testUtils/infoPortGate'
 import {
+  roadmapText,
+  withDeclaredSubphases
+} from 'backend/testUtils/roadmapPhases'
+import {
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -74,23 +78,47 @@ const LIBRARY_SHIM_CALLERS = [ROUTER_GAME_FILE, ROUTER_LIBRARY_FILE] as const
 /** The files that import `auth.ts` (the check is per file, so every row of it lists all of them): the boot only since 92.3-19. */
 const AUTH_CALLERS = ['src/backend/sidecar/bootstrap.ts'] as const
 
-/** The phases a row may be deleted by: 88 to 99, with the inserted 90.x and 91.1 phases. */
+/**
+ * The phases a row may be deleted by: 88 to 99, with the inserted 90.x and 91.1 phases, and (98-03) every `98.N` the ROADMAP declares.
+ * Only the 98 sub-phases come from the ROADMAP; the literal list keeps `91.2` and the other undeclared values refused.
+ */
 export const ALLOWED_DELETED_BY: readonly number[] = [
-  88, 89, 90, 90.1, 90.2, 91, 91.1, 92, 93, 94, 95, 96, 97, 98, 99
+  88,
+  89,
+  90,
+  90.1,
+  90.2,
+  91,
+  91.1,
+  92,
+  93,
+  94,
+  95,
+  96,
+  97,
+  ...withDeclaredSubphases([98], roadmapText()),
+  99
 ]
 
 type Shape = 'shim' | 'relocated'
 const SHAPES: readonly Shape[] = ['shim', 'relocated']
 
-/** One `libraryShims.ts` row: 91.2-11, D-42 wave G; the router that calls it goes with `getGame` (98). */
-function libraryShim(name: string, channel: string): ScheduleRow {
+/**
+ * One `libraryShims.ts` row: 91.2-11, D-42 wave G. 98-03 (2026-12-18): `deletedBy` is the sub-phase that deletes the router member calling
+ * it (the largest among the functions that reach it); 98 itself is a game-details channel Phase 98 ports (98-10 to 98-12).
+ */
+function libraryShim(
+  name: string,
+  channel: string,
+  deletedBy: number
+): ScheduleRow {
   return {
     name,
     file: LIBRARY_SHIM_FILE,
     shape: 'shim',
     channel,
     callers: LIBRARY_SHIM_CALLERS,
-    deletedBy: 98
+    deletedBy
   }
 }
 
@@ -128,25 +156,25 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     deletedBy: 99
   },
   // 91.2-10, gap 2: the Epic half of `clearCache` (the version change and the Settings "clear cache" button, `utils.ts`) and the
-  // language change's game-info clear (`appshell/language.ts`). Phase 98 deletes it with the TS stores.
+  // language change's game-info clear (`appshell/language.ts`). 98-03: `clearCache` (utils.ts) is 98.2, the language change 98.1, so 98.2.
   {
     name: 'legendaryClearCache',
     file: CACHE_FILE,
     shape: 'shim',
     channel: 'RUST_LEGENDARY_CLEAR_CACHE',
     callers: ['src/backend/utils.ts', 'src/backend/appshell/language.ts'],
-    deletedBy: 98
+    deletedBy: 98.2
   },
   // 91.2-10, gap 2: `startLegendaryCleanup`'s `legendary cleanup`, the one call `utils.ts` makes. The caller check is per file, so
-  // the row lists both importers of `cacheShims.ts` (the language change imports the other shim). Phase 98 deletes it with the TS
-  // runner.
+  // the row lists both importers of `cacheShims.ts` (the language change imports the other shim). 98-03: `startLegendaryCleanup` is
+  // run by the `clearCache` handler, so 98.2.
   {
     name: 'legendaryCleanup',
     file: CACHE_FILE,
     shape: 'shim',
     channel: 'RUST_LEGENDARY_CLEANUP',
     callers: ['src/backend/utils.ts', 'src/backend/appshell/language.ts'],
-    deletedBy: 98
+    deletedBy: 98.2
   },
   // 91.1-17, D-23: the sidecar mirror's boot pull of Rust's Epic library (the Rust `mirror::snapshot`), raced against a 5 s bound
   // and never awaited at boot. Not a shim shape (the call sits in a `.then` of the race, not a returned typed call), so the row is
@@ -163,33 +191,59 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     ],
     deletedBy: 99
   },
-  // 91.2-11, D-42 wave G: the Epic library ops the thin router calls, one shim per Rust channel. The router goes with `getGame`
-  // (98), so its shims do.
-  libraryShim('legendaryUninstall', 'RUST_LEGENDARY_UNINSTALL'),
-  libraryShim('legendaryForceUninstall', 'RUST_LEGENDARY_FORCE_UNINSTALL'),
-  libraryShim('legendaryRepair', 'RUST_LEGENDARY_REPAIR'),
-  libraryShim('legendaryImport', 'RUST_LEGENDARY_IMPORT'),
-  libraryShim('legendaryMoveInstall', 'RUST_LEGENDARY_MOVE_INSTALL'),
-  libraryShim('legendarySyncSaves', 'RUST_LEGENDARY_SYNC_SAVES'),
+  // 91.2-11, D-42 wave G: the Epic library ops the thin router calls, one shim per Rust channel. 98-03 (2026-12-18): each is dated by the
+  // function that reaches the router member, not by the router (whose `stop` is the kill channel, 98.3, D-13):
+  //   98.2: uninstall (`utils/uninstaller.ts`), forceUninstall (`launchrust/runner.ts`), import and move (`installFlowRegistration.ts`),
+  //     syncSaves (also `launchrust/funnelHooks.ts`, so launch beats the settings flow), listUpdateable (`utils/checkGameUpdates.ts`),
+  //     refresh (the `refreshLibrary` handler).
+  //   98.3: repair (the `repair` channel, D-13), getInstallInfo (`dispatch.ts` is 98-11, but `macArch/recovery.ts` also reaches it).
+  //   98.4: refreshInstalled (`protocol.ts`).
+  //   98: the game-details channels, reached only by `gamedetails/dispatch.ts`: changeInstallPath (98-12), launchOptions and extraInfo
+  //     (98-11), and gameInfo (98-10; it has no non-test caller at 5578e7789e, the router reads the mirror).
+  libraryShim('legendaryUninstall', 'RUST_LEGENDARY_UNINSTALL', 98.2),
+  libraryShim(
+    'legendaryForceUninstall',
+    'RUST_LEGENDARY_FORCE_UNINSTALL',
+    98.2
+  ),
+  libraryShim('legendaryRepair', 'RUST_LEGENDARY_REPAIR', 98.3),
+  libraryShim('legendaryImport', 'RUST_LEGENDARY_IMPORT', 98.2),
+  libraryShim('legendaryMoveInstall', 'RUST_LEGENDARY_MOVE_INSTALL', 98.2),
+  libraryShim('legendarySyncSaves', 'RUST_LEGENDARY_SYNC_SAVES', 98.2),
   libraryShim(
     'legendaryChangeInstallPath',
-    'RUST_LEGENDARY_CHANGE_INSTALL_PATH'
+    'RUST_LEGENDARY_CHANGE_INSTALL_PATH',
+    98
   ),
-  libraryShim('legendaryGetInstallInfo', 'RUST_LEGENDARY_GET_INSTALL_INFO'),
-  libraryShim('legendaryListUpdateable', 'RUST_LEGENDARY_LIST_UPDATEABLE'),
-  libraryShim('legendaryLaunchOptions', 'RUST_LEGENDARY_LAUNCH_OPTIONS'),
-  libraryShim('legendaryExtraInfo', 'RUST_LEGENDARY_EXTRA_INFO'),
-  libraryShim('legendaryGameInfo', 'RUST_LEGENDARY_GAME_INFO'),
-  libraryShim('legendaryRefresh', 'RUST_LEGENDARY_REFRESH'),
-  libraryShim('legendaryRefreshInstalled', 'RUST_LEGENDARY_REFRESH_INSTALLED'),
+  libraryShim(
+    'legendaryGetInstallInfo',
+    'RUST_LEGENDARY_GET_INSTALL_INFO',
+    98.3
+  ),
+  libraryShim(
+    'legendaryListUpdateable',
+    'RUST_LEGENDARY_LIST_UPDATEABLE',
+    98.2
+  ),
+  libraryShim('legendaryLaunchOptions', 'RUST_LEGENDARY_LAUNCH_OPTIONS', 98),
+  libraryShim('legendaryExtraInfo', 'RUST_LEGENDARY_EXTRA_INFO', 98),
+  libraryShim('legendaryGameInfo', 'RUST_LEGENDARY_GAME_INFO', 98),
+  libraryShim('legendaryRefresh', 'RUST_LEGENDARY_REFRESH', 98.2),
+  libraryShim(
+    'legendaryRefreshInstalled',
+    'RUST_LEGENDARY_REFRESH_INSTALLED',
+    98.4
+  ),
   // 91.2-11, D-42 wave G: the Epic `Game` and `LibraryManager` routers (thin, stateless, over the shims and the mirror). The Game is
-  // built by the library router's `getGame`; the library router is constructed by `createStoreManagers`. They go with `getGame` (98).
+  // built by the library router's `getGame`; the library router is constructed by `createStoreManagers`. 98-03: the Game goes in 98.4
+  // (`protocol.ts` and the quit handler's `gameTitle` read `getGame(...).getGameInfo()`); the library router goes in 98.5, because the
+  // mirror's `oneWayFrames.ts` reads `getGameInfo` through it.
   {
     name: 'LegendaryRouterGame',
     file: ROUTER_GAME_FILE,
     shape: 'relocated',
     callers: [ROUTER_LIBRARY_FILE],
-    deletedBy: 98
+    deletedBy: 98.4
   },
   {
     name: 'LegendaryRouterLibrary',
@@ -200,7 +254,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
       'src/backend/services/types.ts',
       'src/backend/storeManagers/index.ts'
     ],
-    deletedBy: 98
+    deletedBy: 98.5
   }
 ]
 
@@ -366,7 +420,7 @@ describe('legendaryShimSchedule', () => {
     })
   })
 
-  it('the signed-in shim is scheduled for 99, the cache and library shims for 98', () => {
+  it('the signed-in shim is scheduled for 99, the cache and library shims by last caller (98 to 98.4)', () => {
     expect(
       SCHEDULE.filter((r) => r.shape === 'shim').map((r) => [
         r.name,
@@ -374,22 +428,22 @@ describe('legendaryShimSchedule', () => {
       ])
     ).toEqual([
       ['legendaryIsLoggedIn', 99],
-      ['legendaryClearCache', 98],
-      ['legendaryCleanup', 98],
-      ['legendaryUninstall', 98],
-      ['legendaryForceUninstall', 98],
-      ['legendaryRepair', 98],
-      ['legendaryImport', 98],
-      ['legendaryMoveInstall', 98],
-      ['legendarySyncSaves', 98],
+      ['legendaryClearCache', 98.2],
+      ['legendaryCleanup', 98.2],
+      ['legendaryUninstall', 98.2],
+      ['legendaryForceUninstall', 98.2],
+      ['legendaryRepair', 98.3],
+      ['legendaryImport', 98.2],
+      ['legendaryMoveInstall', 98.2],
+      ['legendarySyncSaves', 98.2],
       ['legendaryChangeInstallPath', 98],
-      ['legendaryGetInstallInfo', 98],
-      ['legendaryListUpdateable', 98],
+      ['legendaryGetInstallInfo', 98.3],
+      ['legendaryListUpdateable', 98.2],
       ['legendaryLaunchOptions', 98],
       ['legendaryExtraInfo', 98],
       ['legendaryGameInfo', 98],
-      ['legendaryRefresh', 98],
-      ['legendaryRefreshInstalled', 98]
+      ['legendaryRefresh', 98.2],
+      ['legendaryRefreshInstalled', 98.4]
     ])
     // 93-22 (D-16): the progress listener row is deleted with its frame.
     expect(SCHEDULE.filter((r) => r.deletedBy === 93)).toEqual([])
@@ -498,7 +552,7 @@ describe('legendaryShimSchedule detector (planted fixtures)', () => {
     shape: 'shim',
     channel: 'RUST_LEGENDARY_X',
     callers: [],
-    deletedBy: 98,
+    deletedBy: 98.4,
     ...over
   })
 
@@ -757,11 +811,13 @@ describe('legendaryShimSchedule detector (planted fixtures)', () => {
       ])
     })
 
-    it('a deletedBy outside the allowed set fails, and 91.1 and 98 are inside it', () => {
+    it('a deletedBy outside the allowed set fails, and 91.1, 98 and every declared 98.N are inside it', () => {
       expect(
         deletedByProblems([
           shimRow({ deletedBy: 91.1 }),
-          shimRow({ deletedBy: 98 }),
+          ...[98, 98.1, 98.2, 98.3, 98.4, 98.5].map((deletedBy) =>
+            shimRow({ deletedBy })
+          ),
           shimRow({ deletedBy: 99 })
         ])
       ).toEqual([])
