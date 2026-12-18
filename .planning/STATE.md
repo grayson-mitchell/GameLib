@@ -6,10 +6,10 @@ current_phase: 93
 current_phase_name: Download manager
 status: executing
 stopped_at: Phase 98 context gathered
-last_updated: "2026-12-17T18:32:12.023Z"
+last_updated: "2026-12-18T03:29:27.148Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 93 execution started
-state_head: e6fca1750cf80bf3835b629ebde98b5db3b1a1ad
+state_head: d5491ce8725e9d66c3ca532e83daf771f6db1d95
 progress:
   total_phases: 42
   completed_phases: 31
@@ -2734,6 +2734,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261217-uns | Fix open 95.1 review findings (IN-06 skipped) | 2026-12-17 | d62e5b73ff | — | [261217-uns-fix-open-95-1-review-findings](./quick/261217-uns-fix-open-95-1-review-findings/) |
 | 261217-vml | Retire expired D-13 DRM gate test; drop unreachable bottle-guard comparison | 2026-12-17 | f84e33a06d | — | [261217-vml-retire-stale-drm-gate-and-drop-unreachab](./quick/261217-vml-retire-stale-drm-gate-and-drop-unreachab/) |
 | 261218-a7h | T-93-12: reject install and update requests whose two runner fields differ | 2026-12-18 | e6fca1750c | — | [261218-a7h-t-93-12-reject-install-and-update-reques](./quick/261218-a7h-t-93-12-reject-install-and-update-reques/) |
+| 261218-mkn | G-93-2: fix four Windows clippy warnings in phase-93 files | 2026-12-18 | d5491ce872 | — | [261218-mkn-g-93-2-fix-four-windows-clippy-warnings-](./quick/261218-mkn-g-93-2-fix-four-windows-clippy-warnings-/) |
 
 ## Deferred Items
 
