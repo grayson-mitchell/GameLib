@@ -1,0 +1,10 @@
+{
+  "kind": "parse_logical_disk",
+  "description": "no disks at all",
+  "stdout": "[]",
+  "path": "C:\\x",
+  "result": {
+    "free": 0,
+    "total": 0
+  }
+}

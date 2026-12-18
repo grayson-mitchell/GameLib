@@ -317,19 +317,16 @@
     {
       "channel": "checkDiskSpace",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "path",
+          "type": "string",
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "DiskSpaceData"
     },
     {
       "channel": "checkGameUpdates",

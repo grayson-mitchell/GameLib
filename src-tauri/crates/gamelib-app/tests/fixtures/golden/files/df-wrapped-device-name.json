@@ -1,0 +1,9 @@
+{
+  "kind": "parse_df",
+  "description": "a long device name wrapped onto its own line leaves no figures: zero",
+  "stdout": "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/mapper/a-very-long-volume-group-name\n 100 90 10 90% /",
+  "result": {
+    "total": 0,
+    "free": 0
+  }
+}

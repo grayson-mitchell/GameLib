@@ -1,0 +1,9 @@
+{
+  "kind": "parse_df",
+  "description": "a leading space shifts every column by one",
+  "stdout": "Filesystem 1024-blocks Used Available Capacity Mounted on\n /dev/sda1 100 90 10 90% /",
+  "result": {
+    "total": null,
+    "free": 92160
+  }
+}

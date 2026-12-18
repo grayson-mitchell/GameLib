@@ -90,7 +90,8 @@ import * as ts from 'typescript'
 // 348 -> 346 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts` and `utils/openDialog.ts` deleted (`openDialog` is a native `app-shell` channel); measured 346.
 // 346 -> 345 at Phase 98 plan 98-06 (2026-12-18): `dialog/displayAck.ts` deleted (the `dialogDisplayed` ack table left with the Rust handler); measured 345.
 // 345 -> 343 at Phase 98 plan 98-07 (2026-12-18): `sidecar/storeEmbedFlowRegistration.ts` and `store/storeEmbedSeam.ts` deleted (the ten store-embed channels are native `app-shell` channels); measured 343.
-const BACKEND_FILES_FLOOR = 343
+// 343 -> 341 at Phase 98 plan 98-08 (2026-12-18): `utils/filesystem/{index,unix,windows}.ts` deleted (`checkDiskSpace` is a native `app-shell` invoke) and the oracle `testUtils/filesOracle/harness.ts` added; measured 341.
+const BACKEND_FILES_FLOOR = 341
 const HUMBLESHORTCUTS_DIR = 'src/backend/humbleshortcuts'
 const RESOLVERS_FILE = 'src/backend/sidecar/shortcutsResolvers.ts'
 const CHANNEL_PREFIXES = ['RUST_HUMBLE_', 'RUST_SHORTCUTS_'] as const

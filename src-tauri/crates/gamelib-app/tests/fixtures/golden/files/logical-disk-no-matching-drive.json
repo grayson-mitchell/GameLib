@@ -1,0 +1,10 @@
+{
+  "kind": "parse_logical_disk",
+  "description": "no drive prefix matches: zero",
+  "stdout": "[{\"Caption\":\"C:\",\"FreeSpace\":10,\"Size\":100}]",
+  "path": "E:\\x",
+  "result": {
+    "free": 0,
+    "total": 0
+  }
+}

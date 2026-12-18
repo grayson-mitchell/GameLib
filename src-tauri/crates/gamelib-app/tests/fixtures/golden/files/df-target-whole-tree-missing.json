@@ -1,0 +1,7 @@
+{
+  "kind": "df_target",
+  "description": "a path under a missing root walks up to the temporary root",
+  "path": "{root}/nope/a/b",
+  "tree": [],
+  "target": "{root}"
+}

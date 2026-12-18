@@ -1,0 +1,10 @@
+{
+  "kind": "parse_logical_disk",
+  "description": "a terabyte-sized drive keeps its integer figures",
+  "stdout": "[{\"Caption\":\"C:\",\"FreeSpace\":394618312704,\"Size\":999989838848}]",
+  "path": "C:\\x",
+  "result": {
+    "free": 394618312704,
+    "total": 999989838848
+  }
+}

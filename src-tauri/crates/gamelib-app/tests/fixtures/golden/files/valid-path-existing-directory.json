@@ -1,0 +1,13 @@
+{
+  "kind": "valid_path",
+  "description": "an existing directory is a valid path",
+  "path": "{root}/games",
+  "tree": [
+    {
+      "path": "games",
+      "type": "dir"
+    }
+  ],
+  "readOnly": null,
+  "validPath": true
+}

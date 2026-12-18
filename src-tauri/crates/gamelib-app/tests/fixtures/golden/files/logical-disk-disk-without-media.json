@@ -1,0 +1,10 @@
+{
+  "kind": "parse_logical_disk",
+  "description": "a drive with no media (null figures) is skipped",
+  "stdout": "[{\"Caption\":\"D:\",\"FreeSpace\":null,\"Size\":null},{\"Caption\":\"C:\",\"FreeSpace\":10,\"Size\":100}]",
+  "path": "D:\\x",
+  "result": {
+    "free": 0,
+    "total": 0
+  }
+}

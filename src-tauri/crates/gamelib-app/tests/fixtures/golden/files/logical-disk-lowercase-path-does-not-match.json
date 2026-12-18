@@ -1,0 +1,10 @@
+{
+  "kind": "parse_logical_disk",
+  "description": "the prefix test is case-sensitive: zero",
+  "stdout": "[{\"Caption\":\"C:\",\"FreeSpace\":10,\"Size\":100}]",
+  "path": "c:\\x",
+  "result": {
+    "free": 0,
+    "total": 0
+  }
+}

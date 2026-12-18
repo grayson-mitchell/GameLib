@@ -1,0 +1,7 @@
+{
+  "kind": "disk_reply",
+  "description": "the TypeScript rejects when df prints no data line; Rust answers zero figures (deltas.json)",
+  "stdout": "Filesystem 1024-blocks Used Available Capacity Mounted on",
+  "reply": null,
+  "rejects": true
+}

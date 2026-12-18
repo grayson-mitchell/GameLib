@@ -1,0 +1,13 @@
+{
+  "kind": "valid_path",
+  "description": "a path that does not exist yet is not valid",
+  "path": "{root}/games/new",
+  "tree": [
+    {
+      "path": "games",
+      "type": "dir"
+    }
+  ],
+  "readOnly": null,
+  "validPath": false
+}

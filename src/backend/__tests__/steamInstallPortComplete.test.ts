@@ -199,7 +199,8 @@ const SELF = join(__dirname, 'steamInstallPortComplete.test.ts')
  * deletion and the Phase 95-96.2 bridge deletions met, so 1,200 by the same rounding.
  */
 // 1200 -> 1199 at Phase 98 plan 98-07 (2026-12-18): the plan's deletions this walk reads (`storeEmbedFlowRegistration.ts`, `storeEmbedSeam.ts` and their tests; the oracle files it added and removed within the plan net out); measured 1199.
-const SCANNED_FILES_FLOOR = 1199
+// 1199 -> 1198 at Phase 98 plan 98-08 (2026-12-18): the plan's deletions this walk reads (`utils/filesystem/{index,unix,windows}.ts` and their two tests, `checkDiskSpace` being a native `app-shell` invoke; the oracle files it added net out against the ones it removed); measured 1198.
+const SCANNED_FILES_FLOOR = 1198
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

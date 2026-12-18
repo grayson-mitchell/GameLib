@@ -1,0 +1,7 @@
+{
+  "kind": "path_has_root",
+  "description": "a drive path with forward slashes is rooted",
+  "flavour": "win32",
+  "path": "C:/Games/x",
+  "valid": true
+}

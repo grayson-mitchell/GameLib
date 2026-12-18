@@ -1,0 +1,7 @@
+{
+  "kind": "path_has_root",
+  "description": "a rooted path",
+  "flavour": "posix",
+  "path": "/home/user/Games",
+  "valid": true
+}

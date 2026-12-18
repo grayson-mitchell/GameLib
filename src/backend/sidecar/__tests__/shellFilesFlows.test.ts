@@ -11,8 +11,8 @@
  * stack lets the WHOLE `handlers.ts` module graph (which now also calls this
  * plan's own `registerShellFilesFlows()`) load and run safely.
  *
- * Every registration this plan owns delegates to `backend/utils.ts` /
- * `backend/utils/filesystem`, both already inside the sidecar's import graph
+ * Every registration this plan owns delegates to `backend/utils.ts`,
+ * already inside the sidecar's import graph
  * (Phase 34.1) — so the same `jest.mock('os', ...)` homedir redirection,
  * `jest.mock('electron', ...)` shim routing (the production store runs
  * unmocked since quick 261121-pwt), and `jest.mock('../sidecarRpc', ...)` partial mock this suite's
@@ -101,9 +101,7 @@ jest.mock('axios', () => {
 })
 
 // ── backend/constants/environment mock — pins a deterministic branch
-// regardless of the host OS running this test (mirrors appShellFlows.test.ts);
-// isFlatpak: false makes isAccessibleWithinFlatpakSandbox's short-circuit
-// return true unconditionally for checkDiskSpace's coverage below ──────────
+// regardless of the host OS running this test (mirrors appShellFlows.test.ts) ─
 jest.mock('backend/constants/environment', () => ({
   isWindows: false,
   isMac: false,
@@ -167,7 +165,6 @@ jest.mock('../../dialog/dialog', () => ({
 import {
   Frame,
   bootFresh,
-  writeInvoke,
   writeSend,
   handlerRegistry,
   listenerRegistry
@@ -235,30 +232,6 @@ async function flush(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve))
 }
 
-/**
- * Polls `frames` until a response with the given `id` appears, or `timeoutMs`
- * elapses. `flush()`'s fixed 3-tick wait is sufficient for handlers that only
- * chain Promise microtasks, but `checkDiskSpace` reaches real
- * async I/O (a dynamic `import()` of `./unix`/`./windows`, and a real
- * `child_process.exec()` respectively) that can outlast 3 `setImmediate`
- * ticks — this uses real `setTimeout` polling regardless of whether the
- * calling test has fake timers active elsewhere in this file.
- */
-async function waitForResponse(
-  frames: Frame[],
-  id: string,
-  timeoutMs = 5000
-): Promise<Frame | undefined> {
-  const start = Date.now()
-  for (;;) {
-    const found = frames.find((f) => f.id === id)
-    if (found || Date.now() - start >= timeoutMs) {
-      return found
-    }
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  }
-}
-
 let warnSpy: jest.SpyInstance
 
 describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3-01/REQ-34.3-02)', () => {
@@ -279,87 +252,8 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
   // Phase 98 (98-08): `openFolder` and `showItemInFolder` are native `app-shell` sends of the Rust router; the open policy and the
   // reveal-only-if-it-exists rule are `gamelib_app::files` (goldens) and `files_native` (Rust tests).
 
-  // ── REQ-34.3-02: checkDiskSpace ────────────────────────────────────────────
-
-  it('REQ-34.3-02 checkDiskSpace (invoke) resolves real disk info for a valid path', async () => {
-    const { input, frames } = bootFresh({
-      reuseRegistry: true,
-      context: {
-        // getDiskInfo probes per platform: `df` on linux/darwin, a PowerShell CIM query on win32.
-        // Script the probe the host actually runs; the assertions below are the same on both.
-        script:
-          process.platform === 'win32'
-            ? [
-                {
-                  cmd: 'powershell',
-                  argv: [
-                    'Get-CimInstance',
-                    '-Class',
-                    'Win32_LogicalDisk',
-                    '-Property',
-                    'Caption,FreeSpace,Size',
-                    '|',
-                    'Select-Object',
-                    'Caption,FreeSpace,Size',
-                    '|',
-                    'ConvertTo-Json',
-                    '-Compress'
-                  ],
-                  result: {
-                    stdout: JSON.stringify({
-                      Caption: tmpdir().slice(0, 2),
-                      FreeSpace: 10240,
-                      Size: 102400
-                    })
-                  }
-                }
-              ]
-            : [
-                {
-                  cmd: 'df',
-                  argv: ['-P', '-k', tmpdir()],
-                  result: {
-                    stdout:
-                      'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk1 100 90 10 90% /'
-                  }
-                }
-              ]
-      }
-    })
-    writeInvoke(input, 'disk-1', 'checkDiskSpace', [tmpdir()])
-    await waitForResponse(frames, 'disk-1')
-
-    const response = frames.find((f) => f.id === 'disk-1') as
-      | {
-          ok: boolean
-          result?: {
-            free: number
-            diskSize: number
-            validPath: boolean
-            validFlatpakPath: boolean
-            message: string
-          }
-        }
-      | undefined
-    expect(response?.ok).toBe(true)
-    expect(typeof response?.result?.free).toBe('number')
-    expect(typeof response?.result?.diskSize).toBe('number')
-    expect(typeof response?.result?.validPath).toBe('boolean')
-    expect(typeof response?.result?.validFlatpakPath).toBe('boolean')
-    expect(response?.result?.message).toMatch(/\d.*\/.*\d/)
-  })
-
-  it('REQ-34.3-02 checkDiskSpace (invoke) rejects an invalid path, proving Path.parse validation still runs', async () => {
-    const { input, frames } = boot()
-    writeInvoke(input, 'disk-invalid-1', 'checkDiskSpace', [''])
-    await flush()
-
-    const response = frames.find((f) => f.id === 'disk-invalid-1') as
-      | { ok: boolean; error?: string }
-      | undefined
-    expect(response?.ok).toBe(false)
-    expect(response?.error).toBeDefined()
-  })
+  // Phase 98 (98-08): `checkDiskSpace` is a native `app-shell` invoke of the Rust router (`files_native::check_disk_space`); its disk
+  // parsing, the writability test and the reply are `gamelib_app::files`, pinned to goldens recorded from the TypeScript.
 
   // Phase 98 (98-08): `pathExists` is a native `app-shell` invoke of the Rust router (`files_native::path_exists`).
 
@@ -771,11 +665,10 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
   const CHANNEL_KINDS: Record<string, 'send' | 'invoke'> = {
     clearCache: 'send',
     clearAchievementCache: 'send',
-    resetHeroic: 'send',
-    checkDiskSpace: 'invoke'
+    resetHeroic: 'send'
   }
 
-  it("REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06 send-vs-handle contract: every one of this module's 4 channels is registered with the kind that matches main.ts", () => {
+  it("REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06 send-vs-handle contract: every one of this module's 3 channels is registered with the kind that matches main.ts", () => {
     boot()
 
     // Phase 72 D-09: the renderer removeFolder channel is gone.
@@ -807,12 +700,13 @@ describe('sidecar shell/files/diagnostics flows (Phase 34.3 Plan 01 — REQ-34.3
       'openFolder',
       'showConfigFileInFolder',
       'showItemInFolder',
-      'pathExists'
+      'pathExists',
+      'checkDiskSpace'
     ]) {
       expect(listenerRegistry.get(moved)?.length ?? 0).toBe(0)
       expect(handlerRegistry.has(moved)).toBe(false)
     }
-    expect(Object.keys(CHANNEL_KINDS)).toHaveLength(4) // 9 -> 8 at Phase 98 Plan 05: `getShellPath` is deleted; 8 -> 4 at 98-08
+    expect(Object.keys(CHANNEL_KINDS)).toHaveLength(3) // 9 -> 8 at Phase 98 Plan 05: `getShellPath` is deleted; 8 -> 3 at 98-08
 
     for (const [channel, kind] of Object.entries(CHANNEL_KINDS)) {
       if (kind === 'send') {

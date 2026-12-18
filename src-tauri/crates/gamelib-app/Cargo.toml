@@ -14,10 +14,19 @@ doctest = false
 # The shell's pure app logic (Phase 98, 98-04): decisions the Node sidecar used to make, ported as pure state machines and
 # functions so the shell handlers stay thin wrappers. Connectivity is the first (98-04); the store-embed repacking, file
 # containment and classification and game-info shaping follow in 98-07, 98-08 and 98-10 to 98-12. A leaf: serde and
-# serde_json only (both already in the lockfile), no `tauri`, no clock, no network, no IPC and no task, timer or child
-# process of its own, so the Rust shutdown contract has nothing to hold here: the shell owns every timer and spawn.
+# serde_json (both already in the lockfile) plus the Tauri-free `gamelib-info` formatter and `libc` below, no `tauri`, no clock,
+# no network, no IPC and no task, timer or child process of its own, so the Rust shutdown contract has nothing to hold here: the
+# shell owns every timer and spawn.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# `checkDiskSpace` (98-08): the reply's message is the same base-2 file size the system information prints, so the formatter is the one
+# in `gamelib-info` (a Tauri-free leaf already in the workspace), not a second copy.
+gamelib-info = { path = "../gamelib-info" }
+
+# The unix writability test is `access(path, W_OK)`, the question the install dialog's warning asks (98-08). `libc` is already in the
+# lockfile through the shell.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.186"
 
 [lints.clippy]
 dbg_macro = "deny"

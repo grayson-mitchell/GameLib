@@ -3,8 +3,8 @@
  * and 02, D-14, REQ-34.3-01/REQ-34.3-02/REQ-34.3-05/REQ-34.3-06/REQ-34.3-13).
  *
  * Registers 4 of this slice's 22 channels onto platformApi's `ipcMain`
- * recorder, importing the REAL `backend/utils.ts` / `backend/utils/filesystem`
- * functions UNCHANGED:
+ * recorder, importing the REAL `backend/utils.ts` functions UNCHANGED
+ * (`backend/utils/filesystem` was deleted by Phase 98 plan 98-08 with `checkDiskSpace`):
  *
  *   send (deps.ipc.on, 3; `removeFolder` deleted in Phase 72 D-09; `openSupportPage`/`openWeblate`/`openDiscordLink`/`openGithubSponsorsPage`/`openWikiLink` deleted in quick 261115-tk8; `openExternalUrl` moved to the Rust native router in Phase 83 plan 06 and `openLoginPage`/`openKofiPage`/`openWinePrefixFAQ`/`openSidInfoPage` in Phase 98 plan 98-05, and `openFolder`/`showConfigFileInFolder`/`showItemInFolder` in Phase 98 plan 98-08, see `nativeChannels.json`):
  *     - `clearCache` -> `utils.ts`'s `clearCache(undefined)` (88.1-18: the version-change flag no longer reaches it; the pci.ids name caches it spared are Rust's now and `clearCache` does not empty them)
@@ -21,13 +21,9 @@
  *       is added here or in `utils.ts`; the `app.relaunch()` -> `app.quit()` ordering race
  *       is fixed entirely inside `platformApi` by plan 34.3-05 (`main.ts:813`)
  *
- *   invoke (deps.ipc.handle, 1; `pathExists` moved to the Rust native router in Phase 98 plan 98-08):
- *     - `checkDiskSpace` -> `utils/filesystem`'s `getDiskInfo`/`isWritable`/
- *       `isAccessibleWithinFlatpakSandbox`, gated by the zod `Path` schema's
- *       `.parse()` — this throw-on-invalid-input IS the ASVS V5 control for
- *       this channel (T-34.3-01); it is preserved unchanged, never swapped
- *       for node's `path.parse` and never wrapped in a try/catch that would
- *       swallow the validation error (`main.ts:668-684`)
+ *   invoke (deps.ipc.handle, 0): `pathExists` and `checkDiskSpace` moved to the Rust native router in Phase 98 plan 98-08
+ *   (`checkDiskSpace`'s ASVS V5 control, the root-bearing path, is `gamelib_app::files::has_root`, pinned to goldens recorded from the
+ *   zod `Path` schema).
  *
  * A `send` channel registered with `deps.ipc.handle` (or the reverse) fails
  * 100% SILENTLY at runtime — no reject, no timeout, no console line (Phase 31
@@ -49,7 +45,6 @@
  * a channel, so a duplicate registration duplicates every frontend log line)
  * and drag `backend/ipc` (which imports the real `electron`) into this
  * module's import graph. This module therefore imports only from `../utils`,
- * `../utils/filesystem`, `../schemas`,
  * `../process/appPaths`, `../dialog/dialog`, `../logger`, `./sidecarRpc`,
  * `i18next`, `node:path`, `graceful-fs`, and `common/types`.
  *
@@ -73,23 +68,15 @@
 import type { AppState } from '../host/appState'
 import type { IpcRegistry } from './ipcRegistry'
 import {
-  getFileSize,
   clearCache,
   startLegendaryCleanup,
   clearAchievementCache,
   resetHeroic
 } from '../utils'
-import {
-  getDiskInfo,
-  isWritable,
-  isAccessibleWithinFlatpakSandbox
-} from '../utils/filesystem'
-import { Path } from '../schemas'
 import { showDialogBoxModalAuto } from '../dialog/dialog'
 import type { HostServices } from '../host'
 import { logInfo, LogPrefix } from '../logger'
 import i18next from 'i18next'
-import type { DiskSpaceData } from 'common/types'
 import type { ClearCacheDeps } from '../utils'
 import type { BootServices, StoreManagers } from '../services/types'
 import type { OnlineMonitor } from '../online_monitor'
@@ -102,21 +89,19 @@ function logSendFailure(channel: string, error: unknown): void {
 }
 
 /**
- * Registers this module's 4 shell/files/diagnostics channels (1 invoke + 3
- * send; quick 261115-tk8 deleted five link-opener sends, Phase 72 D-09 deleted
+ * Registers this module's 3 shell/files/diagnostics channels (3
+ * send, no invoke; quick 261115-tk8 deleted five link-opener sends, Phase 72 D-09 deleted
  * `removeFolder`, Phase 83 plan 06 moved `openExternalUrl` to Rust, Phase 98
  * plan 98-05 moved the four fixed-page openers, plan 98-08 moved `openFolder`,
- * `showConfigFileInFolder`, `showItemInFolder` and `pathExists`).
+ * `showConfigFileInFolder`, `showItemInFolder`, `pathExists` and `checkDiskSpace`).
  * Called once from `handlers.ts` — this module owns no side effects at
  * import time beyond the imports above; the caller decides when
  * registration onto the handler registry happens.
  */
 export function registerShellFilesFlows(deps: {
-  ipc: Pick<IpcRegistry, 'on' | 'handle'>
+  ipc: Pick<IpcRegistry, 'on'>
   managers: Pick<StoreManagers, 'library'>
   stores: ClearCacheDeps['stores']
-  /** The boot process runner (66.2); consumers converted by 66.2-05. */
-  runner: BootServices['runner']
   dialogs: ClearCacheDeps['dialogs']
   appState: ClearCacheDeps['appState'] & Pick<AppState, 'relaunch' | 'quit'>
   /** This boot's backend -> frontend push (66.4-15). */
@@ -261,31 +246,8 @@ export function registerShellFilesFlows(deps: {
     }).catch((error) => logSendFailure('resetHeroic', error))
   })
 
-  // ── invoke (2): filesystem/diagnostics ────────────────────────────────────
-
-  deps.ipc.handle(
-    'checkDiskSpace',
-    async (_event: unknown, ...args: unknown[]): Promise<DiskSpaceData> => {
-      // T-34.3-01 (mitigate): Path.parse is the zod schema's OWN validation —
-      // it throws on an invalid path. This is the ASVS V5 control for this
-      // channel; it must never be swapped for node's `path.parse` and must
-      // never be wrapped in a try/catch that swallows the rejection.
-      const parsedPath = Path.parse(args[0] as string)
-
-      const { freeSpace, totalSpace } = await getDiskInfo(deps, parsedPath)
-      const pathIsWritable = await isWritable(parsedPath)
-      const pathIsFlatpakAccessible =
-        isAccessibleWithinFlatpakSandbox(parsedPath)
-
-      return {
-        free: freeSpace,
-        diskSize: totalSpace,
-        validPath: pathIsWritable,
-        validFlatpakPath: pathIsFlatpakAccessible,
-        message: `${getFileSize(freeSpace)} / ${getFileSize(totalSpace)}`
-      }
-    }
-  )
+  // Phase 98 (98-08): `checkDiskSpace` and `pathExists` are native `app-shell` invokes of the Rust router, so this module registers no
+  // invoke channel any more.
 
   // Phase 98 (98-05, D-10): `getShellPath` is deleted (no renderer caller; the only other user of the expansion was a test).
 }

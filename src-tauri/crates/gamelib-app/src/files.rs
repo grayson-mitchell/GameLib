@@ -3,12 +3,13 @@
 //! TypeScript under `tests/fixtures/golden/files/`.
 //!
 //! No clock, no environment read, no process spawn: the shell hands in the roots, the probe results and the platform facts, so every
-//! rule here replays under a unit test on any host.
+//! rule here replays under a unit test on any host. The one filesystem question asked here is [`is_writable`].
 //!
 //! - [`contained_path`]: `assertContainedPath` (the renderer's app name must stay inside `GamesConfig`).
 //! - [`is_launchable_bundle`] and [`classify_folder_target`]: `isLaunchableBundle` and `classifyFolderTarget` (open a real directory,
 //!   reveal anything else, refuse a malformed one).
-//! - [`parse_df`], [`parse_logical_disk`] and [`disk_space_reply`]: the disk probe's parsing and the `checkDiskSpace` reply.
+//! - [`has_root`], [`first_existing_ancestor`], [`parse_df`], [`parse_logical_disk`], [`is_writable`] and [`disk_space_reply`]: the
+//!   `checkDiskSpace` argument check, the disk probe's target and parsing, the writability test and the reply.
 //!
 //! A refusal names a category and never the renderer's text (T-98-22).
 
@@ -323,4 +324,221 @@ pub fn classification_reply(result: &Result<FolderMode, Refusal>) -> Value {
         Ok(FolderMode::Reveal) => json!("reveal"),
         Err(refusal) => json!(refusal.kind()),
     }
+}
+
+/// What the disk probe measured, in bytes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DiskFigures {
+    pub free: f64,
+    pub total: f64,
+}
+
+impl DiskFigures {
+    /// What an unmeasurable disk answers: nothing free, nothing in total.
+    pub const ZERO: DiskFigures = DiskFigures {
+        free: 0.0,
+        total: 0.0,
+    };
+}
+
+/// `path.parse(value).root` is not empty: the zod `Path` schema's refinement on the running platform. A posix path is rooted by a
+/// leading `/`; a Windows path by a leading separator or a drive letter and a colon.
+pub fn has_root(path: &str, flavour: Flavour) -> bool {
+    let bytes = path.as_bytes();
+    match flavour {
+        Flavour::Posix => bytes.first() == Some(&b'/'),
+        Flavour::Win32 => {
+            matches!(bytes.first(), Some(b'/' | b'\\'))
+                || (bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':')
+        }
+    }
+}
+
+/// `findFirstExistingPath` (unix): `path` when `exists` accepts it, else its nearest ancestor `exists` accepts, else the root. Each step
+/// up is `join(path, '..')`: the path normalised, then its last segment dropped. The disk probe measures that directory, because `df`
+/// cannot measure a path that does not exist yet.
+pub fn first_existing_ancestor(path: &str, exists: &dyn Fn(&str) -> bool) -> String {
+    let mut current = path.to_string();
+    while !exists(&current) {
+        let mut segments = Vec::new();
+        push_segments(&mut segments, &current, is_posix_sep);
+        segments.pop();
+        let parent = format!("/{}", segments.join("/"));
+        if parent == current {
+            break;
+        }
+        current = parent;
+    }
+    current
+}
+
+/// `split(/\s+/)`: runs of whitespace separate, and a leading or trailing run leaves an empty first or last element.
+fn split_js_whitespace(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut in_whitespace = false;
+    for (index, c) in text.char_indices() {
+        if c.is_whitespace() {
+            if !in_whitespace {
+                in_whitespace = true;
+                out.push(&text[start..index]);
+            }
+        } else if in_whitespace {
+            in_whitespace = false;
+            start = index;
+        }
+    }
+    out.push(if in_whitespace { "" } else { &text[start..] });
+    out
+}
+
+/// `Number(text ?? 0)`: a missing column is 0, a blank one is 0 and one that is not a number is `NaN`.
+fn js_number(text: Option<&str>) -> f64 {
+    let Some(text) = text else {
+        return 0.0;
+    };
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return 0.0;
+    }
+    trimmed.parse::<f64>().unwrap_or(f64::NAN)
+}
+
+/// `getDiskInfo_unix`'s reading of `df -P -k <path>`: the second line, split on whitespace, columns 2 and 4 (1024-byte blocks), times
+/// 1024. A listing with no second line is the probe's failure, with its fixed text.
+pub fn parse_df(stdout: &str) -> Result<DiskFigures, &'static str> {
+    let Some(data_line) = stdout.split('\n').nth(1) else {
+        return Err("df output has no data line");
+    };
+    let columns = split_js_whitespace(data_line);
+    Ok(DiskFigures {
+        total: js_number(columns.get(1).copied()) * 1024.0,
+        free: js_number(columns.get(3).copied()) * 1024.0,
+    })
+}
+
+/// A JSON number, or `None` for `null` (and for anything else).
+fn disk_number(value: Option<&Value>) -> Option<Option<f64>> {
+    match value {
+        Some(Value::Null) => Some(None),
+        Some(Value::Number(number)) => Some(number.as_f64()),
+        _ => None,
+    }
+}
+
+/// `getDiskInfo_windows`'s reading of `Get-CimInstance Win32_LogicalDisk | ConvertTo-Json -Compress`: one disk object or an array of
+/// them, each with a text `Caption` and a number-or-null `FreeSpace` and `Size`. Output that does not parse or does not fit reads as no
+/// disks. The first disk with media (non-zero free and total) whose caption `path` starts with answers; no match is the zero figures.
+pub fn parse_logical_disk(stdout: &str, path: &str) -> DiskFigures {
+    let disks: Vec<Value> = match serde_json::from_str::<Value>(stdout) {
+        Ok(Value::Array(disks)) => disks,
+        Ok(one @ Value::Object(_)) => vec![one],
+        _ => Vec::new(),
+    };
+    let mut parsed = Vec::new();
+    for disk in &disks {
+        let caption = disk.get("Caption").and_then(Value::as_str);
+        let free = disk_number(disk.get("FreeSpace"));
+        let size = disk_number(disk.get("Size"));
+        match (caption, free, size) {
+            (Some(caption), Some(free), Some(size)) => parsed.push((caption, free, size)),
+            _ => return DiskFigures::ZERO,
+        }
+    }
+    for (caption, free, size) in parsed {
+        // A drive with no media answers null (or 0) for both figures: skipped.
+        let (Some(free), Some(size)) = (free, size) else {
+            continue;
+        };
+        if free == 0.0 || size == 0.0 {
+            continue;
+        }
+        if path.starts_with(caption) {
+            return DiskFigures { free, total: size };
+        }
+    }
+    DiskFigures::ZERO
+}
+
+/// `isAccessibleWithinFlatpakSandbox`: outside a Flatpak every path is reachable; inside one, a path under the runtime directory
+/// (`XDG_RUNTIME_DIR`, else `/run/user/`) is not. An empty `runtime_dir` counts as unset, as the TypeScript's `||` does.
+pub fn flatpak_accessible(is_flatpak: bool, runtime_dir: Option<&str>, path: &str) -> bool {
+    let runtime_dir = runtime_dir
+        .filter(|dir| !dir.is_empty())
+        .unwrap_or("/run/user/");
+    !is_flatpak || !path.starts_with(runtime_dir)
+}
+
+/// Whether the person can write to `path`. On unix this is `access(path, W_OK)`: the question the install dialog's warning asks. The
+/// TypeScript tested existence only (`access` with no mode), so a read-only directory passed; that is the one deliberate change in this
+/// family (see `deltas.json`). A path that does not exist is not writable, as before. Elsewhere it is the Windows write probe.
+#[cfg(unix)]
+pub fn is_writable(path: &str) -> bool {
+    let Ok(c_path) = std::ffi::CString::new(path) else {
+        return false;
+    };
+    // SAFETY: `c_path` is a valid NUL-terminated string that outlives the call; `access` reads it and writes nothing.
+    unsafe { libc::access(c_path.as_ptr(), libc::W_OK) == 0 }
+}
+
+/// Whether the person can write to `path`: the Windows write probe (see [`windows_write_probe`]).
+#[cfg(not(unix))]
+pub fn is_writable(path: &str) -> bool {
+    windows_write_probe(path)
+}
+
+/// `isWritable_windows`: a path that does not exist is not writable; a file is writable when it opens for update; a directory is
+/// writable when a probe file can be created in it and removed. The kernel answers the question, so a group-granted ACL (no per-user
+/// entry at all) is writable. Never changes an existing file: `r+` neither truncates nor writes, and the probe file is new.
+pub fn windows_write_probe(path: &str) -> bool {
+    let Ok(metadata) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !metadata.is_dir() {
+        return std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(path)
+            .is_ok();
+    }
+    let probe = std::path::Path::new(path).join(format!(
+        ".gamelib-write-probe-{}-{}.tmp",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_nanos())
+    ));
+    let created = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+        .is_ok();
+    // A cleanup failure changes neither the verdict nor the answer.
+    let _ = std::fs::remove_file(&probe);
+    created
+}
+
+/// A whole JS number as a JSON integer (the TypeScript's `JSON.stringify` prints `1024`, not `1024.0`); anything else as a float, and
+/// `NaN` as `null`.
+fn number_value(value: f64) -> Value {
+    if value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
+        json!(value as i64)
+    } else if value.is_finite() {
+        json!(value)
+    } else {
+        Value::Null
+    }
+}
+
+/// The `checkDiskSpace` reply: `{ free, diskSize, validPath, validFlatpakPath, message }`, the message being `<free> / <total>` in
+/// base-2 sizes (`1.5 GiB / 931.51 GiB`), as `getFileSize` printed them.
+pub fn disk_space_reply(figures: DiskFigures, valid_path: bool, valid_flatpak_path: bool) -> Value {
+    use gamelib_info::sysinfo::format::filesize;
+    json!({
+        "free": number_value(figures.free),
+        "diskSize": number_value(figures.total),
+        "validPath": valid_path,
+        "validFlatpakPath": valid_flatpak_path,
+        "message": format!("{} / {}", filesize(figures.free, true), filesize(figures.total, true)),
+    })
 }

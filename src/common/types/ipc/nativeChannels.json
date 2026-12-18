@@ -554,6 +554,21 @@
       "valid": [["/usr/bin/wine"], [""]],
       "invalid": [[], [null], [123], ["/a", "/b"]]
     },
+    "checkDiskSpace": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "path",
+          "type": "string",
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "DiskSpaceData",
+      "valid": [["/"], ["/home/user/Games"]],
+      "invalid": [[], [null], [123], ["/a", "/b"]]
+    },
     "storeEmbedHide": {
       "kind": "invoke",
       "slice": "app-shell",

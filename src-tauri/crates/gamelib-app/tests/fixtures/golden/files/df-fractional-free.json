@@ -1,0 +1,9 @@
+{
+  "kind": "parse_df",
+  "description": "blocks are whole numbers; a decimal is read as is",
+  "stdout": "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 100.5 90 10.25 90% /",
+  "result": {
+    "total": 102912,
+    "free": 10496
+  }
+}

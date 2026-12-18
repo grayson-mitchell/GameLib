@@ -1,0 +1,13 @@
+{
+  "kind": "disk_reply",
+  "description": "a tebibyte-sized disk",
+  "stdout": "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 3907029168 1000000000 2907029168 26% /",
+  "reply": {
+    "free": 2976797868032,
+    "diskSize": 4000797868032,
+    "validPath": true,
+    "validFlatpakPath": true,
+    "message": "2.71 TiB / 3.64 TiB"
+  },
+  "rejects": false
+}

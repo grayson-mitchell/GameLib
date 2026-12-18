@@ -189,7 +189,9 @@ describe('IPC schema coverage (D-15)', () => {
     // deleted (75 -> 71 registered).
     // Phase 98 Plan 07 (2026-12-18): the invoke floor 68 -> 58; the nine store-embed invokes went native on the `app-shell` slice (70 -> 61
     // registered, the same 3-wide scan-miss margin). The bounds send went native too (the send floor 26 holds with its margin).
-    expect(reg.invoke.size).toBeGreaterThan(58)
+    // Phase 98 Plan 08 (2026-12-18): the invoke floor 58 -> 56; `pathExists` and `checkDiskSpace` went native on the `app-shell` slice (61 -> 59
+    // registered, the same 3-wide scan-miss margin).
+    expect(reg.invoke.size).toBeGreaterThan(56)
     expect(reg.send.size).toBeGreaterThan(26)
     expect(reg.push.size).toBeGreaterThan(30)
   })

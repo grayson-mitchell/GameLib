@@ -1,0 +1,12 @@
+{
+  "kind": "df_target",
+  "description": "an existing file counts as existing",
+  "path": "{root}/a.txt",
+  "tree": [
+    {
+      "path": "a.txt",
+      "type": "file"
+    }
+  ],
+  "target": "{root}/a.txt"
+}

@@ -1,0 +1,13 @@
+{
+  "kind": "disk_reply",
+  "description": "a tiny disk stays in KiB",
+  "stdout": "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 1 0 1 0% /",
+  "reply": {
+    "free": 1024,
+    "diskSize": 1024,
+    "validPath": true,
+    "validFlatpakPath": true,
+    "message": "1 KiB / 1 KiB"
+  },
+  "rejects": false
+}

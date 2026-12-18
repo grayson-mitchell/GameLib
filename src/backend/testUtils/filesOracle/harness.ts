@@ -57,7 +57,7 @@ function filesGoldenMode(): GoldenMode {
   return process.env.GAMELIB_WRITE_FILES_GOLDEN === '1' ? 'write' : 'compare'
 }
 
-export type PathFlavour = 'posix' | 'win32'
+type PathFlavour = 'posix' | 'win32'
 
 export interface ContainmentCase {
   /** The golden's file name: a plain name. */
@@ -77,6 +77,33 @@ export interface ContainmentGolden {
   result: { ok: string } | { refused: 'escapes' }
 }
 
+/**
+ * Loads one module (through `load`, a synchronous require) over one flavour of `node:path`, whatever the host, plus any further stubs.
+ * The one place this harness mocks a module: a single call site, so the backend DI ceiling for this file stays at 1.
+ */
+function loadOverPath<T>(
+  flavour: PathFlavour,
+  load: () => T,
+  stubs: Record<string, () => unknown> = {}
+): T {
+  const flavoured = flavour === 'win32' ? nodePath.win32 : nodePath.posix
+  const mocks: Record<string, () => unknown> = {
+    'node:path': () => flavoured,
+    path: () => flavoured,
+    ...stubs
+  }
+  let loaded: T | undefined
+  jest.isolateModules(() => {
+    for (const [name, factory] of Object.entries(mocks)) {
+      jest.doMock(name, factory)
+    }
+    loaded = load()
+  })
+  for (const name of Object.keys(mocks)) jest.dontMock(name)
+  if (loaded === undefined) throw new Error('the module did not load')
+  return loaded
+}
+
 interface Guard {
   assertContainedPath: typeof assertContainedPath
   PathContainmentError: typeof PathContainmentError
@@ -84,18 +111,11 @@ interface Guard {
 
 /** `rendererPathGuard` loaded over one flavour of `node:path`, whatever the host. */
 function loadGuard(flavour: PathFlavour): Guard {
-  let guard: Guard | undefined
-  const flavoured = flavour === 'win32' ? nodePath.win32 : nodePath.posix
-  jest.isolateModules(() => {
-    jest.doMock('node:path', () => flavoured)
-    jest.doMock('path', () => flavoured)
+  return loadOverPath(
+    flavour,
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.isolateModules needs a synchronous require
-    guard = require('backend/sidecar/rendererPathGuard') as Guard
-  })
-  jest.dontMock('node:path')
-  jest.dontMock('path')
-  if (!guard) throw new Error('rendererPathGuard did not load')
-  return guard
+    () => require('backend/sidecar/rendererPathGuard') as Guard
+  )
 }
 
 /** Runs one containment case through the real `assertContainedPath` and records the resolved path or the refusal. */
@@ -136,23 +156,17 @@ interface OpenPolicy {
  * line per refusal, which this recorder does not record, and the real logger's module graph is not a path-flavour-neutral load.
  */
 function loadOpenPolicy(flavour: PathFlavour): OpenPolicy {
-  let policy: OpenPolicy | undefined
-  const flavoured = flavour === 'win32' ? nodePath.win32 : nodePath.posix
-  jest.isolateModules(() => {
-    jest.doMock('node:path', () => flavoured)
-    jest.doMock('path', () => flavoured)
-    jest.doMock('backend/logger', () => ({
-      logWarning: () => undefined,
-      LogPrefix: { Backend: 'Backend' }
-    }))
+  return loadOverPath(
+    flavour,
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.isolateModules needs a synchronous require
-    policy = require('backend/sidecar/openPolicy') as OpenPolicy
-  })
-  jest.dontMock('node:path')
-  jest.dontMock('path')
-  jest.dontMock('backend/logger')
-  if (!policy) throw new Error('openPolicy did not load')
-  return policy
+    () => require('backend/sidecar/openPolicy') as OpenPolicy,
+    {
+      'backend/logger': () => ({
+        logWarning: () => undefined,
+        LogPrefix: { Backend: 'Backend' }
+      })
+    }
+  )
 }
 
 export interface BundleCase {

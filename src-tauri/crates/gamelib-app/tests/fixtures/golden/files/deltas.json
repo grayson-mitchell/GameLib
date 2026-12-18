@@ -1,0 +1,4 @@
+{
+  "valid-path-read-only-directory": "The TypeScript's unix validPath was access(path) with no mode, so existence only: a read-only directory was valid and the install then failed. Rust asks access(path, W_OK), the question the dialog's warning exists to answer.",
+  "disk-reply-no-data-line": "The TypeScript rejected the invoke when df printed no data line, so the renderer saw a rejected promise. Rust answers zero figures with the path's real writability: a probe that cannot measure the disk is not a reason to fail the dialog."
+}

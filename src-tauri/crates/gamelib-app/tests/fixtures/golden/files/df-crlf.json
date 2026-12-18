@@ -1,0 +1,9 @@
+{
+  "kind": "parse_df",
+  "description": "a CRLF listing: the carriage return is trailing whitespace",
+  "stdout": "Filesystem 1024-blocks Used Available Capacity Mounted on\r\n/dev/sda1 100 90 10 90% /\r\n",
+  "result": {
+    "total": 102400,
+    "free": 10240
+  }
+}

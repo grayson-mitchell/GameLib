@@ -10,6 +10,7 @@ import type {
   AntiCheatInfo,
   AppManagementStatus,
   DMQueueElement,
+  DiskSpaceData,
   DownloadManagerState,
   GameInfo,
   GamelibFixStatus,
@@ -140,6 +141,9 @@ export interface NativeAsync {
   // Phase 98 (98-08): whether a path exists, answered by the Rust `app-shell` slice. The empty string and a path no filesystem can name
   // answer `false`; a non-string or an over-long path is refused.
   pathExists: (path: string) => Promise<boolean>
+  // Phase 98 (98-08): the disk a path is on (free and total bytes, the dialog's message), whether the path can be written and whether a
+  // Flatpak sandbox can reach it, answered by the Rust `app-shell` slice. A path the platform cannot root is refused.
+  checkDiskSpace: (path: string) => Promise<DiskSpaceData>
   getLogContent: (args: GetLogFileArgs) => string
   uploadLogFile: (
     name: string,

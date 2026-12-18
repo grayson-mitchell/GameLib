@@ -1,0 +1,10 @@
+{
+  "kind": "parse_logical_disk",
+  "description": "a disk object missing a key fails the whole parse: zero",
+  "stdout": "[{\"Caption\":\"C:\",\"FreeSpace\":10}]",
+  "path": "C:\\x",
+  "result": {
+    "free": 0,
+    "total": 0
+  }
+}

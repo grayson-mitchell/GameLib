@@ -1,0 +1,7 @@
+{
+  "kind": "path_has_root",
+  "description": "a bare drive is rooted",
+  "flavour": "win32",
+  "path": "C:",
+  "valid": true
+}

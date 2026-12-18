@@ -261,7 +261,6 @@ export function registerHandlers(deps: {
     storeRoot: deps.services.storeRoot,
     managers: deps.services.managers,
     stores: deps.services.stores,
-    runner: deps.services.runner,
     dialogs: deps.services.host.dialogs,
     appState: deps.services.host.appState,
     pushFrontendMessage: deps.services.host.pushFrontendMessage,

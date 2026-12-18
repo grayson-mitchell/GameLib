@@ -1,0 +1,7 @@
+{
+  "kind": "path_has_root",
+  "description": "a single letter is not a drive",
+  "flavour": "win32",
+  "path": "C",
+  "valid": false
+}

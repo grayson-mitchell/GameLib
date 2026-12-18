@@ -147,7 +147,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 273 -> 271 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts` and `utils/openDialog.ts` deleted; measured 271.
     // 271 -> 270 at Phase 98 plan 98-06 (2026-12-18): `dialog/displayAck.ts` deleted; measured 270.
     // 270 -> 268 at Phase 98 plan 98-07 (2026-12-18): `sidecar/storeEmbedFlowRegistration.ts` and `store/storeEmbedSeam.ts` deleted (the ten store-embed channels are native `app-shell` channels); measured 268.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 268)
+    // 268 -> 265 at Phase 98 plan 98-08 (2026-12-18): `utils/filesystem/{index,unix,windows}.ts` deleted (`checkDiskSpace` is a native `app-shell` invoke); measured 265.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 265)
   })
 
   const FORBIDDEN = [
@@ -435,7 +436,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 273 -> 271 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts` and `utils/openDialog.ts` deleted; measured 271.
     // 271 -> 270 at Phase 98 plan 98-06 (2026-12-18): `dialog/displayAck.ts` deleted; measured 270.
     // 270 -> 268 at Phase 98 plan 98-07 (2026-12-18): see the 66.1 floor above; measured 268.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 268)
+    // 268 -> 265 at Phase 98 plan 98-08 (2026-12-18): see the 66.1 floor above; measured 265.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 265)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {

@@ -27,7 +27,7 @@ import { legendaryFrontendMessagesArgs } from './legendary'
 import { mainProcessAsyncArgs, mainProcessSyncArgs } from './mainProcess'
 import { windowAsyncArgs, windowSyncArgs } from './window'
 import { testStubsAsyncArgs, testStubsSyncArgs } from './testStubs'
-import { shellFilesAsyncArgs, shellFilesSyncArgs } from './shellFiles'
+import { shellFilesSyncArgs } from './shellFiles'
 import {
   sidecarInternalCallers,
   sidecarInternalInvokeArgs,
@@ -51,7 +51,6 @@ function mergeChannelEntries(
 
 const inboundEntries = mergeChannelEntries(
   defineChannelEntries('send', shellFilesSyncArgs),
-  defineChannelEntries('invoke', shellFilesAsyncArgs),
   defineChannelEntries('invoke', installAsyncArgs),
   defineChannelEntries('invoke', wineToolsAsyncArgs),
   defineChannelEntries('invoke', oauthLoginAsyncArgs),

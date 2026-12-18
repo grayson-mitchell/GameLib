@@ -1,0 +1,7 @@
+{
+  "kind": "path_has_root",
+  "description": "a path with a leading backslash is rooted",
+  "flavour": "win32",
+  "path": "\\Games",
+  "valid": true
+}

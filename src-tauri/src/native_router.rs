@@ -739,6 +739,7 @@ impl NativeRouter {
         // Phase 98 (98-08): the files family's existence check, answered by `files_native` on the blocking pool. The sidecar no longer
         // registers it (one owner).
         invoke.insert("pathExists", files_native::path_exists);
+        invoke.insert("checkDiskSpace", files_native::check_disk_space);
         invoke.insert("storeEmbedShow", store_embed_native::store_embed_show);
         invoke.insert("storeEmbedClose", store_embed_native::store_embed_close);
         invoke.insert("storeEmbedBack", store_embed_native::store_embed_back);
@@ -1664,9 +1665,11 @@ mod tests {
     #[test]
     fn the_router_does_not_claim_sidecar_channels() {
         let router = router();
-        assert!(router.invoke_handler("pathExists").is_none());
-        assert!(router.send_validator("pathExists").is_none());
-        assert!(router.route_send("pathExists", &[]).is_none());
+        // Phase 98 (98-08): `pathExists` moved to the native router, so the sidecar-owned examples are `getInstallInfo` (an invoke) and
+        // `clearCache` (a send).
+        assert!(router.invoke_handler("getInstallInfo").is_none());
+        assert!(router.send_validator("clearCache").is_none());
+        assert!(router.route_send("clearCache", &[]).is_none());
         assert!(router.invoke_handler("").is_none());
         assert!(router.invoke_handler("getHeroicVersion").is_some());
     }

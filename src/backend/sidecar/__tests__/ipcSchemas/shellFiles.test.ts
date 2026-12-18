@@ -1,7 +1,4 @@
-import {
-  shellFilesAsyncArgs,
-  shellFilesSyncArgs
-} from 'common/types/ipc/shellFiles'
+import { shellFilesSyncArgs } from 'common/types/ipc/shellFiles'
 import {
   expectFixtureCoverage,
   runFixtureTable,
@@ -22,20 +19,9 @@ const syncTable: FixtureTable<typeof shellFilesSyncArgs> = {
   resetHeroic: noArgs
 }
 
-const asyncTable: FixtureTable<typeof shellFilesAsyncArgs> = {
-  checkDiskSpace: {
-    valid: [['/home/user/Games'], ['C:\\Games']],
-    invalid: [[], [123]]
-  }
-}
-
 describe('shellFiles IPC schemas', () => {
   it('has a fixture for every sync channel', () => {
     expectFixtureCoverage(shellFilesSyncArgs, syncTable)
   })
-  it('has a fixture for every async channel', () => {
-    expectFixtureCoverage(shellFilesAsyncArgs, asyncTable)
-  })
   runFixtureTable(shellFilesSyncArgs, syncTable)
-  runFixtureTable(shellFilesAsyncArgs, asyncTable)
 })

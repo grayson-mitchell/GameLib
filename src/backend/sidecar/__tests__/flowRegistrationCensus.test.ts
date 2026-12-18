@@ -176,7 +176,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 98 Plan 08 (2026-12-18): send 6 -> 5 -- `showConfigFileInFolder` is a native `app-shell` send of the Rust router.
   // Phase 98 Plan 08 (2026-12-18): send 5 -> 3, invoke 2 -> 1 -- `openFolder` and `showItemInFolder` are native `app-shell` sends and `pathExists`
   // a native `app-shell` invoke of the Rust router.
-  'shellFilesFlowRegistration.ts': { invoke: 1, send: 3 },
+  // Phase 98 Plan 08 (2026-12-18): invoke 1 -> 0 -- `checkDiskSpace` is a native `app-shell` invoke of the Rust router.
+  'shellFilesFlowRegistration.ts': { invoke: 0, send: 3 },
   // Quick 261012-ca6 (2026-10-12): invoke 4 -> 6, send 3 -> 1 -- `addShortcut` and
   // `removeShortcut` moved from send to invoke so the renderer can learn the write's outcome.
   // Phase 94 Plan 11: invoke 6 -> 5 -- `shortcutsExists` is the scheduled resolver `resolveShortcutsExists`
@@ -407,8 +408,10 @@ function callSiteComments(): { call: string; comment: string }[] {
  * Lowered 57 -> 56 by Phase 98 Plan 08 (2026-12-18): `showConfigFileInFolder` went native. The floor is the measured count.
  *
  * Lowered 56 -> 53 by Phase 98 Plan 08 (2026-12-18): `openFolder`, `showItemInFolder` and `pathExists` went native. The floor is the measured count.
+ *
+ * Lowered 53 -> 52 by Phase 98 Plan 08 (2026-12-18): `checkDiskSpace` went native (shellFiles invoke 1 -> 0). The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 53
+const REGISTRATIONS_FLOOR = 52
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -480,7 +483,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=53 registrations, >=10 modules with at least one)', () => {
+    it('the registration counter finds the family (>=52 registrations, >=10 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send

@@ -11,13 +11,14 @@ use std::path::PathBuf;
 
 use gamelib_app::files::{
     classification_reply, classify_folder_target, contained_path, containment_reply,
-    is_launchable_bundle, Flavour, FolderProbe,
+    disk_space_reply, first_existing_ancestor, flatpak_accessible, has_root, is_launchable_bundle,
+    is_writable, parse_df, parse_logical_disk, Flavour, FolderProbe,
 };
 use serde_json::Value;
 
 /// The fewest cases the family may hold. The replay fails below it, and so does the manifest's floor, so deleting goldens (or
 /// lowering the JSON alone) cannot turn the replay vacuous. Raise it with the case table.
-const CASE_FLOOR: usize = 84;
+const CASE_FLOOR: usize = 135;
 
 fn family_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/golden/files")
@@ -148,7 +149,129 @@ fn replay_case(id: &str, golden: &Value) {
             };
             assert_eq!(classification_reply(&result), golden["outcome"], "{id}");
         }
+        "parse_df" => {
+            let result = match parse_df(text(golden, "stdout")) {
+                Ok(figures) => serde_json::json!({
+                    "total": figure_value(figures.total),
+                    "free": figure_value(figures.free),
+                }),
+                Err(error) => serde_json::json!({ "error": error }),
+            };
+            assert_eq!(result, golden["result"], "{id}");
+        }
+        "parse_logical_disk" => {
+            let figures = parse_logical_disk(text(golden, "stdout"), text(golden, "path"));
+            let result = serde_json::json!({
+                "free": figure_value(figures.free),
+                "total": figure_value(figures.total),
+            });
+            assert_eq!(result, golden["result"], "{id}");
+        }
+        "disk_reply" => {
+            // The reply is built from the figures `df` printed, for a path that exists outside a Flatpak sandbox. A listing with
+            // no data line is the TypeScript's rejection (`rejects`), which the shell answers with zero figures instead.
+            let parsed = parse_df(text(golden, "stdout"));
+            if golden["rejects"].as_bool().unwrap() {
+                assert!(
+                    parsed.is_err(),
+                    "{id}: the TypeScript rejected, so must the parse"
+                );
+                return;
+            }
+            let reply = disk_space_reply(parsed.unwrap(), true, true);
+            assert_eq!(reply, golden["reply"], "{id}");
+        }
+        "path_has_root" => {
+            let flavour = Flavour::from_name(text(golden, "flavour")).expect("a known flavour");
+            assert_eq!(
+                has_root(text(golden, "path"), flavour),
+                golden["valid"].as_bool().unwrap(),
+                "{id}"
+            );
+        }
+        "df_target" => {
+            if !cfg!(unix) {
+                return;
+            }
+            let root = TempRoot::new(id);
+            build_tree(&root.0, golden["tree"].as_array().unwrap());
+            let root_text = root.0.to_str().unwrap();
+            let path = text(golden, "path").replace("{root}", root_text);
+            let target = first_existing_ancestor(&path, &|candidate| {
+                std::path::Path::new(candidate).exists()
+            });
+            assert_eq!(
+                target.replace(root_text, "{root}"),
+                text(golden, "target"),
+                "{id}"
+            );
+        }
+        "valid_path" => {
+            if !cfg!(unix) {
+                return;
+            }
+            let root = TempRoot::new(id);
+            build_tree(&root.0, golden["tree"].as_array().unwrap());
+            let path = text(golden, "path").replace("{root}", root.0.to_str().unwrap());
+            assert_eq!(
+                is_writable(&path),
+                golden["validPath"].as_bool().unwrap(),
+                "{id}"
+            );
+        }
         other => panic!("{id}: unknown golden kind {other}"),
+    }
+}
+
+/// A figure as the golden holds it: a whole number as an integer, `NaN` as `null`.
+fn figure_value(value: f64) -> Value {
+    if value.is_nan() {
+        Value::Null
+    } else if value.fract() == 0.0 {
+        serde_json::json!(value as i64)
+    } else {
+        serde_json::json!(value)
+    }
+}
+
+#[test]
+fn the_flatpak_rule_reads_the_runtime_directory() {
+    // Not recorded: the TypeScript read `process.env` and a module constant, so the rule is pinned here against its text.
+    assert!(flatpak_accessible(
+        false,
+        Some("/run/user/1000"),
+        "/run/user/1000/x"
+    ));
+    assert!(flatpak_accessible(
+        true,
+        Some("/run/user/1000"),
+        "/home/u/Games"
+    ));
+    assert!(!flatpak_accessible(
+        true,
+        Some("/run/user/1000"),
+        "/run/user/1000/x"
+    ));
+    assert!(!flatpak_accessible(true, None, "/run/user/1000/x"));
+    assert!(!flatpak_accessible(true, Some(""), "/run/user/1000/x"));
+    assert!(flatpak_accessible(true, None, "/home/u"));
+}
+
+#[test]
+fn the_disk_goldens_hold_the_awkward_listings() {
+    let (cases, _, deltas) = load_family();
+    let kinds = |kind: &str| cases.iter().filter(|(_, g)| g["kind"] == kind).count();
+    assert!(kinds("parse_df") >= 10, "too few df listings");
+    assert!(
+        kinds("parse_logical_disk") >= 15,
+        "too few logical-disk listings"
+    );
+    assert!(kinds("df_target") >= 8, "too few df targets");
+    assert!(kinds("path_has_root") >= 15, "too few path-root cases");
+    assert!(kinds("disk_reply") >= 7, "too few reply cases");
+    // The two deliberate differences are recorded, each with its reason.
+    for id in ["valid-path-read-only-directory", "disk-reply-no-data-line"] {
+        assert!(deltas.contains_key(id), "{id} is a delta and has no reason");
     }
 }
 

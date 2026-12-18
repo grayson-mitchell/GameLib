@@ -1,0 +1,9 @@
+{
+  "kind": "parse_df",
+  "description": "a lone newline has a blank second line: zero",
+  "stdout": "\n",
+  "result": {
+    "total": 0,
+    "free": 0
+  }
+}

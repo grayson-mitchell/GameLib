@@ -1,12 +1,6 @@
 import { z } from 'zod'
 
-import type { DiskSpaceData } from '../../types'
-import {
-  nonEmptyString,
-  optionalArg,
-  type InvokeFns,
-  type SendFns
-} from './schemaTypes'
+import { nonEmptyString, optionalArg, type SendFns } from './schemaTypes'
 
 const noArgs = z.tuple([])
 
@@ -19,17 +13,7 @@ export const shellFilesSyncArgs = {
   resetHeroic: noArgs
 }
 
-export const shellFilesAsyncArgs = {
-  // The empty string is left to the handler's Path.parse (D-05).
-  checkDiskSpace: z.tuple([z.string().max(4096)])
-}
-
-interface ShellFilesAsyncReturns {
-  checkDiskSpace: Promise<DiskSpaceData>
-}
+// Phase 98 (98-08): `checkDiskSpace` is a native `app-shell` invoke of the Rust router (nativeChannels.json), so this module holds no
+// invoke channel any more.
 
 export type ShellFilesSync = SendFns<typeof shellFilesSyncArgs>
-export type ShellFilesAsync = InvokeFns<
-  typeof shellFilesAsyncArgs,
-  ShellFilesAsyncReturns
->

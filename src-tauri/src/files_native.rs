@@ -12,12 +12,16 @@
 
 use crate::native_router::{invalid_args, AppOp, NativeCtx, NativeFuture, SendPayload};
 use gamelib_app::files::{
-    classify_folder_target, contained_path, Flavour, FolderMode, FolderProbe,
+    classify_folder_target, contained_path, disk_space_reply, first_existing_ancestor,
+    flatpak_accessible, has_root, is_writable, parse_df, parse_logical_disk, DiskFigures, Flavour,
+    FolderMode, FolderProbe,
 };
 use gamelib_core::paths::{join, Platform};
+use gamelib_core::process::ProcessRunner;
 use serde_json::Value;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 /// The longest path or name argument, in UTF-16 code units (the sidecar's zod `nonEmptyString()` default).
 const ARG_MAX_UTF16: usize = 4096;
@@ -166,6 +170,85 @@ pub(crate) fn path_exists(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFutur
             .await
             .map_err(|e| e.to_string())?;
         Ok(Value::Bool(exists))
+    })
+}
+
+/// How long the disk probe (`df` or PowerShell) may run: the sidecar's 30 s.
+const DISK_PROBE_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The argv the Windows probe passes PowerShell, verbatim from the TypeScript: the pipes are separate arguments PowerShell joins into one
+/// command line.
+const POWERSHELL_DISK_ARGV: [&str; 11] = [
+    "Get-CimInstance",
+    "-Class",
+    "Win32_LogicalDisk",
+    "-Property",
+    "Caption,FreeSpace,Size",
+    "|",
+    "Select-Object",
+    "Caption,FreeSpace,Size",
+    "|",
+    "ConvertTo-Json",
+    "-Compress",
+];
+
+/// The disk `path` is on, measured by a short synchronous-style probe through `runner` (a `gamelib-proc` helper in the shell): `df -P -k`
+/// over the nearest existing ancestor on unix, `Win32_LogicalDisk` on Windows. A probe that cannot run (spawn failure or timeout), or a
+/// `df` listing with no data line, measures nothing: the zero figures, not a rejected invoke (a deliberate change, `deltas.json`).
+async fn disk_figures(
+    runner: &dyn ProcessRunner,
+    platform: Platform,
+    path: &str,
+    exists: impl Fn(&str) -> bool,
+) -> DiskFigures {
+    if platform == Platform::Win32 {
+        let argv = POWERSHELL_DISK_ARGV.iter().map(|a| a.to_string()).collect();
+        let output = runner.run("powershell", argv, DISK_PROBE_TIMEOUT).await;
+        return parse_logical_disk(&output.stdout, path);
+    }
+    let target = first_existing_ancestor(path, &exists);
+    let argv = vec!["-P".to_string(), "-k".to_string(), target];
+    let output = runner.run("df", argv, DISK_PROBE_TIMEOUT).await;
+    if output.code.is_none() {
+        return DiskFigures::ZERO;
+    }
+    parse_df(&output.stdout).unwrap_or(DiskFigures::ZERO)
+}
+
+/// The `checkDiskSpace` reply for `path`: the figures, whether the path can be written, whether a Flatpak sandbox can reach it, and the
+/// message the dialog prints. The writability test and the existence walk are filesystem calls, so they run on the blocking pool.
+async fn check_disk_space_with(
+    runner: Arc<dyn ProcessRunner>,
+    platform: Platform,
+    path: String,
+    flatpak: Option<(bool, Option<String>)>,
+) -> Result<Value, String> {
+    // The existence walk is a handful of `stat`s; only the child runs long, and that is awaited.
+    let figures = disk_figures(&*runner, platform, &path, |p| Path::new(p).exists()).await;
+    let probe_path = path.clone();
+    let writable = tauri::async_runtime::spawn_blocking(move || is_writable(&probe_path))
+        .await
+        .map_err(|e| e.to_string())?;
+    let (is_flatpak, runtime_dir) = flatpak.unwrap_or((false, None));
+    let accessible = flatpak_accessible(is_flatpak, runtime_dir.as_deref(), &path);
+    Ok(disk_space_reply(figures, writable, accessible))
+}
+
+/// `checkDiskSpace` (invoke, slice `app-shell`): free and total bytes of the disk the path is on, whether the path can be written and
+/// whether a Flatpak sandbox can reach it. A path the platform cannot root (`path.parse(path).root` empty) is refused as the zod `Path`
+/// schema refused it (T-34.3-01, the ASVS V5 control for this channel).
+pub(crate) fn check_disk_space(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let path = path_arg("checkDiskSpace", &args)?;
+        let platform = Platform::current();
+        if !has_root(&path, flavour_of(platform)) {
+            return Err(invalid_args("checkDiskSpace", &["0"], &["custom"]));
+        }
+        let runner: Arc<dyn ProcessRunner> =
+            Arc::new(gamelib_proc::runner::ProcRunner::helper("check-disk-space"));
+        let flatpak = std::env::var("FLATPAK_ID").ok().filter(|id| !id.is_empty());
+        let flatpak = Some((flatpak.is_some(), std::env::var("XDG_RUNTIME_DIR").ok()));
+        check_disk_space_with(runner, platform, path, flatpak).await
     })
 }
 
@@ -445,6 +528,168 @@ mod tests {
             assert!(
                 classify_folder_target(input, Flavour::Posix, &RealProbe).is_err(),
                 "a folder-shape case was classified: {input:?}"
+            );
+        }
+    }
+
+    /// A runner that records each call and answers one scripted output.
+    struct FakeRunner {
+        calls: Mutex<Vec<(String, Vec<String>, Duration)>>,
+        output: gamelib_core::process::RunOutput,
+    }
+
+    impl FakeRunner {
+        fn answering(code: Option<i32>, stdout: &str) -> Arc<FakeRunner> {
+            Arc::new(FakeRunner {
+                calls: Mutex::new(Vec::new()),
+                output: gamelib_core::process::RunOutput {
+                    code,
+                    stdout: stdout.to_string(),
+                    stderr: String::new(),
+                },
+            })
+        }
+    }
+
+    impl ProcessRunner for FakeRunner {
+        fn run(
+            &self,
+            program: &str,
+            argv: Vec<String>,
+            timeout: Duration,
+        ) -> gamelib_core::process::BoxFuture<gamelib_core::process::RunOutput> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push((program.to_string(), argv, timeout));
+            let output = self.output.clone();
+            Box::pin(async move { output })
+        }
+
+        fn spawn_streaming(
+            &self,
+            _program: &str,
+            _argv: Vec<String>,
+        ) -> std::io::Result<gamelib_core::process::StreamingChild> {
+            Err(std::io::Error::other("not scripted"))
+        }
+    }
+
+    const DF_LISTING: &str =
+        "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/x 2097152 1048576 1048576 50% /";
+
+    fn disk_reply(
+        runner: &Arc<FakeRunner>,
+        platform: Platform,
+        path: &str,
+        flatpak: Option<(bool, Option<String>)>,
+    ) -> Value {
+        tauri::async_runtime::block_on(check_disk_space_with(
+            runner.clone(),
+            platform,
+            path.to_string(),
+            flatpak,
+        ))
+        .expect("the reply is built")
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn check_disk_space_asks_df_about_the_nearest_existing_ancestor() {
+        let tree = TempDir::new("disk-unix");
+        let missing = format!("{}/not/yet/here", tree.path(""));
+        let runner = FakeRunner::answering(Some(0), DF_LISTING);
+        let reply = disk_reply(&runner, Platform::Linux, &missing, None);
+        let calls = runner.calls.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].0, "df");
+        assert_eq!(calls[0].1[..2], ["-P", "-k"]);
+        assert!(Path::new(&calls[0].1[2]).exists());
+        assert_eq!(calls[0].2, Duration::from_secs(30));
+        assert_eq!(reply["free"], json!(1073741824_u64));
+        assert_eq!(reply["diskSize"], json!(2147483648_u64));
+        assert_eq!(reply["message"], json!("1 GiB / 2 GiB"));
+        // The path does not exist, so it cannot be written; no Flatpak facts means the sandbox rule passes.
+        assert_eq!(reply["validPath"], json!(false));
+        assert_eq!(reply["validFlatpakPath"], json!(true));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn check_disk_space_reports_an_existing_directory_as_writable() {
+        let tree = TempDir::new("disk-writable");
+        let runner = FakeRunner::answering(Some(0), DF_LISTING);
+        let reply = disk_reply(&runner, Platform::Linux, &tree.path(""), None);
+        assert_eq!(reply["validPath"], json!(true));
+    }
+
+    #[test]
+    fn check_disk_space_answers_zero_figures_when_the_probe_cannot_measure() {
+        // A spawn failure or a timeout (no exit code), and a listing with no data line.
+        for runner in [
+            FakeRunner::answering(None, ""),
+            FakeRunner::answering(
+                Some(0),
+                "Filesystem 1024-blocks Used Available Capacity Mounted on",
+            ),
+            FakeRunner::answering(Some(1), ""),
+        ] {
+            let reply = disk_reply(&runner, Platform::Linux, "/", None);
+            assert_eq!(reply["free"], json!(0));
+            assert_eq!(reply["diskSize"], json!(0));
+            assert_eq!(reply["message"], json!("0 B / 0 B"));
+        }
+    }
+
+    #[test]
+    fn check_disk_space_asks_powershell_with_the_argv_the_sidecar_used() {
+        let listing = r#"[{"Caption":"C:","FreeSpace":10,"Size":100}]"#;
+        let runner = FakeRunner::answering(Some(0), listing);
+        let reply = disk_reply(&runner, Platform::Win32, "C:\\Games", None);
+        let calls = runner.calls.lock().unwrap();
+        assert_eq!(calls[0].0, "powershell");
+        assert_eq!(
+            calls[0].1.join(" "),
+            "Get-CimInstance -Class Win32_LogicalDisk -Property Caption,FreeSpace,Size | Select-Object Caption,FreeSpace,Size | ConvertTo-Json -Compress"
+        );
+        assert_eq!(reply["free"], json!(10));
+        assert_eq!(reply["diskSize"], json!(100));
+    }
+
+    #[test]
+    fn check_disk_space_keeps_the_runtime_directory_out_of_a_flatpak_sandbox() {
+        let runner = FakeRunner::answering(Some(0), DF_LISTING);
+        let inside = Some((true, Some("/run/user/1000".to_string())));
+        let reply = disk_reply(
+            &runner,
+            Platform::Linux,
+            "/run/user/1000/doc",
+            inside.clone(),
+        );
+        assert_eq!(reply["validFlatpakPath"], json!(false));
+        let reply = disk_reply(&runner, Platform::Linux, "/home/u/Games", inside);
+        assert_eq!(reply["validFlatpakPath"], json!(true));
+    }
+
+    #[test]
+    fn check_disk_space_refuses_a_bad_shape_and_a_path_with_no_root() {
+        let (ctx, _host) = ctx_over(Platform::current(), "/home/u/.config/GameLib");
+        let ask =
+            |args: Vec<Value>| tauri::async_runtime::block_on(check_disk_space(ctx.clone(), args));
+        for bad in [
+            vec![],
+            vec![json!(1)],
+            vec![json!(null)],
+            vec![json!("/a"), json!("/b")],
+            vec![json!("x".repeat(4097))],
+            vec![json!("")],
+            vec![json!("relative/dir")],
+        ] {
+            let refused = ask(bad).expect_err("a bad argument is refused");
+            assert!(refused.starts_with(crate::ipc_contract::IPC_INVALID_ARGS_MARKER));
+            assert!(
+                !refused.contains("relative/dir"),
+                "the path is never echoed"
             );
         }
     }

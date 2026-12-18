@@ -1,0 +1,12 @@
+{
+  "kind": "df_target",
+  "description": "several missing levels walk up to the first that exists",
+  "path": "{root}/games/a/b/c",
+  "tree": [
+    {
+      "path": "games",
+      "type": "dir"
+    }
+  ],
+  "target": "{root}/games"
+}
