@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.1"
 current_phase_name: Shell cutover — settings, engine facts and shortcuts
 status: executing
-stopped_at: Completed 98.1-09-PLAN.md
-last_updated: "2026-12-18T16:16:30.424Z"
+stopped_at: Completed 98.1-10-PLAN.md
+last_updated: "2026-12-18T16:53:38.658Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 98.1 execution started
-state_head: a5596d279cd2ec03d90ce4a972482d7770379892
+state_head: db64932749dee474ea2a98cf1d9e66d8c3ae62a3
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 948
-  completed_plans: 934
+  completed_plans: 935
   percent: 66
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.1 (Shell cutover — settings, engine facts and shortcuts) — EXECUTING
-Plan: 11 of 17
+Plan: 12 of 17
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 98.1 execution started
 
@@ -1042,6 +1042,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.1 P17 | 27min | 2 tasks | 35 files |
 | Phase 98.1 P08 | 35min | 3 tasks | 40 files |
 | Phase 98.1 P09 | 35min | 2 tasks | 58 files |
+| Phase 98.1 P10 | 35min | 2 tasks | 89 files |
 
 ## Accumulated Context
 
@@ -2519,6 +2520,8 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.1]: 98.1-17: every settings channel is native; the 98.2 native launch must await settings_native::settings_barrier (pending todo)
 - [Phase 98.1]: 98.1-08: per-game writes from the install dialogs and the launch store only set keys; a failed dialog save stops the install and says so
 - [Phase 98.1]: 98.1-09: tray colour and language are native settings sends; the sidecar is no longer told of a language change, so its own strings keep the old language until relaunch
+- [Phase 98.1]: 98.1-10: getCrossoverIndex left LONG_RUNNING_CHANNELS (a native invoke has no sidecar transport bound)
+- [Phase 98.1]: 98.1-10: a malformed setRunsForMe answers the current map and writes nothing; the old wire refused it at the zod check before the handler
 
 ### Pending Todos
 
@@ -2563,6 +2566,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - Phase 90.2 live gate failed 3/6 (D-12 not passed): gap closure for todos 2026-12-06-steam-* (helper-spawn false failure blocks uninstall and Restart Steam now; update hand-off; stale update state; launch watch hand-off; Refresh not refreshing UI; pending-adoption record dropped), then a signed re-run of items 1, 2, 4.
 - [Phase 95] Open after re-verification: 7 Info review findings (95-REVIEW IN-01..IN-07, ledger in 95-REVIEW-DISPOSITION.md); TS bottle writers (originalRestore.ts, bridgeConfig.ts) are atomic and contained but cannot take the Rust per-bottle PlacementLock (WR-07 residue; moving the `.gamelib-orig` write behind a Rust channel is the full fix); a PICS read already in flight at quit can outlive the 1.5 s backfill grace (WR-02 residue, bounded by the bulk timeout).
 - 92.2-22: pre-push scan hit 1 (home path, 92.3 planner commit a6cdac2e3a); push and three-OS CI not run. Operator decision needed: accept, redact or rewrite.
+- 98.1-10: pnpm backend-di-ceilings fails on two jest.mock violations from 98.1-05 and 98.1-08 (deferred-items.md); pre-push and lint.yml run it
 
 ### Quick Tasks Completed
 
@@ -2983,8 +2987,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-18T16:16:01.295Z
-Stopped at: Completed 98.1-09-PLAN.md
+Last session: 2026-12-18T16:53:08.756Z
+Stopped at: Completed 98.1-10-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
