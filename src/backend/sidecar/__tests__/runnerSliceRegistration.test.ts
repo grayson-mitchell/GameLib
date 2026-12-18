@@ -192,8 +192,8 @@ const RUNNER_MISC_CHANNELS = [
   // Phase 34.6 Plan 10 (REQ-34.6-04/08/09): the last three of the phase's 24 late-discovered
   // channels, ported into this module's real registration. All 3 are invoke-kind.
   // Phase 92.3 Plan 11: `getDefaultSavePath` left this list -- it is a native `app-shell` channel.
-  'getAchievements',
-  'getPlaytimeFromRunner'
+  // Phase 98.1 Plan 11: `getPlaytimeFromRunner` left this list -- it is a native `app-shell` channel.
+  'getAchievements'
 ]
 
 // Phase 34.6 Plan 08 (REQ-34.6-01/08/13) ported the 8 EOS overlay channels into the sidecar. Phase 91.1 Plan 22 (D-22) moved all eight to the
@@ -492,7 +492,8 @@ describe('completeness — all 66 channels are registered with the right kind, a
     // Phase 98 Plan 05 (2026-12-18, D-10): `getCometVersion` is deleted -- 8-1=7.
     // Phase 98.1 Plan 10 (2026-12-19): `getRunsForMeMap` is a native channel -- 7-1=6; `setRunsForMe` and
     // `getCrossoverIndex` are native too and their module is deleted -- 6-2=4.
-    expect(handleChannels.length).toBe(4)
+    // Phase 98.1 Plan 11: 4 -> 3, `getPlaytimeFromRunner` is a native `app-shell` channel.
+    expect(handleChannels.length).toBe(3)
     // Phase 92.1 Plan 13 (D-21): `logoutGOG`, the one listen-kind channel, is a native `gog` send too -- 1-1=0.
     expect(listenChannels.length).toBe(0)
   })
@@ -561,8 +562,9 @@ describe('completeness — all 66 channels are registered with the right kind, a
     // Phase 98 Plan 05 (2026-12-18, D-10): 8 - 1 (`getCometVersion`, deleted) = 7; registerRunnerMiscFlows 5 -> 4.
     // Phase 98.1 Plan 10 (2026-12-19): 7 - 1 (`getRunsForMeMap`, native) = 6; 6 - 2 (`setRunsForMe`, `getCrossoverIndex`) = 4,
     // and registerEnrichmentFlows leaves the list with its module.
-    expect(counts).toEqual([4])
-    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(4)
+    // Phase 98.1 Plan 11: 4 -> 3.
+    expect(counts).toEqual([3])
+    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(3)
   })
 
   afterAll(() => {
@@ -703,6 +705,7 @@ const RETIRED_SINCE_CENSUS = [
   ...EOS_OVERLAY_CHANNELS,
   'getGogDiscounts',
   'getDefaultSavePath',
+  'getPlaytimeFromRunner',
   'winetricksInstall',
   'runWineCommandForGame',
   'winetricksAvailable',
@@ -722,7 +725,7 @@ const LATE_DISCOVERED_CENSUS_CHANNELS = [
   'getAchievements',
   // Phase 92.3 Plan 11: `getDefaultSavePath` left this list -- it is a native `app-shell` channel (see `RETIRED_SINCE_CENSUS`).
   // Phase 92.1 Plan 04 (D-21): `getGogDiscounts` left this list -- it is a native `gog` channel.
-  'getPlaytimeFromRunner',
+  // Phase 98.1 Plan 11: `getPlaytimeFromRunner` left this list -- it is a native `app-shell` channel (see `RETIRED_SINCE_CENSUS`).
   'importGame',
   'moveInstall'
 ]
@@ -784,11 +787,12 @@ describe('23-channel census (Phase 34.6 Plan 10, D-01/T-34.6-30; Phase 45 Plan 0
     restoreCanonicalRegistrations()
   })
 
-  it('lists exactly 6 live names: EOS overlay 0 + SteamGridDB 0 + winetricks 0 + late-discovered 6 (getGogDiscounts is a native `gog` channel, Phase 92.1 Plan 04; runWineCommandForGame is a scheduled resolver, Phase 87 Plan 36; winetricksInstall retired, Phase 45 Plan 02; SteamGridDB native, Phase 86 Plan 15; winetricksAvailable and winetricksInstalled are scheduled resolvers, Phase 87 Plan 35)', () => {
+  it('lists exactly 4 live names: EOS overlay 0 + SteamGridDB 0 + winetricks 0 + late-discovered 4 (getPlaytimeFromRunner is native, Phase 98.1 Plan 11; getGogDiscounts is a native `gog` channel, Phase 92.1 Plan 04; runWineCommandForGame is a scheduled resolver, Phase 87 Plan 36; winetricksInstall retired, Phase 45 Plan 02; SteamGridDB native, Phase 86 Plan 15; winetricksAvailable and winetricksInstalled are scheduled resolvers, Phase 87 Plan 35)', () => {
     expect(EOS_OVERLAY_CHANNELS.length).toBe(8)
     expect(WINETRICKS_CENSUS_CHANNELS.length).toBe(0)
-    expect(LATE_DISCOVERED_CENSUS_CHANNELS.length).toBe(5)
-    expect(CENSUS_CHANNELS.length).toBe(5)
+    // Phase 98.1 Plan 11: 5 -> 4.
+    expect(LATE_DISCOVERED_CENSUS_CHANNELS.length).toBe(4)
+    expect(CENSUS_CHANNELS.length).toBe(4)
   })
 
   it("matches .planning/IPC-PORT-INVENTORY.md's two Phase-34.6 bucket lines exactly — set equality against the document itself, not a retyped copy", () => {
@@ -861,11 +865,11 @@ describe('23-channel census (Phase 34.6 Plan 10, D-01/T-34.6-30; Phase 45 Plan 0
     }
   )
 
-  it('exactly 4 of the live 5 are invoke-kind and exactly 1 (frontendReady) is send-kind (getDefaultSavePath is a native `app-shell` channel, Phase 92.3 Plan 11; getGogDiscounts is a native `gog` channel, Phase 92.1 Plan 04; winetricksInstall retired, Phase 45 Plan 02; SteamGridDB native, Phase 86 Plan 15; the Winetricks reads are scheduled resolvers, Phase 87 Plan 35)', () => {
+  it('exactly 3 of the live 4 are invoke-kind and exactly 1 (frontendReady) is send-kind (getDefaultSavePath is a native `app-shell` channel, Phase 92.3 Plan 11; getGogDiscounts is a native `gog` channel, Phase 92.1 Plan 04; winetricksInstall retired, Phase 45 Plan 02; SteamGridDB native, Phase 86 Plan 15; the Winetricks reads are scheduled resolvers, Phase 87 Plan 35)', () => {
     const sendCount = CENSUS_CHANNELS.filter((channel) =>
       CENSUS_SEND_CHANNELS.includes(channel)
     ).length
     expect(sendCount).toBe(1)
-    expect(CENSUS_CHANNELS.length - sendCount).toBe(4)
+    expect(CENSUS_CHANNELS.length - sendCount).toBe(3) // Phase 98.1 Plan 11: 4 -> 3
   })
 })

@@ -99,7 +99,7 @@ interface RunnerMiscDeps {
 }
 
 /**
- * Registers this cluster's 4 invoke-kind channels. Called once from `handlers.ts` — this module
+ * Registers this cluster's 3 invoke-kind channels. Called once from `handlers.ts` — this module
  * owns no side effects at import time; the caller decides when registration onto the handler
  * registry happens.
  *
@@ -219,26 +219,4 @@ export function registerRunnerMiscFlows(
   // 92.3-11: `getDefaultSavePath` is a native `app-shell` channel (`nativeChannels.json`, the Rust `get_default_save_path`: legendary and
   // gog over their crates' ops, the Documents folder read by the shell, every other runner `''`); this module registers no handle for it
   // (one owner, D-12).
-
-  // Preserve the two bare `return` statements (resolving `undefined`, never `null`/`0`) exactly —
-  // a caller distinguishing "sync disabled" from "zero playtime" would break silently otherwise.
-  deps.ipc.handle(
-    'getPlaytimeFromRunner',
-    async (
-      _event: unknown,
-      ...args: unknown[]
-    ): Promise<number | undefined> => {
-      const runner = args[0] as Runner
-      const appName = args[1] as string
-      const { disablePlaytimeSync } = deps.config.getSettings()
-      if (disablePlaytimeSync) {
-        return
-      }
-      if (isStore(runner, 'gog')) {
-        return deps.managers.library['gog'].getGame(appName).getGOGPlaytime()
-      }
-
-      return
-    }
-  )
 }

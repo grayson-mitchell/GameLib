@@ -167,7 +167,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 92.1 Plan 09 (D-21): invoke 8 -> 7 -- `syncGOGSaves` is a native `gog` channel.
   // Phase 92.3 Plan 11: invoke 7 -> 6 -- `getDefaultSavePath` is a native `app-shell` channel.
   // Phase 98 Plan 05 (2026-12-18): invoke 5 -> 4 -- `getCometVersion` is deleted (D-10).
-  'runnerMiscFlowRegistration.ts': { invoke: 4, send: 0 },
+  // Phase 98.1 Plan 11 (2026-12-19): invoke 4 -> 3 -- `getPlaytimeFromRunner` is a native `app-shell` channel.
+  'runnerMiscFlowRegistration.ts': { invoke: 3, send: 0 },
   // `settingsFlowRegistration.ts` is deleted (Phase 98.1 Plan 17 / 98.1-17, 2026-12-19): its last two channels, `showUpdateSetting`
   // and `hasExecutable`, are native `settings` invokes of the Rust router, after the other settings channels (98.1-07, 98.1-17).
   // Phase 72 Plan 09 (2026-11-08): send 17 -> 16 -- the renderer `removeFolder` channel deleted (D-09).
@@ -450,8 +451,10 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 33 -> 31 by Phase 98.1 Plan 10 (2026-12-19): `setRunsForMe` and `getCrossoverIndex` went native and
  * `enrichmentFlowRegistration.ts` is deleted. The floor is the measured count.
+ *
+ * Lowered 31 -> 30 by Phase 98.1 Plan 11 (2026-12-19): `getPlaytimeFromRunner` went native. The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 31
+const REGISTRATIONS_FLOOR = 30
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -523,7 +526,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=31 registrations, >=8 modules with at least one)', () => {
+    it('the registration counter finds the family (>=30 registrations, >=8 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send

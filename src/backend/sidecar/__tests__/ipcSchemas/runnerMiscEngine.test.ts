@@ -67,12 +67,9 @@ const runnerMiscTable: FixtureTable<typeof runnerMiscAsyncArgs> = {
       [{ path: '/s', appName: 'abc', runner: 'gog', extra: 1 }],
       [{ path: '/s\0', appName: 'abc', runner: 'gog' }]
     ]
-  },
-  // Phase 92.3 (92.3-11): `getDefaultSavePath` is a native `app-shell` channel; its vectors are in `nativeChannels.json`.
-  getPlaytimeFromRunner: {
-    valid: [['gog', 'abc']],
-    invalid: [['abc', 'gog'], ['gog'], ['gog', '']]
   }
+  // Phase 92.3 (92.3-11): `getDefaultSavePath` is a native `app-shell` channel, and so is `getPlaytimeFromRunner` since 98.1-11;
+  // their vectors are in `nativeChannels.json`.
 }
 
 const engineTable: FixtureTable<typeof engineAsyncArgs> = {

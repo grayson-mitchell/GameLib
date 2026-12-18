@@ -103,7 +103,6 @@ jest.mock('backend/utils', () => ({
 // `../../config` mock shape the other sidecar suites use). Both bare `jest.fn()` (no inline implementation), reconfigured
 // per-test via `.mockReturnValue()` -- `resetMocks: true` (project jest config) would otherwise
 // wipe a declaration-time implementation before the first test runs. ───────────────────────────
-const mockGlobalConfigGetSettings = jest.fn()
 const mockGlobalConfigGet = jest.fn()
 
 // ── backend/logger — short-circuits the heavy GameConfig/GlobalConfig/backendEvents import graph
@@ -196,7 +195,7 @@ registerRunnerMiscFlows({
 
 // ── Describe 1: Registration kind ──────────────────────────────────────────────────────────────
 
-describe('registration kind — all 4 channels are registered with the correct kind, both directions', () => {
+describe('registration kind — all 3 channels are registered with the correct kind, both directions', () => {
   const VERSION_CHANNELS = ['getLegendaryVersion'] // Phase 98 (98-05, D-10): `getCometVersion` is deleted
   // Phase 92.1 Plan 04 (D-21): `getGogdlVersion` is a native `gog` channel, so this module registers it no more.
   // Phase 87 Plans 17 and 18 (D-14): `isRuntimeInstalled` and `downloadRuntime` are native `wine`
@@ -209,7 +208,8 @@ describe('registration kind — all 4 channels are registered with the correct k
   // Phase 34.6 Plan 10 (REQ-34.6-04/08/09): the last 3 of the phase's 24 late-discovered/deferred
   // channels.
   // Phase 92.3 Plan 11: `getDefaultSavePath` is a native `app-shell` channel, so this module registers it no more.
-  const LATE_DISCOVERED_CHANNELS = ['getAchievements', 'getPlaytimeFromRunner']
+  // Phase 98.1 Plan 11: `getPlaytimeFromRunner` is a native `app-shell` channel, so this module registers it no more.
+  const LATE_DISCOVERED_CHANNELS = ['getAchievements']
 
   it.each(VERSION_CHANNELS)(
     'REQ-34.5-06 %s is registered as ipcMain.handle, and NOT as ipcMain.on',
@@ -256,13 +256,13 @@ describe('registration kind — all 4 channels are registered with the correct k
     }
   )
 
-  it('the module is complete: exactly these 4 channels are handle-kind, and no channel from this module is send-kind', () => {
+  it('the module is complete: exactly these 3 channels are handle-kind, and no channel from this module is send-kind', () => {
     const allSix = [
       ...VERSION_CHANNELS,
       ...SAVES_SYNC_CHANNELS,
       ...LATE_DISCOVERED_CHANNELS
     ]
-    expect(allSix).toHaveLength(4) // 5 -> 4 at Phase 98 Plan 05: `getCometVersion` is deleted
+    expect(allSix).toHaveLength(3) // 4 -> 3 at Phase 98.1 Plan 11: `getPlaytimeFromRunner` is native
     for (const channel of allSix) {
       expect(handlerRegistry.has(channel)).toBe(true)
       expect((listenerRegistry.get(channel) ?? []).length).toBe(0)
@@ -331,10 +331,8 @@ describe('callTool is registered elsewhere, never here (Phase 87 Plan 36)', () =
 })
 
 // ── Describe 5: Late-discovered channel dispatch (Phase 34.6 Plan 10, REQ-34.6-04/08/09) ───────
-describe('late-discovered channel dispatch — getAchievements, getPlaytimeFromRunner', () => {
+describe('late-discovered channel dispatch — getAchievements', () => {
   const getAchievementsHandler = () => handlerRegistry.get('getAchievements')!
-  const getPlaytimeFromRunnerHandler = () =>
-    handlerRegistry.get('getPlaytimeFromRunner')!
 
   describe('getAchievements', () => {
     it('REQ-34.6-04/08/09 defaults lang to "en-US" when the third argument is absent', async () => {
@@ -373,61 +371,6 @@ describe('late-discovered channel dispatch — getAchievements, getPlaytimeFromR
       )
 
       expect(result).toEqual([])
-    })
-  })
-
-  describe('getPlaytimeFromRunner', () => {
-    beforeEach(() => {
-      mockGlobalConfigGet.mockReturnValue({
-        getSettings: mockGlobalConfigGetSettings
-      })
-    })
-
-    it('REQ-34.6-04/08/09 resolves undefined (not null, not 0) when disablePlaytimeSync is set, without touching libraryManagerMap', async () => {
-      mockGlobalConfigGetSettings.mockReturnValue({
-        disablePlaytimeSync: true
-      })
-
-      const result = await getPlaytimeFromRunnerHandler()(
-        undefined,
-        'gog',
-        'fake-app'
-      )
-
-      expect(result).toBeUndefined()
-      expect(mockGogGetGame).not.toHaveBeenCalled()
-    })
-
-    it('REQ-34.6-04/08/09 resolves undefined for a non-gog runner', async () => {
-      mockGlobalConfigGetSettings.mockReturnValue({
-        disablePlaytimeSync: false
-      })
-
-      const result = await getPlaytimeFromRunnerHandler()(
-        undefined,
-        'legendary',
-        'fake-app'
-      )
-
-      expect(result).toBeUndefined()
-    })
-
-    it('REQ-34.6-04/08/09 returns the GOG playtime for a gog runner when sync is not disabled', async () => {
-      mockGlobalConfigGetSettings.mockReturnValue({
-        disablePlaytimeSync: false
-      })
-      const mockGetGOGPlaytime = jest.fn().mockResolvedValue(42)
-      mockGogGetGame.mockReturnValue({ getGOGPlaytime: mockGetGOGPlaytime })
-
-      const result = await getPlaytimeFromRunnerHandler()(
-        undefined,
-        'gog',
-        'fake-app'
-      )
-
-      expect(mockGogGetGame).toHaveBeenCalledWith('fake-app')
-      expect(mockGetGOGPlaytime).toHaveBeenCalled()
-      expect(result).toBe(42)
     })
   })
 })

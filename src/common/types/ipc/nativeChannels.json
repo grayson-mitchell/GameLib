@@ -4906,6 +4906,40 @@
       "valid": [[]],
       "invalid": [[1], ["x"], [null]]
     },
+    "getPlaytimeFromRunner": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        },
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "number | undefined",
+      "valid": [
+        ["gog", "1207658924"],
+        ["steam", "480"]
+      ],
+      "invalid": [
+        [],
+        ["gog"],
+        ["epic", "abc"],
+        ["", "abc"],
+        [1, "abc"],
+        ["gog", ""],
+        ["gog", 1],
+        ["gog", null],
+        ["gog", "abc", "extra"]
+      ]
+    },
     "getDefaultSavePath": {
       "kind": "invoke",
       "slice": "app-shell",

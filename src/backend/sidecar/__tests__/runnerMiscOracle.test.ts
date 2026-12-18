@@ -230,6 +230,12 @@ const CASES: Case[] = [
   version('failed-start', { throws: true })
 ]
 
+/**
+ * Channels Rust serves: the TypeScript handler is gone, so their goldens are frozen and only the Rust replay reads them.
+ * Listed by name, so a handler that goes missing for another reason still fails.
+ */
+const NATIVE: Channel[] = ['getPlaytimeFromRunner']
+
 /** The fewest cases the family may hold: lowering the manifest's floor alone cannot weaken this. */
 const FLOOR = 47
 
@@ -336,7 +342,9 @@ describe('runner handlers oracle (98.1-11)', () => {
     }
   })
 
-  it.each(CASES.map((testCase) => [testCase.id, testCase] as const))(
+  const live = CASES.filter((testCase) => !NATIVE.includes(testCase.channel))
+
+  it.each(live.map((testCase) => [testCase.id, testCase] as const))(
     '%s',
     async (id, testCase) => {
       const golden = await record(testCase)

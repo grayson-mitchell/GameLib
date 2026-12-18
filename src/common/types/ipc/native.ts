@@ -128,6 +128,9 @@ export interface NativeAsync {
   // Phase 98.1 (98.1-10): the CrossOver rating badges over every store's games, `{}` off macOS. A number is a rating, `null` was
   // looked up and not found, an absent app name was never looked up.
   getCrossoverIndex: () => Record<string, number | null>
+  // Phase 98.1 (98.1-11): the total played on the store's servers, answered by the Rust `app-shell` slice. Only GOG has one;
+  // every other runner, and every runner while `disablePlaytimeSync` is set, answers no value.
+  getPlaytimeFromRunner: (runner: Runner, appName: string) => number | undefined
   // Phase 98.1 (98.1-07): the global settings, answered by the Rust `settings` slice after every `setSetting` sent before the call.
   requestAppSettings: () => Promise<AppSettings>
   requestGameSettings: (appName: string) => Promise<GameSettings>

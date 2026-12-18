@@ -45,7 +45,7 @@ fn launch_context(channel: &str) -> Result<Arc<LaunchCtx>, String> {
 }
 
 /// Runs `work` on a plain thread, holding a shutdown registrant for exactly as long as it runs.
-async fn held<T: Send + 'static>(
+pub(crate) async fn held<T: Send + 'static>(
     name: &'static str,
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {

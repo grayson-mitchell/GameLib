@@ -57,12 +57,11 @@ export const runnerMiscAsyncArgs = {
       appName: nonEmptyString(),
       runner: runnerArg()
     })
-  ]),
+  ])
   // Phase 87 (87-17, 87-18, D-14): `isRuntimeInstalled` and `downloadRuntime` are native `wine`
   // channels (`nativeChannels.json`); their enum bound lives in the Rust decode.
   // Phase 92.3 (92.3-11): `getDefaultSavePath` is a native `app-shell` channel (`nativeChannels.json`); the Rust decode checks its three
   // arguments before anything runs.
-  getPlaytimeFromRunner: z.tuple([runnerArg(), nonEmptyString()])
 }
 
 interface RunnerMiscAsyncReturns {
@@ -70,7 +69,6 @@ interface RunnerMiscAsyncReturns {
   getLegendaryVersion: Promise<string>
   getAchievements: Promise<GameAchievement[]>
   syncSaves: Promise<string>
-  getPlaytimeFromRunner: Promise<number | undefined>
 }
 
 export type RunnerMiscAsync = InvokeFns<

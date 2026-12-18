@@ -35,6 +35,7 @@ use crate::log_upload::{self, PasteClient};
 use crate::native_handlers;
 use crate::nile_native;
 use crate::relay_commands::echo_channel;
+use crate::runner_misc_native;
 use crate::settings_native;
 use crate::sideload_dispatch;
 use crate::signin_dispatch;
@@ -815,6 +816,12 @@ impl NativeRouter {
         invoke.insert("getRunsForMeMap", compat_native::get_runs_for_me_map);
         invoke.insert("setRunsForMe", compat_native::set_runs_for_me);
         invoke.insert("getCrossoverIndex", compat_native::get_crossover_index);
+        // Phase 98.1 (98.1-11): the game page's runner facts, answered by `runner_misc_native` over the runners' crates. The sidecar no
+        // longer registers them (one owner).
+        invoke.insert(
+            "getPlaytimeFromRunner",
+            runner_misc_native::get_playtime_from_runner,
+        );
         // Phase 98 (98-09): the renderer's connectivity pull, the last push the Rust connectivity owner made. The sidecar no longer
         // registers it (one owner).
         invoke.insert(

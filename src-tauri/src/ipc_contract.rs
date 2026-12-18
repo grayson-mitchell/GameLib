@@ -1385,6 +1385,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "getMaxCpus",
     "getNileVersion",
     "getPerGameBottleName",
+    "getPlaytimeFromRunner",
     "getPrivateBranchPassword",
     "getRunsForMeMap",
     "getSignInProbeOutcomes",
