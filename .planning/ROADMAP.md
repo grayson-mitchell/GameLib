@@ -1919,7 +1919,7 @@ Plans:
   3. The probe pass is a Rust leaf crate (`gamelib-signin`) with every TS vector ported, and the Rust cross-store census exists
   4. Every flagged schedule row (F-L, F-S, F-D, F-U) and every GOG router row is retargeted to its surviving caller's phase (cross-runner channels to 98), each with its reason
 
-**Plans:** 26/29 plans executed
+**Plans:** 28/29 plans executed
 
 Plans:
 **Wave 1**
@@ -1962,8 +1962,8 @@ Gap closure (92.2-HUMAN-UAT, 2026-12-18):
 - [x] 92.2-25-PLAN.md — Sideload game page badge and grid floor, 100-15 Task 1 carried out here (G-92.2-7, G-100-9)
 - [x] 92.2-26-PLAN.md — Library-after-sign-in instrumentation only; gaps stay open (G-92.2-5, G-92.2-6b)
 **Wave 2**
-- [ ] 92.2-27-PLAN.md — nile setup inside a launch on the launch's engine, with the undo (G-92.2-2)
-- [ ] 92.2-28-PLAN.md — Run records its error-handler verdict; GOG "didn't start" launch dialog; key in 49 locales (G-92.2-2)
+- [x] 92.2-27-PLAN.md — nile setup inside a launch on the launch's engine, with the undo (G-92.2-2)
+- [x] 92.2-28-PLAN.md — Run records its error-handler verdict; GOG "didn't start" launch dialog; key in 49 locales (G-92.2-2)
 **Wave 3**
 - [ ] 92.2-29-PLAN.md — Amazon "didn't start" launch dialog; combined launch-path test run (G-92.2-2)
 
