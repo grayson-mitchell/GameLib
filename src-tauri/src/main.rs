@@ -168,6 +168,7 @@ mod settings_native;
 mod shell_open;
 mod shell_state;
 mod shortcuts_dispatch;
+mod shortcuts_native;
 mod sidecar;
 // Phase 98-13: the ledger of renderer channels the sidecar still serves and who takes each (tests only).
 #[cfg(test)]
@@ -2659,6 +2660,7 @@ mod tests {
         "shell_state.rs",
         "shell_open.rs",
         "shortcuts_dispatch.rs",
+        "shortcuts_native.rs",
         "sidecar.rs",
         "sidecar_served_ledger.rs",
         "sideload_dispatch.rs",
@@ -2767,6 +2769,7 @@ mod tests {
         include_str!("shell_state.rs"),
         include_str!("shell_open.rs"),
         include_str!("shortcuts_dispatch.rs"),
+        include_str!("shortcuts_native.rs"),
         include_str!("sidecar.rs"),
         include_str!("sidecar_served_ledger.rs"),
         include_str!("sideload_dispatch.rs"),
