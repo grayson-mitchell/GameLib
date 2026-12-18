@@ -18,7 +18,7 @@ use gamelib_log::{Level, Prefix};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 /// The renderer reply shape of the record: `{ <appName>_<runner>: state }`.
 fn map_reply(map: &BTreeMap<String, RunsForMeState>) -> Value {
@@ -82,9 +82,6 @@ const APP_NAME_MAX: usize = 256;
 /// The one line a refused payload leaves: fixed text, so no app name or title reaches the log (T-98.1-22).
 const REJECTED_LINE: &str = "setRunsForMe: rejected malformed payload (appName/runner/on)";
 
-/// One toggle runs at a time, so two quick toggles cannot each write the record the other had not read yet.
-static TOGGLE: Mutex<()> = Mutex::new(());
-
 /// `setRunsForMe`'s payload.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -117,7 +114,6 @@ fn set_runs_for_me_reply(
         warn(REJECTED_LINE);
         return runs_for_me_reply(io);
     };
-    let _one = TOGGLE.lock().unwrap_or_else(|e| e.into_inner());
     let map = set_runs_for_me_by_user(io, &toggle.app_name, toggle.runner, toggle.on)
         .map_err(|why| format!("setRunsForMe: {why}"))?;
     Ok(map_reply(&map))
@@ -258,6 +254,7 @@ pub(crate) fn get_crossover_index(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> Nat
 mod tests {
     use super::*;
     use std::path::Path;
+    use std::sync::Mutex;
 
     /// The fewest goldens of one channel the replay accepts, so an emptied folder cannot pass it.
     const GET_CASES: usize = 7;
