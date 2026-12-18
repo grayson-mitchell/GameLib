@@ -4,17 +4,17 @@ milestone: v0.11
 milestone_name: Node Sidecar Retirement
 current_phase: "98.1"
 current_phase_name: Shell cutover — settings, engine facts and shortcuts
-status: executing
-stopped_at: Completed 98.1-15-PLAN.md
-last_updated: "2026-12-18T20:56:09.868Z"
+status: verifying
+stopped_at: Completed 98.1-16-PLAN.md
+last_updated: "2026-12-18T22:01:46.562Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 98.1 execution started
-state_head: 673bc1b4614ffe8e55e5498914aacee8b325431f
+state_head: 7353c33f2eb6dee72e1ed8793ef2c8db43436097
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 948
-  completed_plans: 940
+  completed_plans: 941
   percent: 66
 ---
 
@@ -78,7 +78,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 Phase: 98.1 (Shell cutover — settings, engine facts and shortcuts) — EXECUTING
 Plan: 17 of 17
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-18 — Phase 98.1 execution started
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
@@ -1048,6 +1048,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.1 P13 | 45min | 2 tasks | 34 files |
 | Phase 98.1 P14 | 50min | 2 tasks | 70 files |
 | Phase 98.1 P15 | 32min | 2 tasks | 57 files |
+| Phase 98.1 P16 | 56 min | 2 tasks | 15 files |
 
 ## Accumulated Context
 
@@ -2537,6 +2538,9 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.1]: resolveNonCrossoverEngine left early at 98.1-14; steamEngineFacts and steamPrepareFacts stay for the bridge install driver until 98.3 SC1
 - [Phase 98.1]: 98.1-15: the six shortcut channels are native; shortcuts_native::shortcut_inputs builds the op inputs in Rust, and addShortcuts/removeShortcuts/removeNonSteamGame plus shortcutInputs stay TypeScript until 98.2 (gogExecutable and gogProductApi re-dated 98.2)
 - [Phase 98.1]: 98.1-15: an absent title is left out of shortcutsExists and the request is built from the renderer's app name and runner; isAddedToSteam on an absent title answers false instead of bad-args
+- [Phase 98.1]: getDefaultWineBinary is dated 98.4: its one caller is config.ts getFactoryDefaults, and GlobalConfig keeps readers until 98.4
+- [Phase 98.1]: 98.1 SC2 has one named exclusion, the Steam bridge install driver's steamEngineFacts and steamPrepareFacts, owned by 98.3 SC1
+- [Phase 98.1]: settings_write_config and apply_write_config retire in 98.2 with importGame, the one TS caller left; the native launch awaits settings_barrier
 
 ### Pending Todos
 
@@ -3002,8 +3006,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-18T20:55:42.276Z
-Stopped at: Completed 98.1-15-PLAN.md
+Last session: 2026-12-18T22:01:18.376Z
+Stopped at: Completed 98.1-16-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
