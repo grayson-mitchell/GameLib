@@ -39,7 +39,7 @@ mod parser_deltas;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use gamelib_gog::command::GogdlCommand;
 use gamelib_gog::game::import::import_game;
@@ -48,7 +48,7 @@ use gamelib_gog::game::move_install::move_install;
 use gamelib_gog::game::repair::repair;
 use gamelib_gog::game::uninstall::{uninstall, RemovalInputs};
 use gamelib_gog::game::update::update;
-use gamelib_gog::game::{InstallArgs, Status, UpdateOverwrites};
+use gamelib_gog::game::{InstallArgs, InstallPorts, Status, UpdateOverwrites};
 use gamelib_gog::parse::progress::{Action, ProgressState, ResumeBaselines};
 use gamelib_gog::stores::{store, GogStore};
 use gamelib_gog::testing::{
@@ -62,7 +62,8 @@ use gamelib_launch::runner::call_runner::{join_path, RunnerCallArgs};
 use gamelib_launch::runner::sanitize::LogSanitizer;
 use install_golden::{
     build_world, english, layout_of, owner_of, replies_of, set_mode, LifecycleMover, Owner,
-    Recorder, Roots, World, ACCESS_SENTINEL, BRANCH_SENTINEL, MAC_FOLDER, REFRESH_SENTINEL,
+    Recorder, Roots, ScriptedSteps, World, ACCESS_SENTINEL, BRANCH_SENTINEL, MAC_FOLDER,
+    REFRESH_SENTINEL,
 };
 use serde_json::{json, Map, Value};
 
@@ -93,6 +94,8 @@ const DELTAS: &[(&str, &[&str])] = &[
         &["install--darwin--interrupted"],
     ),
     ("gog-install-language-defaults-to-en-us", &[]),
+    // No recorded case reaches the arm; `an_update_whose_setup_fails_still_answers_done_and_warns` holds it.
+    ("gog-update-setup-failure-is-a-warning", &[]),
     ("gog-update-dlc-uninstallers-scanned-in-name-order", &[]),
     // The `Running elevated` line of the Windows setup (the replay of `golden_setup.rs` holds the `setup--win32--` cases and the
     // lifecycle replay below the `uninstall--win32--` and `move--win32--` ones): `expected_case` need not change, the line is
@@ -1243,6 +1246,8 @@ const LIFECYCLE_DELTAS: &[(&str, &[&str])] = &[
     ),
     // No recorded case reaches the arm; `an_import_without_install_info_answers_an_error_and_records_nothing` holds it.
     ("gog-import-without-install-info-answers-an-error", &[]),
+    // No recorded case reaches the arm; `a_move_whose_setup_fails_still_answers_done_and_warns` holds it.
+    ("gog-move-setup-failure-is-a-warning", &[]),
 ];
 
 /// The markers of the timeline that the TS caller owns after a lifecycle op.
@@ -2561,5 +2566,151 @@ async fn a_failed_record_moves_the_files_back_and_answers_an_error() {
             .iter()
             .all(|line| !line.contains(&old) && !line.contains(&base)),
         "no line names a folder: {logged:?}"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// A setup that fails after the operation (92.2-32, WR-28)
+// ---------------------------------------------------------------------------------------------------------
+
+/// The case `name` as a Windows build whose gogdl manifest a setup walks.
+fn windows_build_with_setup(name: &str) -> Value {
+    let mut golden = golden_cases_in(&golden_dir("install"))
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .unwrap()
+        .1;
+    golden["installed"]["before"][0]["platform"] = json!("windows");
+    // Any entry: the rig then seeds the manifest and the redistributables a setup reads.
+    golden["disk"]["gogdlConfig"] = json!([{ "path": "manifests", "bytes": 1 }]);
+    golden
+}
+
+/// The world's ports with the game in a bottle at `prefix` and `winepath -w` answering `winepaths` in order (then the path
+/// itself), and the steps that record what the setup asked of Wine.
+fn bottled_ports(
+    world: &World,
+    prefix: &Path,
+    winepaths: &[&str],
+) -> (InstallPorts, Arc<ScriptedSteps>) {
+    let steps = Arc::new(ScriptedSteps {
+        wine: Mutex::new(Vec::new()),
+        settings: json!({ "winePrefix": prefix.to_string_lossy() }),
+        lifecycle: true,
+        recorder: world.recorder.clone(),
+        wine_calls: Mutex::new(Vec::new()),
+        winepaths: Mutex::new(winepaths.iter().map(|a| a.to_string()).collect()),
+    });
+    let ports = InstallPorts {
+        steps: steps.clone(),
+        ..world.ports()
+    };
+    (ports, steps)
+}
+
+/// The general-log lines about a setup that could not run: level, prefix, text.
+fn setup_failure_lines(world: &World) -> Vec<(String, String, String)> {
+    world
+        .recorder
+        .lines
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, _, text)| text.starts_with("Failed to run setup instructions"))
+        .cloned()
+        .collect()
+}
+
+/// A move whose files moved and whose new path was recorded answers done when the setup that follows fails; the failure is one
+/// warning naming the title and the category, and no folder (`gog-move-setup-failure-is-a-warning`, WR-28).
+#[tokio::test(start_paused = true)]
+async fn a_move_whose_setup_fails_still_answers_done_and_warns() {
+    let name = "move--darwin--openrsync";
+    let golden = windows_build_with_setup(name);
+    // An empty `winepath` answer fails the setup; with a working one the same move warns of nothing.
+    for (winepaths, fails) in [(&[""][..], true), (&[][..], false)] {
+        let world = build_world(name, &golden).unwrap();
+        let prefix = tempfile::tempdir().unwrap();
+        let (ports, steps) = bottled_ports(&world, prefix.path(), winepaths);
+        let new_parent = world.roots.expand("<HOME>/moved");
+
+        let status = move_install(
+            &world.ctx,
+            world.app,
+            &new_parent,
+            &removal_of(&world),
+            &*world.mover,
+            &ports,
+        )
+        .await;
+
+        assert_eq!(status, Ok(Status::done()), "setup fails: {fails}");
+        let installed = store(&world.ctx, GogStore::Installed)
+            .unwrap()
+            .get("installed")
+            .unwrap()
+            .to_value();
+        assert_eq!(
+            installed[0]["install_path"],
+            json!(format!("{new_parent}/{MAC_FOLDER}"))
+        );
+        assert!(
+            !steps.wine_calls.lock().unwrap().is_empty(),
+            "the setup reached Wine"
+        );
+        let expected = if fails {
+            vec![(
+                "warning".to_string(),
+                "Gog".to_string(),
+                format!(
+                    "Failed to run setup instructions on move for {} Error: step",
+                    world.title
+                ),
+            )]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(setup_failure_lines(&world), expected);
+    }
+}
+
+/// An update whose files and record were written answers done when the setup that follows fails, after the same `done` status
+/// and library push a clean update sends (`gog-update-setup-failure-is-a-warning`, WR-28).
+#[tokio::test(start_paused = true)]
+async fn an_update_whose_setup_fails_still_answers_done_and_warns() {
+    let name = "update--darwin--capture-title";
+    let mut golden = windows_build_with_setup(name);
+    // The record is a Windows build, so the update asks the CDN for the Windows builds.
+    for exchange in golden["http"].as_array_mut().unwrap() {
+        let url = exchange["request"]["url"].as_str().unwrap();
+        exchange["request"]["url"] = json!(url.replace("/os/osx/", "/os/windows/"));
+    }
+    let world = build_world(name, &golden).unwrap();
+    let prefix = tempfile::tempdir().unwrap();
+    let (ports, _) = bottled_ports(&world, prefix.path(), &[""]);
+
+    let status = update(&world.ctx, &world.host(), world.app, None, &ports).await;
+
+    assert_eq!(status, Ok(Status::done()));
+    let frames = world.recorder.frames.lock().unwrap().clone();
+    let last: Vec<(&str, Option<&str>)> = frames
+        .iter()
+        .skip(frames.len().saturating_sub(2))
+        .map(|(channel, args)| (channel.as_str(), args[0]["status"].as_str()))
+        .collect();
+    assert_eq!(
+        last,
+        vec![
+            ("gameStatusUpdate", Some("done")),
+            ("pushGameToLibrary", None)
+        ]
+    );
+    assert_eq!(
+        setup_failure_lines(&world),
+        vec![(
+            "warning".to_string(),
+            "Gog".to_string(),
+            "Failed to run setup instructions on update: step".to_string(),
+        )]
     );
 }

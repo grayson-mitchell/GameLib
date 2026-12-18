@@ -1886,7 +1886,7 @@ export const RUST_GOG_INSTALL = 'gog_install' as const
  */
 export const RUST_GOG_UPDATE = 'gog_update' as const
 /**
- * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_move_install` op. It takes `[appName, newInstallPath, removal]` (`removal` is the census `{ knownInstalls: [{ key, path }] | null, protectedRoots?, knownTitles? }` the TS facade passes until 92.2; a `null` census refuses the delete of the old folder) and answers `{ status: 'done' | 'error', error? }`. The shell appends the runner host. Rejections: `gog_move_install:failed` (a setup that failed after the move) `| :could-not-start | :already-running | :bad-args | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it copies the install. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
+ * Phase 92.1 (STO-02, 92.1-02, D-12, D-20, D-21): the Rust GOG `gog_move_install` op. It takes `[appName, newInstallPath, removal]` (`removal` is the census `{ knownInstalls: [{ key, path }] | null, protectedRoots?, knownTitles? }` the TS facade passes until 92.2; a `null` census refuses the delete of the old folder) and answers `{ status: 'done' | 'error', error? }`. The shell appends the runner host. A setup that fails after the move is a warning in the log, not a rejection. Rejections: `gog_move_install:could-not-start | :already-running | :bad-args | :shutdown`. Unbounded (`UNBOUNDED_RUST_CHANNELS`): it copies the install. Replies only after the mirror writer has handed its frames to the sidecar. Its caller is the 92.1 router.
  */
 export const RUST_GOG_MOVE_INSTALL = 'gog_move_install' as const
 /**
