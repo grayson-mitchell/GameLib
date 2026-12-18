@@ -13,6 +13,7 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::sinks::EngineUi;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::prepare::dialogs::LaunchDialogs;
+use gamelib_launch::prepare::installed_games::FailedSetups;
 
 use crate::auth::AuthState;
 use crate::http::Http;
@@ -70,7 +71,8 @@ impl NilePaths {
 }
 
 /// The shell (or the CLI) builds one `NileCtx` and every op takes `&NileCtx`. A clone shares the launch context, the
-/// port slots and the three state cells (one library per boot, like the TS runtime state).
+/// port slots and the state cells: the sign-in, the library, the library mirror (one library per boot, like the TS runtime
+/// state) and the setups that failed this session.
 #[derive(Clone)]
 pub struct NileCtx {
     /// The one launch context: runner calls through it share its abort table and shutdown token.
@@ -91,6 +93,7 @@ pub struct NileCtx {
     auth: Arc<AuthState>,
     library: Arc<LibraryState>,
     mirror: Arc<MirrorState>,
+    failed_setups: Arc<FailedSetups>,
 }
 
 impl NileCtx {
@@ -107,6 +110,7 @@ impl NileCtx {
             auth: Arc::default(),
             library: Arc::default(),
             mirror: Arc::default(),
+            failed_setups: Arc::default(),
         }
     }
 
@@ -162,6 +166,11 @@ impl NileCtx {
     /// The library mirror's state.
     pub fn mirror(&self) -> &MirrorState {
         &self.mirror
+    }
+
+    /// The setups that failed this session with an error a retry can cure: the launch hook's one-retry bound.
+    pub fn failed_setups(&self) -> &FailedSetups {
+        &self.failed_setups
     }
 
     /// The renderer push (`gameStatusUpdate`, the progress channels).

@@ -23,6 +23,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use gamelib_core::paths::LogTarget;
+use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::config::{game_settings, global_settings, SettingsFacts};
 use gamelib_engine::jsutil::js_truthy;
 use gamelib_info::umu::UmuArgs;
@@ -34,7 +35,7 @@ use gamelib_launch::builders::wine_flags::{get_wine_flags_array, WineFlagsError}
 use gamelib_launch::builders::wrappers::{setup_wrapper_env_vars, setup_wrappers, WrapperVariable};
 use gamelib_launch::funnel::log::stringify_log_value;
 use gamelib_launch::prepare::deps::CtxPrepareDeps;
-use gamelib_launch::prepare::installed_games;
+use gamelib_launch::prepare::installed_games::{self, FailedSetups};
 use gamelib_launch::prepare::launch::{prepare_launch, LogEntry, PrepareHost, PrepareLaunchArgs};
 use gamelib_launch::prepare::wine_begin::{prepare_wine_begin, BeginEntry, PrepareWineBeginArgs};
 use gamelib_launch::prepare::wine_finish::{prepare_wine_finish, PrepareWineFinishArgs};
@@ -418,6 +419,8 @@ pub trait PrefixHook: Send + Sync {
 async fn run_prefix_hook(
     log_sink: &dyn LaunchLogSink,
     hook: &dyn PrefixHook,
+    _failed: &FailedSetups,
+    _shutdown: &Shutdown,
     app_name: &str,
     launch_settings: &Value,
     updated_folder: Option<&Path>,
@@ -676,6 +679,8 @@ impl LaunchSteps for GamelibLaunchSteps {
                     run_prefix_hook(
                         ctx.launch.log_sink.as_ref(),
                         hook.as_ref(),
+                        ctx.failed_setups(),
+                        ctx.shutdown(),
                         app_name,
                         &settings,
                         begin.updated_folder.as_ref().map(|f| Path::new(&f.path)),
@@ -910,12 +915,44 @@ mod tests {
         std::fs::read_to_string(folder.path().join("installed_games")).unwrap()
     }
 
+    /// A hook whose setup never ends.
+    struct Hanging;
+
+    impl PrefixHook for Hanging {
+        fn run<'a>(
+            &'a self,
+            _app_name: &'a str,
+            _launch_settings: &'a Value,
+        ) -> SeamFuture<'a, Result<(), LaunchError>> {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    /// The mark `prepare_wine_begin` writes again on the next Play.
+    fn mark_again(folder: &tempfile::TempDir) {
+        std::fs::write(folder.path().join("installed_games"), MARKED).unwrap();
+    }
+
+    /// One launch of a session: `failed` and `shutdown` are the session's.
+    async fn launch(
+        lines: &Lines,
+        failed: &FailedSetups,
+        shutdown: &Shutdown,
+        answer: Result<(), &'static str>,
+        folder: Option<&Path>,
+    ) -> Result<(), LaunchError> {
+        let hook = Answering(answer);
+        run_prefix_hook(lines, &hook, failed, shutdown, APP, &json!({}), folder).await
+    }
+
+    /// The first launch of a session that is not quitting.
     async fn run(
         lines: &Lines,
         answer: Result<(), &'static str>,
         folder: Option<&Path>,
     ) -> Result<(), LaunchError> {
-        run_prefix_hook(lines, &Answering(answer), APP, &json!({}), folder).await
+        let failed = FailedSetups::default();
+        launch(lines, &failed, &Shutdown::new(), answer, folder).await
     }
 
     #[tokio::test]
@@ -964,6 +1001,111 @@ mod tests {
             [format!(
                 "Could not take {APP} back out of the bottle after its setup failed"
             )]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_second_failure_keeps_the_mark_and_launches_without_the_setup() {
+        let folder = marked_folder();
+        let lines = Lines::default();
+        let failed = FailedSetups::default();
+        let shutdown = Shutdown::new();
+        let path = Some(folder.path());
+        let error = launch(&lines, &failed, &shutdown, Err(HOOK_ERROR), path)
+            .await
+            .unwrap_err();
+        assert_eq!(error.general, HOOK_ERROR);
+        assert_eq!(listed(&folder), r#"["amzn1.adg.product.0002"]"#);
+
+        mark_again(&folder);
+        assert!(launch(&lines, &failed, &shutdown, Err(HOOK_ERROR), path)
+            .await
+            .is_ok());
+        assert_eq!(listed(&folder), MARKED);
+        assert_eq!(
+            lines.all(),
+            [format!(
+                "Setup for {APP} failed again; launching without it"
+            )]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_success_makes_the_next_failure_a_first_failure_again() {
+        let folder = marked_folder();
+        let lines = Lines::default();
+        let failed = FailedSetups::default();
+        let shutdown = Shutdown::new();
+        let path = Some(folder.path());
+        assert!(launch(&lines, &failed, &shutdown, Err(HOOK_ERROR), path)
+            .await
+            .is_err());
+        mark_again(&folder);
+        assert!(launch(&lines, &failed, &shutdown, Ok(()), path)
+            .await
+            .is_ok());
+        assert_eq!(listed(&folder), MARKED);
+        assert!(launch(&lines, &failed, &shutdown, Err(HOOK_ERROR), path)
+            .await
+            .is_err());
+        assert_eq!(listed(&folder), r#"["amzn1.adg.product.0002"]"#);
+        assert!(lines.all().is_empty());
+    }
+
+    /// The funnel drops the launch future when GameLib quits.
+    #[tokio::test]
+    async fn a_launch_dropped_during_the_setup_takes_the_mark_back() {
+        let folder = marked_folder();
+        let lines = Lines::default();
+        let failed = FailedSetups::default();
+        let shutdown = Shutdown::new();
+        let settings = json!({});
+        let running = run_prefix_hook(
+            &lines,
+            &Hanging,
+            &failed,
+            &shutdown,
+            APP,
+            &settings,
+            Some(folder.path()),
+        );
+        assert!(tokio::time::timeout(Duration::from_millis(10), running)
+            .await
+            .is_err());
+        assert_eq!(listed(&folder), r#"["amzn1.adg.product.0002"]"#);
+    }
+
+    /// A quit also reaches the hook as an answer (`gamelib_nile::guarded` answers `Err` on shutdown): the mark is taken back
+    /// even where the bound would keep it, and the session's record is neither read nor written.
+    #[tokio::test]
+    async fn a_hook_that_returns_after_shutdown_began_takes_the_mark_back_and_skips_the_bound() {
+        let folder = marked_folder();
+        let lines = Lines::default();
+        let failed = FailedSetups::default();
+        let shutdown = Shutdown::new();
+        let path = Some(folder.path());
+        assert!(launch(&lines, &failed, &shutdown, Err(HOOK_ERROR), path)
+            .await
+            .is_err());
+        mark_again(&folder);
+        shutdown.token().cancel();
+
+        let error = launch(&lines, &failed, &shutdown, Err(HOOK_ERROR), path)
+            .await
+            .unwrap_err();
+        assert_eq!(error.general, HOOK_ERROR);
+        assert_eq!(listed(&folder), r#"["amzn1.adg.product.0002"]"#);
+
+        mark_again(&folder);
+        assert!(launch(&lines, &failed, &shutdown, Ok(()), path)
+            .await
+            .is_ok());
+        assert_eq!(listed(&folder), r#"["amzn1.adg.product.0002"]"#);
+
+        assert!(lines.all().is_empty());
+        assert!(
+            failed.failed_before(folder.path(), APP),
+            "the earlier failure is still the only record"
         );
     }
 }
