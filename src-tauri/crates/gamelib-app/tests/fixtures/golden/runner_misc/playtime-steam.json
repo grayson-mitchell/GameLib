@@ -1,0 +1,13 @@
+{
+  "channel": "getPlaytimeFromRunner",
+  "args": [
+    "steam",
+    "the.game"
+  ],
+  "settings": {},
+  "online": true,
+  "answers": {},
+  "calls": [],
+  "reply": null,
+  "wire": "accepted"
+}

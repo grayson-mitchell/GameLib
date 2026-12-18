@@ -1,0 +1,24 @@
+{
+  "channel": "syncSaves",
+  "args": [
+    {
+      "path": "/saves/dir",
+      "appName": "the.game",
+      "runner": "legendary",
+      "arg": "--skip-upload"
+    }
+  ],
+  "settings": {},
+  "online": false,
+  "answers": {
+    "launch_epic_service_offline": true
+  },
+  "calls": [
+    [
+      "launch_epic_service_offline",
+      null
+    ]
+  ],
+  "reply": "Epic is offline right now, cannot sync saves!",
+  "wire": "accepted"
+}

@@ -1,0 +1,23 @@
+{
+  "channel": "getAchievements",
+  "args": [
+    "the.game",
+    "gog"
+  ],
+  "settings": {},
+  "online": true,
+  "answers": {
+    "gog_achievements": {
+      "reject": "gog_achievements:not-ready"
+    }
+  },
+  "calls": [
+    [
+      "gog_achievements",
+      "the.game",
+      "en-US"
+    ]
+  ],
+  "error": "gog_achievements:not-ready",
+  "wire": "accepted"
+}

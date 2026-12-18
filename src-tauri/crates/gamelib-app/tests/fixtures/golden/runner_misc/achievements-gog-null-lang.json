@@ -1,0 +1,22 @@
+{
+  "channel": "getAchievements",
+  "args": [
+    "the.game",
+    "gog",
+    null
+  ],
+  "settings": {},
+  "online": true,
+  "answers": {
+    "gog_achievements": []
+  },
+  "calls": [
+    [
+      "gog_achievements",
+      "the.game",
+      "en-US"
+    ]
+  ],
+  "reply": [],
+  "wire": "accepted"
+}

@@ -160,6 +160,7 @@ mod nile_dispatch;
 mod nile_native;
 mod notification_show;
 mod relay_commands;
+mod runner_misc_native;
 mod rust_dispatch;
 mod safety_dispatch;
 mod scan_dispatch;

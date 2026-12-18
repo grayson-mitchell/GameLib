@@ -535,6 +535,9 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'rosettaBootWiring.test.ts',
   'rosettaPlatformGate.test.ts',
   'runnerMiscFlows.test.ts',
+  // 98.1-11: drives the four runner handlers over the real router games with every reach scripted (no file, process or network); its
+  // one write is the golden family under `src-tauri/.../golden/runner_misc/`, only with GAMELIB_WRITE_RUNNER_MISC_GOLDEN=1.
+  'runnerMiscOracle.test.ts',
   'registrationOncePerBoot.test.ts',
   'runnerSliceRegistration.test.ts',
   'rustInvokeChannel.test.ts',

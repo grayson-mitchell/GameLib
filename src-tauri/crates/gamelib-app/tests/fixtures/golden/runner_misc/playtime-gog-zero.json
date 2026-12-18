@@ -1,0 +1,20 @@
+{
+  "channel": "getPlaytimeFromRunner",
+  "args": [
+    "gog",
+    "the.game"
+  ],
+  "settings": {},
+  "online": true,
+  "answers": {
+    "gog_playtime_get": 0
+  },
+  "calls": [
+    [
+      "gog_playtime_get",
+      "the.game"
+    ]
+  ],
+  "reply": 0,
+  "wire": "accepted"
+}

@@ -1,0 +1,21 @@
+{
+  "channel": "syncSaves",
+  "args": [
+    {
+      "path": "/saves/dir",
+      "appName": "the.game",
+      "runner": "sideload",
+      "arg": "--force-download"
+    }
+  ],
+  "settings": {},
+  "online": true,
+  "answers": {
+    "launch_epic_service_offline": false,
+    "legendary_sync_saves": "legendary synced",
+    "gog_sync_saves": "gogdl synced"
+  },
+  "calls": [],
+  "reply": "",
+  "wire": "accepted"
+}

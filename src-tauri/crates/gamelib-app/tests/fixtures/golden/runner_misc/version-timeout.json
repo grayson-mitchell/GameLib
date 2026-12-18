@@ -1,0 +1,28 @@
+{
+  "channel": "getLegendaryVersion",
+  "args": [],
+  "settings": {},
+  "online": true,
+  "answers": {},
+  "probe": {
+    "code": 0,
+    "stdout": "legendary version \"0.20.33\", codename \"Undue Alarm\"",
+    "timedOut": true
+  },
+  "probed": {
+    "argv": [
+      "--version"
+    ],
+    "options": {
+      "timeoutMs": 5000,
+      "stdin": ""
+    }
+  },
+  "calls": [
+    [
+      "legendary_version"
+    ]
+  ],
+  "reply": "invalid",
+  "wire": "accepted"
+}

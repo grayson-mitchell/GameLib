@@ -1,0 +1,13 @@
+{
+  "channel": "getAchievements",
+  "args": [
+    "the.game",
+    "nile"
+  ],
+  "settings": {},
+  "online": true,
+  "answers": {},
+  "calls": [],
+  "reply": [],
+  "wire": "accepted"
+}
