@@ -653,7 +653,8 @@ const SELF = join(__dirname, 'steamBridgeInstallPortComplete.test.ts')
  */
 // 1200 -> 1199 at Phase 98 plan 98-07 (2026-12-18): the plan's deletions this walk reads (`storeEmbedFlowRegistration.ts`, `storeEmbedSeam.ts` and their tests; the oracle files it added and removed within the plan net out); measured 1199.
 // 1199 -> 1198 at Phase 98 plan 98-08 (2026-12-18): the plan's deletions this walk reads (`utils/filesystem/{index,unix,windows}.ts` and their two tests, `checkDiskSpace` being a native `app-shell` invoke; the oracle files it added net out against the ones it removed); measured 1198.
-const SCANNED_FILES_FLOOR = 1198
+// 1198 -> 1197 at Phase 98 plan 98-09 (2026-12-18): src/backend/testUtils/onlineMonitorOracle/harness.ts and its test deleted (the oracle's goldens stay in the gamelib-app crate); measured 1197.
+const SCANNED_FILES_FLOOR = 1197
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

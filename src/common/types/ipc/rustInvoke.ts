@@ -145,6 +145,7 @@ import {
   RUST_WINE_RUN_COMMAND_FOR_GAME,
   RUST_WINE_TOOL_CALL,
   RUST_ENGINE_SET_ONLINE,
+  RUST_CONNECTIVITY_STATUS,
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,
@@ -1759,6 +1760,8 @@ export const rustInvokeArgs = {
   [RUST_ENGINE_SET_ONLINE]: z.tuple([
     z.object({ status: z.enum(['online', 'offline', 'unknown']) }).strict()
   ]),
+  // Phase 98 (98-09): the sidecar connectivity mirror's boot seed: no argument, answers the Rust connectivity owner's last push.
+  [RUST_CONNECTIVITY_STATUS]: empty,
   // Phase 87 (SVC-02, 87-42): the bottle, ledger and selection ops. Each takes one object, opaque here and decoded
   // strictly by the crate (every request struct denies unknown fields; the paths, names and keys it is handed are
   // checked there, T-87-82).

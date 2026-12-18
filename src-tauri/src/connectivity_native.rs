@@ -1,0 +1,849 @@
+//! The one connectivity owner (Phase 98, 98-09): probing, the retry countdown and the three renderer channels
+//! (`get-connectivity-status`, `set-connectivity-online` and the renderer's `connectivity-changed` send).
+//!
+//! The decisions are `gamelib_app::connectivity::Monitor` (pure, pinned to goldens recorded from the TypeScript monitor). This file is
+//! the courier the sidecar's `online_monitor.ts` used to be: it feeds the machine its events, runs every effect it asks for, and pushes
+//! each change to the renderer and, as a `connectivityMirror` frame, to the sidecar's read-only mirror.
+//!
+//! **Rust shutdown contract.** Each probe round is one task holding a `gamelib_core::shutdown::global()` `Registrant` for exactly as long
+//! as it is in flight; every task (round, countdown tick) watches `global().token()`, so exit never waits on a probe. Each request is
+//! bounded by the 10 s probe timeout. Nothing here spawns a child process.
+//!
+//! T-98-24: the renderer's status is a hint, and only the three status words pass the manifest. A renderer claim is corrected by the next
+//! probe or watch. T-98-26: the probes send nothing about the user; a probe error is logged as a fixed word, never with its URL.
+
+use crate::native_router::{invalid_args, NativeCtx, NativeFuture, SendPayload};
+use gamelib_app::connectivity::{
+    ConnectivityPush, ConnectivityStatus, Effect, Event, LogLevel, Monitor, ProbeFailure,
+    PROBE_URLS, SOURCE_RENDERER,
+};
+use gamelib_core::shutdown::Shutdown;
+use gamelib_log::{Level, Prefix};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::Duration;
+use tokio::task::{AbortHandle, JoinSet};
+use tokio::time::Instant;
+
+/// How long one probe request may take: the TypeScript's `timeout: 10000`.
+pub(crate) const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// What a probe that ran past [`PROBE_TIMEOUT`] reports, in the place the TypeScript printed axios's `ECONNABORTED`.
+const TIMEOUT_REASON: &str = "ECONNABORTED";
+/// What a request that failed before any answer reports: a fixed word, never the transport's own text (which carries the URL).
+const REQUEST_FAILED_REASON: &str = "request-failed";
+
+/// The channel the renderer receives each change on, and the sidecar's mirror frame that carries the same payload.
+const RENDERER_CHANNEL: &str = "connectivity-changed";
+const MIRROR_FRAME: &str = "connectivityMirror";
+
+/// One request of a probe round: the HTTP status it answered, or the reason word it failed with.
+pub(crate) type ProbeFuture = Pin<Box<dyn Future<Output = Result<u16, String>> + Send>>;
+
+/// What the owner reaches the network through: one HEAD request. The owner holds the bound and the race.
+pub(crate) trait ProbePort: Send + Sync + 'static {
+    fn head(&self, url: &str) -> ProbeFuture;
+}
+
+/// What the owner tells the rest of the shell, so the effects are testable without an `AppHandle`.
+pub(crate) trait Sinks: Send + Sync + 'static {
+    /// One push to the renderer.
+    fn emit_renderer(&self, channel: &str, args: Vec<Value>);
+    /// One one-way frame to the sidecar.
+    fn send_sidecar(&self, channel: &str, args: Vec<Value>);
+    /// The status moved: the sign-in owner, the engine's online flag and its download-queue and GOG edges.
+    fn status_changed(&self, status: ConnectivityStatus);
+    /// One log line, under the `Connection` prefix.
+    fn log(&self, level: LogLevel, line: &str);
+}
+
+/// The send a renderer fired on one of the two connectivity send channels, validated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConnectivitySend {
+    /// `connectivity-changed`: the renderer's DOM `online` or `offline` event reports a status.
+    Changed(ConnectivityStatus),
+    /// `set-connectivity-online`: the renderer says a request just worked.
+    SetOnline,
+}
+
+/// The state the one lock guards: the machine and the handles of the tasks it asked for.
+struct State {
+    monitor: Monitor,
+    rounds: HashMap<u64, AbortHandle>,
+    timers: HashMap<u64, AbortHandle>,
+}
+
+/// The connectivity owner.
+pub(crate) struct ConnectivityOwner {
+    state: Mutex<State>,
+    probe: Arc<dyn ProbePort>,
+    sinks: Arc<dyn Sinks>,
+    shutdown: Shutdown,
+    runtime: tokio::runtime::Handle,
+}
+
+/// The answer of one probe round before it becomes an event.
+enum RoundOutcome {
+    Answered {
+        host: String,
+        status_code: u16,
+        elapsed_ms: u64,
+    },
+    Failed(Vec<ProbeFailure>),
+}
+
+/// `new URL(url).host` for the four fixed probe URLs.
+fn host_of(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    rest.split('/').next().unwrap_or(rest).to_string()
+}
+
+fn elapsed_ms(since: Instant) -> u64 {
+    u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+/// Races the four probe URLs: the first answer (any HTTP status) wins, and the others are aborted when the set drops. When every request
+/// fails the failures come back in [`PROBE_URLS`] order.
+async fn race_probes(port: &dyn ProbePort) -> RoundOutcome {
+    let mut set: JoinSet<(usize, Result<u16, String>, u64)> = JoinSet::new();
+    for (index, url) in PROBE_URLS.iter().enumerate() {
+        let request = port.head(url);
+        set.spawn(async move {
+            let started = Instant::now();
+            let result = match tokio::time::timeout(PROBE_TIMEOUT, request).await {
+                Ok(result) => result,
+                Err(_) => Err(TIMEOUT_REASON.to_string()),
+            };
+            (index, result, elapsed_ms(started))
+        });
+    }
+    let mut failures: Vec<Option<ProbeFailure>> = PROBE_URLS.iter().map(|_| None).collect();
+    while let Some(joined) = set.join_next().await {
+        match joined {
+            Ok((index, Ok(status_code), elapsed)) => {
+                return RoundOutcome::Answered {
+                    host: host_of(PROBE_URLS[index]),
+                    status_code,
+                    elapsed_ms: elapsed,
+                };
+            }
+            Ok((index, Err(reason), elapsed)) => {
+                failures[index] = Some(ProbeFailure {
+                    host: host_of(PROBE_URLS[index]),
+                    reason,
+                    elapsed_ms: elapsed,
+                });
+            }
+            // A request task that panicked answers nothing: it counts as failed, with no detail to print.
+            Err(_) => {}
+        }
+    }
+    RoundOutcome::Failed(failures.into_iter().flatten().collect())
+}
+
+impl ConnectivityOwner {
+    pub(crate) fn new(
+        epoch: String,
+        probe: Arc<dyn ProbePort>,
+        sinks: Arc<dyn Sinks>,
+        shutdown: Shutdown,
+        runtime: tokio::runtime::Handle,
+    ) -> Arc<ConnectivityOwner> {
+        Arc::new(ConnectivityOwner {
+            state: Mutex::new(State {
+                monitor: Monitor::new(epoch),
+                rounds: HashMap::new(),
+                timers: HashMap::new(),
+            }),
+            probe,
+            sinks,
+            shutdown,
+            runtime,
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Starts the monitor: the first status is `check-online` and the first round decides. Returns at once.
+    pub(crate) fn start(self: &Arc<Self>) {
+        self.handle(Event::Start);
+    }
+
+    /// What `get-connectivity-status` answers: the last push.
+    pub(crate) fn snapshot(&self) -> ConnectivityPush {
+        self.lock().monitor.snapshot()
+    }
+
+    /// A renderer status claim: `connectivity-changed` carries the word, `set-connectivity-online` is `online`.
+    pub(crate) fn set_status_from_renderer(self: &Arc<Self>, status: ConnectivityStatus) {
+        self.handle(Event::SetStatus {
+            status,
+            source: Some(SOURCE_RENDERER.to_string()),
+        });
+    }
+
+    /// Feeds the machine one event and runs every effect it asks for, in order, under the one lock so two events never interleave their
+    /// pushes. No effect calls back into the owner synchronously: tasks are spawned, never run inline.
+    pub(crate) fn handle(self: &Arc<Self>, event: Event) {
+        let mut state = self.lock();
+        if let Event::RoundAnswered { round, .. } | Event::RoundFailed { round, .. } = &event {
+            state.rounds.remove(round);
+        }
+        if let Event::RetryTick { timer } = &event {
+            state.timers.remove(timer);
+        }
+        let effects = state.monitor.handle(event);
+        for effect in effects {
+            self.run_effect(&mut state, effect);
+        }
+    }
+
+    fn run_effect(self: &Arc<Self>, state: &mut State, effect: Effect) {
+        match effect {
+            Effect::Publish(push) => {
+                // A push is plain data; a serialisation failure cannot happen for these fields and would only drop the push.
+                if let Ok(value) = serde_json::to_value(&push) {
+                    self.sinks
+                        .emit_renderer(RENDERER_CHANNEL, vec![value.clone()]);
+                    self.sinks.send_sidecar(MIRROR_FRAME, vec![value]);
+                }
+            }
+            Effect::StartRound { round } => {
+                let this = Arc::clone(self);
+                let task = self
+                    .runtime
+                    .spawn(async move { this.run_round(round).await });
+                state.rounds.insert(round, task.abort_handle());
+            }
+            Effect::CancelRound { round } => {
+                if let Some(task) = state.rounds.remove(&round) {
+                    task.abort();
+                }
+            }
+            Effect::ScheduleRetryTick { timer, after_ms } => {
+                let this = Arc::clone(self);
+                let token = self.shutdown.token();
+                let task = self.runtime.spawn(async move {
+                    tokio::select! {
+                        _ = token.cancelled() => {}
+                        _ = tokio::time::sleep(Duration::from_millis(after_ms)) => {
+                            this.handle(Event::RetryTick { timer });
+                        }
+                    }
+                });
+                state.timers.insert(timer, task.abort_handle());
+            }
+            Effect::CancelRetryTick { timer } => {
+                if let Some(task) = state.timers.remove(&timer) {
+                    task.abort();
+                }
+            }
+            // The offline watch arms the fresh check in 98-09 task 2; until then nothing sends WatchTick or Recheck.
+            Effect::StartFreshCheck => {}
+            Effect::StatusChanged(status) => self.sinks.status_changed(status),
+            Effect::Log { level, line } => self.sinks.log(level, &line),
+        }
+    }
+
+    /// One probe round: holds a registrant while it is in flight and ends on the shutdown token.
+    async fn run_round(self: Arc<Self>, round: u64) {
+        let registrant = self.shutdown.register("connectivity-round");
+        let token = self.shutdown.token();
+        let outcome = tokio::select! {
+            _ = token.cancelled() => return,
+            outcome = race_probes(&*self.probe) => outcome,
+        };
+        drop(registrant);
+        let event = match outcome {
+            RoundOutcome::Answered {
+                host,
+                status_code,
+                elapsed_ms,
+            } => Event::RoundAnswered {
+                round,
+                host,
+                status_code,
+                elapsed_ms,
+            },
+            RoundOutcome::Failed(failures) => Event::RoundFailed { round, failures },
+        };
+        self.handle(event);
+    }
+}
+
+// ---- the process-wide owner and its production ports -------------------------------------------------------------------------
+
+static OWNER: OnceLock<Arc<ConnectivityOwner>> = OnceLock::new();
+
+/// The installed owner, once [`start_connectivity`] ran.
+pub(crate) fn owner() -> Option<&'static Arc<ConnectivityOwner>> {
+    OWNER.get()
+}
+
+/// The production probe: a HEAD over the shell's reqwest, built on first use so the TLS provider (installed in `run_setup`) is in place.
+/// Redirects are not followed (a redirect is an answer), and a request that answers with any status counts.
+struct ReqwestProbe {
+    client: OnceLock<Result<reqwest::Client, String>>,
+}
+
+impl ReqwestProbe {
+    fn new() -> ReqwestProbe {
+        ReqwestProbe {
+            client: OnceLock::new(),
+        }
+    }
+}
+
+impl ProbePort for ReqwestProbe {
+    fn head(&self, url: &str) -> ProbeFuture {
+        let client = self
+            .client
+            .get_or_init(|| {
+                reqwest::Client::builder()
+                    .redirect(reqwest::redirect::Policy::none())
+                    .timeout(PROBE_TIMEOUT)
+                    .build()
+                    .map_err(|e| e.to_string())
+            })
+            .clone();
+        let url = url.to_string();
+        Box::pin(async move {
+            let client = client.map_err(|_| REQUEST_FAILED_REASON.to_string())?;
+            match client
+                .head(&url)
+                .header(reqwest::header::CACHE_CONTROL, "no-cache")
+                .send()
+                .await
+            {
+                Ok(response) => Ok(response.status().as_u16()),
+                Err(error) if error.is_timeout() => Err(TIMEOUT_REASON.to_string()),
+                Err(_) => Err(REQUEST_FAILED_REASON.to_string()),
+            }
+        })
+    }
+}
+
+/// The engine's three words for the monitor's state: only `check-online` (not yet probed) is unknown, never offline.
+fn engine_word(status: ConnectivityStatus) -> &'static str {
+    match status {
+        ConnectivityStatus::Online => "online",
+        ConnectivityStatus::Offline => "offline",
+        ConnectivityStatus::CheckOnline => "unknown",
+    }
+}
+
+/// The production sinks: the renderer through the shell's emitter, the sidecar through its frame writer, and the in-process listeners.
+struct ShellSinks {
+    emitter: Arc<dyn gamelib_core::emitter::FrontendEmitter>,
+}
+
+impl Sinks for ShellSinks {
+    fn emit_renderer(&self, channel: &str, args: Vec<Value>) {
+        self.emitter.emit(channel, args);
+    }
+
+    fn send_sidecar(&self, channel: &str, args: Vec<Value>) {
+        crate::engine_dispatch::send_frame_to_sidecar(channel, args);
+    }
+
+    fn status_changed(&self, status: ConnectivityStatus) {
+        // The sign-in owner starts a pass on a non-online to online edge (92.3-14); the engine flag drives the download queue's pause and
+        // resume and the GOG online legs (`rpc_engine_set_online`). Both are in process now: no sidecar frame is sniffed.
+        crate::signin_dispatch::observe_connectivity(status.as_str());
+        let word = json!({ "status": engine_word(status) });
+        if crate::engine_dispatch::rpc_engine_set_online(&[word]).is_err() {
+            // Fixed line: the engine keeps its last value, which the next change corrects (T-87-75).
+            gamelib_log::log(
+                Prefix::Connection,
+                Level::Warning,
+                "Connectivity: the engine's online flag could not be set",
+            );
+        }
+    }
+
+    fn log(&self, level: LogLevel, line: &str) {
+        let level = match level {
+            LogLevel::Info => Level::Info,
+            LogLevel::Error => Level::Error,
+        };
+        gamelib_log::log(Prefix::Connection, level, line);
+    }
+}
+
+/// Builds the one owner over the production ports and starts it. Called once from `run_setup`, after the engine, the download queue
+/// and the sign-in owner exist (their edges are called in process) and before the sidecar is spawned. Starts one round and returns at
+/// once; a second call keeps the first owner.
+pub(crate) fn start_connectivity(app: &tauri::AppHandle) {
+    let epoch = {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        format!("{nanos:x}-{:x}", std::process::id())
+    };
+    let sinks = Arc::new(ShellSinks {
+        emitter: Arc::new(crate::steampoll_dispatch::TauriFrontendEmitter(app.clone())),
+    });
+    let runtime = tauri::async_runtime::handle().inner().clone();
+    let owner = ConnectivityOwner::new(
+        epoch,
+        Arc::new(ReqwestProbe::new()),
+        sinks,
+        gamelib_core::shutdown::global().clone(),
+        runtime,
+    );
+    if OWNER.set(Arc::clone(&owner)).is_ok() {
+        owner.start();
+    }
+}
+
+// ---- the renderer channels ---------------------------------------------------------------------------------------------------
+
+/// Validate the args of a `connectivity-changed` send: one of the three status words.
+pub(crate) fn parse_connectivity_changed(args: &[Value]) -> Result<SendPayload, &'static str> {
+    let [Value::String(word)] = args else {
+        return Err("bad-args");
+    };
+    let status = match word.as_str() {
+        "online" => ConnectivityStatus::Online,
+        "offline" => ConnectivityStatus::Offline,
+        "check-online" => ConnectivityStatus::CheckOnline,
+        _ => return Err("invalid_value"),
+    };
+    Ok(SendPayload::Connectivity(ConnectivitySend::Changed(status)))
+}
+
+/// Validate the args of a `set-connectivity-online` send: none.
+pub(crate) fn parse_set_connectivity_online(args: &[Value]) -> Result<SendPayload, &'static str> {
+    if args.is_empty() {
+        Ok(SendPayload::Connectivity(ConnectivitySend::SetOnline))
+    } else {
+        Err("too_big")
+    }
+}
+
+/// Runs one validated connectivity send on its slice worker.
+pub(crate) fn run_send(send: ConnectivitySend) -> Result<(), String> {
+    let Some(owner) = owner() else {
+        return Err("connectivity: the monitor is not running".to_string());
+    };
+    run_send_on(owner, send);
+    Ok(())
+}
+
+fn run_send_on(owner: &Arc<ConnectivityOwner>, send: ConnectivitySend) {
+    match send {
+        ConnectivitySend::Changed(status) => owner.set_status_from_renderer(status),
+        ConnectivitySend::SetOnline => owner.set_status_from_renderer(ConnectivityStatus::Online),
+    }
+}
+
+/// `get-connectivity-status` (invoke, slice `app-shell`): the last push, `{ status, retryIn, epoch, seq }`.
+pub(crate) fn get_connectivity_status(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        if !args.is_empty() {
+            return Err(invalid_args(
+                "get-connectivity-status",
+                &["(args)"],
+                &["too_big"],
+            ));
+        }
+        let owner = owner().ok_or_else(|| "connectivity:not-ready".to_string())?;
+        serde_json::to_value(owner.snapshot()).map_err(|e| e.to_string())
+    })
+}
+
+/// `RUST_CONNECTIVITY_STATUS`: the sidecar mirror's boot seed, the same snapshot. Takes no argument.
+pub(crate) fn rpc_connectivity_status(args: &[Value]) -> Result<Value, String> {
+    if !args.is_empty() {
+        return Err("connectivity_status:bad-args".to_string());
+    }
+    let owner = owner().ok_or_else(|| "connectivity_status:not-ready".to_string())?;
+    serde_json::to_value(owner.snapshot()).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::native_router::NativeHost;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// What a scripted request does.
+    #[derive(Clone)]
+    enum Script {
+        Answer(u16),
+        Fail(&'static str),
+        Hang,
+    }
+
+    /// A probe port that answers every URL from a script and counts the requests it was handed.
+    struct Scripted {
+        script: Mutex<Script>,
+        requests: AtomicUsize,
+    }
+
+    impl Scripted {
+        fn new(script: Script) -> Arc<Scripted> {
+            Arc::new(Scripted {
+                script: Mutex::new(script),
+                requests: AtomicUsize::new(0),
+            })
+        }
+
+        fn set(&self, script: Script) {
+            *self.script.lock().unwrap() = script;
+        }
+    }
+
+    impl ProbePort for Scripted {
+        fn head(&self, _url: &str) -> ProbeFuture {
+            self.requests.fetch_add(1, Ordering::SeqCst);
+            let script = self.script.lock().unwrap().clone();
+            Box::pin(async move {
+                match script {
+                    Script::Answer(code) => Ok(code),
+                    Script::Fail(reason) => Err(reason.to_string()),
+                    Script::Hang => std::future::pending().await,
+                }
+            })
+        }
+    }
+
+    /// Every effect the owner sent out, in order.
+    #[derive(Debug, Clone, PartialEq)]
+    enum Out {
+        Renderer(String, Vec<Value>),
+        Sidecar(String, Vec<Value>),
+        Changed(ConnectivityStatus),
+        Log(String),
+    }
+
+    #[derive(Default)]
+    struct Recording {
+        out: Mutex<Vec<Out>>,
+    }
+
+    impl Recording {
+        fn all(&self) -> Vec<Out> {
+            self.out.lock().unwrap().clone()
+        }
+
+        fn pushes(&self) -> Vec<Value> {
+            self.all()
+                .into_iter()
+                .filter_map(|o| match o {
+                    Out::Renderer(_, mut args) => args.pop(),
+                    _ => None,
+                })
+                .collect()
+        }
+
+        fn changes(&self) -> Vec<ConnectivityStatus> {
+            self.all()
+                .into_iter()
+                .filter_map(|o| match o {
+                    Out::Changed(s) => Some(s),
+                    _ => None,
+                })
+                .collect()
+        }
+
+        fn logs(&self) -> Vec<String> {
+            self.all()
+                .into_iter()
+                .filter_map(|o| match o {
+                    Out::Log(line) => Some(line),
+                    _ => None,
+                })
+                .collect()
+        }
+    }
+
+    impl Sinks for Recording {
+        fn emit_renderer(&self, channel: &str, args: Vec<Value>) {
+            self.out
+                .lock()
+                .unwrap()
+                .push(Out::Renderer(channel.to_string(), args));
+        }
+        fn send_sidecar(&self, channel: &str, args: Vec<Value>) {
+            self.out
+                .lock()
+                .unwrap()
+                .push(Out::Sidecar(channel.to_string(), args));
+        }
+        fn status_changed(&self, status: ConnectivityStatus) {
+            self.out.lock().unwrap().push(Out::Changed(status));
+        }
+        fn log(&self, _level: LogLevel, line: &str) {
+            self.out.lock().unwrap().push(Out::Log(line.to_string()));
+        }
+    }
+
+    struct Rig {
+        owner: Arc<ConnectivityOwner>,
+        port: Arc<Scripted>,
+        rec: Arc<Recording>,
+        shutdown: Shutdown,
+    }
+
+    fn rig(script: Script) -> Rig {
+        let port = Scripted::new(script);
+        let rec = Arc::new(Recording::default());
+        let shutdown = Shutdown::new();
+        let owner = ConnectivityOwner::new(
+            "epoch-test".to_string(),
+            port.clone(),
+            rec.clone(),
+            shutdown.clone(),
+            tokio::runtime::Handle::current(),
+        );
+        Rig {
+            owner,
+            port,
+            rec,
+            shutdown,
+        }
+    }
+
+    /// Lets the spawned tasks run up to their next wait without moving the paused clock.
+    async fn settle() {
+        for _ in 0..32 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    async fn advance(ms: u64) {
+        tokio::time::advance(Duration::from_millis(ms)).await;
+        settle().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_first_round_answered_goes_online_and_reaches_every_listener() {
+        let rig = rig(Script::Answer(403));
+        rig.owner.start();
+        settle().await;
+
+        let pushes = rig.rec.pushes();
+        let words: Vec<(&str, u64)> = pushes
+            .iter()
+            .map(|p| (p["status"].as_str().unwrap(), p["seq"].as_u64().unwrap()))
+            .collect();
+        assert_eq!(words, vec![("check-online", 1), ("online", 2)]);
+        assert_eq!(pushes[1]["epoch"], "epoch-test");
+        assert_eq!(pushes[1]["retryIn"], 0);
+        // The sign-in owner and the engine see every change, in order.
+        assert_eq!(
+            rig.rec.changes(),
+            vec![ConnectivityStatus::CheckOnline, ConnectivityStatus::Online]
+        );
+        // The sidecar's mirror frame carries the very payload the renderer got, on the same two pushes.
+        let frames: Vec<Value> = rig
+            .rec
+            .all()
+            .into_iter()
+            .filter_map(|o| match o {
+                Out::Sidecar(channel, mut args) => {
+                    assert_eq!(channel, "connectivityMirror");
+                    args.pop()
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(frames, pushes);
+        // The answer is logged with the TypeScript's wording; a status of any HTTP code counts.
+        assert!(rig
+            .rec
+            .logs()
+            .iter()
+            .any(|l| l.starts_with("Connectivity probe answered by ") && l.contains("(HTTP 403,")));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_get_status_answers_the_last_push() {
+        let rig = rig(Script::Answer(200));
+        rig.owner.start();
+        settle().await;
+        let snapshot = serde_json::to_value(rig.owner.snapshot()).unwrap();
+        assert_eq!(Some(&snapshot), rig.rec.pushes().last());
+        assert_eq!(snapshot["status"], "online");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_renderer_claims_move_the_status_with_the_renderer_source() {
+        let rig = rig(Script::Answer(200));
+        rig.owner.start();
+        settle().await;
+
+        run_send_on(
+            &rig.owner,
+            ConnectivitySend::Changed(ConnectivityStatus::Offline),
+        );
+        assert_eq!(rig.owner.snapshot().status, ConnectivityStatus::Offline);
+        assert!(rig
+            .rec
+            .logs()
+            .contains(&"Connectivity: offline (from renderer)".to_string()));
+
+        run_send_on(&rig.owner, ConnectivitySend::SetOnline);
+        assert_eq!(rig.owner.snapshot().status, ConnectivityStatus::Online);
+        assert!(rig
+            .rec
+            .logs()
+            .contains(&"Connectivity: online (from renderer)".to_string()));
+    }
+
+    #[test]
+    fn connectivity_native_the_manifest_words_are_the_only_ones_accepted() {
+        for word in ["online", "offline", "check-online"] {
+            assert!(matches!(
+                parse_connectivity_changed(&[json!(word)]),
+                Ok(SendPayload::Connectivity(ConnectivitySend::Changed(_)))
+            ));
+        }
+        for bad in [
+            vec![],
+            vec![json!("bogus")],
+            vec![json!("Online")],
+            vec![json!("")],
+            vec![json!(1)],
+            vec![json!(null)],
+            vec![json!("online"), json!("offline")],
+        ] {
+            assert!(parse_connectivity_changed(&bad).is_err(), "{bad:?}");
+        }
+        assert!(parse_set_connectivity_online(&[]).is_ok());
+        assert!(parse_set_connectivity_online(&[json!("x")]).is_err());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_a_failed_round_counts_down_five_seconds_then_probes_again() {
+        let rig = rig(Script::Fail("ENOTFOUND"));
+        rig.owner.start();
+        settle().await;
+        let retry_ins = |rec: &Recording| -> Vec<u64> {
+            rec.pushes()
+                .iter()
+                .map(|p| p["retryIn"].as_u64().unwrap())
+                .collect()
+        };
+        // check-online (0), then the failed round starts the 5 s countdown.
+        assert_eq!(retry_ins(&rig.rec), vec![0, 5]);
+        assert_eq!(rig.port.requests.load(Ordering::SeqCst), 4);
+        assert!(rig.rec.logs().iter().any(|l| l
+            .starts_with("Connectivity probe failed on every host (github.com: ENOTFOUND after ")));
+
+        for _ in 0..5 {
+            advance(1000).await;
+        }
+        // The countdown ended at zero: a second round of four requests started, and its failure waits ten seconds this time.
+        assert_eq!(retry_ins(&rig.rec), vec![0, 5, 4, 3, 2, 1, 0, 10]);
+        assert_eq!(rig.port.requests.load(Ordering::SeqCst), 8);
+
+        // The network comes back: the next round that runs reaches online and stops the countdown.
+        rig.port.set(Script::Answer(200));
+        for _ in 0..10 {
+            advance(1000).await;
+        }
+        assert_eq!(rig.owner.snapshot().status, ConnectivityStatus::Online);
+        let after = rig.rec.pushes().len();
+        advance(60_000).await;
+        assert_eq!(rig.rec.pushes().len(), after, "online stops the countdown");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_a_request_past_ten_seconds_is_a_timeout_failure() {
+        let rig = rig(Script::Hang);
+        rig.owner.start();
+        settle().await;
+        advance(9_999).await;
+        assert_eq!(rig.owner.snapshot().retry_in, 0);
+        advance(1).await;
+        assert_eq!(rig.owner.snapshot().retry_in, 5);
+        assert!(rig
+            .rec
+            .logs()
+            .iter()
+            .any(|l| l.contains("github.com: ECONNABORTED after 10000ms")));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_a_cancelled_round_late_answer_is_ignored() {
+        let rig = rig(Script::Hang);
+        rig.owner.start();
+        settle().await;
+        // The renderer moves the status while the round hangs: that round belongs to the previous status.
+        run_send_on(&rig.owner, ConnectivitySend::SetOnline);
+        let pushes = rig.rec.pushes().len();
+        advance(60_000).await;
+        assert_eq!(rig.rec.pushes().len(), pushes);
+        assert_eq!(rig.owner.snapshot().status, ConnectivityStatus::Online);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_shutdown_stops_a_round_and_releases_its_registrant() {
+        let rig = rig(Script::Hang);
+        rig.owner.start();
+        settle().await;
+        // The round is in flight: it holds one registrant (drain cancels the token and reports who is still held; this thread is blocked
+        // meanwhile, so the round cannot have let go yet).
+        assert_eq!(
+            rig.shutdown.drain(Duration::from_millis(1)),
+            vec!["connectivity-round"]
+        );
+        settle().await;
+        assert!(
+            rig.shutdown.drain(Duration::from_millis(1)).is_empty(),
+            "the token ended the round and its registrant is released"
+        );
+        // No countdown ever starts after the token: the round never reported.
+        advance(60_000).await;
+        assert_eq!(rig.owner.snapshot().retry_in, 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectivity_native_shutdown_stops_the_countdown_timer() {
+        let rig = rig(Script::Fail("ENOTFOUND"));
+        rig.owner.start();
+        settle().await;
+        assert_eq!(rig.owner.snapshot().retry_in, 5);
+        rig.shutdown.token().cancel();
+        advance(30_000).await;
+        assert_eq!(
+            rig.owner.snapshot().retry_in,
+            5,
+            "no tick fires after the token"
+        );
+    }
+
+    #[test]
+    fn connectivity_native_host_names_and_engine_words_agree_with_the_typescript() {
+        assert_eq!(host_of("https://github.com"), "github.com");
+        assert_eq!(host_of("https://cloudflare-dns.com/"), "cloudflare-dns.com");
+        assert_eq!(engine_word(ConnectivityStatus::CheckOnline), "unknown");
+        assert_eq!(engine_word(ConnectivityStatus::Online), "online");
+        assert_eq!(engine_word(ConnectivityStatus::Offline), "offline");
+    }
+
+    struct NoHost;
+    impl NativeHost for NoHost {
+        fn open_url(&self, _url: String) {}
+        fn reveal_path(&self, _path: String) {}
+    }
+
+    #[test]
+    fn connectivity_native_rpc_arms_refuse_arguments_and_answer_not_ready_without_an_owner() {
+        // No owner is installed in this test binary's other tests, so the not-ready word is the answer.
+        assert_eq!(
+            rpc_connectivity_status(&[json!(1)]),
+            Err("connectivity_status:bad-args".to_string())
+        );
+        let ctx = Arc::new(NativeCtx::for_tests(Arc::new(NoHost), None));
+        let refused = tauri::async_runtime::block_on(get_connectivity_status(ctx, vec![json!(1)]));
+        assert!(refused.unwrap_err().contains("too_big"));
+    }
+}

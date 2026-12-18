@@ -210,8 +210,13 @@ describe('renderer channel allow-list', () => {
   })
 
   test('a push-only name never opens the renderer direction', () => {
+    const native = nativeChannelNames()
     for (const [n, e] of Object.entries(channelSchemas)) {
-      if (e.kind === 'push') expect(allowed.has(n)).toBe(false)
+      // 98-09 (2026-12-18): a push that shares its name with a Rust-owned renderer channel is allowed through that channel, not through the
+      // push: `connectivity-changed` is the renderer's native send and the Rust owner's push to it, and only the send opens the direction.
+      if (e.kind === 'push' && !native.has(n)) {
+        expect(allowed.has(n)).toBe(false)
+      }
     }
   })
 })

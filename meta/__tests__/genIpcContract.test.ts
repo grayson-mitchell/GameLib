@@ -356,6 +356,14 @@ describe('native channel manifest (Phase 83)', () => {
       })
     ).toThrow('native channel a also has a sidecar schema (two owners)')
   })
+  it('a push entry sharing a native channel name is not a second owner (98-09: connectivity-changed is a renderer send and a push)', () => {
+    const out = renderIpcContract({
+      ...input,
+      entries: { a: { caller: 'renderer', kind: 'push' } },
+      native: parseNativeManifest({ channels: { a: spec } })
+    })
+    expect(out).toContain('"a"')
+  })
   it('emits no native sets without a manifest and accepts an empty channels map', () => {
     expect(renderIpcContract(input)).not.toContain('NATIVE_INVOKE_CHANNELS')
     const out = renderIpcContract({

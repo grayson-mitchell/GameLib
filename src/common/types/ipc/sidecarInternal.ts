@@ -210,6 +210,16 @@ const steamSignInChanged = z
 const steamCredentialsMissingChanged = z.strictObject({
   credentialsMissing: z.boolean()
 })
+// Phase 98 (98-09): one publish of the Rust connectivity owner, for the sidecar's read-only mirror (`online_monitor.ts`). The same four fields
+// the renderer receives on `connectivity-changed`: `epoch` names the shell process and `seq` counts every publish, so the mirror applies a frame
+// only when it is newer than what it holds. Sent only by `connectivity_native.rs` (`MIRROR_FRAME`); keep the channel name and the fields in
+// lockstep with it. Never renderer-reachable. Deleted with the mirror in Phase 98.5.
+const connectivityMirror = z.strictObject({
+  status: z.enum(['online', 'offline', 'check-online']),
+  retryIn: z.number().int().nonnegative(),
+  epoch: z.string().min(1).max(128),
+  seq: z.number().int().nonnegative()
+})
 /** The answer to `steamlib_snapshot`, validated by the boot pull before the mirror takes it. */
 export const steamLibrarySnapshotReply = z.strictObject({
   rev: steamLibraryRev,
@@ -566,6 +576,8 @@ export const sidecarInternalSendArgs = {
   // Shell-originated, ack-less (92.3-14, Decision D): the shell's sign-in owner set or cleared Steam's `credentialsMissing`
   // flag. Never renderer-reachable. Deleted in Phase 98 with the TypeScript Steam config store.
   steamCredentialsMissingChanged: z.tuple([steamCredentialsMissingChanged]),
+  // Shell-originated (98-09): one publish of the Rust connectivity owner, for the sidecar's read-only mirror. Never renderer-reachable.
+  connectivityMirror: z.tuple([connectivityMirror]),
   // Shell-originated: a runner call's output chunk and its child's spawn (88.2-15). Never renderer-reachable.
   runnerOutput: z.tuple([runnerOutputFrame]),
   runnerSpawned: z.tuple([runnerSpawnedFrame]),
@@ -599,6 +611,7 @@ export const sidecarInternalCallers = {
   legendaryMacArchVerdict: 'shell',
   steamSignInChanged: 'shell',
   steamCredentialsMissingChanged: 'shell',
+  connectivityMirror: 'shell',
   runnerOutput: 'shell',
   runnerSpawned: 'shell',
   legendaryLibraryChanged: 'shell',

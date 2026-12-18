@@ -24,7 +24,6 @@ import {
 } from './appShell'
 import { gogFrontendMessagesArgs } from './gog'
 import { legendaryFrontendMessagesArgs } from './legendary'
-import { mainProcessAsyncArgs, mainProcessSyncArgs } from './mainProcess'
 import { windowAsyncArgs, windowSyncArgs } from './window'
 import { testStubsAsyncArgs, testStubsSyncArgs } from './testStubs'
 import { shellFilesSyncArgs } from './shellFiles'
@@ -72,8 +71,6 @@ const inboundEntries = mergeChannelEntries(
   defineChannelEntries('send', sidecarInternalSendArgs, {
     callers: sidecarInternalCallers
   }),
-  defineChannelEntries('send', mainProcessSyncArgs),
-  defineChannelEntries('invoke', mainProcessAsyncArgs),
   // Window controls are served by the preload's Tauri window APIs; none reaches the sidecar.
   defineChannelEntries('send', windowSyncArgs, { caller: 'local' }),
   defineChannelEntries('invoke', windowAsyncArgs, { caller: 'local' }),

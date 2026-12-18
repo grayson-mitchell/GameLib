@@ -623,22 +623,28 @@ export interface ContractInput {
 
 /**
  * Phase 83-05 (D-06): a channel is owned by the Rust native router or by the sidecar, never both.
- * Throws naming the channel when a manifest name is also a schema entry or a colliding push name.
+ * Throws naming the channel when a manifest name is also an inbound schema entry or a colliding push name.
  * One helper so the contract and the snapshot cannot disagree about what counts as a collision.
+ *
+ * Phase 98 (98-09): a plain `push` entry (backend -> renderer, typing only, never parsed) is not an owner of anything: it has no inbound
+ * direction. `connectivity-changed` is the one name that is both the Rust-owned renderer send and the push the owner makes, and it is
+ * a push entry in `channelSchemas` now that no sidecar schema shares its name, so a push entry is skipped here. An inbound entry and a
+ * name in the colliding-push map (a push that shares its name with an inbound sidecar channel) still count.
  */
 function assertSingleOwner(
   native: NativeManifest | undefined,
-  entries: Record<string, unknown> | undefined,
+  entries: Record<string, { kind: string }> | undefined,
   collidingPush: readonly string[] | undefined
 ): void {
   if (native === undefined) return
   const push = new Set(collidingPush ?? [])
   for (const name of Object.keys(native.channels).sort()) {
-    if (
-      (entries !== undefined &&
-        Object.prototype.hasOwnProperty.call(entries, name)) ||
-      push.has(name)
-    ) {
+    const entry =
+      entries !== undefined &&
+      Object.prototype.hasOwnProperty.call(entries, name)
+        ? entries[name]
+        : undefined
+    if ((entry !== undefined && entry.kind !== 'push') || push.has(name)) {
       throw new Error(
         `native channel ${name} also has a sidecar schema (two owners)`
       )

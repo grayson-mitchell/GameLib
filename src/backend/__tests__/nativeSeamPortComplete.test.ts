@@ -99,7 +99,8 @@ const NATIVE_TYPES = join(ROOT, 'src', 'common', 'types', 'ipc', 'native.ts')
 // 1202 -> 1199 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts`, `utils/openDialog.ts` and `ipcSchemas/dialogClipboard.test.ts` deleted; measured 1199.
 // 1199 -> 1198 at Phase 98 plan 98-07 (2026-12-18): the plan's deletions this walk reads (`storeEmbedFlowRegistration.ts`, `storeEmbedSeam.ts` and their tests; the oracle files it added and removed within the plan net out); measured 1198.
 // 1198 -> 1197 at Phase 98 plan 98-08 (2026-12-18): the plan's deletions this walk reads (`utils/filesystem/{index,unix,windows}.ts` and their two tests, `checkDiskSpace` being a native `app-shell` invoke; the oracle files it added net out against the ones it removed); measured 1197.
-const SCANNED_FILES_FLOOR = 1197
+// 1197 -> 1196 at Phase 98 plan 98-09 (2026-12-18): src/backend/testUtils/onlineMonitorOracle/harness.ts and its test deleted (the oracle's goldens stay in the gamelib-app crate); measured 1196.
+const SCANNED_FILES_FLOOR = 1196
 
 function walk(dir: string, out: string[], ext: RegExp): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -179,6 +180,9 @@ describe('native seam port complete (Phase 83 D-05)', () => {
       for (const [file, source] of Object.entries(domainSources())) {
         if (file === 'native') continue
         for (const part of parseDomainFile(source)) {
+          // 98-09 (2026-12-18): a `FrontendMessages` part declares backend -> renderer pushes, typing only and never parsed: it owns no inbound
+          // direction, so a push may share its name with a native renderer channel (`connectivity-changed`).
+          if (part.kind === 'FrontendMessages') continue
           if (part.keys.includes(name)) hits.push(`${file}.ts: ${part.name}`)
         }
       }

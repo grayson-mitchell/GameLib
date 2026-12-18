@@ -9,6 +9,8 @@
 import type {
   AntiCheatInfo,
   AppManagementStatus,
+  ConnectivitySnapshot,
+  ConnectivityStatus,
   DMQueueElement,
   DiskSpaceData,
   DownloadManagerState,
@@ -141,6 +143,9 @@ export interface NativeAsync {
   // Phase 98 (98-08): whether a path exists, answered by the Rust `app-shell` slice. The empty string and a path no filesystem can name
   // answer `false`; a non-string or an over-long path is refused.
   pathExists: (path: string) => Promise<boolean>
+  // Phase 98 (98-09): the renderer's connectivity pull: the last push the Rust connectivity owner made, `{ status, retryIn, epoch, seq }`.
+  // `seq` counts every publish and `epoch` names the shell process, so the renderer can tell a stale snapshot from a newer one.
+  'get-connectivity-status': () => ConnectivitySnapshot
   // Phase 98 (98-08): the disk a path is on (free and total bytes, the dialog's message), whether the path can be written and whether a
   // Flatpak sandbox can reach it, answered by the Rust `app-shell` slice. A path the platform cannot root is refused.
   checkDiskSpace: (path: string) => Promise<DiskSpaceData>
@@ -690,6 +695,11 @@ export interface NativeSync {
   unlock: () => void
   // Phase 98 (98-05): restarts the app (the Rust `rpc_app_relaunch`); an exit requested while the relaunch is in flight is dropped.
   relaunchApp: () => void
+  // Phase 98 (98-09): the renderer's two connectivity sends, handed to the Rust connectivity owner. `connectivity-changed` reports one of the
+  // three status words (anything else is refused by the manifest) and `set-connectivity-online` says a request just worked. A claim is a
+  // hint the owner's next probe or offline watch corrects.
+  'connectivity-changed': (status: ConnectivityStatus) => void
+  'set-connectivity-online': () => void
   // Phase 98 (98-08): opens an existing directory that is not a launchable bundle, and reveals any other existing path (a file, an
   // executable, a bundle) without running it, a send of the Rust `app-shell` slice. A malformed, URL-shaped, UNC or missing path is
   // refused with a fixed log line; the send never rejects.

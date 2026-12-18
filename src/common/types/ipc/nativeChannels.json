@@ -790,6 +790,45 @@
       "valid": [[]],
       "invalid": [["x"], [null], ["x", "y"]]
     },
+    "connectivity-changed": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "status",
+          "type": "string",
+          "enum": ["offline", "check-online", "online"]
+        }
+      ],
+      "returns": "void",
+      "valid": [["online"], ["offline"], ["check-online"]],
+      "invalid": [
+        [],
+        ["bogus"],
+        ["Online"],
+        [""],
+        [null],
+        [1],
+        [{}],
+        ["online", "offline"]
+      ]
+    },
+    "set-connectivity-online": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], ["x", "y"]]
+    },
+    "get-connectivity-status": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "ConnectivitySnapshot",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
     "showLogFileInFolder": {
       "kind": "send",
       "slice": "logger",

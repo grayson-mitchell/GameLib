@@ -1,10 +1,6 @@
 import { defined } from 'backend/testUtils/indexed'
 import { channelSchemas } from 'common/types/ipc/channelSchemas'
 import {
-  mainProcessAsyncArgs,
-  mainProcessSyncArgs
-} from 'common/types/ipc/mainProcess'
-import {
   testStubsAsyncArgs,
   testStubsSyncArgs
 } from 'common/types/ipc/testStubs'
@@ -17,13 +13,8 @@ import {
 
 const noArgs = { valid: [[]], invalid: [['x']] }
 
-const mainSync: FixtureTable<typeof mainProcessSyncArgs> = {
-  'set-connectivity-online': noArgs
-}
-const mainAsync: FixtureTable<typeof mainProcessAsyncArgs> = {
-  'get-connectivity-status': noArgs
-  // 92.3-14: `getSignInProbeOutcomes` is a native `signin` channel; its vectors are in `nativeChannels.json`.
-}
+// 98-09: the mainProcess domain is gone: `set-connectivity-online` and `get-connectivity-status` are native `app-shell` channels (their
+// vectors are in `nativeChannels.json`, with `getSignInProbeOutcomes` of 92.3-14).
 const winSync: FixtureTable<typeof windowSyncArgs> = {
   setZoomFactor: {
     valid: [['1.25'], ['1']],
@@ -46,11 +37,8 @@ const stubsSync: FixtureTable<typeof testStubsSyncArgs> = {
     valid: [['https://www.protondb.com/app/220']],
     invalid: [[], [''], ['not a url'], [1]]
   },
-  clearDMFinished: noArgs,
-  'connectivity-changed': {
-    valid: [['online'], ['offline'], ['check-online']],
-    invalid: [[], ['up'], [1]]
-  }
+  clearDMFinished: noArgs
+  // 98-09: `connectivity-changed` is a native `app-shell` send; its vectors are in `nativeChannels.json`.
 }
 const stubsAsync: FixtureTable<typeof testStubsAsyncArgs> = {
   updateAll: noArgs,
@@ -60,15 +48,11 @@ const stubsAsync: FixtureTable<typeof testStubsAsyncArgs> = {
   }
 }
 
-describe('mainProcess / window / testStubs schemas', () => {
-  expectFixtureCoverage(mainProcessSyncArgs, mainSync)
-  expectFixtureCoverage(mainProcessAsyncArgs, mainAsync)
+describe('window / testStubs schemas', () => {
   expectFixtureCoverage(windowSyncArgs, winSync)
   expectFixtureCoverage(windowAsyncArgs, winAsync)
   expectFixtureCoverage(testStubsSyncArgs, stubsSync)
   expectFixtureCoverage(testStubsAsyncArgs, stubsAsync)
-  runFixtureTable(mainProcessSyncArgs, mainSync)
-  runFixtureTable(mainProcessAsyncArgs, mainAsync)
   runFixtureTable(windowSyncArgs, winSync)
   runFixtureTable(windowAsyncArgs, winAsync)
   runFixtureTable(testStubsSyncArgs, stubsSync)
@@ -85,15 +69,12 @@ describe('mainProcess / window / testStubs schemas', () => {
     ]) {
       expect(defined(channelSchemas[k], k).caller).toBe('local')
     }
+    // 98-09: the renderer's two connectivity sends are native `app-shell` channels; `connectivity-changed` survives in `channelSchemas` only as
+    // the backend -> renderer push (typing-only, never parsed), and `set-connectivity-online` has no sidecar schema at all.
     expect(
       defined(channelSchemas['connectivity-changed'], 'connectivity-changed')
-        .caller
-    ).toBe('renderer')
-    expect(
-      defined(
-        channelSchemas['set-connectivity-online'],
-        'set-connectivity-online'
-      ).caller
-    ).toBe('renderer')
+        .kind
+    ).toBe('push')
+    expect(channelSchemas['set-connectivity-online']).toBeUndefined()
   })
 })

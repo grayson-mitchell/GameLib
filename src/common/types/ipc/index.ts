@@ -12,7 +12,6 @@ import type { HumbleFrontendMessages } from './humble'
 import type { InstallAsync } from './install'
 import type { LegendaryFrontendMessages } from './legendary'
 import type { LoggerFrontendMessages } from './logger'
-import type { MainProcessSync, MainProcessAsync } from './mainProcess'
 import type { NativeAsync, NativeSync } from './native'
 import type { OauthLoginAsync } from './oauthLogin'
 import type { RunnerMiscAsync } from './runnerMisc'
@@ -29,7 +28,6 @@ export type { SteamSyncStatus } from './steam'
 
 export type SyncIPCFunctions = AppShellSync &
   GameDetailsSync &
-  MainProcessSync &
   NativeSync &
   SettingsSync &
   ShellFilesSync &
@@ -41,7 +39,6 @@ export type AsyncIPCFunctions = AppShellAsync &
   EnrichmentAsync &
   GameDetailsAsync &
   InstallAsync &
-  MainProcessAsync &
   NativeAsync &
   OauthLoginAsync &
   RunnerMiscAsync &

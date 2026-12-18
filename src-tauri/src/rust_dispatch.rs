@@ -268,6 +268,7 @@ pub(crate) fn dispatch_rust_channel(
         }
         RustInvokeChannel::WineToolCall => wine_dispatch::rpc_wine_tool_call(args),
         RustInvokeChannel::EngineSetOnline => engine_dispatch::rpc_engine_set_online(args),
+        RustInvokeChannel::ConnectivityStatus => connectivity_native::rpc_connectivity_status(args),
         RustInvokeChannel::EngineBottlePrepare => engine_dispatch::rpc_bottle_prepare(args),
         RustInvokeChannel::EngineBottleKillWineserver => {
             engine_dispatch::rpc_bottle_kill_wineserver(args)

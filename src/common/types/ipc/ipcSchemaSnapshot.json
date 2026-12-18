@@ -412,23 +412,19 @@
     {
       "channel": "connectivity-changed",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "enum": [
-              "offline",
-              "check-online",
-              "online"
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "status",
+          "type": "string",
+          "enum": [
+            "offline",
+            "check-online",
+            "online"
+          ]
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "copySystemInfoToClipboard",
@@ -555,13 +551,9 @@
     {
       "channel": "get-connectivity-status",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "ConnectivitySnapshot"
     },
     {
       "channel": "getAchievements",
@@ -3432,13 +3424,9 @@
     {
       "channel": "set-connectivity-online",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "setCyberpunkModConfig",

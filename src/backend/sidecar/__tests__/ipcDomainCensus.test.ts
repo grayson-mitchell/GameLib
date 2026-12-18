@@ -49,8 +49,6 @@ const NO_REGISTRATION_OWNER: Record<string, string> = {
   'Sync:setZoomFactor': 'window',
   'Sync:createNewWindow': 'testStubs',
   'Sync:clearDMFinished': 'testStubs',
-  'Sync:connectivity-changed': 'testStubs',
-  'Sync:set-connectivity-online': 'mainProcess',
   'Sync:minimizeWindow': 'window',
   'Sync:maximizeWindow': 'window',
   'Sync:unmaximizeWindow': 'window',
@@ -89,7 +87,6 @@ const NO_REGISTRATION_OWNER: Record<string, string> = {
   'Async:removeFromSteam': 'shortcuts',
   'Async:isAddedToSteam': 'shortcuts',
   'Async:gamepadAction': 'testStubs',
-  'Async:get-connectivity-status': 'mainProcess',
   'FrontendMessages:gameStatusUpdate': 'appShell',
   'FrontendMessages:wineVersionsUpdated': 'wineTools',
   'FrontendMessages:showDialog': 'appShell',
@@ -98,7 +95,6 @@ const NO_REGISTRATION_OWNER: Record<string, string> = {
   'FrontendMessages:unmaximized': 'appShell',
   'FrontendMessages:fullscreen': 'appShell',
   'FrontendMessages:openScreen': 'humble',
-  'FrontendMessages:connectivity-changed': 'appShell',
   'FrontendMessages:launchGame': 'appShell',
   'FrontendMessages:installGame': 'appShell',
   'FrontendMessages:recentGamesChanged': 'appShell',
@@ -438,7 +434,10 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
     // Phase 94 Plan 22 (86 D-24): +5 Async (addShortcut, removeShortcut, addToSteam, removeFromSteam, isAddedToSteam, now
     // scheduled resolvers); 72 -> 77.
     // Phase 92.3 Plan 14: 77 -> 76, `getSignInProbeOutcomes` is a native `signin` channel (the manifest owns it), net 0 in the declarations.
-    expect(Object.keys(NO_REGISTRATION_OWNER)).toHaveLength(76)
+    // Phase 98 Plan 09 (2026-12-18): 76 -> 72. `connectivity-changed` (Sync), `set-connectivity-online` (Sync) and `get-connectivity-status` (Async) are native
+    // `app-shell` channels (the manifest owns them), so the computed table drops them (-3). The `FrontendMessages` `connectivity-changed` push entry drops out
+    // with them (-1): the computed set excludes every manifest name, whichever direction declares it. The plan expected 73 (it kept the push entry in the table).
+    expect(Object.keys(NO_REGISTRATION_OWNER)).toHaveLength(72)
   })
 
   it('(d) near-miss: a manifest-owned channel leaves the computed owner-less set', () => {

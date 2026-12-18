@@ -747,10 +747,10 @@ export type InstallPlatform =
 export type ConnectivityStatus = 'offline' | 'check-online' | 'online'
 
 /**
- * What the sidecar tells the renderer about connectivity, both pushed ('connectivity-changed')
+ * What the shell's connectivity owner (Rust, `connectivity_native.rs`) tells the renderer about connectivity, both pushed ('connectivity-changed')
  * and pulled ('get-connectivity-status'). A push and a pull reply reach the webview by
  * different routes, so arrival order says nothing about which is newer: `seq` (one per publish,
- * within one `epoch` = one sidecar process) does.
+ * within one `epoch` = one shell process) does.
  */
 export interface ConnectivitySnapshot {
   status: ConnectivityStatus

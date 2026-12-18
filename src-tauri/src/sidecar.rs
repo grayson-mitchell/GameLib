@@ -532,18 +532,8 @@ pub(crate) fn start_reader(
                     .cloned()
                     .unwrap_or_default();
 
-                // Phase 92.3 (92.3-14): the shell's sign-in owner starts a pass on a non-online to online edge, so it watches the
-                // sidecar's connectivity message (the online monitor stays TypeScript). The message is forwarded unchanged.
-                if channel == "connectivity-changed" {
-                    if let Some(status) = args
-                        .first()
-                        .and_then(|snapshot| snapshot.get("status"))
-                        .and_then(|status| status.as_str())
-                    {
-                        crate::signin_dispatch::observe_connectivity(status);
-                    }
-                }
-
+                // Phase 98 (98-09): no connectivity sniff here. The connectivity owner is Rust (`connectivity_native`) and hands the sign-in
+                // owner each status change in process; the sidecar's monitor is a read-only mirror and pushes nothing to the renderer.
                 // No tray sniff here (86-09, D-08): the recent-games list is Rust's, and its
                 // `TrayRecentSink` (info_dispatch.rs) feeds the tray directly, so no sidecar frame
                 // carries a recent-games push for the shell to observe any more.

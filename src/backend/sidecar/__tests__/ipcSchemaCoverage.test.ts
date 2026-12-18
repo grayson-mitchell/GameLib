@@ -137,10 +137,9 @@ describe('IPC schema coverage (D-15)', () => {
       expect(channelSchemas[name]).toBeDefined()
       expect(defined(channelSchemas[name], name).kind).not.toBe('push')
     }
-    expect(Object.keys(collidingPushSchemas).sort()).toEqual([
-      'connectivity-changed',
-      'refreshLibrary'
-    ])
+    // 98-09 (2026-12-18): `connectivity-changed` leaves the list: its inbound send is a native channel now, so the push no longer shares a name
+    // with an inbound sidecar channel and lives in `channelSchemas` as a plain push.
+    expect(Object.keys(collidingPushSchemas).sort()).toEqual(['refreshLibrary'])
   })
 
   it('shell and local entries are invoke or send, and kinds match registration', async () => {

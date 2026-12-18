@@ -197,6 +197,7 @@ pub(crate) enum RustInvokeChannel {
     WineRunCommandForGame,
     WineToolCall,
     EngineSetOnline,
+    ConnectivityStatus,
     EngineBottlePrepare,
     EngineBottleKillWineserver,
     EngineBottleRemoveBridge,
@@ -498,6 +499,7 @@ impl RustInvokeChannel {
         RustInvokeChannel::WineRunCommandForGame,
         RustInvokeChannel::WineToolCall,
         RustInvokeChannel::EngineSetOnline,
+        RustInvokeChannel::ConnectivityStatus,
         RustInvokeChannel::EngineBottlePrepare,
         RustInvokeChannel::EngineBottleKillWineserver,
         RustInvokeChannel::EngineBottleRemoveBridge,
@@ -799,6 +801,7 @@ impl RustInvokeChannel {
             "wine_run_command_for_game" => Some(RustInvokeChannel::WineRunCommandForGame),
             "wine_tool_call" => Some(RustInvokeChannel::WineToolCall),
             "engine_set_online" => Some(RustInvokeChannel::EngineSetOnline),
+            "connectivity_status" => Some(RustInvokeChannel::ConnectivityStatus),
             "engine_bottle_prepare" => Some(RustInvokeChannel::EngineBottlePrepare),
             "engine_bottle_kill_wineserver" => Some(RustInvokeChannel::EngineBottleKillWineserver),
             "engine_bottle_remove_bridge" => Some(RustInvokeChannel::EngineBottleRemoveBridge),
@@ -1102,6 +1105,7 @@ impl RustInvokeChannel {
             RustInvokeChannel::WineRunCommandForGame => "wine_run_command_for_game",
             RustInvokeChannel::WineToolCall => "wine_tool_call",
             RustInvokeChannel::EngineSetOnline => "engine_set_online",
+            RustInvokeChannel::ConnectivityStatus => "connectivity_status",
             RustInvokeChannel::EngineBottlePrepare => "engine_bottle_prepare",
             RustInvokeChannel::EngineBottleKillWineserver => "engine_bottle_kill_wineserver",
             RustInvokeChannel::EngineBottleRemoveBridge => "engine_bottle_remove_bridge",
@@ -1486,6 +1490,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "downloadRuntime",
     "egsSync",
     "enableEosOverlay",
+    "get-connectivity-status",
     "getAllGameOverrides",
     "getAlternativeWine",
     "getAmazonLoginData",
@@ -1612,6 +1617,7 @@ pub(crate) const NATIVE_SEND_CHANNELS: &[&str] = &[
     "addNewApp",
     "cancelDownload",
     "clipboardWriteText",
+    "connectivity-changed",
     "copySystemInfoToClipboard",
     "dialogDisplayed",
     "humbleDisconnect",
@@ -1634,6 +1640,7 @@ pub(crate) const NATIVE_SEND_CHANNELS: &[&str] = &[
     "relaunchApp",
     "removeFromDMQueue",
     "resumeCurrentDownload",
+    "set-connectivity-online",
     "showConfigFileInFolder",
     "showItemInFolder",
     "showLogFileInFolder",
@@ -4975,6 +4982,15 @@ impl EngineSetOnlineArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let first = args.first().ok_or_else(|| "engine_set_online:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "engine_set_online:bad-args".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ConnectivityStatusArgs;
+
+impl ConnectivityStatusArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
     }
 }
 

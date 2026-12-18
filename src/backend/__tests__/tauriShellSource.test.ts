@@ -599,7 +599,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 93-08 (2026-12-17): 293 -> 297, the four download manager ops (downloads_enqueue, downloads_info, downloads_is_running, downloads_mark_quitting).
     // 93-14 (2026-12-17): 297 -> 298, `downloads_run_settled` (the bridge hand-off's answer, deleted in Phase 98).
     // Merge of main into 97.3 (2026-12-18): 298 -> 297, the union with the 97.3 security fix that retired steambridge_bottle_stop.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(297)
+    // 98-09 (2026-12-18): 297 -> 298, connectivity_status (the sidecar connectivity mirror's boot seed).
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(298)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1399,7 +1400,10 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       'humble_recompute_ownership',
       // 97.3-12: the composed bridge bottle settings of one app. PROVEN: `steambridge_dispatch::session_tests` drives the strict decode and the
       // not-ready word; `gamelib-steambridge`'s `head::settings` tests drive the runner, engine and stock arms and the live flag.
-      'steambridge_bridge_bottle_settings'
+      'steambridge_bridge_bottle_settings',
+      // 98-09 (2026-12-18): the sidecar connectivity mirror's boot seed (`online_monitor.ts`). PROVEN: `connectivity_native::tests` drives the arm's
+      // no-argument decode and its not-ready answer, and the owner it reads (first round, the countdown, a renderer claim, the shutdown token).
+      'connectivity_status'
     ]
     const newArms = armNames.filter(
       (name) => name && !preExistingArms.includes(name)

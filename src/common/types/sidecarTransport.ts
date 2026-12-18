@@ -1293,6 +1293,13 @@ export const RUST_WINE_TOOL_CALL = 'wine_tool_call' as const
 export const RUST_ENGINE_SET_ONLINE = 'engine_set_online' as const
 
 /**
+ * Phase 98 (98-09): the sidecar connectivity mirror's boot seed. `connectivity_status` takes `[]` and answers the Rust connectivity owner's
+ * last push, `{ status, retryIn, epoch, seq }` (the same picture a `connectivityMirror` frame carries). A read of memory, so the channel is
+ * bounded. Its one caller is `online_monitor.ts`'s mirror at start. Deleted with the mirror in Phase 98.5.
+ */
+export const RUST_CONNECTIVITY_STATUS = 'connectivity_status' as const
+
+/**
  * Phase 87 (SVC-02, 87-42): the bottle, ledger and selection ops the Steam bridge and the still-TS engine decision
  * reach through the shims in `enginewine/bottles.ts` (every one a typed call over one object argument, which the
  * crate decodes strictly; D-03, D-15). `engine_bottle_prepare` makes a bottle's engine the requested one: it may
@@ -2423,6 +2430,7 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_WINE_RUN_COMMAND_FOR_GAME,
   RUST_WINE_TOOL_CALL,
   RUST_ENGINE_SET_ONLINE,
+  RUST_CONNECTIVITY_STATUS,
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_BOTTLE_KILL_WINESERVER,
   RUST_ENGINE_BOTTLE_REMOVE_BRIDGE,

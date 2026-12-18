@@ -18,8 +18,8 @@
 //!   nothing else. While the owner is inactive (or not built) nothing is recorded: the first pass at [`activate`] re-derives the
 //!   state. Once [`activate`] ran (at the sidecar's READY line, `sidecar.rs`) it notes `signedIn` and `signedOut` and applies a
 //!   `verdict` (the Amazon library refresh's included) with the epoch captured at receipt.
-//! - [`observe_connectivity`] and [`get_sign_in_probe_outcomes`] are the other two doors: the sidecar's `connectivity-changed`
-//!   message (the online monitor stays TypeScript) feeds the pass's non-online to online edge, and the native
+//! - [`observe_connectivity`] and [`get_sign_in_probe_outcomes`] are the other two doors: the shell's connectivity owner
+//!   (`connectivity_native.rs`, Phase 98 plan 09) feeds the pass's non-online to online edge, and the native
 //!   `getSignInProbeOutcomes` invoke answers the outcome map.
 //!
 //! Shutdown contract: a pass holds one `gamelib_core::shutdown::global()` Registrant for exactly its in-flight time
@@ -852,8 +852,8 @@ pub(crate) fn activate() {
     owner.activate(owner.last_online());
 }
 
-/// Hands the owner a `connectivity-changed` status from the sidecar (`sidecar.rs`, where the shell forwards the message, which it
-/// forwards unchanged). A non-online to online edge, once the owner is on, runs one more pass.
+/// Hands the owner a status change from the shell's connectivity owner (`connectivity_native.rs`, once per change; before Phase 98 plan 09
+/// it was the sidecar's `connectivity-changed` message, sniffed in `sidecar.rs`). A non-online to online edge, once the owner is on, runs one more pass.
 pub(crate) fn observe_connectivity(status: &str) {
     if let Some(owner) = SIGNIN.get() {
         owner.on_connectivity(status);
@@ -1783,8 +1783,15 @@ pub(crate) mod tests {
         let engine = include_str!("engine_dispatch.rs");
         let tap = ["signin_dispatch", "::observe_frame"].concat();
         assert!(engine.contains(&tap));
+        // Phase 98 plan 09: the connectivity owner calls it, once; the sidecar's `connectivity-changed` sniff is gone.
         let connectivity = ["signin_dispatch", "::observe_connectivity"].concat();
-        assert_eq!(sidecar.matches(&connectivity).count(), 1);
+        assert_eq!(sidecar.matches(&connectivity).count(), 0);
+        assert_eq!(
+            include_str!("connectivity_native.rs")
+                .matches(&connectivity)
+                .count(),
+            1
+        );
     }
 
     /// The pass starts from the last status the shell saw: online when it saw none, and what the monitor said otherwise.

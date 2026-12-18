@@ -6,13 +6,11 @@ import { urlArg, type InvokeFns, type SendFns } from './schemaTypes'
 const noArgs = z.tuple([])
 
 // `createNewWindow` and `clearDMFinished` are served in the preload / Tauri and never reach the
-// sidecar ('local' in channelSchemas); `connectivity-changed` is a real renderer -> sidecar send.
+// sidecar ('local' in channelSchemas). Phase 98 (98-09): the renderer's `connectivity-changed` send is a native `app-shell` channel of the Rust
+// router (nativeChannels.json), so it has no schema here.
 export const testStubsSyncArgs = {
   createNewWindow: z.tuple([urlArg()]),
-  clearDMFinished: noArgs,
-  'connectivity-changed': z.tuple([
-    z.enum(['offline', 'check-online', 'online'])
-  ])
+  clearDMFinished: noArgs
 }
 
 export const testStubsAsyncArgs = {

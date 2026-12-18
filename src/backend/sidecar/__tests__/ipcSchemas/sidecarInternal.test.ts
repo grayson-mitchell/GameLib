@@ -458,6 +458,26 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [{ kind: 'signedIn', refreshToken: 'x' }]
     ]
   },
+  // 98-09: one publish of the Rust connectivity owner, for the sidecar's read-only mirror
+  connectivityMirror: {
+    valid: [
+      [{ status: 'online', retryIn: 0, epoch: 'e', seq: 1 }],
+      [{ status: 'check-online', retryIn: 5, epoch: 'e', seq: 2 }],
+      [{ status: 'offline', retryIn: 0, epoch: 'e', seq: 0 }]
+    ],
+    invalid: [
+      [],
+      [{}],
+      [{ status: 'banana', retryIn: 0, epoch: 'e', seq: 1 }],
+      [{ status: 'online', retryIn: -1, epoch: 'e', seq: 1 }],
+      [{ status: 'online', retryIn: 0.5, epoch: 'e', seq: 1 }],
+      [{ status: 'online', retryIn: 0, epoch: '', seq: 1 }],
+      [{ status: 'online', retryIn: 0, epoch: 'e', seq: -1 }],
+      [{ status: 'online', retryIn: 0, epoch: 'e' }],
+      [{ status: 'online', retryIn: 0, epoch: 'e', seq: 1, extra: 1 }],
+      [{ status: 'online', retryIn: 0, epoch: 'e', seq: 1 }, 1]
+    ]
+  },
   // 92.3-14 (Decision D): the shell's sign-in owner sets or clears Steam's `credentialsMissing` flag by this frame: one boolean.
   // (`humbleSignInChanged` and `gogSignInChanged` have no schema now: the shell's owner consumes both.)
   steamCredentialsMissingChanged: {
@@ -811,7 +831,7 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the nineteen channels with the right kind and caller', () => {
+  it('registers the twenty channels with the right kind and caller', () => {
     const shell = [
       'health',
       'trayResolveRunner',
@@ -824,6 +844,7 @@ describe('sidecarInternal schemas', () => {
       'legendaryMacArchVerdict',
       'steamSignInChanged',
       'steamCredentialsMissingChanged',
+      'connectivityMirror',
       'runnerOutput',
       'runnerSpawned',
       'legendaryLibraryChanged',
@@ -869,7 +890,7 @@ describe('sidecarInternal schemas', () => {
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(19) // 20 -> 19, Phase 98 Plan 05 (2026-12-18, D-10): `devSweepEpicCookieDomain` is deleted
+    ).toBe(20) // 20 -> 19, Phase 98 Plan 05 (2026-12-18, D-10): `devSweepEpicCookieDomain` is deleted; 19 -> 20, Phase 98 Plan 09 (2026-12-18): `connectivityMirror` is added
   })
 
   it('has no schema for nileSignInChanged (92.3-01, Decision B), gogSignInChanged or humbleSignInChanged (92.3-14): the shell consumes them, the sidecar never hears them', () => {

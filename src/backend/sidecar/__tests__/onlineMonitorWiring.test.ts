@@ -1,35 +1,17 @@
 /**
- * Sidecar online-monitor wiring test (fix/steam-native-install-stability, 33-05 live-gate gap).
+ * Sidecar online-monitor wiring test (fix/steam-native-install-stability, 33-05 live-gate gap; rewritten for the mirror in 98-09).
  *
- * Under `npm run tauri:dev`, clicking Install on a Steam title failed INSTANTLY with
- * `[Backend]: App offline, skipping install` even though Steam was fully online. Root cause:
- * `initOnlineMonitor()` (backend/online_monitor.ts) was only ever called from the real Electron
- * main process's `app.whenReady()` (main.ts) -- the headless Tauri sidecar never runs that hook,
- * so `isOnline()`'s module-level `status` stayed `undefined` forever. `bootstrap.ts`'s `init()`
- * now calls the real `initOnlineMonitor()`.
+ * Under `npm run tauri:dev`, clicking Install on a Steam title once failed INSTANTLY with `[Backend]: App offline, skipping install` even
+ * though Steam was fully online: the monitor was only ever started from the Electron main process's `app.whenReady()`, which the headless
+ * sidecar never runs, so `isOnline()` read `undefined` forever. `bootstrap.ts`'s boot steps now build and start the monitor.
  *
- * This suite drives the REAL, unmocked `initOnlineMonitor()`/`platform/index.ts` pair end-to-end
- * (mirrors `skeletonFlows.test.ts`'s real-shim convention) rather than `bootstrap.test.ts`'s
- * default-automock convention, because the default automock (`src/backend/__mocks__/
- * electron.ts`) has neither `net` nor an `ipcMain.handle` -- see `bootstrap.test.ts`'s own
- * header for why THAT suite mocks `backend/online_monitor` out entirely instead of exercising
- * it for real.
+ * Since 98-09 the monitor is a read-only mirror of the Rust connectivity owner: this suite drives the REAL, unmocked mirror through the real
+ * boot and answers its `connectivity_status` seed the way the shell does. It makes no network call (the probing is Rust's), and it asserts
+ * the sidecar registers none of the three renderer connectivity channels, which the Rust router owns.
  *
- * `jest.mock('os', ...)` overrides `homedir()` to a disposable per-process tmp directory --
- * without it, `pathShim.ts`'s `app.getPath()` resolution would point at the developer's REAL
- * `~/Library/Application Support/GameLib/`, an active data-loss hazard documented in
+ * `jest.mock('os', ...)` overrides `homedir()` to a disposable per-process tmp directory -- without it, `pathShim.ts`'s `app.getPath()`
+ * resolution would point at the developer's REAL `~/Library/Application Support/GameLib/`, an active data-loss hazard documented in
  * `electronUntouched.test.ts`'s header.
- *
- * `jest.mock('electron', ...)` routes Jest's own module resolution at the real `platform/index.ts` (the same
- * singleton instance `bootstrap.ts`/`online_monitor.ts` bind onto), and `backend/store_backend` is left unmocked
- * (quick 261121-pwt), so the production `store_backend.ts` runs, rather than the generic backend-wide manual
- * mock Jest auto-applies to `require('electron')` -- see `skeletonFlows.test.ts`'s header for
- * the full rationale for why this override is necessary, not incidental.
- *
- * `axios` is mocked: once the real platformApi's `net.isOnline()` returns `true`,
- * `initOnlineMonitor()` immediately calls `online_monitor.ts`'s real `pingSites()` (a live
- * `axios.head()` against github/epic/gog/cloudflare) -- this suite must never make a real
- * network call.
  */
 
 // ── os — disposable per-process tmp home (mirrors skeletonFlows.test.ts's convention) ──────
@@ -46,16 +28,6 @@ jest.mock('os', () => {
   }
 })
 
-// ── electron / electron-store — route Jest's own module resolution at the REAL sidecar shims ──
-// ── axios — controllable per-test outcome, never a real network call ───────────────────────
-jest.mock('axios', () => ({
-  __esModule: true,
-  default: {
-    head: jest.fn(),
-    create: jest.fn(() => ({ get: jest.fn(), head: jest.fn() }))
-  }
-}))
-
 // ── Imports (after mocks) ────────────────────────────────────────────────────
 import {
   bootFresh,
@@ -64,59 +36,71 @@ import {
 } from './helpers/sidecarHarness'
 import { createTestOnlineMonitor } from '../../testUtils/testOnlineMonitor'
 
-/** Boots once in a fresh registry; the harness registry views follow that boot. */
-function boot(opts?: { before?: () => void }) {
-  const sidecar = bootFresh({
-    // The real monitor, driven through the mocked axios below (the harness default is a fake).
+/** What the shell's connectivity owner has published so far, as its seed answers it. */
+const SEED = { status: 'online', retryIn: 0, epoch: 'epoch-wiring', seq: 3 }
+
+/** Boots once in a fresh registry with the REAL mirror; the harness registry views follow that boot. */
+function boot() {
+  return bootFresh({
+    // The real monitor (the harness default is a controllable fake), seeded by the shell's answer.
     services: { onlineMonitor: undefined },
-    before: () => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const axios = require('axios').default
-      axios.head.mockResolvedValue({ status: 200 })
-      opts?.before?.()
-    }
+    rustAnswers: { connectivity_status: () => SEED }
   })
-  return sidecar
 }
 
-/** Waits a couple of microtask/macrotask turns for the mocked-axios ping chain to settle. */
+/** Waits a couple of macrotask turns for the seed's rustInvoke round trip to settle. */
 async function flush(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve))
   await new Promise((resolve) => setImmediate(resolve))
 }
 
-describe('sidecar bootstrap wires the online monitor for real (fix/steam-native-install-stability, 33-05 live-gate gap)', () => {
-  it('registers the get-connectivity-status handler', () => {
+describe('sidecar bootstrap wires the online mirror for real (fix/steam-native-install-stability, 33-05 live-gate gap)', () => {
+  it('registers none of the three renderer connectivity channels: the Rust router owns them', () => {
     boot()
 
-    expect(handlerRegistry.has('get-connectivity-status')).toBe(true)
+    expect(handlerRegistry.has('get-connectivity-status')).toBe(false)
+    expect(listenerRegistry.has('connectivity-changed')).toBe(false)
+    expect(listenerRegistry.has('set-connectivity-online')).toBe(false)
   })
 
-  it('one boot registers exactly one connectivity-changed and one set-connectivity-online listener', () => {
+  it('one boot registers exactly one connectivityMirror listener', () => {
     boot()
 
-    expect((listenerRegistry.get('connectivity-changed') ?? []).length).toBe(1)
-    expect((listenerRegistry.get('set-connectivity-online') ?? []).length).toBe(
-      1
-    )
+    expect((listenerRegistry.get('connectivityMirror') ?? []).length).toBe(1)
   })
 
-  it('regression guard: with net.isOnline() -> true and a healthy ping, the connectivity path reaches online, never gets stuck at offline', async () => {
-    boot()
+  it('seeds itself from Rust at start: one connectivity_status request with no argument', async () => {
+    const { frames } = boot()
     await flush()
 
-    const handler = handlerRegistry.get('get-connectivity-status')
-    expect(handler).toBeDefined()
-    const result = (await handler?.(undefined)) as {
-      status: string
-      retryIn: number
-    }
+    const seeds = frames.filter(
+      (f) => f.kind === 'rustInvoke' && f.channel === 'connectivity_status'
+    )
+    expect(seeds).toHaveLength(1)
+    expect(seeds[0]?.args).toEqual([])
+  })
 
-    // This is the exact regression this fix closes: pre-fix, `status` stayed `undefined`
-    // forever (isOnline() === false always) because initOnlineMonitor() was never called at
-    // all under the sidecar. Post-fix, with net.isOnline() -> true (platformApi) and a
-    // healthy ping (mocked axios.head), the status must reach 'online' -- never 'offline'.
-    expect(result.status).toBe('online')
+  it('regression guard: with the shell online, the mirror reaches online and never sticks at unknown, so an Install is not refused as offline', async () => {
+    const { services } = boot()
+    await flush()
+
+    // This is the exact regression the 33-05 gate caught: pre-fix, `isOnline()` was false forever. With the seed answered online it is true.
+    expect(services.onlineMonitor.getConnectivityStatus()).toBe('online')
+    expect(services.onlineMonitor.isOnline()).toBe(true)
+  })
+
+  it('a connectivityMirror frame from the shell moves the mirror on, and an older one cannot move it back', async () => {
+    const { services } = boot()
+    await flush()
+    const listener = listenerRegistry.get('connectivityMirror')?.[0] as (
+      event: unknown,
+      ...args: unknown[]
+    ) => void
+
+    listener({}, { ...SEED, status: 'check-online', retryIn: 5, seq: 4 })
+    expect(services.onlineMonitor.getConnectivityStatus()).toBe('check-online')
+    listener({}, { ...SEED, status: 'online', seq: 2 })
+    expect(services.onlineMonitor.getConnectivityStatus()).toBe('check-online')
   })
 })
 
@@ -180,7 +164,7 @@ describe('boot-owned monitor (66.3-11, D-05)', () => {
     expect(start).toHaveBeenCalledTimes(1)
   })
 
-  it("writes the monitor's status through to Rust, once per change (87-31)", () => {
+  it("writes the monitor's status through to Rust, once per change (87-31; deleted with setEngineOnline in 98-09 task 3)", () => {
     const monitor = createTestOnlineMonitor({ online: false })
     const { frames } = bootFresh({ services: { onlineMonitor: monitor } })
     const sent = () =>

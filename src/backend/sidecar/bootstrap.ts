@@ -74,10 +74,7 @@ import { createDevSecretVault, type DevSecretVault } from './devSecretVault'
 // "App offline, skipping install" even when fully online. Paired with the sidecar
 // `net.isOnline()` stub (platform/index.ts) so the very first status check falls through to the
 // real `pingSites()` ping instead of pinning `'offline'` permanently.
-import axios from 'axios'
-import { randomUUID } from 'node:crypto'
 import { createOnlineMonitor } from '../online_monitor'
-import { checkConnectivityNow } from '../connectivityNow'
 import { createSteamLaunchRuntime } from '../storeManagers/steam/steamLaunchRuntime'
 import { createGogRuntime } from '../storeManagers/gog/gogRuntime'
 import { createLegendaryRuntime } from '../storeManagers/legendary/legendaryRuntime'
@@ -1350,25 +1347,14 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     },
     {
       name: 'online-monitor-owner',
-      // Builds the one monitor of this boot (D-05). Construction does no I/O: the listeners, the
-      // handler and the first probe belong to the 'online-monitor' step (start()), whose position
-      // after rpc-server and before READY is load-bearing. Before 'store-managers' so ManagerDeps
-      // can carry the slice.
-      run: (ctx, _io, state) => {
+      // Builds the one monitor of this boot (D-05): since 98-09 a read-only mirror of the Rust connectivity owner. Construction does no I/O:
+      // the frame listener and the seed call belong to the 'online-monitor' step (start()), whose position after rpc-server and before
+      // READY is load-bearing. Before 'store-managers' so ManagerDeps can carry the slice.
+      run: (_ctx, _io, state) => {
         const host = requireHost(state)
         const monitor: OnlineMonitor =
           prebuilt.onlineMonitor ??
-          createOnlineMonitor({
-            // The same fresh check Play uses; the monitor re-runs it while 'online'.
-            freshOfflineCheck: () =>
-              checkConnectivityNow('periodic watch', monitor),
-            clock: ctx.clock,
-            ipc: host.ipc,
-            push: (channel, payload) =>
-              host.pushFrontendMessage(channel, payload),
-            head: (url, opts) => axios.head(url, opts),
-            newEpoch: randomUUID
-          })
+          createOnlineMonitor({ ipc: host.ipc, rust: host })
         state.services.onlineMonitor = monitor
       }
     },
@@ -1913,19 +1899,15 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
     {
       name: 'online-monitor',
       run: (_ctx, _io, state) => {
-        // Placement is load-bearing (fix/steam-native-install-stability, 33-05 live-gate gap): must
-        // run AFTER startRpcServer() so initOnlineMonitor()'s immediate
-        // `sendFrontendMessage('connectivity-changed', ...)` call (inside `setStatus()`) has a live
-        // transport to push through, and BEFORE the READY_SENTINEL write below so the frontend's
-        // `get-connectivity-status` handler is guaranteed registered before the renderer can possibly
-        // ask for it.
+        // Placement is load-bearing (fix/steam-native-install-stability, 33-05 live-gate gap): must run AFTER startRpcServer() so the
+        // mirror's `connectivityMirror` listener and its seed call have a live transport, and BEFORE the READY_SENTINEL write below.
+        // Since 98-09 the monitor is a read-only mirror of the Rust connectivity owner (start() registers one frame listener and sends
+        // one bounded seed request; it creates no timer or handle, so exit is still by event-loop drain at stdin EOF). Rust sets the
+        // engine's online flag itself, in process, on every change; nothing here writes it any more.
         const { onlineMonitor } = requireServices(state)
-        // Phase 87 (D-17, 87-31): Rust keeps the online flag its own network work (the DXMT boot update
-        // and the DXMT fetch behind a wine install) checks. The listener is attached before start(), so
-        // the monitor's first status ('check-online', not yet probed: not online) and every later change
-        // reaches Rust, and no reading is missed. One call per change; it creates no timer or handle
-        // (exit is by event-loop drain at stdin EOF), and a rejected call is swallowed (Rust keeps its
-        // last value, which a later change corrects). Deleted with the monitor in Phase 98.
+        // 98-09: until Task 3 deletes this listener with `setEngineOnline`, the mirror's change of status still echoes to Rust's engine
+        // flag. The Rust connectivity owner already sets that flag in process on every change, so the echo is redundant (same values, same
+        // order) and harmless; one call per change, no timer or handle, a rejected call swallowed.
         const host = requireHost(state)
         onlineMonitor.onConnectivityChange((status) => {
           void setEngineOnline(host, engineOnlineStatus(status)).catch(

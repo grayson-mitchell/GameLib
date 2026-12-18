@@ -120,6 +120,7 @@ mod app_lifecycle;
 mod app_shell_native;
 mod art_scheme;
 mod clipboard;
+mod connectivity_native;
 mod depot_dispatch;
 mod dialogs;
 mod engine_dispatch;
@@ -2115,6 +2116,9 @@ fn run_setup(
             app.handle().clone(),
         )),
     );
+    // Phase 98 (98-09): the one connectivity owner, after the engine, the download queue and the sign-in owner exist (their edges are
+    // called in process) and before the sidecar is spawned. It starts one bounded probe round and returns at once.
+    connectivity_native::start_connectivity(app.handle());
     let log_paths_user_data = log_paths
         .as_ref()
         .map(|paths| std::path::PathBuf::from(&paths.user_data));
@@ -2587,6 +2591,7 @@ mod tests {
         "app_shell_native.rs",
         "art_scheme.rs",
         "clipboard.rs",
+        "connectivity_native.rs",
         "dialogs.rs",
         "downloads_dispatch.rs",
         "downloads_handoff.rs",
@@ -2687,6 +2692,7 @@ mod tests {
         include_str!("app_shell_native.rs"),
         include_str!("art_scheme.rs"),
         include_str!("clipboard.rs"),
+        include_str!("connectivity_native.rs"),
         include_str!("dialogs.rs"),
         include_str!("downloads_dispatch.rs"),
         include_str!("downloads_handoff.rs"),

@@ -1235,13 +1235,13 @@ describe('sidecar app-shell flows (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-0
     })
   })
 
-  // ── set-connectivity-online: already live via bootstrap.ts (D-03/D-09) ────
+  // ── set-connectivity-online: the Rust router owns it since 98-09 (D-03/D-09 had it live via bootstrap.ts) ────
 
-  it('REQ-34.1-05/D-03 set-connectivity-online is reachable WITHOUT this plan registering it, and is registered exactly once', async () => {
+  it('98-09: the sidecar registers no set-connectivity-online listener (the Rust connectivity owner answers the renderer send)', async () => {
     boot()
     await flush()
 
-    expect(listenerRegistry.get('set-connectivity-online')?.length).toBe(1)
+    expect(listenerRegistry.get('set-connectivity-online')).toBeUndefined()
   })
 
   // ── Zero-new-Rust-arms guard ───────────────────────────────────────────────
