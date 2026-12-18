@@ -23,7 +23,7 @@ use gamelib_launch::hooks::{HookError, ManagerHooks};
 use gamelib_launch::runner::RunnerName;
 use gamelib_nile::launch::{answer, hook_refusal, NileHooks};
 use gamelib_nile::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
-use launch_golden::{build_world, compare_effects, same_on_host};
+use launch_golden::{build_world, compare_effects, expect_did_not_start_dialog, same_on_host};
 use serde_json::{json, Value};
 
 const FAMILY: &str = "hooks";
@@ -33,14 +33,24 @@ const CASE_FLOOR: usize = 26;
 const TRACER: &str = "launch--linux--launched";
 
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 2] = [
+const DELTAS: [&str; 3] = [
     "nile-launch-facts-refuse-an-unknown-game",
     "nile-launch-refuses-an-unknown-or-unplain-app",
+    "nile-launch-failure-says-the-game-did-not-start",
 ];
 
 /// What the golden expects after the named differences: each rewrite is one case's, documented in `deltas.json`.
 fn apply_deltas(id: &str, expected: &mut Value) {
     delta_unknown_game(id, expected);
+    delta_did_not_start(id, expected);
+}
+
+/// `nile-launch-failure-says-the-game-did-not-start` (G-92.2-2): the launch that threw says in one dialog that the game
+/// did not start. The TS only logged it. Case: launch--linux--threw.
+fn delta_did_not_start(id: &str, expected: &mut Value) {
+    if id == "launch--linux--threw" {
+        expect_did_not_start_dialog(expected);
+    }
 }
 
 /// `nile-launch-facts-refuse-an-unknown-game`: the TS answered `launch_facts` for an app the library lacks with the empty entry
@@ -239,7 +249,7 @@ async fn force_uninstall_drops_the_game_from_installed_json() {
 /// Each named difference is applied to the case it names, and to no other: the rewrite changes the golden.
 #[test]
 fn every_delta_changes_the_case_it_names_and_only_that_one() {
-    const DELTA_CASES: [&str; 1] = ["launch_facts--darwin--unknown-game"];
+    const DELTA_CASES: [&str; 2] = ["launch_facts--darwin--unknown-game", "launch--linux--threw"];
     for (id, golden) in golden_cases(FAMILY) {
         let mut expected = golden.clone();
         apply_deltas(&id, &mut expected);

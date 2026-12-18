@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use gamelib_core::clock::SystemClock;
+use gamelib_core::clock::{Clock, SystemClock};
 use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
@@ -21,8 +21,13 @@ use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
-use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost, SpawnClassArg};
+use gamelib_launch::runner::call_runner::{
+    app_name_from_command_parts, note_handler_verdict, ExecResult, RunnerCallArgs, RunnerHost,
+    SpawnClassArg,
+};
+use gamelib_launch::runner::error_handler::HandlerVerdict;
 use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
+use gamelib_launch::runner::RunnerName;
 use gamelib_log::{Entry, Level, Prefix, TargetBatch};
 use gamelib_nile::ctx::{NileCtx, NilePaths, Platform};
 use gamelib_nile::launch::steps::{
@@ -415,6 +420,11 @@ pub struct ScriptedRunner {
     case: Value,
     recorded: Arc<Recorded>,
     records: Arc<StepRecords>,
+    /// The launch context `call_runner` would note a run's handler verdict on.
+    launch: Arc<LaunchCtx>,
+    /// What the error handler "did" with the game's run: noted before the run answers, under the abort id the call
+    /// names, as `call_runner` notes it. `None` notes nothing.
+    pub verdict: Mutex<Option<HandlerVerdict>>,
 }
 
 /// The `ExecResult` the case's scripted reply stands for.
@@ -522,6 +532,16 @@ impl NileRunner for ScriptedRunner {
                 .lock()
                 .unwrap()
                 .push(args.spawn_class);
+            if let Some(verdict) = *self.verdict.lock().unwrap() {
+                let key = args
+                    .abort_id
+                    .clone()
+                    .filter(|id| !id.is_empty())
+                    .unwrap_or_else(|| {
+                        app_name_from_command_parts(&args.command_parts, RunnerName::Nile)
+                    });
+                note_handler_verdict(&self.launch, &key, verdict);
+            }
             // The launch does not observe, so nothing is delivered to its stream.
             self.records.delivered.lock().unwrap().push(json!([]));
             // A reply that cannot be read (no result, a transcript with no usable `exit`) stops the replay: it is never turned
@@ -546,6 +566,7 @@ pub struct World {
     pub input: Value,
     pub host: RunnerHost,
     pub steps: Arc<ScriptedSteps>,
+    pub runner: Arc<ScriptedRunner>,
     _tmp: tempfile::TempDir,
 }
 
@@ -610,6 +631,15 @@ fn seed_game(ctx: &NileCtx, roots: &Roots, game: &Value) -> Result<(), String> {
 /// Builds the world of one case: a fake profile, the contexts around it, the seeded game and the recorders. Seeding is not
 /// part of the case, so the recorders are cleared at the end of it.
 pub fn build_world(name: &str, golden: &Value) -> Result<World, String> {
+    build_world_on_clock(name, golden, Arc::new(SystemClock))
+}
+
+/// [`build_world`] with the engine reading `clock`, for a test that fixes how long a run took.
+pub fn build_world_on_clock(
+    name: &str,
+    golden: &Value,
+    clock: Arc<dyn Clock>,
+) -> Result<World, String> {
     let input = golden["input"].clone();
     let platform = platform_of(golden).map_err(|e| format!("{name}: {e}"))?;
     let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
@@ -639,7 +669,7 @@ pub fn build_world(name: &str, golden: &Value) -> Result<World, String> {
     let engine = Arc::new(
         EngineCtx::new(
             Arc::new(StoreHost::new()),
-            Arc::new(SystemClock),
+            clock,
             engine_platform(platform),
             EnginePaths {
                 app_folder: app_folder.clone(),
@@ -691,8 +721,10 @@ pub fn build_world(name: &str, golden: &Value) -> Result<World, String> {
         case: roots.expand_value(golden),
         recorded: recorded.clone(),
         records: records.clone(),
+        launch: launch.clone(),
+        verdict: Mutex::new(None),
     });
-    let ctx = NileCtx::new(launch, paths, platform).with_runner(runner);
+    let ctx = NileCtx::new(launch, paths, platform).with_runner(runner.clone());
 
     // The game the case started with, and the umu runner (`defaultUmuPath`) when the case has one.
     seed_game(&ctx, &roots, &input["game"])?;
@@ -735,6 +767,7 @@ pub fn build_world(name: &str, golden: &Value) -> Result<World, String> {
         input,
         host,
         steps,
+        runner,
         _tmp: tmp,
     })
 }
@@ -1245,6 +1278,37 @@ impl LaunchSource for RigSource {
         self.records.setting_writes.lock().unwrap().push(record);
         Ok(())
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The "didn't start" dialog
+// ---------------------------------------------------------------------------------------------------------
+
+/// The one dialog of a launch of the seeded game that did not start.
+pub fn did_not_start() -> Value {
+    json!({
+        "title": "Launch aborted",
+        "message": "Oracle App didn't start. Check the launch log (Settings > Logs).",
+        "type": "ERROR",
+    })
+}
+
+/// The named delta of a case whose launch did not start: that one dialog, raised just before the launch's last step.
+/// No other facet of the recording changes.
+pub fn expect_did_not_start_dialog(expected: &mut Value) {
+    expected["dialogs"] = json!([did_not_start()]);
+    let timeline = expected["timeline"].as_array_mut().expect("timeline");
+    let at = timeline
+        .iter()
+        .rposition(|entry| entry.as_str() == Some("flushLogForwarder"))
+        .expect("the launch's last step");
+    timeline.splice(
+        at..at,
+        [
+            json!("appState.raiseMainWindowForInAppDialog"),
+            json!("frontend showDialog Launch aborted"),
+        ],
+    );
 }
 
 // ---------------------------------------------------------------------------------------------------------
