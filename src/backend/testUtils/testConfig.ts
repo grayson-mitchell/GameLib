@@ -8,58 +8,27 @@ import { currentGameConfigVersion } from '../constants/others'
 import type { GlobalConfigSlice } from '../config'
 import type { GameConfigSlice, GameConfigs } from '../game_config'
 
-type TestGlobalConfig = Pick<
-  GlobalConfigSlice,
-  'getSettings' | 'setSetting' | 'set' | 'flush' | 'resetToDefaults'
-> &
-  Partial<GlobalConfigSlice>
-
-/** A global config over `settings`; setSetting changes what getSettings returns. */
+/** A global config that answers `settings`. */
 export function createTestGlobalConfig(
   settings: Partial<AppSettings> = {}
 ): GlobalConfigSlice {
-  let current = { ...settings } as AppSettings
-  const fake: TestGlobalConfig = {
+  const current = { ...settings } as AppSettings
+  return {
     getSettings: () => ({ ...current }),
-    setSetting: (key, value) => {
-      current = { ...current, [key]: value }
-    },
-    set: (config) => {
-      current = { ...config }
-    },
-    flush: () => undefined,
-    resetToDefaults: () => {
-      current = {} as AppSettings
-    },
-    getFactoryDefaults: () => ({}) as AppSettings,
-    getAlternativeWine: () => Promise.resolve([])
+    getFactoryDefaults: () => ({}) as AppSettings
   }
-  return fake as GlobalConfigSlice
 }
 
 function createTestGameConfig(
   appName: string,
   initial: Partial<GameSettings>
 ): GameConfigSlice {
-  let current = { ...initial } as GameSettings
+  const current = { ...initial } as GameSettings
   return {
     appName,
     path: `/test/GamesConfig/${appName}.json`,
     version: currentGameConfigVersion,
-    get config() {
-      return current
-    },
-    set config(value: GameSettings) {
-      current = value
-    },
-    getSettings: () => Promise.resolve({ ...current }),
-    setSetting: (key: string, value: unknown) => {
-      current = { ...current, [key]: value }
-    },
-    resetToDefaults: () => {
-      current = {} as GameSettings
-    },
-    flush: () => undefined
+    getSettings: () => Promise.resolve({ ...current })
   }
 }
 

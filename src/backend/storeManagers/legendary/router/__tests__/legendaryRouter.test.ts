@@ -68,7 +68,7 @@ function rig(
     libraryManagers,
     aborts,
     sendFrontendMessage: jest.fn(),
-    gameConfigs: { get: () => ({ config: settings, getSettings: jest.fn() }) }
+    gameConfigs: { get: () => ({ getSettings: async () => settings }) }
   } as unknown as ManagerDeps
   const of = (channel: string) => calls.filter((c) => c.channel === channel)
   return {

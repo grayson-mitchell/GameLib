@@ -290,8 +290,7 @@ function buildWorld(scenario: Scenario, root: string, effects: Effect[]) {
   const storeRoot = createTestStoreRoot(paths.appFolder)
   const config = createGlobalConfig({
     root: storeRoot,
-    paths,
-    requestRustInvoke
+    paths
   })
   const gameConfigs = createGameConfigs({ config, root: storeRoot, paths })
   const fakes = createTestServices({

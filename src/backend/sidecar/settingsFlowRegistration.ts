@@ -80,10 +80,7 @@ export function registerSettingsFlows(deps: {
   ipc: Pick<IpcRegistry, 'handle' | 'on'>
   managers: Pick<StoreManagers, 'library'>
   stores: Pick<Stores, 'kvs'>
-  config: Pick<
-    GlobalConfigSlice,
-    'getSettings' | 'setSetting' | 'set' | 'flush'
-  >
+  config: Pick<GlobalConfigSlice, 'getSettings'>
   gameConfigs: Pick<GameConfigs, 'get'>
   appInfo: Pick<AppInfo, 'version'>
   paths: Pick<BootServices['paths'], 'publicDir' | 'gamesConfigPath'>

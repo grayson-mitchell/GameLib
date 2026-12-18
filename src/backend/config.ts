@@ -1,4 +1,3 @@
-import type { SendFrontendMessage } from './host/frontendMessage'
 import { existsSync, mkdirSync } from 'graceful-fs'
 
 import {
@@ -10,20 +9,11 @@ import { currentGlobalConfigVersion } from 'backend/constants/others'
 import { migrateFocusRowSelection } from 'common/focusRowMigration'
 import { migrateTrayIconVariant } from 'common/trayIconVariant'
 
-import {
-  readSettingsDoc,
-  writeSettingsDoc,
-  type SettingsDocRoot
-} from './stores/settingsDocs'
-import type { RustInvokeDeps } from './host/rustInvokeDeps'
+import { readSettingsDoc, type SettingsDocRoot } from './stores/settingsDocs'
 import { getDefaultWineBinary } from './utils/compatibility_layers'
-import type { BackendEvents } from './backend_events'
 import { isFlatpak, isLinux, isMac, isWindows } from './constants/environment'
 import { join } from 'path'
-import type { ProcessRunner } from './process/types'
 import type { AppPaths } from './process/context'
-import { discoverAlternativeWine } from './enginewine/wineDiscovery'
-import type { Stores } from './services/types'
 
 /**
  * Factory default for defaultSteamPath. The root is already discovered by
@@ -46,10 +36,6 @@ export function steamRootDefault(
   return join(userHome, '.steam/steam')
 }
 
-/**
- * What the config reports outward (66.4-17): the boot wires `onSettingChanged` to its event bus's
- * `settingChanged` event. Optional so a test that does not observe the event builds a config bare.
- */
 type GlobalConfigPaths = Pick<
   AppPaths,
   | 'configPath'
@@ -60,22 +46,20 @@ type GlobalConfigPaths = Pick<
   | 'sharedWinePrefix'
 >
 
-export interface GlobalConfigDeps extends RustInvokeDeps {
+export interface GlobalConfigDeps {
   /** The boot's path roots: the config file, the games-config folder and the install/prefix defaults. */
   paths: GlobalConfigPaths
   /**
-   * The boot's store root (85-15): config.json is read and written through its mirror, the shell
-   * being the one writer. Absent (a test that only reads), the file is read as it stands and a
-   * write throws.
+   * The boot's store root (85-15): config.json is read through its mirror, which the shell's
+   * writes reach. Absent (a test), the file is read as it stands.
    */
   root?: SettingsDocRoot
-  onSettingChanged?: (
-    ...args: Parameters<BackendEvents['settingChanged']>
-  ) => void
 }
 
 /**
- * This class does config handling.
+ * The global settings, read only: the shell is the one writer of config.json (98.1). Nothing here keeps
+ * a copy of the document between reads.
+ *
  * This can't be constructed directly. The boot's 'config' step builds the one instance with
  * `createGlobalConfig()`.
  * It automatically selects the appropriate config loader based on the config version.
@@ -85,49 +69,17 @@ export interface GlobalConfigDeps extends RustInvokeDeps {
 abstract class GlobalConfig {
   public abstract version: GlobalConfigVersion
 
-  /** The settings documents of this boot (85-15): config.json is read and written through it. */
+  /** The settings documents of this boot (85-15): config.json is read through it. */
   protected readonly docs: SettingsDocRoot
 
   constructor(protected readonly deps: GlobalConfigDeps) {
     this.docs = deps.root ?? {}
   }
 
-  protected config: AppSettings | undefined
-
-  public set(config: AppSettings) {
-    this.config = config
-  }
-
-  /**
-   * Detects Wine/Proton on the user's system.
-   *
-   * Discovery is Rust's (Phase 87, `gamelib-wine` `wine_discover_alternatives`): the macOS set on a Mac, the
-   * Linux set on Linux, an empty list on Windows; with no wine release list stored it refreshes it first and
-   * pushes `wineVersionsUpdated`. This method is the one scheduled shim through
-   * `enginewine/wineDiscovery.ts` (D-22, deleted with the config in Phase 98). `deps` is what the TS
-   * discovery read; Rust reads its own roots, `PATH` and settings, so only `scanCustom` is sent, and the
-   * parameter stays so `utils.ts` and the Steam install form call it unchanged.
-   *
-   * @returns An Array of Wine/Proton installations.
-   */
-  public async getAlternativeWine(
-    deps: {
-      runner: Pick<ProcessRunner, 'run'>
-      paths: Pick<AppPaths, 'toolsPath' | 'userHome' | 'configPath'>
-      sendFrontendMessage: SendFrontendMessage
-    },
-    scanCustom = true
-  ): Promise<WineInstallation[]> {
-    return (await discoverAlternativeWine(
-      this.deps,
-      scanCustom
-    )) as WineInstallation[]
-  }
-
   /**
    * Gets the actual settings from the config file.
-   * Does not modify its parent object.
-   * Always reads from file regardless of `this.config`.
+   * Read on every call, so a value the shell just wrote is the answer. With no document to read (a
+   * unit test, or a boot write that failed), the factory defaults.
    *
    * @returns Settings present in config file.
    */
@@ -141,61 +93,18 @@ abstract class GlobalConfig {
    * @returns AppSettings
    */
   public abstract getFactoryDefaults(): AppSettings
-
-  /**
-   * Reset `this.config` to `getFactoryDefaults()` and flush.
-   */
-  public abstract resetToDefaults(): void
-
-  /** One whole-document write: a `replace` frame when the shell owns config.json (85-15). */
-  protected writeToFile(config: Record<string, unknown>) {
-    return writeSettingsDoc(this.docs, this.deps.paths.configPath, config)
-  }
-
-  /**
-   * Write `this.config` to file.
-   * Uses the config version defined in `this.version`.
-   */
-  public abstract flush(): void
-
-  /** change a specific setting */
-  public abstract setSetting(
-    key: keyof AppSettings,
-    value: unknown,
-    deps: { configStore: Stores['kvs']['configStore'] }
-  ): void
-
-  /**
-   * Load the config file, upgrade if needed.
-   *
-   * Nothing is written here: the shell writes a fresh profile's config.json at boot, before the
-   * sidecar starts (98.1-04, `settings_write::write_fresh_profile`). With no document to read (a
-   * unit test, or a boot write that failed), `getSettings()` answers the factory defaults.
-   */
-  protected load() {
-    this.config = this.getSettings()
-  }
 }
 
 class GlobalConfigV0 extends GlobalConfig {
   public version: GlobalConfigVersion = currentGlobalConfigVersion
 
-  constructor(deps: GlobalConfigDeps) {
-    super(deps)
-    this.load()
-  }
-
   public getSettings(): AppSettings {
-    if (this.config) {
-      return this.config
-    }
-
     if (!existsSync(this.deps.paths.gamesConfigPath)) {
       mkdirSync(this.deps.paths.gamesConfigPath, { recursive: true })
     }
 
-    // Through the settings-document seam: the cell's view (pending writes included) when the shell
-    // owns config.json, the file itself otherwise (85-15).
+    // Through the settings-document seam: the cell's view when the shell owns config.json, the file
+    // itself otherwise (85-15).
     const stored = readSettingsDoc(this.docs, this.deps.paths.configPath)
     if (stored === undefined) {
       return this.getFactoryDefaults()
@@ -307,37 +216,6 @@ class GlobalConfigV0 extends GlobalConfig {
     // @ts-expect-error TODO: We need to settle on *one* place to define settings defaults
     return settings
   }
-
-  public setSetting(
-    key: keyof AppSettings,
-    value: unknown,
-    deps: { configStore: Stores['kvs']['configStore'] }
-  ) {
-    const { configStore } = deps
-    const config = this.getSettings()
-    const configStoreSettings = configStore.get_nodefault('settings') || config
-    configStore.set('settings', { ...configStoreSettings, [key]: value })
-
-    const oldValue = config[key]
-    config[key] = value as never
-    this.config = config
-
-    this.deps.onSettingChanged?.({ key, oldValue, newValue: value })
-
-    return this.flush()
-  }
-
-  public resetToDefaults() {
-    this.config = this.getFactoryDefaults()
-    return this.flush()
-  }
-
-  public flush() {
-    return this.writeToFile({
-      defaultSettings: this.config,
-      version: currentGlobalConfigVersion
-    })
-  }
 }
 
 /**
@@ -346,13 +224,7 @@ class GlobalConfigV0 extends GlobalConfig {
  */
 export type GlobalConfigSlice = Pick<
   GlobalConfig,
-  | 'getSettings'
-  | 'setSetting'
-  | 'set'
-  | 'flush'
-  | 'getFactoryDefaults'
-  | 'resetToDefaults'
-  | 'getAlternativeWine'
+  'getSettings' | 'getFactoryDefaults'
 >
 
 /**

@@ -276,10 +276,6 @@ describe('backend/utils.ts', () => {
   })
 
   describe('get*Bin resolution without a memo (66.4-12)', () => {
-    afterEach(() => {
-      cfgDeps.config.resetToDefaults()
-    })
-
     it.each([
       ['getLegendaryBin', utils.getLegendaryBin, 'legendary'],
       ['getGOGdlBin', utils.getGOGdlBin, 'gogdl'],
@@ -321,19 +317,13 @@ describe('backend/utils.ts', () => {
     // own flat onefile binary. This phase's onedir branch lives entirely
     // inside archSpecificBinary, so these overrides must never touch it --
     // asserted here as existsSync never being called during the getter.
-    afterEach(() => {
-      cfgDeps.config.resetToDefaults()
-    })
-
     it('altNileBin bypasses archSpecificBinary entirely', () => {
-      cfgDeps.config.setSetting(
-        'altNileBin',
-        '/Users/dev/custom/nile',
-        undefined as never
-      )
+      const config = createTestGlobalConfig({
+        altNileBin: '/Users/dev/custom/nile'
+      })
       jest.clearAllMocks()
 
-      const { dir, bin } = utils.getNileBin(cfgDeps)
+      const { dir, bin } = utils.getNileBin({ ...cfgDeps, config })
 
       expect(dir).toBe('/Users/dev/custom')
       expect(bin).toBe('nile')
@@ -341,14 +331,12 @@ describe('backend/utils.ts', () => {
     })
 
     it('altLegendaryBin bypasses archSpecificBinary entirely', () => {
-      cfgDeps.config.setSetting(
-        'altLegendaryBin',
-        '/Users/dev/custom/legendary',
-        undefined as never
-      )
+      const config = createTestGlobalConfig({
+        altLegendaryBin: '/Users/dev/custom/legendary'
+      })
       jest.clearAllMocks()
 
-      const { dir, bin } = utils.getLegendaryBin(cfgDeps)
+      const { dir, bin } = utils.getLegendaryBin({ ...cfgDeps, config })
 
       expect(dir).toBe('/Users/dev/custom')
       expect(bin).toBe('legendary')
@@ -356,14 +344,12 @@ describe('backend/utils.ts', () => {
     })
 
     it('altGogdlBin bypasses archSpecificBinary entirely', () => {
-      cfgDeps.config.setSetting(
-        'altGogdlBin',
-        '/Users/dev/custom/gogdl',
-        undefined as never
-      )
+      const config = createTestGlobalConfig({
+        altGogdlBin: '/Users/dev/custom/gogdl'
+      })
       jest.clearAllMocks()
 
-      const { dir, bin } = utils.getGOGdlBin(cfgDeps)
+      const { dir, bin } = utils.getGOGdlBin({ ...cfgDeps, config })
 
       expect(dir).toBe('/Users/dev/custom')
       expect(bin).toBe('gogdl')

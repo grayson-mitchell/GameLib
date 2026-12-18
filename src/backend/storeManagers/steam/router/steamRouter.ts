@@ -86,7 +86,7 @@ export class SteamRouterGame implements Game, SteamGameHandle {
       return getBottleGameSettings(this)
     }
     const gameConfig = this.deps.gameConfigs.get(this.appId)
-    return gameConfig.config || gameConfig.getSettings()
+    return await gameConfig.getSettings()
   }
 
   /** The library mirror's entry, or the `{}` sentinel on a miss (260905-luf, WR-07). */

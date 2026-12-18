@@ -12,11 +12,6 @@ export type BackendEvents = {
   gameStatusUpdate: (payload: GameStatus) => void
   recentGamesChanged: (recentGames: RecentGame[]) => void
   languageChanged: () => void
-  settingChanged: (obj: {
-    key: string
-    oldValue: unknown
-    newValue: unknown
-  }) => void
   wineVersionInstalled: (versionInfo: WineVersionInfo, path: string) => void
   wineVersionUninstalled: (versionInfo: WineVersionInfo) => void
   releasesInfoReady: (releasesInfo: ReleasesInfo) => void

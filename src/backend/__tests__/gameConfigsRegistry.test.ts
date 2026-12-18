@@ -78,7 +78,6 @@ describe('settings reads are never cached (98.1-06, research Pitfall 1)', () => 
     )
     const root = createTestStoreRoot(dirname(paths.configPath))
     const global = createGlobalConfig({
-      requestRustInvoke: jest.fn(),
       root,
       paths
     })
@@ -121,18 +120,8 @@ describe('test fakes', () => {
     expect(configs.get('app')).toBe(configs.get('app'))
   })
 
-  it('createTestGameConfigs setSetting updates getSettings', async () => {
-    const config = createTestGameConfigs().get('other')
-    config.setSetting('verboseLogs', true)
-    expect((await config.getSettings()).verboseLogs).toBe(true)
-  })
-
-  it('createTestGlobalConfig reads seeded settings and applies setSetting', () => {
+  it('createTestGlobalConfig reads seeded settings', () => {
     const config = createTestGlobalConfig({ disableLogs: true })
     expect(config.getSettings().disableLogs).toBe(true)
-    // The fake ignores the kvs deps the real setSetting persists through.
-    const deps = {} as Parameters<typeof config.setSetting>[2]
-    config.setSetting('disableLogs', false, deps)
-    expect(config.getSettings().disableLogs).toBe(false)
   })
 })

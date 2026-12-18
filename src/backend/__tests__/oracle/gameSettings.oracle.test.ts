@@ -13,12 +13,11 @@
  * as `defaultWine`, so a Rust replay can feed the same one to its `default_wine` hook.
  *
  * A case's documents are seeded through a store root the TypeScript itself uses (`writeSettingsDoc`), never
- * with a `writeFileSync` behind the store's back. The case then runs one of two steps:
- *   - `fresh-from-file`: a new root, `GlobalConfig` and `GameConfig` over the seeded files;
- *   - `after-set-setting`: the same, then `GlobalConfig.setSetting`, and both answers read again from the
- *     same instance. The TypeScript serves `GlobalConfig.getSettings()` from an in-memory cache once it has
- *     one, so this golden shows what the cache holds against `stored` (what the flush put in the file):
- *     the Rust port reads the store cell and must match the flushed state, not the cache.
+ * with a `writeFileSync` behind the store's back. The case then reads them over a new root (`fresh-from-file`).
+ *
+ * The `set-global` cases were recorded through the TypeScript `GlobalConfig.setSetting`, which 98.1-06 deleted
+ * with its cache. Their goldens stay as recorded and `golden_game_settings.rs` is their one reader
+ * (`RUST_REPLAY_ONLY`).
  *
  * Case ids are `game-settings--<platform>--<what>`; the `set-global` pair adds `--<step>`. A recorded answer
  * that looks wrong is kept as recorded (D-15): the SUMMARY lists those for 91.1-07.
@@ -68,7 +67,7 @@ const GOLDEN_OPTIONS = {
 const APP = 'oracle-app'
 
 type Json = Record<string, unknown>
-type Step = 'fresh-from-file' | 'after-set-setting'
+type Step = 'fresh-from-file'
 
 /** A fixed Wine installation for the factory default; no host path, so no placeholder is needed. */
 const WINE: WineInstallation = {
@@ -90,11 +89,6 @@ interface SettingsCase {
   /** The game's own settings under `<app>` in `GamesConfig/<app>.json`; absent: no game document. */
   gameDoc?: Json
   step: Step
-  /**
-   * The key and value handed to `GlobalConfig.setSetting` before the answers are read: on the same
-   * instance (`after-set-setting`) or over a new one built on the flushed file (`fresh-from-file`).
-   */
-  setSetting?: { key: string; value: unknown }
 }
 
 const TOOLKIT: WineInstallation = {
@@ -174,22 +168,6 @@ function commonCases(platform: OraclePlatform): SettingsCase[] {
         targetExe: 'Game.exe'
       },
       step: 'fresh-from-file'
-    },
-    // `setSetting` on the global config, read on the same instance (the TS in-memory cache) ...
-    {
-      ...base,
-      id: id('set-global--after-set-setting'),
-      globalDoc: { language: 'fr' },
-      setSetting: { key: 'winePrefix', value: '~/Games/Prefixes/set' },
-      step: 'after-set-setting'
-    },
-    // ... and read again over a new instance built on the flushed file.
-    {
-      ...base,
-      id: id('set-global--fresh-from-file'),
-      globalDoc: { language: 'fr' },
-      setSetting: { key: 'winePrefix', value: '~/Games/Prefixes/set' },
-      step: 'fresh-from-file'
     }
   ]
 }
@@ -227,6 +205,13 @@ const CASES: SettingsCase[] = [
   }
 ]
 
+/** Recorded before the TS writer was deleted (98.1-06): still counted, so the manifest covers the folder. */
+const RUST_REPLAY_ONLY = PLATFORMS.flatMap((platform) =>
+  ['after-set-setting', 'fresh-from-file'].map(
+    (step) => `game-settings--${platform}--set-global--${step}`
+  )
+)
+
 /** Both env keys the default Steam root reads are cleared, so a host value cannot reach a golden. */
 const ENV_KEYS = ['GAMELIB_STEAM_ROOT_DEFAULT', 'PROGRAMFILES(X86)'] as const
 
@@ -239,12 +224,6 @@ function clearHostEnv(): () => void {
       else process.env[key] = value
     }
   }
-}
-
-/** The `configStore` dep of `setSetting`: only its two members are called, and neither is recorded. */
-const noopConfigStore = {
-  get_nodefault: () => undefined,
-  set: () => undefined
 }
 
 /** One whole `config.json` / `GamesConfig/<app>.json` document read back from the profile's disk. */
@@ -291,27 +270,8 @@ async function runCase(c: SettingsCase): Promise<Json> {
           explicit: true
         })
       }
-      const build = () => {
-        const root = createTestStoreRoot(paths.appFolder)
-        return {
-          root,
-          globalConfig: createGlobalConfig({
-            requestRustInvoke: jest.fn(),
-            root,
-            paths
-          })
-        }
-      }
-      let { root, globalConfig } = build()
-      if (c.setSetting) {
-        globalConfig.setSetting(c.setSetting.key as never, c.setSetting.value, {
-          configStore: noopConfigStore as never
-        })
-        // A new instance over a new root: only what the flush put in the file survives.
-        if (c.step === 'fresh-from-file') ({ root, globalConfig } = build())
-      } else if (c.step === 'after-set-setting') {
-        throw new Error(`${c.id}: after-set-setting needs a setSetting`)
-      }
+      const root = createTestStoreRoot(paths.appFolder)
+      const globalConfig = createGlobalConfig({ root, paths })
       const gameConfigs = createGameConfigs({
         config: globalConfig,
         root,
@@ -326,7 +286,7 @@ async function runCase(c: SettingsCase): Promise<Json> {
         seed: {
           globalDoc: c.globalDoc ?? null,
           gameDoc: c.gameDoc ?? null,
-          setSetting: c.setSetting ?? null
+          setSetting: null
         },
         step: c.step,
         factoryDefaults: globalConfig.getFactoryDefaults(),
@@ -349,7 +309,7 @@ describe('game settings merge oracle (91.1-03)', () => {
   })
 
   it('has the vacuous-pass guards', () => {
-    const ids = CASES.map((c) => c.id)
+    const ids = [...CASES.map((c) => c.id), ...RUST_REPLAY_ONLY]
     syncManifest(SLICE, ids, CASE_FLOOR, {}, GOLDEN_OPTIONS)
     assertManifest(SLICE, ids, CASE_FLOOR, GOLDEN_OPTIONS)
   })

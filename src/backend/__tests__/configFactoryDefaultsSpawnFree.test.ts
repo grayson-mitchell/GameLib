@@ -15,7 +15,6 @@ describe('config factory defaults are spawn-free', () => {
     const runner = createScriptedRunner([])
     const paths = createTestAppPaths(profile.root)
     const defaults = createGlobalConfig({
-      requestRustInvoke: jest.fn(),
       root: createTestStoreRoot(dirname(paths.configPath)),
       paths
     }).getFactoryDefaults()

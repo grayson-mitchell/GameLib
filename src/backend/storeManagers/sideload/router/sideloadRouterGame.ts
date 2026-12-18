@@ -66,7 +66,7 @@ export class SideloadRouterGame implements Game {
 
   async getSettings(): Promise<GameSettings> {
     const gameConfig = this.deps.gameConfigs.get(this.appName)
-    return gameConfig.config || (await gameConfig.getSettings())
+    return await gameConfig.getSettings()
   }
 
   async addShortcuts(fromMenu?: boolean): Promise<void> {

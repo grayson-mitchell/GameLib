@@ -263,7 +263,7 @@ export interface AppShellFlowDeps
   aborts: Pick<AbortRegistry, 'call'>
   quit: Pick<QuitHandler, 'handleExit'>
   stores: Pick<Stores, 'kvs'>
-  config: Pick<GlobalConfigSlice, 'getSettings' | 'setSetting'>
+  config: Pick<GlobalConfigSlice, 'getSettings'>
   ipc: Pick<IpcRegistry, 'handle' | 'on'>
   paths: Pick<AppPaths, 'publicDir'>
   /** This boot's app-shell state instance ('app-shell-state' step, 66.4-16). */

@@ -1065,15 +1065,15 @@ function buildBootSteps(prebuilt: Partial<BootServices>): BootStep[] {
         // createGlobalConfig() reads config.json the shell migrated at boot (85-15; the shell owns
         // the settings family, no flag since 85-21) and writes nothing here: the shell also writes a
         // fresh profile's config.json and brings the store/config.json settings mirror in line with it
-        // before this process starts (98.1-04). The per-game registry holds its cache
-        // in its closure and reads global defaults through the config built here. Both read and
-        // write the settings documents through the store root's mirror (settingsDocs.ts).
+        // before this process starts (98.1-04). The per-game registry holds its instances
+        // in its closure and reads global defaults through the config built here. Both only read
+        // the settings documents, through the store root's mirror (settingsDocs.ts), and keep no
+        // copy between reads (98.1-06).
         const config =
           prebuilt.config ??
           createGlobalConfig({
             root: requireStoreRoot(state),
-            paths: prebuilt.paths ?? ctx.paths,
-            requestRustInvoke: requireHost(state).requestRustInvoke
+            paths: prebuilt.paths ?? ctx.paths
           })
         state.services.config = config
         state.services.gameConfigs =

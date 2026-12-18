@@ -71,7 +71,7 @@ function rig(
         }
       }
     },
-    gameConfigs: { get: () => ({ config: settings, getSettings: jest.fn() }) },
+    gameConfigs: { get: () => ({ getSettings: async () => settings }) },
     paths: { userHome: '/home/u', appFolder: '/home/u/gamelib' },
     config: { getSettings: () => ({ defaultInstallPath: '/games' }) }
   } as unknown as ManagerDeps

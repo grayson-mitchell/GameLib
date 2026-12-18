@@ -71,7 +71,6 @@ function build(opts: { silent?: boolean } = {}) {
   const stores = createStores({ registry: createStoreRegistry(), root })
   const config = () =>
     createGlobalConfig({
-      requestRustInvoke: jest.fn(),
       root,
       paths: paths()
     })
@@ -126,26 +125,18 @@ describe('GlobalConfig on the settings-document seam', () => {
     expect(existsSync(configPath())).toBe(false)
   })
 
-  it('an existing config.json is read through readSettingsDoc; a setSetting flush is one replace with the whole document', () => {
+  it('an existing config.json is read through readSettingsDoc, and a changed document is the next answer', () => {
     seedGlobal({ language: 'de', maxWorkers: 3 })
-    const { frames, config, stores } = build({ silent: true })
+    const { root, frames, config } = build({ silent: true })
     const global = config()
     expect(frames).toEqual([])
     expect(global.getSettings().language).toBe('de')
 
-    global.setSetting('maxWorkers', 8, { configStore: stores.kvs.configStore })
+    writeSettingsDoc(root, configPath(), {
+      defaultSettings: { language: 'de', maxWorkers: 8 },
+      version: 'v2'
+    })
 
-    expect(frames.map((f) => [f.store, f.op])).toEqual([
-      ['store/config', 'set'],
-      ['settings/global', 'replace']
-    ])
-    const doc = JSON.parse(frames[1]?.valueJson as string) as {
-      defaultSettings: Record<string, unknown>
-      version: string
-    }
-    expect(doc.version).toBe('v2')
-    expect(doc.defaultSettings.maxWorkers).toBe(8)
-    expect(doc.defaultSettings.language).toBe('de')
     // The file on disk is still the seeded one: the write is pending, the read is from memory.
     expect(
       JSON.parse(readFileSync(configPath(), 'utf8')).defaultSettings

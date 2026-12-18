@@ -313,7 +313,8 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     file: 'src/backend/enginewine/wineDiscovery.ts',
     shape: 'shim',
     channel: 'RUST_WINE_DISCOVER_ALTERNATIVES',
-    callers: ['src/backend/config.ts'],
+    // 98.1-06 (2026-12-19): `config.ts` lost `getAlternativeWine`, so nothing imports the shim.
+    callers: [],
     // 98-02 (2026-12-17): 98 -> 98.1. Last caller `config.ts` (settings, 98.1).
     deletedBy: 98.1
   },

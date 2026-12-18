@@ -68,7 +68,6 @@ describeReport('settings parity report (ts)', () => {
     try {
       copyFileSync(source as string, join(dir, 'config.json'))
       const config = createGlobalConfig({
-        requestRustInvoke: jest.fn(),
         root: createTestStoreRoot(dir),
         paths: createTestAppPaths(dir, {
           configPath: join(dir, 'config.json'),

@@ -352,8 +352,7 @@ const removeSettingsAndLogs = async (
   )
   if (removed?.outcome === 'removed') {
     if (deps.storeRoot) dropSettingsDoc(deps.storeRoot, settingsPath)
-    // The cached GameConfig instance serves `.config` straight from memory and would write the
-    // deleted overrides back on its next save (C-WR-02).
+    // The registry's instance holds no settings (98.1-06); this only frees it (C-WR-02).
     deps.gameConfigs?.forget(appName)
   }
   return removed

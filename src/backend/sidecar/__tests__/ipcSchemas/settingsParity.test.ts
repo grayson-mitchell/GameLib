@@ -267,7 +267,6 @@ describe('backend-produced settings pass writeConfig (D-11, T-70-31)', () => {
     const paths = createTestAppPaths(profile.root)
     const root = createTestStoreRoot(dirname(paths.configPath))
     const global = createGlobalConfig({
-      requestRustInvoke: jest.fn(),
       root,
       paths
     })

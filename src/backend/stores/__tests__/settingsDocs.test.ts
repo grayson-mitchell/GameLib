@@ -1,12 +1,12 @@
 /**
  * The settings-document seam (Phase 85 plan 15, D-01, research Pattern 3): `readSettingsDoc`,
  * `writeSettingsDoc`, `dropSettingsDoc` and the reset's `dropAllSettingsDocs` (C-WR-01), and
- * GameConfig on top of them.
+ * GameConfig reading on top of them (it has no write method since 98.1-06).
  *
- * Over the boot's root a per-game document is a mirror cell keyed `GamesConfig/<app>`: a GameConfig
- * flush is ONE `replace` frame, and GameConfig.readSettings sees it at once, before the shell
- * answers (no flag since 85-21, D-03). A caller with no root (a test) reads the file as it stands and
- * cannot write (85-23 deleted the TS writer). The Rust half (2-space bytes, the chain's
+ * Over the boot's root a per-game document is a mirror cell keyed `GamesConfig/<app>`: a write
+ * through the seam is ONE `replace` frame, and GameConfig.getSettings sees it at once, before the
+ * shell answers (no flag since 85-21, D-03). A caller with no root (a test) reads the file as it
+ * stands and cannot write (85-23 deleted the TS writer). The Rust half (2-space bytes, the chain's
  * version, a set/delete/clear refused, a path-like app name refused) is `cargo test -p
  * gamelib-store host::doc_tests` and `cargo test --bin gamelib-shell store_frame`.
  */
@@ -105,7 +105,7 @@ function build(
   return { root, frames, gameConfigs }
 }
 
-/** An existing global document, so GameConfig.load does not reset the game to defaults. */
+/** An existing global document. */
 function seedGlobal() {
   writeFileSync(
     configPath(),
@@ -117,14 +117,28 @@ function seedGlobal() {
   )
 }
 
+/** One per-game document, written through the seam. */
+function writeGame(
+  root: ReturnType<typeof build>['root'],
+  settings: Record<string, unknown>
+) {
+  writeSettingsDoc(root, gamePath(), {
+    [APP]: settings,
+    version: 'v2',
+    explicit: true
+  })
+}
+
 describe('the tracer: one per-game setting end to end', () => {
-  it('a GameConfig flush is one replace frame on GamesConfig/<app> and readSettings sees it before any ack', async () => {
+  it('a write is one replace frame on GamesConfig/<app> and GameConfig sees it before any ack', async () => {
     seedGlobal()
-    const { frames, gameConfigs } = build({ silent: true })
+    const { root, frames, gameConfigs } = build({ silent: true })
     const game = gameConfigs.get(APP)
+    // The first read finds no document: the defaults of a new game, and nothing written.
+    expect((await game.getSettings()).disableUMU).toBe(false)
     expect(frames).toEqual([])
 
-    game.setSetting('maxSharpness', 7)
+    writeGame(root, { maxSharpness: 7 })
 
     expect(frames).toHaveLength(1)
     const [frame] = frames as [StoreFrame]
@@ -134,19 +148,10 @@ describe('the tracer: one per-game setting end to end', () => {
       op: 'replace'
     })
     expect(frame.key).toBeUndefined()
-    const doc = JSON.parse(frame.valueJson as string) as Record<string, unknown>
-    expect(doc.version).toBe('v2')
-    expect(doc.explicit).toBe(true)
-    expect((doc[APP] as Record<string, unknown>).maxSharpness).toBe(7)
-    expect(Object.keys(doc)).toEqual([APP, 'version', 'explicit'])
 
     // Nothing answered the frame and nothing is on disk, yet the setting reads back (read-your-writes).
     expect(existsSync(gamePath())).toBe(false)
-    const settings = await game.getSettings()
-    expect(settings.maxSharpness).toBe(7)
-    // The first load found no document (a new game), so its disableUMU default was flushed too.
-    expect(settings.disableUMU).toBe(false)
-    expect((doc[APP] as Record<string, unknown>).disableUMU).toBe(false)
+    expect((await game.getSettings()).maxSharpness).toBe(7)
     expect(
       readSettingsDoc(build({ silent: true }).root, gamePath())
     ).toBeUndefined()
@@ -154,8 +159,8 @@ describe('the tracer: one per-game setting end to end', () => {
 
   it('the shell-side bytes are two-space JSON with no trailing newline and read back through the helper', async () => {
     seedGlobal()
-    const { frames, gameConfigs } = build()
-    gameConfigs.get(APP).setSetting('maxSharpness', 9)
+    const { root, frames } = build()
+    writeGame(root, { maxSharpness: 9 })
 
     expect(frames.map((f) => [f.store, f.op])).toEqual([
       [`GamesConfig/${APP}`, 'replace']
@@ -177,36 +182,23 @@ describe('the tracer: one per-game setting end to end', () => {
     expect((await again.get(APP).getSettings()).maxSharpness).toBe(9)
   })
 
-  it('an app name that is not one plain path segment never reaches a frame or the disk (T-85-37)', () => {
-    seedGlobal()
-    const before = readFileSync(configPath(), 'utf8')
-    const { frames, gameConfigs } = build({ silent: true })
-    for (const bad of ['a/b', '../config', '..', 'a\\b']) {
-      gameConfigs.get(bad).setSetting('maxSharpness', 1)
-    }
-    expect(frames).toEqual([])
-    expect(readFileSync(configPath(), 'utf8')).toBe(before)
-    expect(existsSync(join(gamesConfig(), 'a'))).toBe(false)
-  })
-
   it('a document the shell reported read-only at boot takes no write and sends nothing', () => {
     seedGlobal()
-    const { frames, gameConfigs } = build({
+    const { root, frames } = build({
       silent: true,
       boot: {
         readOnly: new Map([[`GamesConfig/${APP}`, 'newer' as const]]),
         startEmpty: new Set()
       }
     })
-    gameConfigs.get(APP).setSetting('maxSharpness', 4)
+    writeGame(root, { maxSharpness: 4 })
     expect(frames).toEqual([])
   })
 
   it('without a root (a test caller) a write throws: no frame, and no TS writer', () => {
     seedGlobal()
     mkdirSync(gamesConfig(), { recursive: true })
-    const gameConfigs = createGameConfigs({ config: GLOBAL, paths: paths() })
-    expect(() => gameConfigs.get(APP).setSetting('maxSharpness', 5)).toThrow(
+    expect(() => writeSettingsDoc({}, gamePath(), {})).toThrow(
       /needs the store root/
     )
     expect(existsSync(gamePath())).toBe(false)
@@ -315,8 +307,8 @@ describe('uninstall drops the settings cell when the removal reports removed (T-
 
   it('a removed settings document reads absent afterwards; the cell is gone', async () => {
     seedGlobal()
-    const { root, gameConfigs } = build()
-    gameConfigs.get(APP).setSetting('maxSharpness', 3)
+    const { root } = build()
+    writeGame(root, { maxSharpness: 3 })
     expect(existsSync(gamePath())).toBe(true)
     expect(root.mirrors.peek(gamePath())).toBeDefined()
 
@@ -337,12 +329,12 @@ describe('uninstall drops the settings cell when the removal reports removed (T-
     expect(readSettingsDoc(root, gamePath())).toBeUndefined()
   })
 
-  it('a removed settings document also drops the cached GameConfig, so its old overrides are gone (C-WR-02)', async () => {
+  it('a removed settings document also drops the GameConfig instance, and its old overrides are gone (C-WR-02)', async () => {
     seedGlobal()
     const { root, gameConfigs } = build()
     const before = gameConfigs.get(APP)
-    before.setSetting('maxSharpness', 3)
-    expect(before.config.maxSharpness).toBe(3)
+    writeGame(root, { maxSharpness: 3 })
+    expect((await before.getSettings()).maxSharpness).toBe(3)
 
     const { requestRustInvoke } = fakeSafetyRustInvoke()
     await uninstallGameCallback(
@@ -356,13 +348,13 @@ describe('uninstall drops the settings cell when the removal reports removed (T-
 
     const after = gameConfigs.get(APP)
     expect(after).not.toBe(before)
-    expect(after.config.maxSharpness).not.toBe(3)
+    expect((await after.getSettings()).maxSharpness).not.toBe(3)
   })
 
   it('a written-but-unapplied document is sent for removal and its cell dropped too', async () => {
     seedGlobal()
-    const { root, frames, gameConfigs } = build({ silent: true })
-    gameConfigs.get(APP).setSetting('maxSharpness', 3)
+    const { root, frames } = build({ silent: true })
+    writeGame(root, { maxSharpness: 3 })
     expect(frames).toHaveLength(1)
     expect(existsSync(gamePath())).toBe(false)
 
@@ -382,8 +374,8 @@ describe('uninstall drops the settings cell when the removal reports removed (T-
 
   it('a refused removal keeps the cell and the settings', async () => {
     seedGlobal()
-    const { root, gameConfigs } = build()
-    gameConfigs.get(APP).setSetting('maxSharpness', 3)
+    const { root } = build()
+    writeGame(root, { maxSharpness: 3 })
     const { requestRustInvoke } = fakeSafetyRustInvoke({
       checkVerdict: 'no',
       reason: 'nested-known-install'

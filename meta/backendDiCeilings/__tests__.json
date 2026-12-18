@@ -5,7 +5,7 @@
     "src/backend/__tests__/connectivityNow.test.ts": 1,
     "src/backend/__tests__/constants.test.ts": 1,
     "src/backend/__tests__/detectVCRedistDialog.test.ts": 3,
-    "src/backend/__tests__/gameConfigFirstWrite.test.ts": 2,
+    "src/backend/__tests__/gameConfigFirstWrite.test.ts": 1,
     "src/backend/__tests__/moveOnUnix.test.ts": 4,
     "src/backend/__tests__/notificationFailureLogging.test.ts": 3,
     "src/backend/__tests__/onlineMonitor.test.ts": 1,

@@ -211,16 +211,10 @@ describe('round-trip', () => {
     }
   )
 
-  // Phase 31 Plan 01 (REQ-31-02/REQ-31-06): proves the settings WRITE path's
-  // GLOBAL branch persists end-to-end through THIS real store layer. Both
-  // `GlobalConfig.setSetting()` (config.ts:387-388) and `writeConfig()`'s
-  // global branch (utils.ts:1636-1639) call `configStore.set('settings',
-  // {...})` on the SAME registered `configStore` instance this suite's own
-  // generic `configStore` probe (above) already resolves via
-  // `registry.get()` — this case additionally proves the SPECIFIC
-  // `'settings'` field name round-trips through the fetch/snapshot read
-  // paths (the same paths `requestAppSettings`'s underlying store-backed
-  // reads would use), using the real, pre-existing `STORE_ALLOWLIST` entry.
+  // Phase 31 Plan 01 (REQ-31-02/REQ-31-06): the global settings mirror, `configStore`'s `'settings'`
+  // field, round-trips through this real store layer's fetch and snapshot read paths on the SAME
+  // registered instance the generic `configStore` probe (above) resolves via `registry.get()`, using
+  // the pre-existing `STORE_ALLOWLIST` entry. The shell's Rust writer is the writer since 98.1.
   it("the settings write path's global branch ('settings' field) round-trips through the real configStore allow-list — no new allow-list entry needed", () => {
     // Checklist step 4 confirmed a no-op this phase (31-PATTERNS.md item 5):
     // 'settings' is ALREADY in STORE_ALLOWLIST.configStore — this suite does
@@ -231,8 +225,7 @@ describe('round-trip', () => {
     const configStoreInstance = asProbeable(registry.get('configStore'))
     const probeSettings = { maxWorkers: 7, language: 'fr' }
 
-    // The exact write shape GlobalConfig.setSetting()/writeConfig()'s global
-    // branch performs.
+    // The shape of the settings mirror: one object under `settings`.
     configStoreInstance.set('settings', probeSettings)
 
     try {
@@ -243,16 +236,9 @@ describe('round-trip', () => {
     }
   })
 
-  // Phase 31 Plan 01 (REQ-31-06): the per-game branch (`GameConfig.flush()`/
-  // `writeToFile()`, game_config.ts:145-146) was NEVER part of the
-  // `electron-store`/`STORE_ALLOWLIST` abstraction to begin with — it is a
-  // raw `graceful-fs writeFileSync(join(gamesConfigPath, appName + '.json'))`
-  // (31-RESEARCH.md "Write-Path Mechanics"). Confirmed here by construction:
-  // an arbitrary appName is never a `ValidStoreName`, so it can never resolve
-  // through this suite's own `registry.get()` — the same registry the
-  // global branch's `configStore` write above DOES resolve through. This is
-  // the in-repo record of checklist step 4 being a confirmed no-op for the
-  // per-game branch too, rather than a silently-skipped step.
+  // Phase 31 Plan 01 (REQ-31-06): a per-game settings file was never part of the `STORE_ALLOWLIST`
+  // abstraction: an arbitrary appName is never a `ValidStoreName`, so it cannot resolve through the
+  // registry the global mirror above does resolve through.
   it('the per-game write path never routes through registry.get() — it was never part of the store-layer abstraction', () => {
     expect(registry.get('some-arbitrary-appName-999001')).toBeUndefined()
   })

@@ -111,7 +111,7 @@ export class GogRouterGame implements Game {
 
   async getSettings(): Promise<GameSettings> {
     const gameConfig = this.deps.gameConfigs.get(this.appName)
-    return gameConfig.config || (await gameConfig.getSettings())
+    return await gameConfig.getSettings()
   }
 
   /** The library mirror's entry, or the TS miss sentinel (and its one error line) for a title the mirror does not hold. */
