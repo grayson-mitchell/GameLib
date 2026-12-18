@@ -1,24 +1,17 @@
 /**
- * The game a Winetricks call is about, as the Rust `TargetArg` takes it (Phase 87, 87-35, D-23).
+ * The environment a game's Wine tool acts on, as the Rust `TargetArg` takes it (Phase 87, 87-35, D-23).
  *
- * Which Wine environment a game's tools act on (its bottle or prefix, on which engine) is decided in Rust for a non-Steam
- * game (87-56a, D-23): `resolveEngineToolSettings` asks `engine_resolve_tool_settings`, which reads the live launch
- * selection and its overlay from Rust's own registry, so a tool during a live fallback-engine launch acts on the launch's
- * engine. A bottle-runtime store (Steam) goes through the Steam resolver. This module is that decision's one entry for the Winetricks resolvers
- * of `sidecar/engineWineResolvers.ts`, which hand the answer to Rust as the target: `settings` when there is a usable
- * environment, `unavailable` with the resolver's reason word when there is not. It was the `resolveGameToolSettings` of
- * the TS tools (deleted in 87-37), so a game resolves to the same environment it always did; this module stays until the
- * config and the engine state it reads move (Phase 98).
- *
- * It never throws: a game the library does not know, or a resolver that fails, is logged and answers
- * `unavailable`, which Rust reads as "no usable Wine environment" and answers with the empty result the
- * TS handlers returned (a catalog read swallowed every error into an empty list).
+ * Which Wine environment that is (its bottle or prefix, on which engine) is decided in Rust for a non-Steam game
+ * (87-56a, D-23): `resolveEngineToolSettings` asks `engine_resolve_tool_settings`, which reads the live launch
+ * selection and its overlay from Rust's own registry, so a tool during a live fallback-engine launch acts on the
+ * launch's engine. A bottle-runtime store (Steam) goes through the Steam resolver. The Winetricks channels are
+ * native since 98.1-12 (`src-tauri/src/wine_facts.rs` ports this module's decision); what stays here serves the wine
+ * command and Run EXE facts (`services/gameCommandFacts.ts`) until 98.1-14.
  */
 import type { GameSettings, Runner } from 'common/types'
 import { hasCapability } from 'common/storeCapabilities'
 import type { ToolSettingsResult } from 'common/types/engine'
 import { resolveEngineToolSettings } from 'backend/enginewine/toolSettings'
-import { logError, LogPrefix } from 'backend/logger'
 import type { SteamWineToolsSource } from 'backend/storeManagers/steam/bridgeWineTools'
 import type { ManagerDeps } from './types'
 
@@ -85,11 +78,9 @@ export function toolSettingsResultFrom(reply: unknown): ToolSettingsResult {
 }
 
 /**
- * Resolves the target for `runner`/`appName`, rejecting when the library, the game config or a resolver fails.
- * `ensureBottle` is true when the call is a need that creates the bottle (an apply, a catalog read: a verb is a
- * need, and so is a wine command) and false for a read of the installed list, which never creates one. The
- * Winetricks resolvers use [`resolveWinetricksTarget`], which never rejects; a wine command on a game uses this one
- * (`services/gameCommandFacts.ts`), where the TS handler let a failure reach the renderer.
+ * Resolves the target for `runner`/`appName`, rejecting when the library, the game config or a resolver fails, so a
+ * wine command on a game lets the failure reach the renderer. `ensureBottle` is true when the call is a need that
+ * creates the bottle.
  */
 export async function resolveToolTarget(
   source: ToolTargetSource,
@@ -126,25 +117,4 @@ export async function resolveToolTarget(
   return resolved.kind === 'unavailable'
     ? { runner, appName, unavailable: resolved.reason }
     : { runner, appName, settings: resolved.settings }
-}
-
-/** [`resolveToolTarget`] that never rejects: a failure is logged and answers `unavailable` ("no-engine"). */
-export async function resolveWinetricksTarget(
-  source: ToolTargetSource,
-  runner: Runner,
-  appName: string,
-  opts: { ensureBottle: boolean }
-): Promise<WinetricksTarget> {
-  try {
-    return await resolveToolTarget(source, runner, appName, opts)
-  } catch (error) {
-    logError(
-      [
-        `Winetricks target for ${runner} ${appName} could not be resolved:`,
-        error
-      ],
-      LogPrefix.WineTricks
-    )
-    return { runner, appName, unavailable: 'no-engine' }
-  }
 }

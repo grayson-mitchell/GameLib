@@ -1,4 +1,3 @@
-import type { GameConfigs } from '../game_config'
 import type { GlobalConfigSlice } from '../config'
 import type { StatusUpdateDeps } from '../appRuntime'
 import type { RustInvokeDeps } from '../host/rustInvokeDeps'
@@ -12,44 +11,29 @@ import { engineKeyFor } from '../enginewine/twin'
 import type { SteamEngineStateFacts } from '../storeManagers/steam/engine/steamEngineDeps'
 import {
   RUST_ENGINE_STATE_GET,
-  RUST_WINE_DXVK_INSTALL_REMOVE,
   RUST_WINE_RUN_COMMAND,
   RUST_WINE_RUN_COMMAND_FOR_GAME,
-  RUST_WINE_TOOL_CALL,
-  RUST_WINE_WINETRICKS_APPLY,
-  RUST_WINE_WINETRICKS_AVAILABLE,
-  RUST_WINE_WINETRICKS_INSTALLED
+  RUST_WINE_TOOL_CALL
 } from 'common/types/sidecarTransport'
 import type { GameCommandFacts } from '../services/gameCommandFacts'
-import type { WinetricksTarget } from '../services/winetricksTarget'
 import type { IpcRegistry } from './ipcRegistry'
 
 /**
  * The scheduled resolvers of the engine and wine services (Phase 87, D-23).
  *
  * A resolver is the one shape a renderer-facing channel keeps in TypeScript once its work is Rust's: it
- * gathers the inputs only TypeScript holds (here the game's merged settings, which live in the sidecar's
- * game-config store) as `const` declarations, then makes exactly one typed `requestRustInvoke` call and
- * returns it. `engineWineShimSchedule.test.ts` pins that shape, its channel and the phase that deletes each
- * resolver (Phase 98, with the config and the stores it reads), so none can grow a second call or a branch.
+ * gathers the inputs only TypeScript holds as `const` declarations, then makes exactly one typed
+ * `requestRustInvoke` call and returns it. `engineWineShimSchedule.test.ts` pins that shape, its channel and the
+ * phase that deletes each resolver, so none can grow a second call or a branch.
  *
- * 87-34 lands the DXVK family: the renderer's three toggles (`toggleDXVK` is native since 98.1-12). Every writer of a prefix's DXVK DLLs now runs
- * the one Rust op (`wine_dxvk_install_remove`): these toggles, the launcher's DXVK step and the still-TS
- * engine's `installRemove`, the last two through the `dxvkInstallRemove` shim (`enginewine/tools.ts`). The
- * Winetricks resolvers (87-35) and the wine-command resolvers (87-36: `runWineCommand`, `runWineCommandForGame`
- * and `callTool`) joined this file as their families flipped, so a family never had a TS and a Rust writer at
- * once (D-06). With 87-36 the wine tools cluster's own registration file is gone: every channel of it is native or
- * registered here, and `registerEngineWineResolvers` also holds the `releasesInfoReady` listener.
+ * The wine-command resolvers (87-36: `runWineCommand`, `runWineCommandForGame` and `callTool`) and
+ * `getEngineState` remain. The DXVK toggles and the Winetricks reads and apply are native since 98.1-12, which
+ * gathers their facts in Rust (`src-tauri/src/wine_facts.rs`). `registerEngineWineResolvers` also holds the
+ * `releasesInfoReady` listener.
  *
  * The zod entries for every channel here stay: the sidecar still receives them as renderer invokes, and the
- * payloads (`{ appName, action }`, a command, a tool) are untrusted until the registry validates them.
+ * payloads (a command, a tool) are untrusted until the registry validates them.
  */
-
-/** What a renderer DXVK toggle sends. */
-export interface DxvkToggleArgs {
-  appName: string
-  action: 'backup' | 'restore'
-}
 
 /**
  * The slice the wine-command resolvers read, which the launcher's known-fix step builds too: the one Rust transport
@@ -65,7 +49,7 @@ export interface WineCommandResolverDeps extends RustInvokeDeps {
   ) => Promise<GameCommandFacts>
 }
 
-/** The slice every resolver of this file reads: the game configs and the one Rust transport. */
+/** The slice the resolvers of this file read. */
 export interface EngineWineResolverDeps
   extends WineCommandResolverDeps, StatusUpdateDeps {
   ipc: Pick<IpcRegistry, 'handle'>
@@ -73,106 +57,12 @@ export interface EngineWineResolverDeps
   config: Pick<GlobalConfigSlice, 'getSettings'>
   /** The GOG manager: the offline-installer check `callTool` runs after a tool. */
   managers: Pick<StoreManagers, 'library'>
-  gameConfigs: Pick<GameConfigs, 'get'>
-  /**
-   * The Wine environment a game's Winetricks calls act on: the tool settings, or the reason there are none
-   * (`services/winetricksTarget.ts`). `ensureBottle` is true when the call creates the bottle (an apply, a catalog
-   * read) and false for a read of the installed list. It never rejects.
-   */
-  winetricksTarget: (
-    runner: Runner,
-    appName: string,
-    opts: { ensureBottle: boolean }
-  ) => Promise<WinetricksTarget>
   /**
    * The facts of a Steam title's engine state that only TypeScript holds (its install bottle, whether the override and
    * the Wine tools apply to it, its own bottle name), gathered by the Steam adapter (`steamEngineDeps.ts`) for an
    * app id that is digits.
    */
   steamEngineStateFacts: (appId: string) => Promise<SteamEngineStateFacts>
-}
-
-/** What a renderer Winetricks read sends: the game. */
-export interface WinetricksGameArgs {
-  runner: Runner
-  appName: string
-}
-
-/**
- * The `toggleDXVKNVAPI` channel: DXVK-NVAPI in the game's prefix. macOS refuses it before any file is
- * touched (the crate keeps the TS platform guard).
- */
-export async function toggleDXVKNVAPI(
-  deps: EngineWineResolverDeps,
-  { appName, action }: DxvkToggleArgs
-): Promise<unknown> {
-  const gameSettings = await deps.gameConfigs.get(appName).getSettings()
-  return deps.requestRustInvoke(RUST_WINE_DXVK_INSTALL_REMOVE, [
-    { settings: gameSettings, tool: 'dxvk-nvapi', action }
-  ])
-}
-
-/**
- * The `toggleVKD3D` channel: vkd3d-proton in the game's prefix. macOS permits `dxvk` only and the crate
- * excludes vkd3d there before any file I/O, as the TS did, so this registers on every platform and no
- * platform branch lives here.
- */
-export async function toggleVKD3D(
-  deps: EngineWineResolverDeps,
-  { appName, action }: DxvkToggleArgs
-): Promise<unknown> {
-  const gameSettings = await deps.gameConfigs.get(appName).getSettings()
-  return deps.requestRustInvoke(RUST_WINE_DXVK_INSTALL_REMOVE, [
-    { settings: gameSettings, tool: 'vkd3d', action }
-  ])
-}
-
-/**
- * The `winetricksApply` channel: applies the renderer's verbs to the game through the Rust apply queue. The Rust
- * op runs the apply guard (the verbs against the game's catalog) before any verb reaches an argv and answers at
- * once with the state or the refusal; the verbs install detached and the queue's events (`winetricksQueueChanged`,
- * `progressOfWinetricks`, `installing-winetricks-component`) are Rust's. The verbs travel as the renderer sent
- * them: the guard, not this resolver, judges their shape.
- */
-export async function winetricksApply(
-  deps: EngineWineResolverDeps,
-  runner: Runner,
-  appName: string,
-  verbs: unknown
-): Promise<unknown> {
-  const target = await deps.winetricksTarget(runner, appName, {
-    ensureBottle: true
-  })
-  return deps.requestRustInvoke(RUST_WINE_WINETRICKS_APPLY, [target, verbs])
-}
-
-/**
- * The `winetricksAvailable` channel: the components winetricks can install for the game (the visible ones). Resolves
- * the list the Rust catalog read answered, which is empty when the game has no usable Wine environment, as the TS
- * handler's swallow-and-return-empty did.
- */
-export async function winetricksAvailable(
-  deps: EngineWineResolverDeps,
-  { runner, appName }: WinetricksGameArgs
-): Promise<unknown> {
-  const target = await deps.winetricksTarget(runner, appName, {
-    ensureBottle: true
-  })
-  return deps.requestRustInvoke(RUST_WINE_WINETRICKS_AVAILABLE, [target])
-}
-
-/**
- * The `winetricksInstalled` channel: the lines of the game's `winetricks.log`. A read: it never creates a bottle, and
- * a game with no usable environment has none.
- */
-export async function winetricksInstalled(
-  deps: EngineWineResolverDeps,
-  { runner, appName }: WinetricksGameArgs
-): Promise<unknown> {
-  const target = await deps.winetricksTarget(runner, appName, {
-    ensureBottle: false
-  })
-  return deps.requestRustInvoke(RUST_WINE_WINETRICKS_INSTALLED, [target])
 }
 
 /** What a wine command on a game is: the game, the command as the caller sent it and how it runs. */
@@ -328,31 +218,6 @@ export async function getEngineState(
 export function registerEngineWineResolvers(
   deps: EngineWineResolverDeps
 ): void {
-  deps.ipc.handle('toggleDXVKNVAPI', (_event: unknown, ...args: unknown[]) =>
-    toggleDXVKNVAPI(deps, args[0] as DxvkToggleArgs)
-  )
-  deps.ipc.handle('toggleVKD3D', (_event: unknown, ...args: unknown[]) =>
-    toggleVKD3D(deps, args[0] as DxvkToggleArgs)
-  )
-  deps.ipc.handle('winetricksApply', (_event: unknown, ...args: unknown[]) =>
-    winetricksApply(deps, args[0] as Runner, args[1] as string, args[2])
-  )
-  deps.ipc.handle(
-    'winetricksAvailable',
-    (_event: unknown, ...args: unknown[]) =>
-      winetricksAvailable(deps, {
-        runner: args[0] as Runner,
-        appName: args[1] as string
-      })
-  )
-  deps.ipc.handle(
-    'winetricksInstalled',
-    (_event: unknown, ...args: unknown[]) =>
-      winetricksInstalled(deps, {
-        runner: args[0] as Runner,
-        appName: args[1] as string
-      })
-  )
   deps.ipc.handle('getEngineState', (_event: unknown, ...args: unknown[]) =>
     getEngineState(deps, args[0])
   )

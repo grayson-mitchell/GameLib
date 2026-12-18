@@ -125,10 +125,6 @@ import {
   RUST_STEAMCM_STORE_APPDETAILS,
   RUST_STEAMCM_STORE_ENRICH,
   RUST_WINE_DISCOVER_CROSSOVER,
-  RUST_WINE_DXVK_INSTALL_REMOVE,
-  RUST_WINE_WINETRICKS_APPLY,
-  RUST_WINE_WINETRICKS_AVAILABLE,
-  RUST_WINE_WINETRICKS_INSTALLED,
   RUST_WINE_RUN_COMMAND_FOR_GAME,
   RUST_WINE_TOOL_CALL,
   RUST_CONNECTIVITY_STATUS,
@@ -1554,26 +1550,6 @@ export const rustInvokeArgs = {
   // Phase 87 (SVC-02, 87-26): wine discovery. `wine_discover_crossover` takes nothing; the shell builds the
   // crate's DiscoveryHost itself (T-87-71).
   [RUST_WINE_DISCOVER_CROSSOVER]: empty,
-  // Phase 87 (SVC-02, 87-34): one DXVK-family install or remove. One object `{ settings, tool, action,
-  // source? }`, opaque here and decoded strictly by the crate; the host facts (environment, Darwin release,
-  // public directory, online) are the shell's, never the sidecar's.
-  [RUST_WINE_DXVK_INSTALL_REMOVE]: z.tuple([
-    z.unknown().meta({ title: 'request', 'x-rust-value': true })
-  ]),
-  // Phase 87 (SVC-02, 87-35): the Winetricks family. Each takes the game's target `{ runner, appName,
-  // settings | unavailable }` as one object, opaque here and decoded strictly by the crate (`TargetArg`,
-  // deny_unknown_fields); the wine host facts are the shell's, never the sidecar's. `apply` also takes the
-  // renderer's verbs payload as it sent it (the crate's apply guard judges it); `install` takes a string list.
-  [RUST_WINE_WINETRICKS_APPLY]: z.tuple([
-    z.unknown().meta({ title: 'request', 'x-rust-value': true }),
-    z.unknown().meta({ title: 'verbs', 'x-rust-value': true })
-  ]),
-  [RUST_WINE_WINETRICKS_AVAILABLE]: z.tuple([
-    z.unknown().meta({ title: 'request', 'x-rust-value': true })
-  ]),
-  [RUST_WINE_WINETRICKS_INSTALLED]: z.tuple([
-    z.unknown().meta({ title: 'request', 'x-rust-value': true })
-  ]),
   // Phase 87 (SVC-02, 87-36): a wine command on a game. One object, the game facts and the command, opaque here and
   // decoded strictly by the crate (`ForGameArgs`, deny_unknown_fields); the command's shape (`commandParts`) is
   // the crate's guard to judge, so it travels as the renderer sent it. The wine host facts are the shell's.

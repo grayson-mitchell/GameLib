@@ -16,7 +16,7 @@
 
 use super::*;
 
-use crate::wine_facts::{ProdWineFactReads, WineFactReads, WineOp};
+use crate::wine_facts::{tool_target, ProdWineFactReads, WineFactReads, WineOp};
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -874,21 +874,69 @@ pub(crate) fn toggle_reply(
 /// A decoded Winetricks call: the runner, the app name and, for an apply, the verbs as they were sent.
 pub(crate) type WinetricksCall = (String, String, Option<Value>);
 
+/// The most verbs one apply takes, and the longest verb (the sidecar's `verbList`).
+const VERBS_MAX: usize = 1024;
+const VERB_MAX_UTF16: usize = 256;
+
 /// Decodes `[runner, appName]`, and for an apply a third argument: 1 to 1024 verbs of 1 to 256 UTF-16 units each.
-pub(crate) fn parse_winetricks(_op: WineOp, _args: &[Value]) -> Result<WinetricksCall, Rejection> {
-    Err(("(args)", "not_implemented"))
+pub(crate) fn parse_winetricks(op: WineOp, args: &[Value]) -> Result<WinetricksCall, Rejection> {
+    let expected = if op == WineOp::WinetricksApply { 3 } else { 2 };
+    if args.len() != expected {
+        return Err((
+            "(args)",
+            if args.len() > expected {
+                "too_big"
+            } else {
+                "too_small"
+            },
+        ));
+    }
+    let key = parse_queue_key(&args[..2])?;
+    let text = |name: &str| key[name].as_str().unwrap_or_default().to_string();
+    let verbs = args.get(2);
+    if let Some(verbs) = verbs {
+        parse_verbs(verbs)?;
+    }
+    Ok((text("runner"), text("appName"), verbs.cloned()))
+}
+
+fn parse_verbs(verbs: &Value) -> Result<(), Rejection> {
+    let Value::Array(verbs) = verbs else {
+        return Err(("2", "invalid_type"));
+    };
+    match verbs.len() {
+        0 => return Err(("2", "too_small")),
+        count if count > VERBS_MAX => return Err(("2", "too_big")),
+        _ => {}
+    }
+    for verb in verbs {
+        let Value::String(verb) = verb else {
+            return Err(("2", "invalid_type"));
+        };
+        match verb.encode_utf16().count() {
+            0 => return Err(("2", "too_small")),
+            units if units > VERB_MAX_UTF16 => return Err(("2", "too_big")),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// One Winetricks channel: the game's tool target, then the op over it. A verb or a catalog read is a need
-/// that creates the game's bottle; the read of the installed list never creates one.
+/// that creates the game's bottle; the read of the installed list never creates one (T-98.1-29).
 pub(crate) fn winetricks_reply(
-    _reads: &dyn WineFactReads,
-    _op: WineOp,
-    _runner: &str,
-    _app_name: &str,
-    _verbs: Option<&Value>,
+    reads: &dyn WineFactReads,
+    op: WineOp,
+    runner: &str,
+    app_name: &str,
+    verbs: Option<&Value>,
 ) -> Result<Value, String> {
-    Err("winetricks:not-implemented".to_string())
+    let ensure_bottle = op != WineOp::WinetricksInstalled;
+    let target = tool_target(reads, runner, app_name, ensure_bottle).to_value();
+    match verbs {
+        Some(verbs) => reads.wine_op(op, &[target, verbs.clone()]),
+        None => reads.wine_op(op, &[target]),
+    }
 }
 
 /// The shared body of the three DXVK toggles: decode first (a bad call is rejected the same way before and
@@ -915,6 +963,66 @@ fn toggle_channel(
 /// game's prefix. Answers the boolean the install answered; rejects with its category word.
 pub(crate) fn toggle_dxvk(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     toggle_channel(ctx, "toggleDXVK", "dxvk", args)
+}
+
+/// The native `toggleDXVKNVAPI` handler: DXVK-NVAPI in the game's prefix. macOS refuses it in the crate before
+/// any file is touched.
+pub(crate) fn toggle_dxvk_nvapi(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    toggle_channel(ctx, "toggleDXVKNVAPI", "dxvk-nvapi", args)
+}
+
+/// The native `toggleVKD3D` handler: vkd3d-proton in the game's prefix. The crate excludes it on macOS before
+/// any file I/O.
+pub(crate) fn toggle_vkd3d(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    toggle_channel(ctx, "toggleVKD3D", "vkd3d", args)
+}
+
+/// The shared body of the three Winetricks channels, in the order of [`toggle_channel`].
+fn winetricks_channel(
+    ctx: Arc<NativeCtx>,
+    channel: &'static str,
+    op: WineOp,
+    args: Vec<Value>,
+) -> NativeFuture {
+    Box::pin(async move {
+        let (runner, app_name, verbs) = parse_winetricks(op, &args)
+            .map_err(|(path, code)| invalid_args(channel, &[path], &[code]))?;
+        wine_ctx().ok_or_else(|| format!("{channel}: not ready"))?;
+        settings_native::settings_barrier(&ctx).await?;
+        compat_native::held("wine-winetricks", move || {
+            let reads = ProdWineFactReads::new(channel)?;
+            winetricks_reply(&reads, op, &runner, &app_name, verbs.as_ref())
+        })
+        .await
+    })
+}
+
+/// The native `winetricksApply` handler: queues the verbs for the game. The crate runs its apply guard (the
+/// verbs against the game's catalog) before any verb reaches an argv, answers at once with the state or the
+/// refusal, and installs the verbs detached.
+pub(crate) fn winetricks_apply(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    winetricks_channel(ctx, "winetricksApply", WineOp::WinetricksApply, args)
+}
+
+/// The native `winetricksAvailable` handler: the components winetricks can install for the game, empty when
+/// the game has no usable Wine environment.
+pub(crate) fn winetricks_available(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    winetricks_channel(
+        ctx,
+        "winetricksAvailable",
+        WineOp::WinetricksAvailable,
+        args,
+    )
+}
+
+/// The native `winetricksInstalled` handler: the lines of the game's `winetricks.log`. It creates no bottle.
+pub(crate) fn winetricks_installed(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    winetricks_channel(
+        ctx,
+        "winetricksInstalled",
+        WineOp::WinetricksInstalled,
+        args,
+    )
 }
 
 /// Runs `op` over `args` for a `rustInvoke` arm. These arms run on the dispatcher's worker thread, never
@@ -1070,7 +1178,7 @@ pub(crate) fn tools_host() -> ToolsHost {
     serde_json::from_value(tools_host_value()).unwrap_or_default()
 }
 
-/// The `wine_dxvk_install_remove` `rustInvoke` arm (the three DXVK toggles and the `dxvkInstallRemove`
+/// The `wine_dxvk_install_remove` in-process op (the three DXVK toggles and the `dxvkInstallRemove`
 /// shim, 87-34): exactly one `{ settings, tool, action, source? }` object, to which the shell adds
 /// [`tools_host_value`]. The crate decodes the request strictly (an unknown key, tool or action is
 /// `wine_dxvk_install_remove:bad-args`) and answers a boolean, or a category word on failure. Runs on the
@@ -1088,7 +1196,7 @@ pub(crate) fn rpc_wine_dxvk_install_remove(args: &[Value]) -> Result<Value, Stri
     )
 }
 
-/// The `wine_winetricks_apply` `rustInvoke` arm (the `winetricksApply` resolver, 87-35): `[request, verbs]`,
+/// The `wine_winetricks_apply` in-process op (the `winetricksApply` channel): `[request, verbs]`,
 /// the game's [`gamelib_wine::winetricks::TargetArg`] the resolver gathered and the renderer's verbs payload
 /// exactly as it sent it. The shell adds the wine host facts (its own environment and Darwin release), so
 /// none travels from the sidecar. The crate runs its apply guard (the verbs against the game's catalog)
@@ -1116,7 +1224,7 @@ fn winetricks_read_op(op: &'static str, args: &[Value]) -> Result<Value, String>
     rpc_wine_op(wine_ctx(), op, &[request.clone(), wine_run_host()])
 }
 
-/// The `wine_winetricks_available` `rustInvoke` arm (the `winetricksAvailable` resolver, 87-35): the
+/// The `wine_winetricks_available` in-process op (the `winetricksAvailable` channel): the
 /// components winetricks can install for the game, with the crate's catalog cache. Unbounded in the sidecar
 /// (the first read downloads the script and lists it).
 pub(crate) fn rpc_wine_winetricks_available(args: &[Value]) -> Result<Value, String> {
@@ -1124,7 +1232,7 @@ pub(crate) fn rpc_wine_winetricks_available(args: &[Value]) -> Result<Value, Str
     winetricks_read_op("wine_winetricks_available", args)
 }
 
-/// The `wine_winetricks_installed` `rustInvoke` arm (the `winetricksInstalled` resolver, 87-35): the lines of
+/// The `wine_winetricks_installed` in-process op (the `winetricksInstalled` channel): the lines of
 /// the game's `winetricks.log`. A read: it never creates a bottle.
 pub(crate) fn rpc_wine_winetricks_installed(args: &[Value]) -> Result<Value, String> {
     WineWinetricksInstalledArgs::from_args(args)?;

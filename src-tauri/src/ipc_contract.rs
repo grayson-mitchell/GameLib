@@ -165,10 +165,6 @@ pub(crate) enum RustInvokeChannel {
     WineValid,
     WineRunCommand,
     WineDiscoverCrossover,
-    WineDxvkInstallRemove,
-    WineWinetricksApply,
-    WineWinetricksAvailable,
-    WineWinetricksInstalled,
     WineRunCommandForGame,
     WineToolCall,
     ConnectivityStatus,
@@ -430,10 +426,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::WineValid,
         RustInvokeChannel::WineRunCommand,
         RustInvokeChannel::WineDiscoverCrossover,
-        RustInvokeChannel::WineDxvkInstallRemove,
-        RustInvokeChannel::WineWinetricksApply,
-        RustInvokeChannel::WineWinetricksAvailable,
-        RustInvokeChannel::WineWinetricksInstalled,
         RustInvokeChannel::WineRunCommandForGame,
         RustInvokeChannel::WineToolCall,
         RustInvokeChannel::ConnectivityStatus,
@@ -695,10 +687,6 @@ impl RustInvokeChannel {
             "wine_valid" => Some(RustInvokeChannel::WineValid),
             "wine_run_command" => Some(RustInvokeChannel::WineRunCommand),
             "wine_discover_crossover" => Some(RustInvokeChannel::WineDiscoverCrossover),
-            "wine_dxvk_install_remove" => Some(RustInvokeChannel::WineDxvkInstallRemove),
-            "wine_winetricks_apply" => Some(RustInvokeChannel::WineWinetricksApply),
-            "wine_winetricks_available" => Some(RustInvokeChannel::WineWinetricksAvailable),
-            "wine_winetricks_installed" => Some(RustInvokeChannel::WineWinetricksInstalled),
             "wine_run_command_for_game" => Some(RustInvokeChannel::WineRunCommandForGame),
             "wine_tool_call" => Some(RustInvokeChannel::WineToolCall),
             "connectivity_status" => Some(RustInvokeChannel::ConnectivityStatus),
@@ -962,10 +950,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::WineValid => "wine_valid",
             RustInvokeChannel::WineRunCommand => "wine_run_command",
             RustInvokeChannel::WineDiscoverCrossover => "wine_discover_crossover",
-            RustInvokeChannel::WineDxvkInstallRemove => "wine_dxvk_install_remove",
-            RustInvokeChannel::WineWinetricksApply => "wine_winetricks_apply",
-            RustInvokeChannel::WineWinetricksAvailable => "wine_winetricks_available",
-            RustInvokeChannel::WineWinetricksInstalled => "wine_winetricks_installed",
             RustInvokeChannel::WineRunCommandForGame => "wine_run_command_for_game",
             RustInvokeChannel::WineToolCall => "wine_tool_call",
             RustInvokeChannel::ConnectivityStatus => "connectivity_status",
@@ -1476,11 +1460,16 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "syncGOGSaves",
     "syncSaves",
     "toggleDXVK",
+    "toggleDXVKNVAPI",
+    "toggleVKD3D",
     "updateEosOverlayInfo",
     "updateGame",
     "uploadLogFile",
     "wine.isValidVersion",
+    "winetricksApply",
+    "winetricksAvailable",
     "winetricksCancelRemaining",
+    "winetricksInstalled",
     "winetricksQueueState",
     "writeConfig",
 ];
@@ -4385,56 +4374,6 @@ pub(crate) struct WineDiscoverCrossoverArgs;
 impl WineDiscoverCrossoverArgs {
     pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
         Ok(Self)
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct WineDxvkInstallRemoveArgs {
-    pub(crate) request: Value,
-}
-
-impl WineDxvkInstallRemoveArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "wine_dxvk_install_remove:bad-args".to_string())?.clone()).map_err(|_| "wine_dxvk_install_remove:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct WineWinetricksApplyArgs {
-    pub(crate) request: Value,
-    pub(crate) verbs: Value,
-}
-
-impl WineWinetricksApplyArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "wine_winetricks_apply:bad-args".to_string())?.clone()).map_err(|_| "wine_winetricks_apply:bad-args".to_string())?;
-        let verbs = serde_json::from_value(args.get(1).ok_or_else(|| "wine_winetricks_apply:bad-args".to_string())?.clone()).map_err(|_| "wine_winetricks_apply:bad-args".to_string())?;
-        Ok(Self { request, verbs })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct WineWinetricksAvailableArgs {
-    pub(crate) request: Value,
-}
-
-impl WineWinetricksAvailableArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "wine_winetricks_available:bad-args".to_string())?.clone()).map_err(|_| "wine_winetricks_available:bad-args".to_string())?;
-        Ok(Self { request })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct WineWinetricksInstalledArgs {
-    pub(crate) request: Value,
-}
-
-impl WineWinetricksInstalledArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let request = serde_json::from_value(args.first().ok_or_else(|| "wine_winetricks_installed:bad-args".to_string())?.clone()).map_err(|_| "wine_winetricks_installed:bad-args".to_string())?;
-        Ok(Self { request })
     }
 }
 

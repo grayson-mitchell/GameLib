@@ -1,12 +1,11 @@
 /**
- * The engine/Wine facts oracle (98.1-02): records what the TypeScript does for the ten engine/Wine channels, from the real
+ * The engine/Wine facts oracle (98.1-02): records what the TypeScript does for the engine/Wine channels it still serves, from the real
  * resolvers, fact builders and library managers, so 98.1-12 to 98.1-14 can build the Rust fact gatherer against the
  * goldens after the TypeScript is gone. `GAMELIB_WRITE_WINE_FACTS_GOLDEN=1` writes; the default compares.
  */
 import { homedir, tmpdir } from 'os'
 import * as gameCommandFacts from 'backend/services/gameCommandFacts'
 import { registerEngineWineResolvers } from 'backend/sidecar/engineWineResolvers'
-import * as winetricksTarget from 'backend/services/winetricksTarget'
 import * as steamEngineDeps from 'backend/storeManagers/steam/engine/steamEngineDeps'
 import { GogRouterLibrary } from 'backend/storeManagers/gog/router/gogRouterLibrary'
 import { LegendaryRouterLibrary } from 'backend/storeManagers/legendary/router/legendaryRouterLibrary'
@@ -20,13 +19,9 @@ import {
   RUST_ENGINE_STATE_GET,
   RUST_GOG_CHECK_OFFLINE_INSTALLER,
   RUST_STEAMBRIDGE_BRIDGE_BOTTLE_SETTINGS,
-  RUST_WINE_DXVK_INSTALL_REMOVE,
   RUST_WINE_RUN_COMMAND,
   RUST_WINE_RUN_COMMAND_FOR_GAME,
-  RUST_WINE_TOOL_CALL,
-  RUST_WINE_WINETRICKS_APPLY,
-  RUST_WINE_WINETRICKS_AVAILABLE,
-  RUST_WINE_WINETRICKS_INSTALLED
+  RUST_WINE_TOOL_CALL
 } from 'common/types/sidecarTransport'
 import {
   assertWineFactsManifest,
@@ -46,10 +41,11 @@ import {
 } from '../harness'
 
 /**
- * The fewest cases the recorder may hold: lowering the manifest's floor alone cannot weaken this. 460 -> 413 at 98.1-12
- * (2026-12-19): the 47 `toggleDXVK` goldens are frozen, replayed by `wine_facts.rs` alone.
+ * The fewest cases the recorder may hold: lowering the manifest's floor alone cannot weaken this. 460 -> 181 at
+ * 98.1-12 (2026-12-19): the goldens of the three DXVK toggles (47 each) and the three Winetricks channels (46 each)
+ * are frozen, replayed by `wine_facts.rs` alone.
  */
-const CASE_FLOOR = 413
+const CASE_FLOOR = 181
 
 // ── Scripted inputs ──────────────────────────────────────────────────────────
 
@@ -239,70 +235,6 @@ function wineCase(
     args,
     scenario: inputs
   }
-}
-
-// ── The DXVK toggles ─────────────────────────────────────────────────────────
-
-type ToggleChannel = 'toggleDXVKNVAPI' | 'toggleVKD3D'
-
-/**
- * A DXVK toggle reads the game's own stored settings only: neither the library nor, for Steam, the bridge bottle. The
- * cases show that for every runner and every state of the title.
- */
-function toggleCases(channel: ToggleChannel, hosts: HostOs[]): WineFactsCase[] {
-  const rust = { [RUST_WINE_DXVK_INSTALL_REMOVE]: { answer: true } }
-  return hosts.flatMap((host) =>
-    RUNNERS.flatMap((runner) => {
-      const args = [{ appName: APPS[runner], action: 'backup' }]
-      const run = (name: string, description: string, ...parts: Scenario[]) =>
-        wineCase(
-          channel,
-          runner,
-          host,
-          name,
-          description,
-          args,
-          scenario(...parts, { rust })
-        )
-      const foreign = installed(runner, { platform: FOREIGN[runner] })
-      const nativeGame = installed(runner, {
-        platform: NATIVE[host][runner],
-        macNative: true
-      })
-      const states =
-        runner === 'steam'
-          ? [
-              run(
-                'own-bottle',
-                'a Steam title installed in its own bridge bottle',
-                foreign,
-                titleDoc(runner),
-                ownBottle(APPS.steam)
-              ),
-              run(
-                'no-own-bottle',
-                'a Steam title without its own bridge bottle',
-                foreign,
-                titleDoc(runner)
-              )
-            ]
-          : [
-              run(
-                'own-settings',
-                'an installed title with its own stored bottle and prefix',
-                foreign,
-                titleDoc(runner)
-              )
-            ]
-      return [
-        ...states,
-        run('not-installed', 'a title with no library entry and no document'),
-        ...(hasNative(runner, host)
-          ? [run('native', 'a native title', nativeGame, titleDoc(runner))]
-          : [])
-      ]
-    })
-  )
 }
 
 // ── What Rust answers ────────────────────────────────────────────────────────
@@ -511,149 +443,6 @@ const STEAM_STATES: Array<[string, string, Scenario[]]> = [
     ]
   ]
 ]
-
-// ── The DXVK toggles, every host ─────────────────────────────────────────────
-
-function toggleEdgeCases(channel: ToggleChannel): WineFactsCase[] {
-  return [
-    wineCase(
-      channel,
-      'legendary',
-      'darwin',
-      'restore',
-      'removes the tool',
-      [{ appName: APPS.legendary, action: 'restore' }],
-      scenario(
-        foreignGame('legendary'),
-        script(RUST_WINE_DXVK_INSTALL_REMOVE, true)
-      )
-    ),
-    wineCase(
-      channel,
-      'legendary',
-      'darwin',
-      'rust-rejects',
-      'a failed install reaches the renderer',
-      [{ appName: APPS.legendary, action: 'backup' }],
-      scenario(
-        foreignGame('legendary'),
-        refusal(RUST_WINE_DXVK_INSTALL_REMOVE, 'wine_dxvk:copy-failed')
-      )
-    )
-  ]
-}
-
-const toggles = (['toggleDXVKNVAPI', 'toggleVKD3D'] as const)
-  .map((channel) => [
-    ...toggleCases(channel, HOSTS),
-    ...toggleEdgeCases(channel)
-  ])
-  .flat()
-
-// ── Winetricks ───────────────────────────────────────────────────────────────
-
-const WINETRICKS = [
-  ['winetricksApply', RUST_WINE_WINETRICKS_APPLY, { state: 'queued' }],
-  [
-    'winetricksAvailable',
-    RUST_WINE_WINETRICKS_AVAILABLE,
-    ['vcrun2019', 'd3dx9']
-  ],
-  ['winetricksInstalled', RUST_WINE_WINETRICKS_INSTALLED, ['vcrun2019']]
-] as const
-
-function winetricksCases([
-  channel,
-  op,
-  answer
-]: (typeof WINETRICKS)[number]): WineFactsCase[] {
-  const make = (
-    runner: string,
-    host: HostOs,
-    name: string,
-    description: string,
-    inputs: Scenario
-  ) => {
-    const appName = APPS[runner as RunnerWord] ?? 'some-app'
-    const args =
-      channel === 'winetricksApply'
-        ? [runner, appName, ['vcrun2019']]
-        : [runner, appName]
-    return wineCase(
-      channel,
-      runner,
-      host,
-      name,
-      description,
-      args,
-      scenario(script(op, answer), inputs)
-    )
-  }
-  return [
-    ...HOSTS.flatMap((host) =>
-      RUNNERS.map((runner) =>
-        make(
-          runner,
-          host,
-          'installed',
-          'an installed title with a Windows build',
-          usable(runner)
-        )
-      )
-    ),
-    ...(['darwin', 'linux'] as const).flatMap((host) =>
-      RUNNERS.filter((runner) => hasNative(runner, host)).map((runner) =>
-        make(runner, host, 'native', 'a native title', nativeGame(runner, host))
-      )
-    ),
-    ...RUNNERS.map((runner) =>
-      make(
-        runner,
-        'darwin',
-        'not-installed',
-        'a title the library does not hold',
-        runner === 'steam' ? {} : resolvesEngine(runner)
-      )
-    ),
-    ...ENGINE_STATES.map(([name, description, state]) =>
-      make(
-        'legendary',
-        'darwin',
-        name,
-        description,
-        scenario(foreignGame('legendary'), titleDoc('legendary'), state)
-      )
-    ),
-    ...STEAM_STATES.map(([name, description, states]) =>
-      make(
-        'steam',
-        'darwin',
-        name,
-        description,
-        scenario(foreignGame('steam'), ...states)
-      )
-    ),
-    make('humble', 'darwin', 'unknown-runner', 'a word no runner is', {}),
-    wineCase(
-      channel,
-      'steam',
-      'darwin',
-      'id-not-digits',
-      'a Steam id that is not digits',
-      channel === 'winetricksApply'
-        ? ['steam', 'abc', ['vcrun2019']]
-        : ['steam', 'abc'],
-      script(op, answer)
-    ),
-    make(
-      'legendary',
-      'darwin',
-      'op-rejects',
-      'the Winetricks op itself refuses',
-      scenario(usable('legendary'), refusal(op, 'wine_winetricks:busy'))
-    )
-  ]
-}
 
 // ── getEngineState ───────────────────────────────────────────────────────────
 
@@ -1224,8 +1013,6 @@ const tools: WineFactsCase[] = [
 ]
 
 const CASES: WineFactsCase[] = [
-  ...toggles,
-  ...WINETRICKS.flatMap(winetricksCases),
   ...engineState,
   ...commandForGame,
   ...plainCommand,
@@ -1256,19 +1043,11 @@ const register: RegisterResolvers = (ipc, services) => {
   }
   registerEngineWineResolvers({
     ipc,
-    gameConfigs: services.gameConfigs,
     config: services.config,
     managers: services.managers,
     sendFrontendMessage: services.host.sendFrontendMessage,
     appRuntime: services.appRuntime,
     requestRustInvoke: services.host.requestRustInvoke,
-    winetricksTarget: (runner, appName, opts) =>
-      winetricksTarget.resolveWinetricksTarget(
-        engineSource,
-        runner,
-        appName,
-        opts
-      ),
     gameCommandFacts: (runner, appName, opts) =>
       gameCommandFacts.gatherGameCommandFacts(
         engineSource,
@@ -1311,16 +1090,14 @@ describe('the engine and Wine facts oracle (98.1-02)', () => {
     expect(library.steam).toBeInstanceOf(SteamLibraryManager)
   })
 
-  it('answers through the three production fact builders', async () => {
+  it('answers through the two production fact builders', async () => {
     // Call-through spies: the real functions still run.
     const spies = [
       jest.spyOn(gameCommandFacts, 'gatherGameCommandFacts'),
-      jest.spyOn(winetricksTarget, 'resolveWinetricksTarget'),
       jest.spyOn(steamEngineDeps, 'steamEngineStateFacts')
     ]
     for (const id of [
       'callTool/legendary-darwin-installed',
-      'winetricksInstalled/legendary-darwin-installed',
       'getEngineState/steam-darwin-installed'
     ]) {
       const testCase = CASES.find((c) => `${c.channel}/${c.id}` === id)

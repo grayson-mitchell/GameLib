@@ -32,6 +32,7 @@ pub(crate) enum WineOp {
 
 impl WineOp {
     /// The op's wire name, which the goldens record.
+    #[cfg(test)]
     pub(crate) fn name(self) -> &'static str {
         match self {
             WineOp::DxvkInstallRemove => "wine_dxvk_install_remove",
@@ -51,8 +52,7 @@ pub(crate) trait WineFactReads {
     /// The game's settings over the global defaults it inherits (`gameConfigs.get(app).getSettings()`).
     fn game_settings(&self, app_name: &str) -> Result<Map<String, Value>, String>;
     /// The runner's library entry for the title, `None` for one it lacks.
-    fn library_entry(&self, runner: &'static str, app_name: &str)
-        -> Result<Option<Value>, String>;
+    fn library_entry(&self, runner: &'static str, app_name: &str) -> Result<Option<Value>, String>;
     /// The `engine_resolve_tool_settings` op.
     fn resolve_tool_settings(&self, request: &Value) -> Result<Value, String>;
     /// The `engine_non_crossover_engine` op.
@@ -109,11 +109,7 @@ impl WineFactReads for ProdWineFactReads {
         ))
     }
 
-    fn library_entry(
-        &self,
-        runner: &'static str,
-        app_name: &str,
-    ) -> Result<Option<Value>, String> {
+    fn library_entry(&self, runner: &'static str, app_name: &str) -> Result<Option<Value>, String> {
         tauri::async_runtime::block_on(ProdReads.library_entry(runner, app_name))
     }
 
@@ -222,18 +218,164 @@ impl WinetricksTarget {
     }
 }
 
-/// The tool target of `runner`/`app_name`.
+/// The tool target of `runner`/`app_name`: the port of `resolveToolTarget` under its catch
+/// (`services/winetricksTarget.ts`). It never fails: a read that does is one log line naming the runner alone,
+/// and `no-engine`. `ensure_bottle` is true for a call that needs the bottle (an apply, a catalog read) and
+/// false for a read of the installed list, which never creates one.
 pub(crate) fn tool_target(
-    _reads: &dyn WineFactReads,
+    reads: &dyn WineFactReads,
     runner: &str,
     app_name: &str,
-    _ensure_bottle: bool,
+    ensure_bottle: bool,
 ) -> WinetricksTarget {
+    let environment =
+        tool_environment(reads, runner, app_name, ensure_bottle).unwrap_or_else(|detail| {
+            reads.log(
+                &format!("WARN Winetricks target for {runner} could not be resolved"),
+                &detail,
+            );
+            Err(Unavailable::NoEngine)
+        });
     WinetricksTarget {
         runner: runner.to_string(),
         app_name: app_name.to_string(),
-        environment: Err(Unavailable::NoEngine),
+        environment,
     }
+}
+
+/// The outer error is a read that failed; the inner one is an answer: there is no usable environment.
+fn tool_environment(
+    reads: &dyn WineFactReads,
+    runner: &str,
+    app_name: &str,
+    ensure_bottle: bool,
+) -> Result<ToolEnvironment, String> {
+    if uses_bottle_runtime(runner) {
+        return steam_tool_settings(reads, app_name);
+    }
+    let runner = RUNNERS
+        .iter()
+        .copied()
+        .find(|word| *word == runner)
+        .ok_or_else(|| "no such runner".to_string())?;
+    let stored = Value::Object(reads.game_settings(app_name)?);
+    let found = reads.library_entry(runner, app_name)?;
+    // A title the library lacks is the runner's miss stub, as `getGameInfo()` answered it.
+    let info = info_or_stub(runner, app_name, found, false).info;
+    let platform = info["install"]["platform"].as_str();
+    // A native title never runs in Wine: its own settings, with no engine to ask.
+    if is_native(runner, reads.host_os(), platform) {
+        return Ok(Ok(stored));
+    }
+    let mut request = Map::new();
+    for (key, field) in [("runner", "runner"), ("appName", "app_name")] {
+        if let Some(value) = info.get(field) {
+            request.insert(key.to_string(), value.clone());
+        }
+    }
+    if let Some(platform) = platform {
+        request.insert("platform".to_string(), json!(platform));
+    }
+    request.insert("stored".to_string(), stored);
+    request.insert("ensureBottle".to_string(), json!(ensure_bottle));
+    tool_settings_reply(reads.resolve_tool_settings(&Value::Object(request))?)
+}
+
+/// Narrows what `engine_resolve_tool_settings` answered (`toolSettingsResultFrom`): a reply that is none of the
+/// three shapes is a failed read, so a made-up environment never reaches an op.
+fn tool_settings_reply(mut reply: Value) -> Result<ToolEnvironment, String> {
+    let unexpected = || "engine_resolve_tool_settings:unexpected-reply".to_string();
+    let has_settings = reply["settings"].is_object();
+    match reply["kind"].as_str() {
+        Some("stored") if has_settings => Ok(Ok(reply["settings"].take())),
+        Some("engine") if has_settings && reply["key"].is_string() => {
+            Ok(Ok(reply["settings"].take()))
+        }
+        Some("unavailable") => [
+            Unavailable::BottleNotCreated,
+            Unavailable::NoEngine,
+            Unavailable::InvalidPrefix,
+            Unavailable::NotOwnBottle,
+        ]
+        .into_iter()
+        .find(|reason| reply["reason"] == reason.as_str())
+        .map(Err)
+        .ok_or_else(unexpected),
+        _ => Err(unexpected()),
+    }
+}
+
+/// Narrows a bridge settings answer (`parseBridgeBottleSettingsReply`): exactly `{live, settings}`, the settings
+/// naming a Wine binary and a bottle.
+fn bridge_reply(mut reply: Value) -> Option<(bool, Value)> {
+    let live = reply["live"].as_bool()?;
+    let settings = &reply["settings"];
+    let whole = reply.as_object()?.len() == 2
+        && settings["wineVersion"]["bin"].is_string()
+        && settings["wineCrossoverBottle"].is_string();
+    whole.then(|| (live, reply["settings"].take()))
+}
+
+/// The tool settings of a Steam title (`resolveSteamWineToolSettings`, `steam/bridgeWineTools.ts`): macOS only,
+/// and only its own `GameLibSteamBridge-<appId>` bottle, checked before and after the settings are resolved
+/// (T-98.1-28). A title installed through the bridge never shares a bottle, so no tool reaches another's.
+pub(crate) fn steam_tool_settings(
+    reads: &dyn WineFactReads,
+    app_id: &str,
+) -> Result<ToolEnvironment, String> {
+    let not_own = Ok(Err(Unavailable::NotOwnBottle));
+    let no_engine = Ok(Err(Unavailable::NoEngine));
+    if reads.host_os() != HostOs::Mac {
+        return not_own;
+    }
+    let Some(bottle) = bridge_facts::bridge_bottle_name_for(app_id)
+        .filter(|own| reads.install_bottle(app_id).as_ref() == Some(own))
+    else {
+        return not_own;
+    };
+
+    let answer = reads.bridge_bottle_settings(&json!({ "appId": app_id }));
+    let (live, bridge) = match answer.map(bridge_reply) {
+        Ok(Some(bridge)) => bridge,
+        other => {
+            reads.log(
+                "WARN Steam: the bridge bottle settings could not be read",
+                &other.err().unwrap_or_default(),
+            );
+            return no_engine;
+        }
+    };
+
+    let settings = if live {
+        bridge
+    } else {
+        let id = parse_engine_override(&reads.stored_engine_override(app_id));
+        let wants_non_crossover = reads.marker_kind(&bottle) == Some(MarkerKind::NonCrossover)
+            || id.starts_with("pinned:")
+            || id.starts_with("wine-manager:");
+        if wants_non_crossover {
+            let reply = reads.non_crossover_engine(&json!({ "engineId": id }))?;
+            if reply.is_null() {
+                return no_engine;
+            }
+            let engine: NonCrossoverEngine = serde_json::from_value(reply)
+                .map_err(|_| "engine_non_crossover_engine:unexpected-reply".to_string())?;
+            reads.fallback_settings(&bottle, &engine, reads.global_settings()?)
+        } else if bridge["wineVersion"]["type"] == "crossover" {
+            bridge
+        } else {
+            return no_engine;
+        }
+    };
+
+    if settings["wineCrossoverBottle"] != bottle.as_str() {
+        reads.log(
+            "WARN Steam: Wine tool settings point at a bottle other than the title's own",
+            "",
+        );
+        return not_own;
+    }
+    Ok(Ok(settings))
 }
 
 #[cfg(test)]
@@ -460,7 +602,10 @@ mod tests {
             if self.real_resolver {
                 return self.prod.resolve_tool_settings(request);
             }
-            self.scripted("engine_resolve_tool_settings", std::slice::from_ref(request))
+            self.scripted(
+                "engine_resolve_tool_settings",
+                std::slice::from_ref(request),
+            )
         }
 
         fn non_crossover_engine(&self, request: &Value) -> Result<Value, String> {
@@ -635,13 +780,25 @@ mod tests {
         let apply = WineOp::WinetricksApply;
         let read = WineOp::WinetricksInstalled;
         assert_eq!(refused(read, json!(["gog"])), ("(args)", "too_small"));
-        assert_eq!(refused(read, json!(["gog", "1", []])), ("(args)", "too_big"));
+        assert_eq!(
+            refused(read, json!(["gog", "1", []])),
+            ("(args)", "too_big")
+        );
         assert_eq!(refused(read, json!(["gog", ""])), ("1", "too_small"));
         assert_eq!(refused(apply, json!(["gog", "1"])), ("(args)", "too_small"));
-        assert_eq!(refused(apply, json!(["gog", "1", "xact"])), ("2", "invalid_type"));
+        assert_eq!(
+            refused(apply, json!(["gog", "1", "xact"])),
+            ("2", "invalid_type")
+        );
         assert_eq!(refused(apply, json!(["gog", "1", []])), ("2", "too_small"));
-        assert_eq!(refused(apply, json!(["gog", "1", [""]])), ("2", "too_small"));
-        assert_eq!(refused(apply, json!(["gog", "1", [1]])), ("2", "invalid_type"));
+        assert_eq!(
+            refused(apply, json!(["gog", "1", [""]])),
+            ("2", "too_small")
+        );
+        assert_eq!(
+            refused(apply, json!(["gog", "1", [1]])),
+            ("2", "invalid_type")
+        );
         assert_eq!(
             refused(apply, json!(["gog", "1", ["x".repeat(257)]])),
             ("2", "too_big")

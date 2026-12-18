@@ -1079,51 +1079,6 @@ export const RUST_WINE_RUN_COMMAND = 'wine_run_command' as const
 export const RUST_WINE_DISCOVER_CROSSOVER = 'wine_discover_crossover' as const
 
 /**
- * Phase 87 (SVC-02, 87-34): `wine_dxvk_install_remove` is `DXVK.installRemove`'s body: it installs (`backup`)
- * or removes (`restore`) one DXVK-family tool (`dxvk`, `dxvk-nvapi`, `vkd3d` or the macOS `dxvk-macOS`) in a
- * game's Wine prefix, downloading the release when it is not cached. Args: one object,
- * `{ settings, tool, action, source? }` (the merged game settings the prefix is read from, and optionally the
- * engine's pinned `{ dir, version }`); the crate decodes it strictly and refuses any other key. The shell adds
- * the host facts the crate may not read (its process environment, the Darwin release, the bundled `public`
- * directory holding the Vulkan helper, and whether the app is online), so none of them travels from the
- * sidecar. Resolves a boolean, the TS `installRemove` answer. Long-running (a download): listed in the
- * sidecar's `UNBOUNDED_RUST_CHANNELS`. The renderer's three toggles (`engineWineResolvers.ts`) and the
- * `dxvkInstallRemove` shim (`enginewine/tools.ts`: the launcher's DXVK step and the still-TS engine's
- * `installRemove`) are its callers, so a prefix's DXVK DLLs have one writer.
- */
-export const RUST_WINE_DXVK_INSTALL_REMOVE = 'wine_dxvk_install_remove' as const
-
-/**
- * Phase 87 (SVC-02, 87-35): `wine_winetricks_apply` is the Winetricks apply queue's start. Args: `[request,
- * verbs]`, the game's target `{ runner, appName, settings | unavailable }` (the tool settings the resolver
- * gathered, or the resolver's reason word when the game has no usable Wine environment) and the renderer's
- * verbs payload exactly as it sent it; the crate's apply guard judges the verbs against the game's catalog
- * before any reaches an argv. The shell adds the wine host facts (its process environment, the Darwin release).
- * Resolves the `WinetricksApplyResult` at once; the verbs install detached in Rust, which pushes the queue's
- * events. Long-running on a first call (the catalog read downloads and lists the script): listed in the
- * sidecar's `UNBOUNDED_RUST_CHANNELS`. The `winetricksApply` resolver (`engineWineResolvers.ts`) is its caller.
- */
-export const RUST_WINE_WINETRICKS_APPLY = 'wine_winetricks_apply' as const
-
-/**
- * Phase 87 (SVC-02, 87-35): `wine_winetricks_available` lists the components winetricks can install for a
- * game (`listAvailable`, visible ones only; the crate caches the catalog for the apply guard). Args: one
- * object, the game's target `{ runner, appName, settings | unavailable }`. The shell adds the wine host facts.
- * Resolves the `WinetricksComponent[]`. The first read downloads the script: unbounded. The
- * `winetricksAvailable` resolver is its caller.
- */
-export const RUST_WINE_WINETRICKS_AVAILABLE =
-  'wine_winetricks_available' as const
-
-/**
- * Phase 87 (SVC-02, 87-35): `wine_winetricks_installed` reads the lines of a game's `winetricks.log`
- * (`listInstalled`; a read never creates a bottle). Args: one object, the game's target. The shell adds the
- * wine host facts. Resolves a `string[]`. The `winetricksInstalled` resolver is its caller.
- */
-export const RUST_WINE_WINETRICKS_INSTALLED =
-  'wine_winetricks_installed' as const
-
-/**
  * Phase 87 (SVC-02, 87-36): `wine_run_command_for_game` is `runWineCommandForGame`'s body and the launcher's
  * `runWineCommandOnGame` use: the Steam, native, install-path and command-shape guards, then one wine command in
  * the game's own bottle (on Windows, the program itself as an argv array). Args: one object, the facts the
@@ -2144,10 +2099,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_WINE_VALID,
   RUST_WINE_RUN_COMMAND,
   RUST_WINE_DISCOVER_CROSSOVER,
-  RUST_WINE_DXVK_INSTALL_REMOVE,
-  RUST_WINE_WINETRICKS_APPLY,
-  RUST_WINE_WINETRICKS_AVAILABLE,
-  RUST_WINE_WINETRICKS_INSTALLED,
   RUST_WINE_RUN_COMMAND_FOR_GAME,
   RUST_WINE_TOOL_CALL,
   RUST_CONNECTIVITY_STATUS,

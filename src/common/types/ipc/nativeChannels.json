@@ -2804,6 +2804,135 @@
         [{ "appName": "a", "action": "backup" }, "extra"]
       ]
     },
+    "toggleDXVKNVAPI": {
+      "kind": "invoke",
+      "slice": "wine",
+      "args": [
+        {
+          "name": "toggle",
+          "type": "{ appName: string (1..4096 UTF-16 units), action: 'backup' | 'restore' }",
+          "strict": true
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        [{ "appName": "1207658924", "action": "backup" }],
+        [{ "appName": "220", "action": "restore" }]
+      ],
+      "invalid": [
+        [],
+        ["1207658924"],
+        [{ "appName": "", "action": "backup" }],
+        [{ "appName": "a" }],
+        [{ "appName": "a", "action": "install" }],
+        [{ "appName": "a", "action": "backup", "tool": "dxvk" }]
+      ]
+    },
+    "toggleVKD3D": {
+      "kind": "invoke",
+      "slice": "wine",
+      "args": [
+        {
+          "name": "toggle",
+          "type": "{ appName: string (1..4096 UTF-16 units), action: 'backup' | 'restore' }",
+          "strict": true
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        [{ "appName": "1207658924", "action": "backup" }],
+        [{ "appName": "220", "action": "restore" }]
+      ],
+      "invalid": [
+        [],
+        ["1207658924"],
+        [{ "appName": "", "action": "backup" }],
+        [{ "appName": "a" }],
+        [{ "appName": "a", "action": "install" }],
+        [{ "appName": "a", "action": "backup", "tool": "dxvk" }]
+      ]
+    },
+    "winetricksApply": {
+      "kind": "invoke",
+      "slice": "wine",
+      "args": [
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "nile", "sideload", "steam"]
+        },
+        { "name": "appName", "type": "string" },
+        { "name": "verbs", "type": "string[] (1..1024 of 1..256 UTF-16 units)" }
+      ],
+      "returns": "WinetricksApplyResult",
+      "valid": [
+        ["gog", "1207658924", ["vcrun2019", "corefonts"]],
+        ["steam", "220", ["vcrun2019", "corefonts"]]
+      ],
+      "invalid": [
+        [],
+        ["gog"],
+        ["humble", "1", ["vcrun2019", "corefonts"]],
+        ["gog", "", ["vcrun2019", "corefonts"]],
+        ["gog", 1, ["vcrun2019", "corefonts"]],
+        ["gog", "1", ["vcrun2019", "corefonts"], "extra"],
+        ["gog", "1"],
+        ["gog", "1", "xact"],
+        ["gog", "1", []],
+        ["gog", "1", [""]],
+        ["gog", "1", [1]]
+      ]
+    },
+    "winetricksAvailable": {
+      "kind": "invoke",
+      "slice": "wine",
+      "args": [
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "nile", "sideload", "steam"]
+        },
+        { "name": "appName", "type": "string" }
+      ],
+      "returns": "WinetricksComponent[]",
+      "valid": [
+        ["gog", "1207658924"],
+        ["steam", "220"]
+      ],
+      "invalid": [
+        [],
+        ["gog"],
+        ["humble", "1"],
+        ["gog", ""],
+        ["gog", 1],
+        ["gog", "1", "extra"]
+      ]
+    },
+    "winetricksInstalled": {
+      "kind": "invoke",
+      "slice": "wine",
+      "args": [
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "nile", "sideload", "steam"]
+        },
+        { "name": "appName", "type": "string" }
+      ],
+      "returns": "string[]",
+      "valid": [
+        ["gog", "1207658924"],
+        ["steam", "220"]
+      ],
+      "invalid": [
+        [],
+        ["gog"],
+        ["humble", "1"],
+        ["gog", ""],
+        ["gog", 1],
+        ["gog", "1", "extra"]
+      ]
+    },
     "winetricksQueueState": {
       "kind": "invoke",
       "slice": "wine",

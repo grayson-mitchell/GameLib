@@ -44,7 +44,6 @@ import {
   RUST_SAFETY_REMOVE_TREE,
   RUST_WINE_RELEASES_INFO_READY,
   RUST_WINE_RUN_COMMAND,
-  RUST_WINE_DXVK_INSTALL_REMOVE,
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_LAUNCH_SELECT,
@@ -52,8 +51,6 @@ import {
   RUST_ENGINE_FALLBACK_ENSURE,
   RUST_KNOWNFIX_APPLY_REGISTRY,
   RUST_KNOWNFIX_RESOLVE_OVERLAY_ENV,
-  RUST_WINE_WINETRICKS_APPLY,
-  RUST_WINE_WINETRICKS_AVAILABLE,
   RUST_WINE_RUN_COMMAND_FOR_GAME,
   RUST_WINE_TOOL_CALL,
   RUST_LAUNCH_PREPARE,
@@ -221,13 +218,8 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * Eighth (Phase 87, 87-26) was wine discovery's refresh-then-look op, retired by 98.1-06 with its TS shim.
  * `wine_discover_crossover` is one `mdfind` with its own 10 s limit and stays bounded.
  *
- * Ninth (Phase 87, 87-34): `wine_dxvk_install_remove` downloads a DXVK-family release when it is not cached and
- * runs the registry commands for the prefix, so it has no limit of its own beyond the app shutdown.
- *
- * Tenth (Phase 87, 87-35): the Winetricks calls that read the catalog or run a verb. `wine_winetricks_apply` and
- * `wine_winetricks_available` read the catalog, whose first read downloads the winetricks script and lists it;
- * None has a limit of its own beyond the app shutdown (`wine_winetricks_install` retired, 97.3-17).
- * `wine_winetricks_installed` reads one log file and stays bounded.
+ * Ninth and tenth (87-34, 87-35: the DXVK install and the Winetricks reads and apply) were retired by 98.1-12: their
+ * callers are native channels of the shell.
  *
  * Eleventh (Phase 87, 87-36): `wine_run_command_for_game` runs one wine command on a game (a winecfg, an installer, a
  * known-fix program with `wait` true): it ends with the program or the app shutdown, with no limit of its own.
@@ -411,14 +403,11 @@ const UNBOUNDED_RUST_CHANNELS: readonly string[] = [
   RUST_SAFETY_REMOVE_TREE,
   RUST_WINE_RELEASES_INFO_READY,
   RUST_WINE_RUN_COMMAND,
-  RUST_WINE_DXVK_INSTALL_REMOVE,
   RUST_ENGINE_BOTTLE_PREPARE,
   RUST_ENGINE_LAUNCH_SELECT,
   RUST_ENGINE_DECIDE_LAUNCH,
   RUST_ENGINE_RESOLVE_TOOL_SETTINGS,
   RUST_ENGINE_FALLBACK_ENSURE,
-  RUST_WINE_WINETRICKS_APPLY,
-  RUST_WINE_WINETRICKS_AVAILABLE,
   RUST_WINE_RUN_COMMAND_FOR_GAME,
   RUST_WINE_TOOL_CALL,
   RUST_LAUNCH_VERIFY_WINE_PREFIX,

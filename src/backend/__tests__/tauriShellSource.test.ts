@@ -483,7 +483,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(code).not.toContain('RustInvokeChannel::TraySetIcon')
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 260 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 257 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -616,7 +616,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 98.1-09 (2026-12-19): 265 -> 264, one arm retired (settings_set; `setSetting` and `changeLanguage` are native). Measured 264.
     // 98.1-10 (2026-12-19): 264 -> 263, one arm retired (info_crossover_rating_map; `getCrossoverIndex` is native). Measured 263.
     // 98.1-11 (2026-12-19): 263 -> 261, two arms retired (gog_achievements and gog_playtime_get; their channels are native). Measured 261.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(261)
+    // 98.1-12 (2026-12-19): 261 -> 257, four arms retired (wine_dxvk_install_remove and the three Winetricks calls). Measured 257.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(257)
     expect(router).not.toContain('_ =>')
   })
 
@@ -1006,16 +1007,12 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // (environment, Darwin release, public directory, online); `gamelib-wine`'s `golden_dxvk` and the
       // op's own test drive the install. The callers are the three `engineWineResolvers.ts` toggles and the
       // `dxvkInstallRemove` shim (enginewine/tools.ts).
-      'wine_dxvk_install_remove',
 
       // Phase 87 plan 35 -- the Winetricks family's five arms. PROVEN: `wine_dispatch::tests` drives each arm's strict
       // decode (a fixed bad-args literal, the object and list shapes, not-ready before install), the shell's own
       // wine host facts and the install arm's per-verb answers; `gamelib-wine`'s `golden_winetricks` and
       // `run_for_game_guard` drive the ops. The callers are the three `engineWineResolvers.ts` Winetricks resolvers
       // and the `winetricksInstallVerbs` and `winetricksListInstalled` shims (enginewine/tools.ts).
-      'wine_winetricks_apply',
-      'wine_winetricks_available',
-      'wine_winetricks_installed',
 
       // Phase 87 plan 36 -- the wine command on a game. PROVEN: `wine_dispatch::tests` drives the arm's strict
       // decode (a fixed bad-args literal, one object, not-ready before install) and the shell's own wine host facts;

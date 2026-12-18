@@ -40,22 +40,6 @@ const asyncTable: FixtureTable<typeof wineToolsAsyncArgs> = {
       [{ commandParts: ['x'.repeat(4097)] }]
     ]
   },
-  winetricksInstalled: {
-    valid: [['legendary', 'abc']],
-    invalid: [['epic', 'abc'], ['legendary']]
-  },
-  winetricksAvailable: {
-    valid: [['gog', '1441974651']],
-    invalid: [['gog', ''], []]
-  },
-  winetricksApply: {
-    valid: [['sideload', 'abc', ['vcrun2019', 'corefonts']]],
-    invalid: [
-      ['sideload', 'abc', []],
-      ['sideload', 'abc', ['']],
-      ['sideload', 'abc', 'vcrun2019']
-    ]
-  },
   // Phase 87 (87-35, D-14): `winetricksQueueState` and `winetricksCancelRemaining` are native `wine` channels;
   // their vectors are in `nativeChannels.json`.
   runWineCommandForGame: {
@@ -83,16 +67,11 @@ const asyncTable: FixtureTable<typeof wineToolsAsyncArgs> = {
       ],
       [{ appName: 'abc', runner: 'legendary', commandParts: 'winecfg' }]
     ]
-  },
+  }
   // Phase 87 (87-20, D-14): `installWineVersion`, `refreshWineVersionInfo` and `removeWineVersion` are
   // native `wine` channels; their vectors are in `nativeChannels.json`.
   // Phase 87 (87-24, D-14): `wine.isValidVersion` is a native `wine` channel; its vectors are in
   // `nativeChannels.json`.
-  toggleVKD3D: {
-    valid: [[toolArgs], [{ ...toolArgs, action: 'restore' }]],
-    invalid: [[{ appName: 'abc' }], [{ ...toolArgs, action: 'delete' }]]
-  },
-  toggleDXVKNVAPI: { valid: [[toolArgs]], invalid: [[]] }
 }
 
 // D-12: push schemas are typing only, never parsed at runtime; these fixtures just pin the

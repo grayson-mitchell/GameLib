@@ -92,7 +92,6 @@ import { registerShortcutsResolvers } from './shortcutsResolvers'
 import { managerDepsFromServices } from '../services/managerDeps'
 import { isCLINoGui } from '../constants/environment'
 import type { GameCommandSource } from '../services/gameCommandFacts'
-import { resolveWinetricksTarget } from '../services/winetricksTarget'
 import { gatherGameCommandFacts } from '../services/gameCommandFacts'
 import { registerStoreWriteHandlers } from './storeWriteHandlers'
 
@@ -122,7 +121,7 @@ function toolSlices(services: BootServices) {
   }
 }
 
-/** The source the Winetricks target resolver and the game-command facts read (`services/winetricksTarget.ts`). */
+/** The source the game-command facts and their tool target read (`services/winetricksTarget.ts`). */
 function engineSourceFrom(services: BootServices): GameCommandSource {
   return {
     libraryManagers: services.managers.library,
@@ -256,22 +255,17 @@ export function registerHandlers(deps: {
   })
   // The runner auth channels (`login`, `logoutLegendary`, `authAmazon`, `getAmazonUserInfo`, `logoutAmazon` and the GOG pair before them) are
   // native channels of the Rust shell (92.3-15 retired the last of them with `runnerAuthFlowRegistration.ts`): nothing registers them here.
-  // Phase 87 (D-23): the scheduled resolvers of the engine and wine services (the DXVK toggles as of 87-34, the
-  // Winetricks apply and catalog reads as of 87-35, the wine commands, the tool buttons and the wine releases
-  // listener as of 87-36, which deleted the wine tools cluster's own registration). `winetricksTarget` and
-  // `gameCommandFacts` are the decisions TypeScript keeps: which Wine environment a game's tools act on, and the
-  // facts about a game only the library holds.
+  // Phase 87 (D-23): the scheduled resolvers of the engine and wine services (the wine commands, the tool buttons,
+  // the engine state and the wine releases listener). `gameCommandFacts` is the decision TypeScript keeps: the facts
+  // about a game only the library holds. The DXVK toggles and the Winetricks channels are native since 98.1-12.
   const engineSource = engineSourceFrom(deps.services)
   registerEngineWineResolvers({
     ipc,
-    gameConfigs: deps.services.gameConfigs,
     config: deps.services.config,
     managers: deps.services.managers,
     sendFrontendMessage: deps.services.host.sendFrontendMessage,
     appRuntime: deps.services.appRuntime,
     requestRustInvoke: deps.services.host.requestRustInvoke,
-    winetricksTarget: (runner, appName, opts) =>
-      resolveWinetricksTarget(engineSource, runner, appName, opts),
     gameCommandFacts: (runner, appName, opts) =>
       gatherGameCommandFacts(engineSource, runner, appName, opts),
     // `getEngineState` (87-52, D-23): a Steam title's bridge facts, read through the Steam adapter, which stays a lazy

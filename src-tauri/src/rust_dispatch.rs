@@ -227,16 +227,6 @@ pub(crate) fn dispatch_rust_channel(
         RustInvokeChannel::WineDiscoverCrossover => {
             wine_dispatch::rpc_wine_discover_crossover(args)
         }
-        RustInvokeChannel::WineDxvkInstallRemove => {
-            wine_dispatch::rpc_wine_dxvk_install_remove(args)
-        }
-        RustInvokeChannel::WineWinetricksApply => wine_dispatch::rpc_wine_winetricks_apply(args),
-        RustInvokeChannel::WineWinetricksAvailable => {
-            wine_dispatch::rpc_wine_winetricks_available(args)
-        }
-        RustInvokeChannel::WineWinetricksInstalled => {
-            wine_dispatch::rpc_wine_winetricks_installed(args)
-        }
         RustInvokeChannel::WineRunCommandForGame => {
             wine_dispatch::rpc_wine_run_command_for_game(args)
         }

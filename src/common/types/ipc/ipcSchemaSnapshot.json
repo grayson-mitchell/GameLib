@@ -4050,72 +4050,28 @@
     {
       "channel": "toggleDXVKNVAPI",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "action": {
-                "type": "string",
-                "enum": [
-                  "backup",
-                  "restore"
-                ]
-              }
-            },
-            "required": [
-              "appName",
-              "action"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "toggle",
+          "type": "{ appName: string (1..4096 UTF-16 units), action: 'backup' | 'restore' }",
+          "strict": true
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "toggleVKD3D",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "action": {
-                "type": "string",
-                "enum": [
-                  "backup",
-                  "restore"
-                ]
-              }
-            },
-            "required": [
-              "appName",
-              "action"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "toggle",
+          "type": "{ appName: string (1..4096 UTF-16 units), action: 'backup' | 'restore' }",
+          "strict": true
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "uninstall",
@@ -4214,68 +4170,52 @@
     {
       "channel": "winetricksApply",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          },
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "minItems": 1,
-            "maxItems": 1024,
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256
-            }
-          }
-        ],
-        "items": false,
-        "minItems": 3,
-        "maxItems": 3
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "nile",
+            "sideload",
+            "steam"
+          ]
+        },
+        {
+          "name": "appName",
+          "type": "string"
+        },
+        {
+          "name": "verbs",
+          "type": "string[] (1..1024 of 1..256 UTF-16 units)"
+        }
+      ],
+      "returns": "WinetricksApplyResult"
     },
     {
       "channel": "winetricksAvailable",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          },
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "nile",
+            "sideload",
+            "steam"
+          ]
+        },
+        {
+          "name": "appName",
+          "type": "string"
+        }
+      ],
+      "returns": "WinetricksComponent[]"
     },
     {
       "channel": "winetricksCancelRemaining",
@@ -4303,30 +4243,25 @@
     {
       "channel": "winetricksInstalled",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          },
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "nile",
+            "sideload",
+            "steam"
+          ]
+        },
+        {
+          "name": "appName",
+          "type": "string"
+        }
+      ],
+      "returns": "string[]"
     },
     {
       "channel": "winetricksQueueState",

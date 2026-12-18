@@ -207,7 +207,9 @@ describe('IPC schema coverage (D-15)', () => {
     // Phase 98.1 Plan 10 (2026-12-19): the invoke floor 42 -> 39; `getRunsForMeMap`, `setRunsForMe` and `getCrossoverIndex` went
     // native (45 -> 42 registered, the same 3-wide margin).
     // 39 -> 35 at 98.1-11 (2026-12-19): the invoke floor, `getPlaytimeFromRunner`, `getLegendaryVersion`, `syncSaves` and `getAchievements` went native (42 -> 38 registered, the same 3-wide margin); measured 35.
-    expect(reg.invoke.size).toBeGreaterThan(35)
+    // 35 -> 29 at 98.1-12 (2026-12-19): the two other DXVK toggles, the three Winetricks channels and `toggleDXVK` went
+    // native (38 -> 32 registered, the same 3-wide margin); measured 32.
+    expect(reg.invoke.size).toBeGreaterThan(29)
     expect(reg.send.size).toBeGreaterThan(22)
     expect(reg.push.size).toBeGreaterThan(30)
   })

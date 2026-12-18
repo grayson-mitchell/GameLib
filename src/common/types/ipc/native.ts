@@ -35,7 +35,9 @@ import type {
   WikiInfo,
   WineInstallation,
   WineVersionInfo,
-  WinetricksQueueState
+  WinetricksQueueState,
+  WinetricksApplyResult,
+  WinetricksComponent
 } from '../../types'
 import type { OpenDialogOptions } from '../hostTypes'
 import type {
@@ -387,6 +389,25 @@ export interface NativeAsync {
     appName: string
     action: 'backup' | 'restore'
   }) => Promise<boolean>
+  toggleDXVKNVAPI: (args: {
+    appName: string
+    action: 'backup' | 'restore'
+  }) => Promise<boolean>
+  toggleVKD3D: (args: {
+    appName: string
+    action: 'backup' | 'restore'
+  }) => Promise<boolean>
+  // 98.1-12: the Winetricks calls. Rust gathers the game's tool environment, then applies or reads.
+  winetricksApply: (
+    runner: Runner,
+    appName: string,
+    verbs: string[]
+  ) => Promise<WinetricksApplyResult>
+  winetricksAvailable: (
+    runner: Runner,
+    appName: string
+  ) => Promise<WinetricksComponent[]>
+  winetricksInstalled: (runner: Runner, appName: string) => Promise<string[]>
   winetricksQueueState: (
     runner: Runner,
     appName: string

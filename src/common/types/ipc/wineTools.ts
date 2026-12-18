@@ -3,8 +3,6 @@ import { z } from 'zod'
 import type {
   ExecResult,
   GameSettings,
-  WinetricksApplyResult,
-  WinetricksComponent,
   WinetricksLogLine,
   WinetricksQueueState
 } from '../../types'
@@ -18,8 +16,6 @@ import { gameSettingsSchema } from './settingsSchema'
 
 // Shape half of rendererPathGuard.assertCommandParts; the handler keeps calling it (D-05).
 const commandParts = z.array(z.string().max(4096)).min(1).max(256)
-
-const verbList = z.array(nonEmptyString(256)).min(1).max(1024)
 
 // D-11: every key and value type strict, undeclared keys rejected. Keys are optional because
 // the renderer sends a persisted GameSettings (defaults merged with the game's file) and the
@@ -41,11 +37,6 @@ const protonVerb = z.enum([
   'getnativepath'
 ])
 
-const toolArgs = z.strictObject({
-  appName: nonEmptyString(),
-  action: z.enum(['backup', 'restore'])
-})
-
 export const wineToolsAsyncArgs = {
   // WineCommandArgs minus `options` and `onSpawn`, which are backend-internal (a function and a
   // runner-options bag a renderer never sends). Phase 87 (87-36, D-23): `runWineCommand` and
@@ -65,14 +56,8 @@ export const wineToolsAsyncArgs = {
       resolveOnExit: z.boolean().optional()
     })
   ]),
-  winetricksInstalled: z.tuple([runnerArg(), nonEmptyString()]),
-  winetricksAvailable: z.tuple([runnerArg(), nonEmptyString()]),
-  // Phase 45 Plan 01 (D-11/D-12/D-13): the sequential-install queue. Phase 45 Plan 02 (D-11
-  // promote) then retired the send-kind `winetricksInstall` that used to sit above this block --
-  // `winetricksApply` is now the only renderer-reachable install path.
-  winetricksApply: z.tuple([runnerArg(), nonEmptyString(), verbList]),
-  // Phase 87 (87-35, D-14): `winetricksQueueState` and `winetricksCancelRemaining` are native `wine`
-  // channels (`nativeChannels.json`); the Rust `parse_queue_key` decodes `[runner, appName]`.
+  // The DXVK toggles and the Winetricks calls are native `wine` channels (`nativeChannels.json`, 98.1-12; the queue
+  // state and cancel since 87-35), decoded in Rust.
   runWineCommandForGame: z.tuple([
     z.strictObject({
       appName: nonEmptyString(),
@@ -81,25 +66,18 @@ export const wineToolsAsyncArgs = {
       wait: z.boolean().optional(),
       pendingInstall: z.boolean().optional()
     })
-  ]),
+  ])
   // Phase 87 (87-20, D-14): `installWineVersion` and `removeWineVersion` are native `wine` channels
   // too (`nativeChannels.json`); the strict eleven-key decode lives in the Rust `parse_wine_version`.
   // Phase 87 (87-20, D-14): `refreshWineVersionInfo` is a native `wine` channel (`nativeChannels.json`).
   // Phase 87 (87-24, D-14): so is `wine.isValidVersion`; the strict WineInstallation decode lives in the
   // Rust `parse_wine_installation`.
   // Phase 87 (87-26, D-14): `getAlternativeWine` is a native `wine` channel too; it takes no argument.
-  toggleVKD3D: z.tuple([toolArgs]),
-  toggleDXVKNVAPI: z.tuple([toolArgs])
 }
 
 interface WineToolsAsyncReturns {
   runWineCommand: Promise<{ stdout: string; stderr: string }>
-  winetricksInstalled: Promise<string[]>
-  winetricksAvailable: Promise<WinetricksComponent[]>
-  winetricksApply: Promise<WinetricksApplyResult>
   runWineCommandForGame: Promise<ExecResult>
-  toggleVKD3D: Promise<boolean>
-  toggleDXVKNVAPI: Promise<boolean>
 }
 
 // D-12: push schemas are for typing only; nothing parses them at runtime. `z.custom` carries a

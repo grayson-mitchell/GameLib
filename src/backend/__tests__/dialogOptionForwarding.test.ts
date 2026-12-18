@@ -189,10 +189,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // an installer), ended by its own exit, a cancel or the shutdown. The existence check wine_valid stays
     // bounded. Not a dialog channel either.
     'RUST_WINE_RUN_COMMAND',
-    // Phase 87 plan 34: wine_dxvk_install_remove downloads a DXVK-family release when it is not cached and
-    // runs the prefix's registry commands, so it has no limit of its own beyond the shutdown. Not a dialog
-    // channel either.
-    'RUST_WINE_DXVK_INSTALL_REMOVE',
     // Phase 87 plan 42: engine_bottle_prepare may download DXVK, so it has no limit of its own beyond the shutdown.
     // Not a dialog channel either. (96.1-09: engine_bottle_create_fallback is no longer a TS-facing channel.)
     'RUST_ENGINE_BOTTLE_PREPARE',
@@ -208,11 +204,6 @@ describe('sidecarRpc UNBOUNDED_RUST_CHANNELS covers every human-gated dialog cha
     // Phase 87 plan 56a: engine_fallback_ensure is the first-need ~228 MB pinned-engine download, ended by its own result, the
     // caller's engine_cancel or the shutdown (D-17). Not a dialog channel.
     'RUST_ENGINE_FALLBACK_ENSURE',
-    // Phase 87 plan 35: wine_winetricks_apply and wine_winetricks_available read the catalog, whose first read
-    // downloads the winetricks script and lists it; None
-    // has a limit of its own beyond the shutdown. Not a dialog channel either.
-    'RUST_WINE_WINETRICKS_APPLY',
-    'RUST_WINE_WINETRICKS_AVAILABLE',
     // Phase 87 plan 36: wine_run_command_for_game runs one wine command on a game (an installer, a known-fix
     // program with wait true), ended by the program or the shutdown. Not a dialog channel either.
     'RUST_WINE_RUN_COMMAND_FOR_GAME',

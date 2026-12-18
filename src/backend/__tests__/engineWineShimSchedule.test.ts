@@ -470,29 +470,9 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // 87-42 (D-24): the engine selection view, the write-through mirror of Rust's registry. The sync bridge reads
   // (`getBridgeBottleSettings` and the launch settings) stay sync; `registerEngineSelectionView` installs the one
   // `engineSelectionChanged` listener Rust's own registry changes reach it through.
-  // 87-34 (D-23): the DXVK family's resolvers, registered by `registerEngineWineResolvers` (one owner, D-06); the TS-only
-  // input is the game's merged settings. 98.1-12 (2026-12-19): the `toggleDXVK` row left with its resolver (Rust reads the
-  // settings), and the file's `wiring` moved to the `getEngineState` row.
-  {
-    name: 'toggleDXVKNVAPI',
-    file: 'src/backend/sidecar/engineWineResolvers.ts',
-    shape: 'resolver',
-    inputs: ['gameSettings'],
-    channel: 'RUST_WINE_DXVK_INSTALL_REMOVE',
-    callers: ['src/backend/sidecar/handlers.ts'],
-    // 98-02 (2026-12-17): 98 -> 98.1. A 98.1 Wine fact channel.
-    deletedBy: 98.1
-  },
-  {
-    name: 'toggleVKD3D',
-    file: 'src/backend/sidecar/engineWineResolvers.ts',
-    shape: 'resolver',
-    inputs: ['gameSettings'],
-    channel: 'RUST_WINE_DXVK_INSTALL_REMOVE',
-    callers: ['src/backend/sidecar/handlers.ts'],
-    // 98-02 (2026-12-17): 98 -> 98.1. A 98.1 Wine fact channel.
-    deletedBy: 98.1
-  },
+  // 87-34 (D-23): the resolvers are registered by `registerEngineWineResolvers` (one owner, D-06). 98.1-12 (2026-12-19):
+  // the DXVK toggle and Winetricks rows left with their resolvers (Rust gathers their facts, `wine_facts.rs`), and the
+  // file's `wiring` moved to the `getEngineState` row.
   // 87-52 (D-23): the renderer's `getEngineState`. TypeScript gathers the library's native and Browser facts and a Steam
   // title's bridge facts as one request value, then makes the one typed call; Rust derives the rest. Phase 98 deletes it
   // with the config and the library it reads.
@@ -511,36 +491,6 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // TS-only input is the Wine environment a game's tools act on (`target`: the tool settings or the reason there are
   // none, decided by `services/winetricksTarget.ts` from the game config, the live launch selection and the bottle
   // markers); Phase 98 deletes the resolvers with the config and the engine state those read.
-  {
-    name: 'winetricksApply',
-    file: 'src/backend/sidecar/engineWineResolvers.ts',
-    shape: 'resolver',
-    inputs: ['target'],
-    channel: 'RUST_WINE_WINETRICKS_APPLY',
-    callers: ['src/backend/sidecar/handlers.ts'],
-    // 98-02 (2026-12-17): 98 -> 98.1. A 98.1 Wine fact channel.
-    deletedBy: 98.1
-  },
-  {
-    name: 'winetricksAvailable',
-    file: 'src/backend/sidecar/engineWineResolvers.ts',
-    shape: 'resolver',
-    inputs: ['target'],
-    channel: 'RUST_WINE_WINETRICKS_AVAILABLE',
-    callers: ['src/backend/sidecar/handlers.ts'],
-    // 98-02 (2026-12-17): 98 -> 98.1. A 98.1 Wine fact channel.
-    deletedBy: 98.1
-  },
-  {
-    name: 'winetricksInstalled',
-    file: 'src/backend/sidecar/engineWineResolvers.ts',
-    shape: 'resolver',
-    inputs: ['target'],
-    channel: 'RUST_WINE_WINETRICKS_INSTALLED',
-    callers: ['src/backend/sidecar/handlers.ts'],
-    // 98-02 (2026-12-17): 98 -> 98.1. A 98.1 Wine fact channel.
-    deletedBy: 98.1
-  },
   // Every resolver row now lists `launcher.ts` among its callers: it imports `engineWineResolvers.ts` for
   // `runWineCommandForGame` (87-36), and the importer check is per file.
   // 87-36 (D-23): the wine command on a game. `facts` is the game's library entry and tool settings

@@ -1,14 +1,10 @@
 /**
- * The Winetricks and Run EXE target (Phase 87, 87-56a, D-23): a non-Steam game's environment is decided in Rust from the
+ * The wine command and Run EXE target (Phase 87, 87-56a, D-23): a non-Steam game's environment is decided in Rust from the
  * live selection, over an injected transport (no module mock). A native game never asks Rust.
  */
 import type { Runner } from 'common/types'
 import type { ToolTargetSource } from '../winetricksTarget'
-import {
-  resolveToolTarget,
-  resolveWinetricksTarget,
-  toolSettingsResultFrom
-} from '../winetricksTarget'
+import { resolveToolTarget, toolSettingsResultFrom } from '../winetricksTarget'
 
 interface FakeGame {
   native: boolean
@@ -97,30 +93,6 @@ describe('resolveToolTarget for a non-Steam game', () => {
       appName: '1',
       unavailable: 'bottle-not-created'
     })
-  })
-})
-
-describe('resolveWinetricksTarget', () => {
-  it('answers no-engine when the call is rejected', async () => {
-    const { source } = sourceFor({ native: false, settings: {} }, () =>
-      Promise.reject(new Error('engine_resolve_tool_settings:not-ready'))
-    )
-    await expect(
-      resolveWinetricksTarget(source, gog, '1', { ensureBottle: true })
-    ).resolves.toEqual({
-      runner: 'gog',
-      appName: '1',
-      unavailable: 'no-engine'
-    })
-  })
-
-  it('answers no-engine when the reply is not one of the three shapes', async () => {
-    const { source } = sourceFor({ native: false, settings: {} }, () =>
-      Promise.resolve({ kind: 'engine', settings: {} })
-    )
-    await expect(
-      resolveWinetricksTarget(source, gog, '1', { ensureBottle: true })
-    ).resolves.toMatchObject({ unavailable: 'no-engine' })
   })
 })
 

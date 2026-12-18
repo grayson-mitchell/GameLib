@@ -820,3 +820,80 @@ impl GogPlaytimeGetArgs {
         Ok(Self { app_name })
     }
 }
+
+// 98.1-12: the DXVK and Winetricks ops, now called only by the native handlers (`wine_facts.rs`).
+
+#[derive(Debug, Clone)]
+pub(crate) struct WineDxvkInstallRemoveArgs {
+    pub(crate) request: Value,
+}
+
+impl WineDxvkInstallRemoveArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let request = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "wine_dxvk_install_remove:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "wine_dxvk_install_remove:bad-args".to_string())?;
+        Ok(Self { request })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct WineWinetricksApplyArgs {
+    pub(crate) request: Value,
+    pub(crate) verbs: Value,
+}
+
+impl WineWinetricksApplyArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let request = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "wine_winetricks_apply:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "wine_winetricks_apply:bad-args".to_string())?;
+        let verbs = serde_json::from_value(
+            args.get(1)
+                .ok_or_else(|| "wine_winetricks_apply:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "wine_winetricks_apply:bad-args".to_string())?;
+        Ok(Self { request, verbs })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct WineWinetricksAvailableArgs {
+    pub(crate) request: Value,
+}
+
+impl WineWinetricksAvailableArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let request = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "wine_winetricks_available:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "wine_winetricks_available:bad-args".to_string())?;
+        Ok(Self { request })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct WineWinetricksInstalledArgs {
+    pub(crate) request: Value,
+}
+
+impl WineWinetricksInstalledArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let request = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "wine_winetricks_installed:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "wine_winetricks_installed:bad-args".to_string())?;
+        Ok(Self { request })
+    }
+}
