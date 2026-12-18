@@ -55,6 +55,10 @@
 //! `logFrames.json` take the values `runner-appname-nile-install` recorded for the same runner and app.
 //! `the_filtered_app_name_delta_moves_one_recorded_call` re-derives the moved call through a test-local finder
 //! that calls no `gamelib_launch` function, pins the count and checks the hand edit against it.
+//!
+//! Under the `nile-app-name-ends-at-the-separator` delta (WR-29) a nile call's app name ends at the first `--` after
+//! the command word, so the known-fix and caller arguments past it no longer name the app. No recorded nile call
+//! holds a `--`, so no recording moves; `the_nile_separator_delta_moves_no_recorded_call` pins that.
 
 mod chunk_oracle;
 mod log_oracle;
@@ -1753,6 +1757,7 @@ fn deltas_json_names_each_delta_with_a_reason() {
         "result-trimmed-once",
         "result-window-bytes",
         "app-name-from-filtered-parts",
+        "nile-app-name-ends-at-the-separator",
         "windows-no-powershell-spawns-the-absolute-runner-path",
     ] {
         let reason = deltas[name].as_str().unwrap_or_default();
@@ -2079,6 +2084,31 @@ fn oracle_app_name(parts: &[&str], runner: RunnerName) -> String {
         .and_then(|i| parts.get(i))
         .map(|p| (*p).to_owned())
         .unwrap_or_default()
+}
+
+/// The `nile-app-name-ends-at-the-separator` delta moves no recording: no recorded nile call holds nile's `--`
+/// separator. A recording that gains one must be looked at against the delta. The scan calls no `gamelib_launch`
+/// function, and checks that it saw nile calls at all.
+#[test]
+fn the_nile_separator_delta_moves_no_recorded_call() {
+    let mut nile_calls = 0usize;
+    let mut with_separator: Vec<String> = Vec::new();
+    for case in load_cases() {
+        for call in &case.calls {
+            if !matches!(call.runner.name, RunnerName::Nile) {
+                continue;
+            }
+            nile_calls += 1;
+            if call.command_parts.iter().any(|part| part == "--") {
+                with_separator.push(case.id.clone());
+            }
+        }
+    }
+    assert!(nile_calls > 0, "no recorded nile call was scanned");
+    assert!(
+        with_separator.is_empty(),
+        "recorded nile calls with a `--` separator: {with_separator:?}"
+    );
 }
 
 /// The recorded calls the `app-name-from-filtered-parts` delta moves (pinned: a different count means the oracle's
