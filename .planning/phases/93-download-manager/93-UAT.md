@@ -83,10 +83,11 @@ blocked: 4
   missing: []
 - gap_id: G-93-2
   truth: "Phase 93 code adds no new warnings to the per-platform clippy ratchet"
-  status: failed
+  status: resolved
   reason: "Windows clippy ratchet in CI run 50041248806 reports four new warnings in phase-93 files (other new Windows warnings are outside the phase)"
   severity: minor
   test: 7
   evidence: "crates/gamelib-downloads/src/actor.rs:489 incompatible_msrv; src/downloads_dispatch.rs:889 cloned_ref_to_slice_refs; src/downloads_handoff.rs:872 err_expect; src/downloads_launch_gate.rs:879 redundant_closure"
+  resolution: "Fixed in 5578e7789e: the actor's runner test now uses is_none() OR-ed with is_some_and (stable 1.70, within the 1.77.2 MSRV); the three shell tests use slice::from_ref, expect_err and map_or(0, Arc::strong_count). The from_ref line was rustfmt-wrapped in 42b439cff6. No site is cfg-gated, so macOS lints the same code: at 42b439cff6 cargo +1.99.1 clippy --workspace --all-targets gave a darwin ratchet PASS with 0 warnings, downloads tests 113/0, shell downloads_ tests 170/0. Windows was not re-run here; its ratchet leg stays red on 9 warnings outside phase 93 (signin, sideload, steambridge and nile dispatch, gamelib-nile progress.rs). No ratchet baseline was edited."
   artifacts: []
   missing: []
