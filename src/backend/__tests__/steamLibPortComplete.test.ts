@@ -637,9 +637,10 @@ const CENSUS_DIRS = [LIB, `${STEAM}/pollRust`]
 const D30_POLL_CONTROLS: Readonly<
   Record<string, { file: string; deletedBy: number }>
 > = {
+  // 98-03 (2026-12-18): 98 -> 98.3, `gamedetails/dispatch.ts` kill() is the Steam Stop channel (D-13).
   isDelegatedInstallPolling: {
     file: `${LIB}/installPolling.ts`,
-    deletedBy: 98
+    deletedBy: 98.3
   },
   readRunningAppId: { file: `${LIB}/runningPoll.ts`, deletedBy: 101 },
   invokeSteamPoll: {

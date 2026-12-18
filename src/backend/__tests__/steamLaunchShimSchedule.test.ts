@@ -112,6 +112,24 @@ const MEMBER_READ_USERS = {
   isSteamGameAvailable: [ROUTER]
 } satisfies Record<string, readonly string[]>
 
+/**
+ * 98-03 (2026-12-18): the sub-phase that deletes each member read's last caller, by the router member that reaches it:
+ * - isBottleEligibleFromMirror 98.4: the router getSettings (bottle arm), last called by `protocol.ts` (98.4).
+ * - isNativeFromMirror 98.2: the router isNative, called by the launch hooks (`launchrust/funnelHooks.ts`, 98.2) and the settings and
+ *   engine fact readers (98.1); the `isNative` channel is 98-12.
+ * - findSteamGameInfo 98.4: the router getGameInfo, last called by `protocol.ts` and the quit handler's `gameTitle` (98.4).
+ * - steamExtraInfo 98: the router getExtraInfo, reached only by `gamedetails/dispatch.ts` (98-11).
+ * - isSteamGameAvailable 98.2: the router isGameAvailable, called by the auto-update loop in `storeManagers/index.ts` (98.2) and
+ *   `dispatch.ts` (98-12).
+ */
+const MEMBER_READ_DELETED_BY = {
+  isBottleEligibleFromMirror: 98.4,
+  isNativeFromMirror: 98.2,
+  findSteamGameInfo: 98.4,
+  steamExtraInfo: 98,
+  isSteamGameAvailable: 98.2
+} satisfies Record<keyof typeof MEMBER_READ_USERS, number>
+
 const HANDLE_USERS = [
   `${STEAM_DIR}/bottleInstallRoute.ts`,
   // 90.2-23: getSettings' bottle arm (96). (The update's bridge arm, bridgeUpdateRoute.ts, was deleted in 95.3-17: the
@@ -168,56 +186,71 @@ const SHIM_ROWS: readonly ScheduleRow[] = (
       channel: 'RUST_STEAMLAUNCH_PLAY',
       why: "one press of Play (dispatchSteamLaunch): the launch's boolean (the bridge head is Rust's, 97.3-08)",
       // 97.3-09: bridgeLaunchRoute.ts and directLaunchBridge.ts are deleted; the router is the one caller.
-      usedBy: [ROUTER]
+      usedBy: [ROUTER],
+      // 98-03 (2026-12-18): 98 -> 98.2: one press of Play is the router launch member, 98.2.
+      deletedBy: 98.2
     },
     {
       name: 'steamlaunchLaunchWithoutSteamOnce',
       channel: 'RUST_STEAMLAUNCH_LAUNCH_WITHOUT_STEAM_ONCE',
       why: 'the refused-restart notice\'s one-shot "Launch without Steam" (dispatchSteamLaunchWithoutSteamOnce)',
-      usedBy: [ROUTER]
+      usedBy: [ROUTER],
+      // 98-03 (2026-12-18): 98 -> 98.2: the steamLaunchWithoutSteamOnce Play channel, 98.2.
+      deletedBy: 98.2
     },
     {
       name: 'steamlaunchStop',
       channel: 'RUST_STEAMLAUNCH_STOP',
       why: "the non-bridge halves of SteamGame.stop(), before and after the bridge's own stop",
-      usedBy: [ROUTER]
+      usedBy: [ROUTER],
+      // 98-03 (2026-12-18): 98 -> 98.3: the router stop member, run by the kill channel (D-13), 98.3.
+      deletedBy: 98.3
     },
     {
       name: 'steamlaunchInstall',
       channel: 'RUST_STEAMLAUNCH_INSTALL',
       why: "SteamGame.install()'s route: the install's result, or the bridge or bottle route the TS half runs",
-      usedBy: [ROUTER]
+      usedBy: [ROUTER],
+      // 98-03 (2026-12-18): 98 -> 98.3: the router install member, whose bridge arm (`installBottleOrBridge`) and the download hand-off are 98.3.
+      deletedBy: 98.3
     },
     {
       name: 'steamlaunchUninstall',
       channel: 'RUST_STEAMLAUNCH_UNINSTALL',
       why: "SteamGame.uninstall()'s route over the TS-only removal facts: the result, or the bridge or bottle removal",
-      usedBy: [ROUTER]
+      usedBy: [ROUTER],
+      // 98-03 (2026-12-18): 98 -> 98.3: the router uninstall member, whose bridge arm (`driveBridgeUninstall`) is 98.3.
+      deletedBy: 98.3
     },
     {
       name: 'steamlaunchUpdate',
       channel: 'RUST_STEAMLAUNCH_UPDATE',
       why: "SteamGame.update()'s route: the update's result, or the bridge update the TS runs",
-      usedBy: [ROUTER]
+      usedBy: [ROUTER],
+      // 98-03 (2026-12-18): 98 -> 98.3: the router update member, whose bridge arm (`driveBridgeUpdate`) is 98.3.
+      deletedBy: 98.3
     },
     {
       name: 'steamlaunchDirectLaunchVerdict',
       channel: 'RUST_STEAMLAUNCH_DIRECT_LAUNCH_VERDICT',
       why: 'whether a Mac-native copy can launch without Steam, or the bridge input for the TS bridge arm',
-      usedBy: [ROUTER]
+      usedBy: [ROUTER],
+      // 98-03 (2026-12-18): 98 -> 98.2: the steamDirectLaunchVerdict Play channel, 98.2.
+      deletedBy: 98.2
     },
     {
       name: 'steamlaunchEnrich',
       channel: 'RUST_STEAMLAUNCH_ENRICH',
       why: "fetchMetadataIfNeeded in Rust, fired from the library mirror read's need test",
-      usedBy: [`${STEAM_DIR}/router/memberReads.ts`]
+      usedBy: [`${STEAM_DIR}/router/memberReads.ts`],
+      // 98-03 (2026-12-18): 98 -> 98.4: fired by `findSteamGameInfo`, read by `protocol.ts` and the quit handler's `gameTitle` (98.4).
+      deletedBy: 98.4
     }
   ] as const
 ).map(
   (r): ScheduleRow => ({
     shape: 'rust-shim',
     file: LAUNCH_SHIMS,
-    deletedBy: 98,
     ...r
   })
 )
@@ -227,26 +260,29 @@ const REPLY_ROWS: readonly ScheduleRow[] = (
   [
     [
       'parsePlayAnswer',
-      "steamlaunch_play's and steamlaunch_launch_without_steam_once's answer, strictly"
+      "steamlaunch_play's and steamlaunch_launch_without_steam_once's answer, strictly",
+      98.2
     ],
-    ['parseStopAnswer', "steamlaunch_stop's phase answer, strictly"],
-    ['parseInstallAnswer', "steamlaunch_install's answer, strictly"],
-    ['parseUninstallAnswer', "steamlaunch_uninstall's answer, strictly"],
-    ['parseUpdateAnswer', "steamlaunch_update's answer, strictly"],
+    ['parseStopAnswer', "steamlaunch_stop's phase answer, strictly", 98.3],
+    ['parseInstallAnswer', "steamlaunch_install's answer, strictly", 98.3],
+    ['parseUninstallAnswer', "steamlaunch_uninstall's answer, strictly", 98.3],
+    ['parseUpdateAnswer', "steamlaunch_update's answer, strictly", 98.3],
     [
       'parseDirectLaunchVerdictAnswer',
-      "steamlaunch_direct_launch_verdict's answer, strictly"
+      "steamlaunch_direct_launch_verdict's answer, strictly",
+      98.2
     ],
-    ['parseEnrichAnswer', "steamlaunch_enrich's answer, strictly"]
+    ['parseEnrichAnswer', "steamlaunch_enrich's answer, strictly", 98.4]
   ] as const
 ).map(
-  ([name, why]): ScheduleRow => ({
+  // 98-03 (2026-12-18): 98 -> 98.2 to 98.4, the sub-phase of the shim each parser answers for (the shim rows above).
+  ([name, why, deletedBy]): ScheduleRow => ({
     shape: 'reply',
     name,
     file: LAUNCH_REPLIES,
     why,
     usedBy: [LAUNCH_SHIMS],
-    deletedBy: 98
+    deletedBy
   })
 )
 
@@ -260,7 +296,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     file: `${STEAM_DIR}/downloadHandOff.ts`,
     why: "the listener for downloadsBridgeRun (router, install, update and settle modes) and downloadsBridgeCancel, over the router's install and stop and the bridge drivers (93-14, D-17); wired once, in the sidecar's handler registration",
     usedBy: ['src/backend/sidecar/handlers.ts'],
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: `downloadHandOff.ts` hands Rust-run installs to the bridge drivers and goes with them (98.3)
+    deletedBy: 98.3
   },
   {
     shape: 'residue',
@@ -269,7 +306,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: 'the one caller of the downloads_run_settled op: a handed-off run answers the Rust download manager through it (93-14, D-17); called only by the listener in its own file',
     usedBy: [],
     testSeam: true,
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: called only by the download hand-off listener (98.3)
+    deletedBy: 98.3
   },
   // 97.3-09: the steamclient-layer DRM mode launch (readLaunchExeCegMarkers, launchDrmModeGame) and the TS overlay launch
   // (resolveLaunchOverlay, notifyOverlaySetupFailed, overlayInputArg, overlayProbeArg, prepareTcpOverlay) are deleted with the
@@ -286,7 +324,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "the user's Stop of a bridged game as one steambridge_session_stop (the own-bottle stop, the helper, the flag and the monitors are Rust's), then a live bottled-Steam launch monitor",
     // 90.2-24: the router's stop, between Rust's before-bridge and after-bridge phases.
     usedBy: [ROUTER],
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: the bridge half of the router's stop, run by the kill channel (D-13), 98.3
+    deletedBy: 98.3
   },
   // D-04 (90.2-19): the bottle-eligible branch of installRouteShell.ts's install(), lifted whole with its helpers. The
   // install shell calls it until the router's install member passes Rust's install_route answer (90.2-24); the bridge
@@ -303,7 +342,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 96.3-18 (D-03, D-06): 96.4 -> 98. The importer pass finds one live caller outside the file, the router's install member
     // (router/steamRouter.ts:131), and the router is cut over in 98, so the row waits for it (a row moves to its last
     // caller's phase, never retires early).
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: a bridge or bottle driver the router's install, uninstall, update and stop members and the download hand-off call, 98.3
+    deletedBy: 98.3
   },
   // 95.2-14 (D-02): the TS half of the bridge install, renamed with its file (gameInstallBridge.ts to bridgeInstallDriver.ts).
   // Bottle provisioning stays TS until 96, so the driver is scheduled with it; 95.2-15 replaced the lease-held body with
@@ -318,7 +358,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/bottleInstallRoute.ts`],
     // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bottleInstallRoute.ts (the router install member) and bridgeInstallState.ts (a caller tag).
     // The router (98) is the last caller.
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: a bridge or bottle driver the router's install, uninstall, update and stop members and the download hand-off call, 98.3
+    deletedBy: 98.3
   },
   {
     shape: 'relocated',
@@ -329,7 +370,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
     // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeMaintenanceDriver.ts.
     // The maintenance driver (98) is the last caller.
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: a bridge or bottle driver the router's install, uninstall, update and stop members and the download hand-off call, 98.3
+    deletedBy: 98.3
   },
   // 95.2-15: the install itself, over the Rust op: the settings, the facts, the joined flight, the tail and the finish.
   // Exported so the driver's test can drive it without a provisioning run; `installBridgeGame` is its one caller. The body
@@ -344,7 +386,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     testSeam: true,
     // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds no non-test caller (a test seam); its in-file caller is installBridgeGame.
     // It dies with installBridgeGame (98).
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: a bridge or bottle driver the router's install, uninstall, update and stop members and the download hand-off call, 98.3
+    deletedBy: 98.3
   },
   // 95.3-14: two install-driver helpers the maintenance drivers share (the removal facts are the one `bridgeRemovalFacts`
   // read with its fallback; the DRM runner's bin dir is read the same way for every redist pass).
@@ -357,7 +400,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/bridgeMaintenanceDriver.ts`],
     // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds bridgeMaintenanceDriver.ts.
     // The maintenance driver (98) is the last caller.
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: a bridge or bottle driver the router's install, uninstall, update and stop members and the download hand-off call, 98.3
+    deletedBy: 98.3
   },
   // 95.3-14: the three maintenance drivers, one per op (OD-A), each wired by its cutover plan and deleted with the bridge
   // path in 96. Each replaces the TS flow it is named for: the keep-TS-only-state half of it, over the Rust op.
@@ -370,7 +414,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [ROUTER],
     // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds router/steamRouter.ts (the uninstall member).
     // The router (98) is the last caller.
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: a bridge or bottle driver the router's install, uninstall, update and stop members and the download hand-off call, 98.3
+    deletedBy: 98.3
   },
   {
     shape: 'relocated',
@@ -381,7 +426,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [`${STEAM_DIR}/gameMaintenance.ts`],
     // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds gameMaintenance.ts (repair), which the router imports.
     // The router and its callee gameMaintenance.ts (98) are the last callers.
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: Steam Verify (`gameMaintenance.ts`, router repair), 98.3 (D-13)
+    deletedBy: 98.3
   },
   {
     shape: 'relocated',
@@ -393,7 +439,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [ROUTER, `${STEAM_DIR}/downloadHandOff.ts`],
     // 96.4-04 (D-03, D-964-01): 96.4 -> 98. The importer pass finds router/steamRouter.ts (the update member).
     // The router (98) is the last caller.
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: a bridge or bottle driver the router's install, uninstall, update and stop members and the download hand-off call, 98.3
+    deletedBy: 98.3
   },
   // 96.3-13 (PD-08): the demoted native orphan's removal, exported so the router's install runs it before it asks Rust
   // (the bottled terminal runs in Rust now). Its removal needs the TS-only removal reads (90.2-19), so it stays TS.
@@ -408,7 +455,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 96.3-18 (D-03, D-06): 96.4 -> 98. The importer pass finds the router's install member (router/steamRouter.ts:127) and
     // settleInstallAnswer in the same file (bottleInstallRoute.ts:89), whose own caller is the router: the router (98) is the
     // last caller.
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: the router's install pre-step in `bottleInstallRoute.ts` (98.3)
+    deletedBy: 98.3
   },
   // 90.2-24: a finished install answer's TS half: the demoted native orphan Rust flags but cannot remove (90.2-19).
   {
@@ -421,7 +469,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [ROUTER, `${STEAM_DIR}/downloadHandOff.ts`],
     // 96.3-18 (D-03, D-06): 96.4 -> 98. The importer pass finds one live caller, the router's install member
     // (router/steamRouter.ts:130); the router is cut over in 98.
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: a bridge or bottle driver the router's install, uninstall, update and stop members and the download hand-off call, 98.3
+    deletedBy: 98.3
   },
   // H8 (90.2-19): the native uninstall's TS-only facts (poll roots, the bridge-authoritative read, other stores' installs
   // with titles, protected roots), gathered by one call. The uninstall shell calls it until the router's uninstall
@@ -439,7 +488,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // 95.3-15 (OD-E): 95.3 -> 98. The bridge uninstall's own facts now cross as the op's arguments (the driver gathers them), but the
     // router's uninstall still gathers this file's facts for the native route (steamlaunchUninstall), and `knownInstalls` spans every
     // other store's TS library until 98, so the row waits for the router (D-06: a row moves to its last caller's phase, never retires early).
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: the router's uninstall member, whose bridge arm (`driveBridgeUninstall`) is 98.3
+    deletedBy: 98.3
   },
   // D-04 (90.2-21, RESEARCH H9): the handle the bridge and bottle modules take in place of the SteamGame class, so the
   // router (90.2-24) hands them a handle and deleting games.ts (90.2-25) changes no bridge file. Its five members are
@@ -453,7 +503,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: HANDLE_USERS,
     // 97.3-16 (D-03): 97 -> 98. The importer pass finds the install and maintenance drivers, `steamRouter.ts`, `pinnedEngine.ts`, `moveNative.ts`
     // and the bottle settings (HANDLE_USERS), all 98's; no bridge-launch module takes it any more.
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.4: taken by the bridge and bottle modules (98.3) and by the router class itself, which is last reached by `protocol.ts` and the quit handler (98.4)
+    deletedBy: 98.4
   },
   // D-23 (90.2-23): the steamlaunch shims. One per op, each one call and one strict parse; their caller is the router
   // (90.2-24), which goes with `LibraryManager.getGame` (98).
@@ -478,7 +529,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
       why,
       usedBy: MEMBER_READ_USERS[name],
       // 97.3-16 (D-03): 97 -> 98. The one importer left is `router/steamRouter.ts` (MEMBER_READ_USERS), which 98 cuts over.
-      deletedBy: 98
+      // 98-03 (2026-12-18): re-dated by the router member that reaches each (MEMBER_READ_DELETED_BY).
+      deletedBy: MEMBER_READ_DELETED_BY[name]
     })
   ),
   // 90.2-23: the library mirror reads, lifted out of games.ts; findGameInfo's metadata fetch is the Rust enrichment now.
@@ -506,7 +558,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
       from: `${STEAM_DIR}/games.ts`,
       why,
       usedBy: MEMBER_READ_USERS[name],
-      deletedBy: 98
+      // 98-03 (2026-12-18): re-dated by the router member that reaches each (MEMBER_READ_DELETED_BY).
+      deletedBy: MEMBER_READ_DELETED_BY[name]
     })
   ),
   // 90.2-23 (D-04): the last two bridge arms in games.ts, moved unchanged so the router's getSettings and update are a
@@ -520,7 +573,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     usedBy: [ROUTER],
     // 96.3-18 (D-03, D-06): 96.4 -> 98. The importer pass finds one live caller, the router's getSettings member
     // (router/steamRouter.ts:77); the router is cut over in 98.
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.4: the router getSettings' bottle arm; getSettings is last called by `protocol.ts` (98.4)
+    deletedBy: 98.4
   },
   {
     shape: 'relocated',
@@ -530,7 +584,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     why: "the renderer's view of a bridge verdict (the launch plan dropped), for the sidecar's getSteamDirectLaunchVerdict answer",
     usedBy: [`src/backend/sidecar/steamFlowRegistration.ts`],
     // 97.3-15 (D-03): 97 -> 98. Its one importer, `sidecar/steamFlowRegistration.ts` (the getSteamDirectLaunchVerdict registration), moves in 98.
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.2: the getSteamDirectLaunchVerdict registration in `sidecar/steamFlowRegistration.ts`, a Play channel (98.2)
+    deletedBy: 98.2
   },
   // 90.2-25 (D-08): the install form's two bridge-and-bottle writes, moved unchanged out of installFormIpc.ts (its read,
   // isSteamBottleEligible, is Rust's since 90.2-22). 96.3-09 moved the first (the bottle engine write) to Rust, so its
@@ -547,7 +602,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
     // registration and this row go with the verdict store, not with the sidecar's boot glue (98).
     // 97.3-16 (D-03): 97 -> 98. The importer pass finds `sidecar/steamAuthFlowRegistration.ts` (the setSteamBridgeUserRoute registration) as the
     // one caller; the channel stays on the sidecar (`native_router.rs`), so the registration and this row go with the 98 boot glue.
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: the setSteamBridgeUserRoute registration, listed with the bridge work (98.3)
+    deletedBy: 98.3
   },
   // 90.2-24 (SC3, D-04): the Steam Game itself. LibraryManager.getGame answers it; it goes with getGame (98). The D-04
   // source gate below holds it thin.
@@ -562,7 +618,8 @@ const SCHEDULE: readonly ScheduleRow[] = [
       `${STEAM_DIR}/library/index.ts`,
       `${STEAM_DIR}/library/macArch.ts`
     ],
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.4: the router class is built by `getGame`, last reached by `protocol.ts` and the quit handler's `gameTitle` (98.4)
+    deletedBy: 98.4
   },
   // D-23 (90.2-23): the strict parsers the shims answer through, deleted with them (98).
   ...REPLY_ROWS
@@ -881,7 +938,18 @@ interface RouterBranch {
   /** Its repo-relative file. */
   file: string
   /** The bridge phase that ports it away (95.1 to 95.3 shared-redist, install, update/verify/uninstall, 96 launch and bottle lifecycle, 97 DRM/overlay, 98 the router's own cutover). */
-  deletedBy: 95.1 | 95.2 | 95.3 | 96 | 97 | 98
+  deletedBy:
+    | 95.1
+    | 95.2
+    | 95.3
+    | 96
+    | 97
+    | 98
+    | 98.1
+    | 98.2
+    | 98.3
+    | 98.4
+    | 98.5
 }
 
 /**
@@ -894,46 +962,53 @@ const ROUTER_BRANCHES: readonly RouterBranch[] = [
     // 96.3-18: re-dated 96.4 -> 98 with its schedule row (its last caller is the router, which 98 cuts over).
     name: 'getBottleGameSettings',
     file: `${BRIDGE_DIR}/bottleGameSettings.ts`,
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.4: the router getSettings' bottle arm; getSettings is last called by `protocol.ts` (98.4)
+    deletedBy: 98.4
   },
   {
     // 96.2-18: re-dated 96.4 -> 98 with its schedule row (its last caller is the router, which 98 cuts over).
     name: 'stopBridgeSession',
     file: `${BRIDGE_DIR}/bridgeStopProbe.ts`,
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: the bridge half of the router's stop, run by the kill channel (D-13), 98.3
+    deletedBy: 98.3
   },
   {
     // 95.3-17: the update's bridge arm over the Rust op; it replaced `updateBridgeAnswer` (bridgeUpdateRoute.ts, deleted).
     name: 'driveBridgeUpdate',
     file: `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
     // 96.4-04 (D-03, D-964-01): 96.4 -> 98 with its schedule row. The importer pass finds router/steamRouter.ts.
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: a bridge or bottle driver the router's install, uninstall, update and stop members and the download hand-off call, 98.3
+    deletedBy: 98.3
   },
   {
     // 96.3-18: re-dated 96.4 -> 98 with its schedule row (its last caller is the router, which 98 cuts over).
     name: 'installBottleOrBridge',
     file: `${STEAM_DIR}/bottleInstallRoute.ts`,
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: a bridge or bottle driver the router's install, uninstall, update and stop members and the download hand-off call, 98.3
+    deletedBy: 98.3
   },
   {
     // 96.3-18: re-dated 96.4 -> 98 with its schedule row.
     name: 'settleInstallAnswer',
     file: `${STEAM_DIR}/bottleInstallRoute.ts`,
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: a bridge or bottle driver the router's install, uninstall, update and stop members and the download hand-off call, 98.3
+    deletedBy: 98.3
   },
   {
     // 96.3-13 (PD-08): the router's install removes a demoted native orphan before it asks Rust.
     // 96.3-18: re-dated 96.4 -> 98 with its schedule row.
     name: 'removeDemotedNativeOrphan',
     file: `${STEAM_DIR}/bottleInstallRoute.ts`,
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: the router's install pre-step in `bottleInstallRoute.ts` (98.3)
+    deletedBy: 98.3
   },
   {
     // 95.3-15: the uninstall's bridge arm over the Rust op; it replaced `uninstallBridgeGame` (uninstallBridge.ts, deleted).
     name: 'driveBridgeUninstall',
     file: `${STEAM_DIR}/bridgeMaintenanceDriver.ts`,
     // 96.4-04 (D-03, D-964-01): 96.4 -> 98 with its schedule row. The importer pass finds router/steamRouter.ts.
-    deletedBy: 98
+    // 98-03 (2026-12-18): 98 -> 98.3: a bridge or bottle driver the router's install, uninstall, update and stop members and the download hand-off call, 98.3
+    deletedBy: 98.3
   }
   // 96.3-11: `requestBottleSetupForUninstall` and `uninstallBottleGameDirectly` are no longer router branches: the
   // uninstall route answers `{ result }` or the bridge route, and the bottled uninstall runs in Rust.
