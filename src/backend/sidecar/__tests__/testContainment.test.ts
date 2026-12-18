@@ -541,7 +541,6 @@ const STRUCTURALLY_CONTAINED_SUITES = [
   'rustInvokeSchemas.test.ts',
   'seamBranchParity.test.ts',
   'sendChannelObservable.test.ts',
-  'settingsFlows.test.ts',
   'shellFilesFlows.test.ts',
   'shortcutsResolvers.test.ts',
   'sidecarRpcFraming.test.ts',

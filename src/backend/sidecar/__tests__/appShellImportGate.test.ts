@@ -53,7 +53,8 @@ function listTsFiles(dir: string): string[] {
 // 98-06 (2026-12-18): 37 -> 36. The drop is the deliberate deletion of `dialogFlowRegistration.ts`; the scan reads 36.
 // 98-07 (2026-12-18): 36 -> 35. The drop is the deliberate deletion of `storeEmbedFlowRegistration.ts`; the scan reads 35.
 // 35 -> 34 at Phase 98.1 plan 98.1-05 (2026-12-19): `sidecar/gameSettingWrite.ts` deleted (`setSetting` writes through the Rust writer); the scan reads 34.
-const SIDECAR_FILES_FLOOR = 34
+// 34 -> 33 at Phase 98.1 plan 98.1-17 (2026-12-19): `sidecar/settingsFlowRegistration.ts` deleted (every settings channel is native); the scan reads 33.
+const SIDECAR_FILES_FLOOR = 33
 const APPSHELL_FILES_FLOOR = 3
 
 describe('appShellImportGate (Phase 34.1 Plan 04 — REQ-34.1-05/REQ-34.1-12)', () => {

@@ -127,6 +127,10 @@ export interface NativeAsync {
     appName: string
     config: Partial<AppSettings>
   }) => Promise<void>
+  // Phase 98.1 (98.1-17): false only under Flatpak, where the store does the updating.
+  showUpdateSetting: () => Promise<boolean>
+  // Phase 98.1 (98.1-17): whether an executable of this name (or this absolute path) is found; the path is never answered.
+  hasExecutable: (executable: string) => Promise<boolean>
   getHeroicVersion: () => string
   // Phase 98 (98-01): the OS clipboard's text, read by the Rust `app-shell` slice through the app host on the blocking pool. It answers
   // `''` when the clipboard cannot be read and never rejects for a read failure (the sign-in dialog consumes the value directly).

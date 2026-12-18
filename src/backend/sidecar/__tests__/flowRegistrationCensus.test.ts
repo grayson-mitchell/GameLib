@@ -166,17 +166,8 @@ const EXPECTED: Record<string, { invoke: number; send: number }> = {
   // Phase 92.3 Plan 11: invoke 7 -> 6 -- `getDefaultSavePath` is a native `app-shell` channel.
   // Phase 98 Plan 05 (2026-12-18): invoke 5 -> 4 -- `getCometVersion` is deleted (D-10).
   'runnerMiscFlowRegistration.ts': { invoke: 4, send: 0 },
-  // Phase 84 Plan 05 / 84-05 (2026-11-21): invoke 11 -> 10 -- `getLogContent` is served by the Rust
-  // native router (`nativeChannels.json`, slice `logger`); its registration is deleted here.
-  // Phase 88.1 Plan 10 (D-19): invoke 10 -> 9 -- `getSystemInfo` is a native `info` channel.
-  // Phase 92.1 Plan 04 (D-21): invoke 9 -> 7 -- `getPrivateBranchPassword` and `setPrivateBranchPassword` are native `gog` channels.
-  // Phase 98 Plan 01 (2026-12-18): invoke 7 -> 6 -- `getMaxCpus` is a native `app-shell` invoke of the Rust router.
-  // Phase 98 Plan 12 (2026-12-18): invoke 6 -> 5 -- `isNative` is a native `app-shell` invoke of the Rust router.
-  // Phase 98.1 Plan 07 (2026-12-19): invoke 5 -> 4 and send 1 -> 0 -- `requestAppSettings` and `setSetting` are native `settings`
-  // channels of the Rust router.
-  // Phase 98.1 Plan 07 (2026-12-19): invoke 4 -> 3 -- `requestGameSettings` is a native `settings` channel.
-  // Phase 98.1 Plan 17 / 98.1-17 (2026-12-19): invoke 3 -> 2 -- `writeConfig` is a native `settings` invoke.
-  'settingsFlowRegistration.ts': { invoke: 2, send: 0 },
+  // `settingsFlowRegistration.ts` is deleted (Phase 98.1 Plan 17 / 98.1-17, 2026-12-19): its last two channels, `showUpdateSetting`
+  // and `hasExecutable`, are native `settings` invokes of the Rust router, after the other settings channels (98.1-07, 98.1-17).
   // Phase 72 Plan 09 (2026-11-08): send 17 -> 16 -- the renderer `removeFolder` channel deleted (D-09).
   // Quick 261115-tk8 (2026-11-15, 6254354b2): send 16 -> 11 -- the dead Heroic-era link channels
   // `openWeblate`, `openSupportPage`, `openDiscordLink`, `openGithubSponsorsPage` and
@@ -445,8 +436,11 @@ function callSiteComments(): { call: string; comment: string }[] {
  *
  * Lowered 39 -> 38 by Phase 98.1 Plan 17 / 98.1-17 (2026-12-19): `writeConfig` (settings invoke 3 -> 2) went native. The floor is
  * the measured count.
+ *
+ * Lowered 38 -> 36 by Phase 98.1 Plan 17 / 98.1-17 (2026-12-19): `showUpdateSetting` and `hasExecutable` went native and
+ * `settingsFlowRegistration.ts` is deleted. The floor is the measured count.
  */
-const REGISTRATIONS_FLOOR = 38
+const REGISTRATIONS_FLOOR = 36
 
 /** Total registrations across every *FlowRegistration.ts file in `dir`. */
 function totalRegistrations(dir: string): number {
@@ -518,7 +512,7 @@ describe('sidecar flow-registration census (IN-01)', () => {
   // so each parser is exercised against a known-good and a known-bad input
   // here rather than trusted.
   describe('self-test', () => {
-    it('the registration counter finds the family (>=39 registrations, >=10 modules with at least one)', () => {
+    it('the registration counter finds the family (>=36 registrations, >=9 modules with at least one)', () => {
       const totals = registrationFiles().map((f) => {
         const { invoke, send } = countRegistrations(read(f))
         return invoke + send
@@ -536,7 +530,8 @@ describe('sidecar flow-registration census (IN-01)', () => {
       // 13 -> 12 (2026-12-18, Phase 98 Plan 01): `clipboardFlowRegistration.ts` is deleted.
       // 12 -> 11 (2026-12-18, Phase 98 Plan 06): `dialogFlowRegistration.ts` is deleted (`openDialog` is native).
       // 11 -> 10 (2026-12-18, Phase 98 Plan 07): `storeEmbedFlowRegistration.ts` is deleted (its ten channels are native).
-      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(10)
+      // 10 -> 9 (2026-12-19, Phase 98.1 Plan 17): `settingsFlowRegistration.ts` is deleted (every settings channel is native).
+      expect(totals.filter((t) => t > 0).length).toBeGreaterThanOrEqual(9)
     })
 
     it('registerFnDocstring returns real prose for a module known to have one, and null when the block is absent', () => {

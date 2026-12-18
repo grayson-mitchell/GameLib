@@ -10,9 +10,7 @@
  * `steamAuthFlowRegistration.ts` — Phase 30 Plan 01, D-01/D-02/D-08), the
  * curated install-slice channels (`registerInstallFlows(services)`,
  * `installFlowRegistration.ts` — Phase 30 Plan 02,
- * D-05a/D-05b/D-07/D-08/D-12), the curated settings-read channels
- * (`registerSettingsFlows()`, `settingsFlowRegistration.ts` — Phase 30 Plan
- * 06, gap closure for Gap 2 / UAT Test 8), the curated app-shell channels
+ * D-05a/D-05b/D-07/D-08/D-12), the curated app-shell channels
  * (`registerAppShellFlows()`, `appShellFlowRegistration.ts` — Phase 34.1 Plan
  * 04, D-03/D-08/D-09/D-13), the curated game-details/settings/override
  * channels (`registerGameDetailsFlows({ managers, stores })`,
@@ -25,6 +23,7 @@
  * in-app store-embed channels (answered by the Rust `app-shell` slice since Phase 98 plan 98-07). The renderer's
  * store reads (the boot snapshot and the lazy fetch) are answered by the Rust shell from its
  * `StoreHost` (85-16); since 85-21 (D-03) the sidecar keeps no fallback read handler.
+ * The settings channels are the Rust `settings` slice's (98.1-07, 98.1-17); the sidecar registers none.
  *
  * Registration runs inside `registerHandlers()` (the 'register-handlers' boot step, D-08),
  * not at import time. `registerStoreWriteHandlers()` runs there, after the flow
@@ -63,7 +62,6 @@ import type { BootServices, ShellState } from '../services/types'
 import { registerSteamFlows } from './steamFlowRegistration'
 import { registerSteamAuthFlows } from './steamAuthFlowRegistration'
 import { registerInstallFlows } from './installFlowRegistration'
-import { registerSettingsFlows } from './settingsFlowRegistration'
 import {
   registerAppShellFlows,
   registerProcessShortcut
@@ -170,15 +168,6 @@ export function registerHandlers(deps: {
   })
   registerSteamAuthFlows({ ...deps.services, ipc })
   registerInstallFlows({ ...deps.services, ipc })
-  registerSettingsFlows({
-    ipc,
-    stores: deps.services.stores,
-    runner: deps.services.runner,
-    appInfo: deps.services.appInfo,
-    paths: deps.services.paths,
-    sendFrontendMessage: deps.services.host.sendFrontendMessage,
-    requestRustInvoke: deps.services.host.requestRustInvoke
-  })
   // Phase 98 (98-05, D-10): the dev-only `devSweepEpicCookieDomain` channel and its registration are gone (unreachable from the
   // renderer, and the Rust cookie-clear arm it drove is still the logout path's).
   // Phase 98 (98-06): `openDialog` is answered by the Rust native router (the `app-shell` slice's `AppOp::DialogOpen`); the sidecar

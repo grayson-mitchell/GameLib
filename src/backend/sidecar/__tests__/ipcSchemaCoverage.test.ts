@@ -200,7 +200,9 @@ describe('IPC schema coverage (D-15)', () => {
     // Phase 98.1 Plan 07 (2026-12-19): the invoke floor 48 -> 45; `requestAppSettings`, `requestGameSettings` and `getGameSettings`
     // went native on the `settings` slice (51 -> 48 registered, the same 3-wide scan-miss margin).
     // The same plan's `setSetting` went native as a send: the send floor 25 -> 24 (26 -> 25 registered, the same 1-wide margin).
-    expect(reg.invoke.size).toBeGreaterThan(45)
+    // Phase 98.1 Plan 17 (2026-12-19): the invoke floor 45 -> 42; `writeConfig`, `showUpdateSetting` and `hasExecutable` went native on the
+    // `settings` slice (48 -> 45 registered, the same 3-wide scan-miss margin).
+    expect(reg.invoke.size).toBeGreaterThan(42)
     expect(reg.send.size).toBeGreaterThan(24)
     expect(reg.push.size).toBeGreaterThan(30)
   })

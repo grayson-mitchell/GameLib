@@ -188,7 +188,9 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // 1089 -> 1088 at Phase 98 plan 98-09 (2026-12-18): `enginewine/engineOnline.ts` deleted (`setEngineOnline`; the Rust connectivity owner sets the engine's online flag itself); measured 1088.
 // 1088 -> 1087 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts`, `info/gameOverrides.ts` and `info/__tests__/gameOverrides.test.ts` deleted (this walk reads the whole tree) and the oracle's harness and test added; measured 1087.
 // 1087 -> 1086 at Phase 98 plan 98-12 (2026-12-18): `testUtils/gameDetailsOracle/harness.ts` and its test deleted (every game channel is native); measured 1086.
-const SCANNED_FILES_FLOOR = 1086
+// 1086 -> 1085 at Phase 98.1 plan 98.1-17 (2026-12-19): `sidecar/settingsFlowRegistration.ts`, `common/types/ipc/settings.ts`, their suites and
+// `engineOverrideWriteGuard.test.ts` deleted (every settings channel is native); measured 1085.
+const SCANNED_FILES_FLOOR = 1085
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

@@ -1511,6 +1511,9 @@ impl NativeRouter {
         invoke.insert("getGameSettings", settings_native::get_game_settings);
         // Phase 98.1 (98.1-17): the install dialogs' save, answered once it is written.
         invoke.insert("writeConfig", settings_native::write_config);
+        // The Settings screen's two host questions (98.1-17); neither reads a setting.
+        invoke.insert("showUpdateSetting", settings_native::show_update_setting);
+        invoke.insert("hasExecutable", settings_native::has_executable);
         send.insert(
             "setSetting",
             SendRoute {
@@ -2108,9 +2111,11 @@ mod tests {
             settings,
             [
                 "getGameSettings",
+                "hasExecutable",
                 "requestAppSettings",
                 "requestGameSettings",
                 "setSetting",
+                "showUpdateSetting",
                 "writeConfig"
             ]
         );
@@ -2134,9 +2139,13 @@ mod tests {
             }
             // The unit-test shell has no engine context, so a valid read is past the decode and the
             // barrier on the router's own worker, and answers the fixed not-ready word; the runner's
-            // read answers `null` for any failure.
+            // read answers `null` for any failure. The two host questions need no context.
             for args in vectors(spec, "valid") {
                 let answer = run(handler, &ctx, &args);
+                if matches!(name, "showUpdateSetting" | "hasExecutable") {
+                    assert!(matches!(answer, Ok(Value::Bool(_))), "{name}: {answer:?}");
+                    continue;
+                }
                 if name == "getGameSettings" {
                     assert_eq!(answer, Ok(Value::Null), "{args:?}");
                     continue;

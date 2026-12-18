@@ -10,14 +10,83 @@ pub enum Platform {
     Posix,
 }
 
-/// The first executable named `executable`, or `None`.
+/// The first executable named `executable`, or `None`. An absolute name is checked directly; any other is tried in each
+/// `PATH` directory in order. The Windows rules search `cwd` first and, for a name with no extension, try each `PATHEXT`
+/// extension instead of the bare name.
 pub fn find_executable_on_path(
-    _executable: &str,
-    _env: &[(String, String)],
-    _platform: Platform,
-    _cwd: &Path,
+    executable: &str,
+    env: &[(String, String)],
+    platform: Platform,
+    cwd: &Path,
 ) -> Option<PathBuf> {
-    None
+    let windows = platform == Platform::Windows;
+    let names: Vec<String> = if windows && !has_extension(executable) {
+        env_value(env, "pathext")
+            .unwrap_or(".COM;.EXE;.BAT;.CMD")
+            .split(';')
+            .filter(|extension| !extension.is_empty())
+            .map(|extension| format!("{executable}{extension}"))
+            .collect()
+    } else {
+        vec![executable.to_string()]
+    };
+
+    if Path::new(executable).is_absolute() {
+        return names
+            .iter()
+            .map(PathBuf::from)
+            .find(|path| is_executable_file(path, platform));
+    }
+
+    let separator = if windows { ';' } else { ':' };
+    let listed = env_value(env, "path")
+        .unwrap_or_default()
+        .split(separator)
+        .filter(|dir| !dir.is_empty())
+        .map(Path::new);
+    windows
+        .then_some(cwd)
+        .into_iter()
+        .chain(listed)
+        .flat_map(|dir| names.iter().map(move |name| dir.join(name)))
+        .find(|path| is_executable_file(path, platform))
+}
+
+/// The value of the variable `key` (lower case): that spelling first, else any other case of it (`PATH`, `Path`).
+fn env_value<'e>(env: &'e [(String, String)], key: &str) -> Option<&'e str> {
+    env.iter()
+        .find(|(name, _)| name == key)
+        .or_else(|| env.iter().find(|(name, _)| name.to_lowercase() == key))
+        .map(|(_, value)| value.as_str())
+}
+
+/// Whether the name ends in a `.` followed by at least one character, none of them a separator.
+fn has_extension(name: &str) -> bool {
+    name.rsplit_once('.')
+        .is_some_and(|(_, extension)| !extension.is_empty() && !extension.contains(['\\', '/']))
+}
+
+/// A regular file (a link is followed) that, under the Posix rules, the kernel says this user may execute.
+fn is_executable_file(path: &Path, platform: Platform) -> bool {
+    std::fs::metadata(path).is_ok_and(|metadata| metadata.is_file())
+        && (platform == Platform::Windows || may_execute(path))
+}
+
+#[cfg(unix)]
+fn may_execute(path: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+
+    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    // SAFETY: `path` is a NUL-terminated string that lives across the call, which only reads it.
+    unsafe { libc::access(path.as_ptr(), libc::X_OK) == 0 }
+}
+
+/// A host with no execute permission to ask about.
+#[cfg(not(unix))]
+fn may_execute(_path: &Path) -> bool {
+    true
 }
 
 #[cfg(test)]

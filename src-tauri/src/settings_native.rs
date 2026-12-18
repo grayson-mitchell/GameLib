@@ -13,10 +13,12 @@
 //! The renderer's channels (98.1-07), slice `settings`: the `setSetting` send and the settings reads. The slice is one
 //! durable FIFO worker, and a read first waits on [`settings_barrier`], so a change and the read after it are answered
 //! in the order the renderer sent them. `writeConfig` (98.1-17), the install dialogs' save, waits on the same barrier and
-//! is answered only once it is written.
+//! is answered only once it is written. The slice's last two (98.1-17), `showUpdateSetting` and `hasExecutable`, read no
+//! settings and wait for nothing.
 
 use std::sync::Arc;
 
+use gamelib_app::exe_path;
 use gamelib_core::emitter::FrontendEmitter;
 use gamelib_engine::config::{
     game_settings, global_settings_merged, read_stored_game_config, SettingsFacts,
@@ -346,16 +348,57 @@ async fn write_config_over(
 }
 
 /// `showUpdateSetting` (invoke, slice `settings`): whether the Settings screen offers the update check.
-fn update_setting_shown(_env: &dyn Fn(&str) -> Option<String>) -> bool {
-    false
+pub(crate) fn show_update_setting(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        if !args.is_empty() {
+            return Err(invalid_args("showUpdateSetting", &["(args)"], &["too_big"]));
+        }
+        Ok(Value::Bool(update_setting_shown(&|key| {
+            std::env::var(key).ok()
+        })))
+    })
 }
 
-/// `hasExecutable` over the environment it is handed.
-async fn has_executable_over(
-    _env: Vec<(String, String)>,
-    _args: &[Value],
-) -> Result<Value, String> {
-    Err("hasExecutable:unimplemented".to_string())
+/// Everywhere but a Flatpak, which the store updates (`FLATPAK_ID` set and non-empty).
+fn update_setting_shown(env: &dyn Fn(&str) -> Option<String>) -> bool {
+    !legendary_dispatch::settings_facts(env).is_flatpak
+}
+
+/// `hasExecutable` (invoke, slice `settings`): `[executable]`, answered with a boolean only; the path found stays here
+/// (T-98.1-15).
+pub(crate) fn has_executable(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let env = std::env::vars_os()
+            .map(|(key, value)| {
+                (
+                    key.to_string_lossy().into_owned(),
+                    value.to_string_lossy().into_owned(),
+                )
+            })
+            .collect();
+        has_executable_over(env, &args).await
+    })
+}
+
+/// [`has_executable`] over the environment it is handed.
+async fn has_executable_over(env: Vec<(String, String)>, args: &[Value]) -> Result<Value, String> {
+    if args.len() > 1 {
+        return Err(invalid_args("hasExecutable", &["(args)"], &["too_big"]));
+    }
+    // The bounds of an executable name are an app name's: a non-empty string of at most 4096 UTF-16 units.
+    let executable = app_name_arg(args.first())
+        .map_err(|(path, code)| invalid_args("hasExecutable", &[path], &[code]))?;
+    let platform = if cfg!(windows) {
+        exe_path::Platform::Windows
+    } else {
+        exe_path::Platform::Posix
+    };
+    on_blocking("settings-has-executable", move || {
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let found = exe_path::find_executable_on_path(&executable, &env, platform, &cwd);
+        Value::Bool(found.is_some())
+    })
+    .await
 }
 
 /// What a game's settings read asks of the shell beyond the engine context's documents.

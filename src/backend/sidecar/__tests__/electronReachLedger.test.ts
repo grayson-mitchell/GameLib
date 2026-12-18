@@ -93,7 +93,7 @@ const ENTRY_POINTS = [
   // below a trustworthy Phase 35 cutover work-list rather than a partial one.
   // 94-29: humbleFlowRegistration.ts is deleted (every Humble channel is native); its entry line is gone.
   join(REPO_ROOT, 'src/backend/sidecar/steamAuthFlowRegistration.ts'),
-  join(REPO_ROOT, 'src/backend/sidecar/settingsFlowRegistration.ts'),
+  // 98.1-17 (2026-12-19): settingsFlowRegistration.ts is deleted (every settings channel is native); its entry line is gone.
   // Phase 34.4.1 Plan 06 (REQ-34.4.1-06/09/11, D-08): this phase's two new
   // sidecar registration modules -- the embedded-browser login seam
   // (humbleLoginFlowRegistration.ts, plan 34.4.1-02) and the OAuth wiring

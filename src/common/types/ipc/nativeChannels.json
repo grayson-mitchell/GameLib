@@ -5716,6 +5716,30 @@
         [{ "appName": "abc", "config": {}, "extra": 1 }],
         [{ "appName": "abc", "config": {} }, "extra"]
       ]
+    },
+    "showUpdateSetting": {
+      "kind": "invoke",
+      "slice": "settings",
+      "args": [],
+      "returns": "boolean",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "hasExecutable": {
+      "kind": "invoke",
+      "slice": "settings",
+      "args": [
+        {
+          "name": "executable",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "boolean",
+      "valid": [["wine"], ["/usr/bin/wine"]],
+      "invalid": [[], [""], [5], [null], ["wine", "extra"]]
     }
   }
 }

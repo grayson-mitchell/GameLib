@@ -153,7 +153,8 @@ describe('66.1 end state: removed collaborators', () => {
     // 262 -> 261 at Phase 98.1 plan 98.1-04 (2026-12-19): `settingsMirrorResync.ts` deleted (the boot's settings mirror resync is Rust's); measured 261.
     // 261 -> 260 at Phase 98.1 plan 98.1-05 (2026-12-19): `sidecar/gameSettingWrite.ts` deleted (`setSetting` writes through the Rust writer); measured 260.
     // 260 -> 259 at Phase 98.1 plan 98.1-06 (2026-12-19): `enginewine/wineDiscovery.ts` deleted; measured 259.
-    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 259)
+    // 259 -> 258 at Phase 98.1 plan 98.1-17 (2026-12-19): `sidecar/settingsFlowRegistration.ts` deleted (every settings channel is native); measured 258.
+    assertAtOrAboveFloor('66.1 nonTestSources', nonTestSources.length, 258)
   })
 
   const FORBIDDEN = [
@@ -324,7 +325,8 @@ describe('66.1 end state: no direct child_process', () => {
     // 14 -> 13 at Phase 98 plan 98-05 (2026-12-18): registerDevEpicCookieSweepFlow's file is deleted; measured 13.
     // 13 -> 12 at Phase 98 plan 98-06 (2026-12-18): `dialogFlowRegistration.ts` is deleted (`openDialog` is native); measured 12.
     // 12 -> 11 at Phase 98 plan 98-07 (2026-12-18): `storeEmbedFlowRegistration.ts` is deleted (its ten channels are native); measured 11.
-    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 11)
+    // 11 -> 10 at Phase 98.1 plan 98.1-17 (2026-12-19): `settingsFlowRegistration.ts` is deleted (every settings channel is native); measured 10.
+    assertAtOrAboveFloor('66.1 flow registrations', registrations.length, 10)
   })
 
   it('launcher, runner front doors and every registration import no child_process', () => {
@@ -447,7 +449,8 @@ describe('66.3 end state: shim, config and process-wide owners at zero', () => {
     // 262 -> 261 at Phase 98.1 plan 98.1-04 (2026-12-19): `settingsMirrorResync.ts` deleted (the boot's settings mirror resync is Rust's); measured 261.
     // 261 -> 260 at Phase 98.1 plan 98.1-05 (2026-12-19): `sidecar/gameSettingWrite.ts` deleted (`setSetting` writes through the Rust writer); measured 260.
     // 260 -> 259 at Phase 98.1 plan 98.1-06 (2026-12-19): `enginewine/wineDiscovery.ts` deleted; measured 259.
-    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 259)
+    // 259 -> 258 at Phase 98.1 plan 98.1-17 (2026-12-19): `sidecar/settingsFlowRegistration.ts` deleted (every settings channel is native); measured 258.
+    assertAtOrAboveFloor('66.3 nonTestSources', nonTestSources.length, 258)
   })
 
   it('importsPlatformShim fires on shim imports and not on comments or siblings', () => {
