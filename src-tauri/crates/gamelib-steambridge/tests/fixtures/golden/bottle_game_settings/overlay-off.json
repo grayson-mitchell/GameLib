@@ -1,0 +1,53 @@
+{
+  "case": "overlay-off",
+  "description": "an overlay override of 'off' is kept",
+  "appId": "1245620",
+  "base": {
+    "launcherArgs": "--global",
+    "showFps": true,
+    "showMangohud": false,
+    "language": "en",
+    "verboseLogs": false,
+    "targetExe": "",
+    "enviromentOptions": [
+      {
+        "key": "GLOBAL",
+        "value": "1"
+      }
+    ],
+    "wrapperOptions": [],
+    "winePrefix": "/global/prefix",
+    "wineCrossoverBottle": "GameLibSteam",
+    "wineVersion": {
+      "bin": "/crossover/bin/wine",
+      "name": "CrossOver (Steam bottle runtime)",
+      "type": "crossover"
+    }
+  },
+  "titleEntry": {
+    "steamOverlayOverride": "off"
+  },
+  "reply": {
+    "launcherArgs": "--global",
+    "showFps": true,
+    "showMangohud": false,
+    "language": "en",
+    "verboseLogs": false,
+    "targetExe": "",
+    "enviromentOptions": [
+      {
+        "key": "GLOBAL",
+        "value": "1"
+      }
+    ],
+    "wrapperOptions": [],
+    "winePrefix": "/global/prefix",
+    "wineCrossoverBottle": "GameLibSteam",
+    "wineVersion": {
+      "bin": "/crossover/bin/wine",
+      "name": "CrossOver (Steam bottle runtime)",
+      "type": "crossover"
+    },
+    "steamOverlayOverride": "off"
+  }
+}

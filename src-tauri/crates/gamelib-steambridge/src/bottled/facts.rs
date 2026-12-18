@@ -120,6 +120,14 @@ pub fn settings(
     }
 }
 
+/// The keys where the title's own file wins over the bottle and global settings.
+pub const TITLE_AUTHORITATIVE_KEYS: [&str; 0] = [];
+
+/// The settings of a bridged title.
+pub fn bottle_game_settings(base: Value, _title_entry: Option<&Map<String, Value>>) -> Value {
+    base
+}
+
 /// The wineserver of the engine a bottled Play runs the launcher with, as `engine_bottle_kill_wineserver` takes it (the
 /// bin directory's `wineserver` and `CX_ROOT`, the bin directory's parent), and the CrossOver bottle it serves.
 #[derive(Debug, Clone, PartialEq, Eq)]

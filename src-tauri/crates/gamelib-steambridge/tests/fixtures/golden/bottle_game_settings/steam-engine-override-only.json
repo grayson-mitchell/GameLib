@@ -1,0 +1,54 @@
+{
+  "case": "steam-engine-override-only",
+  "description": "the older key is the fallback",
+  "appId": "1245620",
+  "base": {
+    "launcherArgs": "--global",
+    "showFps": true,
+    "showMangohud": false,
+    "language": "en",
+    "verboseLogs": false,
+    "targetExe": "",
+    "enviromentOptions": [
+      {
+        "key": "GLOBAL",
+        "value": "1"
+      }
+    ],
+    "wrapperOptions": [],
+    "winePrefix": "/global/prefix",
+    "wineCrossoverBottle": "GameLibSteam",
+    "wineVersion": {
+      "bin": "/crossover/bin/wine",
+      "name": "CrossOver (Steam bottle runtime)",
+      "type": "crossover"
+    }
+  },
+  "titleEntry": {
+    "steamEngineOverride": "legacy:Wine"
+  },
+  "reply": {
+    "launcherArgs": "--global",
+    "showFps": true,
+    "showMangohud": false,
+    "language": "en",
+    "verboseLogs": false,
+    "targetExe": "",
+    "enviromentOptions": [
+      {
+        "key": "GLOBAL",
+        "value": "1"
+      }
+    ],
+    "wrapperOptions": [],
+    "winePrefix": "/global/prefix",
+    "wineCrossoverBottle": "GameLibSteam",
+    "wineVersion": {
+      "bin": "/crossover/bin/wine",
+      "name": "CrossOver (Steam bottle runtime)",
+      "type": "crossover"
+    },
+    "engineOverride": "legacy:Wine",
+    "steamEngineOverride": "legacy:Wine"
+  }
+}

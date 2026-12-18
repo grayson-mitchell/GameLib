@@ -569,6 +569,8 @@ const KEPT = [
   // The redist_pure golden family (95.1-01): the vectors of every pure sharedRedists.ts helper with no Rust twin yet.
   `${GOLDEN}/redist_pure/MANIFEST.json`,
   // The bottle_remove golden family (95.1-05): per-game bridge bottle removal recorded from the TS, with Bottles-root manifests.
+  // 98.1-07: the bottled-title settings reply, replayed by `golden_bottle_game_settings.rs`.
+  `${GOLDEN}/bottle_game_settings/MANIFEST.json`,
   `${GOLDEN}/bottle_remove/MANIFEST.json`,
   // 96.3-01, 96.3-05, 96.3-07 and 96.3-08: the bottled Steam fallback goldens.
   `${GOLDEN}/bottled_facts/MANIFEST.json`,
