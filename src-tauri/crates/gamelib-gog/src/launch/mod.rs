@@ -11,6 +11,12 @@
 //! log and twice in the game's own launch log (`An exception occurred when launching the game:`, then the error), and the
 //! launch answers `false`. The general log line carries no path (Prohibition 1); the game's own log may.
 //!
+//! A launch that did not start also says so in one dialog (G-92.2-2, debug `gog-crossover-first-launch-fails-silently`;
+//! the TS only logged it): on the exception path, and when the run ends with an error inside
+//! `LAUNCH_EARLY_FAILURE_MS`. Never a second dialog: a refusal keeps its own, and a run whose error handler showed or
+//! ignored its output gets nothing more. The handler's verdict decides that and not the result's text, which carries none
+//! of the output the handler judged (`take_handler_verdict`).
+//!
 //! The answer is `{ launched, rotated }`: `rotated` is whether this writer took the rotation, so the funnel never rotates
 //! a log the manager already rotated.
 //!
@@ -32,7 +38,10 @@ use gamelib_engine::config::global_settings;
 use gamelib_engine::jsutil::js_truthy;
 use gamelib_engine::key::engine_key_for;
 use gamelib_launch::builders::wrappers::join as shlex_join;
-use gamelib_launch::runner::call_runner::RunnerHost;
+use gamelib_launch::runner::call_runner::{
+    clear_handler_verdict, take_handler_verdict, RunnerHost,
+};
+use gamelib_launch::runner::error_handler::{did_not_start_dialog_due, HandlerVerdict};
 use gamelib_launch::runner::stream::{LogHandOff, NullSink};
 use gamelib_log::{Level, Prefix};
 use serde::Deserialize;
@@ -166,6 +175,18 @@ fn dialog_launch_aborted(ctx: &GogCtx, message: &str) {
     show_error_dialog(ctx, &title, message);
 }
 
+/// The dialog of a launch of `title` that did not start (`gamelib:box.error.launch.didNotStart`, G-92.2-2).
+fn dialog_did_not_start(ctx: &GogCtx, title: &str) {
+    let mut params = Map::new();
+    params.insert("title".to_string(), Value::String(title.to_string()));
+    let message = ctx.launch.engine.i18n.t(
+        "gamelib:box.error.launch.didNotStart",
+        "{{title}} didn't start. Check the launch log (Settings > Logs).",
+        &params,
+    );
+    dialog_launch_aborted(ctx, &message);
+}
+
 fn text_of<'a>(info: &'a Value, key: &str) -> Option<&'a str> {
     info.get(key).and_then(Value::as_str)
 }
@@ -245,12 +266,16 @@ pub fn launch_facts(
 // The launch
 // ---------------------------------------------------------------------------------------------------------
 
-/// `GOGGame.launch` behind the funnel's `launch` arm: the launch, with a throw out of it logged and answered `false`.
+/// `GOGGame.launch` behind the funnel's `launch` arm: the launch, with a throw out of it logged, said in the
+/// did-not-start dialog (unless a run's error handler already spoke) and answered `false`.
 pub async fn launch(
     ctx: &GogCtx,
     steps: &dyn LaunchSteps,
     request: LaunchRequest,
 ) -> LaunchOutcome {
+    // An earlier install or update under the same abort id may have left a verdict, which would silence a launch
+    // that fails before its run.
+    clear_handler_verdict(&ctx.launch, &request.app_name);
     let writer = GameLogWriter::from_hand_off(ctx.launch.log_sink.clone(), &request.log);
     let launched = match launch_inner(ctx, steps, &request, &writer).await {
         Ok(launched) => launched,
@@ -260,6 +285,10 @@ pub async fn launch(
                 .general(Prefix::Backend, Level::Error, &error.general);
             writer.error("An exception occurred when launching the game:");
             writer.error(&error.writer);
+            // No refusal comes through here: a prepare step that refused showed its dialog and answered `Ok(false)`.
+            if take_handler_verdict(&ctx.launch, &request.app_name) == HandlerVerdict::Nothing {
+                dialog_did_not_start(ctx, &game_title(ctx, &request.app_name));
+            }
             false
         }
     };
@@ -432,10 +461,13 @@ async fn launch_inner(
     }
     let title = text_of(&game_info, "title").unwrap_or_default().to_string();
     let command = GogdlCommand::Launch(launch_argv);
+    let started = ctx.launch.engine.clock.now_ms();
     let game = run_gogdl(
         ctx,
         &command,
         RunOptions {
+            // The run's handler verdict is kept under this id, and `launch` clears and takes it under `app_name`: keep
+            // the two the same. The argv can name another id (Cyberpunk with mods launches as 1597316373).
             abort_id: Some(app_name.to_string()),
             log_message_prefix: Some(format!("Launching {title}")),
             log_targets: writer.hand_off().into_iter().collect(),
@@ -458,11 +490,17 @@ async fn launch_inner(
         running.stop().await;
     }
     let result = run.map_err(|error| LaunchError::new(format!("Error: {}", error.text())))?;
+    // Read after the `?`: a run that could not go on leaves the verdict for the exception path.
+    let verdict = take_handler_verdict(&ctx.launch, app_name);
+    let elapsed = ctx.launch.engine.clock.now_ms().saturating_sub(started);
     if result.abort.unwrap_or(false) {
         return Ok(true);
     }
     if let Some(error) = &result.error {
         log_gog(ctx, Level::Error, &format!("Error launching game: {error}"));
+        if did_not_start_dialog_due(verdict, elapsed) {
+            dialog_did_not_start(ctx, &game_title(ctx, app_name));
+        }
     }
     Ok(result.error.is_none())
 }

@@ -53,10 +53,11 @@ const HOOKS_FLOOR: usize = 29;
 /// The tracer case: the funnel's `launch` entry over the native mac game.
 const TRACER: &str = "launch--darwin--launched";
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 3] = [
+const DELTAS: [&str; 4] = [
     "gog-hooks-wire-refusals-are-the-funnels",
     "gog-hooks-sync-saves-failure-line-has-a-fixed-word",
     "gog-hooks-force-uninstall-pushes-the-removed-game",
+    "gog-launch-failure-says-the-game-did-not-start",
 ];
 /// The recorded wire refusals: the funnel's decode, not a hook (`gog-hooks-wire-refusals-are-the-funnels`).
 const REFUSALS: [&str; 2] = [
@@ -81,6 +82,34 @@ fn apply_deltas(id: &str, expected: &mut Value) {
     delta_wire_refusals(id, expected);
     delta_sync_failure_line(id, expected);
     delta_force_uninstall_push(id, expected);
+    delta_did_not_start(id, expected);
+}
+
+/// G-92.2-2: a launch that threw before the game ran says so in one dialog. The TS only logged it.
+fn delta_did_not_start(id: &str, expected: &mut Value) {
+    if id != "launch--darwin--exception" {
+        return;
+    }
+    expected["dialogs"] = json!([{
+        "title": "Launch aborted",
+        "message": format!(
+            "{} didn't start. Check the launch log (Settings > Logs).",
+            launch_golden::TITLE
+        ),
+        "type": "ERROR",
+    }]);
+    let timeline = expected["timeline"].as_array_mut().expect("timeline");
+    let at = timeline
+        .iter()
+        .rposition(|entry| entry.as_str() == Some("flushLogForwarder"))
+        .expect("the launch's last step");
+    timeline.splice(
+        at..at,
+        [
+            json!("appState.raiseMainWindowForInAppDialog"),
+            json!("frontend showDialog Launch aborted"),
+        ],
+    );
 }
 
 /// The recorded `pushGameToLibrary` of a force-uninstall carried the entry as installed (the install seeded, `is_installed`
@@ -768,7 +797,8 @@ fn every_delta_changes_the_cases_it_names_and_only_those() {
             expected != golden,
             REFUSALS.contains(&id.as_str())
                 || SYNC_THROWS.contains(&id.as_str())
-                || id == "force_uninstall--darwin--installed",
+                || id == "force_uninstall--darwin--installed"
+                || id == "launch--darwin--exception",
             "{id}: a delta applied (or missing)"
         );
     }
