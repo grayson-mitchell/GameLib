@@ -16,7 +16,8 @@
 //! A `fresh-` case is the boot's first `config.json` (98.1-04), replayed on `write_fresh_profile`. A
 //! `first-load-` case was a game load resetting a game while there was no global document: Rust writes
 //! the global document before any TS runs, so it no longer arises. Each is a named delta, and the boot's
-//! writes are held to leave every game document as it was.
+//! writes are held to leave every game document as it was. A `resync-` case is the boot's
+//! `store/config.json` mirror resync, replayed on `resync_settings_mirror`.
 //!
 //! The `hook-` cases are the launch funnel's writes: 98.1-08 replays them. Here they are only read and
 //! counted.
@@ -37,7 +38,7 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::config::SettingsFacts;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform, WineInstallationView};
 use gamelib_engine::settings_write::{
-    set_setting, write_fresh_profile, write_game_config, WriteRefusal,
+    resync_settings_mirror, set_setting, write_fresh_profile, write_game_config, WriteRefusal,
 };
 use gamelib_store::host::StoreHost;
 use serde_json::{json, Map, Value};
@@ -46,15 +47,16 @@ use serde_json::{json, Map, Value};
 const CASE_FLOOR: usize = 34;
 
 /// The families this file replays, and those a later plan replays.
-const REPLAYED: [&str; 6] = [
+const REPLAYED: [&str; 7] = [
     "global-",
     "game-",
     "config-",
     "refuse-",
     "fresh-",
     "first-load-",
+    "resync-",
 ];
-const RECORDED_ONLY: [&str; 2] = ["resync-", "hook-"];
+const RECORDED_ONLY: [&str; 1] = ["hook-"];
 
 fn golden_dir() -> PathBuf {
     fixtures().join("golden/settings_write")
@@ -586,6 +588,55 @@ fn a_first_game_load_no_longer_resets_a_game_because_the_boot_wrote_the_global_d
 }
 
 #[test]
+fn a_mirror_resync_leaves_the_store_the_ts_left() {
+    let mut replayed = 0;
+    let mut failures = Vec::new();
+    for (id, case) in cases() {
+        if !id.starts_with("resync-") {
+            continue;
+        }
+        assert_eq!(case["calls"][0]["op"], "resyncMirror", "{id}");
+        replayed += 1;
+        let replay = Replay::new(&case);
+        let path = replay.profile.user_data.join("store").join("config.json");
+        let stamp = |path: &Path| {
+            std::fs::metadata(path)
+                .and_then(|meta| meta.modified())
+                .ok()
+                .zip(std::fs::read(path).ok())
+        };
+        let held = stamp(&path);
+        // The TS wrote the mirror exactly when it reported a write.
+        let want = !case["writes"].as_array().unwrap().is_empty();
+        let written = resync_settings_mirror(&replay.ctx, &replay.facts);
+        if written != Ok(want) {
+            failures.push(format!("{id}: answered {written:?}, want Ok({want})"));
+        }
+        if !want && stamp(&path) != held {
+            failures.push(format!("{id}: an agreeing mirror was written"));
+        }
+        let after = &case["after"];
+        if replay.mirror() != after["storeConfig"]["settings"] {
+            failures.push(format!(
+                "{id}: mirror: golden {}, replay {}",
+                after["storeConfig"]["settings"],
+                replay.mirror()
+            ));
+        }
+        if replay.config() != after["config"] || !replay.game_documents().is_empty() {
+            failures.push(format!("{id}: more than the mirror was written"));
+        }
+        let held = stamp(&path);
+        let again = resync_settings_mirror(&replay.ctx, &replay.facts);
+        if again != Ok(false) || stamp(&path) != held {
+            failures.push(format!("{id}: a second resync wrote again: {again:?}"));
+        }
+    }
+    assert!(replayed >= 3, "only {replayed} resync cases were replayed");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn every_case_is_replayed_here_or_recorded_for_a_later_replay() {
     let mut recorded_only = 0;
     for (id, case) in cases() {
@@ -602,7 +653,7 @@ fn every_case_is_replayed_here_or_recorded_for_a_later_replay() {
         }
     }
     assert!(
-        recorded_only >= 7,
+        recorded_only >= 4,
         "only {recorded_only} recorded-only cases"
     );
 }

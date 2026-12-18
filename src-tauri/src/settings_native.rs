@@ -109,6 +109,14 @@ mod tests {
         fn config(&self) -> PathBuf {
             self.home.root().join("app").join("config.json")
         }
+
+        fn mirror(&self) -> PathBuf {
+            self.home
+                .root()
+                .join("app")
+                .join("store")
+                .join("config.json")
+        }
     }
 
     fn boot(ctx: Option<&EngineCtx>) -> Vec<String> {
@@ -139,11 +147,34 @@ mod tests {
     }
 
     #[test]
-    fn a_boot_on_a_fresh_profile_writes_config_json_and_says_so() {
+    fn a_boot_on_a_fresh_profile_writes_both_documents_and_says_so() {
         let fake = Fake::new();
         let lines = fake.boot();
-        assert_eq!(parsed(&fake.config())["version"], json!("v2"));
-        assert!(lines.contains(&"settings boot: fresh profile written".to_string()));
+        let config = parsed(&fake.config());
+        assert_eq!(config["version"], json!("v2"));
+        assert_eq!(
+            parsed(&fake.mirror())["settings"],
+            config["defaultSettings"]
+        );
+        assert_eq!(
+            lines,
+            [
+                "settings boot: fresh profile written",
+                "settings boot: mirror resync written"
+            ]
+        );
+    }
+
+    #[test]
+    fn an_unreadable_mirror_says_failed_keeps_its_bytes_and_returns() {
+        let fake = Fake::new();
+        std::fs::create_dir_all(fake.mirror().parent().unwrap()).unwrap();
+        // A store a newer GameLib wrote opens read-only.
+        let newer = r#"{"settings":{},"__internal__":{"gamelib":{"schemaVersion":99}}}"#;
+        std::fs::write(fake.mirror(), newer).unwrap();
+        let lines = fake.boot();
+        assert!(lines.contains(&"settings boot: mirror resync failed".to_string()));
+        assert_eq!(std::fs::read_to_string(fake.mirror()).unwrap(), newer);
     }
 
     #[test]
@@ -163,7 +194,13 @@ mod tests {
         // A file where the app folder should be: nothing under it can be written.
         std::fs::write(fake.home.root().join("app"), "").unwrap();
         let lines = fake.boot();
-        assert!(lines.contains(&"settings boot: fresh profile failed".to_string()));
+        assert_eq!(
+            lines,
+            [
+                "settings boot: fresh profile failed",
+                "settings boot: mirror resync failed"
+            ]
+        );
     }
 
     #[test]
@@ -174,9 +211,12 @@ mod tests {
         assert!(!before.is_empty());
         let lines = fake.boot();
         assert_eq!(tree(fake.home.root()), before);
-        assert!(
-            lines.iter().all(|line| line.ends_with(" unchanged")),
-            "{lines:?}"
+        assert_eq!(
+            lines,
+            [
+                "settings boot: fresh profile unchanged",
+                "settings boot: mirror resync unchanged"
+            ]
         );
     }
 

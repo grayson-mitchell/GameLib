@@ -104,6 +104,14 @@ pub fn write_fresh_profile(ctx: &EngineCtx, facts: &SettingsFacts) -> Result<boo
     Ok(true)
 }
 
+/// The boot's mirror resync (98.1-04).
+pub fn resync_settings_mirror(
+    _ctx: &EngineCtx,
+    _facts: &SettingsFacts,
+) -> Result<bool, WriteRefusal> {
+    Ok(false)
+}
+
 /// Sets one setting of the global document (`app_name` `default`) or of a game's.
 ///
 /// A game's document becomes its stored entry with the key set (D-981-01); a game with no document gets
@@ -406,7 +414,9 @@ mod tests {
     use gamelib_testutil::FakeHome;
     use serde_json::{json, Map, Value};
 
-    use super::{set_setting, write_fresh_profile, write_game_config, WriteRefusal};
+    use super::{
+        resync_settings_mirror, set_setting, write_fresh_profile, write_game_config, WriteRefusal,
+    };
     use crate::config::SettingsFacts;
     use crate::ctx::{EngineCtx, EnginePaths, Platform};
 
@@ -750,6 +760,32 @@ mod tests {
             );
             assert_eq!(std::fs::read_to_string(&path).unwrap(), held);
         }
+    }
+
+    #[test]
+    fn a_resync_drops_the_two_keys_a_stored_document_does_not_answer() {
+        let fake = Fake::new();
+        let app = fake.home.root().join("app");
+        std::fs::create_dir_all(app.join("store")).unwrap();
+        let document = r#"{"defaultSettings":{"language":"fr"},"version":"v2"}"#;
+        std::fs::write(app.join("config.json"), document).unwrap();
+        let mirror = r#"{"settings":{"winePrefix":"/old","defaultWinePrefixDir":"/old","mirrorOnly":1},"games":{}}"#;
+        std::fs::write(app.join("store").join("config.json"), mirror).unwrap();
+        assert_eq!(resync_settings_mirror(&fake.ctx, &fake.facts), Ok(true));
+        let store: Value =
+            serde_json::from_slice(&std::fs::read(app.join("store").join("config.json")).unwrap())
+                .unwrap();
+        let settings = store["settings"].as_object().unwrap();
+        assert!(!settings.contains_key("winePrefix"));
+        assert!(!settings.contains_key("defaultWinePrefixDir"));
+        assert_eq!(settings["mirrorOnly"], json!(1));
+        assert_eq!(settings["language"], json!("fr"));
+        assert_eq!(store["games"], json!({}));
+        assert_eq!(
+            std::fs::read_to_string(app.join("config.json")).unwrap(),
+            document
+        );
+        assert_eq!(resync_settings_mirror(&fake.ctx, &fake.facts), Ok(false));
     }
 
     #[test]
