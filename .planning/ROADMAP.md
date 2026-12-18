@@ -2899,13 +2899,13 @@ Plans:
   3. Schedule rows dated `deletedBy: 98` carry the sub-phase that actually deletes them, and the schedule tests are green
   4. The app still builds and runs with the sidecar spawned for the families not yet cut over
 
-**Plans:** 2/13 plans executed
+**Plans:** 3/13 plans executed
 
 Plans:
 **Wave 1**
 - [x] 98-02-PLAN.md — schedule rows dated 98 re-dated by last caller (info, engineWine, humbleShortcuts, launchPortComplete, storeMirror); D-12 check 4 re-homed to Phase 99
 - [x] 98-03-PLAN.md — schedule rows dated 98 re-dated by last caller (sideload, GOG, Legendary, Nile, Steam schedules)
-- [ ] 98-04-PLAN.md — new gamelib-app crate: the connectivity state machine, golden-pinned against the TS monitor, in CI
+- [x] 98-04-PLAN.md — new gamelib-app crate: the connectivity state machine, golden-pinned against the TS monitor, in CI
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 98-01-PLAN.md — tracer: the NativeHost::app_call seam; clipboard, getMaxCpus and App Management channels native
