@@ -19,14 +19,21 @@
 #[allow(dead_code)]
 mod launch_golden;
 
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use gamelib_engine::launch::step::{SelectArgs, SelectReply};
+use gamelib_gog::elevation::{ElevatedFuture, ElevatedSpawn, ElevationError};
 use gamelib_gog::launch::{
     self,
     redmod::{cyberpunk_mods, set_cyberpunk_mod_config},
+    steps::{prefix_updated_hook, LaunchError},
     LaunchArguments, LaunchRequest,
 };
+use gamelib_gog::runner::SeamFuture;
+use gamelib_gog::setup::{SetupSteps, StepFailed, WineCommand};
 use gamelib_gog::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
+use gamelib_launch::prepare::installed_games;
 use gamelib_launch::runner::stream::LogHandOff;
 use gamelib_log::frame::FrameTarget;
 use launch_golden::{build_world, call_value, same_on_host, Sentinels, World};
@@ -40,7 +47,7 @@ const LAUNCH_FLOOR: usize = 56;
 /// The tracer case: the native mac launch.
 const TRACER: &str = "launch--darwin--native";
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 7] = [
+const DELTAS: [&str; 8] = [
     "gog-redmod-logs-to-the-game-log-under-gog",
     "gog-comet-stopped-on-every-launch-outcome",
     "gog-comet-redacts-tokens-across-chunks",
@@ -48,6 +55,7 @@ const DELTAS: [&str; 7] = [
     "gog-launch-prefix-log-names-no-path",
     "gog-comet-disabled-log-is-not-observed",
     "gog-launch-runner-rejection-text-is-fixed",
+    "gog-launch-setup-runs-on-the-launch-engine",
 ];
 
 // ---------------------------------------------------------------------------------------------------------
@@ -58,6 +66,7 @@ const DELTAS: [&str; 7] = [
 /// named by more than one difference; each one is its own function.
 fn apply_deltas(id: &str, expected: &mut Value) {
     delta_prefix_log(id, expected);
+    delta_setup_on_the_launch_engine(id, expected);
     delta_comet_disabled_log(id, expected);
     delta_run_error_text(id, expected);
     delta_redmod_success(id, expected);
@@ -74,6 +83,65 @@ fn delta_prefix_log(id: &str, expected: &mut Value) {
     ) {
         expected["logs"][0]["text"] = json!("Created/Updated Wineprefix");
     }
+}
+
+/// G-92.2-2: the setup inside a launch runs on the engine the launch selected, so neither case asks the engine step or the
+/// Wine check again, and a step that would have refused no longer skips the setup: that case runs it, as the other does.
+fn delta_setup_on_the_launch_engine(id: &str, expected: &mut Value) {
+    let refused = match id {
+        "setup--darwin--prefix-updated" => false,
+        "setup--darwin--engine-refused" => true,
+        _ => return,
+    };
+    const CHANNELS: [&str; 2] = ["engine_launch_select", "launch_check_wine_before_launch"];
+    let rust = expected["rust"].as_array_mut().expect("rust");
+    rust.retain(|call| !CHANNELS.iter().any(|channel| call[0] == json!(channel)));
+    let timeline = expected["timeline"].as_array_mut().expect("timeline");
+    let gone: Vec<usize> = (0..timeline.len())
+        .filter(|at| {
+            CHANNELS
+                .iter()
+                .any(|channel| timeline[*at] == json!(format!("rust {channel}")))
+        })
+        .collect();
+    timeline.retain(|entry| {
+        !CHANNELS
+            .iter()
+            .any(|channel| *entry == json!(format!("rust {channel}")))
+    });
+    for log in expected["logs"].as_array_mut().expect("logs") {
+        let step = log["step"].as_u64().unwrap_or(0) as usize;
+        let before = gone.iter().filter(|at| **at < step).count();
+        log["step"] = json!(step - before);
+    }
+    if !refused {
+        return;
+    }
+    // What running the setup records, read from the recording of the case that ran it.
+    let (_, ran) = case_named("setup--darwin--prefix-updated");
+    let verify = ran["launcherCalls"]
+        .as_array()
+        .and_then(|calls| {
+            calls
+                .iter()
+                .find(|c| c["step"] == json!("verifyWinePrefix"))
+        })
+        .expect("the setup that ran verified its prefix")
+        .clone();
+    expected["launcherCalls"]
+        .as_array_mut()
+        .expect("launcherCalls")
+        .push(verify);
+    let timeline = expected["timeline"].as_array_mut().expect("timeline");
+    let at = timeline
+        .iter()
+        .position(|entry| entry.as_str() == Some("frontend gameStatusUpdate launching"))
+        .expect("the hook's status is on the timeline");
+    timeline.insert(at, json!("launcher.verifyWinePrefix"));
+    // The `no usable engine` line gives way to what the setup says, one step later (after the prefix check).
+    let mut no_manifest = ran["logs"][1].clone();
+    no_manifest["step"] = json!(at + 1);
+    expected["logs"][1] = no_manifest;
 }
 
 /// A disabled comet log sends nothing, so nothing observes the lines the TS writer was handed and dropped.
@@ -612,6 +680,147 @@ async fn every_launch_golden_replays() {
     assert_eq!(count, all.len(), "MANIFEST count");
     assert_eq!(floor, LAUNCH_FLOOR, "MANIFEST floor");
     assert_floor("launch", all.len(), floor);
+}
+
+/// G-92.2-2: a setup inside a launch runs on the engine the launch selected. It asks no engine step of its own and releases
+/// none, whatever a second step would have answered.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_setup_inside_a_launch_asks_no_engine_step_and_releases_no_engine() {
+    for name in [
+        "setup--darwin--prefix-updated",
+        "setup--darwin--engine-refused",
+    ] {
+        let (id, golden) = case_named(name);
+        let world = build_world(&id, &golden, Sentinels::default(), None).unwrap();
+        run_entry(&world, &golden).await.unwrap();
+        assert_eq!(
+            (
+                world.records.engine_steps.load(Ordering::SeqCst),
+                world.records.engine_releases.load(Ordering::SeqCst),
+            ),
+            (0, 0),
+            "{id}: (engine steps, engine releases)"
+        );
+    }
+}
+
+/// A setup that only checks its prefix: it runs on the launch's settings, so the engine side is never asked.
+struct HookSetup;
+
+impl SetupSteps for HookSetup {
+    fn game_settings(&self, _app_name: &str) -> Value {
+        json!({})
+    }
+
+    fn engine_step<'a>(&'a self, _args: SelectArgs) -> SeamFuture<'a, SelectReply> {
+        unreachable!("a setup inside a launch asks no engine step")
+    }
+
+    fn launch_settings(&self, _key: &str, _stored: &Value) -> Value {
+        unreachable!("the launch settings are handed in")
+    }
+
+    fn end_engine_launch(&self, _key: &str) {
+        unreachable!("a setup inside a launch releases no engine")
+    }
+
+    fn check_wine<'a>(&'a self, _app: &'a str, _settings: &'a Value) -> SeamFuture<'a, bool> {
+        unreachable!("the launch checked its Wine")
+    }
+
+    fn verify_wine_prefix<'a>(
+        &'a self,
+        _settings: &'a Value,
+    ) -> SeamFuture<'a, Result<(), StepFailed>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn wine_path_win<'a>(
+        &'a self,
+        path: &'a str,
+        _settings: &'a Value,
+    ) -> SeamFuture<'a, Result<String, StepFailed>> {
+        Box::pin(async move { Ok(path.to_string()) })
+    }
+
+    fn run_wine_command<'a>(
+        &'a self,
+        _command: WineCommand,
+    ) -> SeamFuture<'a, Result<(), StepFailed>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+struct NoSpawn;
+
+impl ElevatedSpawn for NoSpawn {
+    fn spawn<'a>(&'a self, _args: Vec<String>, _cwd: Option<String>) -> ElevatedFuture<'a> {
+        Box::pin(async { Err(ElevationError::Spawn) })
+    }
+}
+
+/// Runs the launch's prefix hook for the setup case's game, with `installed_games` holding `listed` in a marked folder.
+/// `broken` makes the game's manifest unreadable, so the setup fails. Answers the hook's answer, the file afterwards and
+/// the general log.
+async fn run_hook(broken: bool, listed: &str) -> (Result<(), LaunchError>, String, Vec<Value>) {
+    let (id, golden) = case_named("setup--darwin--prefix-updated");
+    let world = build_world(&id, &golden, Sentinels::default(), None).unwrap();
+    if broken {
+        // A manifest that is there and cannot be read.
+        std::fs::create_dir_all(world.ctx.paths.manifests_dir.join(&world.app)).unwrap();
+    }
+    let folder = world.roots.root.join("bottle");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join(installed_games::FILE_NAME), listed).unwrap();
+
+    let answer = prefix_updated_hook(
+        &world.ctx,
+        &HookSetup,
+        &NoSpawn,
+        false,
+        &world.app,
+        &json!({}),
+        Some(&folder),
+    )
+    .await;
+
+    let file = std::fs::read_to_string(folder.join(installed_games::FILE_NAME)).unwrap();
+    let logs = world.recorded.logs.lock().unwrap().clone();
+    (answer, file, logs)
+}
+
+/// G-92.2-2: the folder was marked before the setup ran. A setup that fails takes the game back out, so the next launch
+/// runs it again; a setup that succeeds leaves the mark.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_setup_that_fails_inside_a_launch_takes_the_game_back_out_of_the_folder() {
+    let listed = format!("[\"other\",\"{}\"]", launch_golden::APP);
+
+    let (answer, file, _) = run_hook(true, &listed).await;
+    assert!(answer.is_err(), "the setup was to fail");
+    assert_eq!(file, "[\"other\"]");
+
+    let (answer, file, _) = run_hook(false, &listed).await;
+    assert_eq!(answer, Ok(()));
+    assert_eq!(file, listed);
+}
+
+/// A mark that cannot be taken back is one fixed line with no path, and the setup's own error is still the answer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_mark_that_cannot_be_taken_back_is_logged_and_the_setup_error_is_answered() {
+    let (removed, _, _) = run_hook(true, "[]").await;
+    let (answer, file, logs) = run_hook(true, "not json").await;
+
+    assert_eq!(answer, removed);
+    assert_eq!(file, "not json");
+    let line = format!(
+        "Could not take {} back out of the bottle after its setup failed",
+        launch_golden::APP
+    );
+    assert!(
+        logs.iter()
+            .any(|log| log["prefix"] == "Gog" && log["text"] == json!(line)),
+        "{logs:?}"
+    );
 }
 
 /// The vacuous-pass guard: the manifest counts the files on disk and the floor is the one 92-10 recorded.
