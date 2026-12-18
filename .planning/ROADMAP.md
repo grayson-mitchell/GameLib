@@ -1963,7 +1963,7 @@ Gap closure (92.2-HUMAN-UAT, 2026-12-18):
 - [ ] 92.2-26-PLAN.md — Library-after-sign-in instrumentation only; gaps stay open (G-92.2-5, G-92.2-6b)
 **Wave 2**
 - [ ] 92.2-27-PLAN.md — nile setup inside a launch on the launch's engine, with the undo (G-92.2-2)
-- [ ] 92.2-28-PLAN.md — GOG "didn't start" launch dialog, shared decision, key in 49 locales (G-92.2-2)
+- [ ] 92.2-28-PLAN.md — Run records its error-handler verdict; GOG "didn't start" launch dialog; key in 49 locales (G-92.2-2)
 **Wave 3**
 - [ ] 92.2-29-PLAN.md — Amazon "didn't start" launch dialog; combined launch-path test run (G-92.2-2)
 
