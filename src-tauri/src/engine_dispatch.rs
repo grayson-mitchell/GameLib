@@ -854,6 +854,10 @@ mod tests {
     }
 
     fn built(emitter: Arc<dyn FrontendEmitter>) -> EngineCtx {
+        built_with(emitter, LiveCatalog::default())
+    }
+
+    fn built_with(emitter: Arc<dyn FrontendEmitter>, i18n: LiveCatalog) -> EngineCtx {
         build_ctx(
             Arc::new(StoreHost::new()),
             Path::new("/fake/userData"),
@@ -862,22 +866,15 @@ mod tests {
             Arc::clone(&emitter),
             Arc::new(ShellEngineUi::silent(emitter)),
             Shutdown::new(),
-            LiveCatalog::default(),
+            i18n,
         )
     }
 
     #[test]
     fn a_built_context_renders_the_launch_dialog_in_the_users_language() {
         // G-92.2-2: `build_ctx` chained no catalog, so every Rust dialog answered its English default.
-        let emitter: Arc<dyn FrontendEmitter> = Arc::new(Pushes::default());
-        let ctx = build_ctx(
-            Arc::new(StoreHost::new()),
-            Path::new("/fake/userData"),
-            PathBuf::from("/fake/home"),
-            PathBuf::from("/fake/tmp"),
-            Arc::clone(&emitter),
-            Arc::new(ShellEngineUi::silent(emitter)),
-            Shutdown::new(),
+        let ctx = built_with(
+            Arc::new(Pushes::default()),
             LiveCatalog::following(shipped_locales(), || Some("fr".to_owned())),
         );
         let key = "gamelib:box.error.launch.didNotStart";
@@ -895,6 +892,62 @@ mod tests {
 
     fn shipped_locales() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/locales")
+    }
+
+    #[test]
+    fn a_language_change_reaches_the_next_dialog_of_the_same_context() {
+        let language: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(Some("fr".to_owned())));
+        let setting = Arc::clone(&language);
+        let ctx = built_with(
+            Arc::new(Pushes::default()),
+            LiveCatalog::following(shipped_locales(), move || setting.lock().unwrap().clone()),
+        );
+        let none = serde_json::Map::new();
+        let mut title = serde_json::Map::new();
+        title.insert("title".to_owned(), Value::String("Hades".to_owned()));
+        let did_not_start = || {
+            ctx.i18n.t(
+                "gamelib:box.error.launch.didNotStart",
+                "{{title}} didn't start. Check the launch log (Settings > Logs).",
+                &title,
+            )
+        };
+
+        assert!(
+            did_not_start().starts_with("Hades ne s'est pas lancé"),
+            "{}",
+            did_not_start()
+        );
+
+        *language.lock().unwrap() = Some("de".to_owned());
+
+        assert!(
+            did_not_start().starts_with("Hades wurde nicht gestartet"),
+            "{}",
+            did_not_start()
+        );
+        let german: Value = serde_json::from_str(
+            &std::fs::read_to_string(shipped_locales().join("de/translation.json")).unwrap(),
+        )
+        .unwrap();
+        for (key, default, pointer) in [
+            (
+                "box.error.launchAborted",
+                "Launch aborted",
+                "/box/error/launchAborted",
+            ),
+            (
+                "box.error.cx-bottle-not-found.title",
+                "CrossOver bottle not found",
+                "/box/error/cx-bottle-not-found/title",
+            ),
+        ] {
+            let expected = german.pointer(pointer).and_then(Value::as_str).unwrap();
+            assert_ne!(expected, default, "{key}");
+            assert_eq!(ctx.i18n.t(key, default, &none), expected, "{key}");
+        }
+        // What the GOG product API and install-info reads send.
+        assert_eq!(ctx.i18n.language(), "de");
     }
 
     #[test]
