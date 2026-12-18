@@ -10,6 +10,7 @@
 //! `launching` status), then the finish half.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use gamelib_core::paths::LogTarget;
@@ -46,7 +47,7 @@ use crate::elevation::{ElevatedSpawn, SpawnAsyncElevation};
 use crate::game::send_game_status;
 use crate::library::reads::game_info_or_stub;
 use crate::runner::SeamFuture;
-use crate::setup::{setup, GamelibSetupSteps, SetupGameInfo, SetupRequest, SetupSteps};
+use crate::setup::{setup_in_launch, GamelibSetupSteps, SetupGameInfo, SetupRequest, SetupSteps};
 
 /// A launcher step that failed: what the TS threw. `general` is the line for `gamelib.log`, which names no path; `writer`
 /// is the text the game's own launch log gets, which may.
@@ -383,12 +384,18 @@ pub fn log_prefix_updated(ctx: &GogCtx, crossover_bottle: bool) {
 
 /// The gog `launchHooks.prepareLaunch` (`storeManagers/index.ts:58-65`): the setup instructions of the game (92-16), then the
 /// `launching` status. The setup runs through the ports it is handed, so a test scripts them.
+///
+/// It runs on `launch_settings`, the engine overlay this launch selected ([`setup_in_launch`], G-92.2-2).
+/// `updated_folder` is the prefix or bottle whose `installed_games` just gained the game.
+#[allow(clippy::too_many_arguments)]
 pub async fn prefix_updated_hook(
     ctx: &GogCtx,
     steps: &dyn SetupSteps,
     elevated: &dyn ElevatedSpawn,
     windows_paths: bool,
     app_name: &str,
+    launch_settings: &Value,
+    _updated_folder: Option<&Path>,
 ) -> Result<(), LaunchError> {
     let info = game_info_or_stub(ctx, app_name).to_value();
     let request = SetupRequest {
@@ -398,7 +405,7 @@ pub async fn prefix_updated_hook(
         install_redist: true,
         windows_paths,
     };
-    setup(ctx, steps, elevated, request)
+    setup_in_launch(ctx, steps, elevated, request, launch_settings)
         .await
         .map_err(|error| LaunchError::new(format!("Error: {}", error.category())))?;
     send_game_status(ctx, app_name, "launching");
@@ -637,6 +644,8 @@ impl LaunchSteps for GamelibLaunchSteps {
                     &SpawnAsyncElevation::new(ctx.launch.clone()),
                     ctx.platform == Platform::Windows,
                     app_name,
+                    &settings,
+                    begin.updated_folder.as_ref().map(|f| Path::new(&f.path)),
                 )
                 .await?;
             }

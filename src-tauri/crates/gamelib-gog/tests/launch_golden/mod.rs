@@ -17,6 +17,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use gamelib_core::clock::SystemClock;
@@ -635,6 +636,9 @@ pub struct StepRecords {
     pub wine_commands: Mutex<Vec<Value>>,
     pub spawn_async: Mutex<Vec<Value>>,
     pub rust: Mutex<Vec<Value>>,
+    /// How often the setup asked the engine step, and how often it released an engine.
+    pub engine_steps: AtomicUsize,
+    pub engine_releases: AtomicUsize,
 }
 
 /// No elevated launch is ever asked for (a case is a Mac or Linux game, or a Windows one with no setup).
@@ -662,6 +666,7 @@ impl SetupSteps for RigSetup {
 
     fn engine_step<'a>(&'a self, args: SelectArgs) -> SeamFuture<'a, SelectReply> {
         Box::pin(async move {
+            self.records.engine_steps.fetch_add(1, Ordering::SeqCst);
             self.recorded.event("rust engine_launch_select");
             self.records.rust.lock().unwrap().push(json!([
                 "engine_launch_select",
@@ -696,7 +701,9 @@ impl SetupSteps for RigSetup {
         stored.clone()
     }
 
-    fn end_engine_launch(&self, _key: &str) {}
+    fn end_engine_launch(&self, _key: &str) {
+        self.records.engine_releases.fetch_add(1, Ordering::SeqCst);
+    }
 
     fn check_wine<'a>(&'a self, app_name: &'a str, settings: &'a Value) -> SeamFuture<'a, bool> {
         Box::pin(async move {
@@ -1024,6 +1031,9 @@ impl LaunchSteps for ScriptedLaunchSteps {
                 &NoElevation,
                 self.windows_paths,
                 app_name,
+                // The synthetic begin half answers the stored settings and marks no folder.
+                &stored,
+                None,
             )
             .await?;
             self.rust(
