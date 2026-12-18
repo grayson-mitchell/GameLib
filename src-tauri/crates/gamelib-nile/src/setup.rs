@@ -19,7 +19,10 @@
 //! exit code, and a failure asks Try again / Install anyway / Cancel through the dialogs port; the install stall watchdog is
 //! paused for the whole run. On macOS and Linux the engine step decides: a refused step skips the setup, a used engine runs it
 //! through Wine in the game's own bottle and releases the engine afterwards, and a skipped or legacy step checks Wine first
-//! (`Purpose::Setup`). `install` runs the setup on Windows only; the other hosts reach it from the launch hook (92.2-19).
+//! (`Purpose::Setup`). There each program is judged by its exit too, without the question: by the low 8 bits of each valid
+//! return, because that is all of the exit that crosses from Wine, and a failed one fails the setup after every program has
+//! run (delta `nile-setup-off-windows-judges-each-program`, WR-27). `install` runs the setup on Windows only; the other hosts
+//! reach it from the launch hook (92.2-19).
 //! Inside a launch ([`setup_in_launch`]) it runs on the engine the launch selected: a second engine step there probes the
 //! bottle again and its release drops the launch's selection (G-92.2-2, debug gog-crossover-first-launch-fails-silently).
 //!
@@ -58,8 +61,8 @@ use crate::library::log;
 use crate::runner::SeamFuture;
 use crate::{decode, OpSlice, RouteFuture};
 use post_install::{
-    is_file_on_disk, run_post_install_actions_with_retry, PostInstallAction, PostInstallError,
-    PostInstallSpawn, RetryAnswer, SpawnAsyncPostInstall,
+    is_file_on_disk, posix_exit_worked, run_post_install_actions_with_retry, PostInstallAction,
+    PostInstallError, PostInstallSpawn, RetryAnswer, SpawnAsyncPostInstall,
 };
 
 pub const SLICE: OpSlice = OpSlice {
@@ -473,6 +476,7 @@ async fn run_nile_setup(
         return run_nile_windows_post_install(ctx, ports, app_name, title, base_path, &actions)
             .await;
     }
+    let mut failed = false;
     for action in &actions {
         log(
             ctx,
@@ -481,7 +485,7 @@ async fn run_nile_setup(
         );
         let mut parts = vec![action.command.clone()];
         parts.extend(action.args.iter().cloned());
-        let _ = ports
+        let exit = ports
             .steps
             .run_wine_command(WineCommand {
                 command_parts: parts,
@@ -493,6 +497,19 @@ async fn run_nile_setup(
                 start_folder: Some(base_path.to_string()),
             })
             .await;
+        if !exit.is_ok_and(|code| posix_exit_worked(code, action.valid_returns.as_ref())) {
+            failed = true;
+            // The exit only: the action's text can carry a path.
+            let code = exit.map_or_else(|_| "none".to_string(), |code| code.to_string());
+            log(
+                ctx,
+                Level::Warning,
+                &format!("Setup: a PostInstall program did not finish (exit {code})"),
+            );
+        }
+    }
+    if failed {
+        return Err(SetupError::Program);
     }
     Ok(NO_FAILURES)
 }

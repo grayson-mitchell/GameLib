@@ -504,9 +504,16 @@ pub fn post_install_action_worked(
     }
 }
 
-/// Whether an off-Windows exit is one of an action's valid returns.
-pub fn posix_exit_worked(_code: i32, _valid_returns: Option<&Json>) -> bool {
-    true
+/// Whether an exit off Windows is one of an action's valid returns. There the program runs under Wine and its exit reaches
+/// GameLib as a POSIX wait status, which carries only the low 8 bits of the Windows exit code (3010, 1638 and 1641 arrive as
+/// 194, 102 and 105), so each valid return is compared by its low 8 bits. The cost is that a failing code whose low 8 bits
+/// equal a valid one's (256 against 0) counts as done, which nothing off Windows can tell apart (WR-27). Windows compares full
+/// codes ([`post_install_action_worked`]).
+pub fn posix_exit_worked(code: i32, valid_returns: Option<&Json>) -> bool {
+    let low = i64::from(code) & 0xff;
+    valid_returns_for(valid_returns)
+        .iter()
+        .any(|value| value & 0xff == low)
 }
 
 // ---------------------------------------------------------------------------------------------------------
