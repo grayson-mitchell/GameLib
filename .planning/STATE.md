@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.1"
 current_phase_name: Shell cutover — settings, engine facts and shortcuts
 status: executing
-stopped_at: Completed 98.1-05-PLAN.md
-last_updated: "2026-12-18T13:01:32.355Z"
+stopped_at: Completed 98.1-06-PLAN.md
+last_updated: "2026-12-18T13:33:25.082Z"
 last_activity: 2026-12-18
 last_activity_desc: Phase 98.1 execution started
-state_head: 818bd22057ddf0a07d3eddaad146b29611ab4c9e
+state_head: 54f1adc38eecde933eb4a081e6bcdaf4ea950d59
 progress:
   total_phases: 47
   completed_phases: 31
   total_plans: 948
-  completed_plans: 929
+  completed_plans: 930
   percent: 66
 ---
 
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 98.1 (Shell cutover — settings, engine facts and shortcuts) — EXECUTING
-Plan: 6 of 17
+Plan: 7 of 17
 Status: Ready to execute
 Last activity: 2026-12-18 — Phase 98.1 execution started
 
@@ -1037,6 +1037,7 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 98.1 P03 | 19min | 2 tasks | 215 files |
 | Phase 98.1 P04 | 31min | 3 tasks | 27 files |
 | Phase 98.1 P05 | 39min | 2 tasks | 52 files |
+| Phase 98.1 P06 | 27 min | 2 tasks | 53 files |
 
 ## Accumulated Context
 
@@ -2506,6 +2507,7 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 98.1]: 98.1-05: setSetting and writeConfig share one write chain in the sidecar, because the shell answers each rustInvoke on its own thread
 - [Phase 98.1]: 98.1-05: A refused writeConfig also pushes gameSettingWriteFailed; importGame answers status error when its settings write is refused
 - [Phase 98.1]: 98.1-05: Do not live-test settings or installs between 98.1-05 and 98.1-06: the TS settings caches are stale after a Rust write
+- [Phase 98.1]: 98.1-06: TS settings config is read only and uncached; GlobalConfigDeps lost requestRustInvoke; the six set-global game_settings goldens are Rust-replay-only
 
 ### Pending Todos
 
@@ -2970,8 +2972,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-18T13:01:04.595Z
-Stopped at: Completed 98.1-05-PLAN.md
+Last session: 2026-12-18T13:32:57.933Z
+Stopped at: Completed 98.1-06-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

@@ -2948,7 +2948,7 @@ Plans:
   2. Engine/Wine facts that TS assembles before calling Rust today are assembled in Rust
   3. Shortcut channels are served by Rust and their TS handlers are deleted
 
-**Plans:** 5/17 plans executed
+**Plans:** 6/17 plans executed
 
 Plans:
 **Wave 1** (parallel)
@@ -2963,7 +2963,7 @@ Plans:
 - [x] 98.1-05-PLAN.md — every TS settings write goes through Rust; install dialogs await their write; recorder trimmed
 
 **Wave 4**
-- [ ] 98.1-06-PLAN.md — TS settings caches and write methods deleted (reads always fresh); write recorder and alternatives-discovery wire retired
+- [x] 98.1-06-PLAN.md — TS settings caches and write methods deleted (reads always fresh); write recorder and alternatives-discovery wire retired
 
 **Wave 5**
 - [ ] 98.1-07-PLAN.md — setSetting and the three settings reads native on a durable, ordered settings slice; Steam bottle-title routing ported
