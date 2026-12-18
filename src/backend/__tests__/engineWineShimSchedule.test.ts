@@ -454,7 +454,7 @@ export const SCHEDULE: readonly ScheduleRow[] = [
   // 87-26 (D-22 deviation, for the checker and the operator): `getDefaultWineBinary` is read synchronously by
   // `getFactoryDefaults` in config.ts before any rustInvoke transport exists, so it cannot become an async shim over
   // the Rust `default_wine_from_path`; it stays as a twin pinned to the shared `default_wine.json` vectors that
-  // `golden_discovery.rs` replays against the Rust side, and goes with the config in Phase 98.
+  // `golden_discovery.rs` replays against the Rust side, and goes with the config in Phase 98.4.
   {
     name: 'getDefaultWineBinary',
     file: 'src/backend/utils/compatibility_layers.ts',
@@ -462,7 +462,11 @@ export const SCHEDULE: readonly ScheduleRow[] = [
     vectors: 'src/backend/enginewine/__tests__/defaultWineTwin.test.ts',
     callers: COMPATIBILITY_LAYERS_IMPORTERS,
     // 98-02 (2026-12-17): 98 -> 98.1. Only non-test caller `config.ts` (`getFactoryDefaults`, settings, 98.1).
-    deletedBy: 98.1
+    // 98.1-16 (2026-12-19): 98.1 -> 98.4. The one caller is still `config.ts` (`getFactoryDefaults`, which only
+    // `GlobalConfig.getSettings` calls). 98.1 made `GlobalConfig` a read-only slice (98.1-06) but its readers stay:
+    // `protocol.ts`, `appshell/releases.ts`, `appshell/themes.ts` and the sidecar boot, so 98.4 deletes `config.ts`
+    // (`82-STATE-OWNERSHIP.md`, `global-config`, "TS mirror deleted: 98.4").
+    deletedBy: 98.4
   },
   // 87-24 (D-22 deviation): the command runner's `runWineCommand` was a scheduled twin (`createCommandRunner`) pinned to the
   // `wine_command` goldens. 88.2-24 deleted it with its vectors test (`wineCore.oracle.test.ts`) and the test-only env copy; the

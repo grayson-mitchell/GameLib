@@ -36,7 +36,7 @@ pub enum WineKind {
 /// is how discovery answers the renderer.
 ///
 /// An unknown key, such as a stored wine's legacy key, is ignored on decode and so dropped on
-/// re-serialisation, as `wine_valid`'s `persisted_wine` and `check_wine`'s `wine_of` already treat it
+/// re-serialisation, as `check_wine`'s `wine_of` already treats it
 /// (WR-01); an unknown `type` or a missing `bin` still fails. A missing `name` reads as empty, the same
 /// rule `check_wine`'s `wine_of` applies, so a stored wine that passes the Wine check decodes at every
 /// later step (IN-05). The renderer-facing six-key check is the shell's `parse_wine_installation`

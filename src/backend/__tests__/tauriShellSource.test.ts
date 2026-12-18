@@ -483,7 +483,7 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     expect(code).not.toContain('RustInvokeChannel::TraySetIcon')
   })
 
-  test('71-07 rust_dispatch.rs is a flat router: 247 one-line arms and no catch-all arm', () => {
+  test('71-07 rust_dispatch.rs is a flat router: 245 one-line arms and no catch-all arm', () => {
     const router = readTauriShellProductionFile('rust_dispatch.rs')
     // Phase 85 plan 16: 122 -> 123, store_read_only_notice.
     // Phase 86 plan 08: 123 -> 125, info_recent_add and info_recent_remove.
@@ -622,7 +622,8 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
     // 98.1-14 (2026-12-19): 254 -> 253, one arm retired (wine_tool_call; `callTool` is native). Measured 253.
     // 253 -> 250 at 98.1-14 (2026-12-19): the tool-settings, non-crossover-engine and GOG offline-installer arms are retired.
     // 98.1-15 (2026-12-19): 250 -> 247, the shortcuts_exist, shortcuts_steam_add and shortcuts_steam_is_added arms are retired. Measured 247.
-    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(247)
+    // 98.1-16 (2026-12-19): 247 -> 245, the wine_valid and wine_discover_crossover arms are retired (no TS sender). Measured 245.
+    expect((router.match(DISPATCH_ARM_LINE_RE) ?? []).length).toBe(245)
     expect(router).not.toContain('_ =>')
   })
 
@@ -991,21 +992,9 @@ describe('REQ-34.1-07 main.rs tray_set_icon dispatch arm (Phase 34.1 Plan 06, D-
       // listener); `wine_manager_refresh`, `wine_manager_install` and `wine_manager_list` went in 88.1-19 (Rust runs them in process).
       'wine_releases_info_ready',
 
-      // Phase 87 plan 24 -- the wine-core op left as an arm, a pass-through into `gamelib-wine`. PROVEN:
-      // `golden_wine_core.rs` replays the 87-08 TS vectors and goldens (19 valid_wine, 61 wine_env, 16
-      // wine_command) against the crate's ops, and `wine_dispatch::tests` drives the arms' validation, the
-      // legacy-key and no-wine answers and the not-ready answer. The caller of `wine_valid` is the
-      // renderer's `wine.isValidVersion` (the `validWine` shim and the TS runner's `runWineCommand` twin were
-      // deleted in 88.2-24). `wine_run_command` and `wine_run_command_for_game` went in 98.1-13: their channels are
-      // native and call the ops in process.
-      'wine_valid',
-
-      // Phase 87 plan 26 -- the wine-discovery ops. PROVEN: `golden_discovery.rs` replays the 87-08 TS goldens
-      // (33 macOS, 18 Linux) and the default-wine vectors against the crate, and `wine_dispatch::tests` drives the
-      // arms' validation (one boolean or nothing, a fixed bad-args literal, not-ready before install) and the
-      // shell's own DiscoveryHost. 98.1-06 retired `wine_discover_alternatives` with its TS shim; the
-      // `discoverCrossover` intra-phase shim (enginewine/intraPhase.ts) went with the engine TS (87-56).
-      'wine_discover_crossover',
+      // Phase 87 plan 24's wine-core op `wine_valid` and plan 26's `wine_discover_crossover` left this list in
+      // 98.1-16: neither had a TS sender, so their arms are retired. The crate ops stay (`golden_wine_core.rs`,
+      // `golden_discovery.rs`), and the native `wine.isValidVersion` calls `wine_valid` in process.
 
       // Phase 87 plan 34 -- the DXVK family's one op. PROVEN: `wine_dispatch::tests` drives the arm's strict
       // decode (one object, a fixed bad-args literal, not-ready before install) and the shell's own host facts

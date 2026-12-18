@@ -162,8 +162,6 @@ pub(crate) enum RustInvokeChannel {
     InfoWikiGet,
     InfoWikiCacheClear,
     WineReleasesInfoReady,
-    WineValid,
-    WineDiscoverCrossover,
     ConnectivityStatus,
     ConnectivityRecheck,
     EngineBottlePrepare,
@@ -413,8 +411,6 @@ impl RustInvokeChannel {
         RustInvokeChannel::InfoWikiGet,
         RustInvokeChannel::InfoWikiCacheClear,
         RustInvokeChannel::WineReleasesInfoReady,
-        RustInvokeChannel::WineValid,
-        RustInvokeChannel::WineDiscoverCrossover,
         RustInvokeChannel::ConnectivityStatus,
         RustInvokeChannel::ConnectivityRecheck,
         RustInvokeChannel::EngineBottlePrepare,
@@ -664,8 +660,6 @@ impl RustInvokeChannel {
             "info_wiki_get" => Some(RustInvokeChannel::InfoWikiGet),
             "info_wiki_cache_clear" => Some(RustInvokeChannel::InfoWikiCacheClear),
             "wine_releases_info_ready" => Some(RustInvokeChannel::WineReleasesInfoReady),
-            "wine_valid" => Some(RustInvokeChannel::WineValid),
-            "wine_discover_crossover" => Some(RustInvokeChannel::WineDiscoverCrossover),
             "connectivity_status" => Some(RustInvokeChannel::ConnectivityStatus),
             "connectivity_recheck" => Some(RustInvokeChannel::ConnectivityRecheck),
             "engine_bottle_prepare" => Some(RustInvokeChannel::EngineBottlePrepare),
@@ -917,8 +911,6 @@ impl RustInvokeChannel {
             RustInvokeChannel::InfoWikiGet => "info_wiki_get",
             RustInvokeChannel::InfoWikiCacheClear => "info_wiki_cache_clear",
             RustInvokeChannel::WineReleasesInfoReady => "wine_releases_info_ready",
-            RustInvokeChannel::WineValid => "wine_valid",
-            RustInvokeChannel::WineDiscoverCrossover => "wine_discover_crossover",
             RustInvokeChannel::ConnectivityStatus => "connectivity_status",
             RustInvokeChannel::ConnectivityRecheck => "connectivity_recheck",
             RustInvokeChannel::EngineBottlePrepare => "engine_bottle_prepare",
@@ -4311,27 +4303,6 @@ impl WineReleasesInfoReadyArgs {
     pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
         let releases_info = serde_json::from_value(args.first().ok_or_else(|| "wine_releases_info_ready:bad-args".to_string())?.clone()).map_err(|_| "wine_releases_info_ready:bad-args".to_string())?;
         Ok(Self { releases_info })
-    }
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct WineValidArgs {
-    pub(crate) wine: Value,
-}
-
-impl WineValidArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let wine = serde_json::from_value(args.first().ok_or_else(|| "wine_valid:bad-args".to_string())?.clone()).map_err(|_| "wine_valid:bad-args".to_string())?;
-        Ok(Self { wine })
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct WineDiscoverCrossoverArgs;
-
-impl WineDiscoverCrossoverArgs {
-    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
-        Ok(Self)
     }
 }
 

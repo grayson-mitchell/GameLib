@@ -207,10 +207,9 @@ const RUST_INVOKE_TIMEOUT_MS = 60_000
  * into a rejected `getAlternativeWine`.
  *
  * Seventh (Phase 87, 87-24: a wine command with no time limit of its own) was retired by 98.1-13: its caller is a
- * native channel of the shell. The existence check `wine_valid` stays bounded.
+ * native channel of the shell.
  *
  * Eighth (Phase 87, 87-26) was wine discovery's refresh-then-look op, retired by 98.1-06 with its TS shim.
- * `wine_discover_crossover` is one `mdfind` with its own 10 s limit and stays bounded.
  *
  * Ninth and tenth (87-34, 87-35: the DXVK install and the Winetricks reads and apply) were retired by 98.1-12: their
  * callers are native channels of the shell.

@@ -247,7 +247,8 @@ describe('rustInvokeArgs', () => {
     // `gog_check_offline_installer` have no TS caller left.
     // 98.1-15 (2026-12-19): 250 -> 247, shortcuts_exist, shortcuts_steam_add and shortcuts_steam_is_added retired
     // (their channels are native; `shortcuts_native` calls the ops in process). Measured 247.
-    expect(RUST_INVOKE_CHANNELS).toHaveLength(247)
+    // 98.1-16 (2026-12-19): 247 -> 245, wine_valid and wine_discover_crossover retired (no TS sender). Measured 245.
+    expect(RUST_INVOKE_CHANNELS).toHaveLength(245)
   })
 
   it('accepts only one strict bounded appId for steambridge_bridge_bottle_settings (97.3-12)', () => {

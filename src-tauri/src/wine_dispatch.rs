@@ -1089,54 +1089,6 @@ pub(crate) fn rpc_wine_releases_info_ready(args: &[Value]) -> Result<Value, Stri
     Ok(answered)
 }
 
-/// What the `wine_valid` arm asks the crate about a persisted wine, from a value the sidecar sent: `None`
-/// when it is no usable installation (not an object, no string `bin`, no `type` of the four), which the
-/// TS `validWine` answered `false` and so does this, never a rejection (the Windows factory default is
-/// `{}`, and a stored wine may carry a legacy key). Otherwise the six declared keys only: `name` as text
-/// (empty when absent, the crate does not read it), and each of `lib`, `lib32` and `wineserver` when it is
-/// text. Nothing else the sidecar sent reaches the crate (T-87-70).
-fn persisted_wine(value: &Value) -> Option<Map<String, Value>> {
-    let Value::Object(wine) = value else {
-        return None;
-    };
-    let bin = wine.get("bin").filter(|bin| bin.is_string())?;
-    let kind = wine
-        .get("type")
-        .and_then(Value::as_str)
-        .filter(|kind| WINE_KINDS.contains(kind))?;
-    let mut kept = Map::new();
-    kept.insert("bin".to_string(), bin.clone());
-    kept.insert(
-        "name".to_string(),
-        match wine.get("name") {
-            Some(name) if name.is_string() => name.clone(),
-            _ => Value::String(String::new()),
-        },
-    );
-    kept.insert("type".to_string(), Value::String(kind.to_string()));
-    for key in ["lib", "lib32", "wineserver"] {
-        if let Some(text) = wine.get(key).filter(|text| text.is_string()) {
-            kept.insert(key.to_string(), text.clone());
-        }
-    }
-    Some(kept)
-}
-
-/// The `wine_valid` `rustInvoke` arm (the `validWine` shim, 87-24): exactly one argument, which is
-/// [`persisted_wine`]'d (a value that is no installation, or `null`, is `false`), then the crate with the
-/// Darwin release the shell reads. Existence checks only; nothing is spawned (T-87-70).
-pub(crate) fn rpc_wine_valid(args: &[Value]) -> Result<Value, String> {
-    WineValidArgs::from_args(args)?;
-    let [wine] = args else {
-        return Err("wine_valid:bad-args".to_string());
-    };
-    let Some(wine) = persisted_wine(wine) else {
-        // Not asked of the crate, so "no wine" is `false` before and after the install alike.
-        return Ok(Value::Bool(false));
-    };
-    rpc_wine_op(wine_ctx(), "wine_valid", &wine_valid_args(&wine))
-}
-
 // ── A wine command (`runWineCommand`, `runWineCommandForGame`) ───────────────────────────────────────
 
 /// The longest command part, install path and start folder `runWineCommand` takes, in characters.
@@ -1612,16 +1564,6 @@ pub(crate) fn rpc_wine_tool_call(args: &[Value]) -> Result<Value, String> {
         "wine_tool_call",
         &[request.clone(), wine_run_host()],
     )
-}
-
-/// The `wine_discover_crossover` `rustInvoke` arm (the `discoverCrossover` intra-phase shim, 87-26): no
-/// argument. One `mdfind` through the crate's labelled Helper spawn, with its own 10 s limit.
-pub(crate) fn rpc_wine_discover_crossover(args: &[Value]) -> Result<Value, String> {
-    WineDiscoverCrossoverArgs::from_args(args)?;
-    if !args.is_empty() {
-        return Err("wine_discover_crossover:bad-args".to_string());
-    }
-    rpc_wine_op(wine_ctx(), "wine_discover_crossover", args)
 }
 
 #[cfg(test)]
@@ -2795,52 +2737,6 @@ mod tests {
     }
 
     #[test]
-    fn a_persisted_wine_keeps_its_six_keys_and_a_non_wine_is_nothing() {
-        let kept = persisted_wine(&json!({
-            "bin": "/b", "name": "n", "type": "proton", "lib": "/l", "lib32": 7,
-            "wineserver": null, "legacyKey": { "x": 1 }
-        }))
-        .unwrap();
-        let mut keys: Vec<&str> = kept.keys().map(String::as_str).collect();
-        keys.sort_unstable();
-        assert_eq!(keys, ["bin", "lib", "name", "type"]);
-        // The name is not read by the crate, so an absent one is empty rather than a refusal.
-        let nameless = persisted_wine(&json!({ "bin": "", "type": "wine" })).unwrap();
-        assert_eq!(nameless["name"], json!(""));
-        for not_a_wine in [
-            json!(null),
-            json!("wine"),
-            json!({}),
-            json!({ "name": "n", "type": "wine" }),
-            json!({ "bin": 1, "type": "wine" }),
-            json!({ "bin": "/b", "type": "dosbox" }),
-            json!({ "bin": "/b" }),
-        ] {
-            assert_eq!(persisted_wine(&not_a_wine), None, "{not_a_wine}");
-        }
-    }
-
-    #[test]
-    fn the_valid_arm_answers_false_for_no_wine_and_not_ready_for_a_wine_before_install() {
-        assert!(wine_ctx().is_none());
-        // No wine is false before the context exists, as it was in the TS (no crate is asked).
-        for none in [
-            json!(null),
-            json!({}),
-            json!({ "bin": "/b", "type": "dosbox" }),
-        ] {
-            assert_eq!(rpc_wine_valid(&[none]), Ok(json!(false)));
-        }
-        assert_eq!(
-            rpc_wine_valid(&[json!({ "bin": "/b", "name": "n", "type": "wine", "legacy": 1 })]),
-            Err("wine_valid:not-ready".to_string())
-        );
-        for bad in [vec![], vec![json!(null), json!(null)]] {
-            assert_eq!(rpc_wine_valid(&bad), Err("wine_valid:bad-args".to_string()));
-        }
-    }
-
-    #[test]
     fn the_run_command_arm_takes_one_object_and_adds_the_host_facts() {
         assert!(wine_ctx().is_none());
         for bad in [
@@ -3022,22 +2918,6 @@ mod tests {
             .collect();
         assert!(names.contains(&"Wine-Test"), "{answer}");
         assert!(!answer.to_string().contains("SECRET"));
-    }
-
-    #[test]
-    fn the_discovery_arm_takes_nothing_and_answers_not_ready_before_install() {
-        assert!(wine_ctx().is_none());
-        assert_eq!(
-            rpc_wine_discover_crossover(&[]),
-            Err("wine_discover_crossover:not-ready".to_string())
-        );
-        for bad in [vec![json!(true)], vec![json!("/SECRET-PATH")]] {
-            assert_eq!(
-                rpc_wine_discover_crossover(&bad),
-                Err("wine_discover_crossover:bad-args".to_string()),
-                "{bad:?}"
-            );
-        }
     }
 
     #[test]

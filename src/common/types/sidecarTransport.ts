@@ -1048,26 +1048,6 @@ export const RUST_INFO_WIKI_CACHE_CLEAR = 'info_wiki_cache_clear' as const
 export const RUST_WINE_RELEASES_INFO_READY = 'wine_releases_info_ready' as const
 
 /**
- * Phase 87 (SVC-02, 87-24): `wine_valid` is `validWine`'s body: whether a wine installation can run, by the
- * existence of the binaries its type needs (a `wine` needs its `wineserver` too, a macOS toolkit needs
- * Darwin 14). Existence checks only, nothing is spawned. Args: one `WineInstallation` (or `null`, which is
- * `false`). The shell reads the Darwin release itself and keeps only the six declared installation keys, so
- * a persisted wine carrying a legacy key, or the Windows factory `{}`, answers as the TS `validWine` did
- * (`false`, never a rejection). Resolves a boolean. The sidecar's `validWine` shim (`enginewine/wineCore.ts`) was
- * its one caller and went with the TS command runner in 88.2-24; the renderer's `wine.isValidVersion` is a native
- * channel over the same op.
- */
-export const RUST_WINE_VALID = 'wine_valid' as const
-
-/**
- * Phase 87 (SVC-02, 87-26): `wine_discover_crossover` is `getCrossover`'s body: the CrossOver installs
- * Spotlight knows (a short labelled `mdfind`), in the order it lists them; an empty list off macOS. Args:
- * none. Resolves the `WineInstallation[]`. Its one TS caller, an intra-phase shim for the engine TS's
- * `resolveCrossoverBinDirAsync`, went with that TS (87-56), so it has no caller now. Bounded (an `mdfind` has a 10 s limit of its own).
- */
-export const RUST_WINE_DISCOVER_CROSSOVER = 'wine_discover_crossover' as const
-
-/**
  * Phase 98 (98-09): the sidecar connectivity mirror's boot seed. `connectivity_status` takes `[]` and answers the Rust connectivity owner's
  * last push, `{ status, retryIn, epoch, seq }` (the same picture a `connectivityMirror` frame carries). A read of memory, so the channel is
  * bounded. Its one caller is `online_monitor.ts`'s mirror at start. Deleted with the mirror in Phase 98.5.
@@ -2005,8 +1985,6 @@ export const RUST_INVOKE_CHANNELS = [
   RUST_INFO_WIKI_GET,
   RUST_INFO_WIKI_CACHE_CLEAR,
   RUST_WINE_RELEASES_INFO_READY,
-  RUST_WINE_VALID,
-  RUST_WINE_DISCOVER_CROSSOVER,
   RUST_CONNECTIVITY_STATUS,
   RUST_CONNECTIVITY_RECHECK,
   RUST_ENGINE_BOTTLE_PREPARE,

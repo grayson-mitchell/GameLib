@@ -18,7 +18,7 @@ export type UmuDeps = { paths: Pick<AppPaths, 'defaultUmuPath'> }
  * Phase 87 (87-26, D-22 deviation): a sync twin of the Rust `default_wine_from_path`, because
  * `getFactoryDefaults` in `config.ts` reads it synchronously before any rustInvoke transport
  * exists. It is pinned to the shared `default_wine.json` vectors by
- * `enginewine/__tests__/defaultWineTwin.test.ts` and deleted with the config in Phase 98.
+ * `enginewine/__tests__/defaultWineTwin.test.ts` and deleted with the config in Phase 98.4.
  */
 export function getDefaultWineBinary(): WineInstallation {
   const wineBin = findExecutableOnPath('wine')

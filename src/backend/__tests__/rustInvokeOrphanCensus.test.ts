@@ -26,7 +26,7 @@ const DECLARING_FILES = new Set([
   'backend/sidecar/sidecarRpc.ts'
 ])
 
-type Owner = '98.1' | '98.2' | '98.3' | '98.4' | '98.5'
+type Owner = '98.2' | '98.3' | '98.4' | '98.5'
 
 const owned = (
   owner: Owner,
@@ -102,11 +102,6 @@ const ORPHANS_OWNED_LATER: Record<string, { owner: Owner; why: string }> = {
       'RUST_STEAMINSTALL_UNINSTALL_NATIVE',
       'RUST_STEAMINSTALL_UPDATE_NATIVE'
     ]
-  ),
-  ...owned(
-    '98.1',
-    'engine and wine facts with no sender: retired with the wine-tools TypeScript 98.1 deletes',
-    ['RUST_WINE_VALID', 'RUST_WINE_DISCOVER_CROSSOVER']
   ),
   // No sender before Phase 98 and no owner's TypeScript left to wait for: 98.5 removes the sidecar, which ends the wire.
   ...owned(
@@ -221,7 +216,8 @@ describe('rustInvoke orphan census (98-13)', () => {
 
   it('anti-vacuity: the transport declares channels and the source walk reads files', () => {
     // 98.1-15 (2026-12-19): 250 -> 247, three shortcut channels retired; the census reads 248.
-    expect(channels.length).toBeGreaterThan(247)
+    // 98.1-16 (2026-12-19): 247 -> 245, `wine_valid` and `wine_discover_crossover` retired; the census reads 246.
+    expect(channels.length).toBeGreaterThan(245)
     expect(sources.length).toBeGreaterThan(500)
   })
 
@@ -239,7 +235,7 @@ describe('rustInvoke orphan census (98-13)', () => {
 
   it('every entry names its sub-phase and a reason', () => {
     for (const [name, { owner, why }] of Object.entries(ORPHANS_OWNED_LATER)) {
-      expect({ name, owner: /^98\.[1-5]$/.test(owner) }).toEqual({
+      expect({ name, owner: /^98\.[2-5]$/.test(owner) }).toEqual({
         name,
         owner: true
       })

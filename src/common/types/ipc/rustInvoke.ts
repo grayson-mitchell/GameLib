@@ -121,7 +121,6 @@ import {
   RUST_STEAMCM_SESSION_RELEASE,
   RUST_STEAMCM_STORE_APPDETAILS,
   RUST_STEAMCM_STORE_ENRICH,
-  RUST_WINE_DISCOVER_CROSSOVER,
   RUST_CONNECTIVITY_STATUS,
   RUST_CONNECTIVITY_RECHECK,
   RUST_ENGINE_BOTTLE_PREPARE,
@@ -224,7 +223,6 @@ import {
   RUST_LAUNCH_SETUP_WRAPPERS,
   RUST_LAUNCH_VERIFY_WINE_PREFIX,
   RUST_WINE_RELEASES_INFO_READY,
-  RUST_WINE_VALID,
   RUST_SAFETY_CHECK_REMOVAL,
   RUST_SAFETY_REMOVE_TREE,
   RUST_STORE_READ_ONLY_NOTICE,
@@ -521,9 +519,8 @@ const humbleActionPair = z
   .strict()
 
 /**
- * A `WineInstallation` (or `null`) as `wine_valid` takes it, opaque to the generated Rust decode
- * (`x-rust-value`). The shell keeps only the six declared keys, each of the declared
- * type, before the crate sees it (T-87-70): a persisted wine with a legacy key still answers.
+ * A `WineInstallation` (or `null`) as `launch_check_wine_before_launch` takes it, opaque to the generated Rust decode
+ * (`x-rust-value`). The shell-style six-key decode is the crate's.
  */
 const wineInstallation = z
   .unknown()
@@ -1516,11 +1513,6 @@ export const rustInvokeArgs = {
   [RUST_WINE_RELEASES_INFO_READY]: z.tuple([
     z.unknown().meta({ title: 'releasesInfo', 'x-rust-value': true })
   ]),
-  // Phase 87 (SVC-02, 87-24): the wine core op. `wine_valid` takes one WineInstallation (or null).
-  [RUST_WINE_VALID]: z.tuple([wineInstallation]),
-  // Phase 87 (SVC-02, 87-26): wine discovery. `wine_discover_crossover` takes nothing; the shell builds the
-  // crate's DiscoveryHost itself (T-87-71).
-  [RUST_WINE_DISCOVER_CROSSOVER]: empty,
   // Phase 98 (98-09): the sidecar connectivity mirror's boot seed: no argument, answers the Rust connectivity owner's last push.
   [RUST_CONNECTIVITY_STATUS]: empty,
   // Phase 98 (98-09): a fresh offline finding for the Rust connectivity owner: `[reason, finding]`, two words of 1 to 128 bytes (Rust decodes them again).
