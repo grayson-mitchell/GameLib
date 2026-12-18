@@ -2085,6 +2085,8 @@ fn run_setup(
         // the process's one install observer. One store open and one task; no download starts before `frontendReady` + 5 s.
         downloads_dispatch::install(app.handle(), std::path::Path::new(&paths.user_data));
     }
+    // Phase 98 (98-11): where the game page's launch-option name is read from (the app's locales folder). Reads nothing, starts nothing.
+    game_native::install(app.handle());
     // Phase 94 (SVC-05, D-20): the one shortcuts context, built right after the host opened. Nothing here
     // spawns a process or waits; an op before this answers not-ready.
     if let Some(paths) = log_paths.as_ref() {

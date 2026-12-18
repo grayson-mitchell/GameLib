@@ -21,6 +21,7 @@ import type {
   InstallParams,
   InstallPlatform,
   KnowFixesInfo,
+  LaunchOption,
   Runner,
   RuntimeName,
   SyncDirection,
@@ -168,6 +169,9 @@ export interface NativeAsync {
     build?: string,
     branch?: string
   ) => Promise<InstallInfo | null>
+  // Phase 98 (98-11): the launch options the game page offers, answered by the Rust `app-shell` slice: Epic and GOG read them in their crate,
+  // the other runners have none; a basic Default option, named in the user's language, comes first when the list is non-empty and has none.
+  getLaunchOptions: (appName: string, runner: Runner) => Promise<LaunchOption[]>
   getLogContent: (args: GetLogFileArgs) => string
   uploadLogFile: (
     name: string,

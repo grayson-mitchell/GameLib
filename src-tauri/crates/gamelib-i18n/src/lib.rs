@@ -9,7 +9,8 @@
 //!
 //! - language resolution is `common/languages.ts`: a shipped code (`nb_NO`) or its BCP-47 tag
 //!   (`nb-NO`) selects that locale directory; anything else (unknown, empty) is `en`;
-//! - only the `translation` (default) and `gamelib` namespaces are loaded; `ns:key` selects one;
+//! - only the `translation` (default), `gamelib` and (since 98-11, the game page's launch-option picker) `gamepage` namespaces are loaded;
+//!   `ns:key` selects one;
 //! - lookup walks the dotted key in the resolved language, then `en`, then the call's inline
 //!   default, never the raw key; empty strings count as missing (`returnEmptyString: false`);
 //! - `{{name}}` interpolation is a single pass with i18next's default HTML escaping of `& < > " ' /`
@@ -43,7 +44,7 @@ pub const SHIPPED_LANGUAGES: &[&str] = &[
     "pt_BR", "ro", "ru", "sr", "sk", "sv", "ta", "tr", "uk", "vi", "zh_Hans", "zh_Hant",
 ];
 
-const NAMESPACES: &[&str] = &["translation", "gamelib"];
+const NAMESPACES: &[&str] = &["translation", "gamelib", "gamepage"];
 const FALLBACK: &str = "en";
 
 /// Resolve a language setting to a shipped directory name, `en` when it is not shipped.

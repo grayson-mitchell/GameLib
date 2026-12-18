@@ -192,7 +192,9 @@ describe('IPC schema coverage (D-15)', () => {
     // registered, the same 3-wide scan-miss margin).
     // Phase 98 Plan 11 (2026-12-18): the invoke floor 56 -> 52; `getExtraInfo` and `getInstallInfo` went native on the `app-shell` slice (57 -> 55
     // registered, `getGameInfo` of 98-10 counted, the same 3-wide scan-miss margin).
-    expect(reg.invoke.size).toBeGreaterThan(52)
+    // Phase 98 Plan 11 (2026-12-18): the invoke floor 52 -> 51; `getLaunchOptions` went native on the `app-shell` slice (55 -> 54 registered, the same
+    // 3-wide scan-miss margin).
+    expect(reg.invoke.size).toBeGreaterThan(51)
     expect(reg.send.size).toBeGreaterThan(26)
     expect(reg.push.size).toBeGreaterThan(30)
   })

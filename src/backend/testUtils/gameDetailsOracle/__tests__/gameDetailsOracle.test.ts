@@ -4,12 +4,9 @@
  * golden or a change in the TypeScript fails here.
  *
  * Eight channels: `getGameInfo`, `getExtraInfo`, `getInstallInfo`, `getLaunchOptions`, `isGameAvailable`, `changeInstallPath`,
- * `changeGameVersionPinnedStatus` and `isNative`. 98-10 ports `getGameInfo` and 98-11 `getExtraInfo` (their TypeScript is deleted, so their goldens are FROZEN below);
- * 98-11 (install and launch options) and 98-12 port the rest and freeze theirs the same way.
+ * `changeGameVersionPinnedStatus` and `isNative`. 98-10 ports `getGameInfo` and 98-11 `getExtraInfo`, `getInstallInfo` and `getLaunchOptions`
+ * (their TypeScript is deleted, so their goldens are FROZEN below); 98-12 ports the rest and freezes theirs the same way.
  */
-import { readFileSync } from 'fs'
-import { join } from 'path'
-import i18next from 'i18next'
 import {
   assertGameManifest,
   GAME_CHANNELS,
@@ -29,9 +26,6 @@ import { LegendaryRouterLibrary } from 'backend/storeManagers/legendary/router/l
 import { NileRouterLibrary } from 'backend/storeManagers/nile/router/nileRouterLibrary'
 import { SideloadRouterLibrary } from 'backend/storeManagers/sideload/router/sideloadRouterLibrary'
 import SteamLibraryManager from 'backend/storeManagers/steam/library'
-
-// The real i18next, not the project's echo automock: `getLaunchOptions` translates `gamepage:launch.default`.
-jest.unmock('i18next')
 
 /** The fewest cases the family may hold: lowering the manifest's floor alone cannot weaken this. */
 const CASE_FLOOR = 130
@@ -115,7 +109,8 @@ const RUNNERS: RunnerWord[] = ['legendary', 'gog', 'nile', 'sideload', 'steam']
 const FROZEN_CHANNELS = [
   'getGameInfo',
   'getExtraInfo',
-  'getInstallInfo'
+  'getInstallInfo',
+  'getLaunchOptions'
 ] as const
 type FrozenChannel = (typeof FROZEN_CHANNELS)[number]
 
@@ -176,92 +171,23 @@ const FROZEN_IDS: Partial<Record<GameChannel, readonly string[]>> = {
     'nile-value',
     'sideload-not-implemented',
     'steam-not-implemented'
+  ],
+  getLaunchOptions: [
+    'gog-empty',
+    'gog-with-basic-default',
+    'gog-without-default',
+    'legendary-answer-not-a-list-rejects',
+    'legendary-default-of-another-type',
+    'legendary-default-with-parameters',
+    'legendary-default-without-type',
+    'legendary-empty',
+    'legendary-with-basic-default',
+    'legendary-without-default',
+    'nile-empty',
+    'sideload-empty',
+    'steam-empty'
   ]
 }
-
-// ── getLaunchOptions ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
-const launchCase = (
-  id: string,
-  description: string,
-  runner: RunnerWord,
-  rust: Scenario['rust'] = {}
-): GameCase => ({
-  id,
-  description,
-  channel: 'getLaunchOptions',
-  runner,
-  args: [APP[runner], runner],
-  scenario: { rust }
-})
-
-const OPTION = { name: 'Safe mode', parameters: '-safe' }
-const BASIC_DEFAULT = { name: 'Default', parameters: '', type: 'basic' }
-
-const LAUNCH_OPTION_CASES: GameCase[] = [
-  launchCase('legendary-empty', 'no options stay empty', 'legendary', {
-    legendary_launch_options: { answer: [] }
-  }),
-  launchCase(
-    'legendary-without-default',
-    'a Default is added in front when others exist and none is the default',
-    'legendary',
-    { legendary_launch_options: { answer: [OPTION] } }
-  ),
-  launchCase(
-    'legendary-with-basic-default',
-    'a basic Default with empty parameters is left alone',
-    'legendary',
-    { legendary_launch_options: { answer: [BASIC_DEFAULT, OPTION] } }
-  ),
-  launchCase(
-    'legendary-default-without-type',
-    'a Default with no type counts as basic',
-    'legendary',
-    {
-      legendary_launch_options: {
-        answer: [{ name: 'Default', parameters: '' }, OPTION]
-      }
-    }
-  ),
-  launchCase(
-    'legendary-default-with-parameters',
-    'a Default that carries parameters is not the default, so one is added',
-    'legendary',
-    {
-      legendary_launch_options: {
-        answer: [{ name: 'Default', parameters: '-x', type: 'basic' }]
-      }
-    }
-  ),
-  launchCase(
-    'legendary-default-of-another-type',
-    'a Default of a non-basic type is not the default, so one is added',
-    'legendary',
-    {
-      legendary_launch_options: {
-        answer: [{ name: 'Default', parameters: '', type: 'altExe' }]
-      }
-    }
-  ),
-  launchCase(
-    'legendary-answer-not-a-list-rejects',
-    'a reply that is not a list rejects',
-    'legendary',
-    { legendary_launch_options: { answer: { not: 'a list' } } }
-  ),
-  launchCase('gog-empty', 'no options stay empty', 'gog', {
-    gog_launch_options: { answer: [] }
-  }),
-  launchCase('gog-without-default', 'a Default is added in front', 'gog', {
-    gog_launch_options: { answer: [OPTION] }
-  }),
-  launchCase('gog-with-basic-default', 'a basic Default is left alone', 'gog', {
-    gog_launch_options: { answer: [BASIC_DEFAULT] }
-  }),
-  launchCase('nile-empty', 'Amazon has no launch options', 'nile'),
-  launchCase('sideload-empty', 'a sideloaded title has none', 'sideload'),
-  launchCase('steam-empty', 'the Steam library manager has none', 'steam')
-]
 
 // ── isGameAvailable ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const availableCase = (
@@ -749,7 +675,6 @@ const NATIVE_CASES: GameCase[] = [
 
 /** The recorder's case tables, by channel. */
 const CASES: Record<Exclude<GameChannel, FrozenChannel>, GameCase[]> = {
-  getLaunchOptions: LAUNCH_OPTION_CASES,
   isGameAvailable: AVAILABLE_CASES,
   changeInstallPath: CHANGE_PATH_CASES,
   changeGameVersionPinnedStatus: PINNED_CASES,
@@ -768,22 +693,6 @@ const idsByChannel = Object.fromEntries(
       CASES[channel as Exclude<GameChannel, FrozenChannel>].map((c) => c.id)
   ])
 ) as Record<GameChannel, string[]>
-
-beforeAll(async () => {
-  const gamepage = JSON.parse(
-    readFileSync(
-      join(__dirname, '../../../../../public/locales/en/gamepage.json'),
-      'utf8'
-    )
-  ) as Record<string, unknown>
-  await i18next.init({
-    lng: 'en',
-    fallbackLng: 'en',
-    ns: ['gamepage'],
-    defaultNS: 'gamepage',
-    resources: { en: { gamepage } }
-  })
-})
 
 describe('the game oracle (98-10)', () => {
   it('holds one case per golden, above the floor', () => {

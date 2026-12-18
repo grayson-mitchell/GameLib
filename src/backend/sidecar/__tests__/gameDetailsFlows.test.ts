@@ -169,7 +169,6 @@ jest.mock('backend/storeManagers', () => {
     getGame: jest.fn(),
     hasGame: jest.fn(() => true),
     changeGameInstallPath: jest.fn(),
-    getLaunchOptions: jest.fn(),
     changeVersionPinnedStatus: jest.fn(),
     refresh: jest.fn(),
     getListOfGames: jest.fn(),
@@ -337,7 +336,6 @@ type ManagerMock = Record<
   | 'changeVersionPinnedStatus'
   | 'getCyberpunkMods'
   | 'getGame'
-  | 'getLaunchOptions'
   | 'getListOfGames'
   | 'hasGame'
   | 'refresh'
@@ -425,7 +423,6 @@ async function flush(): Promise<void> {
 const ALL_13_CHANNELS: [string, unknown[]][] = [
   ['getGameSettings', ['app-1', 'legendary']],
   ['isGameAvailable', [{ appName: 'app-1', runner: 'legendary' }]],
-  ['getLaunchOptions', ['app-1', 'legendary']],
   ['kill', ['app-1', 'legendary']],
   ['repair', ['app-1', 'legendary']],
   ['changeInstallPath', [{ appName: 'app-1', path: '/x', runner: 'legendary' }]]
@@ -505,23 +502,6 @@ describe('sidecar game-details/settings flows (Phase 34.2 Plan 04)', () => {
     // Proves the object was NOT unwrapped into positional args — appName
     // arrived intact as a single field of the object, not args[0]/args[1].
     expect(steamManager.getGame).toHaveBeenCalledWith('app-object-arg')
-  })
-
-  it('REQ-34.2-01 getLaunchOptions (invoke) resolves the real LaunchOption[] from the mocked manager', async () => {
-    legendaryManager.getLaunchOptions.mockResolvedValue([
-      { name: 'Custom', parameters: '-windowed', type: 'basic' }
-    ])
-
-    const { input, frames } = boot()
-    writeInvoke(input, 'lo-1', 'getLaunchOptions', ['app-1', 'legendary'])
-    await flush()
-
-    const response = findResponse(frames, 'lo-1')
-    expect(response?.ok).toBe(true)
-    expect(legendaryManager.getLaunchOptions).toHaveBeenCalledWith('app-1')
-    expect(
-      (response?.result as { name: string }[]).some((o) => o.name === 'Custom')
-    ).toBe(true)
   })
 
   it('REQ-34.2-01 kill (invoke) calls callAbortController BEFORE .stop() — call-order proof', async () => {

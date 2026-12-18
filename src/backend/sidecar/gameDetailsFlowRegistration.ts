@@ -3,7 +3,7 @@
  * and 05, D-01/D-03/D-04/D-08, REQ-34.2-01/REQ-34.2-03/REQ-34.2-08/
  * REQ-34.2-09/REQ-34.2-10/REQ-34.2-14).
  *
- * Registers the 7 game-details/settings/override channels (6 invoke + 1
+ * Registers the 6 game-details/settings/override channels (5 invoke + 1
  * send) the game-details page and its settings/override affordances depend
  * on, onto platformApi's `ipcMain` recorder, importing the REAL
  * `backend/gamedetails/dispatch.ts` bodies plan 34.2-02 extracted unchanged
@@ -19,7 +19,7 @@
  *     - `getGameSettings` -> `gamedetails/dispatch` (`main.ts:836-838`)
  *     - `isGameAvailable` -> `gamedetails/dispatch` (`main.ts:819`) — takes a
  *       single `{appName, runner}` OBJECT argument, not positional args
- *     - `getLaunchOptions` -> `gamedetails/dispatch` (`main.ts:1259-1261`)
+ *     - (Phase 98, 98-11) `getLaunchOptions` is a native `app-shell` channel, served by Rust; its registration here is gone
  *     - `kill` -> `gamedetails/dispatch` (`main.ts:1247`)
  *     - `repair` -> `gamedetails/dispatch` (`main.ts:1110`) — INVOKE despite
  *       feeling fire-and-forget
@@ -94,7 +94,6 @@ import type { IpcRegistry } from './ipcRegistry'
 import {
   getGameSettings,
   isGameAvailable,
-  getLaunchOptions,
   kill,
   repair,
   changeInstallPath,
@@ -116,7 +115,7 @@ export interface GameDetailsFlowDeps extends GameDetailsDeps {
 }
 
 /**
- * Registers the 7 game-details/settings/override channels (6 invoke + 1
+ * Registers the 6 game-details/settings/override channels (5 invoke + 1
  * send). Called once from `handlers.ts` — this module owns no side effects
  * at import time beyond the imports above; the caller decides when
  * registration onto the handler registry happens.
@@ -146,11 +145,8 @@ export function registerGameDetailsFlows(deps: GameDetailsFlowDeps): void {
       isGameAvailable(deps, args[0] as { appName: string; runner: Runner })
   )
 
-  deps.ipc.handle(
-    'getLaunchOptions',
-    async (_event: unknown, ...args: unknown[]) =>
-      getLaunchOptions(deps, args[0] as string, args[1] as Runner)
-  )
+  // Phase 98 (98-11): `getLaunchOptions` is a native `app-shell` channel (the Rust `game_native::get_launch_options`, with the basic Default
+  // named in the user's language); the sidecar registers no handler for it (one owner).
 
   deps.ipc.handle('kill', async (_event: unknown, ...args: unknown[]) =>
     kill(deps, args[0] as string, args[1] as Runner)

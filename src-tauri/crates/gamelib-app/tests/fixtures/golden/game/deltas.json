@@ -1,5 +1,6 @@
 {
   "getExtraInfo/gog-answer-without-reqs-rejects": "The TypeScript checked the crate's reply with a zod schema and rejected an answer with no reqs; the Rust crate answers a typed extra info, so there is no such answer to refuse and it passes through.",
   "getExtraInfo/legendary-answer-without-reqs-rejects": "The TypeScript checked the crate's reply with a zod schema and rejected an answer with no reqs; the Rust crate answers a typed extra info, so there is no such answer to refuse and it passes through.",
-  "getInstallInfo/nile-rust-rejects": "The TypeScript logged every install-info failure that was not Epic's under GOG's log category (Amazon's included); Rust logs it under the runner's own category (Nile)."
+  "getInstallInfo/nile-rust-rejects": "The TypeScript logged every install-info failure that was not Epic's under GOG's log category (Amazon's included); Rust logs it under the runner's own category (Nile).",
+  "getLaunchOptions/legendary-answer-not-a-list-rejects": "The TypeScript parsed the crate's reply with a zod array schema and rejected with the zod message; Rust refuses an answer that is not a list with a fixed text (the crate answers a typed list, so it cannot occur in practice)."
 }

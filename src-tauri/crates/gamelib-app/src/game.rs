@@ -503,6 +503,67 @@ pub fn shape_install_info(runner: &str, answer: Option<Result<Value, String>>) -
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// getLaunchOptions (98-11)
+// ---------------------------------------------------------------------------------------------
+
+/// The catalog key (`namespace:key`) of the basic option's name, and the English text it falls back to.
+pub const DEFAULT_LAUNCH_NAME_KEY: &str = "gamepage:launch.default";
+pub const DEFAULT_LAUNCH_NAME: &str = "Default";
+
+/// The op (and its arguments, host aside) that answers `runner`'s launch options; `None` for a runner that has none (Amazon, a
+/// sideloaded or Steam title: an empty list).
+pub fn launch_options_op(runner: &str, app_name: &str) -> Option<(&'static str, Vec<Value>)> {
+    match runner {
+        "legendary" => Some((
+            "legendary_launch_options",
+            vec![json!({ "appName": app_name })],
+        )),
+        "gog" => Some(("gog_launch_options", vec![json!(app_name)])),
+        _ => None,
+    }
+}
+
+/// Whether `option` is the basic default the picker already offers: a basic (or untyped) option named `Default` with no parameters.
+fn is_basic_default(option: &Value) -> bool {
+    let basic = match option.get("type") {
+        None => true,
+        Some(Value::String(kind)) => kind == "basic",
+        Some(_) => false,
+    };
+    basic
+        && option.get("name") == Some(&json!("Default"))
+        && option.get("parameters") == Some(&json!(""))
+}
+
+/// A basic default option, named `default_name`, in front of a non-empty list that has none.
+pub fn with_default_launch_option(mut options: Vec<Value>, default_name: &str) -> Vec<Value> {
+    if !options.is_empty() && !options.iter().any(is_basic_default) {
+        options.insert(
+            0,
+            json!({ "name": default_name, "parameters": "", "type": "basic" }),
+        );
+    }
+    options
+}
+
+/// What `getLaunchOptions` answers once the runner's op ran (`answer` is `None` for a runner that has no options: an empty list). A
+/// rejection is the crate's own text; an answer that is not a list is refused with a fixed one.
+pub fn shape_launch_options(
+    answer: Option<Result<Value, String>>,
+    default_name: &str,
+) -> Result<Value, String> {
+    match answer {
+        None => Ok(json!([])),
+        Some(Err(error)) => Err(error),
+        Some(Ok(Value::Array(options))) => Ok(Value::Array(with_default_launch_option(
+            options,
+            default_name,
+        ))),
+        Some(Ok(_)) => Err("getLaunchOptions: the launch options were not a list".to_string()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -785,6 +846,74 @@ mod tests {
                 prefix: "",
                 text: "getInstallInfo not implemented on Sideload Library Manager".to_string(),
             }]
+        );
+    }
+
+    #[test]
+    fn launch_option_ops_exist_for_epic_and_gog_only() {
+        assert_eq!(
+            launch_options_op("legendary", "a"),
+            Some(("legendary_launch_options", vec![json!({ "appName": "a" })]))
+        );
+        assert_eq!(
+            launch_options_op("gog", "1"),
+            Some(("gog_launch_options", vec![json!("1")]))
+        );
+        for runner in ["nile", "sideload", "steam"] {
+            assert_eq!(launch_options_op(runner, "x"), None, "{runner}");
+        }
+        assert_eq!(shape_launch_options(None, "Default"), Ok(json!([])));
+    }
+
+    #[test]
+    fn a_default_is_added_in_front_of_a_non_empty_list_that_has_none() {
+        let safe = json!({ "name": "Safe mode", "parameters": "-safe" });
+        let basic = json!({ "name": "Default", "parameters": "", "type": "basic" });
+        assert_eq!(
+            with_default_launch_option(vec![safe.clone()], "Standard"),
+            vec![
+                json!({ "name": "Standard", "parameters": "", "type": "basic" }),
+                safe.clone()
+            ]
+        );
+        assert!(with_default_launch_option(vec![], "Standard").is_empty());
+        let held = vec![basic.clone(), safe.clone()];
+        assert_eq!(with_default_launch_option(held.clone(), "Standard"), held);
+        let untyped = vec![json!({ "name": "Default", "parameters": "" }), safe.clone()];
+        assert_eq!(
+            with_default_launch_option(untyped.clone(), "Standard"),
+            untyped
+        );
+    }
+
+    #[test]
+    fn a_default_that_is_not_the_basic_one_does_not_count() {
+        for other in [
+            json!({ "name": "Default", "parameters": "", "type": "altExe" }),
+            json!({ "name": "Default", "parameters": "-x", "type": "basic" }),
+            json!({ "name": "Standard", "parameters": "", "type": "basic" }),
+            json!({ "name": "Default", "parameters": "", "type": null }),
+            json!({ "name": "Default", "type": "basic" }),
+        ] {
+            let out = with_default_launch_option(vec![other.clone()], "Default");
+            assert_eq!(out.len(), 2, "{other}");
+            assert_eq!(out[1], other);
+        }
+    }
+
+    #[test]
+    fn launch_options_pass_a_rejection_through_and_refuse_an_answer_that_is_not_a_list() {
+        assert_eq!(
+            shape_launch_options(
+                Some(Err("legendary_launch_options:timeout".to_string())),
+                "Default"
+            ),
+            Err("legendary_launch_options:timeout".to_string())
+        );
+        assert!(shape_launch_options(Some(Ok(json!({ "not": "a list" }))), "Default").is_err());
+        assert_eq!(
+            shape_launch_options(Some(Ok(json!([]))), "Default"),
+            Ok(json!([]))
         );
     }
 

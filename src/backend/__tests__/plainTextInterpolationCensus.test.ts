@@ -66,13 +66,8 @@ const CENSUS: CensusFile[] = [
     plain: [],
     escaped: [],
     inert: ['box.warning.snap.message', 'box.warning.snap.checkbox']
-  },
-  {
-    file: 'src/backend/gamedetails/dispatch.ts',
-    plain: [],
-    escaped: [],
-    inert: ['launch.default']
   }
+  // 98-11: the `gamedetails/dispatch.ts` entry (1 inert call, `launch.default`) is deleted with `getLaunchOptions`; Rust names the option.
 ]
 
 interface TranslateCall {
@@ -196,7 +191,7 @@ function walkSteam(dir: string, out: string[]): void {
 }
 
 describe('plain-text interpolation census (quick 261204-bjt)', () => {
-  it('the table holds 1 plain, 1 escaped and 3 inert calls', () => {
+  it('the table holds 1 plain, 1 escaped and 2 inert calls', () => {
     const count = (pick: (f: CensusFile) => string[]) =>
       CENSUS.reduce((sum, f) => sum + pick(f).length, 0)
     expect({
@@ -214,7 +209,8 @@ describe('plain-text interpolation census (quick 261204-bjt)', () => {
       // 97.3-13: 6 files, 2 plain; bridgeLaunchNotices.ts (its one DRM-failure notice, 1 plain) is deleted with the session reactions.
       // 92.3-18: 5 files, 1 plain; nile/setup.ts (its one setupFailed.message call, 1 plain) is deleted with the TypeScript nile manager.
       // 93-21: 4 files, 1 escaped, 3 inert; downloadmanager/utils.ts (install.failed and install.stalled) is deleted with the TS queue.
-    }).toEqual({ files: 4, plain: 1, escaped: 1, inert: 3 })
+      // 98-11 (2026-12-18): 3 files, 2 inert; gamedetails/dispatch.ts (launch.default, 1 inert) is deleted with getLaunchOptions.
+    }).toEqual({ files: 3, plain: 1, escaped: 1, inert: 2 })
   })
 
   it('every steam file with an options-carrying translate call is classified', () => {

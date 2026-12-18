@@ -25,10 +25,6 @@
 // module resolution; it does not substitute a replacement. ────────────────
 jest.unmock('i18next')
 
-import { readFileSync as readSourceFile } from 'fs'
-import { join } from 'path'
-import i18next from 'i18next'
-
 // ── backend/storeManagers mock -- six fully-mocked managers so no real
 // store manager (and none of their electron-store/network dependencies) is
 // loaded, mirroring crossover_index/__tests__/ratingMap.test.ts's own
@@ -126,49 +122,13 @@ import {
   kill,
   repair,
   changeInstallPath,
-  getLaunchOptions,
   changeGameVersionPinnedStatus
 } from '../dispatch'
 import { createAbortRegistry } from '../../utils/aborthandler/aborthandler'
 
-// IN-04(b) (gap cycle 1, closed 2026-08-23): `gamepage.json` used to be read
-// and `JSON.parse`d TWICE for the same value -- once in the `beforeAll` that
-// seeds the real i18next singleton, once inside the `getLaunchOptions` test
-// that recovers the expected string. Two independent readers of one file can
-// drift (a path typo in one of them would make the test compare i18next's
-// output against a DIFFERENT file's contents and still look green); one
-// module-scope constant cannot. Read at module scope, before any mock can
-// intercept `fs`, which is also where the `readSourceFile` alias is real.
-const GAMEPAGE_RESOURCES = JSON.parse(
-  readSourceFile(
-    join(__dirname, '../../../../public/locales/en/gamepage.json'),
-    'utf-8'
-  )
-)
-
 describe('backend/gamedetails/dispatch.ts (REQ-34.2-01/REQ-34.2-09)', () => {
-  // WR-04 (Phase 34.2 Plan 12): initialize the REAL i18next singleton once
-  // for this suite, reading resources straight off disk rather than a
-  // hand-written fixture. Reading the real locale file is deliberate: the
-  // getLaunchOptions assertion below breaks if `launch.default` is ever
-  // renamed or deleted, which a hardcoded fixture would silently hide.
-  // Guarded by `isInitialized` so this stays safe if another suite in the
-  // same jest worker already initialized the singleton (mirrors
-  // `bootstrapWirings.test.ts`'s own real-i18next precedent).
-  beforeAll(async () => {
-    if (!i18next.isInitialized) {
-      await i18next.init({
-        lng: 'en',
-        fallbackLng: 'en',
-        ns: ['gamepage'],
-        defaultNS: 'gamepage',
-        resources: { en: { gamepage: GAMEPAGE_RESOURCES } },
-        returnEmptyString: false,
-        returnNull: false
-      })
-    }
-  })
-
+  // Phase 98 (98-11): the real i18next singleton is no longer initialized here (it was seeded for `getLaunchOptions`'s translated
+  // Default, which Rust now names); `repair`'s notifications are asserted on `title` alone.
   beforeEach(() => {
     jest.clearAllMocks()
   })
@@ -528,82 +488,8 @@ describe('backend/gamedetails/dispatch.ts (REQ-34.2-01/REQ-34.2-09)', () => {
     expect(logInfoMock).toHaveBeenCalled()
   })
 
-  // ── getLaunchOptions ────────────────────────────────────────────────
-  // WR-04 (Phase 34.2 Plan 12): nothing in this assertion is derived from the
-  // same i18next.t() call the code under test makes. Previously,
-  // `expectedDefaultName` was computed by calling the SAME uninitialized
-  // `i18next.t('launch.default', 'Default', { ns: 'gamepage' })` the code
-  // under test calls -- on i18next 22.5.1 the uninitialized singleton
-  // returns `undefined` (it does not throw, and the inline English default
-  // does not rescue it), and `toEqual` treats `undefined` object properties
-  // as absent, so the assertion passed even if `result[0]` had no `name` at
-  // all. This rewrite compares against the on-disk locale file's own value
-  // (read via the real, now-initialized i18next singleton from the
-  // `beforeAll` above) and explicitly rejects both prior failure modes: the
-  // uninitialized-real-singleton `undefined`, and the project-wide
-  // `__mocks__/i18next.ts` automock's `t: (key) => key` echo.
-  it('REQ-34.2-01 getLaunchOptions prepends a synthesized Default option when options exist but none matches the default predicate', async () => {
-    managerMocks.steam.getLaunchOptions.mockResolvedValue([
-      { name: 'Custom', parameters: '-x', type: 'basic' }
-    ])
-    const realTranslatedDefault = GAMEPAGE_RESOURCES.launch.default
-
-    // WR-06 (Phase 34.2 gap cycle 1): comparing against `realTranslatedDefault`
-    // alone STILL cannot distinguish "i18next loaded its resources" from "the
-    // inline English default rescued us". Measured: `gamepage.json`'s
-    // `launch.default` is "Default", byte-identical to the inline default in
-    // `i18next.t('launch.default', 'Default', { ns: 'gamepage' })`, so both
-    // paths render the same string and the assertion below passes either way.
-    // This is the same shape as G-34.2-UAT-01 (a UAT step that could not fail
-    // because `notify.error.reparing`'s locale value equals its own hardcoded
-    // default) -- the third instance of it in this phase.
-    //
-    // The discriminating property, asserted directly: with a sentinel default
-    // that appears NOWHERE in the locale file, a live i18next returns the
-    // locale value and a dead one returns the sentinel. Nothing about this
-    // depends on the two strings happening to differ.
-    expect(
-      i18next.t('launch.default', 'WR-06-SENTINEL-NOT-A-TRANSLATION', {
-        ns: 'gamepage'
-      })
-    ).toBe(realTranslatedDefault)
-
-    const result = await getLaunchOptions(dispatchDeps, '440', 'steam')
-
-    expect(result).toHaveLength(2)
-    expect(result[0]).toMatchObject({ parameters: '', type: 'basic' })
-    // `LaunchOption` is a union (basic | altExe | dlc) and only the 'basic'
-    // variant carries `name` -- the toMatchObject assertion above already
-    // proves `type: 'basic'` at runtime, so this cast merely satisfies the
-    // type checker for the narrower assertions below.
-    const defaultOption = result[0] as { name: string }
-    // Assertion 3: a real translated string, compared against the file that
-    // defines it.
-    expect(defaultOption.name).toBe(realTranslatedDefault)
-    // Assertion 4 (the regression assertion): fails against the
-    // uninitialized real singleton (which yields `undefined`) AND against
-    // the automock (whose `t: (key) => key` yields the literal key) -- so
-    // neither prior blind spot can silently return.
-    expect(defaultOption.name).not.toBe('launch.default')
-    expect(defaultOption.name).not.toBeUndefined()
-  })
-
-  it('REQ-34.2-01 getLaunchOptions does NOT prepend when a default option already exists', async () => {
-    const existingDefault = { name: 'Default', parameters: '', type: 'basic' }
-    managerMocks.steam.getLaunchOptions.mockResolvedValue([existingDefault])
-
-    const result = await getLaunchOptions(dispatchDeps, '440', 'steam')
-
-    expect(result).toEqual([existingDefault])
-  })
-
-  it('REQ-34.2-01 getLaunchOptions returns [] untouched when the manager returns []', async () => {
-    managerMocks.steam.getLaunchOptions.mockResolvedValue([])
-
-    const result = await getLaunchOptions(dispatchDeps, '440', 'steam')
-
-    expect(result).toEqual([])
-  })
+  // Phase 98 (98-11): `getLaunchOptions` is a native `app-shell` channel; its translated-Default tests moved to Rust (`game_native` and the
+  // `gamelib-i18n` `gamepage` test).
 
   // ── changeGameVersionPinnedStatus ───────────────────────────────────
   it('REQ-34.2-01 changeGameVersionPinnedStatus forwards to the runner-pinned changeVersionPinnedStatus', () => {

@@ -21,14 +21,17 @@
 use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
 use gamelib_app::game::{
     extra_info_is_skipped, extra_info_op, extra_info_source, finish_game_info, info_or_stub,
-    install_info_op, shape_extra_info, shape_install_info, stage_game_info,
-    steam_enrich_failed_line, steam_needs_enrichment, ExtraRead, ExtraSource, GameLog, InfoRead,
-    LogLevel, Next, INSTALL_PLATFORMS, RUNNERS,
+    install_info_op, launch_options_op, shape_extra_info, shape_install_info, shape_launch_options,
+    stage_game_info, steam_enrich_failed_line, steam_needs_enrichment, ExtraRead, ExtraSource,
+    GameLog, InfoRead, LogLevel, Next, DEFAULT_LAUNCH_NAME, DEFAULT_LAUNCH_NAME_KEY,
+    INSTALL_PLATFORMS, RUNNERS,
 };
+use gamelib_i18n::Catalog;
 use gamelib_log::{Level, Prefix};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::future::Future;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -70,6 +73,15 @@ pub(crate) trait RunnerReads: Send + Sync {
     /// Epic, GOG and Amazon: the runner's install info for the title on `platform` (Epic ignores `build` and `branch`, Amazon also the
     /// platform), run off the router's worker. A runner with no install info (a sideloaded or Steam title) is never asked.
     fn install_info(&self, request: &InstallRequest) -> ReadFuture<Result<Value, String>>;
+    /// Epic and GOG: the runner's own launch options for the title (a list), fetched by the crate. Amazon, a sideloaded and a Steam title
+    /// have none and are never asked.
+    fn launch_options(
+        &self,
+        runner: &'static str,
+        app_name: &str,
+    ) -> ReadFuture<Result<Value, String>>;
+    /// The name of the basic launch option, in the user's current language.
+    fn default_launch_name(&self) -> ReadFuture<String>;
     /// Notes that a Steam game page opened (the deliberate-trigger label later keyring reads are recorded under). Best effort: a
     /// failure to note it never fails the answer.
     fn note_game_page(&self);
@@ -272,6 +284,36 @@ pub(crate) fn get_install_info(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> Native
     })
 }
 
+/// The whole `getLaunchOptions` flow over `reads`: the runner's read (when it has options), then the picker's basic default in front of
+/// a non-empty list that has none. A rejection is the crate's own fixed text.
+pub(crate) async fn get_launch_options_with(
+    reads: &dyn RunnerReads,
+    runner: &'static str,
+    app_name: &str,
+) -> Result<Value, String> {
+    let answer = if launch_options_op(runner, app_name).is_some() {
+        Some(reads.launch_options(runner, app_name).await)
+    } else {
+        None
+    };
+    // The language is read only when there is a list to add the name to.
+    let default_name = match &answer {
+        Some(Ok(Value::Array(options))) if !options.is_empty() => reads.default_launch_name().await,
+        _ => DEFAULT_LAUNCH_NAME.to_string(),
+    };
+    shape_launch_options(answer, &default_name)
+}
+
+/// `getLaunchOptions` (invoke, slice `app-shell`): the launch options the game page offers for a game, a basic Default (named in the
+/// user's language) first when there are others and none is the default.
+pub(crate) fn get_launch_options(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let (app_name, runner) = parse_get_game_info(&args)
+            .map_err(|(path, code)| invalid_args("getLaunchOptions", &[path], &[code]))?;
+        get_launch_options_with(&ProdReads, runner, &app_name).await
+    })
+}
+
 /// The whole `getExtraInfo` flow over `reads`: the Epic fast path, the Steam game-page note, the runner's read and the shaping. A
 /// rejection is the crate's own fixed text.
 pub(crate) async fn get_extra_info_with(
@@ -397,6 +439,41 @@ async fn run_runner_op(
     .await;
     drop(registrant);
     answer?
+}
+
+/// The locales folder the launch option's name is read from, set once at boot by [`install`].
+static LOCALES_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// The catalog last loaded and the language it was loaded for.
+type CatalogCache = Mutex<Option<(String, Arc<Catalog>)>>;
+
+/// Records where the app's locales are (the same folder the notifications render from). Reads nothing and starts nothing; before it
+/// has run the launch option's name is its English text.
+pub(crate) fn install(app: &tauri::AppHandle) {
+    let (app_root, asset_dir) = crate::steampoll_dispatch::app_root_and_asset_dir(app);
+    let _ = LOCALES_DIR.set(app_root.join(asset_dir).join("locales"));
+}
+
+/// The catalog for `language`, loaded from `dir` and reloaded only when the language has changed since the last call.
+fn catalog_for(cache: &CatalogCache, dir: &Path, language: &str) -> Arc<Catalog> {
+    let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((cached, catalog)) = cache.as_ref() {
+        if cached == language {
+            return Arc::clone(catalog);
+        }
+    }
+    let catalog = Arc::new(Catalog::load(dir, language));
+    *cache = Some((language.to_string(), Arc::clone(&catalog)));
+    catalog
+}
+
+/// The basic launch option's name in `language`: the catalog's text, the English text for a language the catalog lacks it in.
+fn launch_default_name(cache: &CatalogCache, dir: &Path, language: &str) -> String {
+    catalog_for(cache, dir, language).t_unescaped(
+        DEFAULT_LAUNCH_NAME_KEY,
+        DEFAULT_LAUNCH_NAME,
+        &serde_json::Map::new(),
+    )
 }
 
 /// The real libraries.
@@ -560,6 +637,37 @@ impl RunnerReads for ProdReads {
         Box::pin(async move {
             let (op, args) = call.ok_or_else(|| NOT_READY.to_string())?;
             run_runner_op(runner, op, args).await
+        })
+    }
+
+    fn launch_options(
+        &self,
+        runner: &'static str,
+        app_name: &str,
+    ) -> ReadFuture<Result<Value, String>> {
+        let call = launch_options_op(runner, app_name);
+        Box::pin(async move {
+            let (op, args) = call.ok_or_else(|| NOT_READY.to_string())?;
+            run_runner_op(runner, op, args).await
+        })
+    }
+
+    fn default_launch_name(&self) -> ReadFuture<String> {
+        Box::pin(async move {
+            // Read on each call, so a language changed while GameLib runs applies at once; the catalog is reloaded only when it changes.
+            let named = blocking("game-launch-default", || {
+                static CACHE: CatalogCache = Mutex::new(None);
+                let dir = LOCALES_DIR.get()?;
+                let language = gamelib_steampoll::profile::SidecarProfile::current()
+                    .and_then(|profile| profile.language())
+                    .unwrap_or_else(|| "en".to_string());
+                Some(launch_default_name(&CACHE, dir, &language))
+            })
+            .await;
+            named
+                .ok()
+                .flatten()
+                .unwrap_or_else(|| DEFAULT_LAUNCH_NAME.to_string())
         })
     }
 
@@ -735,6 +843,10 @@ mod tests {
         notes: AtomicUsize,
         install: Result<Value, String>,
         install_calls: Mutex<Vec<InstallRequest>>,
+        launch: Result<Value, String>,
+        launch_calls: Mutex<Vec<(&'static str, String)>>,
+        launch_name: String,
+        name_reads: AtomicUsize,
     }
 
     impl FakeReads {
@@ -754,6 +866,10 @@ mod tests {
                 notes: AtomicUsize::new(0),
                 install: Ok(json!({ "manifest": { "download_size": 1 } })),
                 install_calls: Mutex::new(Vec::new()),
+                launch: Ok(json!([])),
+                launch_calls: Mutex::new(Vec::new()),
+                launch_name: "Standard".to_string(),
+                name_reads: AtomicUsize::new(0),
             }
         }
     }
@@ -811,6 +927,25 @@ mod tests {
                 .push((runner, app_name.to_string()));
             let answer = self.extra.clone();
             Box::pin(async move { answer })
+        }
+
+        fn launch_options(
+            &self,
+            runner: &'static str,
+            app_name: &str,
+        ) -> ReadFuture<Result<Value, String>> {
+            self.launch_calls
+                .lock()
+                .unwrap()
+                .push((runner, app_name.to_string()));
+            let answer = self.launch.clone();
+            Box::pin(async move { answer })
+        }
+
+        fn default_launch_name(&self) -> ReadFuture<String> {
+            self.name_reads.fetch_add(1, Ordering::SeqCst);
+            let name = self.launch_name.clone();
+            Box::pin(async move { name })
         }
 
         fn install_info(&self, request: &InstallRequest) -> ReadFuture<Result<Value, String>> {
@@ -1154,6 +1289,85 @@ mod tests {
                 json!(1)
             ]),
             ("(args)", "too_big")
+        );
+    }
+
+    fn launch(reads: &FakeReads, runner: &'static str) -> Result<Value, String> {
+        tauri::async_runtime::block_on(get_launch_options_with(reads, runner, "app"))
+    }
+
+    #[test]
+    fn a_non_empty_list_without_a_default_gets_the_translated_default_in_front() {
+        let mut reads = FakeReads::new();
+        reads.launch = Ok(json!([{ "name": "Safe mode", "parameters": "-safe" }]));
+        for runner in ["legendary", "gog"] {
+            assert_eq!(
+                launch(&reads, runner),
+                Ok(json!([
+                    { "name": "Standard", "parameters": "", "type": "basic" },
+                    { "name": "Safe mode", "parameters": "-safe" }
+                ])),
+                "{runner}"
+            );
+        }
+        assert_eq!(reads.launch_calls.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn an_empty_list_reads_no_language_and_one_with_a_default_is_left_alone() {
+        let mut reads = FakeReads::new();
+        assert_eq!(launch(&reads, "gog"), Ok(json!([])));
+        reads.launch = Ok(json!([{ "name": "Default", "parameters": "", "type": "basic" }]));
+        assert_eq!(
+            launch(&reads, "legendary"),
+            Ok(json!([{ "name": "Default", "parameters": "", "type": "basic" }]))
+        );
+        // The language is read once a non-empty list is in hand (so for the list that already has a default), never for the empty one.
+        assert_eq!(reads.name_reads.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn amazon_sideload_and_steam_answer_an_empty_list_without_asking_the_crate() {
+        let reads = FakeReads::new();
+        for runner in ["nile", "sideload", "steam"] {
+            assert_eq!(launch(&reads, runner), Ok(json!([])), "{runner}");
+        }
+        assert!(reads.launch_calls.lock().unwrap().is_empty());
+        assert_eq!(reads.name_reads.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_launch_options_rejection_is_the_crates_text() {
+        let mut reads = FakeReads::new();
+        reads.launch = Err("gog_launch_options:timeout".to_string());
+        assert_eq!(
+            launch(&reads, "gog"),
+            Err("gog_launch_options:timeout".to_string())
+        );
+        reads.launch = Ok(json!({ "not": "a list" }));
+        assert!(launch(&reads, "gog").is_err());
+    }
+
+    #[test]
+    fn the_launch_default_follows_the_language_and_reloads_only_when_it_changes() {
+        let locales = Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/locales");
+        let cache: CatalogCache = Mutex::new(None);
+        assert_eq!(launch_default_name(&cache, &locales, "en"), "Default");
+        let german = launch_default_name(&cache, &locales, "de");
+        assert_eq!(german, "Standard");
+        let first = catalog_for(&cache, &locales, "de");
+        let second = catalog_for(&cache, &locales, "de");
+        assert!(
+            Arc::ptr_eq(&first, &second),
+            "the same language reloads nothing"
+        );
+        assert_eq!(launch_default_name(&cache, &locales, "en"), "Default");
+        // A language the catalog lacks the key in, and one that is not shipped, answer English.
+        assert_eq!(launch_default_name(&cache, &locales, "xx"), "Default");
+        // With no catalog on disk the inline English text answers.
+        assert_eq!(
+            launch_default_name(&cache, Path::new("/nonexistent"), "de"),
+            "Default"
         );
     }
 

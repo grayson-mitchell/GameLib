@@ -47,8 +47,7 @@ const asyncTable: FixtureTable<typeof gameDetailsAsyncArgs> = {
       [{ appName: 'a', runner: 'steam', extra: 1 }],
       ['a', 'steam']
     ]
-  },
-  getLaunchOptions: { valid: [pair], invalid: [['x'], ['x', 'nope']] }
+  }
   // Phase 92.1 (92.1-09, D-21): `getAvailableCyberpunkMods` and `setCyberpunkModConfig` are native `gog` channels; their vectors are in
   // `nativeChannels.json`.
 }

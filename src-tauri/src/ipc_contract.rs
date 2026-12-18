@@ -1521,6 +1521,7 @@ pub(crate) const NATIVE_INVOKE_CHANNELS: &[&str] = &[
     "getItadSteamGids",
     "getKnownFixes",
     "getLatestEosOverlayVersion",
+    "getLaunchOptions",
     "getLogContent",
     "getMaxCpus",
     "getNileVersion",

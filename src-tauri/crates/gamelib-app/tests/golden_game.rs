@@ -18,8 +18,9 @@ use std::path::PathBuf;
 
 use gamelib_app::game::{
     extra_info_is_skipped, extra_info_op, extra_info_source, info_or_stub, install_info_op,
-    prefix_of, shape_extra_info, shape_game_info, shape_install_info, steam_enrich_failed_line,
-    steam_needs_enrichment, ExtraRead, ExtraSource, GameLog,
+    launch_options_op, prefix_of, shape_extra_info, shape_game_info, shape_install_info,
+    shape_launch_options, steam_enrich_failed_line, steam_needs_enrichment, ExtraRead, ExtraSource,
+    GameLog, DEFAULT_LAUNCH_NAME,
 };
 use serde_json::{json, Value};
 
@@ -35,6 +36,9 @@ const EXTRA_INFO_FLOOR: usize = 15;
 
 /// The fewest `getInstallInfo` goldens the replay must cover (98-11).
 const INSTALL_INFO_FLOOR: usize = 11;
+
+/// The fewest `getLaunchOptions` goldens the replay must cover (98-11).
+const LAUNCH_OPTIONS_FLOOR: usize = 13;
 
 const CHANNELS: [&str; 8] = [
     "getGameInfo",
@@ -439,6 +443,73 @@ fn every_runner_has_a_get_install_info_golden_and_a_rejection_for_each_runner_th
             "{runner} has no rejection golden"
         );
     }
+}
+
+fn replay_get_launch_options(id: &str, golden: &Value, delta: bool) {
+    let runner = text(golden, "runner");
+    let app = golden["args"][0].as_str().unwrap();
+
+    let call = launch_options_op(runner, app);
+    let expected_calls: Vec<(String, Value)> = call
+        .iter()
+        .map(|(op, args)| (op.to_string(), Value::Array(args.clone())))
+        .collect();
+    assert_eq!(recorded_calls(golden), expected_calls, "{id}: the calls");
+
+    // The recording ran the real i18next in English, so the basic option is named by the catalog's English text.
+    let answer = call.map(|(op, _)| scripted_op(golden, op));
+    let shaped = shape_launch_options(answer, DEFAULT_LAUNCH_NAME);
+    if delta {
+        // The TypeScript refused an answer that was not a list with its zod message; Rust refuses it with a fixed text. The difference
+        // holds when both refuse.
+        assert!(recorded_reply(golden).is_err(), "{id}: the recording threw");
+        assert!(shaped.is_err(), "{id}: the Rust answer refuses too");
+    } else {
+        assert_eq!(recorded_reply(golden), shaped, "{id}: the reply");
+    }
+    assert_logs(id, golden, &[]);
+}
+
+#[test]
+fn every_get_launch_options_golden_replays() {
+    let deltas = load_deltas();
+    let cases = load_channel("getLaunchOptions");
+    assert!(
+        cases.len() >= LAUNCH_OPTIONS_FLOOR,
+        "only {} getLaunchOptions goldens, the floor is {LAUNCH_OPTIONS_FLOOR}",
+        cases.len()
+    );
+    for (id, golden) in &cases {
+        let delta = deltas.contains_key(&format!("getLaunchOptions/{id}"));
+        replay_get_launch_options(id, golden, delta);
+    }
+}
+
+#[test]
+fn the_launch_option_goldens_cover_every_runner_and_the_default_being_added() {
+    let cases = load_channel("getLaunchOptions");
+    for runner in ["legendary", "gog", "nile", "sideload", "steam"] {
+        assert!(
+            cases.iter().any(|(_, g)| g["runner"] == runner),
+            "{runner} has no getLaunchOptions golden"
+        );
+    }
+    let added = cases
+        .iter()
+        .filter(|(_, g)| {
+            g["reply"]["value"][0]["type"] == "basic"
+                && g["reply"]["value"].as_array().is_some_and(|l| {
+                    l.len()
+                        == g["scenario"]["rust"]
+                            .as_object()
+                            .and_then(|rust| rust.values().next())
+                            .and_then(|script| script["answer"].as_array())
+                            .map_or(0, |answer| answer.len())
+                            + 1
+                })
+        })
+        .count();
+    assert!(added >= 3, "only {added} goldens added the basic default");
 }
 
 #[test]

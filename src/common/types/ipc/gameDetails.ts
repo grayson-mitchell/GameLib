@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import type { GameSettings, LaunchOption } from '../../types'
+import type { GameSettings } from '../../types'
 
 import { installPlatform } from './gameInfoSchema'
 import {
@@ -38,8 +38,8 @@ export const gameDetailsAsyncArgs = {
   ]),
   isGameAvailable: z.tuple([
     z.strictObject({ appName: nonEmptyString(), runner: runnerArg() })
-  ]),
-  getLaunchOptions: z.tuple([nonEmptyString(), runnerArg()])
+  ])
+  // Phase 98 (98-11): `getLaunchOptions` is a native `app-shell` channel (`nativeChannels.json`); its strict decode lives in the Rust handler.
   // Phase 92.1 (92.1-09, D-21): `getAvailableCyberpunkMods` and `setCyberpunkModConfig` are native `gog` channels
   // (`nativeChannels.json`); their strict decode lives in the Rust handler.
 }
@@ -56,7 +56,6 @@ interface GameDetailsAsyncReturns {
   repair: Promise<void>
   changeInstallPath: Promise<void>
   isGameAvailable: Promise<boolean>
-  getLaunchOptions: Promise<LaunchOption[]>
 }
 
 export type GameDetailsSync = SendFns<typeof gameDetailsSyncArgs>

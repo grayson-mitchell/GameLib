@@ -770,6 +770,9 @@ impl NativeRouter {
         // Phase 98 (98-11): a runner's install info (Epic, GOG and Amazon read it in their crate; a sideloaded or Steam title has none),
         // answered by `game_native` off the router's worker. `getInstallInfo` left `LONG_RUNNING_CHANNELS` with its sidecar handler.
         invoke.insert("getInstallInfo", game_native::get_install_info);
+        // Phase 98 (98-11): the launch-option picker's list, answered by `game_native` (Epic and GOG read it in their crate), with a basic
+        // Default named in the user's language in front of a non-empty list that has none.
+        invoke.insert("getLaunchOptions", game_native::get_launch_options);
         invoke.insert("storeEmbedShow", store_embed_native::store_embed_show);
         invoke.insert("storeEmbedClose", store_embed_native::store_embed_close);
         invoke.insert("storeEmbedBack", store_embed_native::store_embed_back);

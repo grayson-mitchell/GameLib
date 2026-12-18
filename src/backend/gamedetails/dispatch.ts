@@ -40,12 +40,7 @@
 import type { StatusUpdateDeps } from 'backend/appRuntime'
 import i18next from 'i18next'
 
-import type {
-  GameSettings,
-  LaunchOption,
-  MoveGameArgs,
-  Runner
-} from 'common/types'
+import type { GameSettings, MoveGameArgs, Runner } from 'common/types'
 import { storeCapabilities } from 'common/storeCapabilities'
 
 import type { Stores, StoreManagers, ManagerDeps } from '../services/types'
@@ -256,38 +251,9 @@ export async function changeInstallPath(
   )
 }
 
-// D-01 declaration rider: SteamLibrary.getLaunchOptions is an underscore-arg
-// no-op (library.ts:907) -- an upstream Electron-side stub, not a
-// regression introduced here.
-export async function getLaunchOptions(
-  deps: GameDetailsDeps,
-  appName: string,
-  runner: Runner
-): Promise<LaunchOption[]> {
-  const availableLaunchOptions =
-    await deps.managers.library[runner].getLaunchOptions(appName)
-
-  // add a default option if there are other options but no default
-  if (
-    availableLaunchOptions.length > 0 &&
-    !availableLaunchOptions.some(
-      (option) =>
-        (option.type === undefined || option.type === 'basic') &&
-        option.name === 'Default' &&
-        option.parameters === ''
-    )
-  ) {
-    availableLaunchOptions.unshift({
-      name: i18next.t('launch.default', 'Default', {
-        ns: 'gamepage'
-      }),
-      parameters: '',
-      type: 'basic'
-    })
-  }
-
-  return availableLaunchOptions
-}
+// Phase 98 (98-11): `getLaunchOptions` is a native `app-shell` channel, answered by Rust (`game_native.rs`, over `gamelib_app::game`, with
+// the basic Default named by the user's language from `gamelib-i18n`); its TS body is deleted. The goldens recorded from it are
+// `src-tauri/crates/gamelib-app/tests/fixtures/golden/game/getLaunchOptions`.
 
 // D-01 declaration rider: SteamLibrary.changeVersionPinnedStatus is an
 // underscore-arg no-op (library.ts:797) -- an upstream Electron-side stub,
